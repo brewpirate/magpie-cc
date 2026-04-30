@@ -20,11 +20,13 @@ export function getLiveSessions(db: Database): Array<{
              l.state, l.current_tool
       FROM sessions s
       LEFT JOIN live_session_state l ON l.session_id = s.session_id
-      WHERE s.ended_at IS NULL OR s.ended_at > ?
+      WHERE s.ended_at > ?
+         OR l.session_id IS NOT NULL
+         OR (s.ended_at IS NULL AND s.synced_at > ?)
       ORDER BY s.started_at DESC
       LIMIT 20
     `)
-    .all(cutoff) as ReturnType<typeof getLiveSessions>;
+    .all(cutoff, cutoff) as ReturnType<typeof getLiveSessions>;
 }
 
 export function getLiveSessionState(
