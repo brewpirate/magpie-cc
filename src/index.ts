@@ -15,7 +15,7 @@ import { syncSessions } from "./lib/sync_sessions";
 import { syncSkills } from "./lib/sync_skills";
 import { runRetention } from "./lib/retention";
 import { materializeSchedules } from "./lib/scheduler";
-import { emergencyStopAll, runningCount, queueDepth } from "./lib/dispatcher";
+import { emergencyStopAll, runningCount, queueDepth, enqueue } from "./lib/dispatcher";
 import { tasksRouter } from "./routes/tasks";
 import { schedulesRouter } from "./routes/schedules";
 import { decisionsRouter } from "./routes/decisions";
@@ -74,6 +74,17 @@ api.route("/schedules", schedulesRouter(db));
 api.route("/decisions", decisionsRouter(db));
 api.route("/inbox", inboxRouter(db));
 api.route("/telegram", telegramRouter(db));
+
+// Dispatcher trigger
+api.post("/dispatcher/trigger", async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { task_id?: string };
+  if (!body.task_id) return c.json({ error: "task_id required" }, 400);
+  const task = db.prepare(`SELECT status FROM ops_tasks WHERE task_id=?`).get(body.task_id) as { status: string } | undefined;
+  if (!task) return c.json({ error: "not found" }, 404);
+  if (task.status !== "pending") return c.json({ error: `task is '${task.status}', not pending` }, 400);
+  enqueue(db, body.task_id);
+  return c.json({ triggered: true });
+});
 
 // Emergency stop
 api.post("/system/emergency-stop", async (c) => {

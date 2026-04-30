@@ -25,6 +25,18 @@ export function initSchema(db: Database): void {
   for (const ddl of SCHEMA_DDL) {
     db.exec(ddl);
   }
+  // Additive migrations for existing databases
+  migrateAddColumn(db, "ops_tasks", "priority", "TEXT NOT NULL DEFAULT 'medium'");
+  migrateAddColumn(db, "ops_tasks", "quadrant", "TEXT");
+  migrateAddColumn(db, "ops_tasks", "requires_approval", "INTEGER NOT NULL DEFAULT 0");
+  migrateAddColumn(db, "ops_tasks", "risk_level", "TEXT NOT NULL DEFAULT 'low'");
+  migrateAddColumn(db, "ops_tasks", "dry_run", "INTEGER NOT NULL DEFAULT 0");
+  migrateAddColumn(db, "ops_tasks", "execution_mode", "TEXT NOT NULL DEFAULT 'stream'");
+  migrateAddColumn(db, "ops_tasks", "assigned_skill", "TEXT");
+  migrateAddColumn(db, "ops_tasks", "approved_at", "TEXT");
+  migrateAddColumn(db, "ops_tasks", "duration_ms", "INTEGER");
+  migrateAddColumn(db, "ops_tasks", "output_summary", "TEXT");
+  migrateAddColumn(db, "notification_log", "snoozed_until", "TEXT");
 }
 
 /**

@@ -96,10 +96,19 @@ export const api = {
   tasks: (params?: Record<string, string>) =>
     apiFetch<{ total: number; tasks: unknown[] }>(`/api/tasks?${new URLSearchParams(params)}`),
   task: (id: string) => apiFetch<{ task: unknown; tools: unknown[] }>(`/api/tasks/${id}`),
-  createTask: (body: { title: string; prompt: string; cwd?: string; model?: string }) =>
+  createTask: (body: {
+    title?: string; prompt: string; cwd?: string; model?: string;
+    priority?: "high" | "medium" | "low"; quadrant?: string;
+    requires_approval?: boolean; risk_level?: "low" | "medium" | "high";
+    dry_run?: boolean; execution_mode?: "stream" | "classic"; assigned_skill?: string;
+  }) =>
     apiFetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
   cancelTask: (id: string) =>
     apiFetch(`/api/tasks/${id}/cancel`, { method: "PATCH" }),
+  approveTask: (id: string) =>
+    apiFetch(`/api/tasks/${id}/approve`, { method: "POST" }),
+  rerunTask: (id: string) =>
+    apiFetch(`/api/tasks/${id}/rerun`, { method: "POST" }),
   deleteTask: (id: string) =>
     apiFetch(`/api/tasks/${id}`, { method: "DELETE" }),
 

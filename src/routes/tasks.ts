@@ -90,14 +90,28 @@ export function tasksRouter(db: Database) {
   });
 
   app.openapi(createTask, async (c) => {
-    const { title, prompt, cwd, model } = c.req.valid("json");
+    const { title, prompt, cwd, model, priority, quadrant, requires_approval, risk_level, dry_run, execution_mode, assigned_skill } = c.req.valid("json");
     const taskId = randomUUID();
     const now = new Date().toISOString();
+    const needsApproval = requires_approval ?? false;
+    const initialStatus = needsApproval ? "awaiting_approval" : "pending";
     execWrite(db, () => {
-      db.prepare(`INSERT INTO ops_tasks (task_id, title, prompt, cwd, model, status, created_at) VALUES (?,?,?,?,?,'pending',?)`)
-        .run(taskId, title ?? null, prompt, cwd ?? null, model ?? null, now);
+      db.prepare(`
+        INSERT INTO ops_tasks
+          (task_id, title, prompt, cwd, model, status, created_at,
+           priority, quadrant, requires_approval, risk_level, dry_run, execution_mode, assigned_skill)
+        VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+      `).run(
+        taskId, title ?? null, prompt, cwd ?? null, model ?? null, initialStatus, now,
+        priority ?? "medium", quadrant ?? null,
+        needsApproval ? 1 : 0,
+        risk_level ?? "low",
+        dry_run ? 1 : 0,
+        execution_mode ?? "stream",
+        assigned_skill ?? null,
+      );
     });
-    enqueue(db, taskId);
+    if (!needsApproval) enqueue(db, taskId);
     return c.json(db.prepare(`SELECT * FROM ops_tasks WHERE task_id=?`).get(taskId) as z.infer<typeof TaskSchema>, 201);
   });
 

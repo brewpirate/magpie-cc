@@ -178,7 +178,17 @@ export const SCHEMA_DDL = [
     created_at TEXT NOT NULL,
     started_at TEXT,
     ended_at TEXT,
-    result_summary TEXT
+    result_summary TEXT,
+    priority TEXT NOT NULL DEFAULT 'medium',
+    quadrant TEXT,
+    requires_approval INTEGER NOT NULL DEFAULT 0,
+    risk_level TEXT NOT NULL DEFAULT 'low',
+    dry_run INTEGER NOT NULL DEFAULT 0,
+    execution_mode TEXT NOT NULL DEFAULT 'stream',
+    assigned_skill TEXT,
+    approved_at TEXT,
+    duration_ms INTEGER,
+    output_summary TEXT
   )`,
   `CREATE INDEX IF NOT EXISTS idx_ops_tasks_status ON ops_tasks(status, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_ops_tasks_schedule ON ops_tasks(schedule_id)`,
@@ -226,7 +236,8 @@ export const SCHEMA_DDL = [
     ref_id      TEXT NOT NULL,
     chat_id     TEXT NOT NULL,
     telegram_msg_id INTEGER,
-    sent_at     TEXT NOT NULL
+    sent_at     TEXT NOT NULL,
+    snoozed_until TEXT
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_log_dedup ON notification_log(type, ref_id, chat_id)`,
   `CREATE INDEX IF NOT EXISTS idx_notification_log_sent ON notification_log(sent_at DESC)`,

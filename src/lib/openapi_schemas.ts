@@ -45,6 +45,16 @@ export const TaskSchema = z.object({
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
   result_summary: z.string().nullable(),
+  priority: z.enum(["high", "medium", "low"]),
+  quadrant: z.string().nullable(),
+  requires_approval: z.number(),
+  risk_level: z.enum(["low", "medium", "high"]),
+  dry_run: z.number(),
+  execution_mode: z.enum(["stream", "classic"]),
+  assigned_skill: z.string().nullable(),
+  approved_at: z.string().nullable(),
+  duration_ms: z.number().nullable(),
+  output_summary: z.string().nullable(),
 });
 
 export const CreateTaskBody = z.object({
@@ -52,6 +62,13 @@ export const CreateTaskBody = z.object({
   prompt: z.string().min(1),
   cwd: z.string().optional(),
   model: z.string().optional(),
+  priority: z.enum(["high", "medium", "low"]).optional(),
+  quadrant: z.string().optional(),
+  requires_approval: z.boolean().optional(),
+  risk_level: z.enum(["low", "medium", "high"]).optional(),
+  dry_run: z.boolean().optional(),
+  execution_mode: z.enum(["stream", "classic"]).optional(),
+  assigned_skill: z.string().optional(),
 });
 
 // ── Schedules ────────────────────────────────────────────────────────────────

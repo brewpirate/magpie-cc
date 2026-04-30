@@ -97,6 +97,7 @@ export async function runNotifier(db: Database): Promise<void> {
         AND NOT EXISTS (
           SELECT 1 FROM notification_log
           WHERE type='task_' || status AND ref_id=task_id AND chat_id=?
+            AND (snoozed_until IS NULL OR snoozed_until < datetime('now'))
         )
       ORDER BY ended_at DESC LIMIT 5
     `).all(chatId) as Array<{ task_id: string; title: string; status: string; consecutive_failures: number }>;
@@ -108,6 +109,49 @@ export async function runNotifier(db: Database): Promise<void> {
         : "";
       await throttledSend(db, token, chatId, `task_${t.status}`, t.task_id,
         `${icon} *${t.status === "completed" ? "Done" : "Failed"}:* ${t.title}${extra}`
+      );
+    }
+
+    // Awaiting approval
+    const awaiting = db.prepare(`
+      SELECT task_id, title
+      FROM ops_tasks
+      WHERE status = 'awaiting_approval'
+        AND NOT EXISTS (
+          SELECT 1 FROM notification_log
+          WHERE type='task_awaiting_approval' AND ref_id=task_id AND chat_id=?
+            AND (snoozed_until IS NULL OR snoozed_until < datetime('now'))
+        )
+      ORDER BY created_at ASC LIMIT 5
+    `).all(chatId) as Array<{ task_id: string; title: string }>;
+
+    for (const t of awaiting) {
+      await throttledSend(db, token, chatId, "task_awaiting_approval", t.task_id,
+        `🟡 *Approval needed:* ${t.title ?? t.task_id.slice(0, 8)}\n\n` +
+        `/approve ${t.task_id.slice(0, 8)}`
+      );
+    }
+  }
+
+  // Overdue schedules (next_fire_at > 5 min ago, still not fired)
+  if (NOTIFY_TYPES.has("tasks")) {
+    const overdue = db.prepare(`
+      SELECT schedule_id, title, next_fire_at
+      FROM ops_schedules
+      WHERE enabled = 1
+        AND next_fire_at IS NOT NULL
+        AND next_fire_at < datetime('now', '-5 minutes')
+        AND NOT EXISTS (
+          SELECT 1 FROM notification_log
+          WHERE type='schedule_overdue' AND ref_id=schedule_id AND chat_id=?
+            AND (snoozed_until IS NULL OR snoozed_until < datetime('now'))
+        )
+      LIMIT 3
+    `).all(chatId) as Array<{ schedule_id: string; title: string; next_fire_at: string }>;
+
+    for (const s of overdue) {
+      await throttledSend(db, token, chatId, "schedule_overdue", s.schedule_id,
+        `⏰ *Schedule overdue:* ${s.title}\nWas due: ${s.next_fire_at}`
       );
     }
   }
