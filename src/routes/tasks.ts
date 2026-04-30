@@ -1,113 +1,169 @@
-import { Hono } from "hono";
+import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import type { Database } from "bun:sqlite";
 import { execWrite } from "../db";
 import { enqueue, emergencyStop } from "../lib/dispatcher";
 import { randomUUID } from "crypto";
-import { z } from "zod";
+import { TaskSchema, CreateTaskBody, ErrorSchema, OkSchema } from "../lib/openapi_schemas";
 
-const CreateTask = z.object({
-  title: z.string().min(1),
-  prompt: z.string().min(1),
-  cwd: z.string().optional(),
-  model: z.string().optional(),
+const TaskIdParam = z.object({ id: z.string() });
+const TaskListQuery = z.object({
+  status: z.string().optional(),
+  limit: z.coerce.number().min(1).max(200).optional().default(50),
+  offset: z.coerce.number().min(0).optional().default(0),
+});
+
+const getTasks = createRoute({
+  method: "get", path: "/", tags: ["Tasks"], summary: "List tasks",
+  request: { query: TaskListQuery },
+  responses: { 200: { content: { "application/json": { schema: z.object({ total: z.number(), tasks: z.array(TaskSchema) }) } }, description: "OK" } },
+});
+
+const createTask = createRoute({
+  method: "post", path: "/", tags: ["Tasks"], summary: "Create and enqueue a task",
+  request: { body: { content: { "application/json": { schema: CreateTaskBody } }, required: true } },
+  responses: {
+    201: { content: { "application/json": { schema: TaskSchema } }, description: "Created" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Validation error" },
+  },
+});
+
+const getTask = createRoute({
+  method: "get", path: "/{id}", tags: ["Tasks"], summary: "Task detail with tool timeline",
+  request: { params: TaskIdParam },
+  responses: {
+    200: { content: { "application/json": { schema: z.object({ task: TaskSchema, tools: z.array(z.record(z.unknown())) }) } }, description: "OK" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+  },
+});
+
+const cancelTask = createRoute({
+  method: "patch", path: "/{id}/cancel", tags: ["Tasks"], summary: "Cancel a pending or running task",
+  request: { params: TaskIdParam },
+  responses: {
+    200: { content: { "application/json": { schema: OkSchema } }, description: "OK" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Cannot cancel" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+  },
+});
+
+const approveTask = createRoute({
+  method: "post", path: "/{id}/approve", tags: ["Tasks"], summary: "Approve an awaiting_approval task",
+  request: { params: TaskIdParam },
+  responses: {
+    200: { content: { "application/json": { schema: z.object({ approved: z.boolean() }) } }, description: "OK" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Not awaiting approval" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+  },
+});
+
+const rerunTask = createRoute({
+  method: "post", path: "/{id}/rerun", tags: ["Tasks"], summary: "Re-run a failed task",
+  request: { params: TaskIdParam },
+  responses: {
+    200: { content: { "application/json": { schema: z.object({ rerun: z.boolean(), task_id: z.string() }) } }, description: "OK" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Task is not in failed state" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+  },
+});
+
+const deleteTask = createRoute({
+  method: "delete", path: "/{id}", tags: ["Tasks"], summary: "Delete a completed/failed/cancelled task",
+  request: { params: TaskIdParam },
+  responses: {
+    200: { content: { "application/json": { schema: OkSchema } }, description: "OK" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Must cancel first" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+  },
 });
 
 export function tasksRouter(db: Database) {
-  const app = new Hono();
+  const app = new OpenAPIHono();
 
-  // GET /api/tasks
-  app.get("/", (c) => {
-    const status = c.req.query("status");
-    const limit = Math.min(parseInt(c.req.query("limit") ?? "50", 10), 200);
-    const offset = parseInt(c.req.query("offset") ?? "0", 10);
-
+  app.openapi(getTasks, (c) => {
+    const { status, limit, offset } = c.req.valid("query");
     let where = "WHERE 1=1";
-    const args: unknown[] = [];
+    const args: (string | number | boolean | null)[] = [];
     if (status) { where += " AND status=?"; args.push(status); }
-
     const total = (db.prepare(`SELECT COUNT(*) AS n FROM ops_tasks ${where}`).get(...args) as { n: number }).n;
-    const tasks = db.prepare(`
-      SELECT * FROM ops_tasks ${where}
-      ORDER BY created_at DESC LIMIT ? OFFSET ?
-    `).all(...args, limit, offset);
-
-    return c.json({ total, tasks });
+    const tasks = db.prepare(`SELECT * FROM ops_tasks ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`).all(...args, limit, offset) as z.infer<typeof TaskSchema>[];
+    return c.json({ total, tasks }, 200);
   });
 
-  // POST /api/tasks
-  app.post("/", async (c) => {
-    const body = await c.req.json().catch(() => null);
-    const parsed = CreateTask.safeParse(body);
-    if (!parsed.success) return c.json({ error: parsed.error.flatten() }, 400);
-
-    const { title, prompt, cwd, model } = parsed.data;
+  app.openapi(createTask, async (c) => {
+    const { title, prompt, cwd, model } = c.req.valid("json");
     const taskId = randomUUID();
     const now = new Date().toISOString();
-
     execWrite(db, () => {
-      db.prepare(`
-        INSERT INTO ops_tasks (task_id, title, prompt, cwd, model, status, created_at)
-        VALUES (?, ?, ?, ?, ?, 'pending', ?)
-      `).run(taskId, title, prompt, cwd ?? null, model ?? null, now);
+      db.prepare(`INSERT INTO ops_tasks (task_id, title, prompt, cwd, model, status, created_at) VALUES (?,?,?,?,?,'pending',?)`)
+        .run(taskId, title ?? null, prompt, cwd ?? null, model ?? null, now);
     });
-
     enqueue(db, taskId);
-
-    const task = db.prepare(`SELECT * FROM ops_tasks WHERE task_id=?`).get(taskId);
-    return c.json(task, 201);
+    return c.json(db.prepare(`SELECT * FROM ops_tasks WHERE task_id=?`).get(taskId) as z.infer<typeof TaskSchema>, 201);
   });
 
-  // GET /api/tasks/:id
-  app.get("/:id", (c) => {
-    const task = db.prepare(`SELECT * FROM ops_tasks WHERE task_id=?`).get(c.req.param("id"));
+  app.openapi(getTask, (c) => {
+    const { id } = c.req.valid("param");
+    const task = db.prepare(`SELECT * FROM ops_tasks WHERE task_id=?`).get(id) as z.infer<typeof TaskSchema> | undefined;
     if (!task) return c.json({ error: "not found" }, 404);
-
-    // Include tool timeline from sessions if session_id is set
-    const t = task as { session_id?: string };
-    const tools = t.session_id
-      ? db.prepare(`
-          SELECT tool_use_id, tool_name, ts, duration_ms, error
-          FROM tool_calls WHERE session_id=? ORDER BY ts DESC LIMIT 50
-        `).all(t.session_id)
-      : [];
-
-    return c.json({ task, tools });
+    const tools = (task.session_id
+      ? db.prepare(`SELECT tool_use_id, tool_name, ts, duration_ms, error FROM tool_calls WHERE session_id=? ORDER BY ts DESC LIMIT 50`).all(task.session_id)
+      : []) as Record<string, unknown>[];
+    return c.json({ task, tools }, 200);
   });
 
-  // PATCH /api/tasks/:id/cancel
-  app.patch("/:id/cancel", (c) => {
-    const id = c.req.param("id");
+  app.openapi(cancelTask, (c) => {
+    const { id } = c.req.valid("param");
     const task = db.prepare(`SELECT status FROM ops_tasks WHERE task_id=?`).get(id) as { status: string } | undefined;
     if (!task) return c.json({ error: "not found" }, 404);
-    if (!["pending", "running"].includes(task.status)) {
+    if (!["pending", "running"].includes(task.status))
       return c.json({ error: `cannot cancel task in status '${task.status}'` }, 400);
-    }
-
     if (task.status === "running") {
       emergencyStop(db, id);
     } else {
       execWrite(db, () => {
-        db.prepare(`UPDATE ops_tasks SET status='cancelled', ended_at=? WHERE task_id=?`)
-          .run(new Date().toISOString(), id);
+        db.prepare(`UPDATE ops_tasks SET status='cancelled', ended_at=? WHERE task_id=?`).run(new Date().toISOString(), id);
       });
     }
-
-    return c.json({ ok: true });
+    return c.json({ ok: true as const }, 200);
   });
 
-  // DELETE /api/tasks/:id
-  app.delete("/:id", (c) => {
-    const id = c.req.param("id");
+  app.openapi(approveTask, (c) => {
+    const { id } = c.req.valid("param");
     const task = db.prepare(`SELECT status FROM ops_tasks WHERE task_id=?`).get(id) as { status: string } | undefined;
     if (!task) return c.json({ error: "not found" }, 404);
-    if (["pending", "running"].includes(task.status)) {
-      return c.json({ error: "cancel task before deleting" }, 400);
-    }
-
+    if (task.status !== "awaiting_approval")
+      return c.json({ error: `task is '${task.status}', not awaiting_approval` }, 400);
     execWrite(db, () => {
-      db.prepare(`DELETE FROM ops_tasks WHERE task_id=?`).run(id);
+      db.prepare(`UPDATE ops_tasks SET status='pending', approved_at=? WHERE task_id=?`).run(new Date().toISOString(), id);
     });
-    return c.json({ ok: true });
+    enqueue(db, id);
+    return c.json({ approved: true }, 200);
+  });
+
+  app.openapi(rerunTask, (c) => {
+    const { id } = c.req.valid("param");
+    const task = db.prepare(`SELECT status FROM ops_tasks WHERE task_id=?`).get(id) as { status: string } | undefined;
+    if (!task) return c.json({ error: "not found" }, 404);
+    if (task.status !== "failed")
+      return c.json({ error: `task is '${task.status}' — only failed tasks can be re-run` }, 400);
+    execWrite(db, () => {
+      db.prepare(`
+        UPDATE ops_tasks SET status='pending', started_at=NULL, ended_at=NULL,
+          session_id=NULL, result_summary=NULL WHERE task_id=?
+      `).run(id);
+    });
+    enqueue(db, id);
+    return c.json({ rerun: true, task_id: id }, 200);
+  });
+
+  app.openapi(deleteTask, (c) => {
+    const { id } = c.req.valid("param");
+    const task = db.prepare(`SELECT status FROM ops_tasks WHERE task_id=?`).get(id) as { status: string } | undefined;
+    if (!task) return c.json({ error: "not found" }, 404);
+    if (["pending", "running"].includes(task.status))
+      return c.json({ error: "cancel task before deleting" }, 400);
+    execWrite(db, () => { db.prepare(`DELETE FROM ops_tasks WHERE task_id=?`).run(id); });
+    return c.json({ ok: true as const }, 200);
   });
 
   return app;

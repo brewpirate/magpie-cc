@@ -1,62 +1,149 @@
-import { Hono } from "hono";
+import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import { streamSSE } from "hono/streaming";
 import type { Database } from "bun:sqlite";
 import { getLiveSessions, getLiveSessionState } from "../lib/live_sessions";
 import { syncSessions } from "../lib/sync_sessions";
 import { injectMessage } from "../lib/dispatcher";
+import { SessionSchema, LiveSessionSchema, ErrorSchema } from "../lib/openapi_schemas";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function sessionsRouter(db: Database) {
-  const app = new Hono();
+const RangeQ = z.object({ range: z.enum(["today", "7d", "30d"]).optional().default("7d") });
 
-  // GET /api/sessions — paginated list
-  app.get("/", (c) => {
-    const page = parseInt(c.req.query("page") ?? "1", 10) || 1;
-    const limit = Math.min(parseInt(c.req.query("limit") ?? "50", 10) || 50, 200);
+const getSessions = createRoute({
+  method: "get", path: "/", tags: ["Sessions"], summary: "Paginated session list",
+  request: {
+    query: z.object({
+      page: z.coerce.number().min(1).optional().default(1),
+      limit: z.coerce.number().min(1).max(200).optional().default(50),
+      range: z.enum(["today", "7d", "30d"]).optional().default("30d"),
+      source: z.string().optional(),
+      model: z.string().optional(),
+      has_errors: z.enum(["true", "false"]).optional(),
+    }),
+  },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ total: z.number(), page: z.number(), limit: z.number(), sessions: z.array(SessionSchema) }) } },
+      description: "OK",
+    },
+  },
+});
+
+const getLive = createRoute({
+  method: "get", path: "/live", tags: ["Sessions"], summary: "Sessions active in last 5 minutes",
+  responses: { 200: { content: { "application/json": { schema: z.object({ sessions: z.array(LiveSessionSchema) }) } }, description: "OK" } },
+});
+
+const getLiveState = createRoute({
+  method: "get", path: "/live/{sid}/state", tags: ["Sessions"], summary: "Current live session state",
+  request: { params: z.object({ sid: z.string() }) },
+  responses: {
+    200: { content: { "application/json": { schema: z.object({ session_id: z.string(), state: z.string().nullable(), current_tool: z.string().nullable(), updated_at: z.string() }) } }, description: "OK" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid UUID" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+  },
+});
+
+const getOutcomes = createRoute({
+  method: "get", path: "/outcomes", tags: ["Sessions"], summary: "Session outcome breakdown by day",
+  request: { query: RangeQ },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            daily: z.array(z.object({ date: z.string(), errored: z.number(), rate_limited: z.number(), truncated: z.number(), unfinished: z.number(), ok: z.number(), total: z.number() })),
+          }),
+        },
+      },
+      description: "OK",
+    },
+  },
+});
+
+const getByProject = createRoute({
+  method: "get", path: "/by-project", tags: ["Sessions"], summary: "Sessions grouped by project (cwd)",
+  request: { query: RangeQ },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ projects: z.array(z.object({ cwd: z.string(), session_count: z.number(), effective_tokens: z.number().nullable() })) }) } },
+      description: "OK",
+    },
+  },
+});
+
+const getSessionDetail = createRoute({
+  method: "get", path: "/{id}", tags: ["Sessions"], summary: "Session detail with tool timeline",
+  request: { params: z.object({ id: z.string() }) },
+  responses: {
+    200: { content: { "application/json": { schema: z.object({ session: z.record(z.unknown()), tools: z.array(z.record(z.unknown())) }) } }, description: "OK" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid UUID" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+  },
+});
+
+const postLiveMessage = createRoute({
+  method: "post", path: "/live/{sid}/message", tags: ["Sessions"], summary: "Inject follow-up text into a running stream-mode session",
+  request: {
+    params: z.object({ sid: z.string() }),
+    body: { content: { "application/json": { schema: z.object({ text: z.string().min(1) }) } }, required: true },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: z.object({ ok: z.boolean() }) } }, description: "OK" },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Bad request" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "No running task for session" },
+  },
+});
+
+const postSync = createRoute({
+  method: "post", path: "/sync", tags: ["Sessions"], summary: "Trigger manual JSONL sync",
+  responses: { 200: { content: { "application/json": { schema: z.object({ started: z.boolean() }) } }, description: "OK" } },
+});
+
+export function sessionsRouter(db: Database) {
+  const app = new OpenAPIHono();
+
+  app.openapi(getSessions, (c) => {
+    const { page, limit, range, source, model, has_errors } = c.req.valid("query");
     const offset = (page - 1) * limit;
-    const range = c.req.query("range") ?? "30d";
-    const source = c.req.query("source");
-    const model = c.req.query("model");
 
     let where = "WHERE 1=1";
-    const args: unknown[] = [];
+    const args: (string | number | boolean | null)[] = [];
     if (range === "today") { where += " AND DATE(started_at,'localtime')=DATE('now','localtime')"; }
     else if (range === "7d") { where += " AND DATE(started_at,'localtime')>=DATE('now','-6 days','localtime')"; }
-    else if (range === "30d") { where += " AND DATE(started_at,'localtime')>=DATE('now','-29 days','localtime')"; }
+    else { where += " AND DATE(started_at,'localtime')>=DATE('now','-29 days','localtime')"; }
     if (source) { where += " AND source=?"; args.push(source); }
     if (model) { where += " AND model=?"; args.push(model); }
-    if (c.req.query("has_errors") === "true") { where += " AND error_count > 0"; }
+    if (has_errors === "true") { where += " AND error_count > 0"; }
 
     const total = (db.prepare(`SELECT COUNT(*) AS n FROM sessions ${where}`).get(...args) as { n: number }).n;
-    const rows = db.prepare(`
+    const sessions = db.prepare(`
       SELECT session_id, source, cwd, git_branch, model, started_at, ended_at,
              total_tokens, effective_tokens, cost_usd, error_count, stop_reason, title
-      FROM sessions ${where}
-      ORDER BY started_at DESC LIMIT ? OFFSET ?
-    `).all(...args, limit, offset);
+      FROM sessions ${where} ORDER BY started_at DESC LIMIT ? OFFSET ?
+    `).all(...args, limit, offset) as z.infer<typeof SessionSchema>[];
 
-    return c.json({ total, page, limit, sessions: rows });
+    return c.json({ total, page, limit, sessions }, 200);
   });
 
-  // GET /api/sessions/live
-  app.get("/live", (c) => c.json({ sessions: getLiveSessions(db) }));
+  app.openapi(getLive, (c) =>
+    c.json({ sessions: getLiveSessions(db) as z.infer<typeof LiveSessionSchema>[] }, 200)
+  );
 
-  // GET /api/sessions/live/:sid/state
-  app.get("/live/:sid/state", (c) => {
-    const sid = c.req.param("sid");
+  app.openapi(getLiveState, (c) => {
+    const { sid } = c.req.valid("param");
     if (!UUID_RE.test(sid)) return c.json({ error: "invalid session id" }, 400);
     const state = getLiveSessionState(db, sid);
-    return state ? c.json(state) : c.json({ error: "not found" }, 404);
+    if (!state) return c.json({ error: "not found" }, 404);
+    return c.json(state as { session_id: string; state: string | null; current_tool: string | null; updated_at: string }, 200);
   });
 
-  // GET /api/sessions/live/:sid/stream — SSE line-by-line feed
+  // SSE — not compatible with openapi() handler signature; registered as plain get
   app.get("/live/:sid/stream", (c) => {
     const sid = c.req.param("sid");
     if (!UUID_RE.test(sid)) return c.json({ error: "invalid session id" }, 400);
-
     return streamSSE(c, async (stream) => {
-      // Poll live_session_state every 2s for 5 minutes, then close
       const deadline = Date.now() + 5 * 60 * 1000;
       let lastUpdatedAt: string | null = null;
       while (Date.now() < deadline) {
@@ -70,17 +157,14 @@ export function sessionsRouter(db: Database) {
     });
   });
 
-  // GET /api/sessions/outcomes — must be before /:id
-  app.get("/outcomes", (c) => {
-    const range = c.req.query("range") ?? "7d";
+  app.openapi(getOutcomes, (c) => {
+    const { range } = c.req.valid("query");
     const dayFilter =
-      range === "today"
-        ? "DATE(started_at,'localtime') = DATE('now','localtime')"
-        : range === "7d"
-        ? "DATE(started_at,'localtime') >= DATE('now','-6 days','localtime')"
-        : "DATE(started_at,'localtime') >= DATE('now','-29 days','localtime')";
+      range === "today" ? "DATE(started_at,'localtime') = DATE('now','localtime')"
+      : range === "7d" ? "DATE(started_at,'localtime') >= DATE('now','-6 days','localtime')"
+      : "DATE(started_at,'localtime') >= DATE('now','-29 days','localtime')";
 
-    const rows = db.prepare(`
+    const daily = db.prepare(`
       SELECT DATE(started_at,'localtime') AS date,
         SUM(CASE WHEN error_count > 0 THEN 1 ELSE 0 END) AS errored,
         SUM(CASE WHEN rate_limit_hit=1 AND error_count=0 THEN 1 ELSE 0 END) AS rate_limited,
@@ -90,94 +174,54 @@ export function sessionsRouter(db: Database) {
         COUNT(*) AS total
       FROM sessions WHERE ${dayFilter}
       GROUP BY date ORDER BY date
-    `).all();
-    return c.json({ daily: rows });
+    `).all() as { date: string; errored: number; rate_limited: number; truncated: number; unfinished: number; ok: number; total: number }[];
+
+    return c.json({ daily }, 200);
   });
 
-  // GET /api/sessions/by-project — must be before /:id
-  app.get("/by-project", (c) => {
-    const range = c.req.query("range") ?? "7d";
+  app.openapi(getByProject, (c) => {
+    const { range } = c.req.valid("query");
     const dayFilter =
-      range === "today"
-        ? "DATE(started_at,'localtime') = DATE('now','localtime')"
-        : range === "7d"
-        ? "DATE(started_at,'localtime') >= DATE('now','-6 days','localtime')"
-        : "DATE(started_at,'localtime') >= DATE('now','-29 days','localtime')";
+      range === "today" ? "DATE(started_at,'localtime') = DATE('now','localtime')"
+      : range === "7d" ? "DATE(started_at,'localtime') >= DATE('now','-6 days','localtime')"
+      : "DATE(started_at,'localtime') >= DATE('now','-29 days','localtime')";
 
-    const rows = db.prepare(`
-      SELECT cwd,
-             COUNT(*) AS session_count,
-             SUM(effective_tokens) AS effective_tokens
-      FROM sessions
-      WHERE cwd IS NOT NULL AND ${dayFilter}
+    const projects = db.prepare(`
+      SELECT cwd, COUNT(*) AS session_count, SUM(effective_tokens) AS effective_tokens
+      FROM sessions WHERE cwd IS NOT NULL AND ${dayFilter}
       GROUP BY cwd ORDER BY effective_tokens DESC LIMIT 20
-    `).all();
-    return c.json({ projects: rows });
+    `).all() as { cwd: string; session_count: number; effective_tokens: number | null }[];
+
+    return c.json({ projects }, 200);
   });
 
-  // GET /api/sessions/:id/details
-  app.get("/:id", (c) => {
-    const id = c.req.param("id");
+  app.openapi(getSessionDetail, (c) => {
+    const { id } = c.req.valid("param");
     if (!UUID_RE.test(id)) return c.json({ error: "invalid session id" }, 400);
-
     const session = db.prepare("SELECT * FROM sessions WHERE session_id=?").get(id);
     if (!session) return c.json({ error: "not found" }, 404);
-
     const tools = db.prepare(`
       SELECT tool_use_id, tool_name, ts, duration_ms, error
       FROM tool_calls WHERE session_id=? ORDER BY ts ASC
-    `).all(id);
-
-    return c.json({ session, tools });
+    `).all(id) as Record<string, unknown>[];
+    return c.json({ session: session as Record<string, unknown>, tools }, 200);
   });
 
-  // GET /api/summary — today's KPIs
-  app.get("/summary", (c) => {
-    const today = db.prepare(`
-      SELECT COUNT(*) AS sessions,
-             SUM(total_tokens) AS tokens,
-             SUM(error_count) AS errors
-      FROM sessions
-      WHERE DATE(started_at,'localtime')=DATE('now','localtime')
-    `).get() as { sessions: number; tokens: number | null; errors: number | null };
-
-    const toolCount = (db.prepare(`
-      SELECT COUNT(*) AS n FROM tool_calls
-      WHERE DATE(ts,'localtime')=DATE('now','localtime')
-    `).get() as { n: number }).n;
-
-    return c.json({
-      today_sessions: today.sessions ?? 0,
-      today_tokens: today.tokens ?? 0,
-      today_tools: toolCount,
-      today_errors: today.errors ?? 0,
-    });
-  });
-
-  // POST /api/sessions/live/:sid/message — inject text into running task
-  app.post("/live/:sid/message", async (c) => {
-    const sid = c.req.param("sid");
+  app.openapi(postLiveMessage, async (c) => {
+    const { sid } = c.req.valid("param");
     if (!UUID_RE.test(sid)) return c.json({ error: "invalid session id" }, 400);
-
-    const body = await c.req.json().catch(() => null) as { text?: string } | null;
-    if (!body?.text) return c.json({ error: "text required" }, 400);
-
-    // Find task running this session
+    const { text } = c.req.valid("json");
     const task = db.prepare(
       `SELECT task_id FROM ops_tasks WHERE session_id=? AND status='running' LIMIT 1`
     ).get(sid) as { task_id: string } | undefined;
-
     if (!task) return c.json({ error: "no running task for this session" }, 404);
-
-    const ok = injectMessage(db, task.task_id, body.text);
-    return c.json({ ok });
+    const ok = injectMessage(db, task.task_id, text);
+    return c.json({ ok }, 200);
   });
 
-  // POST /api/sync — manual trigger
-  app.post("/sync", async (c) => {
-    // fire-and-forget; don't await so the HTTP response is immediate
+  app.openapi(postSync, (c) => {
     syncSessions(db).catch((e) => console.error("[sync] error:", e));
-    return c.json({ started: true });
+    return c.json({ started: true }, 200);
   });
 
   return app;

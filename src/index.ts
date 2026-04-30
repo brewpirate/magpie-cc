@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { OpenAPIHono } from "@hono/zod-openapi";
 import { cors } from "hono/cors";
 import { serveStatic } from "hono/bun";
 import { apiReference } from "@scalar/hono-api-reference";
@@ -29,7 +29,7 @@ const HOST = process.env.HOST ?? "127.0.0.1";
 const SYNC_INTERVAL = parseInt(process.env.CC_SYNC_INTERVAL ?? "120", 10) * 1000;
 
 const db = getDb();
-const app = new Hono();
+const app = new OpenAPIHono();
 
 app.use("*", cors({ origin: "*" }));
 
@@ -38,7 +38,7 @@ const v1 = otelRouter(db);
 app.route("/v1", v1);
 
 // ---- API routes ----
-const api = new Hono();
+const api = new OpenAPIHono();
 // Health (/, /system/health, /system/state)
 api.route("/", healthRouter(db));
 // Sessions (/sessions/*, summary, sync)
@@ -95,15 +95,12 @@ app.route("/api", api);
 // Telegram webhook lives outside /api/ — Telegram posts here directly
 app.route("/telegram", telegramRouter(db));
 
-// ---- OpenAPI docs ----
-app.get("/api/openapi.json", (c) =>
-  c.json({
-    openapi: "3.1.0",
-    info: { title: "Command Centre API", version: "0.1.0" },
-    paths: {},
-    note: "Full OpenAPI spec generation planned for Phase 4",
-  })
-);
+// ---- OpenAPI spec + Scalar UI ----
+app.doc("/api/openapi.json", {
+  openapi: "3.1.0",
+  info: { title: "Command Centre API", version: "0.1.0", description: "Local Claude Code observability + mission control dashboard" },
+  servers: [{ url: `http://${HOST}:${PORT}` }],
+});
 app.get(
   "/api/docs",
   apiReference({ spec: { url: "/api/openapi.json" }, pageTitle: "Command Centre" })

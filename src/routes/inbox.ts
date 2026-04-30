@@ -1,44 +1,121 @@
-import { Hono } from "hono";
+import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import type { Database } from "bun:sqlite";
 import { execWrite } from "../db";
+import { injectMessage } from "../lib/dispatcher";
+import { randomUUID } from "crypto";
+import { InboxMessageSchema, ErrorSchema, OkSchema } from "../lib/openapi_schemas";
+
+const MsgIdParam = z.object({ id: z.string() });
+
+const getInbox = createRoute({
+  method: "get", path: "/", tags: ["Inbox"], summary: "List inbox messages",
+  request: { query: z.object({ unread: z.enum(["true", "false"]).optional() }) },
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ messages: z.array(InboxMessageSchema), unread_count: z.number() }) } },
+      description: "OK",
+    },
+  },
+});
+
+const createMessage = createRoute({
+  method: "post", path: "/", tags: ["Inbox"], summary: "Post an agent-to-user inbox message",
+  request: {
+    body: {
+      content: { "application/json": { schema: z.object({ session_id: z.string().nullable().optional(), body: z.string().min(1) }) } },
+      required: true,
+    },
+  },
+  responses: {
+    201: { content: { "application/json": { schema: z.object({ message_id: z.string() }) } }, description: "Created" },
+  },
+});
+
+const markRead = createRoute({
+  method: "post", path: "/{id}/read", tags: ["Inbox"], summary: "Mark a message as read",
+  request: { params: MsgIdParam },
+  responses: {
+    200: { content: { "application/json": { schema: OkSchema } }, description: "OK" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+  },
+});
+
+const replyMessage = createRoute({
+  method: "post", path: "/{id}/reply", tags: ["Inbox"], summary: "Send a user reply into the running task",
+  request: {
+    params: MsgIdParam,
+    body: { content: { "application/json": { schema: z.object({ text: z.string().min(1) }) } }, required: true },
+  },
+  responses: {
+    200: { content: { "application/json": { schema: z.object({ replied: z.boolean() }) } }, description: "OK" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Message or running task not found" },
+  },
+});
+
+const deleteMessage = createRoute({
+  method: "delete", path: "/{id}", tags: ["Inbox"], summary: "Delete an inbox message",
+  request: { params: MsgIdParam },
+  responses: {
+    200: { content: { "application/json": { schema: OkSchema } }, description: "OK" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+  },
+});
 
 export function inboxRouter(db: Database) {
-  const app = new Hono();
+  const app = new OpenAPIHono();
 
-  app.get("/", (c) => {
-    const unreadOnly = c.req.query("unread") === "true";
-    const rows = db.prepare(`
+  app.openapi(getInbox, (c) => {
+    const { unread } = c.req.valid("query");
+    const messages = db.prepare(`
       SELECT i.*, s.title AS session_title
-      FROM ops_inbox i
-      LEFT JOIN sessions s ON s.session_id = i.session_id
-      ${unreadOnly ? "WHERE i.read = 0" : ""}
-      ORDER BY i.read ASC, i.created_at DESC
-      LIMIT 100
-    `).all();
-    const unreadCount = (db.prepare(`SELECT COUNT(*) AS n FROM ops_inbox WHERE read=0`).get() as { n: number }).n;
-    return c.json({ messages: rows, unread_count: unreadCount });
+      FROM ops_inbox i LEFT JOIN sessions s ON s.session_id = i.session_id
+      ${unread === "true" ? "WHERE i.read = 0" : ""}
+      ORDER BY i.read ASC, i.created_at DESC LIMIT 100
+    `).all() as z.infer<typeof InboxMessageSchema>[];
+    const unread_count = (db.prepare(`SELECT COUNT(*) AS n FROM ops_inbox WHERE read=0`).get() as { n: number }).n;
+    return c.json({ messages, unread_count }, 200);
   });
 
-  app.post("/:id/read", (c) => {
-    const id = c.req.param("id");
-    if (!db.prepare(`SELECT 1 FROM ops_inbox WHERE message_id=?`).get(id)) {
-      return c.json({ error: "not found" }, 404);
-    }
+  app.openapi(createMessage, async (c) => {
+    const { session_id, body } = c.req.valid("json");
+    const messageId = randomUUID();
     execWrite(db, () => {
-      db.prepare(`UPDATE ops_inbox SET read=1 WHERE message_id=?`).run(id);
+      db.prepare(`INSERT INTO ops_inbox (message_id, session_id, body, read, created_at) VALUES (?,?,?,0,?)`)
+        .run(messageId, session_id ?? null, body, new Date().toISOString());
     });
-    return c.json({ ok: true });
+    return c.json({ message_id: messageId }, 201);
   });
 
-  app.delete("/:id", (c) => {
-    const id = c.req.param("id");
-    if (!db.prepare(`SELECT 1 FROM ops_inbox WHERE message_id=?`).get(id)) {
+  app.openapi(markRead, (c) => {
+    const { id } = c.req.valid("param");
+    if (!db.prepare(`SELECT 1 FROM ops_inbox WHERE message_id=?`).get(id))
       return c.json({ error: "not found" }, 404);
+    execWrite(db, () => { db.prepare(`UPDATE ops_inbox SET read=1 WHERE message_id=?`).run(id); });
+    return c.json({ ok: true as const }, 200);
+  });
+
+  app.openapi(replyMessage, async (c) => {
+    const { id } = c.req.valid("param");
+    const msg = db.prepare(`SELECT session_id FROM ops_inbox WHERE message_id=?`).get(id) as { session_id: string | null } | undefined;
+    if (!msg) return c.json({ error: "not found" }, 404);
+    const { text } = c.req.valid("json");
+    let replied = false;
+    if (msg.session_id) {
+      const task = db.prepare(`SELECT task_id FROM ops_tasks WHERE session_id=? AND status='running' LIMIT 1`).get(msg.session_id) as { task_id: string } | undefined;
+      if (task) {
+        injectMessage(db, task.task_id, text);
+        replied = true;
+      }
     }
-    execWrite(db, () => {
-      db.prepare(`DELETE FROM ops_inbox WHERE message_id=?`).run(id);
-    });
-    return c.json({ ok: true });
+    return c.json({ replied }, 200);
+  });
+
+  app.openapi(deleteMessage, (c) => {
+    const { id } = c.req.valid("param");
+    if (!db.prepare(`SELECT 1 FROM ops_inbox WHERE message_id=?`).get(id))
+      return c.json({ error: "not found" }, 404);
+    execWrite(db, () => { db.prepare(`DELETE FROM ops_inbox WHERE message_id=?`).run(id); });
+    return c.json({ ok: true as const }, 200);
   });
 
   return app;
