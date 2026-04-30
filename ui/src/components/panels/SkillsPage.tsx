@@ -1,0 +1,22 @@
+import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
+import { MCPPanel } from "./MCPPanel";
+import { SkillsRegistry, SkillCostCard, ContextHealthCard } from "./SkillsPanels";
+
+export function SkillsPage() {
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <SkillCostCard />
+        <ContextHealthCard />
+      </div>
+
+      <CollapsibleSection id="mcp-servers" title="MCP Servers">
+        <MCPPanel />
+      </CollapsibleSection>
+
+      <CollapsibleSection id="skills-registry" title="Skills Registry">
+        <SkillsRegistry />
+      </CollapsibleSection>
+    </div>
+  );
+}

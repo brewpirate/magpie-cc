@@ -1,0 +1,26 @@
+{
+  "name": "command-center",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --hot src/index.ts",
+    "start": "bun run src/index.ts",
+    "test": "bun test ./tests/",
+    "sync": "bun run src/lib/sync_sessions.ts --once",
+    "doctor": "bun run src/scripts/doctor.ts",
+    "setup:otel": "bun run src/scripts/setup_otel.ts",
+    "ui:dev": "cd ui && bun run dev",
+    "ui:build": "cd ui && bun run build"
+  },
+  "dependencies": {
+    "@hono/zod-openapi": "^0.18.4",
+    "@scalar/hono-api-reference": "^0.5.179",
+    "hono": "^4.6.14",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.1.14",
+    "typescript": "^5.7.2"
+  }
+}

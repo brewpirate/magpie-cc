@@ -1,0 +1,94 @@
+const BASE = "";
+
+async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, init);
+  if (!res.ok) throw new Error(`${res.status} ${res.url}`);
+  return res.json() as Promise<T>;
+}
+
+// ---- Types ----
+export interface HealthResponse { ok: boolean; ts: string; }
+export interface SystemHealth {
+  ok: boolean; uptime_ms: number; memory_rss_mb: number;
+  otel_last_event_at: string | null; sync_last_at: string | null;
+  otel_drops_total: number; tzname: string;
+}
+export interface Summary {
+  today_sessions: number; today_tokens: number; today_tools: number; today_errors: number;
+}
+export interface Session {
+  session_id: string; source: string; cwd: string | null; git_branch: string | null;
+  model: string | null; started_at: string | null; ended_at: string | null;
+  total_tokens: number; effective_tokens: number; cost_usd: number | null;
+  error_count: number; stop_reason: string | null; title: string | null;
+}
+export interface SessionsResponse { total: number; page: number; limit: number; sessions: Session[]; }
+export interface LiveSession extends Session { state: string | null; current_tool: string | null; }
+export interface TokenUsageDay {
+  date: string; model: string; source: string;
+  input_tokens: number; output_tokens: number; cache_read_tokens: number; cache_create_tokens: number;
+}
+export interface TokenUsageResponse { totals: Record<string, number | null>; daily: TokenUsageDay[]; }
+export interface CacheResponse {
+  hit_rate: number; low_sample: boolean; billable_tokens: number;
+  daily: Array<{ date: string; hit_rate: number; billable_tokens: number }>;
+}
+export interface OutcomeDay {
+  date: string; errored: number; rate_limited: number; truncated: number; unfinished: number; ok: number; total: number;
+}
+export interface ToolLatency {
+  tool_name: string; call_count: number; p50_ms: number | null; p95_ms: number | null; max_ms: number | null; error_rate: number;
+}
+export interface McpServer { server: string; totalCalls: number; errorCount: number; avgLatencyMs: number | null; p95LatencyMs: number | null; }
+export interface McpTool { tool: string; callCount: number; p50Ms: number | null; p95Ms: number | null; maxMs: number | null; errorRate: number; }
+export interface Skill {
+  name: string; environment: string; description: string | null; path: string;
+  autonomy_level: string; user_invocable: number; script_count: number; last_modified: string | null;
+}
+export interface AttentionIssue { type: string; message: string; }
+export interface ProductivityTotals { [k: string]: number; }
+export interface OtelEvent {
+  id: number; event_name: string; session_id: string | null; tool_name: string | null;
+  timestamp: string; mcp_server_name: string | null; mcp_tool_name: string | null; error_message: string | null;
+}
+
+// ---- Fetchers ----
+export const api = {
+  health: () => apiFetch<HealthResponse>("/api/health"),
+  systemHealth: () => apiFetch<SystemHealth>("/api/system/health"),
+  systemState: () => apiFetch<Record<string, string>>("/api/system/state"),
+  summary: () => apiFetch<Summary>("/api/summary"),
+  attention: () => apiFetch<{ issues: AttentionIssue[]; all_clear: boolean }>("/api/attention"),
+
+  sessions: (params?: Record<string, string>) =>
+    apiFetch<SessionsResponse>(`/api/sessions?${new URLSearchParams(params)}`),
+  sessionDetails: (id: string) => apiFetch(`/api/sessions/${id}`),
+  liveSessions: () => apiFetch<{ sessions: LiveSession[] }>("/api/sessions/live"),
+  liveSessionState: (sid: string) => apiFetch(`/api/sessions/live/${sid}/state`),
+  sessionOutcomes: (range: string) => apiFetch<{ daily: OutcomeDay[] }>(`/api/sessions/outcomes?range=${range}`),
+  sessionsByProject: (range: string) => apiFetch<{ projects: unknown[] }>(`/api/sessions/by-project?range=${range}`),
+
+  tokenUsage: (range: string) => apiFetch<TokenUsageResponse>(`/api/usage/tokens?range=${range}`),
+  cacheEfficiency: (range: string) => apiFetch<CacheResponse>(`/api/usage/cache?range=${range}`),
+  toolLatency: (range: string) => apiFetch<{ tools: ToolLatency[] }>(`/api/tools/latency?range=${range}`),
+  hookActivity: (range: string) => apiFetch(`/api/hooks/activity?range=${range}`),
+  agentFanout: (range: string) => apiFetch(`/api/tools/agent-fanout?range=${range}`),
+  editDecisions: (range: string) => apiFetch(`/api/tools/edit-decisions?range=${range}`),
+  productivity: (range: string) => apiFetch(`/api/activity/productivity?range=${range}`),
+  pressure: () => apiFetch(`/api/system/pressure`),
+
+  mcp: (range = "7d") => apiFetch<{ servers: McpServer[] }>(`/api/mcp?range=${range}`),
+  mcpTools: (server: string, range = "7d") =>
+    apiFetch<{ server: string; tools: McpTool[] }>(`/api/mcp/${encodeURIComponent(server)}/tools?range=${range}`),
+
+  skills: (params?: Record<string, string>) =>
+    apiFetch<{ skills: Skill[] }>(`/api/skills?${new URLSearchParams(params)}`),
+  syncSkills: () => apiFetch("/api/skills/sync", { method: "POST" }),
+  updateSkillAutonomy: (name: string, level: string) =>
+    apiFetch(`/api/skills/${encodeURIComponent(name)}/autonomy`, {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ autonomy_level: level }),
+    }),
+
+  sync: () => apiFetch("/api/sync", { method: "POST" }),
+};

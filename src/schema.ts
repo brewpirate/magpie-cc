@@ -1,0 +1,169 @@
+// All Phase-1 schema. CREATE TABLE IF NOT EXISTS — idempotent.
+// Phase-2 dispatcher tables (ops_tasks, ops_schedules, ops_decisions, ops_inbox,
+// notification_log) are intentionally omitted; adding them later is a re-run of
+// db.init().
+
+export const SCHEMA_DDL = [
+  // ---- session-derived from JSONL ingest ----
+  `CREATE TABLE IF NOT EXISTS sessions (
+    session_id TEXT PRIMARY KEY,
+    source TEXT NOT NULL DEFAULT 'ide',
+    cwd TEXT,
+    git_branch TEXT,
+    model TEXT,
+    started_at TEXT,
+    ended_at TEXT,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_create_tokens INTEGER NOT NULL DEFAULT 0,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    effective_tokens INTEGER NOT NULL DEFAULT 0,
+    cost_usd REAL,
+    duration_ms INTEGER,
+    error_count INTEGER NOT NULL DEFAULT 0,
+    rate_limit_hit INTEGER NOT NULL DEFAULT 0,
+    stop_reason TEXT,
+    title TEXT,
+    synced_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_sessions_cwd ON sessions(cwd)`,
+
+  `CREATE TABLE IF NOT EXISTS token_usage (
+    date TEXT NOT NULL,
+    model TEXT NOT NULL,
+    source TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_create_tokens INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (date, model, source)
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS tool_calls (
+    session_id TEXT NOT NULL,
+    tool_use_id TEXT NOT NULL,
+    tool_name TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    duration_ms INTEGER,
+    error TEXT,
+    PRIMARY KEY (session_id, tool_use_id)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_tool_calls_name_ts ON tool_calls(tool_name, ts)`,
+
+  // ---- OTEL ingest ----
+  `CREATE TABLE IF NOT EXISTS otel_events (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_name TEXT NOT NULL,
+    session_id TEXT,
+    prompt_id TEXT,
+    timestamp TEXT NOT NULL,
+    model TEXT,
+    tool_name TEXT,
+    tool_success INTEGER,
+    tool_duration_ms INTEGER,
+    tool_error TEXT,
+    cost_usd REAL,
+    api_duration_ms INTEGER,
+    input_tokens INTEGER,
+    output_tokens INTEGER,
+    cache_read_tokens INTEGER,
+    cache_create_tokens INTEGER,
+    speed TEXT,
+    error_message TEXT,
+    status_code TEXT,
+    attempt_count INTEGER,
+    skill_name TEXT,
+    skill_source TEXT,
+    prompt_length INTEGER,
+    decision TEXT,
+    decision_source TEXT,
+    request_id TEXT,
+    tool_result_size_bytes INTEGER,
+    mcp_server_scope TEXT,
+    plugin_name TEXT,
+    plugin_version TEXT,
+    marketplace_name TEXT,
+    install_trigger TEXT,
+    mcp_server_name TEXT,
+    mcp_tool_name TEXT,
+    received_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_otel_events_ts ON otel_events(timestamp DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_otel_events_event ON otel_events(event_name, timestamp DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_otel_events_session ON otel_events(session_id, timestamp DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_otel_events_tool ON otel_events(tool_name, timestamp DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_otel_events_mcp ON otel_events(mcp_server_name, mcp_tool_name)`,
+
+  `CREATE TABLE IF NOT EXISTS otel_metrics (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    metric_name TEXT NOT NULL,
+    metric_type TEXT NOT NULL,
+    value REAL NOT NULL,
+    session_id TEXT,
+    model TEXT,
+    timestamp TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_otel_metrics_name_ts ON otel_metrics(metric_name, timestamp DESC)`,
+
+  // ---- MCP ----
+  `CREATE TABLE IF NOT EXISTS mcp_stats (
+    server TEXT PRIMARY KEY,
+    tools INTEGER,
+    total_tokens INTEGER,
+    error TEXT,
+    measured_at TEXT NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS mcp_schemas (
+    server TEXT NOT NULL,
+    tool TEXT NOT NULL,
+    schema_json TEXT,
+    tokens INTEGER,
+    collected_at TEXT NOT NULL,
+    PRIMARY KEY (server, tool)
+  )`,
+
+  // ---- Skills ----
+  `CREATE TABLE IF NOT EXISTS skills (
+    name TEXT PRIMARY KEY,
+    environment TEXT NOT NULL,
+    description TEXT,
+    path TEXT,
+    autonomy_level TEXT NOT NULL DEFAULT 'review',
+    user_invocable INTEGER NOT NULL DEFAULT 0,
+    script_count INTEGER NOT NULL DEFAULT 0,
+    last_modified TEXT
+  )`,
+
+  // ---- KV / activity / live state ----
+  `CREATE TABLE IF NOT EXISTS system_state (
+    key TEXT PRIMARY KEY,
+    value TEXT,
+    updated_at TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS activities (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    event_type TEXT NOT NULL,
+    detail TEXT,
+    metadata TEXT,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_activities_event_ts ON activities(event_type, created_at DESC)`,
+
+  `CREATE TABLE IF NOT EXISTS live_session_state (
+    session_id TEXT PRIMARY KEY,
+    state TEXT,
+    current_tool TEXT,
+    updated_at TEXT NOT NULL
+  )`,
+
+  // ---- internal: incremental JSONL parsing ----
+  `CREATE TABLE IF NOT EXISTS jsonl_offsets (
+    path TEXT PRIMARY KEY,
+    offset INTEGER NOT NULL,
+    mtime REAL NOT NULL,
+    session_id TEXT
+  )`,
+];

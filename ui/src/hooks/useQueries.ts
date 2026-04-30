@@ -1,0 +1,41 @@
+import { useQuery } from "@tanstack/react-query";
+import { api } from "@/lib/api";
+
+export const useHealth = () => useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 30_000 });
+export const useSystemHealth = () => useQuery({ queryKey: ["systemHealth"], queryFn: api.systemHealth, refetchInterval: 30_000 });
+export const useSummary = () => useQuery({ queryKey: ["summary"], queryFn: api.summary, refetchInterval: 30_000 });
+export const useAttention = () => useQuery({ queryKey: ["attention"], queryFn: api.attention, refetchInterval: 10_000 });
+export const useLiveSessions = () => useQuery({ queryKey: ["liveSessions"], queryFn: api.liveSessions, refetchInterval: 5_000 });
+export const useSessionDetails = (id: string) => useQuery({ queryKey: ["session", id], queryFn: () => api.sessionDetails(id) });
+
+export const useTokenUsage = (range: string) =>
+  useQuery({ queryKey: ["tokenUsage", range], queryFn: () => api.tokenUsage(range), staleTime: 60_000 });
+export const useCacheEfficiency = (range: string) =>
+  useQuery({ queryKey: ["cacheEfficiency", range], queryFn: () => api.cacheEfficiency(range), staleTime: 60_000 });
+export const useSessionOutcomes = (range: string) =>
+  useQuery({ queryKey: ["sessionOutcomes", range], queryFn: () => api.sessionOutcomes(range), staleTime: 60_000 });
+export const useToolLatency = (range: string) =>
+  useQuery({ queryKey: ["toolLatency", range], queryFn: () => api.toolLatency(range), staleTime: 60_000 });
+export const useHookActivity = (range: string) =>
+  useQuery({ queryKey: ["hookActivity", range], queryFn: () => api.hookActivity(range), staleTime: 60_000 });
+export const useSessionsByProject = (range: string) =>
+  useQuery({ queryKey: ["sessionsByProject", range], queryFn: () => api.sessionsByProject(range), staleTime: 60_000 });
+export const useAgentFanout = (range: string) =>
+  useQuery({ queryKey: ["agentFanout", range], queryFn: () => api.agentFanout(range), staleTime: 60_000 });
+export const useEditDecisions = (range: string) =>
+  useQuery({ queryKey: ["editDecisions", range], queryFn: () => api.editDecisions(range), staleTime: 60_000 });
+export const useProductivity = (range: string) =>
+  useQuery({ queryKey: ["productivity", range], queryFn: () => api.productivity(range), staleTime: 60_000 });
+export const usePressure = () =>
+  useQuery({ queryKey: ["pressure"], queryFn: api.pressure, staleTime: 60_000 });
+
+export const useSessions = (params?: Record<string, string>) =>
+  useQuery({ queryKey: ["sessions", params], queryFn: () => api.sessions(params), staleTime: 30_000 });
+
+export const useMcp = (range = "7d") =>
+  useQuery({ queryKey: ["mcp", range], queryFn: () => api.mcp(range), staleTime: 60_000 });
+export const useMcpTools = (server: string, range = "7d", enabled = true) =>
+  useQuery({ queryKey: ["mcpTools", server, range], queryFn: () => api.mcpTools(server, range), enabled, staleTime: 60_000 });
+
+export const useSkills = (params?: Record<string, string>) =>
+  useQuery({ queryKey: ["skills", params], queryFn: () => api.skills(params), staleTime: 60_000 });

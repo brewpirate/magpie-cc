@@ -1,0 +1,89 @@
+#!/usr/bin/env bun
+import { readFileSync, existsSync } from "fs";
+import { homedir } from "os";
+import { join } from "path";
+
+const PORT = process.env.PORT ?? "8765";
+const CC_DIR = process.env.CC_DIR ?? join(homedir(), ".claude");
+const DB_PATH = process.env.DB_PATH ?? join(homedir(), ".claude", "command-centre.db");
+
+let ok = true;
+function pass(msg: string) { console.log(`  ✓ ${msg}`); }
+function fail(msg: string) { console.log(`  ✗ ${msg}`); ok = false; }
+function warn(msg: string) { console.log(`  ! ${msg}`); }
+
+console.log("\nClaude Code Command Centre — doctor\n");
+
+// 1. Bun version
+const bunVer = Bun.version;
+const [major, minor] = bunVer.split(".").map(Number);
+if (major > 1 || (major === 1 && minor >= 1)) {
+  pass(`Bun ${bunVer}`);
+} else {
+  fail(`Bun ${bunVer} — requires ≥1.1`);
+}
+
+// 2. Server reachable
+try {
+  const res = await fetch(`http://127.0.0.1:${PORT}/api/health`);
+  if (res.ok) {
+    const data = await res.json() as { ok: boolean };
+    pass(`Server reachable at :${PORT}`);
+    // 3. System health
+    try {
+      const health = await fetch(`http://127.0.0.1:${PORT}/api/system/health`).then(r => r.json()) as Record<string, unknown>;
+      const drops = health.otel_drops_total as number ?? 0;
+      if (drops > 0) warn(`OTEL drops: ${drops} — check attribute schema`);
+      else pass("OTEL drops: 0");
+
+      const lastEvent = health.otel_last_event_at as string | null;
+      if (!lastEvent) {
+        warn("No OTEL events yet — is OTEL enabled in ~/.claude/settings.json?");
+      } else {
+        const age = (Date.now() - new Date(lastEvent).getTime()) / 1000;
+        if (age < 3600) pass(`Last OTEL event: ${Math.round(age)}s ago`);
+        else warn(`Last OTEL event: ${Math.round(age / 3600)}h ago — Claude Code may not be running`);
+      }
+    } catch { warn("Could not fetch /api/system/health"); }
+  } else {
+    fail(`Server returned ${res.status}`);
+  }
+} catch {
+  fail(`Server not reachable at :${PORT} — run: ./cc start`);
+}
+
+// 4. DB file
+if (existsSync(DB_PATH)) {
+  pass(`Database exists: ${DB_PATH}`);
+} else {
+  warn(`Database not found at ${DB_PATH} — will be created on first start`);
+}
+
+// 5. OTEL in settings
+const settingsPath = join(CC_DIR, "settings.json");
+if (existsSync(settingsPath)) {
+  try {
+    const settings = JSON.parse(readFileSync(settingsPath, "utf8")) as Record<string, unknown>;
+    const otel = (settings as Record<string, Record<string, string> | undefined>)["env"];
+    if (otel?.["OTEL_EXPORTER_OTLP_ENDPOINT"]) {
+      pass(`OTEL endpoint: ${otel["OTEL_EXPORTER_OTLP_ENDPOINT"]}`);
+    } else {
+      warn("OTEL not configured in settings.json — run: ./cc setup-otel");
+    }
+  } catch { warn(`Could not parse ${settingsPath}`); }
+} else {
+  warn(`~/.claude/settings.json not found`);
+}
+
+// 6. Session count
+try {
+  const sessRes = await fetch(`http://127.0.0.1:${PORT}/api/sessions`);
+  if (sessRes.ok) {
+    const data = await sessRes.json() as { total: number };
+    if (data.total > 0) pass(`Sessions in DB: ${data.total}`);
+    else warn("No sessions in DB yet — run: ./cc sync");
+  }
+} catch { /* server already flagged */ }
+
+console.log(`\n${ok ? "All checks passed." : "Some checks failed — see above."}\n`);
+process.exit(ok ? 0 : 1);

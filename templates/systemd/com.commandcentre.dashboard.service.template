@@ -1,0 +1,23 @@
+[Unit]
+Description=Claude Code Command Centre Dashboard
+After=network.target
+
+[Service]
+Type=simple
+WorkingDirectory={{INSTALL_DIR}}
+ExecStart={{BUN_BIN}} run {{INSTALL_DIR}}/src/index.ts
+Restart=on-failure
+RestartSec=5
+
+# Environment
+Environment=PORT={{PORT}}
+Environment=DB_PATH={{DB_PATH}}
+Environment=CC_DIR={{CC_DIR}}
+
+# Logging — journald captures stdout/stderr
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cc-dashboard
+
+[Install]
+WantedBy=default.target
