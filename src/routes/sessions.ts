@@ -73,6 +73,20 @@ const getByProject = createRoute({
   },
 });
 
+const getProjectList = createRoute({
+  method: "get", path: "/projects/list", tags: ["Sessions"], summary: "All distinct project cwds sorted by recent activity",
+  responses: {
+    200: {
+      content: { "application/json": { schema: z.object({ projects: z.array(z.object({
+        cwd: z.string(),
+        session_count: z.number(),
+        last_active: z.string().nullable(),
+      })) }) } },
+      description: "OK",
+    },
+  },
+});
+
 const getSessionDetail = createRoute({
   method: "get", path: "/{id}", tags: ["Sessions"], summary: "Session detail with tool timeline",
   request: { params: z.object({ id: z.string() }) },
@@ -177,6 +191,19 @@ export function sessionsRouter(db: Database) {
     `).all() as { date: string; errored: number; rate_limited: number; truncated: number; unfinished: number; ok: number; total: number }[];
 
     return c.json({ daily }, 200);
+  });
+
+  app.openapi(getProjectList, (c) => {
+    const projects = db.prepare(`
+      SELECT cwd,
+             COUNT(*) AS session_count,
+             MAX(started_at) AS last_active
+      FROM sessions
+      WHERE cwd IS NOT NULL AND TRIM(cwd) != ''
+      GROUP BY cwd
+      ORDER BY last_active DESC
+    `).all() as { cwd: string; session_count: number; last_active: string | null }[];
+    return c.json({ projects }, 200);
   });
 
   app.openapi(getByProject, (c) => {

@@ -23,6 +23,7 @@ import { inboxRouter } from "./routes/inbox";
 import { telegramRouter } from "./routes/telegram";
 import { runNotifier } from "./lib/notifier";
 import { startLongPoll } from "./lib/telegram_handler";
+import { terminalWs } from "./lib/terminal_ws";
 
 const PORT = parseInt(process.env.PORT ?? "8765", 10);
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -120,7 +121,11 @@ app.get(
 // ---- Serve UI ----
 const uiDistPath = new URL("../ui/dist", import.meta.url).pathname;
 app.use("/*", serveStatic({ root: uiDistPath }));
-app.get("/*", serveStatic({ path: `${uiDistPath}/index.html` }));
+// SPA fallback: any unmatched non-API route returns index.html so client-side router can handle it
+app.notFound(async (c) => {
+  const html = await Bun.file(`${uiDistPath}/index.html`).text();
+  return c.html(html);
+});
 
 // ---- Background loops ----
 let syncRunning = false;
@@ -169,10 +174,23 @@ syncSessions(db)
   .then(() => syncSkills(db))
   .catch((e) => console.error("[startup sync]", e));
 
-console.log(`Command Centre listening on http://${HOST}:${PORT}`);
-
-export default {
+Bun.serve<{ sid: string }, never>({
   port: PORT,
   hostname: HOST,
-  fetch: app.fetch,
-};
+  fetch(req, server) {
+    const url = new URL(req.url);
+    if (url.pathname === "/ws/terminal") {
+      const sid = url.searchParams.get("sid") ?? crypto.randomUUID();
+      if (server.upgrade(req, { data: { sid } })) return; // WebSocket handed off
+      return new Response("expected websocket upgrade", { status: 426 });
+    }
+    return app.fetch(req, server);
+  },
+  websocket: {
+    open(ws) { terminalWs.open(ws); },
+    message(ws, msg) { terminalWs.message(ws, msg); },
+    close(ws) { terminalWs.close(ws); },
+  },
+});
+
+console.log(`Command Centre listening on http://${HOST}:${PORT}`);
