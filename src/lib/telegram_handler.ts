@@ -56,7 +56,7 @@ async function handleCallbackQuery(
     const task = db.prepare(`SELECT status FROM ops_tasks WHERE task_id=?`).get(id) as { status: string } | undefined;
     if (task?.status !== "failed") { await answerCallbackQuery(token, queryId, "Only failed tasks can be re-run"); return; }
     execWrite(db, () => {
-      db.prepare(`UPDATE ops_tasks SET status='pending', started_at=NULL, ended_at=NULL, session_id=NULL, result_summary=NULL WHERE task_id=?`).run(id);
+      db.prepare(`UPDATE ops_tasks SET status='pending', started_at=NULL, ended_at=NULL, session_id=NULL, output_summary=NULL WHERE task_id=?`).run(id);
     });
     const { enqueue } = await import("./dispatcher");
     enqueue(db, id);

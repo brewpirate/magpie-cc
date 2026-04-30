@@ -2,6 +2,7 @@
 import { readFileSync, existsSync } from "fs";
 import { homedir } from "os";
 import { join } from "path";
+import { spawnSync } from "child_process";
 
 const PORT = process.env.PORT ?? "8765";
 const CC_DIR = process.env.CC_DIR ?? join(homedir(), ".claude");
@@ -102,7 +103,31 @@ try {
   }
 } catch { /* PID dir may not exist yet */ }
 
-// 8. Telegram
+// 8. claude CLI on PATH
+{
+  const which = spawnSync("which", ["claude"], { encoding: "utf8" });
+  if (which.status === 0 && which.stdout.trim()) {
+    pass(`claude CLI on PATH: ${which.stdout.trim()}`);
+  } else {
+    warn("claude CLI not on PATH — dispatcher cannot spawn tasks. Install from https://claude.com/claude-code");
+  }
+}
+
+// 9. systemd user services
+if (spawnSync("which", ["systemctl"], { encoding: "utf8" }).status === 0) {
+  for (const unit of ["com.commandcentre.dashboard", "com.commandcentre.telegram"]) {
+    const r = spawnSync("systemctl", ["--user", "is-active", `${unit}.service`], { encoding: "utf8" });
+    const state = r.stdout.trim();
+    if (state === "active") pass(`systemd: ${unit} active`);
+    else if (state === "inactive") warn(`systemd: ${unit} inactive — start with: systemctl --user start ${unit}`);
+    else if (state === "failed") fail(`systemd: ${unit} failed — see: journalctl --user -u ${unit}`);
+    else warn(`systemd: ${unit} not installed (state: ${state || "unknown"})`);
+  }
+} else {
+  warn("systemctl not available — skipping service checks (manual start via ./cc start)");
+}
+
+// 10. Telegram
 try {
   const tgRes = await fetch(`http://127.0.0.1:${PORT}/api/telegram/status`);
   if (tgRes.ok) {

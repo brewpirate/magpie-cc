@@ -18,7 +18,7 @@ interface Task {
   task_id: string; title: string; prompt: string; cwd: string | null;
   model: string | null; status: string; session_id: string | null;
   consecutive_failures: number; created_at: string;
-  started_at: string | null; ended_at: string | null; result_summary: string | null;
+  started_at: string | null; ended_at: string | null;
   priority: string; quadrant: string | null; requires_approval: number;
   risk_level: string; dry_run: number; execution_mode: string;
   assigned_skill: string | null; approved_at: string | null;

@@ -163,7 +163,7 @@ export function tasksRouter(db: Database) {
     execWrite(db, () => {
       db.prepare(`
         UPDATE ops_tasks SET status='pending', started_at=NULL, ended_at=NULL,
-          session_id=NULL, result_summary=NULL WHERE task_id=?
+          session_id=NULL, output_summary=NULL WHERE task_id=?
       `).run(id);
     });
     enqueue(db, id);
