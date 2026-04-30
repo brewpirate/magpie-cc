@@ -1,1 +1,4 @@
 data/
+ui/dist/
+.local/
+tmp/
