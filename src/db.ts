@@ -37,6 +37,21 @@ export function initSchema(db: Database): void {
   migrateAddColumn(db, "ops_tasks", "duration_ms", "INTEGER");
   migrateAddColumn(db, "ops_tasks", "output_summary", "TEXT");
   migrateAddColumn(db, "notification_log", "snoozed_until", "TEXT");
+  migrateDropResultSummary(db);
+}
+
+/**
+ * Backfill `output_summary` from the legacy `result_summary` column on
+ * existing DBs, then drop `result_summary`. Idempotent — no-op once dropped.
+ */
+function migrateDropResultSummary(db: Database): void {
+  const cols = db.query(`PRAGMA table_info(ops_tasks)`).all() as Array<{ name: string }>;
+  if (!cols.some((c) => c.name === "result_summary")) return;
+  db.exec(
+    `UPDATE ops_tasks SET output_summary = result_summary
+     WHERE output_summary IS NULL AND result_summary IS NOT NULL`
+  );
+  db.exec(`ALTER TABLE ops_tasks DROP COLUMN result_summary`);
 }
 
 /**

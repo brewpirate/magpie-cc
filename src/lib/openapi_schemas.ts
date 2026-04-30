@@ -44,7 +44,6 @@ export const TaskSchema = z.object({
   created_at: z.string(),
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
-  result_summary: z.string().nullable(),
   priority: z.enum(["high", "medium", "low"]),
   quadrant: z.string().nullable(),
   requires_approval: z.number(),

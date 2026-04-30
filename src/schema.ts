@@ -178,7 +178,6 @@ export const SCHEMA_DDL = [
     created_at TEXT NOT NULL,
     started_at TEXT,
     ended_at TEXT,
-    result_summary TEXT,
     priority TEXT NOT NULL DEFAULT 'medium',
     quadrant TEXT,
     requires_approval INTEGER NOT NULL DEFAULT 0,

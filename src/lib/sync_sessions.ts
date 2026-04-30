@@ -81,11 +81,15 @@ function processLines(
     }
 
     const type = event["type"] as string | undefined;
-    const ts = (event["timestamp"] as string | undefined) ?? new Date().toISOString();
+    const rawTs = event["timestamp"] as string | undefined;
+    const ts = rawTs ?? new Date().toISOString();
 
-    // First line often has session metadata
-    if (!acc.startedAt || ts < acc.startedAt) acc.startedAt = ts;
-    if (!acc.endedAt || ts > acc.endedAt) acc.endedAt = ts;
+    // Only use real timestamps for start/end bounds — synthetic fallback timestamps
+    // (e.g. last-prompt events that lack a timestamp field) would corrupt ended_at.
+    if (rawTs) {
+      if (!acc.startedAt || ts < acc.startedAt) acc.startedAt = ts;
+      if (!acc.endedAt || ts > acc.endedAt) acc.endedAt = ts;
+    }
     if (event["cwd"] && !acc.cwd) acc.cwd = event["cwd"] as string;
     if (event["gitBranch"] && !acc.gitBranch) acc.gitBranch = event["gitBranch"] as string;
 
@@ -233,11 +237,14 @@ export async function syncSessions(db: Database, once = false): Promise<void> {
 
       if (!mtimeChanged && !sessionOpen && offsetRow) continue; // nothing new
 
-      // Incremental read from last offset (or 0 if file changed without offset)
-      // If mtime changed and we have an offset, read from offset forward.
-      // If session is being re-opened entirely (no offset), start from 0.
+      // Determine read start position.
+      // Re-read from 0 when: no offset exists, file changed without offset, or
+      // session is open (ended_at IS NULL) — needed when ended_at was cleared after a bad sync.
+      const sessionNeedsEndedAt = sessionOpen && sessionRow?.ended_at === null && offsetRow !== null;
       const startOffset =
-        mtimeChanged && offsetRow
+        sessionNeedsEndedAt
+          ? 0
+          : mtimeChanged && offsetRow
           ? offsetRow.offset
           : sessionOpen && offsetRow
           ? offsetRow.offset
@@ -302,14 +309,34 @@ export async function syncSessions(db: Database, once = false): Promise<void> {
       const syncedAt = new Date().toISOString();
 
       execWrite(db, () => {
-        // Upsert session
+        // Upsert session — ended_at is only written forward (never cleared once set)
         db.prepare(`
-          INSERT OR REPLACE INTO sessions (
+          INSERT INTO sessions (
             session_id, source, cwd, git_branch, model, started_at, ended_at,
             input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
             total_tokens, effective_tokens, cost_usd, duration_ms, error_count,
             rate_limit_hit, stop_reason, title, synced_at
           ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+          ON CONFLICT(session_id) DO UPDATE SET
+            source = excluded.source,
+            cwd = excluded.cwd,
+            git_branch = excluded.git_branch,
+            model = excluded.model,
+            started_at = excluded.started_at,
+            ended_at = CASE WHEN excluded.ended_at IS NOT NULL THEN excluded.ended_at ELSE sessions.ended_at END,
+            input_tokens = excluded.input_tokens,
+            output_tokens = excluded.output_tokens,
+            cache_read_tokens = excluded.cache_read_tokens,
+            cache_create_tokens = excluded.cache_create_tokens,
+            total_tokens = excluded.total_tokens,
+            effective_tokens = excluded.effective_tokens,
+            cost_usd = excluded.cost_usd,
+            duration_ms = excluded.duration_ms,
+            error_count = excluded.error_count,
+            rate_limit_hit = excluded.rate_limit_hit,
+            stop_reason = CASE WHEN excluded.stop_reason IS NOT NULL THEN excluded.stop_reason ELSE sessions.stop_reason END,
+            title = CASE WHEN excluded.title IS NOT NULL THEN excluded.title ELSE sessions.title END,
+            synced_at = excluded.synced_at
         `).run(
           acc.sessionId,
           acc.source,
