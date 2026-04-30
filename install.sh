@@ -10,12 +10,14 @@ SERVICE_NAME="com.commandcentre.dashboard"
 
 NO_SYSTEMD=0
 NO_OTEL=0
+WITH_TELEGRAM=0
 
 for arg in "$@"; do
   case $arg in
     --no-launchd|--no-systemd) NO_SYSTEMD=1 ;;
     --no-otel) NO_OTEL=1 ;;
-    --no-telegram) ;;  # Phase 3; ignored
+    --with-telegram) WITH_TELEGRAM=1 ;;
+    --no-telegram) ;;
   esac
 done
 
@@ -97,6 +99,16 @@ if [[ "$NO_OTEL" -eq 0 ]]; then
   read -r -p "Configure OTEL in ~/.claude/settings.json now? (Y/n): " ans
   if [[ "${ans:-y}" =~ ^[Yy] ]]; then
     bun run "$INSTALL_DIR/src/scripts/setup_otel.ts"
+  fi
+fi
+
+# ── 8. Telegram setup ──────────────────────────────────────────────────────────
+if [[ "$WITH_TELEGRAM" -eq 1 ]]; then
+  bun run "$INSTALL_DIR/src/scripts/setup_telegram.ts"
+elif [[ "$NO_SYSTEMD" -eq 0 ]]; then
+  read -r -p "Set up Telegram bridge now? (y/N): " ans
+  if [[ "${ans:-n}" =~ ^[Yy] ]]; then
+    bun run "$INSTALL_DIR/src/scripts/setup_telegram.ts"
   fi
 fi
 

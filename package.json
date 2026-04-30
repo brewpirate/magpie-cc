@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "bun run --hot src/index.ts",
     "start": "bun run src/index.ts",
-    "test": "bun test ./tests/*.test.ts",
+    "test": "bun test ./tests/telegram_bot.test.ts && bun test $(ls ./tests/*.test.ts | grep -v telegram_bot)",
     "sync": "bun run src/lib/sync_sessions.ts --once",
     "doctor": "bun run src/scripts/doctor.ts",
     "setup:otel": "bun run src/scripts/setup_otel.ts",

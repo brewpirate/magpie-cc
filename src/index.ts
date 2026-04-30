@@ -20,6 +20,9 @@ import { tasksRouter } from "./routes/tasks";
 import { schedulesRouter } from "./routes/schedules";
 import { decisionsRouter } from "./routes/decisions";
 import { inboxRouter } from "./routes/inbox";
+import { telegramRouter } from "./routes/telegram";
+import { runNotifier } from "./lib/notifier";
+import { startLongPoll } from "./lib/telegram_handler";
 
 const PORT = parseInt(process.env.PORT ?? "8765", 10);
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -70,6 +73,7 @@ api.route("/tasks", tasksRouter(db));
 api.route("/schedules", schedulesRouter(db));
 api.route("/decisions", decisionsRouter(db));
 api.route("/inbox", inboxRouter(db));
+api.route("/telegram", telegramRouter(db));
 
 // Emergency stop
 api.post("/system/emergency-stop", async (c) => {
@@ -87,6 +91,9 @@ api.get("/system/emergency-stop/status", (c) => {
 });
 
 app.route("/api", api);
+
+// Telegram webhook lives outside /api/ — Telegram posts here directly
+app.route("/telegram", telegramRouter(db));
 
 // ---- OpenAPI docs ----
 app.get("/api/openapi.json", (c) =>
@@ -128,6 +135,14 @@ setInterval(async () => {
 setInterval(() => {
   try { materializeSchedules(db); } catch (e) { console.error("[scheduler]", e); }
 }, 60_000);
+
+// Telegram notifier — runs every 10s
+setInterval(() => {
+  runNotifier(db).catch(e => console.error("[notifier]", e));
+}, 10_000);
+
+// Start long-poll if no webhook configured (no-op if webhook is set or Telegram not configured)
+startLongPoll(db).catch(e => console.error("[telegram]", e));
 
 // Nightly retention check (every 4h, only deletes if CC_RETENTION_*_DAYS > 0)
 setInterval(() => {
