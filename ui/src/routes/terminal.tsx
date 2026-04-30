@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { Terminal } from "xterm";
 import { FitAddon } from "xterm-addon-fit";
 import { ClipboardAddon } from "@xterm/addon-clipboard";
+import { TERMINAL_THEMES, DEFAULT_THEME } from "./terminal-themes";
 import "xterm/css/xterm.css";
 import "./terminal.css";
 
@@ -30,37 +31,134 @@ function shellQuote(s: string): string {
   return `'${s.replace(/'/g, "'\\''")}'`;
 }
 
-// Linear / Vercel style 16-color ANSI palette tuned to xterm
-const ANSI_THEME = {
-  background: "#0a0a0f",
-  foreground: "#e8e8f0",
-  cursor: "#4d7cff",
-  cursorAccent: "#0a0a0f",
-  selectionBackground: "#3d3d5c",
-  selectionForeground: "#ffffff",
-  black: "#1a1a27",
-  red: "#ef4444",
-  green: "#10b981",
-  yellow: "#f59e0b",
-  blue: "#4d7cff",
-  magenta: "#8b5cf6",
-  cyan: "#06b6d4",
-  white: "#e8e8f0",
-  brightBlack: "#5a5a70",
-  brightRed: "#f87171",
-  brightGreen: "#34d399",
-  brightYellow: "#fbbf24",
-  brightBlue: "#60a5fa",
-  brightMagenta: "#a78bfa",
-  brightCyan: "#22d3ee",
-  brightWhite: "#ffffff",
-};
+const SID_KEY = "cc-terminal-sid";
+const THEME_KEY = "cc-terminal-theme";
+
+function getOrCreateSid(): string {
+  let sid = localStorage.getItem(SID_KEY);
+  if (!sid) {
+    sid = crypto.randomUUID();
+    localStorage.setItem(SID_KEY, sid);
+  }
+  return sid;
+}
+
+function loadTheme(): string {
+  const saved = localStorage.getItem(THEME_KEY);
+  return saved && saved in TERMINAL_THEMES ? saved : DEFAULT_THEME;
+}
+
+function TotpModal({ error, onSubmit, onCancel }: {
+  error?: string;
+  onSubmit: (code: string) => void;
+  onCancel: () => void;
+}) {
+  const [code, setCode] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => { inputRef.current?.focus(); }, []);
+
+  function submit(e: React.FormEvent) {
+    e.preventDefault();
+    if (/^\d{6}$/.test(code)) onSubmit(code);
+  }
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/60 flex items-center justify-center z-50"
+      onClick={(e) => { if (e.target === e.currentTarget) onCancel(); }}
+    >
+      <form
+        onSubmit={submit}
+        className="bg-[#12121a] border border-[#2a2a3d] rounded-xl p-6 w-[360px] flex flex-col gap-3 shadow-2xl"
+      >
+        <h2 className="text-sm font-mono text-[#e8e8f0]">Authenticator code</h2>
+        <p className="text-xs text-[#8888a0]">
+          Open your authenticator app and enter the current 6-digit code.
+        </p>
+        <input
+          ref={inputRef}
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          pattern="\d{6}"
+          maxLength={6}
+          value={code}
+          onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))}
+          placeholder="123456"
+          className="bg-[#0a0a0f] border border-[#2a2a3d] rounded px-3 py-2 text-sm font-mono text-[#e8e8f0] tracking-widest text-center focus:border-[#4d7cff] focus:outline-none"
+        />
+        {error && <p className="text-xs text-[#ef4444] font-mono">{error}</p>}
+        <div className="flex gap-2 mt-1">
+          <button
+            type="submit"
+            disabled={!/^\d{6}$/.test(code)}
+            className="flex-1 px-3 py-2 rounded text-sm font-mono bg-[#4d7cff] text-white hover:bg-[#3d6cee] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+          >
+            Connect
+          </button>
+          <button
+            type="button"
+            onClick={onCancel}
+            className="px-3 py-2 rounded text-sm font-mono text-[#8888a0] hover:text-[#e8e8f0] transition-colors"
+          >
+            Cancel
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function ConnButton({ state, onConnect, onDisconnect }: {
+  state: "idle" | "connecting" | "connected" | "disconnected";
+  onConnect: () => void;
+  onDisconnect: () => void;
+}) {
+  if (state === "connecting") {
+    return <span className="px-2 py-0.5 rounded text-xs font-mono bg-[#f59e0b]/10 text-[#f59e0b] border border-[#f59e0b]/30">connecting…</span>;
+  }
+  if (state === "connected") {
+    return (
+      <button
+        onClick={onDisconnect}
+        className="px-2 py-0.5 rounded text-xs font-mono bg-[#10b981]/10 text-[#10b981] border border-[#10b981]/30 hover:bg-[#ef4444]/10 hover:text-[#ef4444] hover:border-[#ef4444]/40 transition-colors"
+        title="Click to disconnect (PTY stays alive 10 min for reconnect)"
+      >
+        ● connected — disconnect
+      </button>
+    );
+  }
+  // idle or disconnected
+  return (
+    <button
+      onClick={onConnect}
+      className="px-2 py-0.5 rounded text-xs font-mono bg-[#4d7cff]/10 text-[#4d7cff] border border-[#4d7cff]/30 hover:bg-[#4d7cff]/20 transition-colors"
+    >
+      ○ {state === "disconnected" ? "reconnect" : "connect"}
+    </button>
+  );
+}
 
 function TerminalPage() {
   const containerRef = useRef<HTMLDivElement>(null);
   const wsRef = useRef<WebSocket | null>(null);
   const { cmd } = Route.useSearch();
   const [selectedCwd, setSelectedCwd] = useState<string>("");
+  const [sid, setSid] = useState<string>(getOrCreateSid);
+  const [themeName, setThemeName] = useState<string>(loadTheme);
+  const [connState, setConnState] = useState<"idle" | "connecting" | "connected" | "disconnected">("idle");
+  const [shouldConnect, setShouldConnect] = useState(false);
+  const [totpModal, setTotpModal] = useState<{ open: boolean; error?: string }>({ open: false });
+  const termRef = useRef<Terminal | null>(null);
+  const pendingCmdRef = useRef<string | undefined>(cmd);
+  const totpRef = useRef<string | null>(null);
+
+  const { data: termConfig } = useQuery({
+    queryKey: ["terminal-config"],
+    queryFn: () => fetch("/api/terminal/config").then(r => r.json()) as Promise<{ auth: "totp" | "none" }>,
+    staleTime: 60_000,
+  });
+  const authRequired = termConfig?.auth === "totp";
 
   const { data: projectData } = useQuery({
     queryKey: ["projects-list"],
@@ -70,12 +168,24 @@ function TerminalPage() {
   const projects = projectData?.projects ?? [];
 
   function sendCdToProject(targetCwd: string) {
-    const ws = wsRef.current;
-    if (!ws || ws.readyState !== WebSocket.OPEN || !targetCwd) return;
-    ws.send(JSON.stringify({ type: "input", data: `cd ${shellQuote(targetCwd)} && claude\r` }));
+    if (!targetCwd) return;
+    const cmdLine = `cd ${shellQuote(targetCwd)} && claude\r`;
     setSelectedCwd(targetCwd);
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ type: "input", data: cmdLine }));
+      return;
+    }
+    // Defer until next connect (and route through auth modal if required)
+    pendingCmdRef.current = cmdLine.replace(/\r$/, "");
+    if (authRequired) {
+      setTotpModal({ open: true });
+    } else {
+      setShouldConnect(true);
+    }
   }
 
+  // ──── xterm mount (once on page load, no WS yet) ─────────────────────────
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
@@ -91,8 +201,9 @@ function TerminalPage() {
       scrollback: 5000,
       windowsMode: false,
       macOptionIsMeta: true,
-      theme: ANSI_THEME,
+      theme: TERMINAL_THEMES[loadTheme()] ?? TERMINAL_THEMES[DEFAULT_THEME],
     });
+    termRef.current = term;
 
     const fit = new FitAddon();
     const clipboard = new ClipboardAddon();
@@ -102,18 +213,43 @@ function TerminalPage() {
     el.classList.add("xterm-host");
     fit.fit();
 
-    const wsUrl = `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws/terminal`;
+    term.write("\x1b[2;37m── click [Connect] to attach a shell ──\x1b[0m\r\n");
+
+    const handleResize = () => fit.fit();
+    window.addEventListener("resize", handleResize);
+    term.focus();
+
+    return () => {
+      window.removeEventListener("resize", handleResize);
+      termRef.current = null;
+      term.dispose();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // ──── WS lifecycle (only when user requests connect) ─────────────────────
+  useEffect(() => {
+    if (!shouldConnect) return;
+    const term = termRef.current;
+    if (!term) return;
+
+    setConnState("connecting");
+    const totpParam = totpRef.current ? `&totp=${encodeURIComponent(totpRef.current)}` : "";
+    totpRef.current = null; // single-use; never reused on reconnect
+    const wsUrl = `${window.location.protocol === "https:" ? "wss:" : "ws:"}//${window.location.host}/ws/terminal?sid=${encodeURIComponent(sid)}${totpParam}`;
     const ws = new WebSocket(wsUrl);
     ws.binaryType = "arraybuffer";
     wsRef.current = ws;
 
     ws.addEventListener("open", () => {
+      setConnState("connected");
       ws.send(JSON.stringify({ type: "resize", cols: term.cols, rows: term.rows }));
-      // Autorun ?cmd=… after a brief delay so the shell prompt is up
-      if (cmd) {
+      if (pendingCmdRef.current) {
+        const pending = pendingCmdRef.current;
+        pendingCmdRef.current = undefined;
         setTimeout(() => {
           if (ws.readyState === WebSocket.OPEN) {
-            ws.send(JSON.stringify({ type: "input", data: cmd + "\r" }));
+            ws.send(JSON.stringify({ type: "input", data: pending + "\r" }));
           }
         }, 150);
       }
@@ -126,8 +262,19 @@ function TerminalPage() {
       term.write(data);
     });
 
+    let everOpened = false;
+    ws.addEventListener("open", () => { everOpened = true; });
     ws.addEventListener("close", (ev) => {
-      term.write(`\r\n\x1b[31m[connection closed: ${ev.reason || ev.code}]\x1b[0m\r\n`);
+      // close without ever opening + auth required ⇒ totp rejection — re-prompt
+      if (!everOpened && authRequired) {
+        setShouldConnect(false);
+        setConnState("idle");
+        setTotpModal({ open: true, error: "Code didn't verify — try again" });
+      } else {
+        setConnState("disconnected");
+        term.write(`\r\n\x1b[2;37m[disconnected: ${ev.reason || ev.code}]\x1b[0m\r\n`);
+      }
+      wsRef.current = null;
     });
 
     const onData = term.onData((data) => {
@@ -142,35 +289,76 @@ function TerminalPage() {
       }
     });
 
-    const handleResize = () => fit.fit();
-    window.addEventListener("resize", handleResize);
-
-    // Focus the terminal so keystrokes go to it immediately
-    term.focus();
-
     return () => {
-      window.removeEventListener("resize", handleResize);
       onData.dispose();
       onResize.dispose();
       try { ws.close(); } catch { /* ignore */ }
       wsRef.current = null;
-      term.dispose();
     };
-  }, [cmd]);
+  }, [shouldConnect, sid]);
+
+  function connect() {
+    if (authRequired) {
+      setTotpModal({ open: true });
+      return;
+    }
+    setShouldConnect(true);
+  }
+  function submitTotp(code: string) {
+    totpRef.current = code.replace(/\s+/g, "");
+    setTotpModal({ open: false });
+    setShouldConnect(true);
+  }
+  function disconnect() {
+    setShouldConnect(false);
+    // The effect cleanup closes the ws; setConnState updates via close handler
+  }
+
+  // Hot-swap theme without re-creating the terminal/PTY
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    term.options.theme = TERMINAL_THEMES[themeName] ?? TERMINAL_THEMES[DEFAULT_THEME];
+    localStorage.setItem(THEME_KEY, themeName);
+  }, [themeName]);
+
+  function resetTerminal() {
+    const ws = wsRef.current;
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      try { ws.send(JSON.stringify({ type: "kill" })); } catch { /* ignore */ }
+      try { ws.close(); } catch { /* ignore */ }
+    }
+    const fresh = crypto.randomUUID();
+    localStorage.setItem(SID_KEY, fresh);
+    setSid(fresh);
+    setSelectedCwd("");
+    setShouldConnect(false); // require explicit reconnect on fresh sid
+    setConnState("idle");
+  }
 
   return (
     <div className="flex flex-col h-screen bg-[#0a0a0f]">
+      {totpModal.open && (
+        <TotpModal
+          error={totpModal.error}
+          onSubmit={submitTotp}
+          onCancel={() => setTotpModal({ open: false })}
+        />
+      )}
       <div className="px-4 py-2 border-b border-[#2a2a3d] text-xs font-mono text-[#8888a0] flex items-center justify-between gap-3">
         <div className="flex items-center gap-3">
           <span>Terminal</span>
+          <ConnButton state={connState} onConnect={connect} onDisconnect={disconnect} />
+          {authRequired && <span className="text-[#5a5a70]" title="TOTP required to connect">🔒</span>}
           <span className="text-[#5a5a70]">·</span>
           <label className="flex items-center gap-2">
             <span className="text-[#5a5a70]">start claude in:</span>
             <select
               value={selectedCwd}
               onChange={(e) => sendCdToProject(e.target.value)}
-              className="bg-[#12121a] border border-[#2a2a3d] rounded px-2 py-1 text-xs font-mono text-[#e8e8f0] hover:border-[#3d3d5c] focus:border-[#4d7cff] focus:outline-none min-w-[260px] cursor-pointer"
+              className="bg-[#12121a] border border-[#2a2a3d] rounded px-2 py-1 text-xs font-mono text-[#e8e8f0] hover:border-[#3d3d5c] focus:border-[#4d7cff] focus:outline-none min-w-[260px] cursor-pointer disabled:opacity-50"
               disabled={projects.length === 0}
+              title={connState !== "connected" ? "(picking will connect)" : ""}
             >
               <option value="">— pick a project —</option>
               {projects.map((p) => (
@@ -181,7 +369,30 @@ function TerminalPage() {
             </select>
           </label>
         </div>
-        <span className="text-[#5a5a70]">⌘C / ⌘V to copy / paste · OSC 52 supported</span>
+        <div className="flex items-center gap-3">
+          <label className="flex items-center gap-2">
+            <span className="text-[#5a5a70]">theme:</span>
+            <select
+              value={themeName}
+              onChange={(e) => setThemeName(e.target.value)}
+              className="bg-[#12121a] border border-[#2a2a3d] rounded px-2 py-1 text-xs font-mono text-[#e8e8f0] hover:border-[#3d3d5c] focus:border-[#4d7cff] focus:outline-none cursor-pointer"
+            >
+              {Object.keys(TERMINAL_THEMES).map((name) => (
+                <option key={name} value={name}>{name}</option>
+              ))}
+            </select>
+          </label>
+          <span className="text-[#5a5a70]">·</span>
+          <span className="text-[#5a5a70]">session: <code className="text-[#8888a0]">{sid.slice(0, 8)}</code></span>
+          <button
+            onClick={resetTerminal}
+            className="text-[#8888a0] hover:text-[#ef4444] transition-colors"
+            title="Kill the current session and start fresh"
+          >
+            reset
+          </button>
+          <span className="text-[#5a5a70]">⌘C / ⌘V · OSC 52</span>
+        </div>
       </div>
       <div ref={containerRef} className="flex-1 p-2 overflow-hidden" />
     </div>

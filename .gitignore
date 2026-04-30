@@ -4,3 +4,4 @@ ui/dist/
 tmp/
 node_modules/
 dist/
+.env

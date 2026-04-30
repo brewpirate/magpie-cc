@@ -24,6 +24,14 @@ import { telegramRouter } from "./routes/telegram";
 import { runNotifier } from "./lib/notifier";
 import { startLongPoll } from "./lib/telegram_handler";
 import { terminalWs } from "./lib/terminal_ws";
+import {
+  getTotpSecret,
+  verifyTotpCode,
+  setTotpSecret,
+  clearTotpSecret,
+  generateTotpSecret,
+  buildAuthUri,
+} from "./lib/totp";
 
 const PORT = parseInt(process.env.PORT ?? "8765", 10);
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -85,6 +93,31 @@ api.post("/dispatcher/trigger", async (c) => {
   if (task.status !== "pending") return c.json({ error: `task is '${task.status}', not pending` }, 400);
   enqueue(db, body.task_id);
   return c.json({ triggered: true });
+});
+
+// Terminal access (TOTP) — drawer surfaces these
+api.get("/terminal/config", (c) => {
+  return c.json({ auth: getTotpSecret(db) ? "totp" : "none" });
+});
+api.get("/terminal/totp/status", (c) => {
+  return c.json({ configured: !!getTotpSecret(db) });
+});
+api.post("/terminal/totp/setup", (c) => {
+  // Generates a fresh secret WITHOUT persisting. Caller verifies a code first
+  // via /terminal/totp/confirm to prove the authenticator was successfully seeded.
+  const secret = generateTotpSecret();
+  return c.json({ secret, uri: buildAuthUri(secret) });
+});
+api.post("/terminal/totp/confirm", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { secret?: string; code?: string } | null;
+  if (!body?.secret || !body?.code) return c.json({ error: "secret and code required" }, 400);
+  if (!verifyTotpCode(body.secret, body.code)) return c.json({ error: "code didn't verify" }, 400);
+  setTotpSecret(db, body.secret);
+  return c.json({ ok: true as const });
+});
+api.post("/terminal/totp/disable", (c) => {
+  clearTotpSecret(db);
+  return c.json({ ok: true as const });
 });
 
 // Emergency stop
@@ -180,6 +213,14 @@ Bun.serve<{ sid: string }, never>({
   fetch(req, server) {
     const url = new URL(req.url);
     if (url.pathname === "/ws/terminal") {
+      // TOTP gate (only when a secret is configured via setup_totp.ts)
+      const secret = getTotpSecret(db);
+      if (secret) {
+        const code = url.searchParams.get("totp");
+        if (!code || !verifyTotpCode(secret, code)) {
+          return new Response("totp required", { status: 401 });
+        }
+      }
       const sid = url.searchParams.get("sid") ?? crypto.randomUUID();
       if (server.upgrade(req, { data: { sid } })) return; // WebSocket handed off
       return new Response("expected websocket upgrade", { status: 426 });
