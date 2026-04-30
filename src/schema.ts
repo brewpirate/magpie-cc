@@ -219,4 +219,21 @@ export const SCHEMA_DDL = [
   `CREATE INDEX IF NOT EXISTS idx_ops_inbox_read ON ops_inbox(read, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_ops_inbox_session ON ops_inbox(session_id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_inbox_dedup ON ops_inbox(session_id, body)`,
+  // ---- Phase 3: Telegram bridge ----
+  `CREATE TABLE IF NOT EXISTS notification_log (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    type        TEXT NOT NULL,
+    ref_id      TEXT NOT NULL,
+    chat_id     TEXT NOT NULL,
+    telegram_msg_id INTEGER,
+    sent_at     TEXT NOT NULL
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_notification_log_dedup ON notification_log(type, ref_id, chat_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_notification_log_sent ON notification_log(sent_at DESC)`,
+
+  `CREATE TABLE IF NOT EXISTS telegram_state (
+    key         TEXT PRIMARY KEY,
+    value       TEXT NOT NULL,
+    updated_at  TEXT NOT NULL
+  )`,
 ];
