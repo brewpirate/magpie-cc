@@ -85,5 +85,38 @@ try {
   }
 } catch { /* server already flagged */ }
 
+// 7. Dispatcher: check for stale PID file
+const PID_DIR = join(homedir(), ".claude", "command-centre-pids");
+try {
+  const pidFile = join(PID_DIR, "mission-control.pid");
+  if (existsSync(pidFile)) {
+    const pid = parseInt(readFileSync(pidFile, "utf8").trim(), 10);
+    try {
+      process.kill(pid, 0); // signal 0 = existence check
+      pass(`Dispatcher running (PID ${pid})`);
+    } catch {
+      warn(`Stale dispatcher PID file (${pid} not running) — safe to delete: ${pidFile}`);
+    }
+  } else {
+    warn("Dispatcher not running — tasks will queue but not execute until started");
+  }
+} catch { /* PID dir may not exist yet */ }
+
+// 8. Telegram
+try {
+  const tgRes = await fetch(`http://127.0.0.1:${PORT}/api/telegram/status`);
+  if (tgRes.ok) {
+    const tg = await tgRes.json() as { enabled: boolean; last_seen: string | null };
+    if (!tg.enabled) {
+      warn("Telegram not configured — run: ./cc setup-telegram");
+    } else {
+      const age = tg.last_seen ? (Date.now() - new Date(tg.last_seen).getTime()) / 1000 : null;
+      if (age !== null && age < 3600) pass(`Telegram connected (last seen ${Math.round(age)}s ago)`);
+      else if (age !== null) warn(`Telegram idle (last seen ${Math.round(age / 3600)}h ago)`);
+      else pass("Telegram configured (no activity yet)");
+    }
+  }
+} catch { /* server already flagged */ }
+
 console.log(`\n${ok ? "All checks passed." : "Some checks failed — see above."}\n`);
 process.exit(ok ? 0 : 1);
