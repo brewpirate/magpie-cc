@@ -25,8 +25,18 @@ async function tgFetch<T>(token: string, method: string, body?: Record<string, u
   return data.result;
 }
 
-export function sendMessage(token: string, chatId: string, text: string, opts?: { parse_mode?: string }): Promise<{ message_id: number }> {
-  return tgFetch(token, "sendMessage", { chat_id: chatId, text, parse_mode: "Markdown", ...opts });
+export interface InlineButton { text: string; callback_data: string }
+export type InlineKeyboard = InlineButton[][]
+
+export function sendMessage(
+  token: string, chatId: string, text: string,
+  opts?: { parse_mode?: string; inline_keyboard?: InlineKeyboard }
+): Promise<{ message_id: number }> {
+  const { inline_keyboard, ...rest } = opts ?? {};
+  return tgFetch(token, "sendMessage", {
+    chat_id: chatId, text, parse_mode: "Markdown", ...rest,
+    ...(inline_keyboard ? { reply_markup: { inline_keyboard } } : {}),
+  });
 }
 
 export function editMessage(token: string, chatId: string, messageId: number, text: string): Promise<unknown> {
@@ -51,5 +61,5 @@ export function getMe(token: string): Promise<{ id: number; username: string; fi
 }
 
 export function getUpdates(token: string, offset?: number): Promise<TelegramUpdate[]> {
-  return tgFetch(token, "getUpdates", { offset: offset ?? 0, timeout: 30, allowed_updates: ["message"] });
+  return tgFetch(token, "getUpdates", { offset: offset ?? 0, timeout: 30, allowed_updates: ["message", "callback_query"] });
 }

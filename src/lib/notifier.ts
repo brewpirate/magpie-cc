@@ -1,5 +1,5 @@
 import type { Database } from "bun:sqlite";
-import { sendMessage } from "./telegram_bot";
+import { sendMessage, type InlineKeyboard } from "./telegram_bot";
 import { execWrite } from "../db";
 
 const NOTIFY_TYPES = new Set(
@@ -25,10 +25,11 @@ function recordSent(db: Database, type: string, refId: string, chatId: string, m
 // Throttle: max 1 message per 100ms (Telegram limit: 30/s)
 async function throttledSend(
   db: Database, token: string, chatId: string,
-  type: string, refId: string, text: string
+  type: string, refId: string, text: string,
+  inline_keyboard?: InlineKeyboard,
 ): Promise<void> {
   try {
-    const result = await sendMessage(token, chatId, text);
+    const result = await sendMessage(token, chatId, text, inline_keyboard ? { inline_keyboard } : undefined);
     recordSent(db, type, refId, chatId, result.message_id);
   } catch (e) {
     console.error(`[notifier] failed to send ${type}:${refId}:`, e);
@@ -57,10 +58,13 @@ export async function runNotifier(db: Database): Promise<void> {
 
     for (const d of decisions) {
       const sessionLine = d.session_title ? `\n_Session: ${d.session_title}_` : "";
+      const p = d.decision_id.slice(0, 8);
       await throttledSend(db, token, chatId, "decision", d.decision_id,
-        `❓ *Decision needed*\n\n${d.prompt}${sessionLine}\n\n` +
-        `/answer ${d.decision_id.slice(0, 8)} {your answer}\n` +
-        `/dismiss ${d.decision_id.slice(0, 8)}`
+        `❓ *Decision needed*\n\n${d.prompt}${sessionLine}`,
+        [[
+          { text: "✓ Answer yes", callback_data: `answer:${p}:yes` },
+          { text: "✗ Dismiss", callback_data: `dismiss:${p}` },
+        ]],
       );
     }
   }
@@ -107,8 +111,13 @@ export async function runNotifier(db: Database): Promise<void> {
       const extra = t.status === "failed" && t.consecutive_failures > 1
         ? ` (×${t.consecutive_failures} failures)`
         : "";
+      const p = t.task_id.slice(0, 8);
+      const buttons: InlineKeyboard = t.status === "failed"
+        ? [[{ text: "↻ Re-run", callback_data: `rerun:${p}` }, { text: "✗ Dismiss", callback_data: `dismiss_task:${p}` }]]
+        : [[{ text: "✗ Dismiss", callback_data: `dismiss_task:${p}` }]];
       await throttledSend(db, token, chatId, `task_${t.status}`, t.task_id,
-        `${icon} *${t.status === "completed" ? "Done" : "Failed"}:* ${t.title}${extra}`
+        `${icon} *${t.status === "completed" ? "Done" : "Failed"}:* ${t.title}${extra}`,
+        buttons,
       );
     }
 
@@ -126,9 +135,14 @@ export async function runNotifier(db: Database): Promise<void> {
     `).all(chatId) as Array<{ task_id: string; title: string }>;
 
     for (const t of awaiting) {
+      const p = t.task_id.slice(0, 8);
       await throttledSend(db, token, chatId, "task_awaiting_approval", t.task_id,
-        `🟡 *Approval needed:* ${t.title ?? t.task_id.slice(0, 8)}\n\n` +
-        `/approve ${t.task_id.slice(0, 8)}`
+        `🟡 *Approval needed:* ${t.title ?? p}`,
+        [[
+          { text: "✓ Approve", callback_data: `approve:${p}` },
+          { text: "Snooze 30m", callback_data: `snooze:${p}:30` },
+          { text: "✗ Dismiss", callback_data: `dismiss_task:${p}` },
+        ]],
       );
     }
   }
@@ -150,8 +164,13 @@ export async function runNotifier(db: Database): Promise<void> {
     `).all(chatId) as Array<{ schedule_id: string; title: string; next_fire_at: string }>;
 
     for (const s of overdue) {
+      const p = s.schedule_id.slice(0, 8);
       await throttledSend(db, token, chatId, "schedule_overdue", s.schedule_id,
-        `⏰ *Schedule overdue:* ${s.title}\nWas due: ${s.next_fire_at}`
+        `⏰ *Schedule overdue:* ${s.title}\nWas due: ${s.next_fire_at}`,
+        [[
+          { text: "Snooze 30m", callback_data: `snooze_sched:${p}:30` },
+          { text: "✗ Dismiss", callback_data: `dismiss_sched:${p}` },
+        ]],
       );
     }
   }
