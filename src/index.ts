@@ -14,6 +14,12 @@ import { firehoseRouter } from "./routes/firehose";
 import { syncSessions } from "./lib/sync_sessions";
 import { syncSkills } from "./lib/sync_skills";
 import { runRetention } from "./lib/retention";
+import { materializeSchedules } from "./lib/scheduler";
+import { emergencyStopAll, runningCount, queueDepth } from "./lib/dispatcher";
+import { tasksRouter } from "./routes/tasks";
+import { schedulesRouter } from "./routes/schedules";
+import { decisionsRouter } from "./routes/decisions";
+import { inboxRouter } from "./routes/inbox";
 
 const PORT = parseInt(process.env.PORT ?? "8765", 10);
 const HOST = process.env.HOST ?? "127.0.0.1";
@@ -59,15 +65,26 @@ api.route("/mcp", mcpRouter(db));
 api.route("/skills", skillsRouter(db));
 api.route("/firehose", firehoseRouter(db));
 
-// Phase 2 stubs — tell clients what's coming
-const phase2Routes = [
-  "/tasks", "/schedules", "/decisions", "/inbox", "/dispatcher",
-  "/system/emergency-stop", "/system/emergency-resume",
-];
-for (const route of phase2Routes) {
-  api.all(`${route}`, (c) => c.json({ error: "Phase 2 — not yet implemented", phase: 2 }, 404));
-  api.all(`${route}/*`, (c) => c.json({ error: "Phase 2 — not yet implemented", phase: 2 }, 404));
-}
+// Phase 2 routes
+api.route("/tasks", tasksRouter(db));
+api.route("/schedules", schedulesRouter(db));
+api.route("/decisions", decisionsRouter(db));
+api.route("/inbox", inboxRouter(db));
+
+// Emergency stop
+api.post("/system/emergency-stop", async (c) => {
+  const body = await c.req.json().catch(() => ({})) as { task_id?: string };
+  if (body.task_id) {
+    const { emergencyStop } = await import("./lib/dispatcher");
+    emergencyStop(db, body.task_id);
+    return c.json({ ok: true, stopped: [body.task_id] });
+  }
+  emergencyStopAll(db);
+  return c.json({ ok: true, stopped: "all" });
+});
+api.get("/system/emergency-stop/status", (c) => {
+  return c.json({ running: runningCount(), queued: queueDepth() });
+});
 
 app.route("/api", api);
 
@@ -106,6 +123,11 @@ setInterval(async () => {
     syncRunning = false;
   }
 }, SYNC_INTERVAL);
+
+// Schedule materializer — runs every 60s
+setInterval(() => {
+  try { materializeSchedules(db); } catch (e) { console.error("[scheduler]", e); }
+}, 60_000);
 
 // Nightly retention check (every 4h, only deletes if CC_RETENTION_*_DAYS > 0)
 setInterval(() => {

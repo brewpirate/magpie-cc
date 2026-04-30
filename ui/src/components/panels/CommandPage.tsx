@@ -8,7 +8,35 @@ import {
   HookActivityCard, ProjectBreakdownCard, AgentFanoutCard,
   EditAcceptanceCard, ProductivityCard, PressurePanel,
 } from "./ObservabilityPanels";
+import {
+  EmergencyStopBanner, TaskBoard, SchedulesCard,
+  DecisionsCard, InboxCard,
+} from "./MissionControlPanels";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
+import { useDecisions, useInbox } from "@/hooks/useQueries";
+
+function MissionControlSection() {
+  const { data: decisionsData } = useDecisions("pending");
+  const { data: inboxData } = useInbox(true);
+  const pendingDecisions = decisionsData?.decisions?.length ?? 0;
+  const unreadInbox = inboxData?.unread_count ?? 0;
+
+  return (
+    <CollapsibleSection id="mission-control" title="Mission Control">
+      <EmergencyStopBanner />
+      <div className="space-y-4">
+        <TaskBoard />
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <SchedulesCard />
+          <div className="space-y-4">
+            <DecisionsCard />
+            <InboxCard />
+          </div>
+        </div>
+      </div>
+    </CollapsibleSection>
+  );
+}
 
 export function CommandPage() {
   return (
@@ -20,6 +48,8 @@ export function CommandPage() {
       <CollapsibleSection id="live-sessions" title="Live Sessions">
         <LiveSessionsCard />
       </CollapsibleSection>
+
+      <MissionControlSection />
 
       <CollapsibleSection id="token-usage" title="Token Usage">
         <TokenUsageCard />
@@ -40,12 +70,6 @@ export function CommandPage() {
 
       <CollapsibleSection id="pressure" title="System Pressure">
         <PressurePanel />
-      </CollapsibleSection>
-
-      <CollapsibleSection id="mission-control" title="Mission Control" defaultOpen={false}>
-        <div className="py-6 text-center text-sm text-text-subtle">
-          Task board, schedules, decisions, and inbox are coming in Phase 2.
-        </div>
       </CollapsibleSection>
     </div>
   );

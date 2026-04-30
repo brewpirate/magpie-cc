@@ -3,6 +3,7 @@ import { streamSSE } from "hono/streaming";
 import type { Database } from "bun:sqlite";
 import { getLiveSessions, getLiveSessionState } from "../lib/live_sessions";
 import { syncSessions } from "../lib/sync_sessions";
+import { injectMessage } from "../lib/dispatcher";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -151,6 +152,25 @@ export function sessionsRouter(db: Database) {
       today_tools: toolCount,
       today_errors: today.errors ?? 0,
     });
+  });
+
+  // POST /api/sessions/live/:sid/message — inject text into running task
+  app.post("/live/:sid/message", async (c) => {
+    const sid = c.req.param("sid");
+    if (!UUID_RE.test(sid)) return c.json({ error: "invalid session id" }, 400);
+
+    const body = await c.req.json().catch(() => null) as { text?: string } | null;
+    if (!body?.text) return c.json({ error: "text required" }, 400);
+
+    // Find task running this session
+    const task = db.prepare(
+      `SELECT task_id FROM ops_tasks WHERE session_id=? AND status='running' LIMIT 1`
+    ).get(sid) as { task_id: string } | undefined;
+
+    if (!task) return c.json({ error: "no running task for this session" }, 404);
+
+    const ok = injectMessage(db, task.task_id, body.text);
+    return c.json({ ok });
   });
 
   // POST /api/sync — manual trigger

@@ -1,12 +1,12 @@
 {
-  "name": "command-center",
+  "name": "helios-command-center",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "bun run --hot src/index.ts",
     "start": "bun run src/index.ts",
-    "test": "bun test ./tests/",
+    "test": "bun test ./tests/*.test.ts",
     "sync": "bun run src/lib/sync_sessions.ts --once",
     "doctor": "bun run src/scripts/doctor.ts",
     "setup:otel": "bun run src/scripts/setup_otel.ts",

@@ -1,7 +1,4 @@
-// All Phase-1 schema. CREATE TABLE IF NOT EXISTS — idempotent.
-// Phase-2 dispatcher tables (ops_tasks, ops_schedules, ops_decisions, ops_inbox,
-// notification_log) are intentionally omitted; adding them later is a re-run of
-// db.init().
+// All schema. CREATE TABLE IF NOT EXISTS — idempotent.
 
 export const SCHEMA_DDL = [
   // ---- session-derived from JSONL ingest ----
@@ -166,4 +163,60 @@ export const SCHEMA_DDL = [
     mtime REAL NOT NULL,
     session_id TEXT
   )`,
+
+  // ---- Phase 2: Mission Control ----
+  `CREATE TABLE IF NOT EXISTS ops_tasks (
+    task_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    cwd TEXT,
+    model TEXT,
+    schedule_id TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    session_id TEXT,
+    consecutive_failures INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL,
+    started_at TEXT,
+    ended_at TEXT,
+    result_summary TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_ops_tasks_status ON ops_tasks(status, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_ops_tasks_schedule ON ops_tasks(schedule_id)`,
+
+  `CREATE TABLE IF NOT EXISTS ops_schedules (
+    schedule_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    cron TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    cwd TEXT,
+    model TEXT,
+    enabled INTEGER NOT NULL DEFAULT 1,
+    next_fire_at TEXT,
+    last_fire_at TEXT,
+    created_at TEXT NOT NULL
+  )`,
+
+  `CREATE TABLE IF NOT EXISTS ops_decisions (
+    decision_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending',
+    answer TEXT,
+    created_at TEXT NOT NULL,
+    answered_at TEXT
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_ops_decisions_status ON ops_decisions(status, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_ops_decisions_session ON ops_decisions(session_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_decisions_dedup ON ops_decisions(session_id, prompt)`,
+
+  `CREATE TABLE IF NOT EXISTS ops_inbox (
+    message_id TEXT PRIMARY KEY,
+    session_id TEXT NOT NULL,
+    body TEXT NOT NULL,
+    read INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_ops_inbox_read ON ops_inbox(read, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_ops_inbox_session ON ops_inbox(session_id)`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_inbox_dedup ON ops_inbox(session_id, body)`,
 ];

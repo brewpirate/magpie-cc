@@ -91,4 +91,46 @@ export const api = {
     }),
 
   sync: () => apiFetch("/api/sync", { method: "POST" }),
+
+  // Phase 2 — Tasks
+  tasks: (params?: Record<string, string>) =>
+    apiFetch<{ total: number; tasks: unknown[] }>(`/api/tasks?${new URLSearchParams(params)}`),
+  task: (id: string) => apiFetch<{ task: unknown; tools: unknown[] }>(`/api/tasks/${id}`),
+  createTask: (body: { title: string; prompt: string; cwd?: string; model?: string }) =>
+    apiFetch("/api/tasks", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  cancelTask: (id: string) =>
+    apiFetch(`/api/tasks/${id}/cancel`, { method: "PATCH" }),
+  deleteTask: (id: string) =>
+    apiFetch(`/api/tasks/${id}`, { method: "DELETE" }),
+
+  // Phase 2 — Schedules
+  schedules: () => apiFetch<{ schedules: unknown[] }>("/api/schedules"),
+  createSchedule: (body: { title: string; cron: string; prompt: string; cwd?: string; model?: string }) =>
+    apiFetch("/api/schedules", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  updateSchedule: (id: string, body: Record<string, unknown>) =>
+    apiFetch(`/api/schedules/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+  deleteSchedule: (id: string) =>
+    apiFetch(`/api/schedules/${id}`, { method: "DELETE" }),
+
+  // Phase 2 — Decisions
+  decisions: (status?: string) =>
+    apiFetch<{ decisions: unknown[] }>(`/api/decisions${status ? `?status=${status}` : ""}`),
+  answerDecision: (id: string, answer: string) =>
+    apiFetch(`/api/decisions/${id}/answer`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ answer }) }),
+  dismissDecision: (id: string) =>
+    apiFetch(`/api/decisions/${id}/dismiss`, { method: "POST" }),
+
+  // Phase 2 — Inbox
+  inbox: (unreadOnly?: boolean) =>
+    apiFetch<{ messages: unknown[]; unread_count: number }>(`/api/inbox${unreadOnly ? "?unread=true" : ""}`),
+  markInboxRead: (id: string) =>
+    apiFetch(`/api/inbox/${id}/read`, { method: "POST" }),
+  deleteInboxMessage: (id: string) =>
+    apiFetch(`/api/inbox/${id}`, { method: "DELETE" }),
+
+  // Phase 2 — Emergency stop
+  emergencyStop: (taskId?: string) =>
+    apiFetch("/api/system/emergency-stop", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(taskId ? { task_id: taskId } : {}) }),
+  emergencyStopStatus: () =>
+    apiFetch<{ running: number; queued: number }>("/api/system/emergency-stop/status"),
 };

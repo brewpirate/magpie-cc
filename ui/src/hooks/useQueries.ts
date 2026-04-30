@@ -39,3 +39,17 @@ export const useMcpTools = (server: string, range = "7d", enabled = true) =>
 
 export const useSkills = (params?: Record<string, string>) =>
   useQuery({ queryKey: ["skills", params], queryFn: () => api.skills(params), staleTime: 60_000 });
+
+// Phase 2
+export const useTasks = (params?: Record<string, string>) =>
+  useQuery({ queryKey: ["tasks", params], queryFn: () => api.tasks(params), refetchInterval: 5_000 });
+export const useTask = (id: string) =>
+  useQuery({ queryKey: ["task", id], queryFn: () => api.task(id), refetchInterval: 5_000, enabled: !!id });
+export const useSchedules = () =>
+  useQuery({ queryKey: ["schedules"], queryFn: api.schedules, staleTime: 30_000 });
+export const useDecisions = (status?: string) =>
+  useQuery({ queryKey: ["decisions", status], queryFn: () => api.decisions(status), refetchInterval: 10_000 });
+export const useInbox = (unreadOnly?: boolean) =>
+  useQuery({ queryKey: ["inbox", unreadOnly], queryFn: () => api.inbox(unreadOnly), refetchInterval: 10_000 });
+export const useEmergencyStatus = () =>
+  useQuery({ queryKey: ["emergencyStatus"], queryFn: api.emergencyStopStatus, refetchInterval: 5_000 });
