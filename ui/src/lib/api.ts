@@ -182,23 +182,15 @@ export type WindowQuery =
   | { from: string; to: string };
 export type TokensQuery = WindowQuery & { cwd?: string };
 
-// Drop the `cwd` slot when present but undefined — `URLSearchParams.set`
-// would otherwise emit "cwd=undefined" as a literal string.
-function tokensQs(q: TokensQuery): string {
+// Serialize a TokensQuery to a URL search string. `cwd` is included by default
+// when present and truthy; `omitCwd: true` strips it for endpoints (notably
+// /by-project) that intentionally ignore the cwd filter — keeps the URL
+// honest by not carrying parameters the server discards.
+function tokensQs(q: TokensQuery, opts: { omitCwd?: boolean } = {}): string {
   const sp = new URLSearchParams();
   if ("range" in q) sp.set("range", q.range);
   else { sp.set("from", q.from); sp.set("to", q.to); }
-  if (q.cwd) sp.set("cwd", q.cwd);
-  return sp.toString();
-}
-
-// by-project intentionally ignores cwd on the server (filtering by one cwd
-// would yield a one-row response). Strip it client-side too so the URL
-// doesn't carry a parameter the endpoint discards.
-function tokensQsNoCwd(q: TokensQuery): string {
-  const sp = new URLSearchParams();
-  if ("range" in q) sp.set("range", q.range);
-  else { sp.set("from", q.from); sp.set("to", q.to); }
+  if (q.cwd && !opts.omitCwd) sp.set("cwd", q.cwd);
   return sp.toString();
 }
 
@@ -330,7 +322,7 @@ export const api = {
   tokensByModel: (q: TokensQuery) =>
     apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(q)}`),
   tokensByProject: (q: TokensQuery) =>
-    apiFetch<TokensByProjectResponse>(`/api/tokens/by-project?${tokensQsNoCwd(q)}`),
+    apiFetch<TokensByProjectResponse>(`/api/tokens/by-project?${tokensQs(q, { omitCwd: true })}`),
   tokensPromptDistribution: (q: TokensQuery) =>
     apiFetch<TokensPromptDistributionResponse>(`/api/tokens/prompt-distribution?${tokensQs(q)}`),
 

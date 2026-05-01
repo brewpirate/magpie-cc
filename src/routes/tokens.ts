@@ -311,6 +311,14 @@ function queryTimeline(
 
 const PEAK_BURN_WINDOW_MIN = 5;
 
+// Below this many prompts in the window, percentiles are too noisy to plot
+// confidently — empirically, p95 swings >10% with one new sample at n<50.
+const LOW_SAMPLE_THRESHOLD = 50;
+
+// Cap by-project response so a long tail of single-touch cwds doesn't
+// overflow the chart. Surplus rows are summed into "other".
+const TOP_N_PROJECTS = 10;
+
 // Peak burn rate over the window: max(input+output) per 5-minute bucket on
 // otel_events. Always reads otel_events regardless of window size — the daily
 // branch can't measure sub-hour bursts anyway. Returns null if no events.
@@ -415,7 +423,10 @@ export function tokensRouter(db: Database) {
     return c.json(
       {
         n,
-        low_sample: n < 50,
+        // <50 is the threshold below which percentiles are too noisy to plot
+        // confidently. Picked empirically — under 50 prompts in a window,
+        // p95 swings >10% with one new sample.
+        low_sample: n < LOW_SAMPLE_THRESHOLD,
         p50: pick(0.5),
         p95: pick(0.95),
         max: n === 0 ? null : lengths[n - 1],
@@ -481,8 +492,10 @@ export function tokensRouter(db: Database) {
       cost_usd: number | null;
     }>;
     const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0);
-    const top = rows.slice(0, 10);
-    const rest = rows.slice(10);
+    // Cap at TOP_N_PROJECTS so a long tail of single-touch cwds doesn't
+    // overflow the chart. Surplus rows are summed into "other" below.
+    const top = rows.slice(0, TOP_N_PROJECTS);
+    const rest = rows.slice(TOP_N_PROJECTS);
     const projects = top.map((r) => ({
       ...r,
       share: totalEff > 0 ? (r.effective_tokens ?? 0) / totalEff : 0,
