@@ -344,6 +344,80 @@ describe("tokens API — /sessions", () => {
   });
 });
 
+describe("tokens API — /by-model", () => {
+  test("groups by model with share computed from effective", async () => {
+    const db = newMemoryDb();
+    seedSession(db, {
+      session_id: "a",
+      model: "opus",
+      started_at: isoMinutesAgo(60),
+      input: 700,
+      output: 200,
+      cache_create: 100,
+    });
+    seedSession(db, {
+      session_id: "b",
+      model: "sonnet",
+      started_at: isoMinutesAgo(60),
+      input: 100,
+      output: 100,
+      cache_create: 0,
+    });
+    const app = tokensRouter(db);
+    const res = await app.fetch(makeRequest("/tokens/by-model?range=24h"));
+    const data = (await res.json()) as {
+      models: Array<{ model: string; share: number; effective_tokens: number }>;
+    };
+    expect(data.models.length).toBe(2);
+    expect(data.models[0].model).toBe("opus");
+    // opus effective = 700+200+100=1000; sonnet = 200; share = 1000/1200
+    expect(data.models[0].share).toBeCloseTo(1000 / 1200, 4);
+  });
+});
+
+describe("tokens API — /by-project", () => {
+  test("top 10 + 'other' rollup", async () => {
+    const db = newMemoryDb();
+    // 12 distinct cwds — top 10 should appear, rest folded into "other"
+    for (let i = 0; i < 12; i++) {
+      seedSession(db, {
+        session_id: `s${i}`,
+        cwd: `/proj/${i}`,
+        started_at: isoMinutesAgo(60),
+        input: 1000 - i * 50,
+      });
+    }
+    const app = tokensRouter(db);
+    const res = await app.fetch(makeRequest("/tokens/by-project?range=24h"));
+    const data = (await res.json()) as {
+      projects: Array<{ cwd: string; effective_tokens: number }>;
+    };
+    expect(data.projects.length).toBe(11);
+    expect(data.projects[10].cwd).toBe("other");
+    // s10 (input 500) + s11 (input 450) = 950 effective
+    expect(data.projects[10].effective_tokens).toBe(950);
+  });
+
+  test("no rollup row when ≤10 projects", async () => {
+    const db = newMemoryDb();
+    for (let i = 0; i < 3; i++) {
+      seedSession(db, {
+        session_id: `s${i}`,
+        cwd: `/proj/${i}`,
+        started_at: isoMinutesAgo(60),
+        input: 100,
+      });
+    }
+    const app = tokensRouter(db);
+    const res = await app.fetch(makeRequest("/tokens/by-project?range=24h"));
+    const data = (await res.json()) as {
+      projects: Array<{ cwd: string }>;
+    };
+    expect(data.projects.length).toBe(3);
+    expect(data.projects.find((p) => p.cwd === "other")).toBeUndefined();
+  });
+});
+
 describe("tokens API — /cache-leverage", () => {
   test("hit_rate computed per bucket: cache_read / (cache_read + input)", async () => {
     const db = newMemoryDb();

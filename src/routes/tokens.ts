@@ -44,6 +44,59 @@ const getTimeline = createRoute({
   },
 });
 
+const ByModelRow = z.object({
+  model: z.string(),
+  tokens: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number().nullable(),
+  share: z.number(),
+});
+
+const getByModel = createRoute({
+  method: "get",
+  path: "/tokens/by-model",
+  tags: ["Tokens"],
+  summary: "Per-model token + cost totals over the window. Sourced from sessions.",
+  request: { query: TokensQ },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({ models: z.array(ByModelRow) }),
+        },
+      },
+      description: "OK",
+    },
+  },
+});
+
+const ByProjectRow = z.object({
+  cwd: z.string(),
+  tokens: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number().nullable(),
+  share: z.number(),
+});
+
+const getByProject = createRoute({
+  method: "get",
+  path: "/tokens/by-project",
+  tags: ["Tokens"],
+  summary:
+    "Per-project token + cost totals over the window. Top 10 cwds by effective tokens, plus an 'other' rollup. Sourced from sessions.",
+  request: { query: TokensQ },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({ projects: z.array(ByProjectRow) }),
+        },
+      },
+      description: "OK",
+    },
+  },
+});
+
 const getCacheLeverage = createRoute({
   method: "get",
   path: "/tokens/cache-leverage",
@@ -256,6 +309,89 @@ export function tokensRouter(db: Database) {
     const w = parseWindow(q);
     const points = queryTimeline(db, w, q.cwd);
     return c.json({ bucket: w.bucket, points }, 200);
+  });
+
+  app.openapi(getByModel, (c) => {
+    const q = c.req.valid("query");
+    const w = parseWindow(q);
+    const wf = windowFilter("started_at", w);
+    const cwdClause = q.cwd ? "AND cwd = ?" : "";
+    const binds = q.cwd ? [...wf.binds, q.cwd] : wf.binds;
+    const rows = db
+      .prepare(
+        `SELECT COALESCE(model, 'unknown') AS model,
+           SUM(total_tokens) AS tokens,
+           SUM(effective_tokens) AS effective_tokens,
+           SUM(cost_usd) AS cost_usd
+         FROM sessions
+         WHERE ${wf.clause} ${cwdClause}
+         GROUP BY model
+         ORDER BY effective_tokens DESC NULLS LAST`,
+      )
+      .all(...binds) as Array<{
+      model: string;
+      tokens: number;
+      effective_tokens: number;
+      cost_usd: number | null;
+    }>;
+    const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0);
+    const models = rows.map((r) => ({
+      ...r,
+      share: totalEff > 0 ? (r.effective_tokens ?? 0) / totalEff : 0,
+    }));
+    return c.json({ models }, 200);
+  });
+
+  app.openapi(getByProject, (c) => {
+    const q = c.req.valid("query");
+    const w = parseWindow(q);
+    const wf = windowFilter("started_at", w);
+    // by-project ignores its own cwd filter (would always return one row).
+    // The page's cwd filter is for cross-panel filtering, not for narrowing
+    // this panel.
+    const rows = db
+      .prepare(
+        `SELECT COALESCE(cwd, '(no cwd)') AS cwd,
+           SUM(total_tokens) AS tokens,
+           SUM(effective_tokens) AS effective_tokens,
+           SUM(cost_usd) AS cost_usd
+         FROM sessions
+         WHERE ${wf.clause}
+         GROUP BY cwd
+         ORDER BY effective_tokens DESC NULLS LAST`,
+      )
+      .all(...wf.binds) as Array<{
+      cwd: string;
+      tokens: number;
+      effective_tokens: number;
+      cost_usd: number | null;
+    }>;
+    const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0);
+    const top = rows.slice(0, 10);
+    const rest = rows.slice(10);
+    const projects = top.map((r) => ({
+      ...r,
+      share: totalEff > 0 ? (r.effective_tokens ?? 0) / totalEff : 0,
+    }));
+    if (rest.length > 0) {
+      const other = rest.reduce(
+        (a, r) => ({
+          tokens: a.tokens + (r.tokens ?? 0),
+          effective_tokens: a.effective_tokens + (r.effective_tokens ?? 0),
+          cost_usd:
+            r.cost_usd != null ? (a.cost_usd ?? 0) + r.cost_usd : a.cost_usd,
+        }),
+        { tokens: 0, effective_tokens: 0, cost_usd: null as number | null },
+      );
+      projects.push({
+        cwd: "other",
+        tokens: other.tokens,
+        effective_tokens: other.effective_tokens,
+        cost_usd: other.cost_usd,
+        share: totalEff > 0 ? other.effective_tokens / totalEff : 0,
+      });
+    }
+    return c.json({ projects }, 200);
   });
 
   app.openapi(getCacheLeverage, (c) => {

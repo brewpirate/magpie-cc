@@ -6,6 +6,8 @@ import { TokensTimeline } from "./tokens/TokensTimeline";
 import { TopSessionsTable } from "./tokens/TopSessionsTable";
 import { CacheLeveragePanel } from "./tokens/CacheLeveragePanel";
 import { EffectiveVsRawPanel } from "./tokens/EffectiveVsRawPanel";
+import { TokensByModel } from "./tokens/TokensByModel";
+import { TokensByProject } from "./tokens/TokensByProject";
 
 export interface TokensPageSearch {
   range?: "today" | "24h" | "7d" | "30d";
@@ -61,6 +63,13 @@ export function TokensPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <CacheLeveragePanel query={query} />
         <EffectiveVsRawPanel query={query} />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <TokensByModel query={query} />
+        <TokensByProject
+          query={query}
+          onSelectCwd={(cwd) => navigate({ search: { ...search, cwd } })}
+        />
       </div>
       <TopSessionsTable query={query} />
     </div>

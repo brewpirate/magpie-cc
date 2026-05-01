@@ -203,6 +203,15 @@ export interface TokensSessionRow {
 }
 export interface TokensSessionsResponse { items: TokensSessionRow[]; total: number; }
 export type TokensSort = "effective" | "tokens" | "cost" | "started_at";
+export interface TokensByModelRow {
+  model: string; tokens: number; effective_tokens: number; cost_usd: number | null; share: number;
+}
+export interface TokensByModelResponse { models: TokensByModelRow[]; }
+export interface TokensByProjectRow {
+  cwd: string; tokens: number; effective_tokens: number; cost_usd: number | null; share: number;
+}
+export interface TokensByProjectResponse { projects: TokensByProjectRow[]; }
+
 export interface TokensCacheLeverageResponse {
   bucket: "hour" | "day";
   points: Array<{ ts: string; hit_rate: number; billable: number }>;
@@ -292,6 +301,10 @@ export const api = {
   },
   tokensCacheLeverage: (q: TokensQuery) =>
     apiFetch<TokensCacheLeverageResponse>(`/api/tokens/cache-leverage?${tokensQs(q)}`),
+  tokensByModel: (q: TokensQuery) =>
+    apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(q)}`),
+  tokensByProject: (q: TokensQuery) =>
+    apiFetch<TokensByProjectResponse>(`/api/tokens/by-project?${tokensQs(q)}`),
 
   sync: () => apiFetch("/api/sync", { method: "POST" }),
 
