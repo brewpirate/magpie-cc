@@ -429,7 +429,7 @@ export function observabilityRouter(db: Database) {
   app.openapi(getCacheRegression, (c) => {
     const win = c.req.valid("query").window;
     const days = win === "30d" ? 30 : win === "14d" ? 14 : 7;
-    const cd = db.prepare(`SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE date >= DATE('now','-${days - 1} days','localtime') GROUP BY date ORDER BY date`).all() as Array<{ date: string; input: number; cache_read: number; cache_create: number }>;
+    const cd = db.prepare(`SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE date >= DATE('now','-${days} days','localtime') GROUP BY date ORDER BY date`).all() as Array<{ date: string; input: number; cache_read: number; cache_create: number }>;
     const rates = cd.map(d => { const b = (d.input ?? 0) + (d.cache_read ?? 0) + (d.cache_create ?? 0); return { date: d.date, rate: b > 0 ? (d.cache_read ?? 0) / b : 0, billable: b }; });
     const today = rates[rates.length - 1];
     const today_rate = today?.rate ?? 0;
