@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react";
+import { Link } from "@tanstack/react-router";
 import { useSessions, useSessionOutcomes, useTokenUsage } from "@/hooks/useQueries";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { SkeletonCard, EmptyState } from "@/components/ui/Skeleton";
@@ -57,10 +58,16 @@ export function SessionsTable() {
               </thead>
               <tbody>
                 {sessions.map((s: Session) => (
-                  <tr key={s.session_id} className="border-b border-border/40 hover:bg-surface-2/40">
+                  <tr key={s.session_id} className="border-b border-border/40 hover:bg-surface-2/40 cursor-pointer transition-colors group">
                     <td className="py-2 pr-4 max-w-xs">
-                      <p className="text-text truncate">{s.title ?? `session:${s.session_id.slice(0, 8)}`}</p>
-                      {s.cwd && <p className="text-text-subtle font-mono truncate">{s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, "~")}</p>}
+                      <Link
+                        to="/sessions/$id"
+                        params={{ id: s.session_id }}
+                        className="block hover:text-accent transition-colors"
+                      >
+                        <p className="text-text truncate group-hover:text-accent">{s.title ?? `session:${s.session_id.slice(0, 8)}`}</p>
+                        {s.cwd && <p className="text-text-subtle font-mono truncate">{s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, "~")}</p>}
+                      </Link>
                     </td>
                     <td className="text-right font-mono text-text tabular-nums">{fmtK(s.total_tokens)}</td>
                     <td className="text-right font-mono text-text-subtle hidden sm:table-cell">{s.model?.replace("claude-", "") ?? "—"}</td>
@@ -272,14 +279,19 @@ export function UnifiedFailures() {
         : (
           <div className="space-y-1">
             {sessions.map((s: Session) => (
-              <div key={s.session_id} className="flex items-center gap-3 py-1.5 border-b border-border/40">
+              <Link
+                key={s.session_id}
+                to="/sessions/$id"
+                params={{ id: s.session_id }}
+                className="flex items-center gap-3 py-1.5 border-b border-border/40 hover:bg-surface-2/40 transition-colors group"
+              >
                 <div className="flex-1 min-w-0">
-                  <p className="text-xs text-text truncate">{s.title ?? `session:${s.session_id.slice(0, 8)}`}</p>
+                  <p className="text-xs text-text truncate group-hover:text-accent">{s.title ?? `session:${s.session_id.slice(0, 8)}`}</p>
                   {s.cwd && <p className="text-xs text-text-subtle font-mono truncate">{s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, "~")}</p>}
                 </div>
                 <Badge color="red">{s.error_count} err</Badge>
                 <span className="text-xs font-mono text-text-subtle">{relTime(s.started_at)}</span>
-              </div>
+              </Link>
             ))}
           </div>
         )
