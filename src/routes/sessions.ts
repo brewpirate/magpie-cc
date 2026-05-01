@@ -3,7 +3,7 @@ import { streamSSE } from "hono/streaming";
 import type { Database } from "bun:sqlite";
 import { getLiveSessions, getLiveSessionState } from "../lib/live_sessions";
 import { syncSessions } from "../lib/sync_sessions";
-import { readSession } from "../lib/session_reader";
+import { readSession, readSubagent } from "../lib/session_reader";
 import { injectMessage } from "../lib/dispatcher";
 import { SessionSchema, LiveSessionSchema, ErrorSchema } from "../lib/openapi_schemas";
 
@@ -130,6 +130,36 @@ const getSessionSubagents = createRoute({
       },
       description: "OK",
     },
+  },
+});
+
+const getSubagentConversation = createRoute({
+  method: "get", path: "/{id}/subagents/{agent_id}/conversation", tags: ["Sessions"], summary: "Subagent's full event stream, on-demand from its JSONL",
+  request: {
+    params: z.object({ id: z.string(), agent_id: z.string() }),
+    query: z.object({
+      from: z.string().datetime().optional(),
+      to: z.string().datetime().optional(),
+      limit: z.coerce.number().int().min(1).max(5000).optional().default(2000),
+      offset: z.coerce.number().int().min(0).optional().default(0),
+    }),
+  },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            agent_id: z.string(),
+            parent_session_id: z.string(),
+            filepath: z.string(),
+            total: z.number(),
+            events: z.array(z.record(z.unknown())),
+          }),
+        },
+      },
+      description: "OK",
+    },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Subagent not found" },
   },
 });
 
@@ -354,6 +384,28 @@ export function sessionsRouter(db: Database) {
       ORDER BY started_at ASC
     `).all(id);
     return c.json({ session_id: id, subagents: subagents as never }, 200);
+  });
+
+  app.openapi(getSubagentConversation, (c) => {
+    const { id, agent_id } = c.req.valid("param");
+    const { from, to, limit, offset } = c.req.valid("query");
+    const result = readSubagent(db, agent_id, {
+      from_ms: from ? Date.parse(from) : undefined,
+      to_ms: to ? Date.parse(to) : undefined,
+      limit,
+      offset,
+    });
+    if (!result) return c.json({ error: "subagent not found" }, 404);
+    return c.json(
+      {
+        agent_id,
+        parent_session_id: id,
+        filepath: result.filepath,
+        total: result.total,
+        events: result.events as unknown as Record<string, unknown>[],
+      },
+      200,
+    );
   });
 
   app.openapi(getSessionConversation, (c) => {

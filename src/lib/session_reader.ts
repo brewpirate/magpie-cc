@@ -169,18 +169,15 @@ function parseChunk(
 }
 
 /**
- * Get parsed events for a session, with optional time-range and pagination
- * filtering. Cache-aware: full-parse on first hit, tail-append on subsequent
- * hits with advanced mtime.
+ * Internal: read events from a JSONL filepath with cache-aware semantics.
+ * Used by both readSession (looks up by session_id) and readSubagent (looks up
+ * by agent_id). The cache is keyed on filepath so they share invalidation
+ * automatically.
  */
-export function readSession(
-  db: Database,
-  sessionId: string,
+function readByFilepath(
+  filepath: string,
   options: ReadOptions = {},
 ): { events: ParsedEvent[]; total: number; filepath: string } | null {
-  const filepath = findSessionFile(db, sessionId);
-  if (!filepath) return null;
-
   let stat: ReturnType<typeof statSync>;
   try {
     stat = statSync(filepath);
@@ -244,6 +241,40 @@ export function readSession(
   if (options.limit != null) filtered = filtered.slice(0, options.limit);
 
   return { events: filtered, total, filepath };
+}
+
+/**
+ * Get parsed events for a session, with optional time-range and pagination
+ * filtering. Cache-aware: full-parse on first hit, tail-append on subsequent
+ * hits with advanced mtime.
+ */
+export function readSession(
+  db: Database,
+  sessionId: string,
+  options: ReadOptions = {},
+): { events: ParsedEvent[]; total: number; filepath: string } | null {
+  const filepath = findSessionFile(db, sessionId);
+  if (!filepath) return null;
+  return readByFilepath(filepath, options);
+}
+
+/**
+ * Get parsed events for a subagent (Task tool spawn). Looks up `jsonl_path`
+ * from `subagent_sessions`, then delegates to the same cache machinery as
+ * readSession. Note that subagent JSONLs use the parent's `sessionId` field,
+ * so we cannot reuse `readSession(db, sessionId)` for them — agent_id is the
+ * unique key.
+ */
+export function readSubagent(
+  db: Database,
+  agentId: string,
+  options: ReadOptions = {},
+): { events: ParsedEvent[]; total: number; filepath: string } | null {
+  const row = db
+    .prepare(`SELECT jsonl_path FROM subagent_sessions WHERE agent_id = ? LIMIT 1`)
+    .get(agentId) as { jsonl_path: string } | undefined;
+  if (!row) return null;
+  return readByFilepath(row.jsonl_path, options);
 }
 
 /** For tests / diagnostics. */

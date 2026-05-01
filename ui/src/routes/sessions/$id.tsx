@@ -5,8 +5,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Brush } from "recharts";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { api, type SessionEvent } from "@/lib/api";
-import { ChevronDown, ExternalLink } from "lucide-react";
+import { api, type SessionEvent, type Subagent } from "@/lib/api";
+import { ChevronDown, ExternalLink, X } from "lucide-react";
 
 export const Route = createFileRoute("/sessions/$id")({
   component: SessionDetailPage,
@@ -155,6 +155,7 @@ function SessionDetailPage() {
         )}
         {data && data.events.length > 0 && (
           <>
+            <SubagentsSection parentSessionId={id} />
             <Timeline
               events={data.events}
               brushRange={brushRange}
@@ -175,6 +176,177 @@ function SessionDetailPage() {
     </div>
   );
 }
+
+// ─── Subagents section ────────────────────────────────────────────────────
+
+function fmtDuration(ms: number | null): string {
+  if (ms == null) return "—";
+  if (ms < 1000) return `${ms}ms`;
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
+  if (ms < 3_600_000) return `${(ms / 60_000).toFixed(1)}m`;
+  return `${(ms / 3_600_000).toFixed(1)}h`;
+}
+
+function fmtTokensCompact(n: number): string {
+  if (n < 1000) return n.toString();
+  if (n < 10_000) return `${(n / 1000).toFixed(1)}K`;
+  if (n < 1_000_000) return `${Math.round(n / 1000)}K`;
+  return `${(n / 1_000_000).toFixed(1)}M`;
+}
+
+const AGENT_TYPE_COLOR: Record<string, string> = {
+  Explore: "text-status-cyan border-status-cyan/30 bg-status-cyan/5",
+  "general-purpose": "text-status-amber border-status-amber/30 bg-status-amber/5",
+  Plan: "text-accent border-accent/30 bg-accent/5",
+  Agent: "text-accent-purple border-accent-purple/30 bg-accent-purple/5",
+};
+function agentTypeClass(t: string | null): string {
+  if (!t) return "text-text-subtle border-border bg-surface-2";
+  return AGENT_TYPE_COLOR[t] ?? "text-text-dim border-border bg-surface-2";
+}
+
+function SubagentsSection({ parentSessionId }: { parentSessionId: string }) {
+  const [openAgent, setOpenAgent] = useState<Subagent | null>(null);
+  const { data, isLoading } = useQuery({
+    queryKey: ["session-subagents", parentSessionId],
+    queryFn: () => api.sessionSubagents(parentSessionId),
+    staleTime: 60_000,
+  });
+
+  if (isLoading || !data || data.subagents.length === 0) return null;
+
+  const subagents = data.subagents;
+  const totalTokens = subagents.reduce((s, sa) => s + sa.total_tokens, 0);
+
+  return (
+    <div className="mt-4 border border-border rounded-xl bg-surface p-3">
+      <div className="flex items-center justify-between mb-2 px-1">
+        <div className="text-xs font-mono text-text-subtle">
+          <span className="kicker">Subagents</span>
+          <span className="ml-2">{subagents.length} dispatched · {fmtTokensCompact(totalTokens)} tokens</span>
+        </div>
+      </div>
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+        {subagents.map((sa) => (
+          <button
+            key={sa.agent_id}
+            onClick={() => setOpenAgent(sa)}
+            className="text-left border border-border bg-bg/40 hover:border-accent/50 hover:bg-surface-2 transition-colors rounded-lg p-3 group"
+          >
+            <div className="flex items-start justify-between gap-2 mb-1">
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${agentTypeClass(sa.agent_type)}`}>
+                {sa.agent_type ?? "agent"}
+              </span>
+              <span className="text-[10px] font-mono text-text-subtle group-hover:text-text-dim">
+                {fmtDuration(sa.duration_ms)} · {fmtTokensCompact(sa.total_tokens)}↓
+              </span>
+            </div>
+            <div className="text-xs text-text-dim line-clamp-2 group-hover:text-text">
+              {sa.description ?? <span className="text-text-subtle italic">no description</span>}
+            </div>
+            <div className="mt-1.5 text-[10px] font-mono text-text-subtle">
+              {sa.event_count} events · {sa.started_at ? new Date(sa.started_at).toLocaleTimeString() : "?"}
+            </div>
+          </button>
+        ))}
+      </div>
+      {openAgent && (
+        <SubagentDrawer
+          parentSessionId={parentSessionId}
+          subagent={openAgent}
+          onClose={() => setOpenAgent(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+function SubagentDrawer({
+  parentSessionId,
+  subagent,
+  onClose,
+}: {
+  parentSessionId: string;
+  subagent: Subagent;
+  onClose: () => void;
+}) {
+  const { data, isLoading } = useQuery({
+    queryKey: ["subagent-conversation", subagent.agent_id],
+    queryFn: () => api.subagentConversation(parentSessionId, subagent.agent_id, { limit: 5000 }),
+    staleTime: 30_000,
+  });
+
+  // Esc to close
+  useEffect(() => {
+    function onKey(e: KeyboardEvent) {
+      if (e.key === "Escape") onClose();
+    }
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const tiers = useMemo(
+    () => (data ? computeTokenTiers(data.events) : { p50: 0, p75: 0, p95: 0 }),
+    [data],
+  );
+
+  return (
+    <div
+      className="fixed inset-0 bg-black/60 z-40 flex"
+      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div className="ml-auto w-full max-w-3xl h-full bg-bg border-l border-border overflow-hidden flex flex-col">
+        {/* Header */}
+        <div className="px-4 py-3 border-b border-border flex items-start justify-between gap-3">
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 mb-1">
+              <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono border ${agentTypeClass(subagent.agent_type)}`}>
+                {subagent.agent_type ?? "agent"}
+              </span>
+              <span className="text-xs font-mono text-text-subtle">
+                {subagent.agent_id.slice(0, 12)}…
+              </span>
+            </div>
+            <div className="text-sm text-text truncate">
+              {subagent.description ?? "no description"}
+            </div>
+            <div className="text-[11px] font-mono text-text-subtle mt-1">
+              {subagent.event_count} events · {fmtDuration(subagent.duration_ms)} · {fmtTokensCompact(subagent.total_tokens)} tokens
+              {subagent.parent_tool_use_id && (
+                <> · parent tool_use <code className="text-text-dim">{subagent.parent_tool_use_id.slice(0, 16)}…</code></>
+              )}
+            </div>
+          </div>
+          <button
+            onClick={onClose}
+            className="text-text-subtle hover:text-text transition-colors p-1"
+            title="Close (Esc)"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        {/* Body */}
+        <div className="flex-1 overflow-y-auto px-4 py-3">
+          {isLoading && (
+            <div className="text-text-dim font-mono text-sm">Loading subagent's events…</div>
+          )}
+          {data && data.events.length === 0 && (
+            <div className="text-text-dim font-mono text-sm">No events.</div>
+          )}
+          {data && data.events.length > 0 && (
+            <div className="space-y-3">
+              {data.events.map((ev) => (
+                <EventCard key={`${ev.event_index}-${ev.uuid ?? ""}`} event={ev} tiers={tiers} />
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ──────────────────────────────────────────────────────────────────────────
 
 function LiveIndicator({ state }: { state: "connecting" | "live" | "idle" | "off" }) {
   const styles = {
