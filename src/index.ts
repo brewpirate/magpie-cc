@@ -8,6 +8,7 @@ import { healthRouter } from "./routes/health";
 import { otelRouter } from "./routes/otel";
 import { sessionsRouter } from "./routes/sessions";
 import { observabilityRouter } from "./routes/observability";
+import { tokensRouter } from "./routes/tokens";
 import { mcpRouter } from "./routes/mcp";
 import { skillsRouter } from "./routes/skills";
 import { firehoseRouter } from "./routes/firehose";
@@ -74,6 +75,8 @@ api.post("/sync", (c) => {
 // Observability — mount at /api root since paths already include full prefix
 const obs = observabilityRouter(db);
 api.route("/", obs);
+// Tokens (/api/tokens/*) — paths already include full prefix
+api.route("/", tokensRouter(db));
 // MCP + Skills + Firehose
 api.route("/mcp", mcpRouter(db));
 api.route("/skills", skillsRouter(db));

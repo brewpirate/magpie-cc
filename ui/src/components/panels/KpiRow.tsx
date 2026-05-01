@@ -1,19 +1,11 @@
 import { useSummary } from "@/hooks/useQueries";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Tile } from "@/components/ui/Tile";
 
 function fmtNum(n: number) {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
   if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`;
   return String(n);
-}
-
-function Tile({ label, value, accent }: { label: string; value: string; accent?: boolean }) {
-  return (
-    <div className="bg-surface border border-border rounded-card p-5 flex flex-col gap-1 animate-fade-in">
-      <span className="kicker">{label}</span>
-      <span className={`text-3xl font-bold font-mono tracking-tight ${accent ? "text-status-red" : "text-text"}`}>{value}</span>
-    </div>
-  );
 }
 
 export function KpiRow() {
