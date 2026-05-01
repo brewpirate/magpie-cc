@@ -230,7 +230,10 @@ const getSessionTimeline = createRoute({
             })),
             skill_markers: z.array(z.object({
               timestamp_ms: z.number(),
-              skill_name: z.string(),
+              // null when the upstream ingest didn't capture the skill's
+              // input.name (current state for tool_calls rows). UI renders
+              // a generic "Skill" rather than a placeholder.
+              skill_name: z.string().nullable(),
               tool_use_id: z.string(),
             })),
             error_markers: z.array(z.object({
@@ -246,6 +249,8 @@ const getSessionTimeline = createRoute({
     },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid session id" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Session not found" },
+    422: { content: { "application/json": { schema: ErrorSchema } }, description: "Session has no usable start timestamp" },
+    500: { content: { "application/json": { schema: ErrorSchema } }, description: "Internal error" },
   },
 });
 
@@ -519,95 +524,113 @@ export function sessionsRouter(db: Database) {
     const { id } = c.req.valid("param");
     if (!UUID_RE.test(id)) return c.json({ error: "invalid session id" }, 400);
 
-    const session = db
-      .prepare(`SELECT started_at, ended_at FROM sessions WHERE session_id = ? LIMIT 1`)
-      .get(id) as { started_at: string | null; ended_at: string | null } | undefined;
-    if (!session) return c.json({ error: "session not found" }, 404);
+    try {
+      const session = db
+        .prepare(`SELECT started_at, ended_at FROM sessions WHERE session_id = ? LIMIT 1`)
+        .get(id) as { started_at: string | null; ended_at: string | null } | undefined;
+      if (!session) return c.json({ error: "session not found" }, 404);
 
-    const startedMs = session.started_at ? Date.parse(session.started_at) : 0;
-    const endedMs = session.ended_at ? Date.parse(session.ended_at) : null;
-    const durationMs = (endedMs ?? Date.now()) - startedMs;
-
-    type ToolRow = {
-      tool_use_id: string; tool_name: string; ts: string;
-      duration_ms: number | null; error: string | null;
-    };
-    const tools = db.prepare(`
-      SELECT tool_use_id, tool_name, ts, duration_ms, error
-      FROM tool_calls WHERE session_id = ? ORDER BY ts ASC
-    `).all(id) as ToolRow[];
-
-    type SubRow = {
-      agent_id: string; parent_tool_use_id: string | null;
-      agent_type: string | null; description: string | null;
-      total_tokens: number;
-    };
-    const subs = db.prepare(`
-      SELECT agent_id, parent_tool_use_id, agent_type, description, total_tokens
-      FROM subagent_sessions WHERE parent_session_id = ?
-    `).all(id) as SubRow[];
-    const subByToolUse = new Map<string, SubRow>();
-    for (const s of subs) {
-      if (s.parent_tool_use_id) subByToolUse.set(s.parent_tool_use_id, s);
-    }
-
-    const agentToolUseIds = new Set<string>();
-    const skillToolUseIds = new Set<string>();
-    const main_lane: { timestamp_ms: number; tool_use_id: string; tool_name: string; duration_ms: number | null; error: string | null }[] = [];
-    const agent_lanes: { tool_use_id: string; label: string; agent_type: string | null; agent_id: string | null; started_ms: number; ended_ms: number; token_cost: number | null }[] = [];
-    const skill_markers: { timestamp_ms: number; skill_name: string; tool_use_id: string }[] = [];
-    const error_markers: { timestamp_ms: number; tool_name: string; message: string; tool_use_id: string }[] = [];
-
-    for (const t of tools) {
-      const tsMs = Date.parse(t.ts);
-      if (t.tool_name === "Agent" || t.tool_name === "Task") {
-        agentToolUseIds.add(t.tool_use_id);
-        const sub = subByToolUse.get(t.tool_use_id);
-        const dur = t.duration_ms ?? 0;
-        agent_lanes.push({
-          tool_use_id: t.tool_use_id,
-          label: sub?.description ?? sub?.agent_type ?? "agent",
-          agent_type: sub?.agent_type ?? null,
-          agent_id: sub?.agent_id ?? null,
-          started_ms: tsMs,
-          ended_ms: tsMs + dur,
-          token_cost: sub?.total_tokens ?? null,
-        });
-      } else if (t.tool_name === "Skill") {
-        skillToolUseIds.add(t.tool_use_id);
-        skill_markers.push({ timestamp_ms: tsMs, skill_name: "skill", tool_use_id: t.tool_use_id });
-      } else {
-        main_lane.push({
-          timestamp_ms: tsMs,
-          tool_use_id: t.tool_use_id,
-          tool_name: t.tool_name,
-          duration_ms: t.duration_ms,
-          error: t.error,
-        });
+      // Date.parse returns NaN on null/empty/malformed strings. Refuse to
+      // synthesize a bogus zero-anchor; the chart's tToX would otherwise
+      // collapse every event to one pixel and fail Zod validation.
+      const startedMs = session.started_at ? Date.parse(session.started_at) : NaN;
+      if (!Number.isFinite(startedMs)) {
+        return c.json({ error: "session has no usable start timestamp" }, 422);
       }
-      if (t.error) {
-        error_markers.push({
-          timestamp_ms: tsMs,
-          tool_name: t.tool_name,
-          message: t.error,
-          tool_use_id: t.tool_use_id,
-        });
-      }
-    }
+      const endedRaw = session.ended_at ? Date.parse(session.ended_at) : NaN;
+      const endedMs = Number.isFinite(endedRaw) ? endedRaw : null;
+      const durationMs = (endedMs ?? Date.now()) - startedMs;
 
-    return c.json(
-      {
-        session_id: id,
-        started_ms: startedMs,
-        ended_ms: endedMs,
-        duration_ms: durationMs,
-        main_lane,
-        agent_lanes,
-        skill_markers,
-        error_markers,
-      },
-      200,
-    );
+      type ToolRow = {
+        tool_use_id: string; tool_name: string; ts: string;
+        duration_ms: number | null; error: string | null;
+      };
+      const tools = db.prepare(`
+        SELECT tool_use_id, tool_name, ts, duration_ms, error
+        FROM tool_calls WHERE session_id = ? ORDER BY ts ASC
+      `).all(id) as ToolRow[];
+
+      type SubRow = {
+        agent_id: string; parent_tool_use_id: string | null;
+        agent_type: string | null; description: string | null;
+        total_tokens: number | null;
+      };
+      const subs = db.prepare(`
+        SELECT agent_id, parent_tool_use_id, agent_type, description, total_tokens
+        FROM subagent_sessions WHERE parent_session_id = ?
+      `).all(id) as SubRow[];
+      const subByToolUse = new Map<string, SubRow>();
+      for (const s of subs) {
+        if (s.parent_tool_use_id) subByToolUse.set(s.parent_tool_use_id, s);
+      }
+
+      const main_lane: { timestamp_ms: number; tool_use_id: string; tool_name: string; duration_ms: number | null; error: string | null }[] = [];
+      const agent_lanes: { tool_use_id: string; label: string; agent_type: string | null; agent_id: string | null; started_ms: number; ended_ms: number; token_cost: number | null }[] = [];
+      const skill_markers: { timestamp_ms: number; skill_name: string | null; tool_use_id: string }[] = [];
+      const error_markers: { timestamp_ms: number; tool_name: string; message: string; tool_use_id: string }[] = [];
+
+      for (const t of tools) {
+        const tsMs = Date.parse(t.ts);
+        if (!Number.isFinite(tsMs)) {
+          console.warn(`[timeline] skipping tool_call with malformed ts: session=${id} tool_use_id=${t.tool_use_id} ts=${t.ts}`);
+          continue;
+        }
+        if (t.tool_name === "Agent" || t.tool_name === "Task") {
+          const sub = subByToolUse.get(t.tool_use_id);
+          const dur = t.duration_ms ?? 0;
+          agent_lanes.push({
+            tool_use_id: t.tool_use_id,
+            // When sub is missing the Agent tool ran but its subagent JSONL
+            // wasn't synced (regex miss, in-flight ingest, etc). Surface the
+            // gap rather than masquerading as a generic "agent".
+            label: sub?.description ?? sub?.agent_type ?? (sub ? "agent" : "agent (unsynced)"),
+            agent_type: sub?.agent_type ?? null,
+            agent_id: sub?.agent_id ?? null,
+            started_ms: tsMs,
+            ended_ms: tsMs + dur,
+            token_cost: sub?.total_tokens ?? null,
+          });
+        } else if (t.tool_name === "Skill") {
+          // tool_calls doesn't persist tool_input, so the actual skill name
+          // (e.g. "update-config") isn't recoverable here. Returning null is
+          // honest; surfacing the real name needs an ingest-side change.
+          skill_markers.push({ timestamp_ms: tsMs, skill_name: null, tool_use_id: t.tool_use_id });
+        } else {
+          main_lane.push({
+            timestamp_ms: tsMs,
+            tool_use_id: t.tool_use_id,
+            tool_name: t.tool_name,
+            duration_ms: t.duration_ms,
+            error: t.error,
+          });
+        }
+        if (t.error) {
+          error_markers.push({
+            timestamp_ms: tsMs,
+            tool_name: t.tool_name,
+            message: t.error,
+            tool_use_id: t.tool_use_id,
+          });
+        }
+      }
+
+      return c.json(
+        {
+          session_id: id,
+          started_ms: startedMs,
+          ended_ms: endedMs,
+          duration_ms: durationMs,
+          main_lane,
+          agent_lanes,
+          skill_markers,
+          error_markers,
+        },
+        200,
+      );
+    } catch (err) {
+      console.error(`[timeline] handler failed for session=${id}:`, err);
+      return c.json({ error: "internal error building timeline" }, 500);
+    }
   });
 
   app.openapi(postLiveMessage, async (c) => {

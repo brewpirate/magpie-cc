@@ -284,6 +284,27 @@ function SessionTimelineChartInner({
         agent_label: ag.label,
         agent_id: ag.agent_id,
       });
+    } else if (s.kind === "skill") {
+      const sk = skill_markers[s.idx];
+      if (sk) onSelectEvent({
+        tool_use_id: sk.tool_use_id,
+        tool_name: "Skill",
+        timestamp_ms: sk.timestamp_ms,
+        duration_ms: null,
+        error: null,
+        lane: "skill",
+        agent_label: sk.skill_name ?? undefined,
+      });
+    } else {
+      const er = error_markers[s.idx];
+      if (er) onSelectEvent({
+        tool_use_id: er.tool_use_id,
+        tool_name: er.tool_name,
+        timestamp_ms: er.timestamp_ms,
+        duration_ms: null,
+        error: er.message,
+        lane: "error",
+      });
     }
   }
 
@@ -446,7 +467,7 @@ function SessionTimelineChartInner({
                       className="cursor-pointer"
                       onClick={() => selectAndNotify({ kind: "skill", idx: i })}
                     >
-                      <title>{`Skill · ${sk.skill_name}`}</title>
+                      <title>{sk.skill_name ? `Skill · ${sk.skill_name}` : "Skill"}</title>
                     </polygon>
                   );
                 })}

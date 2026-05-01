@@ -98,7 +98,7 @@ export interface SessionTimeline {
     ended_ms: number;
     token_cost: number | null;
   }>;
-  skill_markers: Array<{ timestamp_ms: number; skill_name: string; tool_use_id: string }>;
+  skill_markers: Array<{ timestamp_ms: number; skill_name: string | null; tool_use_id: string }>;
   error_markers: Array<{ timestamp_ms: number; tool_name: string; message: string; tool_use_id: string }>;
 }
 
