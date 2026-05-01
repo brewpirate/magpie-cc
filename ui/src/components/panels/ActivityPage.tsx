@@ -1,5 +1,6 @@
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { HeatmapGrid, ChartsStrip, OtelFirehose, SessionsTable, UnifiedFailures } from "./ActivityPanels";
+import { ToolSequenceCard } from "./ObservabilityPanels";
 
 export function ActivityPage() {
   return (
@@ -10,6 +11,10 @@ export function ActivityPage() {
 
       <CollapsibleSection id="activity-charts" title="Session Trends">
         <ChartsStrip />
+      </CollapsibleSection>
+
+      <CollapsibleSection id="activity-sequences" title="Tool Sequences">
+        <ToolSequenceCard />
       </CollapsibleSection>
 
       <CollapsibleSection id="activity-otel" title="OTEL Firehose">

@@ -28,6 +28,18 @@ export const useProductivity = (range: string) =>
   useQuery({ queryKey: ["productivity", range], queryFn: () => api.productivity(range), staleTime: 60_000 });
 export const usePressure = () =>
   useQuery({ queryKey: ["pressure"], queryFn: api.pressure, staleTime: 60_000 });
+export const useToolSequences = (range: string) =>
+  useQuery({ queryKey: ["toolSequences", range], queryFn: () => api.toolSequences(range), staleTime: 60_000 });
+export const useCacheRegression = () =>
+  useQuery({ queryKey: ["cacheRegression"], queryFn: api.cacheRegression, staleTime: 60_000 });
+export const useCostByOutcome = (range: string) =>
+  useQuery({ queryKey: ["costByOutcome", range], queryFn: () => api.costByOutcome(range), staleTime: 60_000 });
+export const useDecisionLatency = (range: string) =>
+  useQuery({ queryKey: ["decisionLatency", range], queryFn: () => api.decisionLatency(range), staleTime: 60_000 });
+export const useCompactionCliff = (range: string) =>
+  useQuery({ queryKey: ["compactionCliff", range], queryFn: () => api.compactionCliff(range), staleTime: 60_000 });
+export const useEditMisses = (range: string) =>
+  useQuery({ queryKey: ["editMisses", range], queryFn: () => api.editMisses(range), staleTime: 60_000 });
 
 export const useSessions = (params?: Record<string, string>) =>
   useQuery({ queryKey: ["sessions", params], queryFn: () => api.sessions(params), staleTime: 30_000 });

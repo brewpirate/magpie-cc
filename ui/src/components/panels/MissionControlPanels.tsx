@@ -8,7 +8,7 @@ import { AlertTriangle, Square, Trash2, ChevronDown, ChevronRight } from "lucide
 import { api } from "@/lib/api";
 import {
   useTasks, useTask, useSchedules, useDecisions,
-  useInbox, useEmergencyStatus,
+  useInbox, useEmergencyStatus, useDecisionLatency,
 } from "@/hooks/useQueries";
 import { parseCron, nextFireAt } from "@/lib/cron";
 
@@ -701,6 +701,54 @@ export function InboxCard() {
           </div>
         )
       }
+    </Card>
+  );
+}
+
+function fmtMin(min: number | null): string {
+  if (min == null) return "—";
+  if (min < 1) return "<1m";
+  if (min < 60) return `${Math.round(min)}m`;
+  const h = Math.floor(min / 60), m = Math.round(min % 60);
+  return m > 0 ? `${h}h ${m}m` : `${h}h`;
+}
+
+export function DecisionLatencyCard() {
+  const { data, isLoading } = useDecisionLatency("30d");
+  if (isLoading) return <SkeletonCard />;
+  if (!data || data.low_sample) return (
+    <Card className="h-full">
+      <CardHeader><CardTitle>Decision Latency</CardTitle></CardHeader>
+      <EmptyState message="Insufficient data" detail="Need at least 5 answered decisions." />
+    </Card>
+  );
+  const histMax = Math.max(...data.histogram.map(b => b.count), 1);
+  return (
+    <Card className="h-full">
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <CardTitle>Decision Latency</CardTitle>
+          {data.pending_past_p95 > 0 && (
+            <span className="text-xs text-status-amber font-mono">{data.pending_past_p95} past SLA</span>
+          )}
+        </div>
+      </CardHeader>
+      <div className="flex gap-6 mb-3">
+        <div><span className="kicker">p50</span><p className="text-2xl font-bold font-mono text-text">{fmtMin(data.p50_min)}</p></div>
+        <div><span className="kicker">p95</span><p className="text-2xl font-bold font-mono text-text-dim">{fmtMin(data.p95_min)}</p></div>
+        <div><span className="kicker">max</span><p className="text-2xl font-bold font-mono text-text-subtle">{fmtMin(data.max_min)}</p></div>
+      </div>
+      <div className="space-y-1">
+        {data.histogram.filter(b => b.count > 0).map(b => (
+          <div key={b.bucket} className="flex items-center gap-2 text-xs">
+            <span className="font-mono text-text-subtle w-14 shrink-0">{b.bucket}</span>
+            <div className="flex-1 h-1.5 bg-surface-2 rounded-full overflow-hidden">
+              <div className="h-full bg-accent rounded-full" style={{ width: `${Math.round((b.count / histMax) * 100)}%` }} />
+            </div>
+            <span className="font-mono text-text-subtle w-6 text-right shrink-0">{b.count}</span>
+          </div>
+        ))}
+      </div>
     </Card>
   );
 }

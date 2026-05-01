@@ -73,6 +73,32 @@ export interface OtelEvent {
   id: number; event_name: string; session_id: string | null; tool_name: string | null;
   timestamp: string; mcp_server_name: string | null; mcp_tool_name: string | null; error_message: string | null;
 }
+export interface ToolSequencesResponse {
+  transitions: Array<{ from: string; to: string; count: number }>;
+  thrashing_sessions: Array<{ session_id: string; pair: string; cycles: number }>;
+  low_sample: boolean;
+}
+export interface CacheRegressionResponse {
+  today_rate: number; trailing_median: number; delta_pct: number;
+  regression_start_date: string | null; severity: "ok" | "warn" | "alert"; low_sample: boolean;
+}
+export interface CostByOutcomeResponse {
+  by_outcome: Array<{ outcome: string; session_count: number; total_cost: number; median_cost: number | null }>;
+  daily: Array<{ date: string; errored: number; rate_limited: number; truncated: number; unfinished: number; ok: number }>;
+}
+export interface DecisionLatencyResponse {
+  p50_min: number | null; p95_min: number | null; max_min: number | null;
+  pending_past_p95: number; histogram: Array<{ bucket: string; count: number }>; low_sample: boolean;
+}
+export interface CompactionCliffResponse {
+  sessions: Array<{ session_id: string; title: string | null; compaction_count: number; cost_usd: number | null; total_tokens: number | null; tool_count: number }>;
+  low_sample: boolean;
+}
+export interface EditMissesResponse {
+  failure_count: number; total_edits: number; failure_rate: number | null; low_sample: boolean;
+  daily: Array<{ date: string; failure_count: number; total_edits: number }>;
+  top_sessions: Array<{ session_id: string; failure_count: number }>;
+}
 
 // ---- Fetchers ----
 export const api = {
@@ -122,6 +148,13 @@ export const api = {
       method: "PATCH", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ autonomy_level: level }),
     }),
+
+  toolSequences: (range: string) => apiFetch<ToolSequencesResponse>(`/api/tools/sequences?range=${range}`),
+  cacheRegression: () => apiFetch<CacheRegressionResponse>("/api/usage/cache/regression"),
+  costByOutcome: (range: string) => apiFetch<CostByOutcomeResponse>(`/api/sessions/cost-by-outcome?range=${range}`),
+  decisionLatency: (range: string) => apiFetch<DecisionLatencyResponse>(`/api/decisions/latency?range=${range}`),
+  compactionCliff: (range: string) => apiFetch<CompactionCliffResponse>(`/api/sessions/compaction-cliff?range=${range}`),
+  editMisses: (range: string) => apiFetch<EditMissesResponse>(`/api/tools/edit-misses?range=${range}`),
 
   sync: () => apiFetch("/api/sync", { method: "POST" }),
 

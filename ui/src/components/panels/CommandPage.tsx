@@ -7,10 +7,11 @@ import {
   CacheEfficiencyCard, SessionOutcomesCard, ToolLatencyCard,
   HookActivityCard, ProjectBreakdownCard, AgentFanoutCard,
   EditAcceptanceCard, ProductivityCard, PressurePanel,
+  CostByOutcomeCard,
 } from "./ObservabilityPanels";
 import {
   EmergencyStopBanner, TaskBoard, SchedulesCard,
-  DecisionsCard, InboxCard,
+  DecisionsCard, InboxCard, DecisionLatencyCard,
 } from "./MissionControlPanels";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { useDecisions, useInbox } from "@/hooks/useQueries";
@@ -26,12 +27,13 @@ function MissionControlSection() {
       <EmergencyStopBanner />
       <div className="space-y-4">
         <TaskBoard />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
           <SchedulesCard />
           <div className="space-y-4">
             <DecisionsCard />
             <InboxCard />
           </div>
+          <DecisionLatencyCard />
         </div>
       </div>
     </CollapsibleSection>
@@ -59,6 +61,7 @@ export function CommandPage() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           <CacheEfficiencyCard />
           <SessionOutcomesCard />
+          <CostByOutcomeCard />
           <ToolLatencyCard />
           <HookActivityCard />
           <ProjectBreakdownCard />
