@@ -217,6 +217,11 @@ export interface TokensCacheLeverageResponse {
   points: Array<{ ts: string; hit_rate: number; billable: number }>;
   create_spikes: Array<{ ts: string; cache_create_tokens: number }>;
 }
+export interface TokensPromptDistributionResponse {
+  n: number; low_sample: boolean;
+  p50: number | null; p95: number | null; max: number | null;
+  histogram: Array<{ bucket_lo: number; bucket_hi: number; count: number }>;
+}
 
 // ---- Fetchers ----
 export const api = {
@@ -305,6 +310,8 @@ export const api = {
     apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(q)}`),
   tokensByProject: (q: TokensQuery) =>
     apiFetch<TokensByProjectResponse>(`/api/tokens/by-project?${tokensQs(q)}`),
+  tokensPromptDistribution: (q: TokensQuery) =>
+    apiFetch<TokensPromptDistributionResponse>(`/api/tokens/prompt-distribution?${tokensQs(q)}`),
 
   sync: () => apiFetch("/api/sync", { method: "POST" }),
 

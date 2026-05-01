@@ -57,6 +57,8 @@ export const useTokensByModel = (q: TokensQuery) =>
   useQuery({ queryKey: ["tokensByModel", q], queryFn: () => api.tokensByModel(q), staleTime: 60_000 });
 export const useTokensByProject = (q: TokensQuery) =>
   useQuery({ queryKey: ["tokensByProject", q], queryFn: () => api.tokensByProject(q), staleTime: 60_000 });
+export const useTokensPromptDistribution = (q: TokensQuery) =>
+  useQuery({ queryKey: ["tokensPromptDistribution", q], queryFn: () => api.tokensPromptDistribution(q), staleTime: 60_000 });
 
 export const useSessions = (params?: Record<string, string>) =>
   useQuery({ queryKey: ["sessions", params], queryFn: () => api.sessions(params), staleTime: 30_000 });

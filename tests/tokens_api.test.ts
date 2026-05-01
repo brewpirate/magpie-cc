@@ -344,6 +344,65 @@ describe("tokens API — /sessions", () => {
   });
 });
 
+describe("tokens API — /prompt-distribution", () => {
+  test("low_sample true under N=50, percentiles computed", async () => {
+    const db = newMemoryDb();
+    for (let i = 0; i < 10; i++) {
+      db.prepare(
+        `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
+         VALUES ('api_request', ?, ?, ?)`,
+      ).run(isoMinutesAgo(i * 5), 100 * (i + 1), new Date().toISOString());
+    }
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/prompt-distribution?range=24h"),
+    );
+    const data = (await res.json()) as {
+      n: number; low_sample: boolean;
+      p50: number | null; p95: number | null; max: number | null;
+      histogram: Array<{ bucket_lo: number; count: number }>;
+    };
+    expect(data.n).toBe(10);
+    expect(data.low_sample).toBe(true);
+    expect(data.p50).toBe(600); // index floor(10*0.5)=5 → 600
+    expect(data.max).toBe(1000);
+    // All 10 prompts (100..1000) fit in the [0,500) and [500,1000) bins
+    expect(data.histogram.reduce((a, b) => a + b.count, 0)).toBe(10);
+  });
+
+  test("low_sample false at N=50+", async () => {
+    const db = newMemoryDb();
+    for (let i = 0; i < 60; i++) {
+      db.prepare(
+        `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
+         VALUES ('api_request', ?, ?, ?)`,
+      ).run(isoMinutesAgo(i), 100, new Date().toISOString());
+    }
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/prompt-distribution?range=24h"),
+    );
+    const data = (await res.json()) as { n: number; low_sample: boolean };
+    expect(data.n).toBe(60);
+    expect(data.low_sample).toBe(false);
+  });
+
+  test("empty otel_events → nulls", async () => {
+    const db = newMemoryDb();
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/prompt-distribution?range=24h"),
+    );
+    const data = (await res.json()) as {
+      n: number; p50: number | null; max: number | null; low_sample: boolean;
+    };
+    expect(data.n).toBe(0);
+    expect(data.p50).toBeNull();
+    expect(data.max).toBeNull();
+    expect(data.low_sample).toBe(true);
+  });
+});
+
 describe("tokens API — /by-model", () => {
   test("groups by model with share computed from effective", async () => {
     const db = newMemoryDb();

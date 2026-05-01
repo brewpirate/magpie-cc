@@ -44,6 +44,38 @@ const getTimeline = createRoute({
   },
 });
 
+const HistogramBin = z.object({
+  bucket_lo: z.number(),
+  bucket_hi: z.number(),
+  count: z.number(),
+});
+
+const getPromptDistribution = createRoute({
+  method: "get",
+  path: "/tokens/prompt-distribution",
+  tags: ["Tokens"],
+  summary:
+    "Distribution of per-prompt input sizes from otel_events.prompt_length. p95 surfaces silent killers like an MCP tool stuffing 80k tokens into every prompt. Requires OTEL_LOG_TOOL_DETAILS=1 to populate prompt_length — low_sample=true when n<50.",
+  request: { query: TokensQ },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            n: z.number(),
+            low_sample: z.boolean(),
+            p50: z.number().nullable(),
+            p95: z.number().nullable(),
+            max: z.number().nullable(),
+            histogram: z.array(HistogramBin),
+          }),
+        },
+      },
+      description: "OK",
+    },
+  },
+});
+
 const ByModelRow = z.object({
   model: z.string(),
   tokens: z.number(),
@@ -309,6 +341,58 @@ export function tokensRouter(db: Database) {
     const w = parseWindow(q);
     const points = queryTimeline(db, w, q.cwd);
     return c.json({ bucket: w.bucket, points }, 200);
+  });
+
+  app.openapi(getPromptDistribution, (c) => {
+    const q = c.req.valid("query");
+    const w = parseWindow(q);
+    const wf = windowFilter("e.timestamp", w);
+    const join = q.cwd ? "JOIN sessions s USING (session_id)" : "";
+    const cwdClause = q.cwd ? "AND s.cwd = ?" : "";
+    const binds = q.cwd ? [...wf.binds, q.cwd] : wf.binds;
+    const lengths = (
+      db
+        .prepare(
+          `SELECT prompt_length AS n FROM otel_events e
+           ${join}
+           WHERE prompt_length IS NOT NULL AND prompt_length > 0
+             AND ${wf.clause} ${cwdClause}
+           ORDER BY prompt_length`,
+        )
+        .all(...binds) as Array<{ n: number }>
+    ).map((r) => r.n);
+    const n = lengths.length;
+    const pick = (p: number) =>
+      n === 0 ? null : lengths[Math.min(Math.floor(n * p), n - 1)];
+
+    // Fixed log-bin boundaries — chosen so a "normal" prompt sits in the
+    // middle bins and the silent-killer 80k+ MCP-stuffer lands in the top.
+    const edges = [0, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000];
+    const histogram: Array<{ bucket_lo: number; bucket_hi: number; count: number }> = [];
+    for (let i = 0; i < edges.length; i++) {
+      const lo = edges[i];
+      const hi = i + 1 < edges.length ? edges[i + 1] : Number.POSITIVE_INFINITY;
+      let count = 0;
+      for (const v of lengths) {
+        if (v >= lo && v < hi) count++;
+      }
+      histogram.push({
+        bucket_lo: lo,
+        bucket_hi: i + 1 < edges.length ? hi : -1, // -1 sentinel = open-ended
+        count,
+      });
+    }
+    return c.json(
+      {
+        n,
+        low_sample: n < 50,
+        p50: pick(0.5),
+        p95: pick(0.95),
+        max: n === 0 ? null : lengths[n - 1],
+        histogram,
+      },
+      200,
+    );
   });
 
   app.openapi(getByModel, (c) => {

@@ -8,6 +8,7 @@ import { CacheLeveragePanel } from "./tokens/CacheLeveragePanel";
 import { EffectiveVsRawPanel } from "./tokens/EffectiveVsRawPanel";
 import { TokensByModel } from "./tokens/TokensByModel";
 import { TokensByProject } from "./tokens/TokensByProject";
+import { PromptDistributionChart } from "./tokens/PromptDistributionChart";
 
 export interface TokensPageSearch {
   range?: "today" | "24h" | "7d" | "30d";
@@ -72,6 +73,7 @@ export function TokensPage() {
         />
       </div>
       <TopSessionsTable query={query} />
+      <PromptDistributionChart query={query} />
     </div>
   );
 }
