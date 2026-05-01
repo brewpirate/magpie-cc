@@ -44,6 +44,48 @@ const getTimeline = createRoute({
   },
 });
 
+const SortKey = z.enum(["effective", "tokens", "cost", "started_at"]);
+const SessionsQ = TokensQ.and(
+  z.object({
+    limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+    offset: z.coerce.number().int().min(0).optional().default(0),
+    sort: SortKey.optional().default("effective"),
+  }),
+);
+
+const SessionRow = z.object({
+  session_id: z.string(),
+  title: z.string().nullable(),
+  cwd: z.string().nullable(),
+  model: z.string().nullable(),
+  total_tokens: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number().nullable(),
+  started_at: z.string().nullable(),
+});
+
+const getSessions = createRoute({
+  method: "get",
+  path: "/tokens/sessions",
+  tags: ["Tokens"],
+  summary:
+    "Top sessions in the window, ordered by effective_tokens by default. Server-side sortable via ?sort= so paginated rows reflect the true ordering, not just the visible page.",
+  request: { query: SessionsQ },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            items: z.array(SessionRow),
+            total: z.number(),
+          }),
+        },
+      },
+      description: "OK",
+    },
+  },
+});
+
 const getSummary = createRoute({
   method: "get",
   path: "/tokens/summary",
@@ -183,6 +225,48 @@ export function tokensRouter(db: Database) {
     const w = parseWindow(q);
     const points = queryTimeline(db, w, q.cwd);
     return c.json({ bucket: w.bucket, points }, 200);
+  });
+
+  app.openapi(getSessions, (c) => {
+    const q = c.req.valid("query");
+    const w = parseWindow(q);
+    const wf = windowFilter("started_at", w);
+    const cwdClause = q.cwd ? "AND cwd = ?" : "";
+    const orderCol =
+      q.sort === "tokens"
+        ? "total_tokens"
+        : q.sort === "cost"
+          ? "cost_usd"
+          : q.sort === "started_at"
+            ? "started_at"
+            : "effective_tokens";
+    const itemsBinds = q.cwd ? [...wf.binds, q.cwd] : wf.binds;
+    const items = db
+      .prepare(
+        `SELECT session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at
+         FROM sessions
+         WHERE ${wf.clause} ${cwdClause}
+         ORDER BY ${orderCol} DESC NULLS LAST
+         LIMIT ? OFFSET ?`,
+      )
+      .all(...itemsBinds, q.limit, q.offset) as Array<{
+      session_id: string;
+      title: string | null;
+      cwd: string | null;
+      model: string | null;
+      total_tokens: number;
+      effective_tokens: number;
+      cost_usd: number | null;
+      started_at: string | null;
+    }>;
+    const total = (
+      db
+        .prepare(
+          `SELECT COUNT(*) AS n FROM sessions WHERE ${wf.clause} ${cwdClause}`,
+        )
+        .get(...itemsBinds) as { n: number }
+    ).n;
+    return c.json({ items, total }, 200);
   });
 
   app.openapi(getSummary, (c) => {

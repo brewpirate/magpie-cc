@@ -3,6 +3,7 @@ import type { TokensQuery } from "@/lib/api";
 import { WindowControlBar } from "./tokens/WindowControlBar";
 import { TokensKpiStrip } from "./tokens/TokensKpiStrip";
 import { TokensTimeline } from "./tokens/TokensTimeline";
+import { TopSessionsTable } from "./tokens/TopSessionsTable";
 
 export interface TokensPageSearch {
   range?: "today" | "24h" | "7d" | "30d";
@@ -55,6 +56,7 @@ export function TokensPage() {
 
       <TokensKpiStrip query={query} />
       <TokensTimeline query={query} />
+      <TopSessionsTable query={query} />
     </div>
   );
 }

@@ -246,6 +246,104 @@ describe("tokens API — /summary", () => {
   });
 });
 
+describe("tokens API — /sessions", () => {
+  test("default sort: effective_tokens DESC", async () => {
+    const db = newMemoryDb();
+    seedSession(db, {
+      session_id: "small",
+      started_at: isoMinutesAgo(60),
+      input: 10,
+      output: 5,
+      cache_create: 5,
+    });
+    seedSession(db, {
+      session_id: "big",
+      started_at: isoMinutesAgo(60),
+      input: 1000,
+      output: 500,
+      cache_create: 100,
+    });
+    const app = tokensRouter(db);
+    const res = await app.fetch(makeRequest("/tokens/sessions?range=24h"));
+    const data = (await res.json()) as { items: Array<{ session_id: string }>; total: number };
+    expect(data.total).toBe(2);
+    expect(data.items[0].session_id).toBe("big");
+    expect(data.items[1].session_id).toBe("small");
+  });
+
+  test("sort by cost", async () => {
+    const db = newMemoryDb();
+    seedSession(db, {
+      session_id: "cheap",
+      started_at: isoMinutesAgo(60),
+      input: 100,
+      cost_usd: 0.05,
+    });
+    seedSession(db, {
+      session_id: "expensive",
+      started_at: isoMinutesAgo(60),
+      input: 50,
+      cost_usd: 5.0,
+    });
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/sessions?range=24h&sort=cost"),
+    );
+    const data = (await res.json()) as { items: Array<{ session_id: string }> };
+    expect(data.items[0].session_id).toBe("expensive");
+  });
+
+  test("pagination: limit + offset", async () => {
+    const db = newMemoryDb();
+    for (let i = 0; i < 5; i++) {
+      seedSession(db, {
+        session_id: `s${i}`,
+        started_at: isoMinutesAgo(60),
+        input: (5 - i) * 100,
+      });
+    }
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/sessions?range=24h&limit=2&offset=2"),
+    );
+    const data = (await res.json()) as {
+      items: Array<{ session_id: string }>;
+      total: number;
+    };
+    expect(data.total).toBe(5);
+    expect(data.items.length).toBe(2);
+    expect(data.items[0].session_id).toBe("s2");
+  });
+
+  test("cwd filter", async () => {
+    const db = newMemoryDb();
+    seedSession(db, {
+      session_id: "a",
+      cwd: "/proj/a",
+      started_at: isoMinutesAgo(60),
+      input: 100,
+    });
+    seedSession(db, {
+      session_id: "b",
+      cwd: "/proj/b",
+      started_at: isoMinutesAgo(60),
+      input: 999,
+    });
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest(
+        "/tokens/sessions?range=24h&cwd=" + encodeURIComponent("/proj/a"),
+      ),
+    );
+    const data = (await res.json()) as {
+      items: Array<{ session_id: string }>;
+      total: number;
+    };
+    expect(data.total).toBe(1);
+    expect(data.items[0].session_id).toBe("a");
+  });
+});
+
 describe("tokens API — source branching", () => {
   test("hour branch reads otel_events, day branch reads sessions", async () => {
     const db = newMemoryDb();

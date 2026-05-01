@@ -197,6 +197,12 @@ export interface TokensSummaryResponse {
   savings_pct: number | null; cost_usd: number;
   peak_burn_rate: { tok_per_min: number; ts: string } | null;
 }
+export interface TokensSessionRow {
+  session_id: string; title: string | null; cwd: string | null; model: string | null;
+  total_tokens: number; effective_tokens: number; cost_usd: number | null; started_at: string | null;
+}
+export interface TokensSessionsResponse { items: TokensSessionRow[]; total: number; }
+export type TokensSort = "effective" | "tokens" | "cost" | "started_at";
 
 // ---- Fetchers ----
 export const api = {
@@ -272,6 +278,13 @@ export const api = {
     apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(q)}`),
   tokensSummary: (q: TokensQuery) =>
     apiFetch<TokensSummaryResponse>(`/api/tokens/summary?${tokensQs(q)}`),
+  tokensSessions: (q: TokensQuery, opts?: { limit?: number; offset?: number; sort?: TokensSort }) => {
+    const sp = new URLSearchParams(tokensQs(q));
+    if (opts?.limit != null) sp.set("limit", String(opts.limit));
+    if (opts?.offset != null) sp.set("offset", String(opts.offset));
+    if (opts?.sort) sp.set("sort", opts.sort);
+    return apiFetch<TokensSessionsResponse>(`/api/tokens/sessions?${sp.toString()}`);
+  },
 
   sync: () => apiFetch("/api/sync", { method: "POST" }),
 
