@@ -203,6 +203,11 @@ export interface TokensSessionRow {
 }
 export interface TokensSessionsResponse { items: TokensSessionRow[]; total: number; }
 export type TokensSort = "effective" | "tokens" | "cost" | "started_at";
+export interface TokensCacheLeverageResponse {
+  bucket: "hour" | "day";
+  points: Array<{ ts: string; hit_rate: number; billable: number }>;
+  create_spikes: Array<{ ts: string; cache_create_tokens: number }>;
+}
 
 // ---- Fetchers ----
 export const api = {
@@ -285,6 +290,8 @@ export const api = {
     if (opts?.sort) sp.set("sort", opts.sort);
     return apiFetch<TokensSessionsResponse>(`/api/tokens/sessions?${sp.toString()}`);
   },
+  tokensCacheLeverage: (q: TokensQuery) =>
+    apiFetch<TokensCacheLeverageResponse>(`/api/tokens/cache-leverage?${tokensQs(q)}`),
 
   sync: () => apiFetch("/api/sync", { method: "POST" }),
 

@@ -44,6 +44,37 @@ const getTimeline = createRoute({
   },
 });
 
+const getCacheLeverage = createRoute({
+  method: "get",
+  path: "/tokens/cache-leverage",
+  tags: ["Tokens"],
+  summary:
+    "Cache hit-rate trend + cache_create spike timestamps. hit_rate = cache_read / (cache_read + input) per bucket. Spike = bucket where cache_create_tokens > 3× the trailing median across the window.",
+  request: { query: TokensQ },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            bucket: z.enum(["hour", "day"]),
+            points: z.array(
+              z.object({
+                ts: z.string(),
+                hit_rate: z.number(),
+                billable: z.number(),
+              }),
+            ),
+            create_spikes: z.array(
+              z.object({ ts: z.string(), cache_create_tokens: z.number() }),
+            ),
+          }),
+        },
+      },
+      description: "OK",
+    },
+  },
+});
+
 const SortKey = z.enum(["effective", "tokens", "cost", "started_at"]);
 const SessionsQ = TokensQ.and(
   z.object({
@@ -225,6 +256,50 @@ export function tokensRouter(db: Database) {
     const w = parseWindow(q);
     const points = queryTimeline(db, w, q.cwd);
     return c.json({ bucket: w.bucket, points }, 200);
+  });
+
+  app.openapi(getCacheLeverage, (c) => {
+    const q = c.req.valid("query");
+    const w = parseWindow(q);
+    const points = queryTimeline(db, w, q.cwd).map((p) => {
+      const billable = p.input + p.cache_read + p.cache_create;
+      const hit = p.cache_read + p.input;
+      return {
+        ts: p.ts,
+        hit_rate: hit > 0 ? p.cache_read / hit : 0,
+        billable,
+        cache_create: p.cache_create,
+      };
+    });
+    // Spike detection: a bucket whose cache_create exceeds 3× the trailing
+    // median (median of all positive cache_create values in the window). Skip
+    // if too few non-zero points to be meaningful.
+    const positives = points
+      .map((p) => p.cache_create)
+      .filter((v) => v > 0)
+      .sort((a, b) => a - b);
+    const median =
+      positives.length > 0
+        ? positives[Math.floor(positives.length / 2)]
+        : 0;
+    const spikes =
+      positives.length >= 5
+        ? points
+            .filter((p) => p.cache_create > 3 * median)
+            .map((p) => ({ ts: p.ts, cache_create_tokens: p.cache_create }))
+        : [];
+    return c.json(
+      {
+        bucket: w.bucket,
+        points: points.map(({ ts, hit_rate, billable }) => ({
+          ts,
+          hit_rate,
+          billable,
+        })),
+        create_spikes: spikes,
+      },
+      200,
+    );
   });
 
   app.openapi(getSessions, (c) => {

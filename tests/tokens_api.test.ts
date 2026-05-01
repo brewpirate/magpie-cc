@@ -344,6 +344,69 @@ describe("tokens API — /sessions", () => {
   });
 });
 
+describe("tokens API — /cache-leverage", () => {
+  test("hit_rate computed per bucket: cache_read / (cache_read + input)", async () => {
+    const db = newMemoryDb();
+    seedEvent(db, {
+      timestamp: isoMinutesAgo(30),
+      input: 100,
+      cache_read: 900,
+    });
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/cache-leverage?range=24h"),
+    );
+    const data = (await res.json()) as {
+      bucket: string;
+      points: Array<{ hit_rate: number; billable: number }>;
+    };
+    expect(data.bucket).toBe("hour");
+    expect(data.points.length).toBe(1);
+    expect(data.points[0].hit_rate).toBeCloseTo(0.9, 4);
+    expect(data.points[0].billable).toBe(1000);
+  });
+
+  test("create_spikes flags 3x median buckets", async () => {
+    const db = newMemoryDb();
+    // 6 buckets of cache_create around 100 to establish median, plus one spike
+    for (let i = 0; i < 6; i++) {
+      seedEvent(db, {
+        timestamp: isoMinutesAgo((i + 1) * 60),
+        cache_create: 100,
+      });
+    }
+    seedEvent(db, {
+      timestamp: isoMinutesAgo(15),
+      cache_create: 5000,
+    });
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/cache-leverage?range=24h"),
+    );
+    const data = (await res.json()) as {
+      create_spikes: Array<{ cache_create_tokens: number }>;
+    };
+    expect(data.create_spikes.length).toBe(1);
+    expect(data.create_spikes[0].cache_create_tokens).toBeGreaterThanOrEqual(5000);
+  });
+
+  test("low-sample: spikes empty when <5 positive buckets", async () => {
+    const db = newMemoryDb();
+    seedEvent(db, {
+      timestamp: isoMinutesAgo(15),
+      cache_create: 99999,
+    });
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/cache-leverage?range=24h"),
+    );
+    const data = (await res.json()) as {
+      create_spikes: unknown[];
+    };
+    expect(data.create_spikes).toEqual([]);
+  });
+});
+
 describe("tokens API — source branching", () => {
   test("hour branch reads otel_events, day branch reads sessions", async () => {
     const db = newMemoryDb();

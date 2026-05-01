@@ -51,6 +51,8 @@ export const useTokensSessions = (q: TokensQuery, opts?: { limit?: number; offse
     queryFn: () => api.tokensSessions(q, opts),
     staleTime: 60_000,
   });
+export const useTokensCacheLeverage = (q: TokensQuery) =>
+  useQuery({ queryKey: ["tokensCacheLeverage", q], queryFn: () => api.tokensCacheLeverage(q), staleTime: 60_000 });
 
 export const useSessions = (params?: Record<string, string>) =>
   useQuery({ queryKey: ["sessions", params], queryFn: () => api.sessions(params), staleTime: 30_000 });

@@ -4,6 +4,8 @@ import { WindowControlBar } from "./tokens/WindowControlBar";
 import { TokensKpiStrip } from "./tokens/TokensKpiStrip";
 import { TokensTimeline } from "./tokens/TokensTimeline";
 import { TopSessionsTable } from "./tokens/TopSessionsTable";
+import { CacheLeveragePanel } from "./tokens/CacheLeveragePanel";
+import { EffectiveVsRawPanel } from "./tokens/EffectiveVsRawPanel";
 
 export interface TokensPageSearch {
   range?: "today" | "24h" | "7d" | "30d";
@@ -56,6 +58,10 @@ export function TokensPage() {
 
       <TokensKpiStrip query={query} />
       <TokensTimeline query={query} />
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <CacheLeveragePanel query={query} />
+        <EffectiveVsRawPanel query={query} />
+      </div>
       <TopSessionsTable query={query} />
     </div>
   );

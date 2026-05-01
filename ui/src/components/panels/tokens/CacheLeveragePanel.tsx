@@ -1,0 +1,113 @@
+import { useTokensCacheLeverage } from "@/hooks/useQueries";
+import type { TokensQuery } from "@/lib/api";
+import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
+import { SkeletonCard } from "@/components/ui/Skeleton";
+import { Badge } from "@/components/ui/Badge";
+import {
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ResponsiveContainer,
+  Tooltip as ReTooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+
+function fmtTs(ts: string, bucket: "hour" | "day"): string {
+  return bucket === "hour" ? ts.slice(5, 16) : ts.slice(5);
+}
+
+function fmtToks(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`;
+  return String(n);
+}
+
+export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
+  const { data, isLoading } = useTokensCacheLeverage(query);
+  if (isLoading) return <SkeletonCard />;
+  if (!data) return null;
+
+  const chartData = data.points.map((p) => ({
+    ts: fmtTs(p.ts, data.bucket),
+    rate: p.hit_rate * 100,
+    billable: p.billable,
+  }));
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <CardTitle>Cache leverage</CardTitle>
+          {data.create_spikes.length > 0 && (
+            <Badge color="amber">{data.create_spikes.length} spike(s)</Badge>
+          )}
+        </div>
+        <CardDescription>
+          Hit rate = cache_read / (cache_read + input). Spikes = cache_create &gt; 3× window median.
+        </CardDescription>
+      </CardHeader>
+      {chartData.length === 0 ? (
+        <div className="h-48 flex items-center justify-center text-text-subtle text-sm">
+          No data
+        </div>
+      ) : (
+        <ResponsiveContainer width="100%" height={200}>
+          <ComposedChart data={chartData} margin={{ top: 5, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid stroke="#2a2a3d" strokeDasharray="3 3" vertical={false} />
+            <XAxis
+              dataKey="ts"
+              tick={{ fontSize: 10, fill: "#5a5a70" }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <YAxis
+              yAxisId="rate"
+              tickFormatter={(v) => `${v.toFixed(0)}%`}
+              tick={{ fontSize: 10, fill: "#5a5a70" }}
+              axisLine={false}
+              tickLine={false}
+              width={40}
+              domain={[0, 100]}
+            />
+            <YAxis
+              yAxisId="bill"
+              orientation="right"
+              tickFormatter={fmtToks}
+              tick={{ fontSize: 10, fill: "#5a5a70" }}
+              axisLine={false}
+              tickLine={false}
+              width={50}
+            />
+            <ReTooltip
+              contentStyle={{
+                background: "#12121a",
+                border: "1px solid #2a2a3d",
+                borderRadius: 8,
+                fontSize: 11,
+              }}
+              formatter={(v: number, k: string) =>
+                k === "rate" ? [`${v.toFixed(1)}%`, "hit rate"] : [fmtToks(v), "billable"]
+              }
+            />
+            <Bar yAxisId="bill" dataKey="billable" fill="#06b6d4" fillOpacity={0.4} />
+            <Line yAxisId="rate" dataKey="rate" stroke="#10b981" strokeWidth={2} dot={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      )}
+      {data.create_spikes.length > 0 && (
+        <div className="mt-3 text-xs text-text-subtle">
+          Spike timestamps:{" "}
+          <span className="font-mono text-status-amber">
+            {data.create_spikes
+              .map((s) => fmtTs(s.ts, data.bucket))
+              .slice(0, 5)
+              .join(", ")}
+            {data.create_spikes.length > 5 && ` +${data.create_spikes.length - 5} more`}
+          </span>
+        </div>
+      )}
+    </Card>
+  );
+}
