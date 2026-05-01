@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, type TokensQuery, type TokensSort } from "@/lib/api";
 
 export const useHealth = () => useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 30_000 });
 export const useSystemHealth = () => useQuery({ queryKey: ["systemHealth"], queryFn: api.systemHealth, refetchInterval: 30_000 });
@@ -40,6 +40,25 @@ export const useCompactionCliff = (range: string) =>
   useQuery({ queryKey: ["compactionCliff", range], queryFn: () => api.compactionCliff(range), staleTime: 60_000 });
 export const useEditMisses = (range: string) =>
   useQuery({ queryKey: ["editMisses", range], queryFn: () => api.editMisses(range), staleTime: 60_000 });
+
+export const useTokensTimeline = (q: TokensQuery) =>
+  useQuery({ queryKey: ["tokensTimeline", q], queryFn: () => api.tokensTimeline(q), staleTime: 60_000 });
+export const useTokensSummary = (q: TokensQuery) =>
+  useQuery({ queryKey: ["tokensSummary", q], queryFn: () => api.tokensSummary(q), staleTime: 60_000 });
+export const useTokensSessions = (q: TokensQuery, opts?: { limit?: number; offset?: number; sort?: TokensSort }) =>
+  useQuery({
+    queryKey: ["tokensSessions", q, opts],
+    queryFn: () => api.tokensSessions(q, opts),
+    staleTime: 60_000,
+  });
+export const useTokensCacheLeverage = (q: TokensQuery) =>
+  useQuery({ queryKey: ["tokensCacheLeverage", q], queryFn: () => api.tokensCacheLeverage(q), staleTime: 60_000 });
+export const useTokensByModel = (q: TokensQuery) =>
+  useQuery({ queryKey: ["tokensByModel", q], queryFn: () => api.tokensByModel(q), staleTime: 60_000 });
+export const useTokensByProject = (q: TokensQuery) =>
+  useQuery({ queryKey: ["tokensByProject", q], queryFn: () => api.tokensByProject(q), staleTime: 60_000 });
+export const useTokensPromptDistribution = (q: TokensQuery) =>
+  useQuery({ queryKey: ["tokensPromptDistribution", q], queryFn: () => api.tokensPromptDistribution(q), staleTime: 60_000 });
 
 export const useSessions = (params?: Record<string, string>) =>
   useQuery({ queryKey: ["sessions", params], queryFn: () => api.sessions(params), staleTime: 30_000 });

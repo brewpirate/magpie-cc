@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as TerminalRouteImport } from './routes/terminal'
 import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as DiaryRouteImport } from './routes/diary'
@@ -17,6 +18,11 @@ import { Route as IndexRouteImport } from './routes/index'
 import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
 import { Route as SessionsIdRouteImport } from './routes/sessions/$id'
 
+const TokensRoute = TokensRouteImport.update({
+  id: '/tokens',
+  path: '/tokens',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TerminalRoute = TerminalRouteImport.update({
   id: '/terminal',
   path: '/terminal',
@@ -59,6 +65,7 @@ export interface FileRoutesByFullPath {
   '/diary': typeof DiaryRoute
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
+  '/tokens': typeof TokensRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/sessions/': typeof SessionsIndexRoute
 }
@@ -68,6 +75,7 @@ export interface FileRoutesByTo {
   '/diary': typeof DiaryRoute
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
+  '/tokens': typeof TokensRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/sessions': typeof SessionsIndexRoute
 }
@@ -78,6 +86,7 @@ export interface FileRoutesById {
   '/diary': typeof DiaryRoute
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
+  '/tokens': typeof TokensRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/sessions/': typeof SessionsIndexRoute
 }
@@ -89,6 +98,7 @@ export interface FileRouteTypes {
     | '/diary'
     | '/skills'
     | '/terminal'
+    | '/tokens'
     | '/sessions/$id'
     | '/sessions/'
   fileRoutesByTo: FileRoutesByTo
@@ -98,6 +108,7 @@ export interface FileRouteTypes {
     | '/diary'
     | '/skills'
     | '/terminal'
+    | '/tokens'
     | '/sessions/$id'
     | '/sessions'
   id:
@@ -107,6 +118,7 @@ export interface FileRouteTypes {
     | '/diary'
     | '/skills'
     | '/terminal'
+    | '/tokens'
     | '/sessions/$id'
     | '/sessions/'
   fileRoutesById: FileRoutesById
@@ -117,12 +129,20 @@ export interface RootRouteChildren {
   DiaryRoute: typeof DiaryRoute
   SkillsRoute: typeof SkillsRoute
   TerminalRoute: typeof TerminalRoute
+  TokensRoute: typeof TokensRoute
   SessionsIdRoute: typeof SessionsIdRoute
   SessionsIndexRoute: typeof SessionsIndexRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/tokens': {
+      id: '/tokens'
+      path: '/tokens'
+      fullPath: '/tokens'
+      preLoaderRoute: typeof TokensRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/terminal': {
       id: '/terminal'
       path: '/terminal'
@@ -181,6 +201,7 @@ const rootRouteChildren: RootRouteChildren = {
   DiaryRoute: DiaryRoute,
   SkillsRoute: SkillsRoute,
   TerminalRoute: TerminalRoute,
+  TokensRoute: TokensRoute,
   SessionsIdRoute: SessionsIdRoute,
   SessionsIndexRoute: SessionsIndexRoute,
 }

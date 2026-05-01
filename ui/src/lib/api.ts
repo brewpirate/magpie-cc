@@ -3,15 +3,20 @@ const BASE = "";
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init);
   if (!res.ok) {
+    // Prefer the server's structured `{error: "..."}` JSON when present —
+    // matches the shape every route in this codebase uses for errors. Fall
+    // back to plain text (HTML error pages, raw exceptions) so we never
+    // throw a bare status without context.
     let msg = `${res.status} ${res.url}`;
-    try {
-      const body = await res.json() as { error?: string };
-      if (body.error) msg = body.error;
-    } catch (parseErr) {
-      // Body wasn't JSON — could be HTML error page, network interruption,
-      // or trusted-server malformed JSON. Surface for diagnosis without
-      // blocking the throw below.
-      console.warn(`[apiFetch] failed to parse error body for ${path}:`, parseErr);
+    const body = await res.text().catch(() => "");
+    if (body) {
+      try {
+        const parsed = JSON.parse(body) as { error?: string };
+        if (parsed.error) msg = parsed.error;
+        else msg = `${msg} — ${body.slice(0, 200)}`;
+      } catch {
+        msg = `${msg} — ${body.slice(0, 200)}`;
+      }
     }
     throw new Error(msg);
   }
@@ -171,6 +176,66 @@ export interface EditMissesResponse {
   top_sessions: Array<{ session_id: string; failure_count: number }>;
 }
 
+// ---- /tokens page ----
+export type WindowQuery =
+  | { range: "today" | "24h" | "7d" | "30d" }
+  | { from: string; to: string };
+export type TokensQuery = WindowQuery & { cwd?: string };
+
+// Serialize a TokensQuery to a URL search string. `cwd` is included by default
+// when present and truthy; `omitCwd: true` strips it for endpoints (notably
+// /by-project) that intentionally ignore the cwd filter — keeps the URL
+// honest by not carrying parameters the server discards.
+function tokensQs(q: TokensQuery, opts: { omitCwd?: boolean } = {}): string {
+  const sp = new URLSearchParams();
+  if ("range" in q) sp.set("range", q.range);
+  else { sp.set("from", q.from); sp.set("to", q.to); }
+  if (q.cwd && !opts.omitCwd) sp.set("cwd", q.cwd);
+  return sp.toString();
+}
+
+export interface TokensTimelinePoint {
+  ts: string; input: number; output: number;
+  cache_read: number; cache_create: number; cost_usd: number | null;
+}
+export interface TokensTimelineResponse {
+  bucket: "hour" | "day"; points: TokensTimelinePoint[];
+}
+export interface TokensSummaryResponse {
+  total_tokens: number; effective_tokens: number;
+  cache_read_share: number | null; cost_usd: number;
+  peak_burn_rate: {
+    tok_per_min: number;
+    window_minutes: number;
+    ts: string;
+  } | null;
+}
+export interface TokensSessionRow {
+  session_id: string; title: string | null; cwd: string | null; model: string | null;
+  total_tokens: number; effective_tokens: number; cost_usd: number | null; started_at: string | null;
+}
+export interface TokensSessionsResponse { items: TokensSessionRow[]; total: number; }
+export type TokensSort = "effective" | "tokens" | "cost" | "started_at";
+export interface TokensByModelRow {
+  model: string; tokens: number; effective_tokens: number; cost_usd: number | null; share: number;
+}
+export interface TokensByModelResponse { models: TokensByModelRow[]; }
+export interface TokensByProjectRow {
+  cwd: string; tokens: number; effective_tokens: number; cost_usd: number | null; share: number;
+}
+export interface TokensByProjectResponse { projects: TokensByProjectRow[]; }
+
+export interface TokensCacheLeverageResponse {
+  bucket: "hour" | "day";
+  points: Array<{ ts: string; hit_rate: number | null; billable: number }>;
+  create_spikes: Array<{ ts: string; cache_create_tokens: number }>;
+}
+export interface TokensPromptDistributionResponse {
+  n: number; low_sample: boolean;
+  p50: number | null; p95: number | null; max: number | null;
+  histogram: Array<{ bucket_lo: number; bucket_hi: number; count: number }>;
+}
+
 // ---- Fetchers ----
 export const api = {
   health: () => apiFetch<HealthResponse>("/api/health"),
@@ -240,6 +305,26 @@ export const api = {
   decisionLatency: (range: string) => apiFetch<DecisionLatencyResponse>(`/api/decisions/latency?range=${range}`),
   compactionCliff: (range: string) => apiFetch<CompactionCliffResponse>(`/api/sessions/compaction-cliff?range=${range}`),
   editMisses: (range: string) => apiFetch<EditMissesResponse>(`/api/tools/edit-misses?range=${range}`),
+
+  tokensTimeline: (q: TokensQuery) =>
+    apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(q)}`),
+  tokensSummary: (q: TokensQuery) =>
+    apiFetch<TokensSummaryResponse>(`/api/tokens/summary?${tokensQs(q)}`),
+  tokensSessions: (q: TokensQuery, opts?: { limit?: number; offset?: number; sort?: TokensSort }) => {
+    const sp = new URLSearchParams(tokensQs(q));
+    if (opts?.limit != null) sp.set("limit", String(opts.limit));
+    if (opts?.offset != null) sp.set("offset", String(opts.offset));
+    if (opts?.sort) sp.set("sort", opts.sort);
+    return apiFetch<TokensSessionsResponse>(`/api/tokens/sessions?${sp.toString()}`);
+  },
+  tokensCacheLeverage: (q: TokensQuery) =>
+    apiFetch<TokensCacheLeverageResponse>(`/api/tokens/cache-leverage?${tokensQs(q)}`),
+  tokensByModel: (q: TokensQuery) =>
+    apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(q)}`),
+  tokensByProject: (q: TokensQuery) =>
+    apiFetch<TokensByProjectResponse>(`/api/tokens/by-project?${tokensQs(q, { omitCwd: true })}`),
+  tokensPromptDistribution: (q: TokensQuery) =>
+    apiFetch<TokensPromptDistributionResponse>(`/api/tokens/prompt-distribution?${tokensQs(q)}`),
 
   sync: () => apiFetch("/api/sync", { method: "POST" }),
 
