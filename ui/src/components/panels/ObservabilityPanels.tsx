@@ -212,8 +212,8 @@ export function EditAcceptanceCard() {
   if (isLoading) return <SkeletonCard />;
   const d = data as {total:number;accepted:number;accept_rate:number|null;low_sample:boolean;by_tool:Array<{tool_name:string;decision:string;count:number}>}|undefined;
   const pct = d?.accept_rate != null ? Math.round(d.accept_rate * 100) : null;
-  const missRatePct = missData?.miss_rate != null ? (missData.miss_rate * 100) : null;
-  const missColor = missRatePct != null && missRatePct > 5 ? "text-status-red" : missRatePct != null && missRatePct > 1 ? "text-status-amber" : "text-text-subtle";
+  const failRatePct = missData?.failure_rate != null ? (missData.failure_rate * 100) : null;
+  const missColor = failRatePct != null && failRatePct > 5 ? "text-status-red" : failRatePct != null && failRatePct > 1 ? "text-status-amber" : "text-text-subtle";
   return (
     <Card className="h-full">
       <CardHeader><div className="flex items-center justify-between"><CardTitle>Edit Acceptance</CardTitle><RangeTabs range={range} setRange={setRange} /></div></CardHeader>
@@ -222,8 +222,8 @@ export function EditAcceptanceCard() {
           <div>
             <p className="text-5xl font-bold font-mono text-text">{pct}<span className="text-xl text-text-dim">%</span></p>
             <p className="text-xs text-text-subtle mt-1">accepted ({d?.accepted}/{d?.total})</p>
-            {missData && !missData.low_sample && missRatePct != null && (
-              <p className={`text-xs font-mono mt-2 ${missColor}`}>miss: {missRatePct.toFixed(1)}% ({missData.miss_count} / {missData.total_edits})</p>
+            {missData && !missData.low_sample && failRatePct != null && (
+              <p className={`text-xs font-mono mt-2 ${missColor}`}>failures: {failRatePct.toFixed(1)}% ({missData.failure_count} / {missData.total_edits})</p>
             )}
           </div>
         )

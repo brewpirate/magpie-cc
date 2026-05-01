@@ -171,7 +171,8 @@ const getToolSequences = createRoute({
 });
 
 const getCacheRegression = createRoute({
-  method: "get", path: "/usage/cache/regression", tags: ["Observability"], summary: "Cache hit-rate regression vs 7-day trailing median",
+  method: "get", path: "/usage/cache/regression", tags: ["Observability"], summary: "Cache hit-rate regression vs trailing median",
+  request: { query: z.object({ window: z.enum(["7d"]).optional().default("7d") }) },
   responses: {
     200: {
       content: {
@@ -250,19 +251,19 @@ const getCompactionCliff = createRoute({
 });
 
 const getEditMisses = createRoute({
-  method: "get", path: "/tools/edit-misses", tags: ["Observability"], summary: "Edit/MultiEdit miss rate (tool_success=0)",
+  method: "get", path: "/tools/edit-misses", tags: ["Observability"], summary: "Edit/MultiEdit failure rate (all tool_success=0 events)",
   request: { query: RQ },
   responses: {
     200: {
       content: {
         "application/json": {
           schema: z.object({
-            miss_count: z.number(),
+            failure_count: z.number(),
             total_edits: z.number(),
-            miss_rate: z.number().nullable(),
+            failure_rate: z.number().nullable(),
             low_sample: z.boolean(),
-            daily: z.array(z.object({ date: z.string(), miss_count: z.number(), total_edits: z.number() })),
-            top_sessions: z.array(z.object({ session_id: z.string(), miss_count: z.number() })),
+            daily: z.array(z.object({ date: z.string(), failure_count: z.number(), total_edits: z.number() })),
+            top_sessions: z.array(z.object({ session_id: z.string(), failure_count: z.number() })),
           }),
         },
       },
@@ -403,17 +404,17 @@ export function observabilityRouter(db: Database) {
       .slice(0, 20)
       .map(([key, count]) => { const [from, to] = key.split("\t"); return { from, to, count }; });
 
-    // Thrash: find A,B pairs that alternate ≥4 times consecutively (cycles >= 2 means A,B,A,B)
+    // Thrash: ≥4 alternations = A,B,A,B,A,B,A,B (cycles >= 4 per issue spec)
     const thrashing: Array<{ session_id: string; pair: string; cycles: number }> = [];
     for (const [session_id, tools] of sessionTools) {
-      if (tools.length < 4) continue;
+      if (tools.length < 8) continue;
       const best = new Map<string, number>();
       for (let i = 0; i < tools.length - 1; i++) {
         const a = tools[i], b = tools[i + 1];
         if (a === b) continue;
         let cycles = 1, j = i + 2;
         while (j + 1 < tools.length && tools[j] === a && tools[j + 1] === b) { cycles++; j += 2; }
-        if (cycles >= 2) {
+        if (cycles >= 4) {
           const pair = `${a}→${b}`;
           best.set(pair, Math.max(best.get(pair) ?? 0, cycles));
         }
@@ -425,7 +426,9 @@ export function observabilityRouter(db: Database) {
     return c.json({ transitions, thrashing_sessions: thrashing.slice(0, 20), low_sample: rows.length < 100 }, 200);
   });
 
-  app.openapi(getCacheRegression, (_c) => {
+  app.openapi(getCacheRegression, (c) => {
+    // window param accepted but currently only 7d is supported; reserved for future expansion
+    void c.req.valid("query").window;
     const cd = db.prepare(`SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE date >= DATE('now','-7 days','localtime') GROUP BY date ORDER BY date`).all() as Array<{ date: string; input: number; cache_read: number; cache_create: number }>;
     const rates = cd.map(d => { const b = (d.input ?? 0) + (d.cache_read ?? 0) + (d.cache_create ?? 0); return { date: d.date, rate: b > 0 ? (d.cache_read ?? 0) / b : 0, billable: b }; });
     const today = rates[rates.length - 1];
@@ -437,12 +440,13 @@ export function observabilityRouter(db: Database) {
     let severity: "ok" | "warn" | "alert" = "ok";
     if (delta_pct <= -20) severity = "alert";
     else if (delta_pct <= -10) severity = "warn";
+    // regression_start_date: first day where rate fell below the warn threshold (median - 10pp)
     let regression_start_date: string | null = null;
     if (severity !== "ok") {
-      const threshold = trailing_median - 0.05;
+      const threshold = trailing_median - 0.10;
       for (const r of rates) { if (r.billable > 0 && r.rate < threshold) { regression_start_date = r.date; break; } }
     }
-    return _c.json({ today_rate, trailing_median, delta_pct, regression_start_date, severity, low_sample: today_billable < 10_000 }, 200);
+    return c.json({ today_rate, trailing_median, delta_pct, regression_start_date, severity, low_sample: today_billable < 10_000 }, 200);
   });
 
   app.openapi(getCostByOutcome, (c) => {
@@ -452,7 +456,7 @@ export function observabilityRouter(db: Database) {
       ["errored",      "error_count > 0"],
       ["rate_limited", "error_count = 0 AND rate_limit_hit = 1"],
       ["truncated",    "error_count = 0 AND rate_limit_hit = 0 AND stop_reason = 'max_tokens'"],
-      ["unfinished",   "error_count = 0 AND rate_limit_hit = 0 AND ended_at IS NULL AND (stop_reason IS NULL OR stop_reason != 'max_tokens')"],
+      ["unfinished",   "error_count = 0 AND rate_limit_hit = 0 AND ended_at IS NULL AND (stop_reason IS NULL OR stop_reason != 'max_tokens') AND started_at < DATETIME('now','-1 hour')"],
       ["ok",           "error_count = 0 AND rate_limit_hit = 0 AND ended_at IS NOT NULL AND (stop_reason IS NULL OR stop_reason != 'max_tokens')"],
     ];
     const by_outcome = buckets.map(([outcome, where]) => {
@@ -465,7 +469,7 @@ export function observabilityRouter(db: Database) {
         SUM(CASE WHEN error_count > 0 THEN COALESCE(cost_usd,0) ELSE 0 END) AS errored,
         SUM(CASE WHEN error_count=0 AND rate_limit_hit=1 THEN COALESCE(cost_usd,0) ELSE 0 END) AS rate_limited,
         SUM(CASE WHEN error_count=0 AND rate_limit_hit=0 AND stop_reason='max_tokens' THEN COALESCE(cost_usd,0) ELSE 0 END) AS truncated,
-        SUM(CASE WHEN error_count=0 AND rate_limit_hit=0 AND ended_at IS NULL AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN COALESCE(cost_usd,0) ELSE 0 END) AS unfinished,
+        SUM(CASE WHEN error_count=0 AND rate_limit_hit=0 AND ended_at IS NULL AND (stop_reason IS NULL OR stop_reason!='max_tokens') AND started_at < DATETIME('now','-1 hour') THEN COALESCE(cost_usd,0) ELSE 0 END) AS unfinished,
         SUM(CASE WHEN error_count=0 AND rate_limit_hit=0 AND ended_at IS NOT NULL AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN COALESCE(cost_usd,0) ELSE 0 END) AS ok
       FROM sessions WHERE ${df} GROUP BY date ORDER BY date
     `).all() as Array<{ date: string; errored: number; rate_limited: number; truncated: number; unfinished: number; ok: number }>;
@@ -480,8 +484,9 @@ export function observabilityRouter(db: Database) {
     const p50_min = n > 0 ? latencies[Math.floor(n * 0.5)] ?? null : null;
     const p95_min = n > 0 ? latencies[Math.min(Math.floor(n * 0.95), n - 1)] ?? null : null;
     const max_min = n > 0 ? latencies[n - 1] ?? null : null;
-    const p95Threshold = p95_min ?? 0;
-    const pending_past_p95 = (db.prepare(`SELECT COUNT(*) AS cnt FROM ops_decisions WHERE status='pending' AND (JULIANDAY('now') - JULIANDAY(created_at)) * 1440.0 > ? AND ${df}`).get(p95Threshold) as { cnt: number }).cnt;
+    const pending_past_p95 = p95_min != null
+      ? (db.prepare(`SELECT COUNT(*) AS cnt FROM ops_decisions WHERE status='pending' AND (JULIANDAY('now') - JULIANDAY(created_at)) * 1440.0 > ?`).get(p95_min) as { cnt: number }).cnt
+      : 0;
     const BUCKETS: Array<[string, number, number]> = [
       ["<1m", 0, 1], ["1-5m", 1, 5], ["5-30m", 5, 30],
       ["30m-2h", 30, 120], ["2-8h", 120, 480], ["8-24h", 480, 1440], ["24h+", 1440, Infinity],
@@ -496,39 +501,37 @@ export function observabilityRouter(db: Database) {
   app.openapi(getCompactionCliff, (c) => {
     const range = parseRange(c.req.valid("query").range);
     const df = dayFilter(range);
-    const sessions = db.prepare(`
-      SELECT oe.session_id, s.title, COUNT(*) AS compaction_count, s.cost_usd, s.total_tokens
+    const tcDf = dayFilter(range, "tc.ts");
+    const result = db.prepare(`
+      SELECT oe.session_id, s.title, COUNT(*) AS compaction_count, s.cost_usd, s.total_tokens,
+        (SELECT COUNT(*) FROM tool_calls tc WHERE tc.session_id = oe.session_id AND ${tcDf}) AS tool_count
       FROM otel_events oe LEFT JOIN sessions s ON s.session_id = oe.session_id
       WHERE oe.event_name='compaction' AND ${df}
       GROUP BY oe.session_id HAVING compaction_count >= 2
       ORDER BY compaction_count DESC LIMIT 20
-    `).all() as Array<{ session_id: string; title: string | null; compaction_count: number; cost_usd: number | null; total_tokens: number | null }>;
-    const result = sessions.map(s => {
-      const tool_count = (db.prepare(`SELECT COUNT(*) AS n FROM tool_calls WHERE session_id=?`).get(s.session_id) as { n: number }).n;
-      return { ...s, tool_count };
-    });
+    `).all() as Array<{ session_id: string; title: string | null; compaction_count: number; cost_usd: number | null; total_tokens: number | null; tool_count: number }>;
     return c.json({ sessions: result, low_sample: result.length === 0 }, 200);
   });
 
   app.openapi(getEditMisses, (c) => {
     const range = parseRange(c.req.valid("query").range);
     const df = dayFilter(range);
-    const totals = db.prepare(`SELECT COUNT(*) AS total_edits, SUM(CASE WHEN tool_success=0 THEN 1 ELSE 0 END) AS miss_count FROM otel_events WHERE event_name='tool_result' AND tool_name IN ('Edit','MultiEdit') AND ${df}`).get() as { total_edits: number; miss_count: number };
+    const totals = db.prepare(`SELECT COUNT(*) AS total_edits, SUM(CASE WHEN tool_success=0 THEN 1 ELSE 0 END) AS failure_count FROM otel_events WHERE event_name='tool_result' AND tool_name IN ('Edit','MultiEdit') AND ${df}`).get() as { total_edits: number; failure_count: number };
     const total_edits = totals.total_edits ?? 0;
-    const miss_count = totals.miss_count ?? 0;
+    const failure_count = totals.failure_count ?? 0;
     const daily = db.prepare(`
       SELECT DATE(timestamp,'localtime') AS date,
         COUNT(*) AS total_edits,
-        SUM(CASE WHEN tool_success=0 THEN 1 ELSE 0 END) AS miss_count
+        SUM(CASE WHEN tool_success=0 THEN 1 ELSE 0 END) AS failure_count
       FROM otel_events WHERE event_name='tool_result' AND tool_name IN ('Edit','MultiEdit') AND ${df}
       GROUP BY date ORDER BY date
-    `).all() as Array<{ date: string; total_edits: number; miss_count: number }>;
+    `).all() as Array<{ date: string; total_edits: number; failure_count: number }>;
     const top_sessions = db.prepare(`
-      SELECT session_id, COUNT(*) AS miss_count FROM otel_events
+      SELECT session_id, COUNT(*) AS failure_count FROM otel_events
       WHERE event_name='tool_result' AND tool_name IN ('Edit','MultiEdit') AND tool_success=0 AND ${df} AND session_id IS NOT NULL
-      GROUP BY session_id ORDER BY miss_count DESC LIMIT 10
-    `).all() as Array<{ session_id: string; miss_count: number }>;
-    return c.json({ miss_count, total_edits, miss_rate: total_edits > 0 ? miss_count / total_edits : null, low_sample: total_edits < 10, daily, top_sessions }, 200);
+      GROUP BY session_id ORDER BY failure_count DESC LIMIT 10
+    `).all() as Array<{ session_id: string; failure_count: number }>;
+    return c.json({ failure_count, total_edits, failure_rate: total_edits > 0 ? failure_count / total_edits : null, low_sample: total_edits < 10, daily, top_sessions }, 200);
   });
 
   return app;

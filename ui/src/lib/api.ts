@@ -95,9 +95,9 @@ export interface CompactionCliffResponse {
   low_sample: boolean;
 }
 export interface EditMissesResponse {
-  miss_count: number; total_edits: number; miss_rate: number | null; low_sample: boolean;
-  daily: Array<{ date: string; miss_count: number; total_edits: number }>;
-  top_sessions: Array<{ session_id: string; miss_count: number }>;
+  failure_count: number; total_edits: number; failure_rate: number | null; low_sample: boolean;
+  daily: Array<{ date: string; failure_count: number; total_edits: number }>;
+  top_sessions: Array<{ session_id: string; failure_count: number }>;
 }
 
 // ---- Fetchers ----
