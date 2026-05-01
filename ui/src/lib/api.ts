@@ -171,6 +171,33 @@ export interface EditMissesResponse {
   top_sessions: Array<{ session_id: string; failure_count: number }>;
 }
 
+// ---- /tokens page ----
+export type WindowQuery =
+  | { range: "today" | "24h" | "7d" | "30d" }
+  | { from: string; to: string };
+export type TokensQuery = WindowQuery & { cwd?: string };
+
+function tokensQs(q: TokensQuery): string {
+  const sp = new URLSearchParams();
+  if ("range" in q) sp.set("range", q.range);
+  else { sp.set("from", q.from); sp.set("to", q.to); }
+  if (q.cwd) sp.set("cwd", q.cwd);
+  return sp.toString();
+}
+
+export interface TokensTimelinePoint {
+  ts: string; input: number; output: number;
+  cache_read: number; cache_create: number; cost_usd: number | null;
+}
+export interface TokensTimelineResponse {
+  bucket: "hour" | "day"; points: TokensTimelinePoint[];
+}
+export interface TokensSummaryResponse {
+  total_tokens: number; effective_tokens: number;
+  savings_pct: number | null; cost_usd: number;
+  peak_burn_rate: { tok_per_min: number; ts: string } | null;
+}
+
 // ---- Fetchers ----
 export const api = {
   health: () => apiFetch<HealthResponse>("/api/health"),
@@ -240,6 +267,11 @@ export const api = {
   decisionLatency: (range: string) => apiFetch<DecisionLatencyResponse>(`/api/decisions/latency?range=${range}`),
   compactionCliff: (range: string) => apiFetch<CompactionCliffResponse>(`/api/sessions/compaction-cliff?range=${range}`),
   editMisses: (range: string) => apiFetch<EditMissesResponse>(`/api/tools/edit-misses?range=${range}`),
+
+  tokensTimeline: (q: TokensQuery) =>
+    apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(q)}`),
+  tokensSummary: (q: TokensQuery) =>
+    apiFetch<TokensSummaryResponse>(`/api/tokens/summary?${tokensQs(q)}`),
 
   sync: () => apiFetch("/api/sync", { method: "POST" }),
 

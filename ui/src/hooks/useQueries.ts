@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api, type TokensQuery } from "@/lib/api";
 
 export const useHealth = () => useQuery({ queryKey: ["health"], queryFn: api.health, refetchInterval: 30_000 });
 export const useSystemHealth = () => useQuery({ queryKey: ["systemHealth"], queryFn: api.systemHealth, refetchInterval: 30_000 });
@@ -40,6 +40,11 @@ export const useCompactionCliff = (range: string) =>
   useQuery({ queryKey: ["compactionCliff", range], queryFn: () => api.compactionCliff(range), staleTime: 60_000 });
 export const useEditMisses = (range: string) =>
   useQuery({ queryKey: ["editMisses", range], queryFn: () => api.editMisses(range), staleTime: 60_000 });
+
+export const useTokensTimeline = (q: TokensQuery) =>
+  useQuery({ queryKey: ["tokensTimeline", q], queryFn: () => api.tokensTimeline(q), staleTime: 60_000 });
+export const useTokensSummary = (q: TokensQuery) =>
+  useQuery({ queryKey: ["tokensSummary", q], queryFn: () => api.tokensSummary(q), staleTime: 60_000 });
 
 export const useSessions = (params?: Record<string, string>) =>
   useQuery({ queryKey: ["sessions", params], queryFn: () => api.sessions(params), staleTime: 30_000 });
