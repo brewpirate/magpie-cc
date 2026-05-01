@@ -6,6 +6,8 @@ import {
   useCacheEfficiency, useSessionOutcomes, useToolLatency,
   useHookActivity, useSessionsByProject, useAgentFanout,
   useEditDecisions, useProductivity, usePressure,
+  useCacheRegression, useToolSequences, useCostByOutcome,
+  useCompactionCliff, useEditMisses,
 } from "@/hooks/useQueries";
 import { BarChart, Bar, XAxis, Tooltip as ReTooltip, ResponsiveContainer, LineChart, Line } from "recharts";
 
@@ -27,13 +29,23 @@ function RangeTabs({ range, setRange }: { range: Range; setRange: (r: Range) => 
 export function CacheEfficiencyCard() {
   const [range, setRange] = useState<Range>("7d");
   const { data, isLoading } = useCacheEfficiency(range);
+  const { data: regData } = useCacheRegression();
   if (isLoading) return <SkeletonCard />;
   const pct = data ? Math.round(data.hit_rate * 100) : 0;
+  const regColor = regData?.severity === "alert" ? "text-status-red" : regData?.severity === "warn" ? "text-status-amber" : "text-status-green";
+  const regLabel = regData && regData.severity !== "ok"
+    ? `▼ ${Math.abs(regData.delta_pct).toFixed(1)}pp${regData.regression_start_date ? ` since ${regData.regression_start_date}` : ""}`
+    : null;
   return (
     <Card className="h-full">
       <CardHeader>
         <div className="flex items-center justify-between"><CardTitle>Cache Efficiency</CardTitle><RangeTabs range={range} setRange={setRange} /></div>
-        {data?.low_sample && <Badge color="amber" className="mt-1">low sample</Badge>}
+        <div className="flex items-center gap-2 mt-1 flex-wrap">
+          {data?.low_sample && <Badge color="amber">low sample</Badge>}
+          {regData && !regData.low_sample && (
+            <span className={`text-xs font-mono ${regColor}`}>{regLabel ?? "✓ stable"}</span>
+          )}
+        </div>
       </CardHeader>
       <div className="text-5xl font-bold font-mono text-text">{pct}<span className="text-xl text-text-dim">%</span></div>
       <p className="text-xs text-text-subtle mt-1">target: 70%+</p>
@@ -196,9 +208,12 @@ export function AgentFanoutCard() {
 export function EditAcceptanceCard() {
   const [range, setRange] = useState<Range>("7d");
   const { data, isLoading } = useEditDecisions(range);
+  const { data: missData } = useEditMisses(range);
   if (isLoading) return <SkeletonCard />;
   const d = data as {total:number;accepted:number;accept_rate:number|null;low_sample:boolean;by_tool:Array<{tool_name:string;decision:string;count:number}>}|undefined;
   const pct = d?.accept_rate != null ? Math.round(d.accept_rate * 100) : null;
+  const missRatePct = missData?.miss_rate != null ? (missData.miss_rate * 100) : null;
+  const missColor = missRatePct != null && missRatePct > 5 ? "text-status-red" : missRatePct != null && missRatePct > 1 ? "text-status-amber" : "text-text-subtle";
   return (
     <Card className="h-full">
       <CardHeader><div className="flex items-center justify-between"><CardTitle>Edit Acceptance</CardTitle><RangeTabs range={range} setRange={setRange} /></div></CardHeader>
@@ -207,6 +222,9 @@ export function EditAcceptanceCard() {
           <div>
             <p className="text-5xl font-bold font-mono text-text">{pct}<span className="text-xl text-text-dim">%</span></p>
             <p className="text-xs text-text-subtle mt-1">accepted ({d?.accepted}/{d?.total})</p>
+            {missData && !missData.low_sample && missRatePct != null && (
+              <p className={`text-xs font-mono mt-2 ${missColor}`}>miss: {missRatePct.toFixed(1)}% ({missData.miss_count} / {missData.total_edits})</p>
+            )}
           </div>
         )
       )}
@@ -243,8 +261,10 @@ export function ProductivityCard() {
 
 export function PressurePanel() {
   const { data, isLoading } = usePressure();
+  const { data: cliffData } = useCompactionCliff("7d");
   if (isLoading) return <SkeletonCard />;
   const d = data as {retry_exhaustion_count:number;retry_threshold:number;compaction_count:number;recent_api_errors:Array<{event_name:string;error_message:string;timestamp:string;attempt_count:number}>}|undefined;
+  const cliffSessions = cliffData?.sessions ?? [];
   return (
     <Card>
       <CardHeader><CardTitle>System Pressure (7d)</CardTitle></CardHeader>
@@ -253,7 +273,7 @@ export function PressurePanel() {
         <div><span className="kicker">Compactions</span><p className="text-2xl font-bold font-mono text-text">{d?.compaction_count??0}</p></div>
       </div>
       {(d?.recent_api_errors.length ?? 0) > 0 && (
-        <div>
+        <div className="mb-4">
           <p className="kicker mb-2">Recent API errors</p>
           <div className="space-y-1">
             {d?.recent_api_errors.map((e, i) => (
@@ -264,6 +284,124 @@ export function PressurePanel() {
               </div>
             ))}
           </div>
+        </div>
+      )}
+      {cliffSessions.length > 0 && (
+        <div>
+          <p className="kicker mb-2">Multi-compaction sessions</p>
+          <div className="overflow-auto max-h-40">
+            <table className="w-full text-xs">
+              <thead><tr className="text-text-subtle border-b border-border">
+                <th className="text-left pb-1 font-mono">Session</th>
+                <th className="text-right pb-1 font-mono">×</th>
+                <th className="text-right pb-1 font-mono">Cost</th>
+                <th className="text-right pb-1 font-mono">Tokens</th>
+              </tr></thead>
+              <tbody>
+                {cliffSessions.map(s => (
+                  <tr key={s.session_id} className="border-b border-border/50">
+                    <td className="py-1 font-mono text-text-dim truncate max-w-[120px]">{s.title ?? s.session_id.slice(0,8)}</td>
+                    <td className="text-right font-mono text-status-amber">{s.compaction_count}</td>
+                    <td className="text-right font-mono text-text-dim">{s.cost_usd != null ? `$${s.cost_usd.toFixed(3)}` : "—"}</td>
+                    <td className="text-right font-mono text-text-subtle">{s.total_tokens != null ? (s.total_tokens/1000).toFixed(0)+"k" : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </Card>
+  );
+}
+
+export function CostByOutcomeCard() {
+  const [range, setRange] = useState<Range>("7d");
+  const { data, isLoading } = useCostByOutcome(range);
+  if (isLoading) return <SkeletonCard />;
+  const daily = data?.daily ?? [];
+  const COLORS: Record<string, string> = { ok: "#10b981", unfinished: "#8888a0", truncated: "#f97316", rate_limited: "#f59e0b", errored: "#ef4444" };
+  const totalCost = data?.by_outcome.reduce((s, b) => s + b.total_cost, 0) ?? 0;
+  return (
+    <Card className="h-full">
+      <CardHeader>
+        <div className="flex items-center justify-between"><CardTitle>Cost by Outcome</CardTitle><RangeTabs range={range} setRange={setRange} /></div>
+      </CardHeader>
+      {daily.length === 0 ? <EmptyState message="No cost data" detail="Sessions with cost_usd needed." /> : (
+        <>
+          <ResponsiveContainer width="100%" height={120}>
+            <BarChart data={daily} barSize={10}>
+              <XAxis dataKey="date" tick={{ fontSize: 10, fill: "#5a5a70" }} axisLine={false} tickLine={false} />
+              <ReTooltip contentStyle={{ background: "#12121a", border: "1px solid #2a2a3d", borderRadius: 8, fontSize: 11 }}
+                formatter={(v: number, name: string) => [`$${v.toFixed(4)}`, name]} />
+              <Bar dataKey="ok" stackId="a" fill={COLORS.ok} />
+              <Bar dataKey="unfinished" stackId="a" fill={COLORS.unfinished} />
+              <Bar dataKey="truncated" stackId="a" fill={COLORS.truncated} />
+              <Bar dataKey="rate_limited" stackId="a" fill={COLORS.rate_limited} />
+              <Bar dataKey="errored" stackId="a" fill={COLORS.errored} />
+            </BarChart>
+          </ResponsiveContainer>
+          <div className="mt-2 space-y-1">
+            {(data?.by_outcome ?? []).filter(b => b.total_cost > 0).sort((a, b) => b.total_cost - a.total_cost).map(b => (
+              <div key={b.outcome} className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-sm inline-block" style={{ background: COLORS[b.outcome] ?? "#888" }} />
+                  <span className="font-mono text-text-dim">{b.outcome}</span>
+                  <span className="text-text-subtle">({b.session_count})</span>
+                </span>
+                <span className="font-mono text-text">${b.total_cost.toFixed(3)}</span>
+              </div>
+            ))}
+            <div className="flex justify-between text-xs font-mono border-t border-border pt-1 mt-1">
+              <span className="text-text-subtle">total</span>
+              <span className="text-text">${totalCost.toFixed(3)}</span>
+            </div>
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
+export function ToolSequenceCard() {
+  const [range, setRange] = useState<Range>("7d");
+  const { data, isLoading } = useToolSequences(range);
+  if (isLoading) return <SkeletonCard />;
+  const transitions = data?.transitions ?? [];
+  const thrashing = data?.thrashing_sessions ?? [];
+  const maxCount = transitions[0]?.count ?? 1;
+  return (
+    <Card className="h-full">
+      <CardHeader>
+        <div className="flex items-center justify-between"><CardTitle>Tool Sequences</CardTitle><RangeTabs range={range} setRange={setRange} /></div>
+        {data?.low_sample && <Badge color="amber" className="mt-1">low sample (&lt;100 calls)</Badge>}
+      </CardHeader>
+      {transitions.length === 0 ? <EmptyState message="No tool call data" detail="Run Claude Code to see sequences." /> : (
+        <div className="space-y-4">
+          <div className="space-y-1">
+            {transitions.slice(0, 10).map(t => (
+              <div key={`${t.from}-${t.to}`} className="flex items-center gap-2 text-xs">
+                <span className="font-mono text-text-dim w-40 truncate shrink-0">{t.from}<span className="text-text-subtle">→</span>{t.to}</span>
+                <div className="flex-1 h-1.5 bg-surface-2 rounded-full overflow-hidden">
+                  <div className="h-full bg-accent rounded-full" style={{ width: `${Math.round((t.count / maxCount) * 100)}%` }} />
+                </div>
+                <span className="font-mono text-text-subtle w-12 text-right shrink-0">{t.count.toLocaleString()}</span>
+              </div>
+            ))}
+          </div>
+          {thrashing.length > 0 && (
+            <div>
+              <p className="kicker mb-1">Thrashing sessions ({thrashing.length})</p>
+              <div className="space-y-1">
+                {thrashing.slice(0, 5).map((s, i) => (
+                  <div key={i} className="flex items-center justify-between text-xs">
+                    <span className="font-mono text-status-amber">{s.pair}</span>
+                    <span className="text-text-subtle font-mono">{s.session_id.slice(0, 8)} ×{s.cycles}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </Card>
