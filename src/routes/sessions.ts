@@ -194,6 +194,58 @@ const getSessionConversation = createRoute({
   },
 });
 
+const TimelineEventSchema = z.object({
+  timestamp_ms: z.number(),
+  tool_use_id: z.string(),
+  tool_name: z.string(),
+  duration_ms: z.number().nullable(),
+  error: z.string().nullable(),
+});
+
+const getSessionTimeline = createRoute({
+  method: "get", path: "/{id}/timeline", tags: ["Sessions"],
+  summary: "Multi-lane timeline: main thread + agent lanes + skill / error markers",
+  request: { params: z.object({ id: z.string() }) },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            session_id: z.string(),
+            started_ms: z.number(),
+            ended_ms: z.number().nullable(),
+            duration_ms: z.number(),
+            main_lane: z.array(TimelineEventSchema),
+            agent_lanes: z.array(z.object({
+              tool_use_id: z.string(),
+              label: z.string(),
+              agent_type: z.string().nullable(),
+              agent_id: z.string().nullable(),
+              started_ms: z.number(),
+              ended_ms: z.number(),
+              token_cost: z.number().nullable(),
+            })),
+            skill_markers: z.array(z.object({
+              timestamp_ms: z.number(),
+              skill_name: z.string(),
+              tool_use_id: z.string(),
+            })),
+            error_markers: z.array(z.object({
+              timestamp_ms: z.number(),
+              tool_name: z.string(),
+              message: z.string(),
+              tool_use_id: z.string(),
+            })),
+          }),
+        },
+      },
+      description: "OK",
+    },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid session id" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Session not found" },
+  },
+});
+
 const postLiveMessage = createRoute({
   method: "post", path: "/live/{sid}/message", tags: ["Sessions"], summary: "Inject follow-up text into a running stream-mode session",
   request: {
@@ -455,6 +507,101 @@ export function sessionsRouter(db: Database) {
         cwd: cwdRow?.cwd ?? null,
         total: result.total,
         events: result.events as unknown as Record<string, unknown>[],
+      },
+      200,
+    );
+  });
+
+  app.openapi(getSessionTimeline, (c) => {
+    const { id } = c.req.valid("param");
+    if (!UUID_RE.test(id)) return c.json({ error: "invalid session id" }, 400);
+
+    const session = db
+      .prepare(`SELECT started_at, ended_at FROM sessions WHERE session_id = ? LIMIT 1`)
+      .get(id) as { started_at: string | null; ended_at: string | null } | undefined;
+    if (!session) return c.json({ error: "session not found" }, 404);
+
+    const startedMs = session.started_at ? Date.parse(session.started_at) : 0;
+    const endedMs = session.ended_at ? Date.parse(session.ended_at) : null;
+    const durationMs = (endedMs ?? Date.now()) - startedMs;
+
+    type ToolRow = {
+      tool_use_id: string; tool_name: string; ts: string;
+      duration_ms: number | null; error: string | null;
+    };
+    const tools = db.prepare(`
+      SELECT tool_use_id, tool_name, ts, duration_ms, error
+      FROM tool_calls WHERE session_id = ? ORDER BY ts ASC
+    `).all(id) as ToolRow[];
+
+    type SubRow = {
+      agent_id: string; parent_tool_use_id: string | null;
+      agent_type: string | null; description: string | null;
+      total_tokens: number;
+    };
+    const subs = db.prepare(`
+      SELECT agent_id, parent_tool_use_id, agent_type, description, total_tokens
+      FROM subagent_sessions WHERE parent_session_id = ?
+    `).all(id) as SubRow[];
+    const subByToolUse = new Map<string, SubRow>();
+    for (const s of subs) {
+      if (s.parent_tool_use_id) subByToolUse.set(s.parent_tool_use_id, s);
+    }
+
+    const agentToolUseIds = new Set<string>();
+    const skillToolUseIds = new Set<string>();
+    const main_lane: { timestamp_ms: number; tool_use_id: string; tool_name: string; duration_ms: number | null; error: string | null }[] = [];
+    const agent_lanes: { tool_use_id: string; label: string; agent_type: string | null; agent_id: string | null; started_ms: number; ended_ms: number; token_cost: number | null }[] = [];
+    const skill_markers: { timestamp_ms: number; skill_name: string; tool_use_id: string }[] = [];
+    const error_markers: { timestamp_ms: number; tool_name: string; message: string; tool_use_id: string }[] = [];
+
+    for (const t of tools) {
+      const tsMs = Date.parse(t.ts);
+      if (t.tool_name === "Agent" || t.tool_name === "Task") {
+        agentToolUseIds.add(t.tool_use_id);
+        const sub = subByToolUse.get(t.tool_use_id);
+        const dur = t.duration_ms ?? 0;
+        agent_lanes.push({
+          tool_use_id: t.tool_use_id,
+          label: sub?.description ?? sub?.agent_type ?? "agent",
+          agent_type: sub?.agent_type ?? null,
+          agent_id: sub?.agent_id ?? null,
+          started_ms: tsMs,
+          ended_ms: tsMs + dur,
+          token_cost: sub?.total_tokens ?? null,
+        });
+      } else if (t.tool_name === "Skill") {
+        skillToolUseIds.add(t.tool_use_id);
+        skill_markers.push({ timestamp_ms: tsMs, skill_name: "skill", tool_use_id: t.tool_use_id });
+      } else {
+        main_lane.push({
+          timestamp_ms: tsMs,
+          tool_use_id: t.tool_use_id,
+          tool_name: t.tool_name,
+          duration_ms: t.duration_ms,
+          error: t.error,
+        });
+      }
+      if (t.error) {
+        error_markers.push({
+          timestamp_ms: tsMs,
+          tool_name: t.tool_name,
+          message: t.error,
+          tool_use_id: t.tool_use_id,
+        });
+      }
+    }
+
+    return c.json(
+      {
+        session_id: id,
+        started_ms: startedMs,
+        ended_ms: endedMs,
+        duration_ms: durationMs,
+        main_lane,
+        agent_lanes,
+        skill_markers,
+        error_markers,
       },
       200,
     );

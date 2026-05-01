@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { Eye } from "lucide-react";
 import { useLiveSessions, useSessionDetails } from "@/hooks/useQueries";
 import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Sheet";
@@ -64,17 +66,30 @@ export function LiveSessionsCard() {
           sessions.length === 0 ? <EmptyState message="No active sessions" detail="Start a Claude Code session to see it here." /> : (
             <div className="space-y-2">
               {sessions.map(s => (
-                <button key={s.session_id} onClick={() => setSelected(s)}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg bg-surface-2 hover:bg-border transition-colors text-left">
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm text-text truncate">{s.title ?? `Session ${s.session_id.slice(0,8)}`}</p>
-                    <p className="text-xs text-text-subtle font-mono truncate">{s.cwd?.replace(/^\/(?:home|Users)\/[^/]+/, "~") ?? "—"}</p>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-xs font-mono text-text-dim">{s.total_tokens.toLocaleString()}t</span>
-                    {s.current_tool && <Badge color="cyan">{s.current_tool}</Badge>}
-                  </div>
-                </button>
+                <div key={s.session_id} className="flex items-stretch gap-1.5">
+                  <Link
+                    to="/sessions/$id"
+                    params={{ id: s.session_id }}
+                    className="flex-1 flex items-center gap-3 px-3 py-2.5 rounded-lg bg-surface-2 hover:bg-border transition-colors min-w-0"
+                  >
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm text-text truncate">{s.title ?? `Session ${s.session_id.slice(0,8)}`}</p>
+                      <p className="text-xs text-text-subtle font-mono truncate">{s.cwd?.replace(/^\/(?:home|Users)\/[^/]+/, "~") ?? "—"}</p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-xs font-mono text-text-dim">{s.total_tokens.toLocaleString()}t</span>
+                      {s.current_tool && <Badge color="cyan">{s.current_tool}</Badge>}
+                    </div>
+                  </Link>
+                  <button
+                    onClick={() => setSelected(s)}
+                    title="Quick preview"
+                    aria-label="Quick preview"
+                    className="px-2 rounded-lg bg-surface-2 hover:bg-border text-text-subtle hover:text-text transition-colors"
+                  >
+                    <Eye size={14} />
+                  </button>
+                </div>
               ))}
             </div>
           )

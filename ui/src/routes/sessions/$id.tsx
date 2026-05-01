@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, Brush } from "recharts";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { api, type SessionEvent, type Subagent } from "@/lib/api";
+import { SessionTimelineChart } from "@/components/panels/SessionTimelineChart";
 import { ChevronDown, ExternalLink, X } from "lucide-react";
 
 export const Route = createFileRoute("/sessions/$id")({
@@ -41,6 +42,7 @@ function SessionDetailPage() {
   const [brushRange, setBrushRange] = useState<{ start: number; end: number } | null>(null);
   const [timelineMode, setTimelineMode] = useState<TimelineMode>("counts");
   const [liveState, setLiveState] = useState<"connecting" | "live" | "idle" | "off">("off");
+  const [openAgent, setOpenAgent] = useState<Subagent | null>(null);
 
   const queryKey = ["session-conversation", id];
   const { data, isLoading, error } = useQuery({
@@ -155,13 +157,22 @@ function SessionDetailPage() {
         )}
         {data && data.events.length > 0 && (
           <>
-            <SubagentsSection parentSessionId={id} />
+            <SubagentsSection parentSessionId={id} onOpen={setOpenAgent} />
             <Timeline
+              sessionId={id}
               events={data.events}
               brushRange={brushRange}
               onBrushChange={setBrushRange}
               mode={timelineMode}
               onModeChange={setTimelineMode}
+              onOpenAgent={(agentId) => {
+                if (!agentId) return;
+                const cached = queryClient.getQueryData<{ subagents: Subagent[] }>(
+                  ["session-subagents", id],
+                );
+                const sa = cached?.subagents.find((s) => s.agent_id === agentId);
+                if (sa) setOpenAgent(sa);
+              }}
             />
             <WindowSummary
               events={data.events}
@@ -171,6 +182,13 @@ function SessionDetailPage() {
             />
             <ConversationPane events={visibleEvents} />
           </>
+        )}
+        {openAgent && (
+          <SubagentDrawer
+            parentSessionId={id}
+            subagent={openAgent}
+            onClose={() => setOpenAgent(null)}
+          />
         )}
       </div>
     </div>
@@ -200,8 +218,13 @@ function agentTypeClass(t: string | null): string {
   return AGENT_TYPE_COLOR[t] ?? "text-text-dim border-border bg-surface-2";
 }
 
-function SubagentsSection({ parentSessionId }: { parentSessionId: string }) {
-  const [openAgent, setOpenAgent] = useState<Subagent | null>(null);
+function SubagentsSection({
+  parentSessionId,
+  onOpen,
+}: {
+  parentSessionId: string;
+  onOpen: (sa: Subagent) => void;
+}) {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ["session-subagents", parentSessionId],
     queryFn: () => api.sessionSubagents(parentSessionId),
@@ -230,7 +253,7 @@ function SubagentsSection({ parentSessionId }: { parentSessionId: string }) {
         {subagents.map((sa) => (
           <button
             key={sa.agent_id}
-            onClick={() => setOpenAgent(sa)}
+            onClick={() => onOpen(sa)}
             className="text-left border border-border bg-bg/40 hover:border-accent/50 hover:bg-surface-2 transition-colors rounded-lg p-3 group"
           >
             <div className="flex items-start justify-between gap-2 mb-1">
@@ -250,13 +273,6 @@ function SubagentsSection({ parentSessionId }: { parentSessionId: string }) {
           </button>
         ))}
       </div>
-      {openAgent && (
-        <SubagentDrawer
-          parentSessionId={parentSessionId}
-          subagent={openAgent}
-          onClose={() => setOpenAgent(null)}
-        />
-      )}
     </div>
   );
 }
@@ -465,7 +481,7 @@ function SessionHeader({
 
 // ─── Timeline (counts mode) ────────────────────────────────────────────────
 
-type TimelineMode = "counts" | "tokens";
+type TimelineMode = "counts" | "tokens" | "lanes";
 
 interface BucketRow {
   bucket_idx: number;
@@ -580,19 +596,32 @@ function bucketEvents(events: SessionEvent[]): { rows: BucketRow[]; bucketSec: n
 }
 
 function Timeline({
+  sessionId,
   events,
   brushRange,
   onBrushChange,
   mode,
   onModeChange,
+  onOpenAgent,
 }: {
+  sessionId: string;
   events: SessionEvent[];
   brushRange: { start: number; end: number } | null;
   onBrushChange: (r: { start: number; end: number } | null) => void;
   mode: TimelineMode;
   onModeChange: (m: TimelineMode) => void;
+  onOpenAgent: (agentId: string | null) => void;
 }) {
   const { rows, bucketSec } = useMemo(() => bucketEvents(events), [events]);
+  const brushedTimeRange = useMemo(() => {
+    if (!brushRange || events.length === 0) return null;
+    const startEv = events[brushRange.start];
+    const endEv = events[brushRange.end];
+    const startMs = startEv?.ts_ms;
+    const endMs = endEv?.ts_ms;
+    if (startMs == null || endMs == null) return null;
+    return { start_ms: startMs, end_ms: endMs };
+  }, [brushRange, events]);
   // Debounce brush change → conversation re-render only after the user stops
   // moving the handles for DEBOUNCE_MS. Without this, dragging across a long
   // session triggers a re-filter + markdown re-render on every drag pixel.
@@ -640,7 +669,7 @@ function Timeline({
         <div className="flex items-center gap-3">
           <span>Timeline · {rows.length} buckets · {bucketSec}s each</span>
           <div className="flex items-center bg-surface-2 rounded p-0.5">
-            {(["counts", "tokens"] as const).map((m) => (
+            {(["counts", "tokens", "lanes"] as const).map((m) => (
               <button
                 key={m}
                 onClick={() => onModeChange(m)}
@@ -653,8 +682,15 @@ function Timeline({
             ))}
           </div>
         </div>
-        <span>drag handles to scope · drag middle to pan · use [reset] below</span>
+        <span>{mode === "lanes" ? "click an agent lane label to open its drawer" : "drag handles to scope · drag middle to pan · use [reset] below"}</span>
       </div>
+      {mode === "lanes" ? (
+        <SessionTimelineChart
+          sessionId={sessionId}
+          brushedRange={brushedTimeRange}
+          onSelectAgent={(agentId) => onOpenAgent(agentId)}
+        />
+      ) : (
       <div style={{ width: "100%", height: 200 }}>
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
@@ -717,6 +753,8 @@ function Timeline({
           </BarChart>
         </ResponsiveContainer>
       </div>
+      )}
+      {mode !== "lanes" && (
       <div className="flex items-center gap-3 text-xs font-mono text-text-subtle pt-2 px-1">
         {mode === "counts" ? (
           <>
@@ -734,6 +772,7 @@ function Timeline({
           </>
         )}
       </div>
+      )}
     </div>
   );
 }

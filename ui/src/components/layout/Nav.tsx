@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Terminal, Activity, Wrench, Command, Settings, SquareTerminal } from "lucide-react";
+import { Terminal, Activity, Wrench, Command, Settings, SquareTerminal, MessagesSquare } from "lucide-react";
 import { SettingsDrawer } from "./SettingsDrawer";
 
 const NAV_ITEMS = [
   { to: "/" as const, label: "Command", icon: Terminal },
   { to: "/activity" as const, label: "Activity", icon: Activity },
+  { to: "/sessions" as const, label: "Sessions", icon: MessagesSquare },
   { to: "/skills" as const, label: "Skills & MCP", icon: Wrench },
   { to: "/terminal" as const, label: "Terminal", icon: SquareTerminal },
 ];
