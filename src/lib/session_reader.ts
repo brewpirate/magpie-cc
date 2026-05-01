@@ -181,8 +181,11 @@ function readByFilepath(
   let stat: ReturnType<typeof statSync>;
   try {
     stat = statSync(filepath);
-  } catch {
-    return null;
+  } catch (err) {
+    // Only treat "file does not exist" as a 404. Permission/IO errors should
+    // propagate so the route layer can return 5xx and signal a real fault.
+    if ((err as NodeJS.ErrnoException).code === "ENOENT") return null;
+    throw err;
   }
 
   const mtimeMs = stat.mtimeMs;

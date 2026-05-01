@@ -7,7 +7,12 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     try {
       const body = await res.json() as { error?: string };
       if (body.error) msg = body.error;
-    } catch { /* non-JSON error body */ }
+    } catch (parseErr) {
+      // Body wasn't JSON — could be HTML error page, network interruption,
+      // or trusted-server malformed JSON. Surface for diagnosis without
+      // blocking the throw below.
+      console.warn(`[apiFetch] failed to parse error body for ${path}:`, parseErr);
+    }
     throw new Error(msg);
   }
   return res.json() as Promise<T>;
@@ -62,6 +67,7 @@ export interface Subagent {
   started_at: string | null;
   ended_at: string | null;
   duration_ms: number | null;
+  /** Snapshot at last sync — may diverge from a live JSONL still being appended. */
   event_count: number;
   input_tokens: number;
   output_tokens: number;
@@ -69,7 +75,6 @@ export interface Subagent {
   cache_create_tokens: number;
   total_tokens: number;
   effective_tokens: number;
-  jsonl_path: string;
 }
 
 export interface SessionEvent {
@@ -144,7 +149,7 @@ export const api = {
     if (params?.limit != null) q.set("limit", String(params.limit));
     if (params?.offset != null) q.set("offset", String(params.offset));
     const qs = q.toString();
-    return apiFetch<{ session_id: string; filepath: string; total: number; events: SessionEvent[] }>(
+    return apiFetch<{ session_id: string; cwd: string | null; total: number; events: SessionEvent[] }>(
       `/api/sessions/${id}/conversation${qs ? `?${qs}` : ""}`,
     );
   },
@@ -157,7 +162,7 @@ export const api = {
     if (params?.limit != null) q.set("limit", String(params.limit));
     if (params?.offset != null) q.set("offset", String(params.offset));
     const qs = q.toString();
-    return apiFetch<{ agent_id: string; parent_session_id: string; filepath: string; total: number; events: SessionEvent[] }>(
+    return apiFetch<{ agent_id: string; parent_session_id: string; cwd: string | null; total: number; events: SessionEvent[] }>(
       `/api/sessions/${parentId}/subagents/${agentId}/conversation${qs ? `?${qs}` : ""}`,
     );
   },

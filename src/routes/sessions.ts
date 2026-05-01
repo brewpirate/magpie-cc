@@ -8,6 +8,7 @@ import { injectMessage } from "../lib/dispatcher";
 import { SessionSchema, LiveSessionSchema, ErrorSchema } from "../lib/openapi_schemas";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const AGENT_ID_RE = /^agent-[0-9a-f]{1,64}$/i;
 
 const RangeQ = z.object({ range: z.enum(["today", "7d", "30d"]).optional().default("7d") });
 
@@ -123,13 +124,13 @@ const getSessionSubagents = createRoute({
               cache_create_tokens: z.number(),
               total_tokens: z.number(),
               effective_tokens: z.number(),
-              jsonl_path: z.string(),
             })),
           }),
         },
       },
       description: "OK",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid session id" },
   },
 });
 
@@ -151,7 +152,7 @@ const getSubagentConversation = createRoute({
           schema: z.object({
             agent_id: z.string(),
             parent_session_id: z.string(),
-            filepath: z.string(),
+            cwd: z.string().nullable(),
             total: z.number(),
             events: z.array(z.record(z.unknown())),
           }),
@@ -159,6 +160,7 @@ const getSubagentConversation = createRoute({
       },
       description: "OK",
     },
+    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Invalid id" },
     404: { content: { "application/json": { schema: ErrorSchema } }, description: "Subagent not found" },
   },
 });
@@ -180,7 +182,7 @@ const getSessionConversation = createRoute({
         "application/json": {
           schema: z.object({
             session_id: z.string(),
-            filepath: z.string(),
+            cwd: z.string().nullable(),
             total: z.number(),
             events: z.array(z.record(z.unknown())),
           }),
@@ -372,6 +374,23 @@ export function sessionsRouter(db: Database) {
     return c.json({ session: session as Record<string, unknown>, tools }, 200);
   });
 
+  type SubagentRow = {
+    agent_id: string;
+    parent_tool_use_id: string | null;
+    agent_type: string | null;
+    description: string | null;
+    cwd: string | null;
+    started_at: string | null;
+    ended_at: string | null;
+    duration_ms: number | null;
+    event_count: number;
+    input_tokens: number;
+    output_tokens: number;
+    cache_read_tokens: number;
+    cache_create_tokens: number;
+    total_tokens: number;
+    effective_tokens: number;
+  };
   app.openapi(getSessionSubagents, (c) => {
     const { id } = c.req.valid("param");
     if (!UUID_RE.test(id)) return c.json({ error: "invalid session id" }, 400);
@@ -379,23 +398,25 @@ export function sessionsRouter(db: Database) {
       SELECT agent_id, parent_tool_use_id, agent_type, description, cwd,
              started_at, ended_at, duration_ms, event_count,
              input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
-             total_tokens, effective_tokens, jsonl_path
+             total_tokens, effective_tokens
       FROM subagent_sessions
       WHERE parent_session_id = ?
       ORDER BY started_at ASC
-    `).all(id);
-    return c.json({ session_id: id, subagents: subagents as never }, 200);
+    `).all(id) as SubagentRow[];
+    return c.json({ session_id: id, subagents }, 200);
   });
 
   app.openapi(getSubagentConversation, (c) => {
     const { id, agent_id } = c.req.valid("param");
     if (!UUID_RE.test(id)) return c.json({ error: "invalid session id" }, 400);
+    if (!AGENT_ID_RE.test(agent_id)) return c.json({ error: "invalid agent id" }, 400);
     const { from, to, limit, offset } = c.req.valid("query");
-    // Verify the agent belongs to this session before reading its JSONL
-    const membership = db
-      .prepare(`SELECT 1 FROM subagent_sessions WHERE agent_id = ? AND parent_session_id = ? LIMIT 1`)
-      .get(agent_id, id);
-    if (!membership) return c.json({ error: "subagent not found" }, 404);
+    // Verify the agent belongs to this session before reading its JSONL.
+    // Pull cwd from the same row so we can return it instead of leaking the JSONL filepath.
+    const row = db
+      .prepare(`SELECT cwd FROM subagent_sessions WHERE agent_id = ? AND parent_session_id = ? LIMIT 1`)
+      .get(agent_id, id) as { cwd: string | null } | undefined;
+    if (!row) return c.json({ error: "subagent not found" }, 404);
     const result = readSubagent(db, agent_id, {
       from_ms: from ? Date.parse(from) : undefined,
       to_ms: to ? Date.parse(to) : undefined,
@@ -407,7 +428,7 @@ export function sessionsRouter(db: Database) {
       {
         agent_id,
         parent_session_id: id,
-        filepath: result.filepath,
+        cwd: row.cwd,
         total: result.total,
         events: result.events as unknown as Record<string, unknown>[],
       },
@@ -425,10 +446,13 @@ export function sessionsRouter(db: Database) {
       offset,
     });
     if (!result) return c.json({ error: "session JSONL not found" }, 404);
+    const cwdRow = db
+      .prepare(`SELECT cwd FROM sessions WHERE session_id = ? LIMIT 1`)
+      .get(id) as { cwd: string | null } | undefined;
     return c.json(
       {
         session_id: id,
-        filepath: result.filepath,
+        cwd: cwdRow?.cwd ?? null,
         total: result.total,
         events: result.events as unknown as Record<string, unknown>[],
       },

@@ -126,7 +126,7 @@ function SessionDetailPage() {
       <div className="max-w-screen-2xl mx-auto px-6 py-6">
         <SessionHeader
           sessionId={id}
-          filepath={data?.filepath}
+          cwd={data?.cwd ?? null}
           eventCount={data?.total}
           firstEventTs={data?.events?.[0]?.timestamp}
           lastEventTs={data?.events?.[data.events.length - 1]?.timestamp}
@@ -145,7 +145,7 @@ function SessionDetailPage() {
         )}
         {error && (
           <div className="mt-6 text-status-red font-mono text-sm">
-            Failed to load: {(error as Error).message}
+            Failed to load: {(error instanceof Error ? error.message : String(error))}
           </div>
         )}
         {data && data.events.length === 0 && (
@@ -187,14 +187,8 @@ function fmtDuration(ms: number | null): string {
   return `${(ms / 3_600_000).toFixed(1)}h`;
 }
 
-function fmtTokensCompact(n: number): string {
-  if (n < 1000) return n.toString();
-  if (n < 10_000) return `${(n / 1000).toFixed(1)}K`;
-  if (n < 1_000_000) return `${Math.round(n / 1000)}K`;
-  return `${(n / 1_000_000).toFixed(1)}M`;
-}
-
-// Keys are agent_type values from subagent .meta.json files, synced via sync_subagents.ts
+// Pass-through from each subagent's `.meta.json#agentType`; sync code does not enumerate
+// these keys, so unknown values fall through to neutral styling via agentTypeClass().
 const AGENT_TYPE_COLOR: Record<string, string> = {
   Explore: "text-status-cyan border-status-cyan/30 bg-status-cyan/5",
   "general-purpose": "text-status-amber border-status-amber/30 bg-status-amber/5",
@@ -216,7 +210,7 @@ function SubagentsSection({ parentSessionId }: { parentSessionId: string }) {
 
   if (isError) return (
     <div className="mt-4 border border-status-red/30 rounded-xl bg-status-red/5 px-4 py-3 text-xs font-mono text-status-red">
-      Failed to load subagents: {(error as Error).message}
+      Failed to load subagents: {(error instanceof Error ? error.message : String(error))}
     </div>
   );
   if (isLoading || !data || data.subagents.length === 0) return null;
@@ -229,7 +223,7 @@ function SubagentsSection({ parentSessionId }: { parentSessionId: string }) {
       <div className="flex items-center justify-between mb-2 px-1">
         <div className="text-xs font-mono text-text-subtle">
           <span className="kicker">Subagents</span>
-          <span className="ml-2">{subagents.length} dispatched · {fmtTokensCompact(totalTokens)} tokens</span>
+          <span className="ml-2">{subagents.length} dispatched · {fmtTokens(totalTokens)} tokens</span>
         </div>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
@@ -244,7 +238,7 @@ function SubagentsSection({ parentSessionId }: { parentSessionId: string }) {
                 {sa.agent_type ?? "agent"}
               </span>
               <span className="text-[10px] font-mono text-text-subtle group-hover:text-text-dim">
-                {fmtDuration(sa.duration_ms)} · {fmtTokensCompact(sa.total_tokens)}↓
+                {fmtDuration(sa.duration_ms)} · {fmtTokens(sa.total_tokens)}↓
               </span>
             </div>
             <div className="text-xs text-text-dim line-clamp-2 group-hover:text-text">
@@ -329,7 +323,7 @@ function SubagentDrawer({
               {subagent.description ?? "no description"}
             </div>
             <div className="text-[11px] font-mono text-text-subtle mt-1">
-              {subagent.event_count} events · {fmtDuration(subagent.duration_ms)} · {fmtTokensCompact(subagent.total_tokens)} tokens
+              {subagent.event_count} events · {fmtDuration(subagent.duration_ms)} · {fmtTokens(subagent.total_tokens)} tokens
               {subagent.parent_tool_use_id && (
                 <> · parent tool_use <code className="text-text-dim">{subagent.parent_tool_use_id.slice(0, 16)}…</code></>
               )}
@@ -350,7 +344,7 @@ function SubagentDrawer({
           )}
           {isError && (
             <div className="text-xs font-mono text-status-red bg-status-red/5 border border-status-red/30 rounded px-3 py-2">
-              Failed to load events: {(error as Error).message}
+              Failed to load events: {(error instanceof Error ? error.message : String(error))}
             </div>
           )}
           {data && data.events.length === 0 && (
@@ -394,7 +388,7 @@ function LiveIndicator({ state }: { state: "connecting" | "live" | "idle" | "off
 
 function SessionHeader({
   sessionId,
-  filepath,
+  cwd,
   eventCount,
   firstEventTs,
   lastEventTs,
@@ -405,7 +399,7 @@ function SessionHeader({
   onPick,
 }: {
   sessionId: string;
-  filepath?: string;
+  cwd: string | null;
   eventCount?: number;
   firstEventTs?: string;
   lastEventTs?: string;
@@ -415,7 +409,6 @@ function SessionHeader({
   recentSessions: Array<{ session_id: string; cwd: string | null; started_at: string | null; total_tokens: number }>;
   onPick: (sid: string) => void;
 }) {
-  const cwd = filepath ? filepath.match(/projects\/([^/]+)\//)?.[1]?.replace(/^-/, "/").replace(/-/g, "/") : null;
   return (
     <div className="border border-border rounded-xl bg-surface p-4">
       <div className="flex items-start justify-between gap-3">
