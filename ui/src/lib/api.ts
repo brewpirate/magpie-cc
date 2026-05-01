@@ -2,7 +2,14 @@ const BASE = "";
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init);
-  if (!res.ok) throw new Error(`${res.status} ${res.url}`);
+  if (!res.ok) {
+    let msg = `${res.status} ${res.url}`;
+    try {
+      const body = await res.json() as { error?: string };
+      if (body.error) msg = body.error;
+    } catch { /* non-JSON error body */ }
+    throw new Error(msg);
+  }
   return res.json() as Promise<T>;
 }
 

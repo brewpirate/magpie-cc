@@ -374,6 +374,7 @@ export function sessionsRouter(db: Database) {
 
   app.openapi(getSessionSubagents, (c) => {
     const { id } = c.req.valid("param");
+    if (!UUID_RE.test(id)) return c.json({ error: "invalid session id" }, 400);
     const subagents = db.prepare(`
       SELECT agent_id, parent_tool_use_id, agent_type, description, cwd,
              started_at, ended_at, duration_ms, event_count,
@@ -388,7 +389,13 @@ export function sessionsRouter(db: Database) {
 
   app.openapi(getSubagentConversation, (c) => {
     const { id, agent_id } = c.req.valid("param");
+    if (!UUID_RE.test(id)) return c.json({ error: "invalid session id" }, 400);
     const { from, to, limit, offset } = c.req.valid("query");
+    // Verify the agent belongs to this session before reading its JSONL
+    const membership = db
+      .prepare(`SELECT 1 FROM subagent_sessions WHERE agent_id = ? AND parent_session_id = ? LIMIT 1`)
+      .get(agent_id, id);
+    if (!membership) return c.json({ error: "subagent not found" }, 404);
     const result = readSubagent(db, agent_id, {
       from_ms: from ? Date.parse(from) : undefined,
       to_ms: to ? Date.parse(to) : undefined,

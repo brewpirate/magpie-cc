@@ -194,6 +194,7 @@ function fmtTokensCompact(n: number): string {
   return `${(n / 1_000_000).toFixed(1)}M`;
 }
 
+// Keys are agent_type values from subagent .meta.json files, synced via sync_subagents.ts
 const AGENT_TYPE_COLOR: Record<string, string> = {
   Explore: "text-status-cyan border-status-cyan/30 bg-status-cyan/5",
   "general-purpose": "text-status-amber border-status-amber/30 bg-status-amber/5",
@@ -207,12 +208,17 @@ function agentTypeClass(t: string | null): string {
 
 function SubagentsSection({ parentSessionId }: { parentSessionId: string }) {
   const [openAgent, setOpenAgent] = useState<Subagent | null>(null);
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ["session-subagents", parentSessionId],
     queryFn: () => api.sessionSubagents(parentSessionId),
     staleTime: 60_000,
   });
 
+  if (isError) return (
+    <div className="mt-4 border border-status-red/30 rounded-xl bg-status-red/5 px-4 py-3 text-xs font-mono text-status-red">
+      Failed to load subagents: {(error as Error).message}
+    </div>
+  );
   if (isLoading || !data || data.subagents.length === 0) return null;
 
   const subagents = data.subagents;
@@ -270,8 +276,8 @@ function SubagentDrawer({
   subagent: Subagent;
   onClose: () => void;
 }) {
-  const { data, isLoading } = useQuery({
-    queryKey: ["subagent-conversation", subagent.agent_id],
+  const { data, isLoading, isError, error } = useQuery({
+    queryKey: ["subagent-conversation", parentSessionId, subagent.agent_id],
     queryFn: () => api.subagentConversation(parentSessionId, subagent.agent_id, { limit: 5000 }),
     staleTime: 30_000,
   });
@@ -342,6 +348,11 @@ function SubagentDrawer({
           {isLoading && (
             <div className="text-text-dim font-mono text-sm">Loading subagent's events…</div>
           )}
+          {isError && (
+            <div className="text-xs font-mono text-status-red bg-status-red/5 border border-status-red/30 rounded px-3 py-2">
+              Failed to load events: {(error as Error).message}
+            </div>
+          )}
           {data && data.events.length === 0 && (
             <div className="text-text-dim font-mono text-sm">No events.</div>
           )}
@@ -349,7 +360,7 @@ function SubagentDrawer({
             <div className="space-y-3">
               {data.total > data.events.length && (
                 <div className="text-xs font-mono text-status-amber bg-status-amber/10 border border-status-amber/30 rounded px-3 py-2">
-                  Showing {data.events.length} of {data.total} events — increase limit to load more.
+                  Showing {data.events.length} of {data.total} events (API max reached).
                 </div>
               )}
               {data.events.map((ev) => (
