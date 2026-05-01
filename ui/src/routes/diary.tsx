@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm";
 import { ExternalLink, Plus, Search } from "lucide-react";
 import { api, type DiaryEntrySummary } from "@/lib/api";
 import { QuickCaptureModal } from "@/components/diary/QuickCaptureModal";
+import { MOD_KEY } from "@/lib/platform";
 
 export const Route = createFileRoute("/diary")({ component: DiaryPage });
 
@@ -85,7 +86,7 @@ function DiaryPage() {
           <button
             onClick={() => setCaptureOpen(true)}
             className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-accent/15 border border-accent/40 text-accent hover:bg-accent/20 text-sm font-mono transition-colors"
-            title="Quick capture (⌘D)"
+            title={`Quick capture (${MOD_KEY}+D)`}
           >
             <Plus size={14} /> Quick capture
           </button>
@@ -151,7 +152,7 @@ function DiaryPage() {
         <main className="border border-border rounded-xl bg-surface p-4 min-h-[60vh] lg:min-h-[80vh]">
           {!effectiveDate && !listLoading && (
             <p className="text-text-subtle font-mono text-sm">
-              Select a date from the sidebar, or click Quick capture (⌘D) to write a new entry.
+              Select a date from the sidebar, or click Quick capture ({MOD_KEY}+D) to write a new entry.
             </p>
           )}
 

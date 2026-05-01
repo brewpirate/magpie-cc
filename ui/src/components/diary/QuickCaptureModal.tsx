@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "@/lib/api";
+import { MOD_KEY, ENTER_KEY } from "@/lib/platform";
 
 interface QuickCaptureModalProps {
   open: boolean;
@@ -119,7 +120,7 @@ export function QuickCaptureModal({ open, onClose, onSaved }: QuickCaptureModalP
 
           <div className="flex items-center justify-between mt-3">
             <div className="text-[11px] font-mono text-text-subtle">
-              <kbd className="px-1.5 py-0.5 bg-surface-2 border border-border rounded">⌘↵</kbd> save
+              <kbd className="px-1.5 py-0.5 bg-surface-2 border border-border rounded">{MOD_KEY}+{ENTER_KEY}</kbd> save
               {" · "}
               <kbd className="px-1.5 py-0.5 bg-surface-2 border border-border rounded">Esc</kbd> cancel
             </div>

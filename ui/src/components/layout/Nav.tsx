@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { Terminal, Activity, Wrench, Command, Settings, SquareTerminal, MessagesSquare, BookOpen, Plus } from "lucide-react";
 import { SettingsDrawer } from "./SettingsDrawer";
+import { MOD_KEY } from "@/lib/platform";
 
 const NAV_ITEMS = [
   { to: "/" as const, label: "Command", icon: Terminal },
@@ -47,11 +48,11 @@ export function Nav({
             <button
               onClick={onOpenCapture}
               className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-accent hover:bg-accent/10 transition-colors border border-accent/40"
-              aria-label="Quick capture (⌘D)"
-              title="Quick capture (⌘D)"
+              aria-label={`Quick capture (${MOD_KEY}+D)`}
+              title={`Quick capture (${MOD_KEY}+D)`}
             >
               <Plus size={12} />
-              <span className="font-mono hidden sm:inline">⌘D</span>
+              <span className="font-mono hidden sm:inline">{MOD_KEY}+D</span>
             </button>
             <button
               onClick={onOpenPalette}
@@ -59,7 +60,7 @@ export function Nav({
               aria-label="Open command palette"
             >
               <Command size={12} />
-              <span className="font-mono">⌘K</span>
+              <span className="font-mono">{MOD_KEY}+K</span>
             </button>
             <button
               onClick={() => setSettingsOpen(true)}
