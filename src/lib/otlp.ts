@@ -83,6 +83,29 @@ function nanoToIso(nano: string | number | undefined): string {
   return new Date(ms).toISOString();
 }
 
+/**
+ * Extract a printable string from an OTLP `body` field. The OTLP-JSON spec
+ * encodes bodies as AnyValue — typically `{stringValue: "..."}`, sometimes
+ * `{kvlistValue: {values: [...]}}` for structured payloads. Returns null when
+ * the body is missing/empty so the caller can prefer attribute-derived data.
+ */
+function extractBodyText(body: unknown): string | null {
+  if (body == null) return null;
+  if (typeof body === "string") return body || null;
+  if (typeof body !== "object") return null;
+  const b = body as Record<string, unknown>;
+  if (typeof b.stringValue === "string" && b.stringValue) return b.stringValue;
+  // kvlistValue / arrayValue: stringify so the user gets *something* readable
+  if (b.kvlistValue || b.arrayValue) {
+    try {
+      return JSON.stringify(b.kvlistValue ?? b.arrayValue);
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 export function insertLogBatch(db: Database, payload: unknown): void {
   const parsed = OtlpLogsPayload.safeParse(payload);
   if (!parsed.success) {
@@ -117,6 +140,13 @@ export function insertLogBatch(db: Database, payload: unknown): void {
             const ts = nanoToIso(
               rec.timeUnixNano ?? rec.observedTimeUnixNano
             );
+
+            // OTLP log records can carry the human-readable message in `body`
+            // (per spec: `body.stringValue` for plain strings, `body.kvlistValue`
+            // for structured payloads). Claude Code's `internal_error` and
+            // `api_error` events put the message there rather than in an
+            // attribute — without this extraction, error_message is always null.
+            const bodyText = extractBodyText(rec.body);
 
             // For mcp_tool events with tool_parameters, drill into JSON
             let mcpServer: string | null = null;
@@ -163,7 +193,7 @@ export function insertLogBatch(db: Database, payload: unknown): void {
               Number(attrs["cache_read_input_tokens"] ?? NaN) || null,
               Number(attrs["cache_creation_input_tokens"] ?? NaN) || null,
               String(attrs["speed"] ?? "") || null,
-              String(attrs["error.message"] ?? attrs["error_message"] ?? "") || null,
+              String(attrs["error.message"] ?? attrs["error_message"] ?? "") || bodyText,
               String(attrs["http.status_code"] ?? attrs["status_code"] ?? "") || null,
               Number(attrs["attempt_count"] ?? NaN) || null,
               String(attrs["skill.name"] ?? attrs["skill_name"] ?? "") || null,
