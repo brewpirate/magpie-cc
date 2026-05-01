@@ -27,7 +27,7 @@ const getTimeline = createRoute({
   path: "/tokens/timeline",
   tags: ["Tokens"],
   summary:
-    "Token usage bucketed by time. Auto-picks hourly buckets for windows ≤7d, daily for >7d. Sub-day branch reads otel_events; daily branch reads sessions (rolled up at session-end — see source-consistency note in the page footer).",
+    "Token usage bucketed by time. Auto-picks hourly buckets for windows ≤7d (+60s slack), daily for longer. Hourly bucket reads otel_events (per-prompt rows); daily bucket reads sessions (rolled up at session-end — totals across the boundary will not match exactly, see the page footer).",
   request: { query: TokensQ },
   responses: {
     200: {
@@ -110,13 +110,18 @@ const ByProjectRow = z.object({
   share: z.number(),
 });
 
+// by-project intentionally does NOT accept ?cwd — filtering by a single cwd
+// would always yield a one-row response, which is useless. The page hides
+// this panel when a cwd filter is active.
+const ByProjectQ = WindowQuery;
+
 const getByProject = createRoute({
   method: "get",
   path: "/tokens/by-project",
   tags: ["Tokens"],
   summary:
-    "Per-project token + cost totals over the window. Top 10 cwds by effective tokens, plus an 'other' rollup. Sourced from sessions.",
-  request: { query: TokensQ },
+    "Per-project token + cost totals over the window. Top 10 cwds by effective tokens, plus an 'other' rollup. Sourced from sessions. Does not accept a cwd filter — filtering by one cwd would yield a single row.",
+  request: { query: ByProjectQ },
   responses: {
     200: {
       content: {
@@ -134,7 +139,7 @@ const getCacheLeverage = createRoute({
   path: "/tokens/cache-leverage",
   tags: ["Tokens"],
   summary:
-    "Cache hit-rate trend + cache_create spike timestamps. hit_rate = cache_read / (cache_read + input) per bucket. Spike = bucket where cache_create_tokens > 3× the trailing median across the window.",
+    "Cache hit-rate trend + cache_create spike timestamps. hit_rate = cache_read / (cache_read + input) per bucket; null when the bucket has no input/read traffic at all. Spike = bucket whose cache_create exceeds 3× the trailing median of the previous 12 buckets (gated at <12 prior positive buckets to avoid noise).",
   request: { query: TokensQ },
   responses: {
     200: {
@@ -145,7 +150,7 @@ const getCacheLeverage = createRoute({
             points: z.array(
               z.object({
                 ts: z.string(),
-                hit_rate: z.number(),
+                hit_rate: z.number().nullable(),
                 billable: z.number(),
               }),
             ),
@@ -207,7 +212,7 @@ const getSummary = createRoute({
   path: "/tokens/summary",
   tags: ["Tokens"],
   summary:
-    "KPI strip values for the window. effective_tokens matches sessions.effective_tokens semantics: input + output + cache_create. The cache_read 10%-billed component shows up in cost_usd, not effective_tokens. Peak burn-rate computed over 5-minute buckets.",
+    "KPI strip values for the window. effective_tokens matches sessions.effective_tokens semantics: input + output + cache_create — cache_read is excluded entirely. cache_read_share is the fraction of total_tokens served from cache (NOT a cost-savings number — cache_read still bills at ~10%, which shows up in cost_usd). peak_burn_rate is the max 5-minute average; window_minutes is fixed at 5 so the UI can render honest units.",
   request: { query: TokensQ },
   responses: {
     200: {
@@ -216,10 +221,14 @@ const getSummary = createRoute({
           schema: z.object({
             total_tokens: z.number(),
             effective_tokens: z.number(),
-            savings_pct: z.number().nullable(),
+            cache_read_share: z.number().nullable(),
             cost_usd: z.number(),
             peak_burn_rate: z
-              .object({ tok_per_min: z.number(), ts: z.string() })
+              .object({
+                tok_per_min: z.number(),
+                window_minutes: z.number(),
+                ts: z.string(),
+              })
               .nullable(),
           }),
         },
@@ -300,17 +309,28 @@ function queryTimeline(
   }>;
 }
 
+const PEAK_BURN_WINDOW_MIN = 5;
+
 // Peak burn rate over the window: max(input+output) per 5-minute bucket on
-// otel_events. Returns null if no events. Always reads otel_events regardless
-// of window size — the daily branch can't measure sub-hour bursts anyway.
+// otel_events. Always reads otel_events regardless of window size — the daily
+// branch can't measure sub-hour bursts anyway. Returns null if no events.
+//
+// IMPORTANT: tok_per_min is the AVERAGE over a 5-minute bucket, not an
+// instantaneous rate. A single-event bucket that fired in the last second
+// will divide its tokens across the full 5 minutes — under-reporting the
+// instantaneous rate. window_minutes is exposed so the UI can label units
+// honestly ("5-min avg") instead of pretending it's per-minute precision.
 function queryPeakBurn(
   db: Database,
   w: ResolvedWindow,
   cwd: string | undefined,
-): { tok_per_min: number; ts: string } | null {
+): { tok_per_min: number; window_minutes: number; ts: string } | null {
   const wf = windowFilter("e.timestamp", w);
   const join = cwd ? "JOIN sessions s USING (session_id)" : "";
   const cwdClause = cwd ? "AND s.cwd = ?" : "";
+  // Bucket boundary: round down to nearest 5-minute mark in localtime.
+  // Both the format and the offset operate in localtime via the 'localtime'
+  // modifier — applied before the '-N minutes' subtraction.
   const sql = `
     SELECT strftime('%Y-%m-%d %H:%M', e.timestamp, 'localtime',
              '-' || (CAST(strftime('%M', e.timestamp, 'localtime') AS INTEGER) % 5) || ' minutes'
@@ -329,8 +349,11 @@ function queryPeakBurn(
     | { bucket: string; toks: number }
     | undefined;
   if (!row || row.toks === 0) return null;
-  // toks is over 5 minutes → divide for tokens/minute
-  return { tok_per_min: Math.round(row.toks / 5), ts: row.bucket };
+  return {
+    tok_per_min: Math.round(row.toks / PEAK_BURN_WINDOW_MIN),
+    window_minutes: PEAK_BURN_WINDOW_MIN,
+    ts: row.bucket,
+  };
 }
 
 export function tokensRouter(db: Database) {
@@ -362,8 +385,15 @@ export function tokensRouter(db: Database) {
         .all(...binds) as Array<{ n: number }>
     ).map((r) => r.n);
     const n = lengths.length;
-    const pick = (p: number) =>
-      n === 0 ? null : lengths[Math.min(Math.floor(n * p), n - 1)];
+    // Nearest-rank percentile: index = ceil(p*n) - 1 for p in (0, 1]. Matches
+    // the textbook definition — p=0.5 of [10, 20] returns 10, p=1.0 returns
+    // the max. The previous Math.floor variant returned the max for p=0.5
+    // when n=2 (drift from any standard p50).
+    const pick = (p: number) => {
+      if (n === 0) return null;
+      const rank = Math.min(Math.max(Math.ceil(n * p) - 1, 0), n - 1);
+      return lengths[rank];
+    };
 
     // Fixed log-bin boundaries — chosen so a "normal" prompt sits in the
     // middle bins and the silent-killer 80k+ MCP-stuffer lands in the top.
@@ -483,31 +513,43 @@ export function tokensRouter(db: Database) {
     const w = parseWindow(q);
     const points = queryTimeline(db, w, q.cwd).map((p) => {
       const billable = p.input + p.cache_read + p.cache_create;
-      const hit = p.cache_read + p.input;
+      const hitDenom = p.cache_read + p.input;
+      // hit_rate is undefined when a bucket has no input AND no cache_read —
+      // a zero-traffic period. Returning 0 conflates "we tried and missed"
+      // with "we didn't try." Null lets the chart skip the point.
       return {
         ts: p.ts,
-        hit_rate: hit > 0 ? p.cache_read / hit : 0,
+        hit_rate: hitDenom > 0 ? p.cache_read / hitDenom : null,
         billable,
         cache_create: p.cache_create,
       };
     });
-    // Spike detection: a bucket whose cache_create exceeds 3× the trailing
-    // median (median of all positive cache_create values in the window). Skip
-    // if too few non-zero points to be meaningful.
-    const positives = points
-      .map((p) => p.cache_create)
-      .filter((v) => v > 0)
-      .sort((a, b) => a - b);
-    const median =
-      positives.length > 0
-        ? positives[Math.floor(positives.length / 2)]
-        : 0;
-    const spikes =
-      positives.length >= 5
-        ? points
-            .filter((p) => p.cache_create > 3 * median)
-            .map((p) => ({ ts: p.ts, cache_create_tokens: p.cache_create }))
-        : [];
+    // Spike detection: trailing median over the previous TRAILING_K buckets.
+    // For each point, look back at the K immediately-prior buckets; if at
+    // least TRAILING_MIN of them are positive, take their median. Flag the
+    // current bucket if its cache_create exceeds 3× that local median.
+    //
+    // True rolling (vs. a single global median) catches a spike that's
+    // anomalous against local context, even when the window contains
+    // multiple background levels (e.g. a ramp followed by steady-state).
+    const TRAILING_K = 12;
+    const TRAILING_MIN = 5;
+    const SPIKE_FACTOR = 3;
+    const spikes: Array<{ ts: string; cache_create_tokens: number }> = [];
+    for (let i = 0; i < points.length; i++) {
+      const cur = points[i].cache_create;
+      if (cur <= 0) continue;
+      const priorPositives: number[] = [];
+      for (let j = Math.max(0, i - TRAILING_K); j < i; j++) {
+        if (points[j].cache_create > 0) priorPositives.push(points[j].cache_create);
+      }
+      if (priorPositives.length < TRAILING_MIN) continue;
+      priorPositives.sort((a, b) => a - b);
+      const median = priorPositives[Math.floor(priorPositives.length / 2)];
+      if (cur > SPIKE_FACTOR * median) {
+        spikes.push({ ts: points[i].ts, cache_create_tokens: cur });
+      }
+    }
     return c.json(
       {
         bucket: w.bucket,
@@ -582,13 +624,17 @@ export function tokensRouter(db: Database) {
     }
     const total = input + output + cacheRead + cacheCreate;
     const effective = input + output + cacheCreate;
-    const savings = total > 0 ? 1 - effective / total : null;
+    // cache_read_share = cache_read / total. NOT cost savings — cache_read
+    // still bills at ~10%, and that 10% surfaces in cost_usd. This number is
+    // honest about what it measures: the fraction of tokens served from
+    // cache. The previous "savings_pct" framing was misleading.
+    const cacheReadShare = total > 0 ? cacheRead / total : null;
     const peak = queryPeakBurn(db, w, q.cwd);
     return c.json(
       {
         total_tokens: total,
         effective_tokens: effective,
-        savings_pct: savings,
+        cache_read_share: cacheReadShare,
         cost_usd: cost,
         peak_burn_rate: peak,
       },

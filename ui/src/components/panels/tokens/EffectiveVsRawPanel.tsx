@@ -2,6 +2,7 @@ import { useTokensTimeline } from "@/hooks/useQueries";
 import type { TokensQuery } from "@/lib/api";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { SkeletonCard } from "@/components/ui/Skeleton";
+import { PanelError } from "@/components/ui/PanelError";
 import {
   CartesianGrid,
   Line,
@@ -23,8 +24,9 @@ function fmtToks(n: number): string {
 }
 
 export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
-  const { data, isLoading } = useTokensTimeline(query);
+  const { data, isLoading, isError, error } = useTokensTimeline(query);
   if (isLoading) return <SkeletonCard />;
+  if (isError) return <PanelError error={error} label="effective vs raw" />;
   if (!data) return null;
 
   const chartData = data.points.map((p) => {

@@ -5,6 +5,7 @@ import { Card, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Sheet } from "@/components/ui/Sheet";
 import { Badge } from "@/components/ui/Badge";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { PanelError } from "@/components/ui/PanelError";
 
 const COLS: Array<{ key: TokensSort; label: string; align: "left" | "right" }> = [
   { key: "effective", label: "Effective", align: "right" },
@@ -48,19 +49,22 @@ function SessionDrawer({
   session: TokensSessionRow;
   onClose: () => void;
 }) {
-  const { data, isLoading } = useSessionDetails(session.session_id);
+  const { data, isLoading, isError, error } = useSessionDetails(session.session_id);
   const d = data as
     | {
         session: { title: string | null };
-        tools: Array<{
+        tools?: Array<{
           tool_use_id: string;
           tool_name: string;
           ts: string;
           duration_ms: number | null;
           error: string | null;
-        }>;
+        }> | null;
       }
     | undefined;
+  // Defensive: backend may return tools omitted, null, or as a non-array type
+  // for sessions that haven't been parsed yet.
+  const tools = Array.isArray(d?.tools) ? d.tools : [];
   return (
     <Sheet
       open
@@ -95,9 +99,11 @@ function SessionDrawer({
           <p className="kicker mb-2">Tool Timeline</p>
           {isLoading ? (
             <Skeleton className="h-32" />
+          ) : isError ? (
+            <PanelError error={error} label="session details" />
           ) : (
             <div className="space-y-1 max-h-64 overflow-y-auto">
-              {d?.tools.map((t) => (
+              {tools.map((t) => (
                 <div
                   key={t.tool_use_id}
                   className="flex items-center gap-2 text-xs py-1 border-b border-border/40"
@@ -122,7 +128,7 @@ function SessionDrawer({
                   )}
                 </div>
               ))}
-              {!d?.tools.length && (
+              {tools.length === 0 && (
                 <p className="text-xs text-text-subtle py-2">No tool calls recorded</p>
               )}
             </div>
@@ -138,7 +144,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
   const [page, setPage] = useState(0);
   const [selected, setSelected] = useState<TokensSessionRow | null>(null);
   const offset = page * PAGE_SIZE;
-  const { data, isLoading } = useTokensSessions(query, {
+  const { data, isLoading, isError, error } = useTokensSessions(query, {
     limit: PAGE_SIZE,
     offset,
     sort,
@@ -159,6 +165,8 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
         </CardHeader>
         {isLoading ? (
           <Skeleton className="h-40" />
+        ) : isError ? (
+          <PanelError error={error} label="top sessions" />
         ) : !data || data.items.length === 0 ? (
           <p className="text-xs text-text-subtle py-4">
             No sessions in this window

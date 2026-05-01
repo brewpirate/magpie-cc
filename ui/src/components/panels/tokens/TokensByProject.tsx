@@ -2,6 +2,7 @@ import { useTokensByProject } from "@/hooks/useQueries";
 import type { TokensQuery } from "@/lib/api";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { SkeletonCard } from "@/components/ui/Skeleton";
+import { PanelError } from "@/components/ui/PanelError";
 
 function fmtToks(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
@@ -26,8 +27,9 @@ export function TokensByProject({
   query: TokensQuery;
   onSelectCwd: (cwd: string) => void;
 }) {
-  const { data, isLoading } = useTokensByProject(query);
+  const { data, isLoading, isError, error } = useTokensByProject(query);
   if (isLoading) return <SkeletonCard />;
+  if (isError) return <PanelError error={error} label="by project" />;
   if (!data || data.projects.length === 0) {
     return (
       <Card>

@@ -65,12 +65,17 @@ export function TokensPage() {
         <CacheLeveragePanel query={query} />
         <EffectiveVsRawPanel query={query} />
       </div>
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className={`grid grid-cols-1 ${search.cwd ? "" : "lg:grid-cols-2"} gap-4`}>
         <TokensByModel query={query} />
-        <TokensByProject
-          query={query}
-          onSelectCwd={(cwd) => navigate({ search: { ...search, cwd } })}
-        />
+        {/* by-project ignores the cwd filter on the server (a one-row response
+            would be useless), so we hide the panel rather than render misleading
+            unfiltered data alongside everything else. */}
+        {!search.cwd && (
+          <TokensByProject
+            query={query}
+            onSelectCwd={(cwd) => navigate({ search: { ...search, cwd } })}
+          />
+        )}
       </div>
       <TopSessionsTable query={query} />
       <PromptDistributionChart query={query} />

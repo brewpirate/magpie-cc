@@ -2,6 +2,7 @@ import { useTokensTimeline } from "@/hooks/useQueries";
 import type { TokensQuery } from "@/lib/api";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { SkeletonCard } from "@/components/ui/Skeleton";
+import { PanelError } from "@/components/ui/PanelError";
 import {
   Area,
   AreaChart,
@@ -33,8 +34,9 @@ const COLORS = {
 };
 
 export function TokensTimeline({ query }: { query: TokensQuery }) {
-  const { data, isLoading } = useTokensTimeline(query);
+  const { data, isLoading, isError, error } = useTokensTimeline(query);
   if (isLoading) return <SkeletonCard />;
+  if (isError) return <PanelError error={error} label="timeline" />;
   if (!data) return null;
 
   const chartData = data.points.map((p) => ({
@@ -56,7 +58,9 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
           </span>
         </div>
         <CardDescription>
-          Input + output + cache_read + cache_create per bucket. Local time.
+          Input + output + cache_read + cache_create per bucket (raw). The KPI
+          strip's "effective" excludes cache_read; here we keep it so spikes in
+          cache traffic stay visible.
         </CardDescription>
       </CardHeader>
       {chartData.length === 0 ? (

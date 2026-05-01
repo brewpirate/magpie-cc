@@ -3,6 +3,7 @@ import type { TokensQuery } from "@/lib/api";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { Badge } from "@/components/ui/Badge";
+import { PanelError } from "@/components/ui/PanelError";
 import {
   Bar,
   CartesianGrid,
@@ -25,15 +26,21 @@ function fmtToks(n: number): string {
 }
 
 export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
-  const { data, isLoading } = useTokensCacheLeverage(query);
+  const { data, isLoading, isError, error } = useTokensCacheLeverage(query);
   if (isLoading) return <SkeletonCard />;
+  if (isError) return <PanelError error={error} label="cache leverage" />;
   if (!data) return null;
 
-  const chartData = data.points.map((p) => ({
-    ts: fmtTs(p.ts, data.bucket),
-    rate: p.hit_rate * 100,
-    billable: p.billable,
-  }));
+  // Skip points with null hit_rate (no input/read traffic in that bucket).
+  // Recharts handles a null `rate` by breaking the line, but the bar would
+  // render as 0 — better to drop the point entirely.
+  const chartData = data.points
+    .filter((p) => p.hit_rate != null)
+    .map((p) => ({
+      ts: fmtTs(p.ts, data.bucket),
+      rate: (p.hit_rate as number) * 100,
+      billable: p.billable,
+    }));
 
   return (
     <Card>

@@ -200,7 +200,7 @@ describe("tokens API — /timeline", () => {
 });
 
 describe("tokens API — /summary", () => {
-  test("KPIs computed, effective excludes cache_read", async () => {
+  test("KPIs computed, effective excludes cache_read, cache_read_share is the read fraction", async () => {
     const db = newMemoryDb();
     seedEvent(db, {
       timestamp: isoMinutesAgo(15),
@@ -216,15 +216,23 @@ describe("tokens API — /summary", () => {
       total_tokens: number;
       effective_tokens: number;
       cost_usd: number;
-      savings_pct: number | null;
-      peak_burn_rate: { tok_per_min: number; ts: string } | null;
+      cache_read_share: number | null;
+      peak_burn_rate: {
+        tok_per_min: number;
+        window_minutes: number;
+        ts: string;
+      } | null;
     };
-    expect(data.total_tokens).toBe(100 + 200 + 5000 + 50);
+    const total = 100 + 200 + 5000 + 50;
+    expect(data.total_tokens).toBe(total);
     expect(data.effective_tokens).toBe(100 + 200 + 50); // no cache_read
     expect(data.cost_usd).toBeCloseTo(0.42, 4);
-    expect(data.savings_pct).not.toBeNull();
+    // cache_read_share = cache_read / total = 5000 / 5350
+    expect(data.cache_read_share).toBeCloseTo(5000 / total, 6);
     expect(data.peak_burn_rate).not.toBeNull();
-    expect(data.peak_burn_rate!.tok_per_min).toBeGreaterThan(0);
+    expect(data.peak_burn_rate!.window_minutes).toBe(5);
+    // Single event of 100+200=300 tokens → 300/5 = 60 tok/min average
+    expect(data.peak_burn_rate!.tok_per_min).toBe(60);
   });
 
   test("empty window → zeros, peak null", async () => {
@@ -235,13 +243,13 @@ describe("tokens API — /summary", () => {
       total_tokens: number;
       effective_tokens: number;
       cost_usd: number;
-      savings_pct: number | null;
+      cache_read_share: number | null;
       peak_burn_rate: unknown;
     };
     expect(data.total_tokens).toBe(0);
     expect(data.effective_tokens).toBe(0);
     expect(data.cost_usd).toBe(0);
-    expect(data.savings_pct).toBeNull();
+    expect(data.cache_read_share).toBeNull();
     expect(data.peak_burn_rate).toBeNull();
   });
 });
@@ -364,7 +372,11 @@ describe("tokens API — /prompt-distribution", () => {
     };
     expect(data.n).toBe(10);
     expect(data.low_sample).toBe(true);
-    expect(data.p50).toBe(600); // index floor(10*0.5)=5 → 600
+    // Nearest-rank p50 for n=10: ceil(5)-1=4 → 5th element (sorted ascending,
+    // values 100..1000 in steps of 100) → 500.
+    expect(data.p50).toBe(500);
+    // p95: ceil(9.5)-1 = 9 → 1000 (max).
+    expect(data.p95).toBe(1000);
     expect(data.max).toBe(1000);
     // All 10 prompts (100..1000) fit in the [0,500) and [500,1000) bins
     expect(data.histogram.reduce((a, b) => a + b.count, 0)).toBe(10);
@@ -571,42 +583,218 @@ describe("tokens API — source branching", () => {
     const dayTotal = dayData.points.reduce((a, p) => a + p.input, 0);
     expect(dayTotal).toBe(222);
   });
+});
 
-  // Source-consistency caveat from the plan: the hour branch (otel_events,
-  // per-prompt) and the day branch (sessions, rolled up at session-end) will
-  // not match exactly at the day boundary. This is documented behavior — the
-  // test codifies that we accept the gap rather than chasing it.
-  test("day-boundary parity gap is expected, not a bug", async () => {
+// Tests added in response to the PR review — math correctness, boundary
+// behavior, and previously-untested sort keys. Each test asserts a concrete
+// value, not just a shape, so a formula flip will fail loudly.
+describe("tokens API — review followup", () => {
+  test("/sessions sort=tokens orders by total_tokens", async () => {
     const db = newMemoryDb();
-    const sessionId = "boundary-1";
-    // Same nominal data in both sources, but sessions rolls up at session-end
-    // while otel_events is per-prompt. In practice the totals diverge because
-    // the sessions row may not be flushed yet, or its started_at is the
-    // session start rather than the prompt time.
+    // Big effective, small total: input=10, cache_read=10000 (excluded from
+    // effective). Small effective, big total: input=1000.
     seedSession(db, {
-      session_id: sessionId,
+      session_id: "wide",
+      started_at: isoMinutesAgo(60),
+      input: 10,
+      cache_read: 10_000,
+    });
+    seedSession(db, {
+      session_id: "deep",
+      started_at: isoMinutesAgo(60),
+      input: 1000,
+    });
+    const app = tokensRouter(db);
+    const byTokens = (await (
+      await app.fetch(makeRequest("/tokens/sessions?range=24h&sort=tokens"))
+    ).json()) as { items: Array<{ session_id: string }> };
+    expect(byTokens.items[0].session_id).toBe("wide");
+    const byEff = (await (
+      await app.fetch(makeRequest("/tokens/sessions?range=24h&sort=effective"))
+    ).json()) as { items: Array<{ session_id: string }> };
+    expect(byEff.items[0].session_id).toBe("deep");
+  });
+
+  test("/sessions sort=started_at orders newest first", async () => {
+    const db = newMemoryDb();
+    seedSession(db, { session_id: "old", started_at: isoMinutesAgo(120) });
+    seedSession(db, { session_id: "new", started_at: isoMinutesAgo(10) });
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/sessions?range=24h&sort=started_at"),
+    );
+    const data = (await res.json()) as { items: Array<{ session_id: string }> };
+    expect(data.items[0].session_id).toBe("new");
+  });
+
+  test("/cache-leverage hit_rate is null when bucket has no input/read traffic", async () => {
+    const db = newMemoryDb();
+    // A bucket with only output and cache_create — denominator is zero.
+    seedEvent(db, {
+      timestamp: isoMinutesAgo(15),
+      output: 500,
+      cache_create: 200,
+    });
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/cache-leverage?range=24h"),
+    );
+    const data = (await res.json()) as {
+      points: Array<{ hit_rate: number | null }>;
+    };
+    expect(data.points.length).toBe(1);
+    expect(data.points[0].hit_rate).toBeNull();
+  });
+
+  test("/cache-leverage spike fires only when current > 3× trailing median", async () => {
+    const db = newMemoryDb();
+    // 6 prior buckets at 100 → trailing median = 100. Threshold = 300.
+    // Test the boundary: a bucket exactly at 300 must NOT spike, 301 must spike.
+    for (let h = 12; h >= 7; h--) {
+      seedEvent(db, {
+        timestamp: isoMinutesAgo(h * 60),
+        cache_create: 100,
+      });
+    }
+    // At-threshold: 300 — must NOT fire.
+    seedEvent(db, {
+      timestamp: isoMinutesAgo(2 * 60),
+      cache_create: 300,
+    });
+    // Above threshold by 1 — must fire.
+    seedEvent(db, {
+      timestamp: isoMinutesAgo(60),
+      cache_create: 301,
+    });
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/cache-leverage?range=24h"),
+    );
+    const data = (await res.json()) as {
+      create_spikes: Array<{ cache_create_tokens: number }>;
+    };
+    expect(data.create_spikes.length).toBe(1);
+    expect(data.create_spikes[0].cache_create_tokens).toBe(301);
+  });
+
+  test("/prompt-distribution low_sample boundary: false at exactly N=50", async () => {
+    const db = newMemoryDb();
+    for (let i = 0; i < 50; i++) {
+      db.prepare(
+        `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
+         VALUES ('api_request', ?, ?, ?)`,
+      ).run(isoMinutesAgo(i), 100, new Date().toISOString());
+    }
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/prompt-distribution?range=24h"),
+    );
+    const data = (await res.json()) as { n: number; low_sample: boolean };
+    expect(data.n).toBe(50);
+    expect(data.low_sample).toBe(false);
+  });
+
+  test("/prompt-distribution percentile picker: p=1.0 returns max", async () => {
+    const db = newMemoryDb();
+    for (const len of [10, 20, 30]) {
+      db.prepare(
+        `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
+         VALUES ('api_request', ?, ?, ?)`,
+      ).run(isoMinutesAgo(10), len, new Date().toISOString());
+    }
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/prompt-distribution?range=24h"),
+    );
+    const data = (await res.json()) as {
+      p50: number; p95: number; max: number;
+    };
+    // n=3, sorted [10,20,30].
+    // p50: ceil(1.5)-1=1 → 20.
+    // p95: ceil(2.85)-1=2 → 30.
+    // max: 30.
+    expect(data.p50).toBe(20);
+    expect(data.p95).toBe(30);
+    expect(data.max).toBe(30);
+  });
+
+  test("custom from/to bucket boundary: 7d resolves hourly, 7d+1m resolves daily", async () => {
+    const app = tokensRouter(newMemoryDb());
+    const to = new Date();
+    const sevenDays = new Date(to.getTime() - 7 * 86400 * 1000);
+    const sevenDaysOneMin = new Date(
+      to.getTime() - (7 * 86400 + 60) * 1000 - 1000,
+    );
+
+    const within = await app.fetch(
+      makeRequest(
+        `/tokens/timeline?from=${encodeURIComponent(sevenDays.toISOString())}&to=${encodeURIComponent(to.toISOString())}`,
+      ),
+    );
+    expect(((await within.json()) as { bucket: string }).bucket).toBe("hour");
+
+    const beyond = await app.fetch(
+      makeRequest(
+        `/tokens/timeline?from=${encodeURIComponent(sevenDaysOneMin.toISOString())}&to=${encodeURIComponent(to.toISOString())}`,
+      ),
+    );
+    expect(((await beyond.json()) as { bucket: string }).bucket).toBe("day");
+  });
+
+  test("from > to is rejected", async () => {
+    const app = tokensRouter(newMemoryDb());
+    const to = new Date(Date.now() - 3600_000).toISOString();
+    const from = new Date().toISOString();
+    const res = await app.fetch(
+      makeRequest(
+        `/tokens/timeline?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+      ),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("range + from/to together is rejected", async () => {
+    const app = tokensRouter(newMemoryDb());
+    const to = new Date().toISOString();
+    const from = new Date(Date.now() - 3600_000).toISOString();
+    const res = await app.fetch(
+      makeRequest(
+        `/tokens/timeline?range=24h&from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
+      ),
+    );
+    expect(res.status).toBe(400);
+  });
+
+  test("/by-project ignores cwd parameter (route schema doesn't accept it)", async () => {
+    // Server-side: extra query params get silently ignored by zod's strip.
+    // The contract is that /by-project's response must be identical with and
+    // without cwd= in the query string.
+    const db = newMemoryDb();
+    seedSession(db, {
+      session_id: "a",
+      cwd: "/proj/a",
       started_at: isoMinutesAgo(60),
       input: 100,
     });
-    seedEvent(db, {
-      session_id: sessionId,
-      timestamp: isoMinutesAgo(30),
-      input: 100,
+    seedSession(db, {
+      session_id: "b",
+      cwd: "/proj/b",
+      started_at: isoMinutesAgo(60),
+      input: 999,
     });
     const app = tokensRouter(db);
-    const hourRes = await app.fetch(
-      makeRequest("/tokens/timeline?range=24h"),
-    );
-    const dayRes = await app.fetch(makeRequest("/tokens/timeline?range=30d"));
-    const hourTotal = (
-      (await hourRes.json()) as { points: Array<{ input: number }> }
-    ).points.reduce((a, p) => a + p.input, 0);
-    const dayTotal = (
-      (await dayRes.json()) as { points: Array<{ input: number }> }
-    ).points.reduce((a, p) => a + p.input, 0);
-    // Both are 100 here, but the test's contract is that they're allowed to
-    // differ — equality is not enforced.
-    expect(typeof hourTotal).toBe("number");
-    expect(typeof dayTotal).toBe("number");
+    const without = (await (
+      await app.fetch(makeRequest("/tokens/by-project?range=24h"))
+    ).json()) as { projects: Array<{ cwd: string }> };
+    const withCwd = (await (
+      await app.fetch(
+        makeRequest(
+          "/tokens/by-project?range=24h&cwd=" + encodeURIComponent("/proj/a"),
+        ),
+      )
+    ).json()) as { projects: Array<{ cwd: string }> };
+    // Identical projects regardless of the cwd param.
+    expect(withCwd.projects.length).toBe(without.projects.length);
+    expect(withCwd.projects.length).toBe(2);
   });
 });

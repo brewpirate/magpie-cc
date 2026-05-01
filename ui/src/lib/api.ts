@@ -3,15 +3,20 @@ const BASE = "";
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init);
   if (!res.ok) {
+    // Prefer the server's structured `{error: "..."}` JSON when present —
+    // matches the shape every route in this codebase uses for errors. Fall
+    // back to plain text (HTML error pages, raw exceptions) so we never
+    // throw a bare status without context.
     let msg = `${res.status} ${res.url}`;
-    try {
-      const body = await res.json() as { error?: string };
-      if (body.error) msg = body.error;
-    } catch (parseErr) {
-      // Body wasn't JSON — could be HTML error page, network interruption,
-      // or trusted-server malformed JSON. Surface for diagnosis without
-      // blocking the throw below.
-      console.warn(`[apiFetch] failed to parse error body for ${path}:`, parseErr);
+    const body = await res.text().catch(() => "");
+    if (body) {
+      try {
+        const parsed = JSON.parse(body) as { error?: string };
+        if (parsed.error) msg = parsed.error;
+        else msg = `${msg} — ${body.slice(0, 200)}`;
+      } catch {
+        msg = `${msg} — ${body.slice(0, 200)}`;
+      }
     }
     throw new Error(msg);
   }
@@ -177,11 +182,23 @@ export type WindowQuery =
   | { from: string; to: string };
 export type TokensQuery = WindowQuery & { cwd?: string };
 
+// Drop the `cwd` slot when present but undefined — `URLSearchParams.set`
+// would otherwise emit "cwd=undefined" as a literal string.
 function tokensQs(q: TokensQuery): string {
   const sp = new URLSearchParams();
   if ("range" in q) sp.set("range", q.range);
   else { sp.set("from", q.from); sp.set("to", q.to); }
   if (q.cwd) sp.set("cwd", q.cwd);
+  return sp.toString();
+}
+
+// by-project intentionally ignores cwd on the server (filtering by one cwd
+// would yield a one-row response). Strip it client-side too so the URL
+// doesn't carry a parameter the endpoint discards.
+function tokensQsNoCwd(q: TokensQuery): string {
+  const sp = new URLSearchParams();
+  if ("range" in q) sp.set("range", q.range);
+  else { sp.set("from", q.from); sp.set("to", q.to); }
   return sp.toString();
 }
 
@@ -194,8 +211,12 @@ export interface TokensTimelineResponse {
 }
 export interface TokensSummaryResponse {
   total_tokens: number; effective_tokens: number;
-  savings_pct: number | null; cost_usd: number;
-  peak_burn_rate: { tok_per_min: number; ts: string } | null;
+  cache_read_share: number | null; cost_usd: number;
+  peak_burn_rate: {
+    tok_per_min: number;
+    window_minutes: number;
+    ts: string;
+  } | null;
 }
 export interface TokensSessionRow {
   session_id: string; title: string | null; cwd: string | null; model: string | null;
@@ -214,7 +235,7 @@ export interface TokensByProjectResponse { projects: TokensByProjectRow[]; }
 
 export interface TokensCacheLeverageResponse {
   bucket: "hour" | "day";
-  points: Array<{ ts: string; hit_rate: number; billable: number }>;
+  points: Array<{ ts: string; hit_rate: number | null; billable: number }>;
   create_spikes: Array<{ ts: string; cache_create_tokens: number }>;
 }
 export interface TokensPromptDistributionResponse {
@@ -309,7 +330,7 @@ export const api = {
   tokensByModel: (q: TokensQuery) =>
     apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(q)}`),
   tokensByProject: (q: TokensQuery) =>
-    apiFetch<TokensByProjectResponse>(`/api/tokens/by-project?${tokensQs(q)}`),
+    apiFetch<TokensByProjectResponse>(`/api/tokens/by-project?${tokensQsNoCwd(q)}`),
   tokensPromptDistribution: (q: TokensQuery) =>
     apiFetch<TokensPromptDistributionResponse>(`/api/tokens/prompt-distribution?${tokensQs(q)}`),
 

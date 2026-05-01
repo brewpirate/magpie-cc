@@ -14,8 +14,9 @@ export interface ResolvedWindow {
   windowSeconds: number;
 }
 
-// Zod schema for query validation. Either `range` OR `from`+`to`. Both optional
-// so callers can default to "7d" when nothing is supplied.
+// Zod schema for query validation. Discriminated by presence: provide either
+// `range` OR `from`+`to` (not both). Both branches are optional so callers
+// can default to "7d" when nothing is supplied.
 export const WindowQuery = z
   .object({
     range: z.enum(["today", "24h", "7d", "30d"]).optional(),
@@ -24,15 +25,25 @@ export const WindowQuery = z
   })
   .refine((q) => !(q.from && !q.to) && !(q.to && !q.from), {
     message: "from and to must be provided together",
-  });
+  })
+  .refine((q) => !(q.range && (q.from || q.to)), {
+    message: "use range OR from/to, not both",
+  })
+  .refine(
+    (q) => !(q.from && q.to) || Date.parse(q.from) < Date.parse(q.to),
+    { message: "from must be earlier than to" },
+  );
 
 export type WindowQueryInput = z.infer<typeof WindowQuery>;
 
 const HOUR = 3600;
 const DAY = 86_400;
-// Bucket boundary: hourly for ≤7d, daily for >7d. 7*86400 + 60s slack so that
+// Bucket boundary: hourly for ≤7d, daily for >7d. +60s slack so that
 // "exactly 7d" requests still resolve to hourly (the natural reading of "≤7d").
 const HOURLY_MAX_SECONDS = 7 * DAY + 60;
+// Cap custom windows to a year and change. Without this, an attacker (or a
+// curious user) can type from=1970-01-01 and trigger a full table scan.
+const MAX_WINDOW_SECONDS = 366 * DAY;
 
 export function parseWindow(q: WindowQueryInput): ResolvedWindow {
   const now = new Date();
@@ -48,10 +59,18 @@ export function parseWindow(q: WindowQueryInput): ResolvedWindow {
     fromIso = computePresetFrom(now, preset);
   }
 
-  const windowSeconds = Math.max(
+  let windowSeconds = Math.max(
     1,
     Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 1000),
   );
+  if (windowSeconds > MAX_WINDOW_SECONDS) {
+    // Clamp by pulling `from` forward — preserves the "to" anchor the user
+    // typed, which is what they actually care about.
+    fromIso = new Date(
+      Date.parse(toIso) - MAX_WINDOW_SECONDS * 1000,
+    ).toISOString();
+    windowSeconds = MAX_WINDOW_SECONDS;
+  }
   const bucket: Bucket = windowSeconds <= HOURLY_MAX_SECONDS ? "hour" : "day";
   return { fromIso, toIso, bucket, windowSeconds };
 }

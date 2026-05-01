@@ -3,6 +3,7 @@ import type { TokensQuery } from "@/lib/api";
 import { Card, CardHeader, CardTitle, CardDescription } from "@/components/ui/Card";
 import { SkeletonCard } from "@/components/ui/Skeleton";
 import { Badge } from "@/components/ui/Badge";
+import { PanelError } from "@/components/ui/PanelError";
 import {
   Bar,
   BarChart,
@@ -25,8 +26,9 @@ function fmtBin(lo: number, hi: number): string {
 }
 
 export function PromptDistributionChart({ query }: { query: TokensQuery }) {
-  const { data, isLoading } = useTokensPromptDistribution(query);
+  const { data, isLoading, isError, error } = useTokensPromptDistribution(query);
   if (isLoading) return <SkeletonCard />;
+  if (isError) return <PanelError error={error} label="prompt distribution" />;
   if (!data) return null;
 
   const chartData = data.histogram.map((b) => ({
