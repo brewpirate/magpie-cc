@@ -39,6 +39,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [onKeyDown]);
 
+  // Pages emit `diary:open-capture` when they want to surface the global
+  // capture modal (e.g., the /diary page's "Quick capture" button). Keeps
+  // the modal a single AppShell-level singleton with no prop drilling.
+  useEffect(() => {
+    const handler = () => setCaptureOpen(true);
+    window.addEventListener("diary:open-capture", handler);
+    return () => window.removeEventListener("diary:open-capture", handler);
+  }, []);
+
   return (
     <div className="flex flex-col min-h-screen bg-bg">
       <Nav
@@ -52,10 +61,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <QuickCaptureModal
         open={captureOpen}
         onClose={() => setCaptureOpen(false)}
-        onSaved={() => {
+        onSaved={(result) => {
           // Refresh diary data so /diary picks up the new entry without manual reload
           queryClient.invalidateQueries({ queryKey: ["diary-entries"] });
           queryClient.invalidateQueries({ queryKey: ["diary-entry"] });
+          // Notify /diary (if mounted) so it can jump to today's entry. Listener
+          // lives in routes/diary.tsx; window-level dispatch keeps AppShell
+          // ignorant of who's listening.
+          window.dispatchEvent(new CustomEvent("diary:saved", { detail: result }));
         }}
       />
     </div>

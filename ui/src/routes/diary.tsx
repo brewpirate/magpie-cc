@@ -1,11 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { ExternalLink, Plus, Search } from "lucide-react";
 import { api, type DiaryEntrySummary } from "@/lib/api";
-import { QuickCaptureModal } from "@/components/diary/QuickCaptureModal";
 import { MOD_KEY } from "@/lib/platform";
 
 export const Route = createFileRoute("/diary")({ component: DiaryPage });
@@ -25,11 +24,21 @@ function fmtRelDate(date: string): string {
 }
 
 function DiaryPage() {
-  const queryClient = useQueryClient();
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [captureOpen, setCaptureOpen] = useState(false);
   const [openingEditor, setOpeningEditor] = useState(false);
+
+  // The Quick Capture modal is owned by AppShell so it's reachable from any
+  // page; listen for its `diary:saved` event so we can jump to today when the
+  // user captures while looking at another date.
+  useEffect(() => {
+    const handler = (e: Event) => {
+      const ev = e as CustomEvent<{ date: string }>;
+      if (ev.detail?.date) setSelectedDate(ev.detail.date);
+    };
+    window.addEventListener("diary:saved", handler);
+    return () => window.removeEventListener("diary:saved", handler);
+  }, []);
 
   const { data: list, isLoading: listLoading, isError: listError, error: listErrorVal } = useQuery({
     queryKey: ["diary-entries"],
@@ -68,14 +77,10 @@ function DiaryPage() {
     }
   }
 
-  function handleCaptureSaved() {
-    // Refresh list + currently-shown entry. The new entry lands in today's
-    // file; jump to it if it's not what we're looking at.
-    queryClient.invalidateQueries({ queryKey: ["diary-entries"] });
-    queryClient.invalidateQueries({ queryKey: ["diary-entry"] });
-    const today = new Date();
-    const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-    setSelectedDate(todayStr);
+  function openCapture() {
+    // Trigger AppShell's globally-mounted Quick Capture modal. AppShell owns
+    // the keybinding and the modal state; we just emit the request.
+    window.dispatchEvent(new CustomEvent("diary:open-capture"));
   }
 
   return (
@@ -84,7 +89,7 @@ function DiaryPage() {
         {/* Sidebar */}
         <aside className="border border-border rounded-xl bg-surface p-3 flex flex-col gap-3 min-h-[60vh] lg:min-h-[80vh]">
           <button
-            onClick={() => setCaptureOpen(true)}
+            onClick={openCapture}
             className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-accent/15 border border-accent/40 text-accent hover:bg-accent/20 text-sm font-mono transition-colors"
             title={`Quick capture (${MOD_KEY}+D)`}
           >
@@ -193,12 +198,6 @@ function DiaryPage() {
           )}
         </main>
       </div>
-
-      <QuickCaptureModal
-        open={captureOpen}
-        onClose={() => setCaptureOpen(false)}
-        onSaved={handleCaptureSaved}
-      />
     </>
   );
 }

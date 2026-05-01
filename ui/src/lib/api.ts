@@ -294,7 +294,7 @@ export const api = {
   diaryEntry: (date: string) =>
     apiFetch<DiaryEntry>(`/api/diary/entries/${date}`),
   diaryAppend: (text: string) =>
-    apiFetch<{ date: string; time: string; byte_offset: number }>("/api/diary/append", {
+    apiFetch<{ date: string; time: string; size_bytes: number }>("/api/diary/append", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
     }),

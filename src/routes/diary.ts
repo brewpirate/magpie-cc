@@ -8,32 +8,113 @@
  * Slice 1 (this file): list/read/append/open-in-editor. Auto-linking lands later.
  */
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import {
-  readdirSync, readFileSync, statSync, appendFileSync, writeFileSync, mkdirSync,
-  existsSync,
+  readdirSync, readFileSync, statSync, appendFileSync, mkdirSync,
+  existsSync, openSync, readSync, closeSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { join, resolve } from "node:path";
+import { join, resolve, sep as pathSep } from "node:path";
 import { ErrorSchema } from "../lib/openapi_schemas";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-const DIARY_DIR = join(homedir(), ".claude", "diary");
+
+/**
+ * Where diary files live. Reads HOME at call time so tests can redirect via
+ * a temp HOME without import-order gymnastics. The HELIOS_DIARY_DIR override
+ * takes precedence — tests use it to skip touching the real ~/.claude tree.
+ */
+function diaryDir(): string {
+  return process.env.HELIOS_DIARY_DIR ?? join(homedir(), ".claude", "diary");
+}
 
 function ensureDir(): void {
-  if (!existsSync(DIARY_DIR)) mkdirSync(DIARY_DIR, { recursive: true });
+  if (!existsSync(diaryDir())) mkdirSync(diaryDir(), { recursive: true });
 }
 
 /**
- * Resolve a date filename inside DIARY_DIR with path-traversal guards.
+ * Resolve a date filename inside diaryDir() with path-traversal guards.
  * Returns null if the date is malformed or the resolved path escapes.
+ *
+ * Uses `path.sep` so the prefix check works on both POSIX and Windows. The
+ * regex on its own already prevents `..`, `/`, `\\` from reaching us; this
+ * is defense in depth, not the primary guard.
  */
 function safeFilePath(date: string): string | null {
   if (!DATE_RE.test(date)) return null;
-  const candidate = resolve(DIARY_DIR, `${date}.md`);
-  // Resolve back; reject anything that doesn't sit under DIARY_DIR
-  if (!candidate.startsWith(resolve(DIARY_DIR) + "/")) return null;
+  const candidate = resolve(diaryDir(), `${date}.md`);
+  if (!candidate.startsWith(resolve(diaryDir()) + pathSep)) return null;
   return candidate;
+}
+
+/**
+ * Read up to `n` bytes from the end of a file without slurping the whole
+ * thing. Used to decide whether to inject a separator before appending.
+ * Returns "" if the file is shorter than n bytes or unreadable.
+ */
+function readTailBytes(path: string, n: number): string {
+  let fd = -1;
+  try {
+    fd = openSync(path, "r");
+    const size = statSync(path).size;
+    const start = Math.max(0, size - n);
+    const len = Math.min(n, size);
+    const buf = Buffer.alloc(len);
+    readSync(fd, buf, 0, len, start);
+    return buf.toString("utf8");
+  } catch {
+    return "";
+  } finally {
+    if (fd >= 0) {
+      try { closeSync(fd); } catch { /* ignore */ }
+    }
+  }
+}
+
+/**
+ * Parse a shell-ish $EDITOR value into argv. Handles common cases like
+ * `vim -O`, `code -n`, `subl -w` by splitting on whitespace. Does NOT handle
+ * quoted segments — `EDITOR='subl -w "with spaces"'` falls back to the
+ * whitespace-naive split, which works for the dominant use case but breaks
+ * quoted args. Documented as a known limitation.
+ */
+function parseEditor(editor: string): { cmd: string; preArgs: string[] } | null {
+  const tokens = editor.trim().split(/\s+/).filter(Boolean);
+  const cmd = tokens[0];
+  if (!cmd) return null;
+  return { cmd, preArgs: tokens.slice(1) };
+}
+
+/**
+ * Spawn a process and resolve only when Node confirms the binary exec'd.
+ * The standard `spawn` failure mode is asynchronous — a missing binary fires
+ * the `error` event after the function returns, so a sync try/catch around
+ * spawn() is dead code on the unhappy path. We gate success on the `spawn`
+ * event (emitted after exec succeeds) and treat `error` as the cue to fall
+ * through to the next launcher.
+ */
+function trySpawnDetached(cmd: string, args: string[]): Promise<boolean> {
+  return new Promise((settle) => {
+    let resolved = false;
+    let child: ChildProcess;
+    try {
+      child = spawn(cmd, args, { detached: true, stdio: "ignore" });
+    } catch {
+      // spawn() does throw synchronously for some bad-arg cases (non-string cmd, etc.)
+      settle(false);
+      return;
+    }
+    child.once("error", () => {
+      if (!resolved) { resolved = true; settle(false); }
+    });
+    child.once("spawn", () => {
+      if (!resolved) {
+        resolved = true;
+        child.unref();
+        settle(true);
+      }
+    });
+  });
 }
 
 function todayDateLocal(): string {
@@ -117,7 +198,7 @@ const appendEntry = createRoute({
   },
   responses: {
     200: {
-      content: { "application/json": { schema: z.object({ date: z.string(), time: z.string(), byte_offset: z.number() }) } },
+      content: { "application/json": { schema: z.object({ date: z.string(), time: z.string(), size_bytes: z.number() }) } },
       description: "Appended",
     },
     400: { content: { "application/json": { schema: ErrorSchema } }, description: "Empty text" },
@@ -145,7 +226,7 @@ export function diaryRouter() {
     ensureDir();
     let names: string[];
     try {
-      names = readdirSync(DIARY_DIR);
+      names = readdirSync(diaryDir());
     } catch {
       return c.json({ entries: [] }, 200);
     }
@@ -154,7 +235,7 @@ export function diaryRouter() {
       const m = name.match(/^(\d{4}-\d{2}-\d{2})\.md$/);
       if (!m || !m[1]) continue;
       const date = m[1];
-      const fullPath = join(DIARY_DIR, name);
+      const fullPath = join(diaryDir(), name);
       try {
         const stat = statSync(fullPath);
         const content = readFileSync(fullPath, "utf8");
@@ -207,28 +288,29 @@ export function diaryRouter() {
     const time = nowHHMM();
     const path = safeFilePath(date)!;
 
+    // existsSync→append has a tiny TOCTOU window: if the file is deleted
+    // between the check and the append, we'll re-create it WITHOUT the
+    // `# YYYY-MM-DD` header. Self-healing — the next entry that day fixes
+    // the header. Acceptable for personal-diary semantics.
     const isNewFile = !existsSync(path);
-    // Header for new file; otherwise just append the timestamped block.
-    // Ensure exactly one blank line separates the previous content from this block.
     let prefix = "";
     if (isNewFile) {
       prefix = `# ${date}\n\n`;
     } else {
-      // If the file doesn't end with a newline, add one. Always add a blank
-      // separator line between blocks regardless.
-      try {
-        const tail = readFileSync(path, "utf8").slice(-2);
-        prefix = tail.endsWith("\n\n") ? "" : tail.endsWith("\n") ? "\n" : "\n\n";
-      } catch {
-        prefix = "\n";
-      }
+      // Inspect last 2 bytes only — avoids slurping a multi-MB file just to
+      // decide whether to inject a separator newline.
+      const tail = readTailBytes(path, 2);
+      prefix = tail.endsWith("\n\n") ? "" : tail.endsWith("\n") ? "\n" : "\n\n";
     }
     const block = `## ${time}\n\n${trimmed}\n`;
     // appendFileSync uses O_APPEND under the hood — atomic across concurrent writers
     appendFileSync(path, prefix + block, { encoding: "utf8" });
 
-    const byteOffset = statSync(path).size;
-    return c.json({ date, time, byte_offset: byteOffset }, 200);
+    // size_bytes is the new total file size, returned so a caller can detect
+    // future writes. NOT a byte offset to the appended block — that would
+    // require recording size before the write.
+    const sizeBytes = statSync(path).size;
+    return c.json({ date, time, size_bytes: sizeBytes }, 200);
   });
 
   app.openapi(openInEditor, async (c) => {
@@ -237,30 +319,46 @@ export function diaryRouter() {
     if (!path) return c.json({ error: "invalid date" }, 400);
     if (!existsSync(path)) return c.json({ error: "no file for that date" }, 404);
 
-    // Prefer xdg-open / open; fall back to $EDITOR. Spawn detached so we don't
-    // hold the editor process under the dashboard's lifetime.
-    const launchers: string[] = process.platform === "darwin"
-      ? ["open"]
-      : process.platform === "linux"
-      ? ["xdg-open"]
-      : [];
-    const fallback = process.env.EDITOR;
-    if (fallback) launchers.push(fallback);
-
-    for (const cmd of launchers) {
-      try {
-        const child = spawn(cmd, [path], { detached: true, stdio: "ignore" });
-        child.unref();
-        return c.json({ ok: true, launcher: cmd }, 200);
-      } catch {
-        // Try the next launcher
-      }
+    // Build an ordered list of launcher attempts. Each entry has the binary
+    // and any pre-args (so `EDITOR='vim -O'` works as `vim -O <path>`). Path
+    // is appended at spawn time. spawn() is invoked WITHOUT shell:true, so
+    // arg-array entries cannot inject — even if path or pre-args contain
+    // metacharacters, they're delivered as opaque argv elements.
+    const launchers: { cmd: string; preArgs: string[] }[] = [];
+    if (process.platform === "darwin") {
+      launchers.push({ cmd: "open", preArgs: [] });
+    } else if (process.platform === "linux") {
+      launchers.push({ cmd: "xdg-open", preArgs: [] });
     }
-    return c.json({ error: "no editor launcher available — set $EDITOR" }, 500);
+    const editorEnv = process.env.EDITOR;
+    if (editorEnv) {
+      const parsed = parseEditor(editorEnv);
+      if (parsed) launchers.push(parsed);
+    }
+    // Issue #17 mentioned `${EDITOR:-vim}` — if neither xdg-open/open nor
+    // $EDITOR works, fall through to plain vim before giving up.
+    launchers.push({ cmd: "vim", preArgs: [] });
+
+    for (const { cmd, preArgs } of launchers) {
+      const ok = await trySpawnDetached(cmd, [...preArgs, path]);
+      if (ok) return c.json({ ok: true, launcher: cmd }, 200);
+    }
+    return c.json(
+      { error: "no editor launcher available — set $EDITOR or install xdg-open/open" },
+      500,
+    );
   });
 
   return app;
 }
 
 // Export internals for tests
-export const _internals = { safeFilePath, countEntries, previewSnippet, DIARY_DIR };
+export const _internals = {
+  safeFilePath,
+  countEntries,
+  previewSnippet,
+  readTailBytes,
+  parseEditor,
+  trySpawnDetached,
+  diaryDir,
+};
