@@ -2,7 +2,19 @@ const BASE = "";
 
 async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init);
-  if (!res.ok) throw new Error(`${res.status} ${res.url}`);
+  if (!res.ok) {
+    let msg = `${res.status} ${res.url}`;
+    try {
+      const body = await res.json() as { error?: string };
+      if (body.error) msg = body.error;
+    } catch (parseErr) {
+      // Body wasn't JSON — could be HTML error page, network interruption,
+      // or trusted-server malformed JSON. Surface for diagnosis without
+      // blocking the throw below.
+      console.warn(`[apiFetch] failed to parse error body for ${path}:`, parseErr);
+    }
+    throw new Error(msg);
+  }
   return res.json() as Promise<T>;
 }
 
@@ -46,6 +58,25 @@ export interface Skill {
   autonomy_level: string; user_invocable: number; script_count: number; last_modified: string | null;
 }
 export interface AttentionIssue { type: string; message: string; }
+export interface Subagent {
+  agent_id: string;
+  parent_tool_use_id: string | null;
+  agent_type: string | null;
+  description: string | null;
+  cwd: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+  duration_ms: number | null;
+  /** Snapshot at last sync — may diverge from a live JSONL still being appended. */
+  event_count: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_read_tokens: number;
+  cache_create_tokens: number;
+  total_tokens: number;
+  effective_tokens: number;
+}
+
 export interface SessionEvent {
   uuid?: string;
   parentUuid?: string | null;
@@ -118,8 +149,21 @@ export const api = {
     if (params?.limit != null) q.set("limit", String(params.limit));
     if (params?.offset != null) q.set("offset", String(params.offset));
     const qs = q.toString();
-    return apiFetch<{ session_id: string; filepath: string; total: number; events: SessionEvent[] }>(
+    return apiFetch<{ session_id: string; cwd: string | null; total: number; events: SessionEvent[] }>(
       `/api/sessions/${id}/conversation${qs ? `?${qs}` : ""}`,
+    );
+  },
+  sessionSubagents: (id: string) =>
+    apiFetch<{ session_id: string; subagents: Subagent[] }>(`/api/sessions/${id}/subagents`),
+  subagentConversation: (parentId: string, agentId: string, params?: { from?: string; to?: string; limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.from) q.set("from", params.from);
+    if (params?.to) q.set("to", params.to);
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
+    const qs = q.toString();
+    return apiFetch<{ agent_id: string; parent_session_id: string; cwd: string | null; total: number; events: SessionEvent[] }>(
+      `/api/sessions/${parentId}/subagents/${agentId}/conversation${qs ? `?${qs}` : ""}`,
     );
   },
   liveSessions: () => apiFetch<{ sessions: LiveSession[] }>("/api/sessions/live"),
