@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as TerminalRouteImport } from './routes/terminal'
 import { Route as SkillsRouteImport } from './routes/skills'
+import { Route as DiaryRouteImport } from './routes/diary'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
@@ -24,6 +25,11 @@ const TerminalRoute = TerminalRouteImport.update({
 const SkillsRoute = SkillsRouteImport.update({
   id: '/skills',
   path: '/skills',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const DiaryRoute = DiaryRouteImport.update({
+  id: '/diary',
+  path: '/diary',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ActivityRoute = ActivityRouteImport.update({
@@ -50,6 +56,7 @@ const SessionsIdRoute = SessionsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/diary': typeof DiaryRoute
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
   '/sessions/$id': typeof SessionsIdRoute
@@ -58,6 +65,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/diary': typeof DiaryRoute
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
   '/sessions/$id': typeof SessionsIdRoute
@@ -67,6 +75,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/diary': typeof DiaryRoute
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
   '/sessions/$id': typeof SessionsIdRoute
@@ -77,6 +86,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/activity'
+    | '/diary'
     | '/skills'
     | '/terminal'
     | '/sessions/$id'
@@ -85,6 +95,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/activity'
+    | '/diary'
     | '/skills'
     | '/terminal'
     | '/sessions/$id'
@@ -93,6 +104,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/activity'
+    | '/diary'
     | '/skills'
     | '/terminal'
     | '/sessions/$id'
@@ -102,6 +114,7 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ActivityRoute: typeof ActivityRoute
+  DiaryRoute: typeof DiaryRoute
   SkillsRoute: typeof SkillsRoute
   TerminalRoute: typeof TerminalRoute
   SessionsIdRoute: typeof SessionsIdRoute
@@ -122,6 +135,13 @@ declare module '@tanstack/react-router' {
       path: '/skills'
       fullPath: '/skills'
       preLoaderRoute: typeof SkillsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/diary': {
+      id: '/diary'
+      path: '/diary'
+      fullPath: '/diary'
+      preLoaderRoute: typeof DiaryRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/activity': {
@@ -158,6 +178,7 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActivityRoute: ActivityRoute,
+  DiaryRoute: DiaryRoute,
   SkillsRoute: SkillsRoute,
   TerminalRoute: TerminalRoute,
   SessionsIdRoute: SessionsIdRoute,

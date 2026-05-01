@@ -1,17 +1,25 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Terminal, Activity, Wrench, Command, Settings, SquareTerminal, MessagesSquare } from "lucide-react";
+import { Terminal, Activity, Wrench, Command, Settings, SquareTerminal, MessagesSquare, BookOpen, Plus } from "lucide-react";
 import { SettingsDrawer } from "./SettingsDrawer";
+import { MOD_KEY } from "@/lib/platform";
 
 const NAV_ITEMS = [
   { to: "/" as const, label: "Command", icon: Terminal },
   { to: "/activity" as const, label: "Activity", icon: Activity },
   { to: "/sessions" as const, label: "Sessions", icon: MessagesSquare },
+  { to: "/diary" as const, label: "Diary", icon: BookOpen },
   { to: "/skills" as const, label: "Skills & MCP", icon: Wrench },
   { to: "/terminal" as const, label: "Terminal", icon: SquareTerminal },
 ];
 
-export function Nav({ onOpenPalette }: { onOpenPalette: () => void }) {
+export function Nav({
+  onOpenPalette,
+  onOpenCapture,
+}: {
+  onOpenPalette: () => void;
+  onOpenCapture: () => void;
+}) {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
@@ -38,12 +46,21 @@ export function Nav({ onOpenPalette }: { onOpenPalette: () => void }) {
           </div>
           <div className="flex items-center gap-2">
             <button
+              onClick={onOpenCapture}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-accent hover:bg-accent/10 transition-colors border border-accent/40"
+              aria-label={`Quick capture (${MOD_KEY}+D)`}
+              title={`Quick capture (${MOD_KEY}+D)`}
+            >
+              <Plus size={12} />
+              <span className="font-mono hidden sm:inline">{MOD_KEY}+D</span>
+            </button>
+            <button
               onClick={onOpenPalette}
               className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs text-text-dim hover:text-text hover:bg-surface-2 transition-colors border border-border"
               aria-label="Open command palette"
             >
               <Command size={12} />
-              <span className="font-mono">⌘K</span>
+              <span className="font-mono">{MOD_KEY}+K</span>
             </button>
             <button
               onClick={() => setSettingsOpen(true)}
