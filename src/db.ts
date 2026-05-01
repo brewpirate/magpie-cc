@@ -37,6 +37,10 @@ export function initSchema(db: Database): void {
   migrateAddColumn(db, "ops_tasks", "duration_ms", "INTEGER");
   migrateAddColumn(db, "ops_tasks", "output_summary", "TEXT");
   migrateAddColumn(db, "notification_log", "snoozed_until", "TEXT");
+  // subagent_sessions late-add columns (only run if the table already exists)
+  migrateAddColumn(db, "subagent_sessions", "model", "TEXT");
+  migrateAddColumn(db, "subagent_sessions", "cost_usd", "REAL");
+  migrateAddColumn(db, "subagent_sessions", "file_mtime_ms", "REAL NOT NULL DEFAULT 0");
   migrateDropResultSummary(db);
 }
 
