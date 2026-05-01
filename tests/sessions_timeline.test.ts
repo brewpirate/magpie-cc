@@ -1,0 +1,183 @@
+import { describe, test, expect, mock } from "bun:test";
+import { newMemoryDb } from "../src/db";
+import { sessionsRouter } from "../src/routes/sessions";
+import type { Database } from "bun:sqlite";
+
+mock.module("../src/lib/dispatcher", () => ({
+  enqueue: () => {},
+  emergencyStop: () => {},
+  injectMessage: () => true,
+  runningCount: () => 0,
+  queueDepth: () => 0,
+  runningTaskIds: () => [],
+  emergencyStopAll: () => {},
+}));
+
+const SID = "11111111-2222-3333-4444-555555555555";
+const NOW = "2026-04-30T10:00:00.000Z";
+
+function seedSession(db: Database, opts: { started_at?: string | null; ended_at?: string | null } = {}): void {
+  db.prepare(`
+    INSERT INTO sessions (session_id, source, started_at, ended_at, synced_at)
+    VALUES (?, 'ide', ?, ?, ?)
+  `).run(SID, opts.started_at === undefined ? NOW : opts.started_at, opts.ended_at ?? null, NOW);
+}
+
+function insertTool(db: Database, args: { tool_use_id: string; tool_name: string; ts: string; duration_ms?: number | null; error?: string | null }): void {
+  db.prepare(`
+    INSERT INTO tool_calls (session_id, tool_use_id, tool_name, ts, duration_ms, error)
+    VALUES (?, ?, ?, ?, ?, ?)
+  `).run(SID, args.tool_use_id, args.tool_name, args.ts, args.duration_ms ?? null, args.error ?? null);
+}
+
+function insertSubagent(db: Database, args: { agent_id: string; parent_tool_use_id: string | null; agent_type?: string | null; description?: string | null; total_tokens?: number }): void {
+  db.prepare(`
+    INSERT INTO subagent_sessions (
+      agent_id, parent_session_id, parent_tool_use_id, agent_type, description,
+      total_tokens, jsonl_path, synced_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    args.agent_id, SID, args.parent_tool_use_id, args.agent_type ?? null,
+    args.description ?? null, args.total_tokens ?? 0, "/tmp/x.jsonl", NOW,
+  );
+}
+
+async function get(app: ReturnType<typeof sessionsRouter>, path: string): Promise<Response> {
+  return app.fetch(new Request(`http://localhost${path}`));
+}
+
+describe("GET /:id/timeline", () => {
+  test("400 on invalid uuid", async () => {
+    const db = newMemoryDb();
+    const app = sessionsRouter(db);
+    const res = await get(app, "/not-a-uuid/timeline");
+    expect(res.status).toBe(400);
+  });
+
+  test("404 on unknown session", async () => {
+    const db = newMemoryDb();
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/timeline`);
+    expect(res.status).toBe(404);
+  });
+
+  test("422 when started_at is null (avoid bogus zero anchor)", async () => {
+    const db = newMemoryDb();
+    seedSession(db, { started_at: null });
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/timeline`);
+    expect(res.status).toBe(422);
+  });
+
+  test("422 when started_at is malformed (Date.parse → NaN)", async () => {
+    const db = newMemoryDb();
+    seedSession(db, { started_at: "" });
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/timeline`);
+    expect(res.status).toBe(422);
+  });
+
+  test("malformed ts on tool_call is skipped, not propagated as NaN", async () => {
+    const db = newMemoryDb();
+    seedSession(db);
+    insertTool(db, { tool_use_id: "tu_good", tool_name: "Bash", ts: "2026-04-30T10:00:01Z", duration_ms: 100 });
+    insertTool(db, { tool_use_id: "tu_bad", tool_name: "Bash", ts: "not-a-date", duration_ms: 100 });
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/timeline`);
+    expect(res.status).toBe(200);
+    const body = await res.json() as { main_lane: Array<{ tool_use_id: string; timestamp_ms: number }> };
+    expect(body.main_lane).toHaveLength(1);
+    expect(body.main_lane[0]!.tool_use_id).toBe("tu_good");
+    expect(Number.isFinite(body.main_lane[0]!.timestamp_ms)).toBe(true);
+  });
+
+  test("lane dispatch: Agent/Task → agent_lanes, Skill → skill_markers, others → main_lane", async () => {
+    const db = newMemoryDb();
+    seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
+    insertTool(db, { tool_use_id: "tu_bash", tool_name: "Bash", ts: "2026-04-30T10:00:05Z", duration_ms: 200 });
+    insertTool(db, { tool_use_id: "tu_agent", tool_name: "Agent", ts: "2026-04-30T10:00:10Z", duration_ms: 5000 });
+    insertTool(db, { tool_use_id: "tu_task", tool_name: "Task", ts: "2026-04-30T10:00:15Z", duration_ms: 3000 });
+    insertTool(db, { tool_use_id: "tu_skill", tool_name: "Skill", ts: "2026-04-30T10:00:20Z" });
+
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/timeline`);
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      main_lane: Array<{ tool_use_id: string }>;
+      agent_lanes: Array<{ tool_use_id: string }>;
+      skill_markers: Array<{ tool_use_id: string; skill_name: string | null }>;
+    };
+    expect(body.main_lane.map((e) => e.tool_use_id)).toEqual(["tu_bash"]);
+    expect(body.agent_lanes.map((e) => e.tool_use_id).sort()).toEqual(["tu_agent", "tu_task"]);
+    expect(body.skill_markers.map((e) => e.tool_use_id)).toEqual(["tu_skill"]);
+    // skill_name nullable contract: tool_calls doesn't store input, so null is honest
+    expect(body.skill_markers[0]!.skill_name).toBeNull();
+  });
+
+  test("error rows duplicate into error_markers AND remain in their primary lane", async () => {
+    const db = newMemoryDb();
+    seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
+    insertTool(db, { tool_use_id: "tu_main_err", tool_name: "Bash", ts: "2026-04-30T10:00:05Z", error: "boom" });
+    insertTool(db, { tool_use_id: "tu_agent_err", tool_name: "Agent", ts: "2026-04-30T10:00:10Z", duration_ms: 1000, error: "agent boom" });
+
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/timeline`);
+    const body = await res.json() as {
+      main_lane: Array<{ tool_use_id: string }>;
+      agent_lanes: Array<{ tool_use_id: string }>;
+      error_markers: Array<{ tool_use_id: string; message: string }>;
+    };
+    expect(body.main_lane.map((e) => e.tool_use_id)).toEqual(["tu_main_err"]);
+    expect(body.agent_lanes.map((e) => e.tool_use_id)).toEqual(["tu_agent_err"]);
+    expect(body.error_markers.map((e) => e.tool_use_id).sort()).toEqual(["tu_agent_err", "tu_main_err"]);
+    expect(body.error_markers.find((e) => e.tool_use_id === "tu_main_err")!.message).toBe("boom");
+  });
+
+  test("subagent join: matched parent_tool_use_id populates label/agent_type/agent_id/token_cost", async () => {
+    const db = newMemoryDb();
+    seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
+    insertTool(db, { tool_use_id: "tu_agent_match", tool_name: "Agent", ts: "2026-04-30T10:00:10Z", duration_ms: 5000 });
+    insertSubagent(db, {
+      agent_id: "abc1234567890abcd",
+      parent_tool_use_id: "tu_agent_match",
+      agent_type: "Explore",
+      description: "investigate auth flow",
+      total_tokens: 4321,
+    });
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/timeline`);
+    const body = await res.json() as { agent_lanes: Array<{ label: string; agent_type: string | null; agent_id: string | null; token_cost: number | null }> };
+    expect(body.agent_lanes).toHaveLength(1);
+    const lane = body.agent_lanes[0]!;
+    expect(lane.label).toBe("investigate auth flow");
+    expect(lane.agent_type).toBe("Explore");
+    expect(lane.agent_id).toBe("abc1234567890abcd");
+    expect(lane.token_cost).toBe(4321);
+  });
+
+  test("subagent join: unmatched Agent tool gets explicit unsynced label, nullable fields null", async () => {
+    const db = newMemoryDb();
+    seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
+    insertTool(db, { tool_use_id: "tu_orphan", tool_name: "Agent", ts: "2026-04-30T10:00:10Z", duration_ms: 5000 });
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/timeline`);
+    const body = await res.json() as { agent_lanes: Array<{ label: string; agent_type: string | null; agent_id: string | null; token_cost: number | null }> };
+    expect(body.agent_lanes).toHaveLength(1);
+    const lane = body.agent_lanes[0]!;
+    expect(lane.label).toBe("agent (unsynced)");
+    expect(lane.agent_type).toBeNull();
+    expect(lane.agent_id).toBeNull();
+    expect(lane.token_cost).toBeNull();
+  });
+
+  test("running session (ended_at null) computes positive duration from now()", async () => {
+    const db = newMemoryDb();
+    seedSession(db, { started_at: new Date(Date.now() - 60_000).toISOString(), ended_at: null });
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/timeline`);
+    expect(res.status).toBe(200);
+    const body = await res.json() as { ended_ms: number | null; duration_ms: number };
+    expect(body.ended_ms).toBeNull();
+    expect(body.duration_ms).toBeGreaterThan(0);
+  });
+});

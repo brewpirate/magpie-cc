@@ -77,6 +77,31 @@ export interface Subagent {
   effective_tokens: number;
 }
 
+export interface SessionTimeline {
+  session_id: string;
+  started_ms: number;
+  ended_ms: number | null;
+  duration_ms: number;
+  main_lane: Array<{
+    timestamp_ms: number;
+    tool_use_id: string;
+    tool_name: string;
+    duration_ms: number | null;
+    error: string | null;
+  }>;
+  agent_lanes: Array<{
+    tool_use_id: string;
+    label: string;
+    agent_type: string | null;
+    agent_id: string | null;
+    started_ms: number;
+    ended_ms: number;
+    token_cost: number | null;
+  }>;
+  skill_markers: Array<{ timestamp_ms: number; skill_name: string | null; tool_use_id: string }>;
+  error_markers: Array<{ timestamp_ms: number; tool_name: string; message: string; tool_use_id: string }>;
+}
+
 export interface SessionEvent {
   uuid?: string;
   parentUuid?: string | null;
@@ -153,6 +178,7 @@ export const api = {
       `/api/sessions/${id}/conversation${qs ? `?${qs}` : ""}`,
     );
   },
+  sessionTimeline: (id: string) => apiFetch<SessionTimeline>(`/api/sessions/${id}/timeline`),
   sessionSubagents: (id: string) =>
     apiFetch<{ session_id: string; subagents: Subagent[] }>(`/api/sessions/${id}/subagents`),
   subagentConversation: (parentId: string, agentId: string, params?: { from?: string; to?: string; limit?: number; offset?: number }) => {
