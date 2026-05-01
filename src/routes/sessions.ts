@@ -8,7 +8,10 @@ import { injectMessage } from "../lib/dispatcher";
 import { SessionSchema, LiveSessionSchema, ErrorSchema } from "../lib/openapi_schemas";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const AGENT_ID_RE = /^agent-[0-9a-f]{1,64}$/i;
+// agent_id is the hex part of the JSONL filename (`agent-<hex>.jsonl`) — the
+// `agent-` prefix is stripped at ingest in sync_subagents.ts, so the regex
+// matches the bare hex.
+const AGENT_ID_RE = /^[0-9a-f]{1,64}$/i;
 
 const RangeQ = z.object({ range: z.enum(["today", "7d", "30d"]).optional().default("7d") });
 
