@@ -1,0 +1,258 @@
+/**
+ * On-demand JSONL session reader for the session-detail page (#11).
+ *
+ * Separate from sync_sessions.ts — sync extracts rollups (sessions, tool_calls,
+ * token_usage); this reader pulls full message bodies on demand for the
+ * conversation viewer. Same source files, different consumer, no shared state.
+ *
+ * Caches parsed events in memory keyed by (filepath, mtime). Reattach reads
+ * tail-only (mtime advanced). Bounded by entry count for v1 — switch to
+ * byte-bounded LRU when (if) memory becomes a real constraint.
+ */
+import { readFileSync, statSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import { homedir } from "node:os";
+import type { Database } from "bun:sqlite";
+
+export interface ParsedEvent {
+  /** Stable identifier from the JSONL line */
+  uuid?: string;
+  /** Parent UUID for threading user/assistant turns */
+  parentUuid?: string | null;
+  /** Parent tool_use_id when this event is a subagent's first system message */
+  parentToolUseId?: string | null;
+  /** Top-level event type — `user`, `assistant`, `system`, `attachment`, etc. */
+  type: string;
+  /** Wall-clock timestamp from the writer */
+  timestamp?: string;
+  /** Computed: ms since epoch (for fast range filtering) */
+  ts_ms?: number;
+  /** Forked-from session id — populated when Claude Code created this session via --fork-session */
+  forkedFrom?: string | null;
+  /** Per-line message payload — present on user/assistant lines */
+  message?: {
+    role?: string;
+    content?: unknown;
+    usage?: {
+      input_tokens?: number;
+      output_tokens?: number;
+      cache_read_input_tokens?: number;
+      cache_creation_input_tokens?: number;
+    };
+  };
+  /** Index of this event in the cached stream (0-based) */
+  event_index: number;
+  /** Raw byte offset in the source JSONL — used for tail re-parse */
+  byte_offset: number;
+  /** Pass-through for other top-level keys (cwd, gitBranch, version, etc.) */
+  [extraField: string]: unknown;
+}
+
+interface CachedSession {
+  filepath: string;
+  mtime_ms: number;
+  size_bytes: number;
+  events: ParsedEvent[];
+  /** Byte offset to start the next tail-parse from */
+  next_offset: number;
+  /** Coarse timestamp index — minute_ms → event_index of first event in that minute */
+  minute_index: Array<{ minute_ms: number; event_index: number }>;
+}
+
+const CACHE_MAX_ENTRIES = 10;
+const cache = new Map<string, CachedSession>(); // filepath → cache entry
+
+interface ReadOptions {
+  /** Inclusive lower bound on timestamp (epoch ms) */
+  from_ms?: number;
+  /** Inclusive upper bound on timestamp (epoch ms) */
+  to_ms?: number;
+  /** Cap on number of events returned */
+  limit?: number;
+  /** Skip the first N matching events */
+  offset?: number;
+}
+
+/**
+ * Resolve a session_id to its JSONL filepath. Uses the existing jsonl_offsets
+ * table (populated by sync) for fast lookup; falls back to a directory scan
+ * if the session isn't in the table yet.
+ */
+export function findSessionFile(db: Database, sessionId: string): string | null {
+  const row = db
+    .prepare(`SELECT path FROM jsonl_offsets WHERE session_id = ? LIMIT 1`)
+    .get(sessionId) as { path: string } | undefined;
+  if (row?.path) return row.path;
+
+  // Fallback: scan ~/.claude/projects/*/<session>.jsonl
+  const root = join(homedir(), ".claude", "projects");
+  let projects: string[];
+  try {
+    projects = readdirSync(root);
+  } catch {
+    return null;
+  }
+  const target = `${sessionId}.jsonl`;
+  for (const project of projects) {
+    try {
+      const candidate = join(root, project, target);
+      statSync(candidate);
+      return candidate;
+    } catch {
+      /* keep looking */
+    }
+  }
+  return null;
+}
+
+function parseLine(line: string, byteOffset: number, eventIndex: number): ParsedEvent | null {
+  if (!line) return null;
+  let obj: Record<string, unknown>;
+  try {
+    obj = JSON.parse(line) as Record<string, unknown>;
+  } catch {
+    return null; // tolerate trailing partial line during active session writes
+  }
+  const ts = typeof obj.timestamp === "string" ? obj.timestamp : undefined;
+  const tsMs = ts ? Date.parse(ts) : undefined;
+  return {
+    ...(obj as Record<string, unknown>),
+    type: typeof obj.type === "string" ? obj.type : "unknown",
+    timestamp: ts,
+    ts_ms: Number.isFinite(tsMs) ? tsMs : undefined,
+    event_index: eventIndex,
+    byte_offset: byteOffset,
+  } as ParsedEvent;
+}
+
+function buildMinuteIndex(events: ParsedEvent[]): CachedSession["minute_index"] {
+  const idx: CachedSession["minute_index"] = [];
+  let lastMinute = -1;
+  for (const ev of events) {
+    if (ev.ts_ms == null) continue;
+    const minute = Math.floor(ev.ts_ms / 60_000);
+    if (minute !== lastMinute) {
+      idx.push({ minute_ms: minute * 60_000, event_index: ev.event_index });
+      lastMinute = minute;
+    }
+  }
+  return idx;
+}
+
+/**
+ * Parse JSONL bytes into events, starting from `startEventIndex` and
+ * `startByteOffset` for an append/tail.
+ */
+function parseChunk(
+  bytes: Buffer,
+  startEventIndex: number,
+  startByteOffset: number,
+): { events: ParsedEvent[]; nextOffset: number } {
+  const events: ParsedEvent[] = [];
+  let cursor = 0;
+  let eventIndex = startEventIndex;
+
+  // Process full lines only; if the chunk ends mid-line (active session still writing),
+  // leave that partial line for the next read.
+  while (cursor < bytes.length) {
+    const newlineAt = bytes.indexOf(0x0a, cursor); // '\n'
+    if (newlineAt === -1) break; // partial trailing line — skip until next read sees it complete
+    const line = bytes.toString("utf8", cursor, newlineAt);
+    const ev = parseLine(line, startByteOffset + cursor, eventIndex);
+    if (ev) {
+      events.push(ev);
+      eventIndex++;
+    }
+    cursor = newlineAt + 1;
+  }
+  return { events, nextOffset: startByteOffset + cursor };
+}
+
+/**
+ * Get parsed events for a session, with optional time-range and pagination
+ * filtering. Cache-aware: full-parse on first hit, tail-append on subsequent
+ * hits with advanced mtime.
+ */
+export function readSession(
+  db: Database,
+  sessionId: string,
+  options: ReadOptions = {},
+): { events: ParsedEvent[]; total: number; filepath: string } | null {
+  const filepath = findSessionFile(db, sessionId);
+  if (!filepath) return null;
+
+  let stat: ReturnType<typeof statSync>;
+  try {
+    stat = statSync(filepath);
+  } catch {
+    return null;
+  }
+
+  const mtimeMs = stat.mtimeMs;
+  const sizeBytes = stat.size;
+  let entry = cache.get(filepath);
+
+  if (entry && entry.mtime_ms === mtimeMs && entry.size_bytes === sizeBytes) {
+    // Cache is current — no work
+  } else if (entry && entry.size_bytes < sizeBytes && entry.mtime_ms <= mtimeMs) {
+    // Tail-append: file grew, mtime moved forward
+    const fd = readFileSync(filepath);
+    const tailBytes = fd.subarray(entry.next_offset);
+    const { events: tailEvents, nextOffset } = parseChunk(
+      tailBytes,
+      entry.events.length,
+      entry.next_offset,
+    );
+    entry.events.push(...tailEvents);
+    entry.next_offset = nextOffset;
+    entry.mtime_ms = mtimeMs;
+    entry.size_bytes = sizeBytes;
+    entry.minute_index = buildMinuteIndex(entry.events);
+  } else {
+    // First read OR file rotated/shrank — full re-parse
+    const fd = readFileSync(filepath);
+    const { events, nextOffset } = parseChunk(fd, 0, 0);
+    entry = {
+      filepath,
+      mtime_ms: mtimeMs,
+      size_bytes: sizeBytes,
+      events,
+      next_offset: nextOffset,
+      minute_index: buildMinuteIndex(events),
+    };
+    cache.set(filepath, entry);
+
+    // LRU eviction by entry count
+    if (cache.size > CACHE_MAX_ENTRIES) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey) cache.delete(oldestKey);
+    }
+  }
+
+  // Apply filters
+  let filtered = entry.events;
+  if (options.from_ms != null || options.to_ms != null) {
+    const from = options.from_ms ?? -Infinity;
+    const to = options.to_ms ?? Infinity;
+    filtered = filtered.filter(
+      (ev) => ev.ts_ms != null && ev.ts_ms >= from && ev.ts_ms <= to,
+    );
+  }
+  const total = filtered.length;
+
+  if (options.offset) filtered = filtered.slice(options.offset);
+  if (options.limit != null) filtered = filtered.slice(0, options.limit);
+
+  return { events: filtered, total, filepath };
+}
+
+/** For tests / diagnostics. */
+export function _resetCache(): void {
+  cache.clear();
+}
+
+export function _cacheStats(): { entries: number; total_events: number } {
+  let total = 0;
+  for (const e of cache.values()) total += e.events.length;
+  return { entries: cache.size, total_events: total };
+}

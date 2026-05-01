@@ -3,6 +3,7 @@ import { streamSSE } from "hono/streaming";
 import type { Database } from "bun:sqlite";
 import { getLiveSessions, getLiveSessionState } from "../lib/live_sessions";
 import { syncSessions } from "../lib/sync_sessions";
+import { readSession } from "../lib/session_reader";
 import { injectMessage } from "../lib/dispatcher";
 import { SessionSchema, LiveSessionSchema, ErrorSchema } from "../lib/openapi_schemas";
 
@@ -97,6 +98,35 @@ const getSessionDetail = createRoute({
   },
 });
 
+const getSessionConversation = createRoute({
+  method: "get", path: "/{id}/conversation", tags: ["Sessions"], summary: "Full event stream for a session, on-demand from JSONL",
+  request: {
+    params: z.object({ id: z.string() }),
+    query: z.object({
+      from: z.string().datetime().optional().describe("ISO timestamp lower bound (inclusive)"),
+      to: z.string().datetime().optional().describe("ISO timestamp upper bound (inclusive)"),
+      limit: z.coerce.number().int().min(1).max(5000).optional().default(2000),
+      offset: z.coerce.number().int().min(0).optional().default(0),
+    }),
+  },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            session_id: z.string(),
+            filepath: z.string(),
+            total: z.number(),
+            events: z.array(z.record(z.unknown())),
+          }),
+        },
+      },
+      description: "OK",
+    },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Session JSONL not found" },
+  },
+});
+
 const postLiveMessage = createRoute({
   method: "post", path: "/live/{sid}/message", tags: ["Sessions"], summary: "Inject follow-up text into a running stream-mode session",
   request: {
@@ -171,6 +201,49 @@ export function sessionsRouter(db: Database) {
     });
   });
 
+  // SSE conversation stream — emits new JSONL events as they land. Client passes
+  // `?since_index=N` (the count it already has) so we only push deltas. Closes
+  // after 5 min of quiet (session is idle) or 30 min total — client can reopen.
+  app.get("/:id/conversation/stream", (c) => {
+    const id = c.req.param("id");
+    const since = Math.max(0, parseInt(c.req.query("since_index") ?? "0", 10) || 0);
+
+    return streamSSE(c, async (stream) => {
+      let lastSent = since;
+      const startedAt = Date.now();
+      const HARD_LIMIT_MS = 30 * 60 * 1000;
+      const QUIET_LIMIT_MS = 5 * 60 * 1000;
+      let lastDeliveredAt = Date.now();
+
+      // Tell client we're connected and where we're starting from
+      await stream.writeSSE({
+        event: "ready",
+        data: JSON.stringify({ since_index: lastSent }),
+      });
+
+      while (Date.now() - startedAt < HARD_LIMIT_MS) {
+        const result = readSession(db, id, { offset: lastSent, limit: 500 });
+        if (!result) {
+          await stream.writeSSE({ event: "error", data: "session not found" });
+          break;
+        }
+        if (result.events.length > 0) {
+          for (const ev of result.events) {
+            await stream.writeSSE({ event: "event", data: JSON.stringify(ev) });
+          }
+          lastSent += result.events.length;
+          lastDeliveredAt = Date.now();
+        } else if (Date.now() - lastDeliveredAt > QUIET_LIMIT_MS) {
+          // Session has been silent — close so we don't burn resources on idle tail
+          await stream.writeSSE({ event: "idle", data: "no new events for 5 minutes" });
+          break;
+        }
+        await stream.sleep(1000);
+      }
+      await stream.writeSSE({ event: "end", data: "stream-closed" });
+    });
+  });
+
   app.openapi(getOutcomes, (c) => {
     const { range } = c.req.valid("query");
     const dayFilter =
@@ -232,6 +305,27 @@ export function sessionsRouter(db: Database) {
       FROM tool_calls WHERE session_id=? ORDER BY ts ASC
     `).all(id) as Record<string, unknown>[];
     return c.json({ session: session as Record<string, unknown>, tools }, 200);
+  });
+
+  app.openapi(getSessionConversation, (c) => {
+    const { id } = c.req.valid("param");
+    const { from, to, limit, offset } = c.req.valid("query");
+    const result = readSession(db, id, {
+      from_ms: from ? Date.parse(from) : undefined,
+      to_ms: to ? Date.parse(to) : undefined,
+      limit,
+      offset,
+    });
+    if (!result) return c.json({ error: "session JSONL not found" }, 404);
+    return c.json(
+      {
+        session_id: id,
+        filepath: result.filepath,
+        total: result.total,
+        events: result.events as unknown as Record<string, unknown>[],
+      },
+      200,
+    );
   });
 
   app.openapi(postLiveMessage, async (c) => {

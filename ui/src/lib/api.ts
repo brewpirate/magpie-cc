@@ -46,6 +46,28 @@ export interface Skill {
   autonomy_level: string; user_invocable: number; script_count: number; last_modified: string | null;
 }
 export interface AttentionIssue { type: string; message: string; }
+export interface SessionEvent {
+  uuid?: string;
+  parentUuid?: string | null;
+  parentToolUseId?: string | null;
+  type: string;
+  timestamp?: string;
+  ts_ms?: number;
+  forkedFrom?: string | null;
+  message?: {
+    role?: string;
+    content?: unknown;
+    usage?: {
+      input_tokens?: number;
+      output_tokens?: number;
+      cache_read_input_tokens?: number;
+      cache_creation_input_tokens?: number;
+    };
+  };
+  event_index: number;
+  byte_offset: number;
+  [extraField: string]: unknown;
+}
 export interface ProductivityTotals { [k: string]: number; }
 export interface OtelEvent {
   id: number; event_name: string; session_id: string | null; tool_name: string | null;
@@ -63,6 +85,17 @@ export const api = {
   sessions: (params?: Record<string, string>) =>
     apiFetch<SessionsResponse>(`/api/sessions?${new URLSearchParams(params)}`),
   sessionDetails: (id: string) => apiFetch(`/api/sessions/${id}`),
+  sessionConversation: (id: string, params?: { from?: string; to?: string; limit?: number; offset?: number }) => {
+    const q = new URLSearchParams();
+    if (params?.from) q.set("from", params.from);
+    if (params?.to) q.set("to", params.to);
+    if (params?.limit != null) q.set("limit", String(params.limit));
+    if (params?.offset != null) q.set("offset", String(params.offset));
+    const qs = q.toString();
+    return apiFetch<{ session_id: string; filepath: string; total: number; events: SessionEvent[] }>(
+      `/api/sessions/${id}/conversation${qs ? `?${qs}` : ""}`,
+    );
+  },
   liveSessions: () => apiFetch<{ sessions: LiveSession[] }>("/api/sessions/live"),
   liveSessionState: (sid: string) => apiFetch(`/api/sessions/live/${sid}/state`),
   sessionOutcomes: (range: string) => apiFetch<{ daily: OutcomeDay[] }>(`/api/sessions/outcomes?range=${range}`),

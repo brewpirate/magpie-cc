@@ -12,6 +12,7 @@
   "dependencies": {
     "@tanstack/react-query": "^5.62.7",
     "@tanstack/react-router": "^1.79.0",
+    "@tanstack/react-virtual": "^3.13.24",
     "@tanstack/router-vite-plugin": "^1.79.0",
     "@xterm/addon-clipboard": "^0.2.0",
     "framer-motion": "^11.15.0",
@@ -19,7 +20,9 @@
     "qrcode.react": "^4.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
+    "react-markdown": "^10.1.0",
     "recharts": "^2.14.1",
+    "remark-gfm": "^4.0.1",
     "xterm": "^5.3.0",
     "xterm-addon-fit": "^0.8.0"
   },
