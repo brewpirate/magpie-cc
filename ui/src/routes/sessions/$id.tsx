@@ -276,13 +276,18 @@ function SubagentDrawer({
     staleTime: 30_000,
   });
 
-  // Esc to close
+  // Esc to close + body-scroll lock
   useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     function onKey(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
     }
     document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
   }, [onClose]);
 
   const tiers = useMemo(
@@ -290,12 +295,19 @@ function SubagentDrawer({
     [data],
   );
 
+  const headerId = `subagent-drawer-title-${subagent.agent_id}`;
+
   return (
     <div
       className="fixed inset-0 bg-black/60 z-40 flex"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="ml-auto w-full max-w-3xl h-full bg-bg border-l border-border overflow-hidden flex flex-col">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={headerId}
+        className="ml-auto w-full max-w-3xl h-full bg-bg border-l border-border overflow-hidden flex flex-col"
+      >
         {/* Header */}
         <div className="px-4 py-3 border-b border-border flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
@@ -307,7 +319,7 @@ function SubagentDrawer({
                 {subagent.agent_id.slice(0, 12)}…
               </span>
             </div>
-            <div className="text-sm text-text truncate">
+            <div id={headerId} className="text-sm text-text truncate">
               {subagent.description ?? "no description"}
             </div>
             <div className="text-[11px] font-mono text-text-subtle mt-1">
@@ -335,6 +347,11 @@ function SubagentDrawer({
           )}
           {data && data.events.length > 0 && (
             <div className="space-y-3">
+              {data.total > data.events.length && (
+                <div className="text-xs font-mono text-status-amber bg-status-amber/10 border border-status-amber/30 rounded px-3 py-2">
+                  Showing {data.events.length} of {data.total} events — increase limit to load more.
+                </div>
+              )}
               {data.events.map((ev) => (
                 <EventCard key={`${ev.event_index}-${ev.uuid ?? ""}`} event={ev} tiers={tiers} />
               ))}
