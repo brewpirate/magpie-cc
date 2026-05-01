@@ -77,6 +77,21 @@ export interface Subagent {
   effective_tokens: number;
 }
 
+export interface DiaryEntrySummary {
+  date: string;
+  entry_count: number;
+  preview: string;
+  size_bytes: number;
+  modified_at: string;
+}
+export interface DiaryEntry {
+  date: string;
+  content: string;
+  entry_count: number;
+  size_bytes: number;
+  modified_at: string;
+}
+
 export interface SessionTimeline {
   session_id: string;
   started_ms: number;
@@ -272,6 +287,22 @@ export const api = {
     apiFetch(`/api/inbox/${id}/read`, { method: "POST" }),
   deleteInboxMessage: (id: string) =>
     apiFetch(`/api/inbox/${id}`, { method: "DELETE" }),
+
+  // Diary — user-authored notes at ~/.claude/diary/YYYY-MM-DD.md
+  diaryEntries: () =>
+    apiFetch<{ entries: DiaryEntrySummary[] }>("/api/diary/entries"),
+  diaryEntry: (date: string) =>
+    apiFetch<DiaryEntry>(`/api/diary/entries/${date}`),
+  diaryAppend: (text: string) =>
+    apiFetch<{ date: string; time: string; byte_offset: number }>("/api/diary/append", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    }),
+  diaryOpenInEditor: (date: string) =>
+    apiFetch<{ ok: boolean; launcher: string }>("/api/diary/open-in-editor", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date }),
+    }),
 
   // Phase 2 — Emergency stop
   emergencyStop: (taskId?: string) =>

@@ -1,17 +1,24 @@
 import { useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { Terminal, Activity, Wrench, Command, Settings, SquareTerminal, MessagesSquare } from "lucide-react";
+import { Terminal, Activity, Wrench, Command, Settings, SquareTerminal, MessagesSquare, BookOpen, Plus } from "lucide-react";
 import { SettingsDrawer } from "./SettingsDrawer";
 
 const NAV_ITEMS = [
   { to: "/" as const, label: "Command", icon: Terminal },
   { to: "/activity" as const, label: "Activity", icon: Activity },
   { to: "/sessions" as const, label: "Sessions", icon: MessagesSquare },
+  { to: "/diary" as const, label: "Diary", icon: BookOpen },
   { to: "/skills" as const, label: "Skills & MCP", icon: Wrench },
   { to: "/terminal" as const, label: "Terminal", icon: SquareTerminal },
 ];
 
-export function Nav({ onOpenPalette }: { onOpenPalette: () => void }) {
+export function Nav({
+  onOpenPalette,
+  onOpenCapture,
+}: {
+  onOpenPalette: () => void;
+  onOpenCapture: () => void;
+}) {
   const [settingsOpen, setSettingsOpen] = useState(false);
 
   return (
@@ -37,6 +44,15 @@ export function Nav({ onOpenPalette }: { onOpenPalette: () => void }) {
             </nav>
           </div>
           <div className="flex items-center gap-2">
+            <button
+              onClick={onOpenCapture}
+              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-accent hover:bg-accent/10 transition-colors border border-accent/40"
+              aria-label="Quick capture (⌘D)"
+              title="Quick capture (⌘D)"
+            >
+              <Plus size={12} />
+              <span className="font-mono hidden sm:inline">⌘D</span>
+            </button>
             <button
               onClick={onOpenPalette}
               className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs text-text-dim hover:text-text hover:bg-surface-2 transition-colors border border-border"
