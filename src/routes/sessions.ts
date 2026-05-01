@@ -98,6 +98,41 @@ const getSessionDetail = createRoute({
   },
 });
 
+const getSessionSubagents = createRoute({
+  method: "get", path: "/{id}/subagents", tags: ["Sessions"], summary: "Subagent (Task tool) sessions spawned by this session",
+  request: { params: z.object({ id: z.string() }) },
+  responses: {
+    200: {
+      content: {
+        "application/json": {
+          schema: z.object({
+            session_id: z.string(),
+            subagents: z.array(z.object({
+              agent_id: z.string(),
+              parent_tool_use_id: z.string().nullable(),
+              agent_type: z.string().nullable(),
+              description: z.string().nullable(),
+              cwd: z.string().nullable(),
+              started_at: z.string().nullable(),
+              ended_at: z.string().nullable(),
+              duration_ms: z.number().nullable(),
+              event_count: z.number(),
+              input_tokens: z.number(),
+              output_tokens: z.number(),
+              cache_read_tokens: z.number(),
+              cache_create_tokens: z.number(),
+              total_tokens: z.number(),
+              effective_tokens: z.number(),
+              jsonl_path: z.string(),
+            })),
+          }),
+        },
+      },
+      description: "OK",
+    },
+  },
+});
+
 const getSessionConversation = createRoute({
   method: "get", path: "/{id}/conversation", tags: ["Sessions"], summary: "Full event stream for a session, on-demand from JSONL",
   request: {
@@ -305,6 +340,20 @@ export function sessionsRouter(db: Database) {
       FROM tool_calls WHERE session_id=? ORDER BY ts ASC
     `).all(id) as Record<string, unknown>[];
     return c.json({ session: session as Record<string, unknown>, tools }, 200);
+  });
+
+  app.openapi(getSessionSubagents, (c) => {
+    const { id } = c.req.valid("param");
+    const subagents = db.prepare(`
+      SELECT agent_id, parent_tool_use_id, agent_type, description, cwd,
+             started_at, ended_at, duration_ms, event_count,
+             input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
+             total_tokens, effective_tokens, jsonl_path
+      FROM subagent_sessions
+      WHERE parent_session_id = ?
+      ORDER BY started_at ASC
+    `).all(id);
+    return c.json({ session_id: id, subagents: subagents as never }, 200);
   });
 
   app.openapi(getSessionConversation, (c) => {

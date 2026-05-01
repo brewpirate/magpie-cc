@@ -12,6 +12,7 @@ import { mcpRouter } from "./routes/mcp";
 import { skillsRouter } from "./routes/skills";
 import { firehoseRouter } from "./routes/firehose";
 import { syncSessions } from "./lib/sync_sessions";
+import { syncSubagents } from "./lib/sync_subagents";
 import { syncSkills } from "./lib/sync_skills";
 import { runRetention } from "./lib/retention";
 import { materializeSchedules } from "./lib/scheduler";
@@ -167,6 +168,9 @@ setInterval(async () => {
   syncRunning = true;
   try {
     await syncSessions(db);
+    // Subagent sync runs after main sync so tool_calls is populated for the
+    // parent_tool_use_id correlation.
+    syncSubagents(db);
     db.prepare(
       "INSERT INTO activities (event_type, detail, created_at) VALUES ('sync_loop_heartbeat','',?)"
     ).run(new Date().toISOString());

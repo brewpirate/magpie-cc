@@ -164,6 +164,33 @@ export const SCHEMA_DDL = [
     session_id TEXT
   )`,
 
+  // ---- Subagent (Task tool) sessions ----
+  // Subagent JSONLs live at <parent_dir>/<parent_session_id>/subagents/agent-<hex>.jsonl
+  // Their sessionId field equals the parent's (collision risk → separate table keyed by agent_id).
+  // parent_tool_use_id is correlated by timestamp from the parent's Task tool_use.
+  `CREATE TABLE IF NOT EXISTS subagent_sessions (
+    agent_id TEXT PRIMARY KEY,
+    parent_session_id TEXT NOT NULL,
+    parent_tool_use_id TEXT,
+    agent_type TEXT,
+    description TEXT,
+    cwd TEXT,
+    started_at TEXT,
+    ended_at TEXT,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_create_tokens INTEGER NOT NULL DEFAULT 0,
+    total_tokens INTEGER NOT NULL DEFAULT 0,
+    effective_tokens INTEGER NOT NULL DEFAULT 0,
+    duration_ms INTEGER,
+    event_count INTEGER NOT NULL DEFAULT 0,
+    jsonl_path TEXT NOT NULL,
+    synced_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_subagent_parent ON subagent_sessions(parent_session_id, started_at)`,
+  `CREATE INDEX IF NOT EXISTS idx_subagent_parent_tooluse ON subagent_sessions(parent_tool_use_id)`,
+
   // ---- Phase 2: Mission Control ----
   `CREATE TABLE IF NOT EXISTS ops_tasks (
     task_id TEXT PRIMARY KEY,
