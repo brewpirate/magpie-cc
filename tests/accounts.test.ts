@@ -178,7 +178,7 @@ describe("POST /:id/switch", () => {
     const after = Date.now();
 
     const updated = JSON.parse(readFileSync(join(switchDir, "accounts.json"), "utf-8")) as Record<string, { lastUsed: string | null }>;
-    const ts = new Date(updated["1"].lastUsed!).getTime();
+    const ts = new Date(updated["1"]!.lastUsed!).getTime();
     expect(ts).toBeGreaterThanOrEqual(before);
     expect(ts).toBeLessThanOrEqual(after);
   });

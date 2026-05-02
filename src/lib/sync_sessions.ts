@@ -380,7 +380,7 @@ export async function syncSessions(db: Database, _once = false): Promise<void> {
 
         // Upsert daily token_usage (add-only; safe to re-upsert because we accumulate)
         for (const [key, val] of acc.tokensByDay) {
-          const [date, model] = key.split('|')
+          const [date = '', model = ''] = key.split('|')
           db.prepare(`
             INSERT INTO token_usage (date, model, source, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens)
             VALUES (?,?,?,?,?,?,?)

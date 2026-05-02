@@ -3,7 +3,7 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { insertLogBatch, insertMetricBatch } from '../lib/otlp'
 
 // OTLP payloads are complex/untyped — accept any JSON object
-const OtlpBody = z.record(z.unknown())
+const OtlpBody = z.record(z.string(), z.unknown())
 const OtlpResponse = z.object({ ok: z.boolean() })
 
 const postLogs = createRoute({

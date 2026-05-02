@@ -136,17 +136,17 @@ function parseLine(
 function buildMinuteIndex(
   events: ParsedEvent[],
 ): CachedSession['minute_index'] {
-  const idx: CachedSession['minute_index'] = []
+  const minuteIndex: CachedSession['minute_index'] = []
   let lastMinute = -1
   for (const ev of events) {
     if (ev.ts_ms == null) continue
     const minute = Math.floor(ev.ts_ms / 60_000)
     if (minute !== lastMinute) {
-      idx.push({ minute_ms: minute * 60_000, event_index: ev.event_index })
+      minuteIndex.push({ minute_ms: minute * 60_000, event_index: ev.event_index })
       lastMinute = minute
     }
   }
-  return idx
+  return minuteIndex
 }
 
 /**

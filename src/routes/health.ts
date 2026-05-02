@@ -15,8 +15,6 @@ const SystemHealthResponse = z.object({
   sync_last_at: z.string().nullable(),
   otel_drops_total: z.number(),
   tzname: z.string(),
-  telegram_enabled: z.boolean(),
-  telegram_last_seen: z.string().nullable(),
 })
 
 const getHealth = createRoute({
@@ -52,7 +50,7 @@ const getSystemState = createRoute({
   summary: 'Key-value system state',
   responses: {
     200: {
-      content: { 'application/json': { schema: z.record(z.string()) } },
+      content: { 'application/json': { schema: z.record(z.string(), z.string()) } },
       description: 'OK',
     },
   },
@@ -103,16 +101,6 @@ export function healthRouter(db: Database) {
         sync_last_at: lastSync.ts,
         otel_drops_total: otelDropsTotal,
         tzname: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        telegram_enabled: !!(
-          process.env.TELEGRAM_BOT_TOKEN &&
-          db.prepare(`SELECT 1 FROM telegram_state WHERE key='chat_id'`).get()
-        ),
-        telegram_last_seen:
-          (
-            db
-              .prepare(`SELECT value FROM telegram_state WHERE key='last_seen'`)
-              .get() as { value: string } | null
-          )?.value ?? null,
       },
       200,
     )

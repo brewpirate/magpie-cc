@@ -123,7 +123,7 @@ function SessionDetailPage() {
       es.close()
       setLiveState('off')
     }
-  }, [id, data, data.events.length, queryClient, queryKey])
+  }, [id, data, data?.events.length, queryClient, queryKey])
 
   const { data: recent } = useQuery<{ projects: ProjectListItem[] }>({
     queryKey: ['recent-sessions'],

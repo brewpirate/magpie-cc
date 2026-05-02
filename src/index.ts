@@ -10,13 +10,11 @@ import {
   queueDepth,
   runningCount,
 } from './lib/dispatcher'
-import { runNotifier } from './lib/notifier'
 import { runRetention } from './lib/retention'
 import { materializeSchedules } from './lib/scheduler'
 import { syncSessions } from './lib/sync_sessions'
 import { syncSkills } from './lib/sync_skills'
 import { syncSubagents } from './lib/sync_subagents'
-import { startLongPoll } from './lib/telegram_handler'
 import { terminalWs } from './lib/terminal_ws'
 import {
   buildAuthUri,
@@ -40,7 +38,6 @@ import { schedulesRouter } from './routes/schedules'
 import { sessionsRouter } from './routes/sessions'
 import { skillsRouter } from './routes/skills'
 import { tasksRouter } from './routes/tasks'
-import { telegramRouter } from './routes/telegram'
 import { tokensRouter } from './routes/tokens'
 
 const PORT = parseInt(process.env.PORT ?? '8765', 10)
@@ -105,7 +102,6 @@ api.route('/tasks', tasksRouter(db))
 api.route('/schedules', schedulesRouter(db))
 api.route('/decisions', decisionsRouter(db))
 api.route('/inbox', inboxRouter(db))
-api.route('/telegram', telegramRouter(db))
 api.route('/diary', diaryRouter(db))
 api.route('/cc-settings', ccSettingsRouter())
 api.route('/accounts', accountsRouter())
@@ -171,9 +167,6 @@ api.get('/system/emergency-stop/status', (c) => {
 
 app.route('/api', api)
 
-// Telegram webhook lives outside /api/ — Telegram posts here directly
-app.route('/telegram', telegramRouter(db))
-
 // ---- OpenAPI spec + Scalar UI ----
 app.doc('/api/openapi.json', {
   openapi: '3.1.0',
@@ -187,7 +180,7 @@ app.doc('/api/openapi.json', {
 app.get(
   '/api/docs',
   apiReference({
-    spec: { url: '/api/openapi.json' },
+    url: '/api/openapi.json',
     pageTitle: 'Command Centre',
   }),
 )
@@ -226,14 +219,6 @@ setInterval(() => {
     materializeSchedules(db)
   } catch (_e) {}
 }, 60_000)
-
-// Telegram notifier — runs every 10s
-setInterval(() => {
-  runNotifier(db).catch((_e) => {})
-}, 10_000)
-
-// Start long-poll if no webhook configured (no-op if webhook is set or Telegram not configured)
-startLongPoll(db).catch((_e) => {})
 
 // Nightly retention check (every 4h, only deletes if CC_RETENTION_*_DAYS > 0)
 setInterval(

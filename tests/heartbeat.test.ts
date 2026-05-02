@@ -10,8 +10,8 @@ describe("processHeartbeatLine", () => {
     processHeartbeatLine(db, sid, "DECISION: Should I refactor the auth module?");
     const rows = db.prepare(`SELECT * FROM ops_decisions WHERE session_id=?`).all(sid) as Array<{ prompt: string; status: string }>;
     expect(rows.length).toBe(1);
-    expect(rows[0].prompt).toBe("Should I refactor the auth module?");
-    expect(rows[0].status).toBe("pending");
+    expect(rows[0]!.prompt).toBe("Should I refactor the auth module?");
+    expect(rows[0]!.status).toBe("pending");
   });
 
   test("inserts INBOX message", () => {
@@ -20,8 +20,8 @@ describe("processHeartbeatLine", () => {
     processHeartbeatLine(db, sid, "INBOX: Build complete, 3 tests failed");
     const rows = db.prepare(`SELECT * FROM ops_inbox WHERE session_id=?`).all(sid) as Array<{ body: string; read: number }>;
     expect(rows.length).toBe(1);
-    expect(rows[0].body).toBe("Build complete, 3 tests failed");
-    expect(rows[0].read).toBe(0);
+    expect(rows[0]!.body).toBe("Build complete, 3 tests failed");
+    expect(rows[0]!.read).toBe(0);
   });
 
   test("INSERT OR IGNORE deduplicates DECISION on same prompt", () => {

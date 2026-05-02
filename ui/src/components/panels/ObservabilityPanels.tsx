@@ -645,8 +645,8 @@ export function CostByOutcomeCard() {
                   borderRadius: 8,
                   fontSize: 11,
                 }}
-                formatter={(v: number, name: string) => [
-                  `$${v.toFixed(4)}`,
+                formatter={(v, name) => [
+                  `$${(typeof v === 'number' ? v : 0).toFixed(4)}`,
                   name,
                 ]}
               />

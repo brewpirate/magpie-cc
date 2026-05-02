@@ -104,7 +104,7 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
                 borderRadius: 8,
                 fontSize: 11,
               }}
-              formatter={(v: number, k: string) => [fmtToks(v), k]}
+              formatter={(v, k) => [fmtToks(typeof v === 'number' ? v : 0), k]}
             />
             <Area
               type="monotone"

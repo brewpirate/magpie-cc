@@ -25,7 +25,7 @@ const getTokens = createRoute({
       content: {
         'application/json': {
           schema: z.object({
-            totals: z.record(z.number().nullable()),
+            totals: z.record(z.string(), z.number().nullable()),
             daily: z.array(
               z.object({
                 date: z.string(),
@@ -115,7 +115,7 @@ const getHookActivity = createRoute({
         'application/json': {
           schema: z.object({
             totalFires: z.number(),
-            daily: z.array(z.record(z.unknown())),
+            daily: z.array(z.record(z.string(), z.unknown())),
           }),
         },
       },
@@ -192,7 +192,7 @@ const getEditDecisions = createRoute({
             accepted: z.number(),
             accept_rate: z.number().nullable(),
             low_sample: z.boolean(),
-            by_tool: z.array(z.record(z.unknown())),
+            by_tool: z.array(z.record(z.string(), z.unknown())),
           }),
         },
       },
@@ -212,8 +212,8 @@ const getProductivity = createRoute({
       content: {
         'application/json': {
           schema: z.object({
-            totals: z.record(z.number()),
-            daily: z.array(z.record(z.unknown())),
+            totals: z.record(z.string(), z.number()),
+            daily: z.array(z.record(z.string(), z.unknown())),
           }),
         },
       },
@@ -235,7 +235,7 @@ const getPressure = createRoute({
             retry_exhaustion_count: z.number(),
             retry_threshold: z.number(),
             compaction_count: z.number(),
-            recent_api_errors: z.array(z.record(z.unknown())),
+            recent_api_errors: z.array(z.record(z.string(), z.unknown())),
           }),
         },
       },
@@ -745,7 +745,7 @@ export function observabilityRouter(db: Database) {
           .map((r) => r.rate)
           .sort((a, b) => a - b)
         if (tr.length > 0) {
-          const median = tr[Math.floor(tr.length / 2)]
+          const median = tr[Math.floor(tr.length / 2)] ?? 0
           const delta = (todayCr.rate - median) * 100
           if (delta <= -20)
             issues.push({
@@ -793,7 +793,7 @@ export function observabilityRouter(db: Database) {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 20)
       .map(([key, count]) => {
-        const [from, to] = key.split('\t')
+        const [from = '', to = ''] = key.split('\t')
         return { from, to, count }
       })
 
@@ -870,7 +870,7 @@ export function observabilityRouter(db: Database) {
       .sort((a, b) => a - b)
     const trailing_median =
       trailingRates.length > 0
-        ? trailingRates[Math.floor(trailingRates.length / 2)]
+        ? (trailingRates[Math.floor(trailingRates.length / 2)] ?? 0)
         : 0
     const delta_pct = (today_rate - trailing_median) * 100
     let severity: 'ok' | 'warn' | 'alert' = 'ok'
@@ -937,7 +937,7 @@ export function observabilityRouter(db: Database) {
         session_count: row.session_count,
         total_cost: row.total_cost,
         median_cost:
-          costs.length > 0 ? costs[Math.floor(costs.length / 2)] : null,
+          costs.length > 0 ? (costs[Math.floor(costs.length / 2)] ?? null) : null,
       }
     })
     const daily = db

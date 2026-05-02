@@ -12,9 +12,9 @@ export function parseCron(
 ): { minute: number; hour: number; dows: number[] } | null {
   const m = CRON_RE.exec(cron.trim())
   if (!m) return null
-  const minute = parseInt(m[1], 10)
-  const hour = parseInt(m[2], 10)
-  const dows = m[3].split(',').map(Number)
+  const minute = parseInt(m[1]!, 10)
+  const hour = parseInt(m[2]!, 10)
+  const dows = m[3]!.split(',').map(Number)
   if (minute > 59 || hour > 23 || dows.some((d) => d > 6)) return null
   return { minute, hour, dows }
 }

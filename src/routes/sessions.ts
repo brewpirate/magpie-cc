@@ -194,8 +194,8 @@ const getSessionDetail = createRoute({
       content: {
         'application/json': {
           schema: z.object({
-            session: z.record(z.unknown()),
-            tools: z.array(z.record(z.unknown())),
+            session: z.record(z.string(), z.unknown()),
+            tools: z.array(z.record(z.string(), z.unknown())),
           }),
         },
       },
@@ -278,7 +278,7 @@ const getSubagentConversation = createRoute({
             parent_session_id: z.string(),
             cwd: z.string().nullable(),
             total: z.number(),
-            events: z.array(z.record(z.unknown())),
+            events: z.array(z.record(z.string(), z.unknown())),
           }),
         },
       },
@@ -325,7 +325,7 @@ const getSessionConversation = createRoute({
             session_id: z.string(),
             cwd: z.string().nullable(),
             total: z.number(),
-            events: z.array(z.record(z.unknown())),
+            events: z.array(z.record(z.string(), z.unknown())),
           }),
         },
       },

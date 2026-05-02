@@ -19,7 +19,7 @@ function warn(_msg: string) {}
 // 1. Bun version
 const bunVer = Bun.version
 const [major, minor] = bunVer.split('.').map(Number)
-if (major > 1 || (major === 1 && minor >= 1)) {
+if (major! > 1 || (major! === 1 && minor! >= 1)) {
   pass(`Bun ${bunVer}`)
 } else {
   fail(`Bun ${bunVer} — requires ≥1.1`)

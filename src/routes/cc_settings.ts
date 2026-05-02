@@ -57,7 +57,7 @@ function safeFilename(filename: string): boolean {
 
 // ---- Schemas ----
 
-const ClaudeSettingsSchema = z.record(z.unknown())
+const ClaudeSettingsSchema = z.record(z.string(), z.unknown())
 
 const GetSettingsResponse = z.object({
   settings: ClaudeSettingsSchema,

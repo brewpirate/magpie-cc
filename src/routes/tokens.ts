@@ -4,12 +4,29 @@ import {
   bucketExpr,
   parseWindow,
   type ResolvedWindow,
-  WindowQuery,
   windowFilter,
 } from '../lib/window'
 
 // Common query schema shared by every endpoint on this router.
-const TokensQ = WindowQuery.and(z.object({ cwd: z.string().optional() }))
+// Flat object (not ZodIntersection) so hono/zod-openapi accepts it as RouteParameter.
+const TokensQ = z.object({
+  range: z.enum(['today', '24h', '7d', '30d']).optional(),
+  from: z.string().datetime().optional(),
+  to: z.string().datetime().optional(),
+  cwd: z.string().optional(),
+})
+
+// Cross-field validation that can't live in the route schema (ZodEffects not
+// accepted by hono/zod-openapi RouteParameter). Call at the top of each handler.
+function validateWindow(q: { range?: string; from?: string; to?: string }) {
+  if ((q.from && !q.to) || (q.to && !q.from))
+    return 'from and to must be provided together'
+  if (q.range && (q.from || q.to))
+    return 'use range OR from/to, not both'
+  if (q.from && q.to && Date.parse(q.from) >= Date.parse(q.to))
+    return 'from must be earlier than to'
+  return null
+}
 
 const TimelinePoint = z.object({
   ts: z.string(),
@@ -19,6 +36,8 @@ const TimelinePoint = z.object({
   cache_create: z.number(),
   cost_usd: z.number().nullable(),
 })
+
+const ErrorResponse = z.object({ error: z.string() })
 
 const getTimeline = createRoute({
   method: 'get',
@@ -38,6 +57,10 @@ const getTimeline = createRoute({
         },
       },
       description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorResponse } },
+      description: 'Invalid query parameters',
     },
   },
 })
@@ -112,7 +135,7 @@ const ByProjectRow = z.object({
 // by-project intentionally does NOT accept ?cwd — filtering by a single cwd
 // would always yield a one-row response, which is useless. The page hides
 // this panel when a cwd filter is active.
-const ByProjectQ = WindowQuery
+const ByProjectQ = TokensQ.omit({ cwd: true })
 
 const getByProject = createRoute({
   method: 'get',
@@ -165,13 +188,11 @@ const getCacheLeverage = createRoute({
 })
 
 const SortKey = z.enum(['effective', 'tokens', 'cost', 'started_at'])
-const SessionsQ = TokensQ.and(
-  z.object({
-    limit: z.coerce.number().int().min(1).max(100).optional().default(20),
-    offset: z.coerce.number().int().min(0).optional().default(0),
-    sort: SortKey.optional().default('effective'),
-  }),
-)
+const SessionsQ = TokensQ.extend({
+  limit: z.coerce.number().int().min(1).max(100).optional().default(20),
+  offset: z.coerce.number().int().min(0).optional().default(0),
+  sort: SortKey.optional().default('effective'),
+})
 
 const SessionRow = z.object({
   session_id: z.string(),
@@ -368,6 +389,8 @@ export function tokensRouter(db: Database) {
 
   app.openapi(getTimeline, (c) => {
     const q = c.req.valid('query')
+    const err = validateWindow(q)
+    if (err) return c.json({ error: err }, 400)
     const w = parseWindow(q)
     const points = queryTimeline(db, w, q.cwd)
     return c.json({ bucket: w.bucket, points }, 200)
@@ -399,7 +422,7 @@ export function tokensRouter(db: Database) {
     const pick = (p: number) => {
       if (n === 0) return null
       const rank = Math.min(Math.max(Math.ceil(n * p) - 1, 0), n - 1)
-      return lengths[rank]
+      return lengths[rank] ?? null
     }
 
     // Fixed log-bin boundaries — chosen so a "normal" prompt sits in the
@@ -411,8 +434,8 @@ export function tokensRouter(db: Database) {
       count: number
     }> = []
     for (let i = 0; i < edges.length; i++) {
-      const lo = edges[i]
-      const hi = i + 1 < edges.length ? edges[i + 1] : Number.POSITIVE_INFINITY
+      const lo = edges[i]!
+      const hi = i + 1 < edges.length ? edges[i + 1]! : Number.POSITIVE_INFINITY
       let count = 0
       for (const v of lengths) {
         if (v >= lo && v < hi) count++
@@ -432,7 +455,7 @@ export function tokensRouter(db: Database) {
         low_sample: n < LOW_SAMPLE_THRESHOLD,
         p50: pick(0.5),
         p95: pick(0.95),
-        max: n === 0 ? null : lengths[n - 1],
+        max: n === 0 ? null : (lengths[n - 1] ?? null),
         histogram,
       },
       200,
@@ -553,18 +576,18 @@ export function tokensRouter(db: Database) {
     const SPIKE_FACTOR = 3
     const spikes: Array<{ ts: string; cache_create_tokens: number }> = []
     for (let i = 0; i < points.length; i++) {
-      const cur = points[i].cache_create
+      const cur = points[i]!.cache_create
       if (cur <= 0) continue
       const priorPositives: number[] = []
       for (let j = Math.max(0, i - TRAILING_K); j < i; j++) {
-        if (points[j].cache_create > 0)
-          priorPositives.push(points[j].cache_create)
+        if (points[j]!.cache_create > 0)
+          priorPositives.push(points[j]!.cache_create)
       }
       if (priorPositives.length < TRAILING_MIN) continue
       priorPositives.sort((a, b) => a - b)
-      const median = priorPositives[Math.floor(priorPositives.length / 2)]
+      const median = priorPositives[Math.floor(priorPositives.length / 2)] ?? 0
       if (cur > SPIKE_FACTOR * median) {
-        spikes.push({ ts: points[i].ts, cache_create_tokens: cur })
+        spikes.push({ ts: points[i]!.ts, cache_create_tokens: cur })
       }
     }
     return c.json(

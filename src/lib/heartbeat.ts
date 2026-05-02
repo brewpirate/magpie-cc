@@ -14,7 +14,7 @@ export function processHeartbeatLine(
   // handled by the caller (dispatcher) which passes only non-fence lines.
   const dm = DECISION_RE.exec(line.trim())
   if (dm) {
-    const prompt = dm[1].trim()
+    const prompt = dm[1]!.trim()
     execWrite(db, () => {
       db.prepare(`
         INSERT OR IGNORE INTO ops_decisions (decision_id, session_id, prompt, status, created_at)
@@ -26,7 +26,7 @@ export function processHeartbeatLine(
 
   const im = INBOX_RE.exec(line.trim())
   if (im) {
-    const body = im[1].trim()
+    const body = im[1]!.trim()
     execWrite(db, () => {
       db.prepare(`
         INSERT OR IGNORE INTO ops_inbox (message_id, session_id, body, read, created_at)

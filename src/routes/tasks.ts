@@ -70,7 +70,7 @@ const getTask = createRoute({
         'application/json': {
           schema: z.object({
             task: TaskSchema,
-            tools: z.array(z.record(z.unknown())),
+            tools: z.array(z.record(z.string(), z.unknown())),
           }),
         },
       },

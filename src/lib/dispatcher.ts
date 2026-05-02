@@ -199,7 +199,8 @@ export function injectMessage(
     : 0
   writeFileSync(injectedFile(sid), String(offset + Buffer.byteLength(line)))
 
-  entry.proc.stdin.write(`${text}\n`)
+  const stdin = entry.proc.stdin
+  if (stdin && typeof stdin !== 'number') stdin.write(`${text}\n`)
   return true
 }
 

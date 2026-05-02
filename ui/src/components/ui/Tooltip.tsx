@@ -9,7 +9,7 @@ export function Tooltip({
   content: string
 }) {
   const [visible, setVisible] = useState(false)
-  const timerRef = useRef<ReturnType<typeof setTimeout>>()
+  const timerRef = useRef<ReturnType<typeof setTimeout>>(undefined)
 
   return (
     <span

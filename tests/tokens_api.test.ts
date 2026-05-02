@@ -275,8 +275,8 @@ describe("tokens API — /sessions", () => {
     const res = await app.fetch(makeRequest("/tokens/sessions?range=24h"));
     const data = (await res.json()) as { items: Array<{ session_id: string }>; total: number };
     expect(data.total).toBe(2);
-    expect(data.items[0].session_id).toBe("big");
-    expect(data.items[1].session_id).toBe("small");
+    expect(data.items[0]!.session_id).toBe("big");
+    expect(data.items[1]!.session_id).toBe("small");
   });
 
   test("sort by cost", async () => {
@@ -298,7 +298,7 @@ describe("tokens API — /sessions", () => {
       makeRequest("/tokens/sessions?range=24h&sort=cost"),
     );
     const data = (await res.json()) as { items: Array<{ session_id: string }> };
-    expect(data.items[0].session_id).toBe("expensive");
+    expect(data.items[0]!.session_id).toBe("expensive");
   });
 
   test("pagination: limit + offset", async () => {
@@ -320,7 +320,7 @@ describe("tokens API — /sessions", () => {
     };
     expect(data.total).toBe(5);
     expect(data.items.length).toBe(2);
-    expect(data.items[0].session_id).toBe("s2");
+    expect(data.items[0]!.session_id).toBe("s2");
   });
 
   test("cwd filter", async () => {
@@ -348,7 +348,7 @@ describe("tokens API — /sessions", () => {
       total: number;
     };
     expect(data.total).toBe(1);
-    expect(data.items[0].session_id).toBe("a");
+    expect(data.items[0]!.session_id).toBe("a");
   });
 });
 
@@ -359,7 +359,7 @@ describe("tokens API — /prompt-distribution", () => {
       db.prepare(
         `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
          VALUES ('api_request', ?, ?, ?)`,
-      ).run(isoMinutesAgo(i * 5), 100 * (i + 1), new Date().toISOString());
+      ).run(isoMinutesAgo((i + 1) * 5), 100 * (i + 1), new Date().toISOString());
     }
     const app = tokensRouter(db);
     const res = await app.fetch(
@@ -440,9 +440,9 @@ describe("tokens API — /by-model", () => {
       models: Array<{ model: string; share: number; effective_tokens: number }>;
     };
     expect(data.models.length).toBe(2);
-    expect(data.models[0].model).toBe("opus");
+    expect(data.models[0]!.model).toBe("opus");
     // opus effective = 700+200+100=1000; sonnet = 200; share = 1000/1200
-    expect(data.models[0].share).toBeCloseTo(1000 / 1200, 4);
+    expect(data.models[0]!.share).toBeCloseTo(1000 / 1200, 4);
   });
 });
 
@@ -464,9 +464,9 @@ describe("tokens API — /by-project", () => {
       projects: Array<{ cwd: string; effective_tokens: number }>;
     };
     expect(data.projects.length).toBe(11);
-    expect(data.projects[10].cwd).toBe("other");
+    expect(data.projects[10]!.cwd).toBe("other");
     // s10 (input 500) + s11 (input 450) = 950 effective
-    expect(data.projects[10].effective_tokens).toBe(950);
+    expect(data.projects[10]!.effective_tokens).toBe(950);
   });
 
   test("no rollup row when ≤10 projects", async () => {
@@ -507,8 +507,8 @@ describe("tokens API — /cache-leverage", () => {
     };
     expect(data.bucket).toBe("hour");
     expect(data.points.length).toBe(1);
-    expect(data.points[0].hit_rate).toBeCloseTo(0.9, 4);
-    expect(data.points[0].billable).toBe(1000);
+    expect(data.points[0]!.hit_rate).toBeCloseTo(0.9, 4);
+    expect(data.points[0]!.billable).toBe(1000);
   });
 
   test("create_spikes flags 3x median buckets", async () => {
@@ -532,7 +532,7 @@ describe("tokens API — /cache-leverage", () => {
       create_spikes: Array<{ cache_create_tokens: number }>;
     };
     expect(data.create_spikes.length).toBe(1);
-    expect(data.create_spikes[0].cache_create_tokens).toBeGreaterThanOrEqual(5000);
+    expect(data.create_spikes[0]!.cache_create_tokens).toBeGreaterThanOrEqual(5000);
   });
 
   test("low-sample: spikes empty when <5 positive buckets", async () => {
@@ -608,11 +608,11 @@ describe("tokens API — review followup", () => {
     const byTokens = (await (
       await app.fetch(makeRequest("/tokens/sessions?range=24h&sort=tokens"))
     ).json()) as { items: Array<{ session_id: string }> };
-    expect(byTokens.items[0].session_id).toBe("wide");
+    expect(byTokens.items[0]!.session_id).toBe("wide");
     const byEff = (await (
       await app.fetch(makeRequest("/tokens/sessions?range=24h&sort=effective"))
     ).json()) as { items: Array<{ session_id: string }> };
-    expect(byEff.items[0].session_id).toBe("deep");
+    expect(byEff.items[0]!.session_id).toBe("deep");
   });
 
   test("/sessions sort=started_at orders newest first", async () => {
@@ -624,7 +624,7 @@ describe("tokens API — review followup", () => {
       makeRequest("/tokens/sessions?range=24h&sort=started_at"),
     );
     const data = (await res.json()) as { items: Array<{ session_id: string }> };
-    expect(data.items[0].session_id).toBe("new");
+    expect(data.items[0]!.session_id).toBe("new");
   });
 
   test("/cache-leverage hit_rate is null when bucket has no input/read traffic", async () => {
@@ -643,7 +643,7 @@ describe("tokens API — review followup", () => {
       points: Array<{ hit_rate: number | null }>;
     };
     expect(data.points.length).toBe(1);
-    expect(data.points[0].hit_rate).toBeNull();
+    expect(data.points[0]!.hit_rate).toBeNull();
   });
 
   test("/cache-leverage spike fires only when current > 3× trailing median", async () => {
@@ -674,7 +674,7 @@ describe("tokens API — review followup", () => {
       create_spikes: Array<{ cache_create_tokens: number }>;
     };
     expect(data.create_spikes.length).toBe(1);
-    expect(data.create_spikes[0].cache_create_tokens).toBe(301);
+    expect(data.create_spikes[0]!.cache_create_tokens).toBe(301);
   });
 
   test("/prompt-distribution low_sample boundary: false at exactly N=50", async () => {
