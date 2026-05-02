@@ -84,3 +84,6 @@ export const useInbox = (unreadOnly?: boolean) =>
   useQuery({ queryKey: ["inbox", unreadOnly], queryFn: () => api.inbox(unreadOnly), refetchInterval: 10_000 });
 export const useEmergencyStatus = () =>
   useQuery({ queryKey: ["emergencyStatus"], queryFn: api.emergencyStopStatus, refetchInterval: 5_000 });
+
+export const useCcSettings = () =>
+  useQuery({ queryKey: ["ccSettings"], queryFn: api.ccSettings, staleTime: 0 });

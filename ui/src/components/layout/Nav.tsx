@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   Terminal, Activity, Wrench, Command, Settings, SquareTerminal,
-  MessagesSquare, BookOpen, Plus, Coins,
+  MessagesSquare, BookOpen, Plus, Coins, SlidersHorizontal,
 } from "lucide-react";
 import { SettingsDrawer } from "./SettingsDrawer";
 import { MOD_KEY } from "@/lib/platform";
@@ -15,6 +15,7 @@ const NAV_ITEMS = [
   { to: "/diary" as const, label: "Diary", icon: BookOpen },
   { to: "/skills" as const, label: "Skills & MCP", icon: Wrench },
   { to: "/terminal" as const, label: "Terminal", icon: SquareTerminal },
+  { to: "/settings" as const, label: "Settings", icon: SlidersHorizontal },
 ];
 
 export function Nav({
