@@ -90,7 +90,7 @@ api.route("/schedules", schedulesRouter(db));
 api.route("/decisions", decisionsRouter(db));
 api.route("/inbox", inboxRouter(db));
 api.route("/telegram", telegramRouter(db));
-api.route("/diary", diaryRouter());
+api.route("/diary", diaryRouter(db));
 api.route("/cc-settings", ccSettingsRouter());
 api.route("/accounts", accountsRouter());
 

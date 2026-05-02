@@ -5,7 +5,10 @@
  * is a renderer + capture surface, not the owner. No DB tables. No indexing.
  * Search is grep. Cross-links are computed on demand against `sessions`.
  *
- * Slice 1 (this file): list/read/append/open-in-editor. Auto-linking lands later.
+ * Slice 1: list/read/append/open-in-editor.
+ * Slice 2: GET /entries/:date returns parsed `## HH:MM` blocks with
+ *   tier-ranked session matches per block (active-during, adjacent ±5min,
+ *   same-day fallback). See lib/diary_links.ts for the matching algorithm.
  */
 import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
 import { spawn, type ChildProcess } from "node:child_process";
@@ -15,7 +18,9 @@ import {
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve, sep as pathSep } from "node:path";
+import type { Database } from "bun:sqlite";
 import { ErrorSchema } from "../lib/openapi_schemas";
+import { resolveEntry } from "../lib/diary_links";
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -173,15 +178,36 @@ const listEntries = createRoute({
   },
 });
 
+const sessionLinkBase = {
+  session_id: z.string(),
+  cwd: z.string().nullable(),
+  title: z.string().nullable(),
+  started_at: z.string().nullable(),
+  ended_at: z.string().nullable(),
+};
+const SessionLinkSchema = z.discriminatedUnion("tier", [
+  z.object({ ...sessionLinkBase, tier: z.literal("active-during") }),
+  z.object({ ...sessionLinkBase, tier: z.literal("adjacent"), delta_seconds: z.number() }),
+  z.object({ ...sessionLinkBase, tier: z.literal("same-day") }),
+]);
+
+const DiaryBlockSchema = z.object({
+  time: z.string(),
+  body: z.string(),
+  sessions: z.array(SessionLinkSchema),
+});
+
 const readEntry = createRoute({
   method: "get", path: "/entries/{date}", tags: ["Diary"],
-  summary: "Read full markdown for a specific YYYY-MM-DD",
-  request: { params: z.object({ date: z.string() }) },
+  summary: "Read parsed entry for YYYY-MM-DD with per-block session links",
+  request: { params: z.object({ date: z.string().regex(DATE_RE) }) },
   responses: {
     200: {
       content: { "application/json": { schema: z.object({
         date: z.string(), content: z.string(), entry_count: z.number(),
         size_bytes: z.number(), modified_at: z.string(),
+        preamble: z.string(),
+        blocks: z.array(DiaryBlockSchema),
       }) } },
       description: "OK",
     },
@@ -219,7 +245,7 @@ const openInEditor = createRoute({
   },
 });
 
-export function diaryRouter() {
+export function diaryRouter(db: Database) {
   const app = new OpenAPIHono();
 
   app.openapi(listEntries, (c) => {
@@ -269,12 +295,21 @@ export function diaryRouter() {
       }
       throw err;
     }
+    let preamble = "";
+    let blocks: ReturnType<typeof resolveEntry>["blocks"] = [];
+    try {
+      ({ preamble, blocks } = resolveEntry(db, date, content));
+    } catch {
+      // Linking failure must not block returning the content itself.
+    }
     return c.json({
       date,
       content,
       entry_count: countEntries(content),
       size_bytes: stat.size,
       modified_at: stat.mtime.toISOString(),
+      preamble,
+      blocks,
     }, 200);
   });
 

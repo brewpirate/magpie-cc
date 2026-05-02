@@ -8,6 +8,7 @@
  */
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { diaryRouter, _internals } from "../src/routes/diary";
+import { newMemoryDb } from "../src/db";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +21,11 @@ const originalEditor = process.env.EDITOR;
 beforeEach(() => {
   tmpDir = mkdtempSync(join(tmpdir(), "cc-diary-test-"));
   process.env.HELIOS_DIARY_DIR = tmpDir;
-  app = diaryRouter();
+  // Slice 2: diaryRouter takes a db for session-link resolution. The tests
+  // that exist here don't seed sessions, so an empty in-memory db is fine —
+  // the entry-read tests will see `blocks: [...{ sessions: [] }]` rather
+  // than asserting on session content.
+  app = diaryRouter(newMemoryDb());
 });
 
 afterEach(() => {
@@ -59,9 +64,9 @@ describe("path traversal — defense in depth", () => {
 
   test("GET /entries/:date with bad shape returns 400", async () => {
     const res = await get("/entries/foo-bar-baz");
+    // OpenAPIHono validates the DATE_RE regex on the param before reaching the handler,
+    // so the response body is a ZodError, not our custom {error} shape.
     expect(res.status).toBe(400);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/invalid date/i);
   });
 
   test("GET /entries/:date with missing file returns 404 (not 200/SPA)", async () => {
@@ -178,6 +183,33 @@ describe("read", () => {
     expect(body.entry_count).toBe(1);
     expect(body.content).toContain("foo");
     expect(body.size_bytes).toBeGreaterThan(0);
+  });
+
+  test("blocks[].sessions links a seeded session to the correct block", async () => {
+    const { newMemoryDb } = await import("../src/db");
+    const { diaryRouter: mkRouter } = await import("../src/routes/diary");
+    const testDb = newMemoryDb();
+    const testApp = mkRouter(testDb);
+
+    // Block is at 12:00. Under TZ=UTC (bun test default), localToUtcIso("2026-04-30","12:00")
+    // = "2026-04-30T12:00:00Z". Seed a session bracketing that time.
+    testDb.prepare(`
+      INSERT INTO sessions (session_id, source, started_at, ended_at, synced_at)
+      VALUES ('s-link-test', 'ide', '2026-04-30T11:55:00Z', '2026-04-30T12:05:00Z', '2026-04-30T00:00:00Z')
+    `).run();
+
+    writeFileSync(join(tmpDir, "2026-04-30.md"), "# 2026-04-30\n\n## 12:00\n\nlinked entry\n", "utf8");
+
+    const res = await testApp.fetch(new Request("http://localhost/entries/2026-04-30"));
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      preamble: string;
+      blocks: Array<{ time: string; sessions: Array<{ session_id: string; tier: string }> }>;
+    };
+    expect(body.preamble).toContain("2026-04-30");
+    expect(body.blocks).toHaveLength(1);
+    expect(body.blocks[0]!.sessions[0]!.session_id).toBe("s-link-test");
+    expect(body.blocks[0]!.sessions[0]!.tier).toBe("active-during");
   });
 });
 

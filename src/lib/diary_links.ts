@@ -1,0 +1,209 @@
+/**
+ * Diary auto-linking — parse `## HH:MM` blocks and match each against the
+ * sessions table with tier-ranked precedence:
+ *
+ *   active-during > adjacent (±5min) > same-day fallback
+ *
+ * Strict-precedence semantics (NOT a fuzzy ranking): same-day fallback only
+ * fires when both active-during AND adjacent are empty. This is deliberate —
+ * on session-heavy days, returning every same-day session for every block
+ * drowns the signal. The fallback exists for entries written about something
+ * earlier in the day when no session is still running and no boundary is
+ * adjacent (e.g., reflection at the end of the day).
+ *
+ * No storage. Compute on demand. The markdown file is canonical.
+ */
+import type { Database } from "bun:sqlite";
+
+export type LinkTier = "active-during" | "adjacent" | "same-day";
+
+interface SessionLinkBase {
+  session_id: string;
+  cwd: string | null;
+  title: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+export type SessionLink =
+  | (SessionLinkBase & { tier: "active-during" })
+  | (SessionLinkBase & { tier: "adjacent"; delta_seconds: number })
+  | (SessionLinkBase & { tier: "same-day" });
+
+export interface DiaryBlock {
+  time: string;       // "HH:MM" as written
+  body: string;       // markdown body of this block (no leading heading line)
+  sessions: SessionLink[];
+}
+
+export interface ParsedDiaryEntry {
+  /** Content before the first `## HH:MM` heading (typically the `# YYYY-MM-DD` title). */
+  preamble: string;
+  blocks: DiaryBlock[];
+}
+
+const HEADING_RE = /^##\s+(\d{2}:\d{2})\b\s*(.*)$/;
+const ADJACENT_WINDOW_SECONDS = 5 * 60;
+
+/**
+ * Split a diary markdown file into preamble + per-`## HH:MM` blocks. Lines
+ * before the first heading become the preamble (typically the `# YYYY-MM-DD`
+ * title); each subsequent heading starts a new block whose body is everything
+ * up to the next heading.
+ */
+export function parseBlocks(content: string): { preamble: string; blocks: { time: string; body: string }[] } {
+  const lines = content.split("\n");
+  const blocks: { time: string; body: string }[] = [];
+  const preambleLines: string[] = [];
+  let current: { time: string; bodyLines: string[] } | null = null;
+
+  for (const line of lines) {
+    const m = line.match(HEADING_RE);
+    if (m) {
+      const [hh, mm] = m[1]!.split(":").map(Number);
+      if (hh! > 23 || mm! > 59) continue; // drop syntactically legal but impossible times
+      if (current) blocks.push({ time: current.time, body: current.bodyLines.join("\n").trim() });
+      current = { time: m[1]!, bodyLines: [] };
+      const trailing = (m[2] ?? "").trim();
+      if (trailing) current.bodyLines.push(trailing);
+    } else if (current) {
+      current.bodyLines.push(line);
+    } else {
+      preambleLines.push(line);
+    }
+  }
+  if (current) blocks.push({ time: current.time, body: current.bodyLines.join("\n").trim() });
+
+  return { preamble: preambleLines.join("\n").trim(), blocks };
+}
+
+/**
+ * Compose a local-time `YYYY-MM-DDTHH:MM` string into a UTC ISO timestamp.
+ * The diary date+time are written in the user's local timezone (matching
+ * `todayDateLocal`/`nowHHMM` in the route), but session.started_at /
+ * tool_calls.ts are stored in UTC. Conversion happens here.
+ */
+export function localToUtcIso(date: string, hhmm: string): string {
+  // Construct as local time (no Z suffix → JS treats as local).
+  return new Date(`${date}T${hhmm}:00`).toISOString();
+}
+
+interface SessionRow {
+  session_id: string;
+  cwd: string | null;
+  title: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+}
+
+/**
+ * Find sessions matching a given block timestamp, applying the tier-ranked
+ * precedence rules. Same-day fallback only fires when active-during AND
+ * adjacent are both empty.
+ */
+export function findSessionsForTime(
+  db: Database,
+  date: string,
+  hhmm: string,
+): SessionLink[] {
+  const tIso = localToUtcIso(date, hhmm);
+  const tMs = Date.parse(tIso);
+
+  // active-during: started_at <= T <= COALESCE(ended_at, last_tool_ts, T+1day)
+  // The COALESCE handles still-running sessions: if ended_at is null, fall
+  // back to the most recent tool_calls.ts; if even that is null (rare —
+  // brand-new session with no tool calls yet), use a 24h grace window so
+  // we still catch the just-started case.
+  const active = db
+    .prepare(`
+      SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at
+      FROM sessions s
+      WHERE s.started_at IS NOT NULL
+        AND datetime(s.started_at) <= datetime(?)
+        AND datetime(?) <= datetime(
+          COALESCE(
+            s.ended_at,
+            (SELECT MAX(ts) FROM tool_calls WHERE session_id = s.session_id),
+            datetime(s.started_at, '+1 day')
+          )
+        )
+    `)
+    .all(tIso, tIso) as SessionRow[];
+
+  const activeIds = new Set(active.map((s) => s.session_id));
+
+  // adjacent: |T - started| < 5min OR |T - (ended | last_tool | started)| < 5min,
+  // excluding sessions already in active. Compute delta_seconds as the
+  // smaller of the two boundary distances.
+  const adjacentRows = db
+    .prepare(`
+      SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at,
+             COALESCE(
+               s.ended_at,
+               (SELECT MAX(ts) FROM tool_calls WHERE session_id = s.session_id),
+               s.started_at
+             ) AS effective_end
+      FROM sessions s
+      WHERE s.started_at IS NOT NULL
+    `)
+    .all() as Array<SessionRow & { effective_end: string | null }>;
+
+  type AdjacentLink = SessionLinkBase & { tier: "adjacent"; delta_seconds: number };
+  const adjacent: AdjacentLink[] = [];
+  for (const r of adjacentRows) {
+    if (activeIds.has(r.session_id)) continue;
+    if (!r.started_at) continue;
+    const startMs = Date.parse(r.started_at);
+    if (Number.isNaN(startMs)) continue; // skip rows with malformed started_at
+    const endMs = r.effective_end ? Date.parse(r.effective_end) : startMs;
+    const startDelta = Math.abs(tMs - startMs) / 1000;
+    const endDelta = Math.abs(tMs - endMs) / 1000;
+    const delta = Math.min(startDelta, endDelta);
+    if (delta < ADJACENT_WINDOW_SECONDS) {
+      adjacent.push({
+        session_id: r.session_id, cwd: r.cwd, title: r.title,
+        started_at: r.started_at, ended_at: r.ended_at,
+        tier: "adjacent", delta_seconds: Math.round(delta),
+      });
+    }
+  }
+
+  if (active.length > 0 || adjacent.length > 0) {
+    return [
+      ...active.map<SessionLink>((s) => ({ ...s, tier: "active-during" })),
+      ...adjacent.sort((a, b) => a.delta_seconds - b.delta_seconds),
+    ];
+  }
+
+  // same-day fallback: only when active + adjacent are both empty
+  const sameDay = db
+    .prepare(`
+      SELECT session_id, cwd, title, started_at, ended_at
+      FROM sessions
+      WHERE started_at IS NOT NULL
+        AND DATE(started_at, 'localtime') = DATE(?)
+      ORDER BY started_at DESC
+    `)
+    .all(date) as SessionRow[];
+
+  return sameDay.map<SessionLink>((s) => ({ ...s, tier: "same-day" }));
+}
+
+/**
+ * Parse an entry's content and resolve session links for every block.
+ * The end-to-end function consumed by the diary route.
+ */
+export function resolveEntry(
+  db: Database,
+  date: string,
+  content: string,
+): ParsedDiaryEntry {
+  const { preamble, blocks } = parseBlocks(content);
+  return {
+    preamble,
+    blocks: blocks.map((b) => ({
+      ...b,
+      sessions: findSessionsForTime(db, date, b.time),
+    })),
+  };
+}

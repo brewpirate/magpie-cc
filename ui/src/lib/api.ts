@@ -89,12 +89,38 @@ export interface DiaryEntrySummary {
   size_bytes: number;
   modified_at: string;
 }
+export type DiaryLinkTier = "active-during" | "adjacent" | "same-day";
+
+interface DiarySessionLinkBase {
+  session_id: string;
+  cwd: string | null;
+  title: string | null;
+  started_at: string | null;
+  ended_at: string | null;
+}
+export type DiarySessionLink =
+  | (DiarySessionLinkBase & { tier: "active-during" })
+  | (DiarySessionLinkBase & { tier: "adjacent"; delta_seconds: number })
+  | (DiarySessionLinkBase & { tier: "same-day" });
+
+export interface DiaryBlock {
+  /** "HH:MM" as written in the file. */
+  time: string;
+  /** Markdown body (no leading `## HH:MM` heading). */
+  body: string;
+  /** Tier-ranked sessions for this block's timestamp; same-day fallback only fires when active+adjacent are empty. */
+  sessions: DiarySessionLink[];
+}
+
 export interface DiaryEntry {
   date: string;
   content: string;
   entry_count: number;
   size_bytes: number;
   modified_at: string;
+  /** Content before the first `## HH:MM` heading — typically the `# YYYY-MM-DD` title. */
+  preamble: string;
+  blocks: DiaryBlock[];
 }
 
 export interface SessionTimeline {
