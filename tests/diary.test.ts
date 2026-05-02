@@ -8,6 +8,7 @@
  */
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { diaryRouter, _internals } from "../src/routes/diary";
+import { newMemoryDb } from "../src/db";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,7 +21,11 @@ const originalEditor = process.env.EDITOR;
 beforeEach(() => {
   tmpDir = mkdtempSync(join(tmpdir(), "cc-diary-test-"));
   process.env.HELIOS_DIARY_DIR = tmpDir;
-  app = diaryRouter();
+  // Slice 2: diaryRouter takes a db for session-link resolution. The tests
+  // that exist here don't seed sessions, so an empty in-memory db is fine —
+  // the entry-read tests will see `blocks: [...{ sessions: [] }]` rather
+  // than asserting on session content.
+  app = diaryRouter(newMemoryDb());
 });
 
 afterEach(() => {

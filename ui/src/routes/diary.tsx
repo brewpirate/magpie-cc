@@ -1,10 +1,10 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { ExternalLink, Plus, Search } from "lucide-react";
-import { api, type DiaryEntrySummary } from "@/lib/api";
+import { ArrowUpRight, ExternalLink, Plus, Search } from "lucide-react";
+import { api, type DiaryBlock, type DiaryEntry, type DiaryEntrySummary, type DiarySessionLink } from "@/lib/api";
 import { MOD_KEY } from "@/lib/platform";
 
 export const Route = createFileRoute("/diary")({ component: DiaryPage });
@@ -189,15 +189,91 @@ function DiaryPage() {
                   Failed: {entryErrorVal instanceof Error ? entryErrorVal.message : String(entryErrorVal)}
                 </p>
               )}
-              {entry && (
-                <article className="prose prose-invert prose-sm max-w-none font-mono">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{entry.content}</ReactMarkdown>
-                </article>
-              )}
+              {entry && <EntryBody entry={entry} />}
             </>
           )}
         </main>
       </div>
     </>
+  );
+}
+
+function EntryBody({ entry }: { entry: DiaryEntry }) {
+  // Falls back to rendering raw content when blocks are absent (defensive
+  // — server always sends them now, but this guards against a stale client
+  // hitting an old build).
+  if (!entry.blocks?.length) {
+    return (
+      <article className="prose prose-invert prose-sm max-w-none font-mono">
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>{entry.content}</ReactMarkdown>
+      </article>
+    );
+  }
+  return (
+    <div className="space-y-4">
+      {entry.preamble && (
+        <article className="prose prose-invert prose-sm max-w-none font-mono">
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>{entry.preamble}</ReactMarkdown>
+        </article>
+      )}
+      {entry.blocks.map((block, i) => (
+        <BlockView key={`${block.time}-${i}`} block={block} />
+      ))}
+    </div>
+  );
+}
+
+function BlockView({ block }: { block: DiaryBlock }) {
+  return (
+    <section className="border-l-2 border-border pl-3 -ml-3">
+      <h3 className="text-sm font-mono text-text-subtle mb-2">## {block.time}</h3>
+      <article className="prose prose-invert prose-sm max-w-none font-mono">
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>{block.body}</ReactMarkdown>
+      </article>
+      {block.sessions.length > 0 && <SessionFooter sessions={block.sessions} />}
+    </section>
+  );
+}
+
+const TIER_LABEL: Record<DiarySessionLink["tier"], string> = {
+  "active-during": "during",
+  adjacent: "near",
+  "same-day": "earlier",
+};
+const TIER_DOT: Record<DiarySessionLink["tier"], string> = {
+  // Strongest match → solid; weakest → outline. Visual signal of confidence.
+  "active-during": "bg-accent",
+  adjacent: "bg-accent/50",
+  "same-day": "bg-accent/20 border border-accent/40",
+};
+
+function fmtDelta(seconds?: number): string {
+  if (seconds == null) return "";
+  if (seconds < 60) return ` ±${seconds}s`;
+  return ` ±${Math.round(seconds / 60)}m`;
+}
+
+function SessionFooter({ sessions }: { sessions: DiarySessionLink[] }) {
+  return (
+    <div className="mt-2 text-[11px] font-mono text-text-subtle flex items-center gap-1.5 flex-wrap">
+      <span>↳</span>
+      {sessions.map((s, i) => (
+        <span key={s.session_id} className="inline-flex items-center gap-1">
+          {i > 0 && <span className="text-text-dim">·</span>}
+          <span className={`inline-block w-1.5 h-1.5 rounded-full ${TIER_DOT[s.tier]}`} aria-hidden />
+          <span className="text-text-subtle">{TIER_LABEL[s.tier]}{s.tier === "adjacent" ? fmtDelta(s.delta_seconds) : ""}:</span>
+          <Link
+            to="/sessions/$id"
+            params={{ id: s.session_id }}
+            className="text-accent hover:underline inline-flex items-center gap-0.5"
+            title={s.title ?? s.session_id}
+          >
+            {s.session_id.slice(0, 8)}
+            {s.cwd && <span className="text-text-dim">·{s.cwd.split("/").pop()}</span>}
+            <ArrowUpRight size={10} />
+          </Link>
+        </span>
+      ))}
+    </div>
   );
 }
