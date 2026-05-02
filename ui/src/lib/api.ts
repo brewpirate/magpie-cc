@@ -91,16 +91,17 @@ export interface DiaryEntrySummary {
 }
 export type DiaryLinkTier = "active-during" | "adjacent" | "same-day";
 
-export interface DiarySessionLink {
+interface DiarySessionLinkBase {
   session_id: string;
   cwd: string | null;
   title: string | null;
   started_at: string | null;
   ended_at: string | null;
-  tier: DiaryLinkTier;
-  /** Adjacent matches only — distance in seconds from the nearest session boundary. */
-  delta_seconds?: number;
 }
+export type DiarySessionLink =
+  | (DiarySessionLinkBase & { tier: "active-during" })
+  | (DiarySessionLinkBase & { tier: "adjacent"; delta_seconds: number })
+  | (DiarySessionLinkBase & { tier: "same-day" });
 
 export interface DiaryBlock {
   /** "HH:MM" as written in the file. */

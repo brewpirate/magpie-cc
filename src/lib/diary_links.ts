@@ -17,16 +17,18 @@ import type { Database } from "bun:sqlite";
 
 export type LinkTier = "active-during" | "adjacent" | "same-day";
 
-export interface SessionLink {
+interface SessionLinkBase {
   session_id: string;
   cwd: string | null;
   title: string | null;
   started_at: string | null;
   ended_at: string | null;
-  tier: LinkTier;
-  /** For adjacent matches: distance in seconds from the nearest session boundary. */
-  delta_seconds?: number;
 }
+
+export type SessionLink =
+  | (SessionLinkBase & { tier: "active-during" })
+  | (SessionLinkBase & { tier: "adjacent"; delta_seconds: number })
+  | (SessionLinkBase & { tier: "same-day" });
 
 export interface DiaryBlock {
   time: string;       // "HH:MM" as written
@@ -58,9 +60,10 @@ export function parseBlocks(content: string): { preamble: string; blocks: { time
   for (const line of lines) {
     const m = line.match(HEADING_RE);
     if (m) {
+      const [hh, mm] = m[1]!.split(":").map(Number);
+      if (hh! > 23 || mm! > 59) continue; // drop syntactically legal but impossible times
       if (current) blocks.push({ time: current.time, body: current.bodyLines.join("\n").trim() });
-      current = { time: m[1] ?? "", bodyLines: [] };
-      // Anything after the time on the heading line is unusual but preserve it.
+      current = { time: m[1]!, bodyLines: [] };
       const trailing = (m[2] ?? "").trim();
       if (trailing) current.bodyLines.push(trailing);
     } else if (current) {
@@ -145,24 +148,22 @@ export function findSessionsForTime(
     `)
     .all() as Array<SessionRow & { effective_end: string | null }>;
 
-  const adjacent: SessionLink[] = [];
+  type AdjacentLink = SessionLinkBase & { tier: "adjacent"; delta_seconds: number };
+  const adjacent: AdjacentLink[] = [];
   for (const r of adjacentRows) {
     if (activeIds.has(r.session_id)) continue;
     if (!r.started_at) continue;
     const startMs = Date.parse(r.started_at);
+    if (Number.isNaN(startMs)) continue; // skip rows with malformed started_at
     const endMs = r.effective_end ? Date.parse(r.effective_end) : startMs;
     const startDelta = Math.abs(tMs - startMs) / 1000;
     const endDelta = Math.abs(tMs - endMs) / 1000;
     const delta = Math.min(startDelta, endDelta);
     if (delta < ADJACENT_WINDOW_SECONDS) {
       adjacent.push({
-        session_id: r.session_id,
-        cwd: r.cwd,
-        title: r.title,
-        started_at: r.started_at,
-        ended_at: r.ended_at,
-        tier: "adjacent",
-        delta_seconds: Math.round(delta),
+        session_id: r.session_id, cwd: r.cwd, title: r.title,
+        started_at: r.started_at, ended_at: r.ended_at,
+        tier: "adjacent", delta_seconds: Math.round(delta),
       });
     }
   }
@@ -170,7 +171,7 @@ export function findSessionsForTime(
   if (active.length > 0 || adjacent.length > 0) {
     return [
       ...active.map<SessionLink>((s) => ({ ...s, tier: "active-during" })),
-      ...adjacent.sort((a, b) => (a.delta_seconds ?? 0) - (b.delta_seconds ?? 0)),
+      ...adjacent.sort((a, b) => a.delta_seconds - b.delta_seconds),
     ];
   }
 

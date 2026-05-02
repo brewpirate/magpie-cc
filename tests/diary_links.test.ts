@@ -78,14 +78,17 @@ describe("parseBlocks", () => {
 });
 
 describe("localToUtcIso", () => {
-  test("converts local date+time to UTC ISO", () => {
+  // bun test forces TZ=UTC, so `new Date("YYYY-MM-DDTHH:MM:00")` (no Z suffix)
+  // is interpreted as UTC. localToUtcIso therefore round-trips identically in
+  // tests and in a UTC-deployed server. Non-UTC production servers will produce
+  // a different UTC offset — that is correct behaviour, not a bug.
+  test("round-trips local HH:MM back through UTC parse (TZ=UTC in bun test)", () => {
     const iso = localToUtcIso("2026-04-30", "14:32");
-    // The conversion respects the host TZ. Verify by parsing back:
-    // both parsing and Date.toISOString round-trip predictably.
     expect(iso).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/);
+    // getHours()/getMinutes() are UTC-relative; under TZ=UTC local == UTC.
     const back = new Date(iso);
-    expect(back.getMinutes()).toBe(32);
-    expect(back.getHours()).toBe(14);
+    expect(back.getUTCMinutes()).toBe(32);
+    expect(back.getUTCHours()).toBe(14);
   });
 });
 
@@ -130,6 +133,21 @@ describe("findSessionsForTime — active-during", () => {
 
     const out = findSessionsForTime(db, "2026-04-30", "14:30");
     expect(out.find((s) => s.session_id === "s-ended")?.tier).not.toBe("active-during");
+  });
+
+  test("stalled running session: last tool_call is before T → NOT active-during", () => {
+    // The session is still open (no ended_at) but tools went silent 30m before T.
+    // effective_end = last tool_call.ts < T, so COALESCE resolves before T.
+    const t = localToUtcIso("2026-04-30", "14:30");
+    const tMs = Date.parse(t);
+    const started = new Date(tMs - 60 * 60_000).toISOString();
+    const lastTool = new Date(tMs - 30 * 60_000).toISOString(); // 30m before T
+    seedSession({ id: "s-stalled", started });
+    seedToolCall("s-stalled", lastTool);
+
+    const out = findSessionsForTime(db, "2026-04-30", "14:30");
+    const link = out.find((s) => s.session_id === "s-stalled");
+    expect(link?.tier).not.toBe("active-during");
   });
 });
 
@@ -205,6 +223,24 @@ describe("findSessionsForTime — adjacent (±5min)", () => {
 
     const out = findSessionsForTime(db, "2026-04-30", "14:30");
     expect(out.map((s) => s.session_id)).toEqual(["s-near", "s-far"]);
+  });
+
+  test("session starting exactly 5min after T: NOT adjacent (boundary is strict <)", () => {
+    const t = localToUtcIso("2026-04-30", "14:30");
+    const tMs = Date.parse(t);
+    const start = new Date(tMs + 5 * 60_000).toISOString(); // exactly 5min after
+    const ended = new Date(tMs + 30 * 60_000).toISOString();
+    seedSession({ id: "s-start-boundary", started: start, ended });
+    // Add active-during noise so same-day fallback can't absorb the boundary session.
+    seedSession({
+      id: "s-noise-active",
+      started: new Date(tMs - 60_000).toISOString(),
+      ended: new Date(tMs + 60_000).toISOString(),
+    });
+
+    const out = findSessionsForTime(db, "2026-04-30", "14:30");
+    expect(out.find((s) => s.session_id === "s-start-boundary")).toBeUndefined();
+    expect(out.map((s) => s.session_id)).toEqual(["s-noise-active"]);
   });
 });
 

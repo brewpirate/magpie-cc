@@ -178,15 +178,18 @@ const listEntries = createRoute({
   },
 });
 
-const SessionLinkSchema = z.object({
+const sessionLinkBase = {
   session_id: z.string(),
   cwd: z.string().nullable(),
   title: z.string().nullable(),
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
-  tier: z.enum(["active-during", "adjacent", "same-day"]),
-  delta_seconds: z.number().optional(),
-});
+};
+const SessionLinkSchema = z.discriminatedUnion("tier", [
+  z.object({ ...sessionLinkBase, tier: z.literal("active-during") }),
+  z.object({ ...sessionLinkBase, tier: z.literal("adjacent"), delta_seconds: z.number() }),
+  z.object({ ...sessionLinkBase, tier: z.literal("same-day") }),
+]);
 
 const DiaryBlockSchema = z.object({
   time: z.string(),
@@ -197,7 +200,7 @@ const DiaryBlockSchema = z.object({
 const readEntry = createRoute({
   method: "get", path: "/entries/{date}", tags: ["Diary"],
   summary: "Read parsed entry for YYYY-MM-DD with per-block session links",
-  request: { params: z.object({ date: z.string() }) },
+  request: { params: z.object({ date: z.string().regex(DATE_RE) }) },
   responses: {
     200: {
       content: { "application/json": { schema: z.object({
@@ -292,7 +295,13 @@ export function diaryRouter(db: Database) {
       }
       throw err;
     }
-    const { preamble, blocks } = resolveEntry(db, date, content);
+    let preamble = "";
+    let blocks: ReturnType<typeof resolveEntry>["blocks"] = [];
+    try {
+      ({ preamble, blocks } = resolveEntry(db, date, content));
+    } catch {
+      // Linking failure must not block returning the content itself.
+    }
     return c.json({
       date,
       content,
