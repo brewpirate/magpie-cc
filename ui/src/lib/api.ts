@@ -176,6 +176,50 @@ export interface EditMissesResponse {
   top_sessions: Array<{ session_id: string; failure_count: number }>;
 }
 
+// ---- Claude settings (~/.claude/settings.json) ----
+export interface ClaudeSettingsHookCommand { type: "command"; command: string; }
+export interface ClaudeSettingsHookRule { matcher: string; hooks: ClaudeSettingsHookCommand[]; }
+export interface ClaudeSettingsMcpServer {
+  type: "stdio" | "sse";
+  command?: string;
+  args?: string[];
+  env?: Record<string, string>;
+}
+export interface ClaudeSettingsBackup { filename: string; ts: string; size_bytes: number; }
+
+export interface ClaudeSettings {
+  model?: string;
+  theme?: "dark" | "light" | "system";
+  effortLevel?: "low" | "medium" | "high" | "xhigh";
+  alwaysThinkingEnabled?: boolean;
+  cleanupPeriodDays?: number;
+  language?: string;
+  editorMode?: "normal" | "vim";
+  viewMode?: "default" | "verbose" | "focus";
+  preferredNotifChannel?: string;
+  autoScrollEnabled?: boolean;
+  showTurnDuration?: boolean;
+  showThinkingSummaries?: boolean;
+  env?: Record<string, string>;
+  permissions?: {
+    allow?: string[];
+    deny?: string[];
+    ask?: string[];
+    defaultMode?: string;
+    additionalDirectories?: string[];
+  };
+  hooks?: {
+    PreToolUse?: ClaudeSettingsHookRule[];
+    PostToolUse?: ClaudeSettingsHookRule[];
+    Notification?: ClaudeSettingsHookRule[];
+    Stop?: ClaudeSettingsHookRule[];
+    SubagentStop?: ClaudeSettingsHookRule[];
+  };
+  attribution?: { commit?: string; pr?: string };
+  mcpServers?: Record<string, ClaudeSettingsMcpServer>;
+  [key: string]: unknown;
+}
+
 // ---- /tokens page ----
 export type WindowQuery =
   | { range: "today" | "24h" | "7d" | "30d" }
@@ -388,6 +432,20 @@ export const api = {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ date }),
     }),
+
+  // Claude settings
+  ccSettings: () => apiFetch<{ settings: ClaudeSettings; parseError?: boolean }>("/api/cc-settings"),
+  saveCcSettings: (settings: ClaudeSettings) =>
+    apiFetch<{ ok: boolean }>("/api/cc-settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    }),
+  ccSettingsBackups: () => apiFetch<{ backups: ClaudeSettingsBackup[] }>("/api/cc-settings/backups"),
+  restoreCcSettingsBackup: (filename: string) =>
+    apiFetch<{ ok: boolean }>(`/api/cc-settings/backups/${encodeURIComponent(filename)}/restore`, { method: "POST" }),
+  deleteCcSettingsBackup: (filename: string) =>
+    apiFetch<{ ok: boolean }>(`/api/cc-settings/backups/${encodeURIComponent(filename)}`, { method: "DELETE" }),
 
   // Phase 2 — Emergency stop
   emergencyStop: (taskId?: string) =>
