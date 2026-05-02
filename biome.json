@@ -13,7 +13,6 @@
     "includes": [
       "**",
       "!!**/dist",
-      "!!**/sample-project",
       "!!**/tests",
       "!!scripts",
       "!!**/node_modules",
@@ -57,7 +56,8 @@
       },
       "recommended": true,
       "suspicious": {
-        "noConsole": "warn"
+        "noConsole": "warn",
+        "noUnknownAtRules": "error"
       },
       "style": {
         "noNestedTernary": "error",
