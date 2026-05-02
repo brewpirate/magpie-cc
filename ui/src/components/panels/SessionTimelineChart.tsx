@@ -278,6 +278,21 @@ function SessionTimelineChartInner({
     }
   }, [selected, main_lane, agent_lanes, skill_markers, error_markers])
 
+  function handleSvgClick(e: React.MouseEvent<SVGSVGElement>) {
+    const el = (e.target as Element).closest<Element>('[data-action]')
+    if (!el) return
+    const action = el.getAttribute('data-action')
+    if (action === 'selectEvent') {
+      const kind = el.getAttribute('data-kind') as SelectedEvent['kind']
+      const idx = Number(el.getAttribute('data-idx'))
+      selectAndNotify({ kind, idx })
+    } else if (action === 'selectAgent') {
+      const agentId = el.getAttribute('data-agent-id') ?? null
+      const toolId = el.getAttribute('data-tool-id') ?? ''
+      onSelectAgent?.(agentId, toolId)
+    }
+  }
+
   function selectAndNotify(s: SelectedEvent) {
     setSelected(s)
     if (!onSelectEvent) return
@@ -336,18 +351,21 @@ function SessionTimelineChartInner({
         <span className="text-text-dim">{fmtRel(duration_ms)}</span>
         <div className="ml-auto flex items-center gap-1">
           <button
+            type="button"
             onClick={() => setHideAgents(!hideAgents)}
             className={`rounded border px-1.5 py-0.5 ${hideAgents ? 'border-border text-text-subtle' : 'border-accent/40 text-accent'}`}
           >
             agents
           </button>
           <button
+            type="button"
             onClick={() => setHideSkills(!hideSkills)}
             className={`rounded border px-1.5 py-0.5 ${hideSkills ? 'border-border text-text-subtle' : 'border-status-green/40 text-status-green'}`}
           >
             skills
           </button>
           <button
+            type="button"
             onClick={() => setHideErrors(!hideErrors)}
             className={`rounded border px-1.5 py-0.5 ${hideErrors ? 'border-border text-text-subtle' : 'border-status-red/40 text-status-red'}`}
           >
@@ -357,6 +375,7 @@ function SessionTimelineChartInner({
           {([1, 2, 4] as const).map((z) => (
             <button
               key={z}
+              type="button"
               onClick={() => setZoom(z)}
               className={`rounded border px-1.5 py-0.5 ${zoom === z ? 'border-accent text-accent' : 'border-border text-text-subtle hover:text-text'}`}
             >
@@ -371,9 +390,11 @@ function SessionTimelineChartInner({
         className="relative max-h-[60vh] overflow-x-auto overflow-y-auto rounded-lg border border-border bg-surface"
       >
         <svg
+          aria-hidden="true"
           width={LABEL_WIDTH + plotWidth + RIGHT_MARGIN}
           height={totalHeight}
           className="block"
+          onClick={handleSvgClick}
         >
           {/* Time axis */}
           <g transform={`translate(${LABEL_WIDTH}, 0)`}>
@@ -385,8 +406,11 @@ function SessionTimelineChartInner({
               stroke="currentColor"
               className="text-border"
             />
-            {ticks.map((t, i) => (
-              <g key={i} transform={`translate(${tToX(started_ms + t.ms)}, 0)`}>
+            {ticks.map((t) => (
+              <g
+                key={t.ms}
+                transform={`translate(${tToX(started_ms + t.ms)}, 0)`}
+              >
                 <line
                   x1={0}
                   x2={0}
@@ -447,7 +471,10 @@ function SessionTimelineChartInner({
               const isSel = selected?.kind === 'main' && selected.idx === i
               return (
                 <rect
-                  key={`${ev.tool_use_id}-${i}`}
+                  key={ev.tool_use_id}
+                  data-action="selectEvent"
+                  data-kind="main"
+                  data-idx={i}
                   x={x}
                   y={3}
                   width={w}
@@ -457,7 +484,6 @@ function SessionTimelineChartInner({
                   stroke={isSel ? '#fff' : 'none'}
                   strokeWidth={1}
                   className="cursor-pointer"
-                  onClick={() => selectAndNotify({ kind: 'main', idx: i })}
                 >
                   <title>{`${ev.tool_name} · ${fmtRel(ev.duration_ms ?? 0)}${ev.error ? ' · ERROR' : ''}`}</title>
                 </rect>
@@ -474,12 +500,14 @@ function SessionTimelineChartInner({
             return (
               <g key={ag.tool_use_id}>
                 <text
+                  data-action="selectAgent"
+                  data-agent-id={ag.agent_id ?? ''}
+                  data-tool-id={ag.tool_use_id}
                   x={LABEL_WIDTH - 6}
                   y={y + LANE_HEIGHT * 0.7}
                   textAnchor="end"
                   className="cursor-pointer fill-text-dim font-mono hover:fill-accent"
                   fontSize="10"
-                  onClick={() => onSelectAgent?.(ag.agent_id, ag.tool_use_id)}
                 >
                   {truncate(ag.label, 24)}
                 </text>
@@ -493,6 +521,9 @@ function SessionTimelineChartInner({
                     className="text-bg/40"
                   />
                   <rect
+                    data-action="selectEvent"
+                    data-kind="agent"
+                    data-idx={i}
                     x={x}
                     y={3}
                     width={w}
@@ -503,7 +534,6 @@ function SessionTimelineChartInner({
                     stroke={isSel ? '#fff' : 'none'}
                     strokeWidth={1}
                     className="cursor-pointer"
-                    onClick={() => selectAndNotify({ kind: 'agent', idx: i })}
                   >
                     <title>{`${ag.agent_type ?? 'agent'} · ${ag.label} · ${fmtRel(ag.ended_ms - ag.started_ms)} · ${fmtTokens(ag.token_cost)} tokens`}</title>
                   </rect>
@@ -537,13 +567,15 @@ function SessionTimelineChartInner({
                   const isSel = selected?.kind === 'skill' && selected.idx === i
                   return (
                     <polygon
-                      key={`${sk.tool_use_id}-${i}`}
+                      key={sk.tool_use_id}
+                      data-action="selectEvent"
+                      data-kind="skill"
+                      data-idx={i}
                       points={`${x},${MARKER_ROW_HEIGHT - 2} ${x - 4},2 ${x + 4},2`}
                       fill={SKILL_COLOR}
                       opacity={isSel ? 1 : 0.85}
                       stroke={isSel ? '#fff' : 'none'}
                       className="cursor-pointer"
-                      onClick={() => selectAndNotify({ kind: 'skill', idx: i })}
                     >
                       <title>
                         {sk.skill_name ? `Skill · ${sk.skill_name}` : 'Skill'}
@@ -572,9 +604,11 @@ function SessionTimelineChartInner({
                   const isSel = selected?.kind === 'error' && selected.idx === i
                   return (
                     <g
-                      key={`${er.tool_use_id}-${i}`}
+                      key={er.tool_use_id}
+                      data-action="selectEvent"
+                      data-kind="error"
+                      data-idx={i}
                       className="cursor-pointer"
-                      onClick={() => selectAndNotify({ kind: 'error', idx: i })}
                     >
                       <line
                         x1={x - 4}
@@ -616,6 +650,7 @@ function SessionTimelineChartInner({
               )}
             </div>
             <button
+              type="button"
               onClick={() => setSelected(null)}
               className="text-text-subtle hover:text-text"
               aria-label="Clear selection"
@@ -652,6 +687,7 @@ function SessionTimelineChartInner({
           )}
           {detailEvent.lane === 'agent' && detailEvent.agent_id && (
             <button
+              type="button"
               onClick={() =>
                 onSelectAgent?.(
                   detailEvent.agent_id ?? null,

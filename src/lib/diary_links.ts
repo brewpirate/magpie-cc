@@ -63,14 +63,16 @@ export function parseBlocks(content: string): {
   for (const line of lines) {
     const m = line.match(HEADING_RE)
     if (m) {
-      const [hh, mm] = m[1]?.split(':').map(Number)
-      if (hh! > 23 || mm! > 59) continue // drop syntactically legal but impossible times
+      const parts = (m[1] ?? '').split(':').map(Number)
+      const hh = parts[0] as number
+      const mm = parts[1] as number
+      if (hh > 23 || mm > 59) continue // drop syntactically legal but impossible times
       if (current)
         blocks.push({
           time: current.time,
           body: current.bodyLines.join('\n').trim(),
         })
-      current = { time: m[1]!, bodyLines: [] }
+      current = { time: m[1] as string, bodyLines: [] }
       const trailing = (m[2] ?? '').trim()
       if (trailing) current.bodyLines.push(trailing)
     } else if (current) {

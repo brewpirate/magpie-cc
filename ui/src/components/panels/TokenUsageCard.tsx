@@ -58,6 +58,7 @@ export function TokenUsageCard() {
           <div className="flex gap-1">
             {(['today', '7d', '30d'] as Range[]).map((r) => (
               <button
+                type="button"
                 key={r}
                 onClick={() => setRange(r)}
                 className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-accent/20 text-accent' : 'text-text-subtle hover:text-text-dim'}`}

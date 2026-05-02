@@ -17,7 +17,8 @@
       "!!scripts",
       "!!**/node_modules",
       "!!**/.worktrees",
-      "!!.claude/worktrees"
+      "!!.claude/worktrees",
+      "!!**/routeTree.gen.ts"
     ]
   },
   "formatter": {

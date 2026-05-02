@@ -123,57 +123,57 @@ export function LiveSessionsCard() {
   const [selected, setSelected] = useState<LiveSession | null>(null)
   const sessions = data?.sessions ?? []
 
+  const sessionContent =
+    sessions.length === 0 ? (
+      <EmptyState
+        message="No active sessions"
+        detail="Start a Claude Code session to see it here."
+      />
+    ) : (
+      <div className="space-y-2">
+        {sessions.map((s) => (
+          <div key={s.session_id} className="flex items-stretch gap-1.5">
+            <Link
+              to="/sessions/$id"
+              params={{ id: s.session_id }}
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg bg-surface-2 px-3 py-2.5 transition-colors hover:bg-border"
+            >
+              <div className="min-w-0 flex-1">
+                <p className="truncate text-sm text-text">
+                  {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
+                </p>
+                <p className="truncate font-mono text-text-subtle text-xs">
+                  {s.cwd?.replace(/^\/(?:home|Users)\/[^/]+/, '~') ?? '—'}
+                </p>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="font-mono text-text-dim text-xs">
+                  {s.total_tokens.toLocaleString()}t
+                </span>
+                {s.current_tool && <Badge color="cyan">{s.current_tool}</Badge>}
+              </div>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setSelected(s)}
+              title="Quick preview"
+              aria-label="Quick preview"
+              className="rounded-lg bg-surface-2 px-2 text-text-subtle transition-colors hover:bg-border hover:text-text"
+            >
+              <Eye size={14} />
+            </button>
+          </div>
+        ))}
+      </div>
+    )
+
   return (
     <>
       <Card>
         <CardHeader>
           <CardTitle>Live Sessions</CardTitle>
         </CardHeader>
-        {isLoading ? (
-          <Skeleton className="h-20" />
-        ) : sessions.length === 0 ? (
-          <EmptyState
-            message="No active sessions"
-            detail="Start a Claude Code session to see it here."
-          />
-        ) : (
-          <div className="space-y-2">
-            {sessions.map((s) => (
-              <div key={s.session_id} className="flex items-stretch gap-1.5">
-                <Link
-                  to="/sessions/$id"
-                  params={{ id: s.session_id }}
-                  className="flex min-w-0 flex-1 items-center gap-3 rounded-lg bg-surface-2 px-3 py-2.5 transition-colors hover:bg-border"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm text-text">
-                      {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
-                    </p>
-                    <p className="truncate font-mono text-text-subtle text-xs">
-                      {s.cwd?.replace(/^\/(?:home|Users)\/[^/]+/, '~') ?? '—'}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 items-center gap-2">
-                    <span className="font-mono text-text-dim text-xs">
-                      {s.total_tokens.toLocaleString()}t
-                    </span>
-                    {s.current_tool && (
-                      <Badge color="cyan">{s.current_tool}</Badge>
-                    )}
-                  </div>
-                </Link>
-                <button
-                  onClick={() => setSelected(s)}
-                  title="Quick preview"
-                  aria-label="Quick preview"
-                  className="rounded-lg bg-surface-2 px-2 text-text-subtle transition-colors hover:bg-border hover:text-text"
-                >
-                  <Eye size={14} />
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
+        {isLoading ? <Skeleton className="h-20" /> : sessionContent}
       </Card>
       {selected && (
         <SessionDrawer session={selected} onClose={() => setSelected(null)} />

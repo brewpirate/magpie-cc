@@ -89,6 +89,11 @@ export function QuickCaptureModal({
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          if (e.target === e.currentTarget) onClose()
+        }
+      }}
       role="dialog"
       aria-modal="true"
       aria-labelledby="quick-capture-title"
@@ -105,6 +110,7 @@ export function QuickCaptureModal({
             </span>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="text-text-subtle transition-colors hover:text-text"
             aria-label="Close (Esc)"
@@ -146,6 +152,7 @@ export function QuickCaptureModal({
             </div>
             <div className="flex items-center gap-2">
               <button
+                type="button"
                 onClick={onClose}
                 disabled={saving}
                 className="rounded-lg border border-border px-3 py-1.5 font-mono text-text-subtle text-xs transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-50"
@@ -153,6 +160,7 @@ export function QuickCaptureModal({
                 Cancel
               </button>
               <button
+                type="button"
                 onClick={handleSave}
                 disabled={saving || !text.trim()}
                 className="rounded-lg border border-accent/40 bg-accent/20 px-3 py-1.5 font-mono text-accent text-xs transition-colors hover:bg-accent/30 disabled:cursor-not-allowed disabled:opacity-50"

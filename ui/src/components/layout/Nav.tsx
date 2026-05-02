@@ -63,6 +63,7 @@ export function Nav({
           </div>
           <div className="flex items-center gap-2">
             <button
+              type="button"
               onClick={onOpenCapture}
               className="flex items-center gap-1.5 rounded-lg border border-accent/40 px-2.5 py-1.5 text-accent text-xs transition-colors hover:bg-accent/10"
               aria-label={`Quick capture (${MOD_KEY}+D)`}
@@ -72,6 +73,7 @@ export function Nav({
               <span className="hidden font-mono sm:inline">{MOD_KEY}+D</span>
             </button>
             <button
+              type="button"
               onClick={onOpenPalette}
               className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-text-dim text-xs transition-colors hover:bg-surface-2 hover:text-text"
               aria-label="Open command palette"
@@ -80,6 +82,7 @@ export function Nav({
               <span className="font-mono">{MOD_KEY}+K</span>
             </button>
             <button
+              type="button"
               onClick={() => setSettingsOpen(true)}
               className="rounded-lg p-1.5 text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
               aria-label="Open settings"

@@ -74,11 +74,12 @@ function scanSkillsDir(dir: string, environment: string): SkillEntry[] {
       })
     } else {
       // Skill directory — look for index.md or <name>.md
+      const namedMd = existsSync(join(itemPath, `${item}.md`))
+        ? join(itemPath, `${item}.md`)
+        : null
       const mdFile = existsSync(join(itemPath, 'index.md'))
         ? join(itemPath, 'index.md')
-        : existsSync(join(itemPath, `${item}.md`))
-          ? join(itemPath, `${item}.md`)
-          : null
+        : namedMd
 
       const desc = mdFile ? extractDescription(mdFile) : null
       let scriptCount = 0

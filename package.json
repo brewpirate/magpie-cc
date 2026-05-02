@@ -14,9 +14,10 @@
     "ui:build": "cd ui && bun run build",
     "format": "npx @biomejs/biome format",
     "format:fix": "npx @biomejs/biome format --write",
-    "lint": "npx @biomejs/biome lint",
-    "lint:fix": "npx @biomejs/biome lint --fix",
-    "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p ui/tsconfig.json"
+    "lint": "bun x @biomejs/biome lint",
+    "lint:fix": "bun x @biomejs/biome lint --fix",
+    "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p ui/tsconfig.json",
+    "tailwind-fix": "cd ui && bun x @tailwindcss/upgrade --force src/app.css src/routes/terminal.css"
   },
   "dependencies": {
     "@hono/zod-openapi": "^1.3.0",

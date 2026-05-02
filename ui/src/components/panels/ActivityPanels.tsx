@@ -28,11 +28,9 @@ function stopReasonColor(r: string | null) {
 }
 
 function fmtK(n: number) {
-  return n >= 1_000_000
-    ? `${(n / 1_000_000).toFixed(1)}M`
-    : n >= 1000
-      ? `${(n / 1000).toFixed(0)}K`
-      : String(n)
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 1000) return `${(n / 1000).toFixed(0)}K`
+  return String(n)
 }
 
 function relTime(ts: string | null) {
@@ -54,6 +52,97 @@ export function SessionsTable() {
   const sessions = data?.sessions ?? []
   const total = data?.total ?? 0
 
+  const sessionContent =
+    sessions.length === 0 ? (
+      <EmptyState message="No sessions" />
+    ) : (
+      <>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="border-border border-b text-text-subtle">
+                <th className="py-2 text-left font-mono font-normal">
+                  Title / CWD
+                </th>
+                <th className="py-2 text-right font-mono font-normal">
+                  Tokens
+                </th>
+                <th className="hidden py-2 text-right font-mono font-normal sm:table-cell">
+                  Model
+                </th>
+                <th className="py-2 text-right font-mono font-normal">
+                  Result
+                </th>
+                <th className="py-2 text-right font-mono font-normal">When</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sessions.map((s: Session) => (
+                <tr
+                  key={s.session_id}
+                  className="group cursor-pointer border-border/40 border-b transition-colors hover:bg-surface-2/40"
+                >
+                  <td className="max-w-xs py-2 pr-4">
+                    <Link
+                      to="/sessions/$id"
+                      params={{ id: s.session_id }}
+                      className="block transition-colors hover:text-accent"
+                    >
+                      <p className="truncate text-text group-hover:text-accent">
+                        {s.title ?? `session:${s.session_id.slice(0, 8)}`}
+                      </p>
+                      {s.cwd && (
+                        <p className="truncate font-mono text-text-subtle">
+                          {s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
+                        </p>
+                      )}
+                    </Link>
+                  </td>
+                  <td className="text-right font-mono text-text tabular-nums">
+                    {fmtK(s.total_tokens)}
+                  </td>
+                  <td className="hidden text-right font-mono text-text-subtle sm:table-cell">
+                    {s.model?.replace('claude-', '') ?? '—'}
+                  </td>
+                  <td
+                    className={`text-right font-mono ${stopReasonColor(s.stop_reason)}`}
+                  >
+                    {s.stop_reason ?? '—'}
+                  </td>
+                  <td className="text-right font-mono text-text-subtle">
+                    {relTime(s.started_at)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        {total > limit && (
+          <div className="mt-3 flex items-center justify-between border-border border-t pt-2">
+            <button
+              type="button"
+              disabled={page === 0}
+              onClick={() => setPage((p) => p - 1)}
+              className="font-mono text-text-subtle text-xs hover:text-text disabled:opacity-30"
+            >
+              ← prev
+            </button>
+            <span className="text-text-subtle text-xs">
+              {page + 1} / {Math.ceil(total / limit)}
+            </span>
+            <button
+              type="button"
+              disabled={(page + 1) * limit >= total}
+              onClick={() => setPage((p) => p + 1)}
+              className="font-mono text-text-subtle text-xs hover:text-text disabled:opacity-30"
+            >
+              next →
+            </button>
+          </div>
+        )}
+      </>
+    )
+
   return (
     <Card>
       <CardHeader>
@@ -64,97 +153,7 @@ export function SessionsTable() {
           </span>
         </div>
       </CardHeader>
-      {isLoading ? (
-        <SkeletonCard />
-      ) : sessions.length === 0 ? (
-        <EmptyState message="No sessions" />
-      ) : (
-        <>
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-border border-b text-text-subtle">
-                  <th className="py-2 text-left font-mono font-normal">
-                    Title / CWD
-                  </th>
-                  <th className="py-2 text-right font-mono font-normal">
-                    Tokens
-                  </th>
-                  <th className="hidden py-2 text-right font-mono font-normal sm:table-cell">
-                    Model
-                  </th>
-                  <th className="py-2 text-right font-mono font-normal">
-                    Result
-                  </th>
-                  <th className="py-2 text-right font-mono font-normal">
-                    When
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {sessions.map((s: Session) => (
-                  <tr
-                    key={s.session_id}
-                    className="group cursor-pointer border-border/40 border-b transition-colors hover:bg-surface-2/40"
-                  >
-                    <td className="max-w-xs py-2 pr-4">
-                      <Link
-                        to="/sessions/$id"
-                        params={{ id: s.session_id }}
-                        className="block transition-colors hover:text-accent"
-                      >
-                        <p className="truncate text-text group-hover:text-accent">
-                          {s.title ?? `session:${s.session_id.slice(0, 8)}`}
-                        </p>
-                        {s.cwd && (
-                          <p className="truncate font-mono text-text-subtle">
-                            {s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
-                          </p>
-                        )}
-                      </Link>
-                    </td>
-                    <td className="text-right font-mono text-text tabular-nums">
-                      {fmtK(s.total_tokens)}
-                    </td>
-                    <td className="hidden text-right font-mono text-text-subtle sm:table-cell">
-                      {s.model?.replace('claude-', '') ?? '—'}
-                    </td>
-                    <td
-                      className={`text-right font-mono ${stopReasonColor(s.stop_reason)}`}
-                    >
-                      {s.stop_reason ?? '—'}
-                    </td>
-                    <td className="text-right font-mono text-text-subtle">
-                      {relTime(s.started_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          {total > limit && (
-            <div className="mt-3 flex items-center justify-between border-border border-t pt-2">
-              <button
-                disabled={page === 0}
-                onClick={() => setPage((p) => p - 1)}
-                className="font-mono text-text-subtle text-xs hover:text-text disabled:opacity-30"
-              >
-                ← prev
-              </button>
-              <span className="text-text-subtle text-xs">
-                {page + 1} / {Math.ceil(total / limit)}
-              </span>
-              <button
-                disabled={(page + 1) * limit >= total}
-                onClick={() => setPage((p) => p + 1)}
-                className="font-mono text-text-subtle text-xs hover:text-text disabled:opacity-30"
-              >
-                next →
-              </button>
-            </div>
-          )}
-        </>
-      )}
+      {isLoading ? <SkeletonCard /> : sessionContent}
     </Card>
   )
 }
@@ -199,8 +198,8 @@ export function HeatmapGrid() {
       </CardHeader>
       <div className="overflow-x-auto pb-1">
         <div className="flex min-w-max gap-0.5">
-          {weeks.map((week, wi) => (
-            <div key={wi} className="flex flex-col gap-0.5">
+          {weeks.map((week) => (
+            <div key={week[0]?.date ?? ''} className="flex flex-col gap-0.5">
               {week.map((cell) => (
                 <div
                   key={cell.date}
@@ -250,6 +249,7 @@ export function ChartsStrip() {
           <div className="flex gap-1">
             {(['today', '7d', '30d'] as const).map((r) => (
               <button
+                type="button"
                 key={r}
                 onClick={() => setRange(r)}
                 className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-accent/20 text-accent' : 'text-text-subtle hover:text-text-dim'}`}

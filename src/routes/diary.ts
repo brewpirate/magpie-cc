@@ -410,7 +410,7 @@ export function diaryRouter(db: Database) {
     ensureDir()
     const date = todayDateLocal()
     const time = nowHHMM()
-    const path = safeFilePath(date)!
+    const path = safeFilePath(date) as string
 
     // existsSync→append has a tiny TOCTOU window: if the file is deleted
     // between the check and the append, we'll re-create it WITHOUT the
@@ -424,7 +424,9 @@ export function diaryRouter(db: Database) {
       // Inspect last 2 bytes only — avoids slurping a multi-MB file just to
       // decide whether to inject a separator newline.
       const tail = readTailBytes(path, 2)
-      prefix = tail.endsWith('\n\n') ? '' : tail.endsWith('\n') ? '\n' : '\n\n'
+      if (tail.endsWith('\n\n')) prefix = ''
+      else if (tail.endsWith('\n')) prefix = '\n'
+      else prefix = '\n\n'
     }
     const block = `## ${time}\n\n${trimmed}\n`
     // appendFileSync uses O_APPEND under the hood — atomic across concurrent writers

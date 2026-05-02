@@ -8,8 +8,8 @@ export function AttentionBar() {
     <div className="mb-6 flex animate-fade-in items-start gap-3 rounded-xl border border-status-red/30 bg-status-red/10 px-4 py-3 text-status-red">
       <AlertTriangle size={16} className="mt-0.5 shrink-0" />
       <div className="flex flex-col gap-1">
-        {data.issues.map((issue, i) => (
-          <span key={i} className="text-sm">
+        {data.issues.map((issue) => (
+          <span key={issue.message} className="text-sm">
             {issue.message}
           </span>
         ))}

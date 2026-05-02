@@ -23,15 +23,12 @@ export function flattenAttrs(raw: unknown): Record<string, unknown> {
   const out: Record<string, unknown> = {}
   for (const a of parsed.data) {
     const v = a.value
-    out[a.key] =
-      v.stringValue ??
-      v.boolValue ??
-      (v.intValue !== undefined
-        ? typeof v.intValue === 'string'
-          ? parseInt(v.intValue, 10)
-          : v.intValue
-        : undefined) ??
-      v.doubleValue
+    let intParsed: number | undefined
+    if (v.intValue !== undefined) {
+      intParsed =
+        typeof v.intValue === 'string' ? parseInt(v.intValue, 10) : v.intValue
+    }
+    out[a.key] = v.stringValue ?? v.boolValue ?? intParsed ?? v.doubleValue
   }
   return out
 }
@@ -179,9 +176,7 @@ export function insertLogBatch(db: Database, payload: unknown): void {
               String(attrs.model ?? '') || null,
               toolName || null,
               attrs['tool.success'] != null
-                ? attrs['tool.success']
-                  ? 1
-                  : 0
+                ? Number(Boolean(attrs['tool.success']))
                 : null,
               Number(
                 attrs['tool.duration_ms'] ?? attrs.tool_duration_ms ?? NaN,
@@ -257,13 +252,14 @@ export function insertMetricBatch(db: Database, payload: unknown): void {
             try {
               const attrs = flattenAttrs(dp.attributes)
               const ts = nanoToIso(dp.timeUnixNano)
-              const value =
-                dp.asDouble ??
-                (dp.asInt !== undefined
-                  ? typeof dp.asInt === 'string'
+              let asIntParsed: number = NaN
+              if (dp.asInt !== undefined) {
+                asIntParsed =
+                  typeof dp.asInt === 'string'
                     ? parseInt(dp.asInt, 10)
                     : dp.asInt
-                  : NaN)
+              }
+              const value = dp.asDouble ?? asIntParsed
               if (Number.isNaN(value)) {
                 otelDropsTotal++
                 continue

@@ -59,6 +59,7 @@ export function TokensByProject({
           const isOther = p.cwd === 'other'
           return (
             <button
+              type="button"
               key={p.cwd}
               onClick={() => !isOther && onSelectCwd(p.cwd)}
               disabled={isOther}

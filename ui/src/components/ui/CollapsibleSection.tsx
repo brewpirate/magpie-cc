@@ -40,6 +40,7 @@ export function CollapsibleSection({
   return (
     <section className="mb-6">
       <button
+        type="button"
         onClick={toggle}
         className="group flex w-full items-center gap-3 py-2"
         aria-expanded={open}

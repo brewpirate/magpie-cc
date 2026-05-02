@@ -586,14 +586,11 @@ export function tokensRouter(db: Database) {
     const w = parseWindow(q)
     const wf = windowFilter('started_at', w)
     const cwdClause = q.cwd ? 'AND cwd = ?' : ''
-    const orderCol =
-      q.sort === 'tokens'
-        ? 'total_tokens'
-        : q.sort === 'cost'
-          ? 'cost_usd'
-          : q.sort === 'started_at'
-            ? 'started_at'
-            : 'effective_tokens'
+    let orderCol: string
+    if (q.sort === 'tokens') orderCol = 'total_tokens'
+    else if (q.sort === 'cost') orderCol = 'cost_usd'
+    else if (q.sort === 'started_at') orderCol = 'started_at'
+    else orderCol = 'effective_tokens'
     const itemsBinds = q.cwd ? [...wf.binds, q.cwd] : wf.binds
     const items = db
       .prepare(

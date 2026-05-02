@@ -134,7 +134,7 @@ function processStdoutLine(
         entry.sessionId = ev.session_id
         execWrite(db, () => {
           db.prepare(`UPDATE ops_tasks SET session_id=? WHERE task_id=?`).run(
-            ev.session_id!,
+            ev.session_id as string,
             taskId,
           )
         })

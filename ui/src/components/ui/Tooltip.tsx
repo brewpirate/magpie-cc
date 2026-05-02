@@ -12,12 +12,20 @@ export function Tooltip({
   const timerRef = useRef<ReturnType<typeof setTimeout>>()
 
   return (
-    <div
+    <span
       className="relative inline-flex"
+      role="tooltip"
       onMouseEnter={() => {
         timerRef.current = setTimeout(() => setVisible(true), 400)
       }}
       onMouseLeave={() => {
+        clearTimeout(timerRef.current)
+        setVisible(false)
+      }}
+      onFocus={() => {
+        timerRef.current = setTimeout(() => setVisible(true), 400)
+      }}
+      onBlur={() => {
         clearTimeout(timerRef.current)
         setVisible(false)
       }}
@@ -38,6 +46,6 @@ export function Tooltip({
           </motion.div>
         )}
       </AnimatePresence>
-    </div>
+    </span>
   )
 }

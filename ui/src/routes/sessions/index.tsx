@@ -1,4 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
+import type React from 'react'
 import { useMemo, useState } from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -66,6 +67,74 @@ function SessionsListPage() {
 
   const totalPages = Math.max(1, Math.ceil(total / limit))
 
+  let sessionListBody: React.ReactNode
+  if (isLoading) {
+    sessionListBody = <SkeletonCard />
+  } else if (filtered.length === 0) {
+    sessionListBody = <EmptyState message="No sessions match these filters" />
+  } else {
+    sessionListBody = (
+      <div className="overflow-x-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="border-border border-b text-text-subtle">
+              <th className="py-2 text-left font-mono font-normal">
+                Title / CWD
+              </th>
+              <th className="py-2 text-right font-mono font-normal">Tokens</th>
+              <th className="hidden py-2 text-right font-mono font-normal sm:table-cell">
+                Model
+              </th>
+              <th className="py-2 text-right font-mono font-normal">Result</th>
+              <th className="py-2 text-right font-mono font-normal">When</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filtered.map((s: Session) => (
+              <tr
+                key={s.session_id}
+                className="group border-border/40 border-b transition-colors hover:bg-surface-2/40"
+              >
+                <td className="max-w-xl py-2 pr-4">
+                  <Link
+                    to="/sessions/$id"
+                    params={{ id: s.session_id }}
+                    className="block transition-colors hover:text-accent"
+                  >
+                    <p className="truncate text-text group-hover:text-accent">
+                      {s.title ?? `session:${s.session_id.slice(0, 8)}`}
+                    </p>
+                    {s.cwd && (
+                      <p className="truncate font-mono text-text-subtle">
+                        {s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
+                      </p>
+                    )}
+                  </Link>
+                </td>
+                <td className="text-right font-mono text-text tabular-nums">
+                  {fmtK(s.total_tokens)}
+                </td>
+                <td className="hidden text-right font-mono text-text-subtle sm:table-cell">
+                  {s.model?.replace('claude-', '') ?? '—'}
+                </td>
+                <td
+                  className={`text-right font-mono ${stopReasonColor(s.stop_reason)}`}
+                >
+                  {s.error_count > 0
+                    ? `${s.error_count} err`
+                    : (s.stop_reason ?? '—')}
+                </td>
+                <td className="text-right font-mono text-text-subtle">
+                  {relTime(s.started_at)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    )
+  }
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -80,6 +149,7 @@ function SessionsListPage() {
           <div className="flex items-center gap-1 overflow-hidden rounded-lg border border-border">
             {(['today', '7d', '30d'] as const).map((r) => (
               <button
+                type="button"
                 key={r}
                 onClick={() => {
                   setRange(r)
@@ -92,6 +162,7 @@ function SessionsListPage() {
             ))}
           </div>
           <button
+            type="button"
             onClick={() => {
               setErrorsOnly((v) => !v)
               setPage(1)
@@ -113,80 +184,12 @@ function SessionsListPage() {
           <CardTitle className="sr-only">Session list</CardTitle>
         </CardHeader>
 
-        {isLoading ? (
-          <SkeletonCard />
-        ) : filtered.length === 0 ? (
-          <EmptyState message="No sessions match these filters" />
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-border border-b text-text-subtle">
-                  <th className="py-2 text-left font-mono font-normal">
-                    Title / CWD
-                  </th>
-                  <th className="py-2 text-right font-mono font-normal">
-                    Tokens
-                  </th>
-                  <th className="hidden py-2 text-right font-mono font-normal sm:table-cell">
-                    Model
-                  </th>
-                  <th className="py-2 text-right font-mono font-normal">
-                    Result
-                  </th>
-                  <th className="py-2 text-right font-mono font-normal">
-                    When
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((s: Session) => (
-                  <tr
-                    key={s.session_id}
-                    className="group border-border/40 border-b transition-colors hover:bg-surface-2/40"
-                  >
-                    <td className="max-w-xl py-2 pr-4">
-                      <Link
-                        to="/sessions/$id"
-                        params={{ id: s.session_id }}
-                        className="block transition-colors hover:text-accent"
-                      >
-                        <p className="truncate text-text group-hover:text-accent">
-                          {s.title ?? `session:${s.session_id.slice(0, 8)}`}
-                        </p>
-                        {s.cwd && (
-                          <p className="truncate font-mono text-text-subtle">
-                            {s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
-                          </p>
-                        )}
-                      </Link>
-                    </td>
-                    <td className="text-right font-mono text-text tabular-nums">
-                      {fmtK(s.total_tokens)}
-                    </td>
-                    <td className="hidden text-right font-mono text-text-subtle sm:table-cell">
-                      {s.model?.replace('claude-', '') ?? '—'}
-                    </td>
-                    <td
-                      className={`text-right font-mono ${stopReasonColor(s.stop_reason)}`}
-                    >
-                      {s.error_count > 0
-                        ? `${s.error_count} err`
-                        : (s.stop_reason ?? '—')}
-                    </td>
-                    <td className="text-right font-mono text-text-subtle">
-                      {relTime(s.started_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {sessionListBody}
 
         {totalPages > 1 && (
           <div className="mt-3 flex items-center justify-between border-border border-t pt-2">
             <button
+              type="button"
               disabled={page === 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               className="font-mono text-text-subtle text-xs hover:text-text disabled:opacity-30"
@@ -197,6 +200,7 @@ function SessionsListPage() {
               page {page} / {totalPages}
             </span>
             <button
+              type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => p + 1)}
               className="font-mono text-text-subtle text-xs hover:text-text disabled:opacity-30"

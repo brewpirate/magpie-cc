@@ -41,6 +41,7 @@ function RangeTabs({
     <div className="flex gap-1">
       {(['today', '7d', '30d'] as Range[]).map((r) => (
         <button
+          type="button"
           key={r}
           onClick={() => setRange(r)}
           className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-accent/20 text-accent' : 'text-text-subtle hover:text-text-dim'}`}
@@ -58,12 +59,11 @@ export function CacheEfficiencyCard() {
   const { data: regData } = useCacheRegression()
   if (isLoading) return <SkeletonCard />
   const pct = data ? Math.round(data.hit_rate * 100) : 0
-  const regColor =
-    regData?.severity === 'alert'
-      ? 'text-status-red'
-      : regData?.severity === 'warn'
-        ? 'text-status-amber'
-        : 'text-status-green'
+  const regColorMap: Record<string, string> = {
+    alert: 'text-status-red',
+    warn: 'text-status-amber',
+  }
+  const regColor = regColorMap[regData?.severity ?? ''] ?? 'text-status-green'
   const regLabel =
     regData && regData.severity !== 'ok'
       ? `▼ ${Math.abs(regData.delta_pct).toFixed(1)}pp${regData.regression_start_date ? ` since ${regData.regression_start_date}` : ''}`
@@ -180,33 +180,37 @@ export function ToolLatencyCard() {
               </tr>
             </thead>
             <tbody>
-              {tools.map((t) => (
-                <tr
-                  key={t.tool_name}
-                  className="border-border/50 border-b hover:bg-surface-2/50"
-                >
-                  <td className="py-1.5 pr-4 font-mono text-text-dim">
-                    {t.tool_name}
-                  </td>
-                  <td className="text-right font-mono text-text">
-                    {t.p50_ms != null ? `${t.p50_ms}ms` : '—'}
-                  </td>
-                  <td
-                    className={`text-right font-mono ${(t.p95_ms ?? 0) >= 10000 ? 'text-status-red' : (t.p95_ms ?? 0) < 500 ? 'text-status-green' : 'text-text'}`}
+              {tools.map((t) => {
+                const p95Val = t.p95_ms ?? 0
+                let p95Color = 'text-text'
+                if (p95Val >= 10000) p95Color = 'text-status-red'
+                else if (p95Val < 500) p95Color = 'text-status-green'
+                return (
+                  <tr
+                    key={t.tool_name}
+                    className="border-border/50 border-b hover:bg-surface-2/50"
                   >
-                    {t.p95_ms != null ? `${t.p95_ms}ms` : '—'}
-                  </td>
-                  <td className="text-right font-mono text-text-dim">
-                    {t.max_ms != null ? `${t.max_ms}ms` : '—'}
-                  </td>
-                  <td className="text-right font-mono text-text-dim">
-                    {Math.round(t.error_rate * 100)}%
-                  </td>
-                  <td className="text-right font-mono text-text-subtle">
-                    {t.call_count}
-                  </td>
-                </tr>
-              ))}
+                    <td className="py-1.5 pr-4 font-mono text-text-dim">
+                      {t.tool_name}
+                    </td>
+                    <td className="text-right font-mono text-text">
+                      {t.p50_ms != null ? `${t.p50_ms}ms` : '—'}
+                    </td>
+                    <td className={`text-right font-mono ${p95Color}`}>
+                      {t.p95_ms != null ? `${t.p95_ms}ms` : '—'}
+                    </td>
+                    <td className="text-right font-mono text-text-dim">
+                      {t.max_ms != null ? `${t.max_ms}ms` : '—'}
+                    </td>
+                    <td className="text-right font-mono text-text-dim">
+                      {Math.round(t.error_rate * 100)}%
+                    </td>
+                    <td className="text-right font-mono text-text-subtle">
+                      {t.call_count}
+                    </td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -393,12 +397,42 @@ export function EditAcceptanceCard() {
   const pct = d?.accept_rate != null ? Math.round(d.accept_rate * 100) : null
   const failRatePct =
     missData?.failure_rate != null ? missData.failure_rate * 100 : null
-  const missColor =
-    failRatePct != null && failRatePct > 5
-      ? 'text-status-red'
-      : failRatePct != null && failRatePct > 1
-        ? 'text-status-amber'
-        : 'text-text-subtle'
+  let missColor = 'text-text-subtle'
+  if (failRatePct != null && failRatePct > 5) missColor = 'text-status-red'
+  else if (failRatePct != null && failRatePct > 1)
+    missColor = 'text-status-amber'
+
+  const editBody =
+    pct == null ? (
+      <EmptyState
+        message="No edit decisions yet"
+        detail="Enable OTEL to see acceptance data."
+      />
+    ) : (
+      <div>
+        <p className="font-bold font-mono text-5xl text-text">
+          {pct}
+          <span className="text-text-dim text-xl">%</span>
+        </p>
+        <p className="mt-1 text-text-subtle text-xs">
+          accepted ({d?.accepted}/{d?.total})
+        </p>
+        {missData && !missData.low_sample && failRatePct != null && (
+          <p className={`mt-2 font-mono text-xs ${missColor}`}>
+            failures: {failRatePct.toFixed(1)}% ({missData.failure_count} /{' '}
+            {missData.total_edits})
+          </p>
+        )}
+      </div>
+    )
+  const editContent = d?.low_sample ? (
+    <EmptyState
+      message="Low sample"
+      detail="Need at least 10 tool_decision events."
+    />
+  ) : (
+    editBody
+  )
   return (
     <Card className="h-full">
       <CardHeader>
@@ -407,33 +441,7 @@ export function EditAcceptanceCard() {
           <RangeTabs range={range} setRange={setRange} />
         </div>
       </CardHeader>
-      {d?.low_sample ? (
-        <EmptyState
-          message="Low sample"
-          detail="Need at least 10 tool_decision events."
-        />
-      ) : pct == null ? (
-        <EmptyState
-          message="No edit decisions yet"
-          detail="Enable OTEL to see acceptance data."
-        />
-      ) : (
-        <div>
-          <p className="font-bold font-mono text-5xl text-text">
-            {pct}
-            <span className="text-text-dim text-xl">%</span>
-          </p>
-          <p className="mt-1 text-text-subtle text-xs">
-            accepted ({d?.accepted}/{d?.total})
-          </p>
-          {missData && !missData.low_sample && failRatePct != null && (
-            <p className={`mt-2 font-mono text-xs ${missColor}`}>
-              failures: {failRatePct.toFixed(1)}% ({missData.failure_count} /{' '}
-              {missData.total_edits})
-            </p>
-          )}
-        </div>
-      )}
+      {editContent}
     </Card>
   )
 }
@@ -534,8 +542,11 @@ export function PressurePanel() {
         <div className="mb-4">
           <p className="kicker mb-2">Recent API errors</p>
           <div className="space-y-1">
-            {d?.recent_api_errors.map((e, i) => (
-              <div key={i} className="flex items-start gap-2 text-xs">
+            {d?.recent_api_errors.map((e) => (
+              <div
+                key={`${e.timestamp}-${e.event_name}`}
+                className="flex items-start gap-2 text-xs"
+              >
                 <span className="shrink-0 font-mono text-text-subtle">
                   {new Date(e.timestamp).toLocaleTimeString()}
                 </span>
@@ -743,9 +754,9 @@ export function ToolSequenceCard() {
                 Thrashing sessions ({thrashing.length})
               </p>
               <div className="space-y-1">
-                {thrashing.slice(0, 5).map((s, i) => (
+                {thrashing.slice(0, 5).map((s) => (
                   <div
-                    key={i}
+                    key={`${s.session_id}-${s.pair}`}
                     className="flex items-center justify-between text-xs"
                   >
                     <span className="font-mono text-status-amber">

@@ -1,5 +1,5 @@
 import { QRCodeSVG } from 'qrcode.react'
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { Sheet } from '@/components/ui/Sheet'
 
 interface TelegramStatus {
@@ -29,12 +29,12 @@ function TerminalAccessSection({ open }: { open: boolean }) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
-  function refresh() {
+  const refresh = useCallback(() => {
     fetch('/api/terminal/totp/status')
       .then((r) => r.json())
       .then((d: { configured: boolean }) => setConfigured(d.configured))
       .catch(() => setConfigured(null))
-  }
+  }, [])
 
   useEffect(() => {
     if (open) refresh()
@@ -101,9 +101,8 @@ function TerminalAccessSection({ open }: { open: boolean }) {
         Terminal access
       </h3>
 
-      {configured === null ? (
-        <p className="text-text-dim text-xs">Loading…</p>
-      ) : pending ? (
+      {configured === null && <p className="text-text-dim text-xs">Loading…</p>}
+      {configured !== null && pending && (
         <div className="space-y-3">
           <p className="text-text-dim text-xs">
             Scan with your authenticator (1Password / Authy / Google
@@ -133,6 +132,7 @@ function TerminalAccessSection({ open }: { open: boolean }) {
               className="flex-1 rounded border border-border bg-surface-2 px-3 py-2 text-center font-mono text-sm text-text tracking-widest focus:border-accent focus:outline-none"
             />
             <button
+              type="button"
               onClick={confirm}
               disabled={busy || !/^\d{6}$/.test(code)}
               className="rounded bg-accent px-3 py-2 font-mono text-white text-xs transition-colors hover:bg-accent/90 disabled:opacity-40"
@@ -140,6 +140,7 @@ function TerminalAccessSection({ open }: { open: boolean }) {
               {busy ? '...' : 'Confirm'}
             </button>
             <button
+              type="button"
               onClick={() => {
                 setPending(null)
                 setCode('')
@@ -155,7 +156,8 @@ function TerminalAccessSection({ open }: { open: boolean }) {
             <p className="font-mono text-status-red text-xs">{error}</p>
           )}
         </div>
-      ) : configured ? (
+      )}
+      {configured !== null && !pending && configured && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="text-text-subtle">TOTP</span>
@@ -166,6 +168,7 @@ function TerminalAccessSection({ open }: { open: boolean }) {
             your authenticator.
           </p>
           <button
+            type="button"
             onClick={disable}
             disabled={busy}
             className="rounded-lg border border-status-red/30 bg-status-red/10 px-3 py-1.5 text-status-red text-xs transition-colors hover:bg-status-red/20 disabled:opacity-50"
@@ -173,7 +176,8 @@ function TerminalAccessSection({ open }: { open: boolean }) {
             {busy ? '...' : 'Disable TOTP'}
           </button>
         </div>
-      ) : (
+      )}
+      {configured !== null && !pending && !configured && (
         <div className="space-y-2">
           <div className="flex items-center justify-between text-xs">
             <span className="text-text-subtle">TOTP</span>
@@ -184,6 +188,7 @@ function TerminalAccessSection({ open }: { open: boolean }) {
             access (other processes, browser tabs) can spawn a shell.
           </p>
           <button
+            type="button"
             onClick={startSetup}
             disabled={busy}
             className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-accent text-xs transition-colors hover:bg-accent/20 disabled:opacity-50"
@@ -249,9 +254,8 @@ export function SettingsDrawer({
         <h3 className="mb-3 font-semibold text-text-subtle text-xs uppercase tracking-widest">
           Telegram
         </h3>
-        {!tg ? (
-          <p className="text-text-dim text-xs">Loading…</p>
-        ) : !tg.enabled ? (
+        {!tg && <p className="text-text-dim text-xs">Loading…</p>}
+        {tg && !tg.enabled && (
           <p className="text-text-dim text-xs">
             Not configured. Run{' '}
             <code className="rounded bg-surface-2 px-1 font-mono">
@@ -259,7 +263,8 @@ export function SettingsDrawer({
             </code>{' '}
             to enable.
           </p>
-        ) : (
+        )}
+        {tg?.enabled && (
           <div className="space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span className="text-text-subtle">Chat ID</span>
@@ -283,19 +288,18 @@ export function SettingsDrawer({
             )}
             <div className="flex gap-2 pt-1">
               <button
+                type="button"
                 onClick={sendTest}
                 disabled={testStatus === 'sending'}
                 className="flex-1 rounded-lg border border-border px-3 py-1.5 text-text-dim text-xs transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-50"
               >
-                {testStatus === 'sending'
-                  ? 'Sending…'
-                  : testStatus === 'ok'
-                    ? 'Sent ✓'
-                    : testStatus === 'err'
-                      ? 'Failed ✗'
-                      : 'Send test message'}
+                {testStatus === 'sending' && 'Sending…'}
+                {testStatus === 'ok' && 'Sent ✓'}
+                {testStatus === 'err' && 'Failed ✗'}
+                {testStatus === 'idle' && 'Send test message'}
               </button>
               <button
+                type="button"
                 onClick={disable}
                 disabled={disabling}
                 className="rounded-lg border border-status-red/30 bg-status-red/10 px-3 py-1.5 text-status-red text-xs transition-colors hover:bg-status-red/20 disabled:opacity-50"

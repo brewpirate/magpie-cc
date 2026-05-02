@@ -57,7 +57,7 @@ function SessionDetailPage() {
   >('off')
   const [openAgent, setOpenAgent] = useState<Subagent | null>(null)
 
-  const queryKey = ['session-conversation', id]
+  const queryKey = useMemo(() => ['session-conversation', id], [id])
   const { data, isLoading, error } = useQuery({
     queryKey,
     queryFn: () => api.sessionConversation(id, { limit: 5000 }),
@@ -76,8 +76,6 @@ function SessionDetailPage() {
       : data.events
   }, [data, brushRange])
 
-  // Open SSE once initial data lands. Server tells us where to start (since_index)
-  // and pushes new events as they arrive — we append into the React Query cache.
   useEffect(() => {
     if (!data) return
     const since = data.events.length
@@ -125,10 +123,7 @@ function SessionDetailPage() {
       es.close()
       setLiveState('off')
     }
-    // Re-open if session id changes; data is needed for since_index but only the
-    // length-on-first-load matters. eslint disable for the one-shot semantics.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id, data.events.length, queryClient.setQueryData, queryKey, data])
+  }, [id, data, data.events.length, queryClient, queryKey])
 
   const { data: recent } = useQuery<{ projects: ProjectListItem[] }>({
     queryKey: ['recent-sessions'],
@@ -287,6 +282,7 @@ function SubagentsSection({
       <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
         {subagents.map((sa) => (
           <button
+            type="button"
             key={sa.agent_id}
             onClick={() => onOpen(sa)}
             className="group rounded-lg border border-border bg-bg/40 p-3 text-left transition-colors hover:border-accent/50 hover:bg-surface-2"
@@ -359,12 +355,13 @@ function SubagentDrawer({
   const headerId = `subagent-drawer-title-${subagent.agent_id}`
 
   return (
-    <div
-      className="fixed inset-0 z-40 flex bg-black/60"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose()
-      }}
-    >
+    <div className="fixed inset-0 z-40 flex">
+      <button
+        type="button"
+        className="absolute inset-0 bg-black/60"
+        aria-label="Close"
+        onClick={onClose}
+      />
       <div
         role="dialog"
         aria-modal="true"
@@ -403,6 +400,7 @@ function SubagentDrawer({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="p-1 text-text-subtle transition-colors hover:text-text"
             title="Close (Esc)"
@@ -515,6 +513,7 @@ function SessionHeader({
           <div className="mb-1 flex items-center gap-2 font-mono text-text-subtle text-xs">
             <span className="kicker">Session</span>
             <button
+              type="button"
               onClick={onPickAnother}
               className="flex items-center gap-1 rounded bg-surface-2 px-2 py-0.5 transition-colors hover:bg-border"
             >
@@ -564,6 +563,7 @@ function SessionHeader({
             )}
             {recentSessions.map((s) => (
               <button
+                type="button"
                 key={s.session_id}
                 onClick={() => onPick(s.session_id)}
                 className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left font-mono text-xs transition-colors hover:bg-surface-2"
@@ -795,6 +795,7 @@ function Timeline({
           <div className="flex items-center rounded bg-surface-2 p-0.5">
             {(['counts', 'tokens', 'lanes'] as const).map((m) => (
               <button
+                type="button"
                 key={m}
                 onClick={() => onModeChange(m)}
                 className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
@@ -973,12 +974,14 @@ function WindowSummary({
     firstTs && lastTs
       ? new Date(lastTs).getTime() - new Date(firstTs).getTime()
       : 0
-  const durationStr =
-    durationMs < 60_000
-      ? `${Math.round(durationMs / 1000)}s`
-      : durationMs < 3600_000
-        ? `${(durationMs / 60_000).toFixed(1)}m`
-        : `${(durationMs / 3600_000).toFixed(1)}h`
+  let durationStr: string
+  if (durationMs < 60_000) {
+    durationStr = `${Math.round(durationMs / 1000)}s`
+  } else if (durationMs < 3600_000) {
+    durationStr = `${(durationMs / 60_000).toFixed(1)}m`
+  } else {
+    durationStr = `${(durationMs / 3600_000).toFixed(1)}h`
+  }
 
   return (
     <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2 font-mono text-xs">
@@ -1003,6 +1006,7 @@ function WindowSummary({
       </div>
       <div className="flex items-center gap-3">
         <button
+          type="button"
           onClick={() => exportMarkdown(slice, sessionId, brushRange)}
           className="text-text-subtle transition-colors hover:text-accent"
           title="Download conversation as markdown"
@@ -1010,6 +1014,7 @@ function WindowSummary({
           export .md
         </button>
         <button
+          type="button"
           onClick={() => exportJson(slice, sessionId, brushRange)}
           className="text-text-subtle transition-colors hover:text-accent"
           title="Download raw events as JSON"
@@ -1018,6 +1023,7 @@ function WindowSummary({
         </button>
         {brushRange && (
           <button
+            type="button"
             onClick={onClear}
             className="text-text-subtle transition-colors hover:text-accent"
           >
@@ -1083,12 +1089,14 @@ function exportMarkdown(
     if (SIDE_TYPES.has(ev.type)) continue // skip noise
     const ts = ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString() : '?'
     const role = ev.message?.role ?? ev.type
-    const heading =
-      role === 'user'
-        ? '**You**'
-        : role === 'assistant'
-          ? '**Claude**'
-          : `**${role}**`
+    let heading: string
+    if (role === 'user') {
+      heading = '**You**'
+    } else if (role === 'assistant') {
+      heading = '**Claude**'
+    } else {
+      heading = `**${role}**`
+    }
     const u = ev.message?.usage
     const usage = u ? ` · ${u.input_tokens ?? 0}↑ ${u.output_tokens ?? 0}↓` : ''
     lines.push(`${heading} · ${ts}${usage}`)
@@ -1118,14 +1126,16 @@ function exportMarkdown(
         } else if (t === 'tool_result') {
           const isErr = block.is_error === true
           const c = block.content
-          const text =
-            typeof c === 'string'
-              ? c
-              : Array.isArray(c)
-                ? (c as Array<{ text?: string }>)
-                    .map((x) => x.text ?? JSON.stringify(x))
-                    .join('\n')
-                : JSON.stringify(c)
+          let text: string
+          if (typeof c === 'string') {
+            text = c
+          } else if (Array.isArray(c)) {
+            text = (c as Array<{ text?: string }>)
+              .map((x) => x.text ?? JSON.stringify(x))
+              .join('\n')
+          } else {
+            text = JSON.stringify(c)
+          }
           lines.push(`**${isErr ? 'Tool result (error)' : 'Tool result'}**`)
           lines.push('```')
           lines.push(text.slice(0, 4000)) // cap to keep export sane
@@ -1288,6 +1298,7 @@ function ConversationPane({ events }: { events: SessionEvent[] }) {
       </div>
       {unseenCount > 0 && (
         <button
+          type="button"
           onClick={scrollToBottom}
           className="fixed right-6 bottom-6 z-30 flex items-center gap-2 rounded-full bg-accent/90 px-3 py-2 font-mono text-white text-xs shadow-lg transition-colors hover:bg-accent"
           title="Scroll to latest events"
@@ -1576,9 +1587,11 @@ function ContentBlocks({ content }: { content: unknown }) {
 
   return (
     <div className="space-y-2">
-      {content.map((block, i) => (
-        <Block key={i} block={block as Record<string, unknown>} />
-      ))}
+      {content.map((block, i) => {
+        const b = block as Record<string, unknown>
+        const stableKey = `${(b.type as string) ?? 'block'}-${(b.id as string) ?? (b.tool_use_id as string) ?? i}`
+        return <Block key={stableKey} block={b} />
+      })}
     </div>
   )
 }
@@ -1630,14 +1643,16 @@ const Block = memo(function Block({
 
   if (t === 'tool_result') {
     const content = block.content
-    const previewStr =
-      typeof content === 'string'
-        ? content
-        : Array.isArray(content)
-          ? content
-              .map((c) => (c as { text?: string }).text ?? JSON.stringify(c))
-              .join('\n')
-          : JSON.stringify(content)
+    let previewStr: string
+    if (typeof content === 'string') {
+      previewStr = content
+    } else if (Array.isArray(content)) {
+      previewStr = content
+        .map((c) => (c as { text?: string }).text ?? JSON.stringify(c))
+        .join('\n')
+    } else {
+      previewStr = JSON.stringify(content)
+    }
     const isError = block.is_error === true
     return (
       <details className="rounded border border-border bg-bg/50 text-xs">

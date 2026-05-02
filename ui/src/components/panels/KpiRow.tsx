@@ -13,8 +13,8 @@ export function KpiRow() {
   if (isLoading)
     return (
       <div className="mb-6 grid grid-cols-4 gap-4">
-        {Array.from({ length: 4 }).map((_, i) => (
-          <Skeleton key={i} className="h-20" />
+        {(['sessions', 'tokens', 'tools', 'errors'] as const).map((id) => (
+          <Skeleton key={id} className="h-20" />
         ))}
       </div>
     )

@@ -46,20 +46,28 @@ function SkillRow({
         )}
       </div>
       <div className="flex shrink-0 gap-1">
-        {AUTONOMY_LEVELS.map((level) => (
-          <button
-            key={level}
-            onClick={() => patch(level)}
-            disabled={saving}
-            className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${
-              skill.autonomy_level === level
-                ? `${level === 'deny' ? 'bg-status-red/20 text-status-red' : level === 'auto' ? 'bg-status-cyan/20 text-status-cyan' : 'bg-status-amber/20 text-status-amber'}`
-                : 'text-text-subtle hover:text-text-dim'
-            }`}
-          >
-            {level}
-          </button>
-        ))}
+        {AUTONOMY_LEVELS.map((level) => {
+          const activeColorMap: Record<string, string> = {
+            deny: 'bg-status-red/20 text-status-red',
+            auto: 'bg-status-cyan/20 text-status-cyan',
+            ask: 'bg-status-amber/20 text-status-amber',
+          }
+          const activeClass =
+            skill.autonomy_level === level
+              ? (activeColorMap[level] ?? '')
+              : 'text-text-subtle hover:text-text-dim'
+          return (
+            <button
+              type="button"
+              key={level}
+              onClick={() => patch(level)}
+              disabled={saving}
+              className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${activeClass}`}
+            >
+              {level}
+            </button>
+          )
+        })}
       </div>
     </div>
   )
@@ -77,6 +85,7 @@ export function SkillsRegistry() {
         <div className="flex items-center justify-between">
           <CardTitle>Skills Registry</CardTitle>
           <button
+            type="button"
             onClick={() => {
               api.syncSkills().then(() => refetch())
             }}
@@ -124,16 +133,22 @@ export function SkillCostCard() {
         <EmptyState message="No skills" />
       ) : (
         <div className="mt-2 flex gap-4">
-          {AUTONOMY_LEVELS.map((level) => (
-            <div key={level} className="flex flex-col">
-              <span className="kicker">{level}</span>
-              <span
-                className={`font-bold font-mono text-2xl ${level === 'deny' ? 'text-status-red' : level === 'auto' ? 'text-accent' : 'text-status-amber'}`}
-              >
-                {byAutonomy[level] ?? 0}
-              </span>
-            </div>
-          ))}
+          {AUTONOMY_LEVELS.map((level) => {
+            const levelColorMap: Record<string, string> = {
+              deny: 'text-status-red',
+              auto: 'text-accent',
+              ask: 'text-status-amber',
+            }
+            const levelColor = levelColorMap[level] ?? 'text-text'
+            return (
+              <div key={level} className="flex flex-col">
+                <span className="kicker">{level}</span>
+                <span className={`font-bold font-mono text-2xl ${levelColor}`}>
+                  {byAutonomy[level] ?? 0}
+                </span>
+              </div>
+            )
+          })}
           <div className="ml-auto flex flex-col text-right">
             <span className="kicker">total</span>
             <span className="font-bold font-mono text-2xl text-text">
@@ -154,6 +169,9 @@ export function ContextHealthCard() {
   const withTrigger = skills.filter((s) => s.user_invocable).length
   const pct =
     skills.length > 0 ? Math.round((withDesc / skills.length) * 100) : 0
+  let pctBarColor = 'bg-status-red'
+  if (pct >= 80) pctBarColor = 'bg-status-green'
+  else if (pct >= 50) pctBarColor = 'bg-status-amber'
 
   return (
     <Card className="h-full">
@@ -173,7 +191,7 @@ export function ContextHealthCard() {
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
               <div
-                className={`h-full rounded-full transition-all ${pct >= 80 ? 'bg-status-green' : pct >= 50 ? 'bg-status-amber' : 'bg-status-red'}`}
+                className={`h-full rounded-full transition-all ${pctBarColor}`}
                 style={{ width: `${pct}%` }}
               />
             </div>

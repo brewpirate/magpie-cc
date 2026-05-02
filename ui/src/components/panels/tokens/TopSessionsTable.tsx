@@ -104,11 +104,11 @@ function SessionDrawer({
 
         <div>
           <p className="kicker mb-2">Tool Timeline</p>
-          {isLoading ? (
-            <Skeleton className="h-32" />
-          ) : isError ? (
+          {isLoading && <Skeleton className="h-32" />}
+          {!isLoading && isError && (
             <PanelError error={error} label="session details" />
-          ) : (
+          )}
+          {!(isLoading || isError) && (
             <div className="max-h-64 space-y-1 overflow-y-auto">
               {tools.map((t) => (
                 <div
@@ -161,6 +161,113 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
     sort,
   })
 
+  const tableError = isError ? (
+    <PanelError error={error} label="top sessions" />
+  ) : null
+  const tableContent = isLoading ? <Skeleton className="h-40" /> : tableError
+
+  const tableData =
+    !(isLoading || isError) && data && data.items.length > 0 ? (
+      <div className="overflow-auto">
+        <table className="w-full text-xs">
+          <thead>
+            <tr className="border-border/50 border-b text-text-subtle">
+              <th className="px-2 py-1.5 text-left font-medium">Title / CWD</th>
+              <th className="hidden px-2 py-1.5 text-left font-medium sm:table-cell">
+                Model
+              </th>
+              {COLS.map((col) => (
+                <th
+                  key={col.key}
+                  className={`text-${col.align} px-2 py-1.5 font-medium ${
+                    sort === col.key ? 'text-text' : ''
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSort(col.key)
+                      setPage(0)
+                    }}
+                    className="hover:text-text"
+                  >
+                    {col.label}
+                    {sort === col.key && <span className="ml-1">↓</span>}
+                  </button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {data.items.map((s) => (
+              <tr
+                key={s.session_id}
+                onClick={() => setSelected(s)}
+                className="cursor-pointer border-border/40 border-b hover:bg-surface-2/50"
+              >
+                <td className="max-w-xs px-2 py-2">
+                  <div className="truncate text-text">
+                    {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
+                  </div>
+                  <div className="truncate font-mono text-text-subtle">
+                    {shortCwd(s.cwd)}
+                  </div>
+                </td>
+                <td className="hidden px-2 py-2 font-mono text-text-dim sm:table-cell">
+                  {s.model ?? '—'}
+                </td>
+                <td className="px-2 py-2 text-right font-mono">
+                  {fmtNum(s.effective_tokens)}
+                </td>
+                <td className="px-2 py-2 text-right font-mono text-text-dim">
+                  {fmtNum(s.total_tokens)}
+                </td>
+                <td className="px-2 py-2 text-right font-mono">
+                  {fmtCost(s.cost_usd)}
+                </td>
+                <td className="px-2 py-2 text-right font-mono text-text-dim">
+                  {fmtWhen(s.started_at)}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {data.total > PAGE_SIZE && (
+          <div className="mt-3 flex items-center justify-between text-xs">
+            <span className="font-mono text-text-subtle">
+              {offset + 1}–{Math.min(offset + PAGE_SIZE, data.total)} of{' '}
+              {data.total}
+            </span>
+            <div className="flex gap-1">
+              <button
+                type="button"
+                disabled={page === 0}
+                onClick={() => setPage((p) => Math.max(0, p - 1))}
+                className="rounded px-2 py-1 font-mono text-text-dim hover:text-text disabled:opacity-40 disabled:hover:text-text-dim"
+              >
+                ← prev
+              </button>
+              <button
+                type="button"
+                disabled={offset + PAGE_SIZE >= data.total}
+                onClick={() => setPage((p) => p + 1)}
+                className="rounded px-2 py-1 font-mono text-text-dim hover:text-text disabled:opacity-40 disabled:hover:text-text-dim"
+              >
+                next →
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+    ) : null
+
+  const emptyContent =
+    !(isLoading || isError) && (!data || data.items.length === 0) ? (
+      <p className="py-4 text-text-subtle text-xs">
+        No sessions in this window
+      </p>
+    ) : null
+
   return (
     <>
       <Card>
@@ -174,106 +281,9 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
             )}
           </div>
         </CardHeader>
-        {isLoading ? (
-          <Skeleton className="h-40" />
-        ) : isError ? (
-          <PanelError error={error} label="top sessions" />
-        ) : !data || data.items.length === 0 ? (
-          <p className="py-4 text-text-subtle text-xs">
-            No sessions in this window
-          </p>
-        ) : (
-          <div className="overflow-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-border/50 border-b text-text-subtle">
-                  <th className="px-2 py-1.5 text-left font-medium">
-                    Title / CWD
-                  </th>
-                  <th className="hidden px-2 py-1.5 text-left font-medium sm:table-cell">
-                    Model
-                  </th>
-                  {COLS.map((col) => (
-                    <th
-                      key={col.key}
-                      className={`text-${col.align} px-2 py-1.5 font-medium ${
-                        sort === col.key ? 'text-text' : ''
-                      }`}
-                    >
-                      <button
-                        onClick={() => {
-                          setSort(col.key)
-                          setPage(0)
-                        }}
-                        className="hover:text-text"
-                      >
-                        {col.label}
-                        {sort === col.key && <span className="ml-1">↓</span>}
-                      </button>
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {data.items.map((s) => (
-                  <tr
-                    key={s.session_id}
-                    onClick={() => setSelected(s)}
-                    className="cursor-pointer border-border/40 border-b hover:bg-surface-2/50"
-                  >
-                    <td className="max-w-xs px-2 py-2">
-                      <div className="truncate text-text">
-                        {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
-                      </div>
-                      <div className="truncate font-mono text-text-subtle">
-                        {shortCwd(s.cwd)}
-                      </div>
-                    </td>
-                    <td className="hidden px-2 py-2 font-mono text-text-dim sm:table-cell">
-                      {s.model ?? '—'}
-                    </td>
-                    <td className="px-2 py-2 text-right font-mono">
-                      {fmtNum(s.effective_tokens)}
-                    </td>
-                    <td className="px-2 py-2 text-right font-mono text-text-dim">
-                      {fmtNum(s.total_tokens)}
-                    </td>
-                    <td className="px-2 py-2 text-right font-mono">
-                      {fmtCost(s.cost_usd)}
-                    </td>
-                    <td className="px-2 py-2 text-right font-mono text-text-dim">
-                      {fmtWhen(s.started_at)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            {data.total > PAGE_SIZE && (
-              <div className="mt-3 flex items-center justify-between text-xs">
-                <span className="font-mono text-text-subtle">
-                  {offset + 1}–{Math.min(offset + PAGE_SIZE, data.total)} of{' '}
-                  {data.total}
-                </span>
-                <div className="flex gap-1">
-                  <button
-                    disabled={page === 0}
-                    onClick={() => setPage((p) => Math.max(0, p - 1))}
-                    className="rounded px-2 py-1 font-mono text-text-dim hover:text-text disabled:opacity-40 disabled:hover:text-text-dim"
-                  >
-                    ← prev
-                  </button>
-                  <button
-                    disabled={offset + PAGE_SIZE >= data.total}
-                    onClick={() => setPage((p) => p + 1)}
-                    className="rounded px-2 py-1 font-mono text-text-dim hover:text-text disabled:opacity-40 disabled:hover:text-text-dim"
-                  >
-                    next →
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
+        {tableContent}
+        {emptyContent}
+        {tableData}
       </Card>
       {selected && (
         <SessionDrawer session={selected} onClose={() => setSelected(null)} />

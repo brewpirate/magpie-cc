@@ -602,12 +602,15 @@ export function sessionsRouter(db: Database) {
 
   app.openapi(getOutcomes, (c) => {
     const { range } = c.req.valid('query')
-    const dayFilter =
-      range === 'today'
-        ? "DATE(started_at,'localtime') = DATE('now','localtime')"
-        : range === '7d'
-          ? "DATE(started_at,'localtime') >= DATE('now','-6 days','localtime')"
-          : "DATE(started_at,'localtime') >= DATE('now','-29 days','localtime')"
+    let dayFilter: string
+    if (range === 'today')
+      dayFilter = "DATE(started_at,'localtime') = DATE('now','localtime')"
+    else if (range === '7d')
+      dayFilter =
+        "DATE(started_at,'localtime') >= DATE('now','-6 days','localtime')"
+    else
+      dayFilter =
+        "DATE(started_at,'localtime') >= DATE('now','-29 days','localtime')"
 
     const daily = db
       .prepare(`
@@ -655,12 +658,15 @@ export function sessionsRouter(db: Database) {
 
   app.openapi(getByProject, (c) => {
     const { range } = c.req.valid('query')
-    const dayFilter =
-      range === 'today'
-        ? "DATE(started_at,'localtime') = DATE('now','localtime')"
-        : range === '7d'
-          ? "DATE(started_at,'localtime') >= DATE('now','-6 days','localtime')"
-          : "DATE(started_at,'localtime') >= DATE('now','-29 days','localtime')"
+    let dayFilter: string
+    if (range === 'today')
+      dayFilter = "DATE(started_at,'localtime') = DATE('now','localtime')"
+    else if (range === '7d')
+      dayFilter =
+        "DATE(started_at,'localtime') >= DATE('now','-6 days','localtime')"
+    else
+      dayFilter =
+        "DATE(started_at,'localtime') >= DATE('now','-29 days','localtime')"
 
     const projects = db
       .prepare(`

@@ -101,6 +101,7 @@ export function CommandPalette({
                 className="flex-1 bg-transparent text-sm text-text placeholder-text-subtle outline-none"
               />
               <button
+                type="button"
                 onClick={onClose}
                 className="text-text-dim transition-colors hover:text-text"
               >
@@ -111,6 +112,7 @@ export function CommandPalette({
               {filtered.map((item) => (
                 <li key={item.id}>
                   <button
+                    type="button"
                     onClick={item.action}
                     className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
                   >

@@ -26,7 +26,7 @@ function pushToBuffer(s: Session, chunk: Uint8Array): void {
   s.buffer.push(chunk)
   s.bufferBytes += chunk.byteLength
   while (s.bufferBytes > BUFFER_MAX && s.buffer.length > 1) {
-    const dropped = s.buffer.shift()!
+    const dropped = s.buffer.shift() as Uint8Array
     s.bufferBytes -= dropped.byteLength
   }
 }

@@ -42,6 +42,7 @@ export function WindowControlBar({
       <div className="flex gap-1">
         {PRESETS.map((p) => (
           <button
+            type="button"
             key={p}
             onClick={() =>
               onChange({ range: p, ...(cwdFilter ? { cwd: cwdFilter } : {}) })
@@ -56,6 +57,7 @@ export function WindowControlBar({
           </button>
         ))}
         <button
+          type="button"
           onClick={() => {
             const to = new Date()
             const from = new Date(to.getTime() - 24 * 3600 * 1000)
@@ -111,6 +113,7 @@ export function WindowControlBar({
 
       {cwdFilter && onClearCwd && (
         <button
+          type="button"
           onClick={onClearCwd}
           className="flex items-center gap-1 rounded bg-accent/10 px-2 py-1 font-mono text-accent text-xs hover:bg-accent/20"
           title="Clear cwd filter"

@@ -69,12 +69,13 @@ function TotpModal({
   }
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onCancel()
-      }}
-    >
+    <div className="fixed inset-0 z-50 flex items-center justify-center">
+      <button
+        type="button"
+        className="absolute inset-0 bg-black/60"
+        aria-label="Cancel"
+        onClick={onCancel}
+      />
       <form
         onSubmit={submit}
         className="flex w-[360px] flex-col gap-3 rounded-xl border border-[#2a2a3d] bg-[#12121a] p-6 shadow-2xl"
@@ -136,6 +137,7 @@ function ConnButton({
   if (state === 'connected') {
     return (
       <button
+        type="button"
         onClick={onDisconnect}
         className="rounded border border-[#10b981]/30 bg-[#10b981]/10 px-2 py-0.5 font-mono text-[#10b981] text-xs transition-colors hover:border-[#ef4444]/40 hover:bg-[#ef4444]/10 hover:text-[#ef4444]"
         title="Click to disconnect (PTY stays alive 10 min for reconnect)"
@@ -147,6 +149,7 @@ function ConnButton({
   // idle or disconnected
   return (
     <button
+      type="button"
       onClick={onConnect}
       className="rounded border border-[#4d7cff]/30 bg-[#4d7cff]/10 px-2 py-0.5 font-mono text-[#4d7cff] text-xs transition-colors hover:bg-[#4d7cff]/20"
     >
@@ -446,6 +449,7 @@ function TerminalPage() {
             session: <code className="text-[#8888a0]">{sid.slice(0, 8)}</code>
           </span>
           <button
+            type="button"
             onClick={resetTerminal}
             className="text-[#8888a0] transition-colors hover:text-[#ef4444]"
             title="Kill the current session and start fresh"

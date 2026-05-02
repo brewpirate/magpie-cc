@@ -56,6 +56,7 @@ export function Sheet({
             <div className="flex shrink-0 items-center justify-between border-border border-b px-6 py-4">
               <h2 className="font-semibold text-sm text-text">{title}</h2>
               <button
+                type="button"
                 ref={firstFocusRef}
                 onClick={onClose}
                 className="rounded p-1 text-text-dim transition-colors hover:bg-surface-2 hover:text-text"

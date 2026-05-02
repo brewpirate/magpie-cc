@@ -158,6 +158,7 @@ function KeyValueEditor({
             className="flex-1 rounded border border-border bg-surface-2 px-3 py-1.5 font-mono text-sm text-text focus:border-accent focus:outline-none"
           />
           <button
+            type="button"
             onClick={() => update(rows.filter((r) => r.id !== row.id))}
             className="shrink-0 p-1 text-text-subtle transition-colors hover:text-status-red"
             aria-label="Remove row"
@@ -167,6 +168,7 @@ function KeyValueEditor({
         </div>
       ))}
       <button
+        type="button"
         onClick={() =>
           update([...rows, { id: String(Date.now()), key: '', value: '' }])
         }
@@ -226,6 +228,7 @@ function StringListEditor({
             className={`flex-1 rounded border border-border bg-surface-2 px-3 py-1.5 font-mono text-sm text-text focus:border-accent focus:outline-none`}
           />
           <button
+            type="button"
             onClick={() => update(rows.filter((r) => r.id !== row.id))}
             className="shrink-0 p-1 text-text-subtle transition-colors hover:text-status-red"
             aria-label="Remove entry"
@@ -235,6 +238,7 @@ function StringListEditor({
         </div>
       ))}
       <button
+        type="button"
         onClick={() => update([...rows, { id: String(Date.now()), value: '' }])}
         className="flex items-center gap-1.5 px-1 py-1 text-text-subtle text-xs transition-colors hover:text-text"
       >
@@ -298,10 +302,14 @@ function HookRulesEditor({
         >
           <div className="grid flex-1 grid-cols-2 gap-2">
             <div>
-              <label className="mb-1 block text-text-subtle text-xs">
+              <label
+                htmlFor={`hook-matcher-${row.id}`}
+                className="mb-1 block text-text-subtle text-xs"
+              >
                 Matcher
               </label>
               <input
+                id={`hook-matcher-${row.id}`}
                 value={row.matcher}
                 onChange={(e) =>
                   update(
@@ -315,10 +323,14 @@ function HookRulesEditor({
               />
             </div>
             <div>
-              <label className="mb-1 block text-text-subtle text-xs">
+              <label
+                htmlFor={`hook-command-${row.id}`}
+                className="mb-1 block text-text-subtle text-xs"
+              >
                 Command
               </label>
               <input
+                id={`hook-command-${row.id}`}
                 value={row.command}
                 onChange={(e) =>
                   update(
@@ -333,6 +345,7 @@ function HookRulesEditor({
             </div>
           </div>
           <button
+            type="button"
             onClick={() => update(rows.filter((r) => r.id !== row.id))}
             className="mt-5 shrink-0 p-1 text-text-subtle transition-colors hover:text-status-red"
             aria-label="Remove rule"
@@ -342,6 +355,7 @@ function HookRulesEditor({
         </div>
       ))}
       <button
+        type="button"
         onClick={() =>
           update([
             ...rows,
@@ -433,6 +447,7 @@ function HookSubSection({
   return (
     <div className="mb-2 overflow-hidden rounded-lg border border-border">
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center justify-between bg-surface-2 px-4 py-3 transition-colors hover:bg-surface"
       >
@@ -473,7 +488,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
   const [deleting, setDeleting] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
 
-  function load() {
+  const load = useCallback(() => {
     setLoading(true)
     api
       .ccSettingsBackups()
@@ -485,7 +500,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
         setError(e instanceof Error ? e.message : 'Failed to load backups'),
       )
       .finally(() => setLoading(false))
-  }
+  }, [])
 
   useEffect(() => {
     load()
@@ -582,6 +597,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
+                    type="button"
                     onClick={() => restore(b.filename)}
                     disabled={
                       restoring === b.filename || deleting === b.filename
@@ -591,6 +607,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                     {restoring === b.filename ? 'Restoring…' : 'Restore'}
                   </button>
                   <button
+                    type="button"
                     onClick={() => deleteBackup(b.filename)}
                     disabled={
                       restoring === b.filename || deleting === b.filename
@@ -754,8 +771,8 @@ export function ClaudeSettingsPage() {
           <div className="mb-2 h-6 w-48 animate-pulse rounded bg-surface-2" />
           <div className="h-4 w-96 animate-pulse rounded bg-surface-2" />
         </div>
-        {[...Array(4)].map((_, i) => (
-          <Card key={i}>
+        {(['general', 'ux', 'env', 'permissions'] as const).map((section) => (
+          <Card key={section}>
             <CardContent>
               <Skeleton className="h-32 w-full" />
             </CardContent>

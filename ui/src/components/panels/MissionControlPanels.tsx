@@ -113,6 +113,7 @@ export function EmergencyStopBanner() {
         {data.queued > 0 ? `, ${data.queued} queued` : ''}
       </span>
       <button
+        type="button"
         onClick={stopAll}
         className="flex items-center gap-1.5 rounded-lg bg-status-red/20 px-3 py-1 font-mono text-sm transition-colors hover:bg-status-red/30"
       >
@@ -212,9 +213,9 @@ function TaskDetailDrawer({
             <div>
               <p className="kicker mb-2">Recent Tool Calls</p>
               <div className="max-h-48 space-y-1 overflow-y-auto">
-                {tools?.map((t, i) => (
+                {tools?.map((t) => (
                   <div
-                    key={i}
+                    key={`${t.tool_name}-${t.ts}`}
                     className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
                   >
                     <span className="shrink-0 font-mono text-text-subtle">
@@ -239,6 +240,7 @@ function TaskDetailDrawer({
           <div className="flex flex-wrap gap-2 pt-2">
             {task.status === 'awaiting_approval' && (
               <button
+                type="button"
                 onClick={approve}
                 className="flex items-center gap-1.5 rounded-lg bg-status-yellow/10 px-3 py-1.5 font-mono text-status-yellow text-xs transition-colors hover:bg-status-yellow/20"
               >
@@ -247,6 +249,7 @@ function TaskDetailDrawer({
             )}
             {task.status === 'failed' && (
               <button
+                type="button"
                 onClick={rerun}
                 className="flex items-center gap-1.5 rounded-lg bg-accent/10 px-3 py-1.5 font-mono text-accent text-xs transition-colors hover:bg-accent/20"
               >
@@ -257,6 +260,7 @@ function TaskDetailDrawer({
               task.status,
             ) && (
               <button
+                type="button"
                 onClick={cancel}
                 className="flex items-center gap-1.5 rounded-lg bg-status-red/10 px-3 py-1.5 font-mono text-status-red text-xs transition-colors hover:bg-status-red/20"
               >
@@ -265,6 +269,7 @@ function TaskDetailDrawer({
             )}
             {['completed', 'failed', 'cancelled'].includes(task.status) && (
               <button
+                type="button"
                 onClick={remove}
                 className="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 font-mono text-text-subtle text-xs transition-colors hover:bg-border"
               >
@@ -283,6 +288,7 @@ function TaskDetailDrawer({
 function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
   return (
     <button
+      type="button"
       onClick={onClick}
       className="w-full rounded-lg border border-border/50 bg-surface-2 px-3 py-2.5 text-left transition-colors hover:bg-border"
     >
@@ -330,6 +336,7 @@ export function TaskBoard() {
           <div className="flex items-center justify-between">
             <CardTitle>Task Board</CardTitle>
             <button
+              type="button"
               onClick={() => setComposing(true)}
               className="font-mono text-accent text-xs transition-colors hover:text-accent/80"
             >
@@ -445,8 +452,11 @@ function TaskComposerSheet({
     <Sheet open title="New Task" onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <div>
-          <label className="kicker mb-1 block">Title</label>
+          <label htmlFor="task-title" className="kicker mb-1 block">
+            Title
+          </label>
           <input
+            id="task-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Optional — defaults to first 60 chars of prompt"
@@ -454,8 +464,11 @@ function TaskComposerSheet({
           />
         </div>
         <div>
-          <label className="kicker mb-1 block">Prompt *</label>
+          <label htmlFor="task-prompt" className="kicker mb-1 block">
+            Prompt *
+          </label>
           <textarea
+            id="task-prompt"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             rows={5}
@@ -466,8 +479,11 @@ function TaskComposerSheet({
         </div>
         <div className="grid grid-cols-2 gap-3">
           <div>
-            <label className="kicker mb-1 block">CWD</label>
+            <label htmlFor="task-cwd" className="kicker mb-1 block">
+              CWD
+            </label>
             <input
+              id="task-cwd"
               value={cwd}
               onChange={(e) => setCwd(e.target.value)}
               placeholder="~/Projects/..."
@@ -475,8 +491,11 @@ function TaskComposerSheet({
             />
           </div>
           <div>
-            <label className="kicker mb-1 block">Model</label>
+            <label htmlFor="task-model" className="kicker mb-1 block">
+              Model
+            </label>
             <select
+              id="task-model"
               value={model}
               onChange={(e) => setModel(e.target.value)}
               className={selectCls}
@@ -492,8 +511,11 @@ function TaskComposerSheet({
         </div>
         <div className="grid grid-cols-3 gap-3">
           <div>
-            <label className="kicker mb-1 block">Priority</label>
+            <label htmlFor="task-priority" className="kicker mb-1 block">
+              Priority
+            </label>
             <select
+              id="task-priority"
               value={priority}
               onChange={(e) =>
                 setPriority(e.target.value as 'high' | 'medium' | 'low')
@@ -506,8 +528,11 @@ function TaskComposerSheet({
             </select>
           </div>
           <div>
-            <label className="kicker mb-1 block">Risk</label>
+            <label htmlFor="task-risk" className="kicker mb-1 block">
+              Risk
+            </label>
             <select
+              id="task-risk"
               value={riskLevel}
               onChange={(e) =>
                 setRiskLevel(e.target.value as 'low' | 'medium' | 'high')
@@ -520,8 +545,11 @@ function TaskComposerSheet({
             </select>
           </div>
           <div>
-            <label className="kicker mb-1 block">Mode</label>
+            <label htmlFor="task-mode" className="kicker mb-1 block">
+              Mode
+            </label>
             <select
+              id="task-mode"
               value={executionMode}
               onChange={(e) =>
                 setExecutionMode(e.target.value as 'stream' | 'classic')
@@ -534,8 +562,11 @@ function TaskComposerSheet({
           </div>
         </div>
         <div>
-          <label className="kicker mb-1 block">Quadrant</label>
+          <label htmlFor="task-quadrant" className="kicker mb-1 block">
+            Quadrant
+          </label>
           <select
+            id="task-quadrant"
             value={quadrant}
             onChange={(e) => setQuadrant(e.target.value)}
             className={selectCls}
@@ -578,11 +609,11 @@ function TaskComposerSheet({
           disabled={saving || !prompt.trim()}
           className="w-full rounded-lg bg-accent/20 py-2 font-mono text-accent text-sm transition-colors hover:bg-accent/30 disabled:opacity-40"
         >
-          {saving
-            ? 'Creating…'
-            : requiresApproval
-              ? 'Create (needs approval)'
-              : 'Create Task'}
+          {(() => {
+            if (saving) return 'Creating…'
+            if (requiresApproval) return 'Create (needs approval)'
+            return 'Create Task'
+          })()}
         </button>
       </form>
     </Sheet>
@@ -615,6 +646,7 @@ export function SchedulesCard() {
           <div className="flex items-center justify-between">
             <CardTitle>Schedules</CardTitle>
             <button
+              type="button"
               onClick={() => setComposing(true)}
               className="font-mono text-accent text-xs transition-colors hover:text-accent/80"
             >
@@ -641,12 +673,14 @@ export function SchedulesCard() {
                   </p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => toggleEnabled(s)}
                   className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${s.enabled ? 'bg-status-green/15 text-status-green' : 'text-text-subtle hover:text-text-dim'}`}
                 >
                   {s.enabled ? 'on' : 'off'}
                 </button>
                 <button
+                  type="button"
                   onClick={() => remove(s.schedule_id)}
                   className="text-text-subtle transition-colors hover:text-status-red"
                 >
@@ -749,8 +783,11 @@ function ScheduleComposerSheet({
     <Sheet open title="New Schedule" onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
         <div>
-          <label className="kicker mb-1 block">Title</label>
+          <label htmlFor="sched-title" className="kicker mb-1 block">
+            Title
+          </label>
           <input
+            id="sched-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Daily standup, weekly review…"
@@ -758,13 +795,16 @@ function ScheduleComposerSheet({
           />
         </div>
         <div>
-          <label className="kicker mb-2 block">Schedule</label>
+          <label htmlFor="sched-hour" className="kicker mb-2 block">
+            Schedule
+          </label>
           <div className="mb-3 flex items-end gap-3">
             <div>
               <span className="mb-1 block text-text-subtle text-xs">
                 Hour (0–23)
               </span>
               <input
+                id="sched-hour"
                 type="number"
                 min={0}
                 max={23}
@@ -790,7 +830,7 @@ function ScheduleComposerSheet({
           <div className="flex flex-wrap gap-1.5">
             {dowLabels.map((l, d) => (
               <button
-                key={d}
+                key={l}
                 type="button"
                 onClick={() => toggleDow(d)}
                 className={`rounded px-2.5 py-1 font-mono text-xs transition-colors ${dows.includes(d) ? 'bg-accent/20 text-accent' : 'bg-surface-2 text-text-subtle hover:text-text-dim'}`}
@@ -805,7 +845,7 @@ function ScheduleComposerSheet({
           {next3.length > 0 && (
             <div className="mt-1 space-y-0.5">
               {next3.map((d, i) => (
-                <p key={i} className="text-text-subtle text-xs">
+                <p key={d} className="text-text-subtle text-xs">
                   Next{i > 0 ? ` +${i}` : ''}: {d}
                 </p>
               ))}
@@ -813,8 +853,11 @@ function ScheduleComposerSheet({
           )}
         </div>
         <div>
-          <label className="kicker mb-1 block">Prompt *</label>
+          <label htmlFor="sched-prompt" className="kicker mb-1 block">
+            Prompt *
+          </label>
           <textarea
+            id="sched-prompt"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             rows={4}
@@ -823,8 +866,11 @@ function ScheduleComposerSheet({
           />
         </div>
         <div>
-          <label className="kicker mb-1 block">CWD</label>
+          <label htmlFor="sched-cwd" className="kicker mb-1 block">
+            CWD
+          </label>
           <input
+            id="sched-cwd"
             value={cwd}
             onChange={(e) => setCwd(e.target.value)}
             placeholder="~/Projects/…"
@@ -883,6 +929,7 @@ export function DecisionsCard() {
           ))}
           {resolved.length > 0 && (
             <button
+              type="button"
               onClick={() => setShowResolved((v) => !v)}
               className="mt-2 flex w-full items-center gap-1.5 border-border/40 border-t pt-2 text-text-subtle text-xs transition-colors hover:text-text-dim"
             >
@@ -935,6 +982,7 @@ function DecisionRow({
   return (
     <div className="overflow-hidden rounded-lg border border-status-amber/30 bg-status-amber/5">
       <button
+        type="button"
         onClick={() => setExpanded((v) => !v)}
         className="flex w-full items-start gap-2 px-3 py-2.5 text-left transition-colors hover:bg-status-amber/10"
       >
@@ -972,6 +1020,7 @@ function DecisionRow({
           />
           <div className="flex gap-2">
             <button
+              type="button"
               onClick={submit}
               disabled={saving || !answer.trim()}
               className="flex-1 rounded-lg bg-accent/20 py-1.5 font-mono text-accent text-xs transition-colors hover:bg-accent/30 disabled:opacity-40"
@@ -979,6 +1028,7 @@ function DecisionRow({
               Answer
             </button>
             <button
+              type="button"
               onClick={dismiss}
               disabled={saving}
               className="rounded-lg bg-surface-2 px-3 py-1.5 font-mono text-text-subtle text-xs transition-colors hover:bg-border disabled:opacity-40"
@@ -1048,6 +1098,7 @@ export function InboxCard() {
               </span>
               {!m.read && (
                 <button
+                  type="button"
                   onClick={() => markRead(m.message_id)}
                   className="shrink-0 text-text-subtle text-xs transition-colors hover:text-text-dim"
                 >
@@ -1055,6 +1106,7 @@ export function InboxCard() {
                 </button>
               )}
               <button
+                type="button"
                 onClick={() => remove(m.message_id)}
                 className="shrink-0 text-text-subtle transition-colors hover:text-status-red"
               >

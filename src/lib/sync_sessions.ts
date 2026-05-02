@@ -259,13 +259,11 @@ export async function syncSessions(db: Database, _once = false): Promise<void> {
       // session is open (ended_at IS NULL) — needed when ended_at was cleared after a bad sync.
       const sessionNeedsEndedAt =
         sessionOpen && sessionRow?.ended_at === null && offsetRow !== null
-      const startOffset = sessionNeedsEndedAt
-        ? 0
-        : mtimeChanged && offsetRow
+      const offsetFromRow =
+        (mtimeChanged && offsetRow) || (sessionOpen && offsetRow)
           ? offsetRow.offset
-          : sessionOpen && offsetRow
-            ? offsetRow.offset
-            : 0
+          : 0
+      const startOffset = sessionNeedsEndedAt ? 0 : offsetFromRow
 
       const fd = openSync(fullPath, 'r')
       const fileSize = stat.size

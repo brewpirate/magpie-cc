@@ -7,11 +7,11 @@ const RQ = z.object({
 })
 
 function dayFilter(range: string, col = 'timestamp') {
-  return range === 'today'
-    ? `DATE(${col},'localtime') = DATE('now','localtime')`
-    : range === '7d'
-      ? `DATE(${col},'localtime') >= DATE('now','-6 days','localtime')`
-      : `DATE(${col},'localtime') >= DATE('now','-29 days','localtime')`
+  if (range === 'today')
+    return `DATE(${col},'localtime') = DATE('now','localtime')`
+  if (range === '7d')
+    return `DATE(${col},'localtime') >= DATE('now','-6 days','localtime')`
+  return `DATE(${col},'localtime') >= DATE('now','-29 days','localtime')`
 }
 
 const getTokens = createRoute({
@@ -457,12 +457,10 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getTokens, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df =
-      range === 'today'
-        ? "date = DATE('now','localtime')"
-        : range === '7d'
-          ? "date >= DATE('now','-6 days','localtime')"
-          : "date >= DATE('now','-29 days','localtime')"
+    let df: string
+    if (range === 'today') df = "date = DATE('now','localtime')"
+    else if (range === '7d') df = "date >= DATE('now','-6 days','localtime')"
+    else df = "date >= DATE('now','-29 days','localtime')"
     const daily = db
       .prepare(
         `SELECT date, model, source, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_create_tokens) AS cache_create_tokens FROM token_usage WHERE ${df} GROUP BY date, model, source ORDER BY date DESC, model`,
@@ -486,12 +484,10 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getCache, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df =
-      range === 'today'
-        ? "date = DATE('now','localtime')"
-        : range === '7d'
-          ? "date >= DATE('now','-6 days','localtime')"
-          : "date >= DATE('now','-29 days','localtime')"
+    let df: string
+    if (range === 'today') df = "date = DATE('now','localtime')"
+    else if (range === '7d') df = "date >= DATE('now','-6 days','localtime')"
+    else df = "date >= DATE('now','-29 days','localtime')"
     const t = db
       .prepare(
         `SELECT SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${df}`,
@@ -842,7 +838,10 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getCacheRegression, (c) => {
     const win = c.req.valid('query').window
-    const days = win === '30d' ? 30 : win === '14d' ? 14 : 7
+    let days: number
+    if (win === '30d') days = 30
+    else if (win === '14d') days = 14
+    else days = 7
     const cd = db
       .prepare(
         `SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE date >= DATE('now','-${days} days','localtime') GROUP BY date ORDER BY date`,

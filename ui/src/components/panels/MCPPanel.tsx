@@ -25,6 +25,10 @@ function ToolRow({
     errorRate: number
   }
 }) {
+  const p95Val = tool.p95Ms ?? 0
+  let p95Color = 'text-text'
+  if (p95Val >= 10000) p95Color = 'text-status-red'
+  else if (p95Val < 500) p95Color = 'text-status-green'
   return (
     <tr className="border-border/40 border-b hover:bg-surface-2/50">
       <td className="py-1.5 pr-4 pl-4 font-mono text-text-dim text-xs">
@@ -33,9 +37,7 @@ function ToolRow({
       <td className="text-right font-mono text-text text-xs">
         {fmtMs(tool.p50Ms)}
       </td>
-      <td
-        className={`text-right font-mono text-xs ${(tool.p95Ms ?? 0) >= 10000 ? 'text-status-red' : (tool.p95Ms ?? 0) < 500 ? 'text-status-green' : 'text-text'}`}
-      >
+      <td className={`text-right font-mono text-xs ${p95Color}`}>
         {fmtMs(tool.p95Ms)}
       </td>
       <td className="text-right font-mono text-text-subtle text-xs">
@@ -68,9 +70,36 @@ function ServerRow({
   const [open, setOpen] = useState(defaultOpen)
   const { data, isLoading } = useMcpTools(server.server, range, open)
 
+  const toolTable = !data?.tools.length ? (
+    <p className="px-8 py-2 text-text-subtle text-xs">No tool data for range</p>
+  ) : (
+    <table className="w-full text-xs">
+      <thead>
+        <tr className="text-text-subtle">
+          <th className="py-1 pl-4 text-left font-mono font-normal">Tool</th>
+          <th className="text-right font-mono font-normal">p50</th>
+          <th className="text-right font-mono font-normal">p95</th>
+          <th className="text-right font-mono font-normal">N</th>
+          <th className="pr-2 text-right font-mono font-normal">err%</th>
+        </tr>
+      </thead>
+      <tbody>
+        {data.tools.map((t) => (
+          <ToolRow key={t.tool} tool={t} />
+        ))}
+      </tbody>
+    </table>
+  )
+  const toolContent = isLoading ? (
+    <div className="mx-3 h-12 animate-pulse rounded bg-surface-2" />
+  ) : (
+    toolTable
+  )
+
   return (
     <div className="border-border/40 border-b last:border-0">
       <button
+        type="button"
         onClick={() => setOpen((v) => !v)}
         className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2/60"
       >
@@ -96,38 +125,7 @@ function ServerRow({
         )}
       </button>
 
-      {open && (
-        <div className="pb-2">
-          {isLoading ? (
-            <div className="mx-3 h-12 animate-pulse rounded bg-surface-2" />
-          ) : !data?.tools.length ? (
-            <p className="px-8 py-2 text-text-subtle text-xs">
-              No tool data for range
-            </p>
-          ) : (
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="text-text-subtle">
-                  <th className="py-1 pl-4 text-left font-mono font-normal">
-                    Tool
-                  </th>
-                  <th className="text-right font-mono font-normal">p50</th>
-                  <th className="text-right font-mono font-normal">p95</th>
-                  <th className="text-right font-mono font-normal">N</th>
-                  <th className="pr-2 text-right font-mono font-normal">
-                    err%
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {data.tools.map((t) => (
-                  <ToolRow key={t.tool} tool={t} />
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
+      {open && <div className="pb-2">{toolContent}</div>}
     </div>
   )
 }
@@ -147,6 +145,7 @@ export function MCPPanel() {
           <div className="flex gap-1">
             {(['today', '7d', '30d'] as Range[]).map((r) => (
               <button
+                type="button"
                 key={r}
                 onClick={() => setRange(r)}
                 className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-accent/20 text-accent' : 'text-text-subtle hover:text-text-dim'}`}

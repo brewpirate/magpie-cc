@@ -218,11 +218,7 @@ export function schedulesRouter(db: Database) {
         prompt ?? (existing.prompt as string),
         cwd !== undefined ? cwd : (existing.cwd as string | null),
         model !== undefined ? model : (existing.model as string | null),
-        enabled !== undefined
-          ? enabled
-            ? 1
-            : 0
-          : (existing.enabled as number),
+        enabled !== undefined ? Number(enabled) : (existing.enabled as number),
         nextFireAt(newCron)?.toISOString() ?? null,
         id,
       )

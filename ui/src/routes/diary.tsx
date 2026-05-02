@@ -72,7 +72,7 @@ function DiaryPage() {
     error: entryErrorVal,
   } = useQuery({
     queryKey: ['diary-entry', effectiveDate],
-    queryFn: () => api.diaryEntry(effectiveDate!),
+    queryFn: () => api.diaryEntry(effectiveDate as string),
     staleTime: 30_000,
     enabled: !!effectiveDate,
   })
@@ -107,6 +107,7 @@ function DiaryPage() {
       {/* Sidebar */}
       <aside className="flex min-h-[60vh] flex-col gap-3 rounded-xl border border-border bg-surface p-3 lg:min-h-[80vh]">
         <button
+          type="button"
           onClick={openCapture}
           className="flex items-center justify-center gap-2 rounded-lg border border-accent/40 bg-accent/15 px-3 py-2 font-mono text-accent text-sm transition-colors hover:bg-accent/20"
           title={`Quick capture (${MOD_KEY}+D)`}
@@ -149,6 +150,7 @@ function DiaryPage() {
             const active = e.date === effectiveDate
             return (
               <button
+                type="button"
                 key={e.date}
                 onClick={() => setSelectedDate(e.date)}
                 className={`w-full rounded-lg px-2 py-1.5 text-left transition-colors ${
@@ -205,6 +207,7 @@ function DiaryPage() {
                 </div>
               </div>
               <button
+                type="button"
                 onClick={handleOpenInEditor}
                 disabled={openingEditor}
                 className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 font-mono text-text-subtle text-xs transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-50"
@@ -256,8 +259,8 @@ function EntryBody({ entry }: { entry: DiaryEntry }) {
           </ReactMarkdown>
         </article>
       )}
-      {entry.blocks.map((block, i) => (
-        <BlockView key={`${block.time}-${i}`} block={block} />
+      {entry.blocks.map((block) => (
+        <BlockView key={block.time} block={block} />
       ))}
     </div>
   )

@@ -43,6 +43,7 @@ function AccountRow({
         )}
       </div>
       <button
+        type="button"
         onClick={() => onSwitch(account.id)}
         disabled={!!switching}
         className="ml-3 shrink-0 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-accent text-xs transition-colors hover:bg-accent/20 disabled:opacity-50"
