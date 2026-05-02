@@ -80,12 +80,20 @@ describe("GET /", () => {
     expect(body.settings.env).toEqual({ FOO: "bar" });
   });
 
-  test("returns { settings: {} } (not 500) when file contains malformed JSON", async () => {
+  test("returns parseError: true (not 500) when file contains malformed JSON", async () => {
     writeFileSync(settingsFile, "this is not json {{}", "utf-8");
     const res = await get("/");
     expect(res.status).toBe(200);
-    const body = await res.json() as { settings: unknown };
+    const body = await res.json() as { settings: unknown; parseError?: boolean };
     expect(body.settings).toEqual({});
+    expect(body.parseError).toBe(true);
+  });
+
+  test("does not set parseError when file is valid", async () => {
+    writeFileSync(settingsFile, JSON.stringify({ model: "claude-sonnet-4-6" }), "utf-8");
+    const res = await get("/");
+    const body = await res.json() as { parseError?: boolean };
+    expect(body.parseError).toBeUndefined();
   });
 });
 
@@ -264,6 +272,52 @@ describe("POST /backups/:filename/restore", () => {
     expect(res.status).toBe(404);
     const body = await res.json() as { error: string };
     expect(body.error).toMatch(/not found/i);
+  });
+
+  test("returns 500 when backup file contains invalid JSON", async () => {
+    const backupDir = join(tmpDir, "settings_backups");
+    mkdirSync(backupDir, { recursive: true });
+    const fname = "settings.2026-01-01T10-00-00-000Z.json";
+    writeFileSync(join(backupDir, fname), "not valid json {{", "utf-8");
+
+    const res = await restore(fname);
+    expect(res.status).toBe(500);
+    const body = await res.json() as { error: string };
+    expect(body.error).toMatch(/invalid json/i);
+  });
+});
+
+// ---- DELETE /backups/:filename ----
+
+async function del(filename: string) {
+  const app = makeApp();
+  return app.fetch(
+    new Request(`http://localhost/backups/${filename}`, { method: "DELETE" }),
+  );
+}
+
+describe("DELETE /backups/:filename", () => {
+  test("deletes the backup file and returns { ok: true }", async () => {
+    const backupDir = join(tmpDir, "settings_backups");
+    mkdirSync(backupDir, { recursive: true });
+    const fname = "settings.2026-01-01T10-00-00-000Z.json";
+    writeFileSync(join(backupDir, fname), "{}", "utf-8");
+
+    const res = await del(fname);
+    expect(res.status).toBe(200);
+    const body = await res.json() as { ok: boolean };
+    expect(body.ok).toBe(true);
+    expect(existsSync(join(backupDir, fname))).toBe(false);
+  });
+
+  test("returns 404 for path traversal filename", async () => {
+    const res = await del("../../../etc/passwd");
+    expect(res.status).toBe(404);
+  });
+
+  test("returns 404 when backup does not exist", async () => {
+    const res = await del("settings.2026-01-01T10-00-00-000Z.json");
+    expect(res.status).toBe(404);
   });
 });
 

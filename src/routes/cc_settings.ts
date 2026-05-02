@@ -35,11 +35,18 @@ function pruneBackups(dir: string): void {
   } catch {}
 }
 
+function safeFilename(filename: string): boolean {
+  return /^settings\.[0-9A-Z-]+\.json$/.test(filename) && !filename.includes("/");
+}
+
 // ---- Schemas ----
 
 const ClaudeSettingsSchema = z.record(z.unknown());
 
-const GetSettingsResponse = z.object({ settings: ClaudeSettingsSchema });
+const GetSettingsResponse = z.object({
+  settings: ClaudeSettingsSchema,
+  parseError: z.boolean().optional(),
+});
 
 const BackupEntry = z.object({ filename: z.string(), ts: z.string(), size_bytes: z.number() });
 const ListBackupsResponse = z.object({ backups: z.array(BackupEntry) });
@@ -77,6 +84,16 @@ const restoreBackup = createRoute({
   },
 });
 
+const deleteBackup = createRoute({
+  method: "delete", path: "/backups/{filename}", tags: ["ClaudeSettings"], summary: "Delete a backup",
+  request: { params: BackupFilenameParam },
+  responses: {
+    200: { content: { "application/json": { schema: OkSchema } }, description: "OK" },
+    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Backup not found" },
+    500: { content: { "application/json": { schema: ErrorSchema } }, description: "Delete failed" },
+  },
+});
+
 // ---- Router ----
 
 export function ccSettingsRouter() {
@@ -90,7 +107,8 @@ export function ccSettingsRouter() {
       const parsed = JSON.parse(raw) as Record<string, unknown>;
       return c.json({ settings: parsed }, 200);
     } catch {
-      return c.json({ settings: {} }, 200);
+      // Return a flag instead of silently masking corruption — UI can warn the user.
+      return c.json({ settings: {}, parseError: true }, 200);
     }
   });
 
@@ -130,16 +148,31 @@ export function ccSettingsRouter() {
     const { filename } = c.req.valid("param");
     const dir = backupDir();
     const src = join(dir, filename);
-    // Sanitize: only allow filenames matching our pattern, no path traversal
-    if (!/^settings\.[0-9A-Z-]+\.json$/.test(filename) || filename.includes("/")) {
-      return c.json({ error: "invalid filename" }, 404);
-    }
+    if (!safeFilename(filename)) return c.json({ error: "invalid filename" }, 404);
     if (!existsSync(src)) return c.json({ error: "backup not found" }, 404);
+    // Reject corrupted backups before overwriting current settings.
+    try { JSON.parse(readFileSync(src, "utf-8")); } catch {
+      return c.json({ error: "backup file contains invalid JSON" }, 500);
+    }
     const p = settingsPath();
     try {
       mkdirSync(dirname(p), { recursive: true });
       saveBackup(p);
       copyFileSync(src, p);
+      return c.json({ ok: true as const }, 200);
+    } catch (e) {
+      return c.json({ error: String(e) }, 500);
+    }
+  });
+
+  app.openapi(deleteBackup, (c) => {
+    const { filename } = c.req.valid("param");
+    const dir = backupDir();
+    const target = join(dir, filename);
+    if (!safeFilename(filename)) return c.json({ error: "invalid filename" }, 404);
+    if (!existsSync(target)) return c.json({ error: "backup not found" }, 404);
+    try {
+      unlinkSync(target);
       return c.json({ ok: true as const }, 200);
     } catch (e) {
       return c.json({ error: String(e) }, 500);

@@ -434,7 +434,7 @@ export const api = {
     }),
 
   // Claude settings
-  ccSettings: () => apiFetch<{ settings: ClaudeSettings }>("/api/cc-settings"),
+  ccSettings: () => apiFetch<{ settings: ClaudeSettings; parseError?: boolean }>("/api/cc-settings"),
   saveCcSettings: (settings: ClaudeSettings) =>
     apiFetch<{ ok: boolean }>("/api/cc-settings", {
       method: "PUT",
@@ -444,6 +444,8 @@ export const api = {
   ccSettingsBackups: () => apiFetch<{ backups: ClaudeSettingsBackup[] }>("/api/cc-settings/backups"),
   restoreCcSettingsBackup: (filename: string) =>
     apiFetch<{ ok: boolean }>(`/api/cc-settings/backups/${encodeURIComponent(filename)}/restore`, { method: "POST" }),
+  deleteCcSettingsBackup: (filename: string) =>
+    apiFetch<{ ok: boolean }>(`/api/cc-settings/backups/${encodeURIComponent(filename)}`, { method: "DELETE" }),
 
   // Phase 2 — Emergency stop
   emergencyStop: (taskId?: string) =>

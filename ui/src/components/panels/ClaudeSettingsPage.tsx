@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useRef } from "react";
 import { Plus, Trash2, HelpCircle, ChevronDown, ChevronRight } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -187,6 +187,8 @@ function StringListEditor({
 
 // ---- HookRulesEditor ----
 
+interface HookEntry { id: string; matcher: string; command: string; }
+
 function HookRulesEditor({
   rules,
   onChange,
@@ -194,20 +196,30 @@ function HookRulesEditor({
   rules: ClaudeSettingsHookRule[];
   onChange: (r: ClaudeSettingsHookRule[]) => void;
 }) {
+  const [rows, setRows] = useState<HookEntry[]>(() =>
+    rules.map((r, i) => ({ id: String(i), matcher: r.matcher, command: r.hooks[0]?.command ?? "" }))
+  );
+
+  useEffect(() => {
+    setRows(rules.map((r, i) => ({ id: String(i), matcher: r.matcher, command: r.hooks[0]?.command ?? "" })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [JSON.stringify(rules)]);
+
+  function update(next: HookEntry[]) {
+    setRows(next);
+    onChange(next.map((r) => ({ matcher: r.matcher, hooks: [{ type: "command" as const, command: r.command }] })));
+  }
+
   return (
     <div className="space-y-3">
-      {rules.map((rule, i) => (
-        <div key={i} className="flex items-start gap-2 p-3 bg-surface-2 rounded-lg border border-border">
+      {rows.map((row) => (
+        <div key={row.id} className="flex items-start gap-2 p-3 bg-surface-2 rounded-lg border border-border">
           <div className="flex-1 grid grid-cols-2 gap-2">
             <div>
               <label className="text-xs text-text-subtle mb-1 block">Matcher</label>
               <input
-                value={rule.matcher}
-                onChange={(e) => {
-                  const next = [...rules];
-                  next[i] = { ...rule, matcher: e.target.value };
-                  onChange(next);
-                }}
+                value={row.matcher}
+                onChange={(e) => update(rows.map((r) => r.id === row.id ? { ...r, matcher: e.target.value } : r))}
                 placeholder="Bash"
                 className="w-full bg-surface border border-border rounded px-2 py-1 text-sm text-text font-mono focus:border-accent focus:outline-none"
               />
@@ -215,19 +227,15 @@ function HookRulesEditor({
             <div>
               <label className="text-xs text-text-subtle mb-1 block">Command</label>
               <input
-                value={rule.hooks[0]?.command ?? ""}
-                onChange={(e) => {
-                  const next = [...rules];
-                  next[i] = { ...rule, hooks: [{ type: "command", command: e.target.value }] };
-                  onChange(next);
-                }}
+                value={row.command}
+                onChange={(e) => update(rows.map((r) => r.id === row.id ? { ...r, command: e.target.value } : r))}
                 placeholder="echo 'tool used'"
                 className="w-full bg-surface border border-border rounded px-2 py-1 text-sm text-text font-mono focus:border-accent focus:outline-none"
               />
             </div>
           </div>
           <button
-            onClick={() => onChange(rules.filter((_, j) => j !== i))}
+            onClick={() => update(rows.filter((r) => r.id !== row.id))}
             className="text-text-subtle hover:text-status-red transition-colors p-1 mt-5 shrink-0"
             aria-label="Remove rule"
           >
@@ -236,7 +244,7 @@ function HookRulesEditor({
         </div>
       ))}
       <button
-        onClick={() => onChange([...rules, { matcher: "", hooks: [{ type: "command", command: "" }] }])}
+        onClick={() => update([...rows, { id: String(Date.now()), matcher: "", command: "" }])}
         className="flex items-center gap-1.5 text-xs text-text-subtle hover:text-text transition-colors px-1 py-1"
       >
         <Plus size={13} />
@@ -335,6 +343,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
   const [backups, setBackups] = useState<ClaudeSettingsBackup[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [restoring, setRestoring] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   function load() {
@@ -359,6 +368,20 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
       setError(e instanceof Error ? e.message : "Restore failed");
     } finally {
       setRestoring(null);
+    }
+  }
+
+  async function deleteBackup(filename: string) {
+    if (!window.confirm(`Delete this backup? This cannot be undone.\n\n${filename}`)) return;
+    setDeleting(filename);
+    setError(null);
+    try {
+      await api.deleteCcSettingsBackup(filename);
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Delete failed");
+    } finally {
+      setDeleting(null);
     }
   }
 
@@ -394,7 +417,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
         )}
         {!loading && backups && backups.length > 0 && (
           <div className="space-y-1">
-            {backups.map((b) => (
+            {backups.slice(0, MAX_BACKUPS_DISPLAY).map((b) => (
               <div
                 key={b.filename}
                 className="flex items-center justify-between gap-4 py-2.5 border-b border-border last:border-0"
@@ -403,13 +426,23 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                   <span className="text-sm text-text">{formatTs(b.ts)}</span>
                   <span className="text-xs text-text-subtle ml-3 font-mono">{formatSize(b.size_bytes)}</span>
                 </div>
-                <button
-                  onClick={() => restore(b.filename)}
-                  disabled={restoring === b.filename}
-                  className="px-3 py-1 rounded-lg border border-border text-xs text-text-dim hover:text-text hover:bg-surface-2 transition-colors disabled:opacity-40 shrink-0"
-                >
-                  {restoring === b.filename ? "Restoring…" : "Restore"}
-                </button>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    onClick={() => restore(b.filename)}
+                    disabled={restoring === b.filename || deleting === b.filename}
+                    className="px-3 py-1 rounded-lg border border-border text-xs text-text-dim hover:text-text hover:bg-surface-2 transition-colors disabled:opacity-40"
+                  >
+                    {restoring === b.filename ? "Restoring…" : "Restore"}
+                  </button>
+                  <button
+                    onClick={() => deleteBackup(b.filename)}
+                    disabled={restoring === b.filename || deleting === b.filename}
+                    className="p-1 text-text-subtle hover:text-status-red transition-colors disabled:opacity-40"
+                    aria-label="Delete backup"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
               </div>
             ))}
           </div>
@@ -435,10 +468,15 @@ const KNOWN_MODELS = [
 export function ClaudeSettingsPage() {
   const { data, isLoading, isError, error, refetch } = useCcSettings();
 
-  const serverSettings = data?.settings ?? {};
+  // Tracks the last-known server state for merging — updated after every save
+  // without triggering a form re-render (avoids clobbering other sections' edits).
+  const serverSettingsRef = useRef<ClaudeSettings>({});
+  // Prevents the useEffect from resetting form state after saves.
+  const initializedRef = useRef(false);
 
   // ---- General ----
   const [model, setModel] = useState("");
+  const [useCustomModel, setUseCustomModel] = useState(false);
   const [effortLevel, setEffortLevel] = useState("");
   const [alwaysThinking, setAlwaysThinking] = useState(false);
   const [cleanupDays, setCleanupDays] = useState<number | "">(30);
@@ -475,11 +513,16 @@ export function ClaudeSettingsPage() {
   const [saving, setSaving] = useState<Record<string, boolean>>({});
   const [saveErrors, setSaveErrors] = useState<Record<string, string | null>>({});
 
-  // Sync from server on load
+  // Sync from server — always update the ref for future merges; only reset form
+  // state on first load so in-progress edits in other sections survive a save.
   useEffect(() => {
     if (!data) return;
+    serverSettingsRef.current = data.settings;
+    if (initializedRef.current) return;
+    initializedRef.current = true;
     const s = data.settings;
     setModel(s.model ?? "");
+    setUseCustomModel(!!s.model && !KNOWN_MODELS.includes(s.model));
     setEffortLevel(s.effortLevel ?? "");
     setAlwaysThinking(s.alwaysThinkingEnabled ?? false);
     setCleanupDays(s.cleanupPeriodDays ?? 30);
@@ -512,9 +555,9 @@ export function ClaudeSettingsPage() {
       setSaving((s) => ({ ...s, [key]: true }));
       setSaveErrors((e) => ({ ...e, [key]: null }));
       try {
-        const merged: ClaudeSettings = { ...serverSettings, ...partial };
+        const merged: ClaudeSettings = { ...serverSettingsRef.current, ...partial };
         await api.saveCcSettings(merged);
-        await refetch();
+        serverSettingsRef.current = merged;
       } catch (err) {
         setSaveErrors((e) => ({
           ...e,
@@ -524,8 +567,14 @@ export function ClaudeSettingsPage() {
         setSaving((s) => ({ ...s, [key]: false }));
       }
     },
-    [serverSettings, refetch],
+    [],
   );
+
+  // Called by BackupsCard after a restore — resets form from the restored file.
+  const reloadFromServer = useCallback(() => {
+    initializedRef.current = false;
+    void refetch();
+  }, [refetch]);
 
   if (isLoading) {
     return (
@@ -567,6 +616,14 @@ export function ClaudeSettingsPage() {
         </p>
       </div>
 
+      {/* Corruption warning */}
+      {data?.parseError && (
+        <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-400">
+          <strong>Warning:</strong> Settings file contains invalid JSON and could not be loaded.
+          The form shows empty defaults. Saving any section will overwrite the corrupted file.
+        </div>
+      )}
+
       {/* General */}
       <SectionCard
         title="General"
@@ -587,29 +644,32 @@ export function ClaudeSettingsPage() {
           label="Model"
           tooltip="The model Claude Code uses unless overridden per-session. Leave blank to use the default."
         >
-          <div className="flex gap-2">
-            <select
-              value={KNOWN_MODELS.includes(model) ? model : "__custom__"}
-              onChange={(e) => {
-                if (e.target.value !== "__custom__") setModel(e.target.value);
-              }}
-              className={SELECT_CLS}
-            >
-              <option value="">— default —</option>
-              {KNOWN_MODELS.map((m) => (
-                <option key={m} value={m}>{m}</option>
-              ))}
-              {model && !KNOWN_MODELS.includes(model) && (
-                <option value="__custom__">{model} (custom)</option>
-              )}
-            </select>
-          </div>
-          {model && !KNOWN_MODELS.includes(model) && (
+          <select
+            value={useCustomModel ? "__custom__" : model}
+            onChange={(e) => {
+              if (e.target.value === "__custom__") {
+                setUseCustomModel(true);
+                setModel("");
+              } else {
+                setUseCustomModel(false);
+                setModel(e.target.value);
+              }
+            }}
+            className={SELECT_CLS}
+          >
+            <option value="">— default —</option>
+            {KNOWN_MODELS.map((m) => (
+              <option key={m} value={m}>{m}</option>
+            ))}
+            <option value="__custom__">Custom model ID…</option>
+          </select>
+          {useCustomModel && (
             <input
               value={model}
               onChange={(e) => setModel(e.target.value)}
-              placeholder="Model ID"
+              placeholder="Model ID (e.g. claude-opus-4-7)"
               className={`${INPUT_CLS} mt-1.5`}
+              autoFocus
             />
           )}
         </FieldRow>
@@ -877,7 +937,7 @@ export function ClaudeSettingsPage() {
       </SectionCard>
 
       {/* Backups */}
-      <BackupsCard onRestored={() => { void refetch(); }} />
+      <BackupsCard onRestored={reloadFromServer} />
     </div>
   );
 }
