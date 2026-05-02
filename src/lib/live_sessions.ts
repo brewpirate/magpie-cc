@@ -1,18 +1,18 @@
-import type { Database } from "bun:sqlite";
+import type { Database } from 'bun:sqlite'
 
-const LIVE_WINDOW_MS = 5 * 60 * 1000;
+const LIVE_WINDOW_MS = 5 * 60 * 1000
 
 export function getLiveSessions(db: Database): Array<{
-  session_id: string;
-  cwd: string | null;
-  model: string | null;
-  title: string | null;
-  started_at: string | null;
-  total_tokens: number;
-  state: string | null;
-  current_tool: string | null;
+  session_id: string
+  cwd: string | null
+  model: string | null
+  title: string | null
+  started_at: string | null
+  total_tokens: number
+  state: string | null
+  current_tool: string | null
 }> {
-  const cutoff = new Date(Date.now() - LIVE_WINDOW_MS).toISOString();
+  const cutoff = new Date(Date.now() - LIVE_WINDOW_MS).toISOString()
   return db
     .prepare(`
       SELECT s.session_id, s.cwd, s.model, s.title, s.started_at,
@@ -26,14 +26,20 @@ export function getLiveSessions(db: Database): Array<{
       ORDER BY s.started_at DESC
       LIMIT 20
     `)
-    .all(cutoff, cutoff) as ReturnType<typeof getLiveSessions>;
+    .all(cutoff, cutoff) as ReturnType<typeof getLiveSessions>
 }
 
 export function getLiveSessionState(
   db: Database,
-  sessionId: string
-): { state: string | null; current_tool: string | null; updated_at: string | null } | null {
+  sessionId: string,
+): {
+  state: string | null
+  current_tool: string | null
+  updated_at: string | null
+} | null {
   return db
-    .prepare("SELECT state, current_tool, updated_at FROM live_session_state WHERE session_id = ?")
-    .get(sessionId) as ReturnType<typeof getLiveSessionState>;
+    .prepare(
+      'SELECT state, current_tool, updated_at FROM live_session_state WHERE session_id = ?',
+    )
+    .get(sessionId) as ReturnType<typeof getLiveSessionState>
 }

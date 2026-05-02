@@ -1,46 +1,98 @@
-import { useState, useEffect, useRef } from "react";
-import { useNavigate } from "@tanstack/react-router";
-import { motion, AnimatePresence } from "framer-motion";
-import { Search, Terminal, Activity, Wrench, X } from "lucide-react";
+import { useNavigate } from '@tanstack/react-router'
+import { AnimatePresence, motion } from 'framer-motion'
+import { Activity, Search, Terminal, Wrench, X } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 
-interface PaletteItem { id: string; label: string; group: string; action: () => void; icon: React.ReactNode; }
+interface PaletteItem {
+  id: string
+  label: string
+  group: string
+  action: () => void
+  icon: React.ReactNode
+}
 
-export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
-  const [query, setQuery] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-  const navigate = useNavigate();
+export function CommandPalette({
+  open,
+  onClose,
+}: {
+  open: boolean
+  onClose: () => void
+}) {
+  const [query, setQuery] = useState('')
+  const inputRef = useRef<HTMLInputElement>(null)
+  const navigate = useNavigate()
 
   const allItems: PaletteItem[] = [
-    { id: "home", label: "Command page", group: "Navigation", icon: <Terminal size={14} />, action: () => { navigate({ to: "/" }); onClose(); } },
-    { id: "activity", label: "Activity page", group: "Navigation", icon: <Activity size={14} />, action: () => { navigate({ to: "/activity" }); onClose(); } },
-    { id: "skills", label: "Skills & MCP page", group: "Navigation", icon: <Wrench size={14} />, action: () => { navigate({ to: "/skills" }); onClose(); } },
-  ];
+    {
+      id: 'home',
+      label: 'Command page',
+      group: 'Navigation',
+      icon: <Terminal size={14} />,
+      action: () => {
+        navigate({ to: '/' })
+        onClose()
+      },
+    },
+    {
+      id: 'activity',
+      label: 'Activity page',
+      group: 'Navigation',
+      icon: <Activity size={14} />,
+      action: () => {
+        navigate({ to: '/activity' })
+        onClose()
+      },
+    },
+    {
+      id: 'skills',
+      label: 'Skills & MCP page',
+      group: 'Navigation',
+      icon: <Wrench size={14} />,
+      action: () => {
+        navigate({ to: '/skills' })
+        onClose()
+      },
+    },
+  ]
 
   const filtered = query
-    ? allItems.filter((i) => i.label.toLowerCase().includes(query.toLowerCase()))
-    : allItems;
+    ? allItems.filter((i) =>
+        i.label.toLowerCase().includes(query.toLowerCase()),
+      )
+    : allItems
 
-  useEffect(() => { if (open) { setTimeout(() => inputRef.current?.focus(), 50); setQuery(""); } }, [open]);
+  useEffect(() => {
+    if (open) {
+      setTimeout(() => inputRef.current?.focus(), 50)
+      setQuery('')
+    }
+  }, [open])
 
   return (
     <AnimatePresence>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-start justify-center pt-24" role="dialog" aria-modal="true">
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center pt-24"
+          role="dialog"
+          aria-modal="true"
+        >
           <motion.div
             className="fixed inset-0 bg-black/60 backdrop-blur-sm"
-            initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
             onClick={onClose}
           />
           <motion.div
-            className="relative z-10 w-full max-w-lg bg-surface border border-border rounded-xl shadow-2xl overflow-hidden"
+            className="relative z-10 w-full max-w-lg overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
             initial={{ opacity: 0, scale: 0.96, y: -8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: -8 }}
             transition={{ duration: 0.15 }}
             data-testid="command-palette"
           >
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-border">
-              <Search size={16} className="text-text-dim shrink-0" />
+            <div className="flex items-center gap-3 border-border border-b px-4 py-3">
+              <Search size={16} className="shrink-0 text-text-dim" />
               <input
                 ref={inputRef}
                 value={query}
@@ -48,30 +100,37 @@ export function CommandPalette({ open, onClose }: { open: boolean; onClose: () =
                 placeholder="Search pages…"
                 className="flex-1 bg-transparent text-sm text-text placeholder-text-subtle outline-none"
               />
-              <button onClick={onClose} className="text-text-dim hover:text-text transition-colors">
+              <button
+                onClick={onClose}
+                className="text-text-dim transition-colors hover:text-text"
+              >
                 <X size={14} />
               </button>
             </div>
-            <ul className="py-2 max-h-80 overflow-y-auto">
+            <ul className="max-h-80 overflow-y-auto py-2">
               {filtered.map((item) => (
                 <li key={item.id}>
                   <button
                     onClick={item.action}
-                    className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-text-dim hover:text-text hover:bg-surface-2 transition-colors text-left"
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
                   >
                     <span className="text-text-subtle">{item.icon}</span>
                     <span>{item.label}</span>
-                    <span className="ml-auto text-xs text-text-subtle">{item.group}</span>
+                    <span className="ml-auto text-text-subtle text-xs">
+                      {item.group}
+                    </span>
                   </button>
                 </li>
               ))}
               {filtered.length === 0 && (
-                <li className="px-4 py-6 text-center text-sm text-text-subtle">No results</li>
+                <li className="px-4 py-6 text-center text-sm text-text-subtle">
+                  No results
+                </li>
               )}
             </ul>
           </motion.div>
         </div>
       )}
     </AnimatePresence>
-  );
+  )
 }

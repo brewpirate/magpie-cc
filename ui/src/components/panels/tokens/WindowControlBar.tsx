@@ -1,31 +1,31 @@
-import type { TokensQuery } from "@/lib/api";
+import type { TokensQuery } from '@/lib/api'
 
-type Preset = "today" | "24h" | "7d" | "30d";
-const PRESETS: Preset[] = ["today", "24h", "7d", "30d"];
+type Preset = 'today' | '24h' | '7d' | '30d'
+const PRESETS: Preset[] = ['today', '24h', '7d', '30d']
 
 export interface WindowControlBarProps {
-  value: TokensQuery;
-  onChange: (next: TokensQuery) => void;
-  cwdFilter?: string;
-  onClearCwd?: () => void;
+  value: TokensQuery
+  onChange: (next: TokensQuery) => void
+  cwdFilter?: string
+  onClearCwd?: () => void
 }
 
 const tzName =
-  typeof Intl !== "undefined"
+  typeof Intl !== 'undefined'
     ? Intl.DateTimeFormat().resolvedOptions().timeZone
-    : "local";
+    : 'local'
 
 // Convert ISO → datetime-local input value (YYYY-MM-DDTHH:mm) in the user's
 // local zone. The native input doesn't accept timezone offsets.
 function isoToLocalInput(iso: string): string {
-  const d = new Date(iso);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  const d = new Date(iso)
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 function localInputToIso(local: string): string {
   // local is "YYYY-MM-DDTHH:mm" in local time. new Date() treats it that way.
-  return new Date(local).toISOString();
+  return new Date(local).toISOString()
 }
 
 export function WindowControlBar({
@@ -34,20 +34,22 @@ export function WindowControlBar({
   cwdFilter,
   onClearCwd,
 }: WindowControlBarProps) {
-  const isCustom = "from" in value;
-  const activePreset: Preset | null = isCustom ? null : value.range;
+  const isCustom = 'from' in value
+  const activePreset: Preset | null = isCustom ? null : value.range
 
   return (
-    <div className="bg-surface border border-border rounded-card p-3 flex items-center gap-3 flex-wrap mb-4">
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface p-3">
       <div className="flex gap-1">
         {PRESETS.map((p) => (
           <button
             key={p}
-            onClick={() => onChange({ range: p, ...(cwdFilter ? { cwd: cwdFilter } : {}) })}
-            className={`px-3 py-1.5 rounded text-xs font-mono transition-colors ${
+            onClick={() =>
+              onChange({ range: p, ...(cwdFilter ? { cwd: cwdFilter } : {}) })
+            }
+            className={`rounded px-3 py-1.5 font-mono text-xs transition-colors ${
               activePreset === p
-                ? "bg-accent/20 text-accent"
-                : "text-text-subtle hover:text-text-dim hover:bg-surface-2"
+                ? 'bg-accent/20 text-accent'
+                : 'text-text-subtle hover:bg-surface-2 hover:text-text-dim'
             }`}
           >
             {p}
@@ -55,18 +57,18 @@ export function WindowControlBar({
         ))}
         <button
           onClick={() => {
-            const to = new Date();
-            const from = new Date(to.getTime() - 24 * 3600 * 1000);
+            const to = new Date()
+            const from = new Date(to.getTime() - 24 * 3600 * 1000)
             onChange({
               from: from.toISOString(),
               to: to.toISOString(),
               ...(cwdFilter ? { cwd: cwdFilter } : {}),
-            });
+            })
           }}
-          className={`px-3 py-1.5 rounded text-xs font-mono transition-colors ${
+          className={`rounded px-3 py-1.5 font-mono text-xs transition-colors ${
             isCustom
-              ? "bg-accent/20 text-accent"
-              : "text-text-subtle hover:text-text-dim hover:bg-surface-2"
+              ? 'bg-accent/20 text-accent'
+              : 'text-text-subtle hover:bg-surface-2 hover:text-text-dim'
           }`}
         >
           custom
@@ -85,7 +87,7 @@ export function WindowControlBar({
                 ...(cwdFilter ? { cwd: cwdFilter } : {}),
               })
             }
-            className="bg-bg border border-border rounded px-2 py-1 font-mono text-text"
+            className="rounded border border-border bg-bg px-2 py-1 font-mono text-text"
           />
           <span className="text-text-subtle">→</span>
           <input
@@ -98,17 +100,19 @@ export function WindowControlBar({
                 ...(cwdFilter ? { cwd: cwdFilter } : {}),
               })
             }
-            className="bg-bg border border-border rounded px-2 py-1 font-mono text-text"
+            className="rounded border border-border bg-bg px-2 py-1 font-mono text-text"
           />
         </div>
       )}
 
-      <span className="text-xs text-text-subtle font-mono ml-auto">TZ: {tzName}</span>
+      <span className="ml-auto font-mono text-text-subtle text-xs">
+        TZ: {tzName}
+      </span>
 
       {cwdFilter && onClearCwd && (
         <button
           onClick={onClearCwd}
-          className="flex items-center gap-1 px-2 py-1 rounded bg-accent/10 text-accent text-xs font-mono hover:bg-accent/20"
+          className="flex items-center gap-1 rounded bg-accent/10 px-2 py-1 font-mono text-accent text-xs hover:bg-accent/20"
           title="Clear cwd filter"
         >
           cwd: {cwdFilter}
@@ -116,5 +120,5 @@ export function WindowControlBar({
         </button>
       )}
     </div>
-  );
+  )
 }

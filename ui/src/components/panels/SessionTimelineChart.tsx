@@ -1,78 +1,78 @@
-import { useMemo, useState, useRef, useLayoutEffect } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { api, type SessionTimeline } from "@/lib/api";
+import { useQuery } from '@tanstack/react-query'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { api, type SessionTimeline } from '@/lib/api'
 
 type SelectedEvent =
-  | { kind: "main"; idx: number }
-  | { kind: "agent"; idx: number }
-  | { kind: "skill"; idx: number }
-  | { kind: "error"; idx: number };
+  | { kind: 'main'; idx: number }
+  | { kind: 'agent'; idx: number }
+  | { kind: 'skill'; idx: number }
+  | { kind: 'error'; idx: number }
 
 const TOOL_COLOR: Record<string, string> = {
-  Read: "#4d7cff",
-  Write: "#f5a524",
-  Edit: "#f5a524",
-  MultiEdit: "#f5a524",
-  Bash: "#22d3ee",
-  Glob: "#a78bfa",
-  Grep: "#a78bfa",
-  TodoWrite: "#94a3b8",
-};
-const ERROR_COLOR = "#ef4444";
+  Read: '#4d7cff',
+  Write: '#f5a524',
+  Edit: '#f5a524',
+  MultiEdit: '#f5a524',
+  Bash: '#22d3ee',
+  Glob: '#a78bfa',
+  Grep: '#a78bfa',
+  TodoWrite: '#94a3b8',
+}
+const ERROR_COLOR = '#ef4444'
 const AGENT_BG: Record<string, string> = {
-  Explore: "#22d3ee",
-  "general-purpose": "#f5a524",
-  Plan: "#4d7cff",
-  Agent: "#a78bfa",
-};
-const AGENT_DEFAULT = "#94a3b8";
-const SKILL_COLOR = "#10b981";
+  Explore: '#22d3ee',
+  'general-purpose': '#f5a524',
+  Plan: '#4d7cff',
+  Agent: '#a78bfa',
+}
+const AGENT_DEFAULT = '#94a3b8'
+const SKILL_COLOR = '#10b981'
 
-const LANE_HEIGHT = 22;
-const LANE_GAP = 4;
-const LABEL_WIDTH = 180;
-const RIGHT_MARGIN = 60;
-const AXIS_HEIGHT = 24;
-const MARKER_ROW_HEIGHT = 14;
+const LANE_HEIGHT = 22
+const LANE_GAP = 4
+const LABEL_WIDTH = 180
+const RIGHT_MARGIN = 60
+const AXIS_HEIGHT = 24
+const MARKER_ROW_HEIGHT = 14
 
 export interface SessionTimelineChartProps {
-  sessionId: string;
-  brushedRange?: { start_ms: number; end_ms: number } | null;
+  sessionId: string
+  brushedRange?: { start_ms: number; end_ms: number } | null
   /** Click an agent label/bar — typically opens the SubagentDrawer */
-  onSelectAgent?: (agentId: string | null, toolUseId: string) => void;
+  onSelectAgent?: (agentId: string | null, toolUseId: string) => void
   /** Click any event — fills the details pane */
-  onSelectEvent?: (event: TimelineEventDetail) => void;
+  onSelectEvent?: (event: TimelineEventDetail) => void
 }
 
 export interface TimelineEventDetail {
-  tool_use_id: string;
-  tool_name: string;
-  timestamp_ms: number;
-  duration_ms: number | null;
-  error: string | null;
-  lane: "main" | "agent" | "skill" | "error";
-  agent_label?: string;
-  agent_id?: string | null;
+  tool_use_id: string
+  tool_name: string
+  timestamp_ms: number
+  duration_ms: number | null
+  error: string | null
+  lane: 'main' | 'agent' | 'skill' | 'error'
+  agent_label?: string
+  agent_id?: string | null
 }
 
 function fmtRel(ms: number): string {
-  if (ms < 1000) return `${ms}ms`;
-  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`;
-  if (ms < 3_600_000) return `${(ms / 60_000).toFixed(1)}m`;
-  return `${(ms / 3_600_000).toFixed(1)}h`;
+  if (ms < 1000) return `${ms}ms`
+  if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`
+  if (ms < 3_600_000) return `${(ms / 60_000).toFixed(1)}m`
+  return `${(ms / 3_600_000).toFixed(1)}h`
 }
 function fmtTokens(n: number | null): string {
-  if (n == null) return "—";
-  if (n < 1000) return String(n);
-  if (n < 1_000_000) return `${Math.round(n / 1000)}K`;
-  return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n == null) return '—'
+  if (n < 1000) return String(n)
+  if (n < 1_000_000) return `${Math.round(n / 1000)}K`
+  return `${(n / 1_000_000).toFixed(1)}M`
 }
 function agentColor(agentType: string | null): string {
-  return AGENT_BG[agentType ?? ""] ?? AGENT_DEFAULT;
+  return AGENT_BG[agentType ?? ''] ?? AGENT_DEFAULT
 }
 function toolColor(toolName: string, hasError: boolean): string {
-  if (hasError) return ERROR_COLOR;
-  return TOOL_COLOR[toolName] ?? "#64748b";
+  if (hasError) return ERROR_COLOR
+  return TOOL_COLOR[toolName] ?? '#64748b'
 }
 
 export function SessionTimelineChart({
@@ -82,41 +82,46 @@ export function SessionTimelineChart({
   onSelectEvent,
 }: SessionTimelineChartProps) {
   const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["session-timeline", sessionId],
+    queryKey: ['session-timeline', sessionId],
     queryFn: () => api.sessionTimeline(sessionId),
     staleTime: 30_000,
     refetchInterval: 30_000,
-  });
+  })
 
-  const [zoom, setZoom] = useState<1 | 2 | 4>(1);
-  const [hideAgents, setHideAgents] = useState(false);
-  const [hideSkills, setHideSkills] = useState(false);
-  const [hideErrors, setHideErrors] = useState(false);
-  const [selected, setSelected] = useState<SelectedEvent | null>(null);
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const [width, setWidth] = useState(960);
+  const [zoom, setZoom] = useState<1 | 2 | 4>(1)
+  const [hideAgents, setHideAgents] = useState(false)
+  const [hideSkills, setHideSkills] = useState(false)
+  const [hideErrors, setHideErrors] = useState(false)
+  const [selected, setSelected] = useState<SelectedEvent | null>(null)
+  const containerRef = useRef<HTMLDivElement | null>(null)
+  const [width, setWidth] = useState(960)
 
   useLayoutEffect(() => {
-    if (!containerRef.current) return;
-    const el = containerRef.current;
+    if (!containerRef.current) return
+    const el = containerRef.current
     const ro = new ResizeObserver(([e]) => {
-      if (e) setWidth(e.contentRect.width);
-    });
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+      if (e) setWidth(e.contentRect.width)
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
 
   if (isLoading) {
-    return <div className="text-text-dim font-mono text-xs py-8 text-center">Loading timeline…</div>;
+    return (
+      <div className="py-8 text-center font-mono text-text-dim text-xs">
+        Loading timeline…
+      </div>
+    )
   }
   if (isError) {
     return (
-      <div className="text-xs font-mono text-status-red bg-status-red/5 border border-status-red/30 rounded px-3 py-2">
-        Failed to load timeline: {error instanceof Error ? error.message : String(error)}
+      <div className="rounded border border-status-red/30 bg-status-red/5 px-3 py-2 font-mono text-status-red text-xs">
+        Failed to load timeline:{' '}
+        {error instanceof Error ? error.message : String(error)}
       </div>
-    );
+    )
   }
-  if (!data) return null;
+  if (!data) return null
 
   return (
     <SessionTimelineChartInner
@@ -137,7 +142,7 @@ export function SessionTimelineChart({
       onSelectAgent={onSelectAgent}
       onSelectEvent={onSelectEvent}
     />
-  );
+  )
 }
 
 function SessionTimelineChartInner({
@@ -158,188 +163,213 @@ function SessionTimelineChartInner({
   onSelectAgent,
   onSelectEvent,
 }: {
-  data: SessionTimeline;
-  width: number;
-  containerRef: React.MutableRefObject<HTMLDivElement | null>;
-  zoom: 1 | 2 | 4;
-  setZoom: (z: 1 | 2 | 4) => void;
-  hideAgents: boolean;
-  setHideAgents: (v: boolean) => void;
-  hideSkills: boolean;
-  setHideSkills: (v: boolean) => void;
-  hideErrors: boolean;
-  setHideErrors: (v: boolean) => void;
-  selected: SelectedEvent | null;
-  setSelected: (s: SelectedEvent | null) => void;
-  brushedRange: { start_ms: number; end_ms: number } | null;
-  onSelectAgent?: (agentId: string | null, toolUseId: string) => void;
-  onSelectEvent?: (event: TimelineEventDetail) => void;
+  data: SessionTimeline
+  width: number
+  containerRef: React.MutableRefObject<HTMLDivElement | null>
+  zoom: 1 | 2 | 4
+  setZoom: (z: 1 | 2 | 4) => void
+  hideAgents: boolean
+  setHideAgents: (v: boolean) => void
+  hideSkills: boolean
+  setHideSkills: (v: boolean) => void
+  hideErrors: boolean
+  setHideErrors: (v: boolean) => void
+  selected: SelectedEvent | null
+  setSelected: (s: SelectedEvent | null) => void
+  brushedRange: { start_ms: number; end_ms: number } | null
+  onSelectAgent?: (agentId: string | null, toolUseId: string) => void
+  onSelectEvent?: (event: TimelineEventDetail) => void
 }) {
-  const { started_ms, duration_ms, main_lane, agent_lanes, skill_markers, error_markers } = data;
-  const plotWidth = Math.max(200, width - LABEL_WIDTH - RIGHT_MARGIN) * zoom;
+  const {
+    started_ms,
+    duration_ms,
+    main_lane,
+    agent_lanes,
+    skill_markers,
+    error_markers,
+  } = data
+  const plotWidth = Math.max(200, width - LABEL_WIDTH - RIGHT_MARGIN) * zoom
 
   const tToX = useMemo(() => {
     return (t: number) => {
-      if (duration_ms <= 0) return 0;
-      return ((t - started_ms) / duration_ms) * plotWidth;
-    };
-  }, [started_ms, duration_ms, plotWidth]);
+      if (duration_ms <= 0) return 0
+      return ((t - started_ms) / duration_ms) * plotWidth
+    }
+  }, [started_ms, duration_ms, plotWidth])
 
-  const visibleAgentLanes = hideAgents ? [] : agent_lanes;
-  const showSkills = !hideSkills && skill_markers.length > 0;
-  const showErrors = !hideErrors && error_markers.length > 0;
+  const visibleAgentLanes = hideAgents ? [] : agent_lanes
+  const showSkills = !hideSkills && skill_markers.length > 0
+  const showErrors = !hideErrors && error_markers.length > 0
 
-  const mainRowY = AXIS_HEIGHT;
-  const agentRowsStartY = mainRowY + LANE_HEIGHT + LANE_GAP;
-  const agentRowsHeight = visibleAgentLanes.length * (LANE_HEIGHT + LANE_GAP);
-  const skillRowY = agentRowsStartY + agentRowsHeight + LANE_GAP;
-  const errorRowY = skillRowY + (showSkills ? MARKER_ROW_HEIGHT + LANE_GAP : 0);
+  const mainRowY = AXIS_HEIGHT
+  const agentRowsStartY = mainRowY + LANE_HEIGHT + LANE_GAP
+  const agentRowsHeight = visibleAgentLanes.length * (LANE_HEIGHT + LANE_GAP)
+  const skillRowY = agentRowsStartY + agentRowsHeight + LANE_GAP
+  const errorRowY = skillRowY + (showSkills ? MARKER_ROW_HEIGHT + LANE_GAP : 0)
   const totalHeight =
     AXIS_HEIGHT +
     LANE_HEIGHT +
     LANE_GAP +
     agentRowsHeight +
     (showSkills ? MARKER_ROW_HEIGHT + LANE_GAP : 0) +
-    (showErrors ? MARKER_ROW_HEIGHT + LANE_GAP : 0);
+    (showErrors ? MARKER_ROW_HEIGHT + LANE_GAP : 0)
 
   const ticks = useMemo(() => {
-    if (duration_ms <= 0) return [];
-    const targetTicks = 8;
-    const rawStride = duration_ms / targetTicks;
-    const niceStride = niceRound(rawStride);
-    const out: { ms: number; label: string }[] = [];
+    if (duration_ms <= 0) return []
+    const targetTicks = 8
+    const rawStride = duration_ms / targetTicks
+    const niceStride = niceRound(rawStride)
+    const out: { ms: number; label: string }[] = []
     for (let t = 0; t <= duration_ms; t += niceStride) {
-      out.push({ ms: t, label: fmtRel(t) });
+      out.push({ ms: t, label: fmtRel(t) })
     }
-    return out;
-  }, [duration_ms]);
+    return out
+  }, [duration_ms])
 
   const brushOverlay = brushedRange
     ? {
         x1: tToX(brushedRange.start_ms),
         x2: tToX(brushedRange.end_ms),
       }
-    : null;
+    : null
 
   const detailEvent = useMemo<TimelineEventDetail | null>(() => {
-    if (!selected) return null;
-    if (selected.kind === "main") {
-      const ev = main_lane[selected.idx];
-      if (!ev) return null;
-      return { ...ev, lane: "main" };
+    if (!selected) return null
+    if (selected.kind === 'main') {
+      const ev = main_lane[selected.idx]
+      if (!ev) return null
+      return { ...ev, lane: 'main' }
     }
-    if (selected.kind === "agent") {
-      const ag = agent_lanes[selected.idx];
-      if (!ag) return null;
+    if (selected.kind === 'agent') {
+      const ag = agent_lanes[selected.idx]
+      if (!ag) return null
       return {
         tool_use_id: ag.tool_use_id,
-        tool_name: "Agent",
+        tool_name: 'Agent',
         timestamp_ms: ag.started_ms,
         duration_ms: ag.ended_ms - ag.started_ms,
         error: null,
-        lane: "agent",
+        lane: 'agent',
         agent_label: ag.label,
         agent_id: ag.agent_id,
-      };
+      }
     }
-    if (selected.kind === "skill") {
-      const sk = skill_markers[selected.idx];
-      if (!sk) return null;
+    if (selected.kind === 'skill') {
+      const sk = skill_markers[selected.idx]
+      if (!sk) return null
       return {
         tool_use_id: sk.tool_use_id,
-        tool_name: "Skill",
+        tool_name: 'Skill',
         timestamp_ms: sk.timestamp_ms,
         duration_ms: null,
         error: null,
-        lane: "skill",
-      };
+        lane: 'skill',
+      }
     }
-    const er = error_markers[selected.idx];
-    if (!er) return null;
+    const er = error_markers[selected.idx]
+    if (!er) return null
     return {
       tool_use_id: er.tool_use_id,
       tool_name: er.tool_name,
       timestamp_ms: er.timestamp_ms,
       duration_ms: null,
       error: er.message,
-      lane: "error",
-    };
-  }, [selected, main_lane, agent_lanes, skill_markers, error_markers]);
+      lane: 'error',
+    }
+  }, [selected, main_lane, agent_lanes, skill_markers, error_markers])
 
   function selectAndNotify(s: SelectedEvent) {
-    setSelected(s);
-    if (!onSelectEvent) return;
-    if (s.kind === "main") {
-      const ev = main_lane[s.idx];
-      if (ev) onSelectEvent({ ...ev, lane: "main" });
-    } else if (s.kind === "agent") {
-      const ag = agent_lanes[s.idx];
-      if (ag) onSelectEvent({
-        tool_use_id: ag.tool_use_id,
-        tool_name: "Agent",
-        timestamp_ms: ag.started_ms,
-        duration_ms: ag.ended_ms - ag.started_ms,
-        error: null,
-        lane: "agent",
-        agent_label: ag.label,
-        agent_id: ag.agent_id,
-      });
-    } else if (s.kind === "skill") {
-      const sk = skill_markers[s.idx];
-      if (sk) onSelectEvent({
-        tool_use_id: sk.tool_use_id,
-        tool_name: "Skill",
-        timestamp_ms: sk.timestamp_ms,
-        duration_ms: null,
-        error: null,
-        lane: "skill",
-        agent_label: sk.skill_name ?? undefined,
-      });
+    setSelected(s)
+    if (!onSelectEvent) return
+    if (s.kind === 'main') {
+      const ev = main_lane[s.idx]
+      if (ev) onSelectEvent({ ...ev, lane: 'main' })
+    } else if (s.kind === 'agent') {
+      const ag = agent_lanes[s.idx]
+      if (ag)
+        onSelectEvent({
+          tool_use_id: ag.tool_use_id,
+          tool_name: 'Agent',
+          timestamp_ms: ag.started_ms,
+          duration_ms: ag.ended_ms - ag.started_ms,
+          error: null,
+          lane: 'agent',
+          agent_label: ag.label,
+          agent_id: ag.agent_id,
+        })
+    } else if (s.kind === 'skill') {
+      const sk = skill_markers[s.idx]
+      if (sk)
+        onSelectEvent({
+          tool_use_id: sk.tool_use_id,
+          tool_name: 'Skill',
+          timestamp_ms: sk.timestamp_ms,
+          duration_ms: null,
+          error: null,
+          lane: 'skill',
+          agent_label: sk.skill_name ?? undefined,
+        })
     } else {
-      const er = error_markers[s.idx];
-      if (er) onSelectEvent({
-        tool_use_id: er.tool_use_id,
-        tool_name: er.tool_name,
-        timestamp_ms: er.timestamp_ms,
-        duration_ms: null,
-        error: er.message,
-        lane: "error",
-      });
+      const er = error_markers[s.idx]
+      if (er)
+        onSelectEvent({
+          tool_use_id: er.tool_use_id,
+          tool_name: er.tool_name,
+          timestamp_ms: er.timestamp_ms,
+          duration_ms: null,
+          error: er.message,
+          lane: 'error',
+        })
     }
   }
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
+      <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
         <span className="text-text-subtle">Lanes</span>
         <span className="text-text-dim">·</span>
-        <span className="text-text-dim">{main_lane.length} main · {agent_lanes.length} agents · {skill_markers.length} skills · {error_markers.length} errors</span>
+        <span className="text-text-dim">
+          {main_lane.length} main · {agent_lanes.length} agents ·{' '}
+          {skill_markers.length} skills · {error_markers.length} errors
+        </span>
         <span className="text-text-dim">·</span>
         <span className="text-text-dim">{fmtRel(duration_ms)}</span>
         <div className="ml-auto flex items-center gap-1">
-          <button onClick={() => setHideAgents(!hideAgents)}
-            className={`px-1.5 py-0.5 rounded border ${hideAgents ? "border-border text-text-subtle" : "border-accent/40 text-accent"}`}>
+          <button
+            onClick={() => setHideAgents(!hideAgents)}
+            className={`rounded border px-1.5 py-0.5 ${hideAgents ? 'border-border text-text-subtle' : 'border-accent/40 text-accent'}`}
+          >
             agents
           </button>
-          <button onClick={() => setHideSkills(!hideSkills)}
-            className={`px-1.5 py-0.5 rounded border ${hideSkills ? "border-border text-text-subtle" : "border-status-green/40 text-status-green"}`}>
+          <button
+            onClick={() => setHideSkills(!hideSkills)}
+            className={`rounded border px-1.5 py-0.5 ${hideSkills ? 'border-border text-text-subtle' : 'border-status-green/40 text-status-green'}`}
+          >
             skills
           </button>
-          <button onClick={() => setHideErrors(!hideErrors)}
-            className={`px-1.5 py-0.5 rounded border ${hideErrors ? "border-border text-text-subtle" : "border-status-red/40 text-status-red"}`}>
+          <button
+            onClick={() => setHideErrors(!hideErrors)}
+            className={`rounded border px-1.5 py-0.5 ${hideErrors ? 'border-border text-text-subtle' : 'border-status-red/40 text-status-red'}`}
+          >
             errors
           </button>
           <span className="mx-1 text-text-dim">·</span>
           {([1, 2, 4] as const).map((z) => (
-            <button key={z} onClick={() => setZoom(z)}
-              className={`px-1.5 py-0.5 rounded border ${zoom === z ? "border-accent text-accent" : "border-border text-text-subtle hover:text-text"}`}>
+            <button
+              key={z}
+              onClick={() => setZoom(z)}
+              className={`rounded border px-1.5 py-0.5 ${zoom === z ? 'border-accent text-accent' : 'border-border text-text-subtle hover:text-text'}`}
+            >
               {z}x
             </button>
           ))}
         </div>
       </div>
 
-      <div ref={containerRef} className="relative border border-border rounded-lg bg-surface overflow-x-auto overflow-y-auto max-h-[60vh]">
+      <div
+        ref={containerRef}
+        className="relative max-h-[60vh] overflow-x-auto overflow-y-auto rounded-lg border border-border bg-surface"
+      >
         <svg
           width={LABEL_WIDTH + plotWidth + RIGHT_MARGIN}
           height={totalHeight}
@@ -347,11 +377,32 @@ function SessionTimelineChartInner({
         >
           {/* Time axis */}
           <g transform={`translate(${LABEL_WIDTH}, 0)`}>
-            <line x1={0} x2={plotWidth} y1={AXIS_HEIGHT - 1} y2={AXIS_HEIGHT - 1} stroke="currentColor" className="text-border" />
+            <line
+              x1={0}
+              x2={plotWidth}
+              y1={AXIS_HEIGHT - 1}
+              y2={AXIS_HEIGHT - 1}
+              stroke="currentColor"
+              className="text-border"
+            />
             {ticks.map((t, i) => (
               <g key={i} transform={`translate(${tToX(started_ms + t.ms)}, 0)`}>
-                <line x1={0} x2={0} y1={AXIS_HEIGHT - 6} y2={AXIS_HEIGHT - 1} stroke="currentColor" className="text-border" />
-                <text x={3} y={AXIS_HEIGHT - 8} className="fill-text-subtle font-mono" fontSize="10">{t.label}</text>
+                <line
+                  x1={0}
+                  x2={0}
+                  y1={AXIS_HEIGHT - 6}
+                  y2={AXIS_HEIGHT - 1}
+                  stroke="currentColor"
+                  className="text-border"
+                />
+                <text
+                  x={3}
+                  y={AXIS_HEIGHT - 8}
+                  className="fill-text-subtle font-mono"
+                  fontSize="10"
+                >
+                  {t.label}
+                </text>
               </g>
             ))}
             {/* brushed window highlight */}
@@ -369,16 +420,31 @@ function SessionTimelineChartInner({
           </g>
 
           {/* Main lane label */}
-          <text x={8} y={mainRowY + LANE_HEIGHT * 0.7} className="fill-text-dim font-mono" fontSize="11">
+          <text
+            x={8}
+            y={mainRowY + LANE_HEIGHT * 0.7}
+            className="fill-text-dim font-mono"
+            fontSize="11"
+          >
             Main
           </text>
           {/* Main lane bars */}
           <g transform={`translate(${LABEL_WIDTH}, ${mainRowY})`}>
-            <rect x={0} y={0} width={plotWidth} height={LANE_HEIGHT} fill="currentColor" className="text-bg/40" />
+            <rect
+              x={0}
+              y={0}
+              width={plotWidth}
+              height={LANE_HEIGHT}
+              fill="currentColor"
+              className="text-bg/40"
+            />
             {main_lane.map((ev, i) => {
-              const x = tToX(ev.timestamp_ms);
-              const w = ev.duration_ms != null ? Math.max(3, (ev.duration_ms / duration_ms) * plotWidth) : 3;
-              const isSel = selected?.kind === "main" && selected.idx === i;
+              const x = tToX(ev.timestamp_ms)
+              const w =
+                ev.duration_ms != null
+                  ? Math.max(3, (ev.duration_ms / duration_ms) * plotWidth)
+                  : 3
+              const isSel = selected?.kind === 'main' && selected.idx === i
               return (
                 <rect
                   key={`${ev.tool_use_id}-${i}`}
@@ -388,37 +454,44 @@ function SessionTimelineChartInner({
                   height={LANE_HEIGHT - 6}
                   fill={toolColor(ev.tool_name, !!ev.error)}
                   opacity={isSel ? 1 : 0.85}
-                  stroke={isSel ? "#fff" : "none"}
+                  stroke={isSel ? '#fff' : 'none'}
                   strokeWidth={1}
                   className="cursor-pointer"
-                  onClick={() => selectAndNotify({ kind: "main", idx: i })}
+                  onClick={() => selectAndNotify({ kind: 'main', idx: i })}
                 >
-                  <title>{`${ev.tool_name} · ${fmtRel(ev.duration_ms ?? 0)}${ev.error ? " · ERROR" : ""}`}</title>
+                  <title>{`${ev.tool_name} · ${fmtRel(ev.duration_ms ?? 0)}${ev.error ? ' · ERROR' : ''}`}</title>
                 </rect>
-              );
+              )
             })}
           </g>
 
           {/* Agent lanes */}
           {visibleAgentLanes.map((ag, i) => {
-            const y = agentRowsStartY + i * (LANE_HEIGHT + LANE_GAP);
-            const x = tToX(ag.started_ms);
-            const w = Math.max(3, tToX(ag.ended_ms) - x);
-            const isSel = selected?.kind === "agent" && selected.idx === i;
+            const y = agentRowsStartY + i * (LANE_HEIGHT + LANE_GAP)
+            const x = tToX(ag.started_ms)
+            const w = Math.max(3, tToX(ag.ended_ms) - x)
+            const isSel = selected?.kind === 'agent' && selected.idx === i
             return (
               <g key={ag.tool_use_id}>
                 <text
                   x={LABEL_WIDTH - 6}
                   y={y + LANE_HEIGHT * 0.7}
                   textAnchor="end"
-                  className="fill-text-dim font-mono cursor-pointer hover:fill-accent"
+                  className="cursor-pointer fill-text-dim font-mono hover:fill-accent"
                   fontSize="10"
                   onClick={() => onSelectAgent?.(ag.agent_id, ag.tool_use_id)}
                 >
                   {truncate(ag.label, 24)}
                 </text>
                 <g transform={`translate(${LABEL_WIDTH}, ${y})`}>
-                  <rect x={0} y={0} width={plotWidth} height={LANE_HEIGHT} fill="currentColor" className="text-bg/40" />
+                  <rect
+                    x={0}
+                    y={0}
+                    width={plotWidth}
+                    height={LANE_HEIGHT}
+                    fill="currentColor"
+                    className="text-bg/40"
+                  />
                   <rect
                     x={x}
                     y={3}
@@ -427,49 +500,56 @@ function SessionTimelineChartInner({
                     rx={2}
                     fill={agentColor(ag.agent_type)}
                     opacity={isSel ? 1 : 0.85}
-                    stroke={isSel ? "#fff" : "none"}
+                    stroke={isSel ? '#fff' : 'none'}
                     strokeWidth={1}
                     className="cursor-pointer"
-                    onClick={() => selectAndNotify({ kind: "agent", idx: i })}
+                    onClick={() => selectAndNotify({ kind: 'agent', idx: i })}
                   >
-                    <title>{`${ag.agent_type ?? "agent"} · ${ag.label} · ${fmtRel(ag.ended_ms - ag.started_ms)} · ${fmtTokens(ag.token_cost)} tokens`}</title>
+                    <title>{`${ag.agent_type ?? 'agent'} · ${ag.label} · ${fmtRel(ag.ended_ms - ag.started_ms)} · ${fmtTokens(ag.token_cost)} tokens`}</title>
                   </rect>
                   <text
                     x={x + 4}
                     y={LANE_HEIGHT * 0.7}
-                    className="fill-text font-mono pointer-events-none"
+                    className="pointer-events-none fill-text font-mono"
                     fontSize="9"
                   >
                     {fmtTokens(ag.token_cost)}
                   </text>
                 </g>
               </g>
-            );
+            )
           })}
 
           {/* Skills row */}
           {showSkills && (
             <g>
-              <text x={8} y={skillRowY + MARKER_ROW_HEIGHT * 0.8} className="fill-text-dim font-mono" fontSize="10">
+              <text
+                x={8}
+                y={skillRowY + MARKER_ROW_HEIGHT * 0.8}
+                className="fill-text-dim font-mono"
+                fontSize="10"
+              >
                 Skills
               </text>
               <g transform={`translate(${LABEL_WIDTH}, ${skillRowY})`}>
                 {skill_markers.map((sk, i) => {
-                  const x = tToX(sk.timestamp_ms);
-                  const isSel = selected?.kind === "skill" && selected.idx === i;
+                  const x = tToX(sk.timestamp_ms)
+                  const isSel = selected?.kind === 'skill' && selected.idx === i
                   return (
                     <polygon
                       key={`${sk.tool_use_id}-${i}`}
                       points={`${x},${MARKER_ROW_HEIGHT - 2} ${x - 4},2 ${x + 4},2`}
                       fill={SKILL_COLOR}
                       opacity={isSel ? 1 : 0.85}
-                      stroke={isSel ? "#fff" : "none"}
+                      stroke={isSel ? '#fff' : 'none'}
                       className="cursor-pointer"
-                      onClick={() => selectAndNotify({ kind: "skill", idx: i })}
+                      onClick={() => selectAndNotify({ kind: 'skill', idx: i })}
                     >
-                      <title>{sk.skill_name ? `Skill · ${sk.skill_name}` : "Skill"}</title>
+                      <title>
+                        {sk.skill_name ? `Skill · ${sk.skill_name}` : 'Skill'}
+                      </title>
                     </polygon>
-                  );
+                  )
                 })}
               </g>
             </g>
@@ -478,26 +558,43 @@ function SessionTimelineChartInner({
           {/* Errors row */}
           {showErrors && (
             <g>
-              <text x={8} y={errorRowY + MARKER_ROW_HEIGHT * 0.8} className="fill-status-red font-mono" fontSize="10">
+              <text
+                x={8}
+                y={errorRowY + MARKER_ROW_HEIGHT * 0.8}
+                className="fill-status-red font-mono"
+                fontSize="10"
+              >
                 Errors
               </text>
               <g transform={`translate(${LABEL_WIDTH}, ${errorRowY})`}>
                 {error_markers.map((er, i) => {
-                  const x = tToX(er.timestamp_ms);
-                  const isSel = selected?.kind === "error" && selected.idx === i;
+                  const x = tToX(er.timestamp_ms)
+                  const isSel = selected?.kind === 'error' && selected.idx === i
                   return (
                     <g
                       key={`${er.tool_use_id}-${i}`}
                       className="cursor-pointer"
-                      onClick={() => selectAndNotify({ kind: "error", idx: i })}
+                      onClick={() => selectAndNotify({ kind: 'error', idx: i })}
                     >
-                      <line x1={x - 4} y1={2} x2={x + 4} y2={MARKER_ROW_HEIGHT - 2}
-                        stroke={ERROR_COLOR} strokeWidth={isSel ? 2.5 : 1.75} />
-                      <line x1={x - 4} y1={MARKER_ROW_HEIGHT - 2} x2={x + 4} y2={2}
-                        stroke={ERROR_COLOR} strokeWidth={isSel ? 2.5 : 1.75} />
+                      <line
+                        x1={x - 4}
+                        y1={2}
+                        x2={x + 4}
+                        y2={MARKER_ROW_HEIGHT - 2}
+                        stroke={ERROR_COLOR}
+                        strokeWidth={isSel ? 2.5 : 1.75}
+                      />
+                      <line
+                        x1={x - 4}
+                        y1={MARKER_ROW_HEIGHT - 2}
+                        x2={x + 4}
+                        y2={2}
+                        stroke={ERROR_COLOR}
+                        strokeWidth={isSel ? 2.5 : 1.75}
+                      />
                       <title>{`${er.tool_name} · ${er.message.slice(0, 120)}`}</title>
                     </g>
-                  );
+                  )
                 })}
               </g>
             </g>
@@ -507,12 +604,16 @@ function SessionTimelineChartInner({
 
       {/* Selected event details */}
       {detailEvent && (
-        <div className="border border-border rounded-lg bg-surface px-3 py-2 text-xs font-mono">
-          <div className="flex items-center justify-between mb-1">
+        <div className="rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs">
+          <div className="mb-1 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="kicker">{detailEvent.lane}</span>
               <span className="text-text">{detailEvent.tool_name}</span>
-              {detailEvent.agent_label && <span className="text-text-dim">· {detailEvent.agent_label}</span>}
+              {detailEvent.agent_label && (
+                <span className="text-text-dim">
+                  · {detailEvent.agent_label}
+                </span>
+              )}
             </div>
             <button
               onClick={() => setSelected(null)}
@@ -522,22 +623,41 @@ function SessionTimelineChartInner({
               ✕
             </button>
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-text-dim">
-            <div><span className="text-text-subtle">at</span> {fmtRel(detailEvent.timestamp_ms - started_ms)}</div>
-            <div><span className="text-text-subtle">duration</span> {detailEvent.duration_ms != null ? fmtRel(detailEvent.duration_ms) : "—"}</div>
-            <div className="truncate"><span className="text-text-subtle">tool_use_id</span> {detailEvent.tool_use_id.slice(0, 14)}…</div>
+          <div className="grid grid-cols-2 gap-2 text-text-dim sm:grid-cols-4">
+            <div>
+              <span className="text-text-subtle">at</span>{' '}
+              {fmtRel(detailEvent.timestamp_ms - started_ms)}
+            </div>
+            <div>
+              <span className="text-text-subtle">duration</span>{' '}
+              {detailEvent.duration_ms != null
+                ? fmtRel(detailEvent.duration_ms)
+                : '—'}
+            </div>
+            <div className="truncate">
+              <span className="text-text-subtle">tool_use_id</span>{' '}
+              {detailEvent.tool_use_id.slice(0, 14)}…
+            </div>
             {detailEvent.agent_id && (
-              <div className="truncate"><span className="text-text-subtle">agent_id</span> {detailEvent.agent_id.slice(0, 14)}…</div>
+              <div className="truncate">
+                <span className="text-text-subtle">agent_id</span>{' '}
+                {detailEvent.agent_id.slice(0, 14)}…
+              </div>
             )}
           </div>
           {detailEvent.error && (
-            <div className="mt-1 text-status-red whitespace-pre-wrap break-words">
+            <div className="mt-1 whitespace-pre-wrap break-words text-status-red">
               {detailEvent.error}
             </div>
           )}
-          {detailEvent.lane === "agent" && detailEvent.agent_id && (
+          {detailEvent.lane === 'agent' && detailEvent.agent_id && (
             <button
-              onClick={() => onSelectAgent?.(detailEvent.agent_id ?? null, detailEvent.tool_use_id)}
+              onClick={() =>
+                onSelectAgent?.(
+                  detailEvent.agent_id ?? null,
+                  detailEvent.tool_use_id,
+                )
+              }
               className="mt-2 text-accent hover:underline"
             >
               ↗ Open subagent drawer
@@ -546,21 +666,33 @@ function SessionTimelineChartInner({
         </div>
       )}
     </div>
-  );
+  )
 }
 
 function truncate(s: string, n: number): string {
-  return s.length > n ? `${s.slice(0, n - 1)}…` : s;
+  return s.length > n ? `${s.slice(0, n - 1)}…` : s
 }
 
 function niceRound(ms: number): number {
   // Round to a sensible time stride so axis ticks are readable.
   const candidates = [
-    1_000, 5_000, 10_000, 15_000, 30_000,
-    60_000, 2 * 60_000, 5 * 60_000, 10 * 60_000, 15 * 60_000, 30 * 60_000,
-    60 * 60_000, 2 * 60 * 60_000, 6 * 60 * 60_000, 12 * 60 * 60_000,
+    1_000,
+    5_000,
+    10_000,
+    15_000,
+    30_000,
+    60_000,
+    2 * 60_000,
+    5 * 60_000,
+    10 * 60_000,
+    15 * 60_000,
+    30 * 60_000,
+    60 * 60_000,
+    2 * 60 * 60_000,
+    6 * 60 * 60_000,
+    12 * 60 * 60_000,
     24 * 60 * 60_000,
-  ];
-  for (const c of candidates) if (c >= ms) return c;
-  return candidates[candidates.length - 1] ?? 60_000;
+  ]
+  for (const c of candidates) if (c >= ms) return c
+  return candidates[candidates.length - 1] ?? 60_000
 }

@@ -276,4 +276,4 @@ export const SCHEMA_DDL = [
     value       TEXT NOT NULL,
     updated_at  TEXT NOT NULL
   )`,
-];
+]

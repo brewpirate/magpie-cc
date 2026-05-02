@@ -1,17 +1,15 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
-import type { Database } from "bun:sqlite";
+import type { Database } from 'bun:sqlite'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
   bucketExpr,
   parseWindow,
-  windowFilter,
-  WindowQuery,
   type ResolvedWindow,
-} from "../lib/window";
+  WindowQuery,
+  windowFilter,
+} from '../lib/window'
 
 // Common query schema shared by every endpoint on this router.
-const TokensQ = WindowQuery.and(
-  z.object({ cwd: z.string().optional() }),
-);
+const TokensQ = WindowQuery.and(z.object({ cwd: z.string().optional() }))
 
 const TimelinePoint = z.object({
   ts: z.string(),
@@ -20,47 +18,47 @@ const TimelinePoint = z.object({
   cache_read: z.number(),
   cache_create: z.number(),
   cost_usd: z.number().nullable(),
-});
+})
 
 const getTimeline = createRoute({
-  method: "get",
-  path: "/tokens/timeline",
-  tags: ["Tokens"],
+  method: 'get',
+  path: '/tokens/timeline',
+  tags: ['Tokens'],
   summary:
-    "Token usage bucketed by time. Auto-picks hourly buckets for windows ≤7d (+60s slack), daily for longer. Hourly bucket reads otel_events (per-prompt rows); daily bucket reads sessions (rolled up at session-end — totals across the boundary will not match exactly, see the page footer).",
+    'Token usage bucketed by time. Auto-picks hourly buckets for windows ≤7d (+60s slack), daily for longer. Hourly bucket reads otel_events (per-prompt rows); daily bucket reads sessions (rolled up at session-end — totals across the boundary will not match exactly, see the page footer).',
   request: { query: TokensQ },
   responses: {
     200: {
       content: {
-        "application/json": {
+        'application/json': {
           schema: z.object({
-            bucket: z.enum(["hour", "day"]),
+            bucket: z.enum(['hour', 'day']),
             points: z.array(TimelinePoint),
           }),
         },
       },
-      description: "OK",
+      description: 'OK',
     },
   },
-});
+})
 
 const HistogramBin = z.object({
   bucket_lo: z.number(),
   bucket_hi: z.number(),
   count: z.number(),
-});
+})
 
 const getPromptDistribution = createRoute({
-  method: "get",
-  path: "/tokens/prompt-distribution",
-  tags: ["Tokens"],
+  method: 'get',
+  path: '/tokens/prompt-distribution',
+  tags: ['Tokens'],
   summary:
-    "Distribution of per-prompt input sizes from otel_events.prompt_length. p95 surfaces silent killers like an MCP tool stuffing 80k tokens into every prompt. Requires OTEL_LOG_TOOL_DETAILS=1 to populate prompt_length — low_sample=true when n<50.",
+    'Distribution of per-prompt input sizes from otel_events.prompt_length. p95 surfaces silent killers like an MCP tool stuffing 80k tokens into every prompt. Requires OTEL_LOG_TOOL_DETAILS=1 to populate prompt_length — low_sample=true when n<50.',
   request: { query: TokensQ },
   responses: {
     200: {
       content: {
-        "application/json": {
+        'application/json': {
           schema: z.object({
             n: z.number(),
             low_sample: z.boolean(),
@@ -71,10 +69,10 @@ const getPromptDistribution = createRoute({
           }),
         },
       },
-      description: "OK",
+      description: 'OK',
     },
   },
-});
+})
 
 const ByModelRow = z.object({
   model: z.string(),
@@ -82,25 +80,26 @@ const ByModelRow = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number().nullable(),
   share: z.number(),
-});
+})
 
 const getByModel = createRoute({
-  method: "get",
-  path: "/tokens/by-model",
-  tags: ["Tokens"],
-  summary: "Per-model token + cost totals over the window. Sourced from sessions.",
+  method: 'get',
+  path: '/tokens/by-model',
+  tags: ['Tokens'],
+  summary:
+    'Per-model token + cost totals over the window. Sourced from sessions.',
   request: { query: TokensQ },
   responses: {
     200: {
       content: {
-        "application/json": {
+        'application/json': {
           schema: z.object({ models: z.array(ByModelRow) }),
         },
       },
-      description: "OK",
+      description: 'OK',
     },
   },
-});
+})
 
 const ByProjectRow = z.object({
   cwd: z.string(),
@@ -108,45 +107,45 @@ const ByProjectRow = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number().nullable(),
   share: z.number(),
-});
+})
 
 // by-project intentionally does NOT accept ?cwd — filtering by a single cwd
 // would always yield a one-row response, which is useless. The page hides
 // this panel when a cwd filter is active.
-const ByProjectQ = WindowQuery;
+const ByProjectQ = WindowQuery
 
 const getByProject = createRoute({
-  method: "get",
-  path: "/tokens/by-project",
-  tags: ["Tokens"],
+  method: 'get',
+  path: '/tokens/by-project',
+  tags: ['Tokens'],
   summary:
     "Per-project token + cost totals over the window. Top 10 cwds by effective tokens, plus an 'other' rollup. Sourced from sessions. Does not accept a cwd filter — filtering by one cwd would yield a single row.",
   request: { query: ByProjectQ },
   responses: {
     200: {
       content: {
-        "application/json": {
+        'application/json': {
           schema: z.object({ projects: z.array(ByProjectRow) }),
         },
       },
-      description: "OK",
+      description: 'OK',
     },
   },
-});
+})
 
 const getCacheLeverage = createRoute({
-  method: "get",
-  path: "/tokens/cache-leverage",
-  tags: ["Tokens"],
+  method: 'get',
+  path: '/tokens/cache-leverage',
+  tags: ['Tokens'],
   summary:
-    "Cache hit-rate trend + cache_create spike timestamps. hit_rate = cache_read / (cache_read + input) per bucket; null when the bucket has no input/read traffic at all. Spike = bucket whose cache_create exceeds 3× the trailing median of the previous 12 buckets (gated at <12 prior positive buckets to avoid noise).",
+    'Cache hit-rate trend + cache_create spike timestamps. hit_rate = cache_read / (cache_read + input) per bucket; null when the bucket has no input/read traffic at all. Spike = bucket whose cache_create exceeds 3× the trailing median of the previous 12 buckets (gated at <12 prior positive buckets to avoid noise).',
   request: { query: TokensQ },
   responses: {
     200: {
       content: {
-        "application/json": {
+        'application/json': {
           schema: z.object({
-            bucket: z.enum(["hour", "day"]),
+            bucket: z.enum(['hour', 'day']),
             points: z.array(
               z.object({
                 ts: z.string(),
@@ -160,19 +159,19 @@ const getCacheLeverage = createRoute({
           }),
         },
       },
-      description: "OK",
+      description: 'OK',
     },
   },
-});
+})
 
-const SortKey = z.enum(["effective", "tokens", "cost", "started_at"]);
+const SortKey = z.enum(['effective', 'tokens', 'cost', 'started_at'])
 const SessionsQ = TokensQ.and(
   z.object({
     limit: z.coerce.number().int().min(1).max(100).optional().default(20),
     offset: z.coerce.number().int().min(0).optional().default(0),
-    sort: SortKey.optional().default("effective"),
+    sort: SortKey.optional().default('effective'),
   }),
-);
+)
 
 const SessionRow = z.object({
   session_id: z.string(),
@@ -183,41 +182,41 @@ const SessionRow = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number().nullable(),
   started_at: z.string().nullable(),
-});
+})
 
 const getSessions = createRoute({
-  method: "get",
-  path: "/tokens/sessions",
-  tags: ["Tokens"],
+  method: 'get',
+  path: '/tokens/sessions',
+  tags: ['Tokens'],
   summary:
-    "Top sessions in the window, ordered by effective_tokens by default. Server-side sortable via ?sort= so paginated rows reflect the true ordering, not just the visible page.",
+    'Top sessions in the window, ordered by effective_tokens by default. Server-side sortable via ?sort= so paginated rows reflect the true ordering, not just the visible page.',
   request: { query: SessionsQ },
   responses: {
     200: {
       content: {
-        "application/json": {
+        'application/json': {
           schema: z.object({
             items: z.array(SessionRow),
             total: z.number(),
           }),
         },
       },
-      description: "OK",
+      description: 'OK',
     },
   },
-});
+})
 
 const getSummary = createRoute({
-  method: "get",
-  path: "/tokens/summary",
-  tags: ["Tokens"],
+  method: 'get',
+  path: '/tokens/summary',
+  tags: ['Tokens'],
   summary:
-    "KPI strip values for the window. effective_tokens matches sessions.effective_tokens semantics: input + output + cache_create — cache_read is excluded entirely. cache_read_share is the fraction of total_tokens served from cache (NOT a cost-savings number — cache_read still bills at ~10%, which shows up in cost_usd). peak_burn_rate is the max 5-minute average; window_minutes is fixed at 5 so the UI can render honest units.",
+    'KPI strip values for the window. effective_tokens matches sessions.effective_tokens semantics: input + output + cache_create — cache_read is excluded entirely. cache_read_share is the fraction of total_tokens served from cache (NOT a cost-savings number — cache_read still bills at ~10%, which shows up in cost_usd). peak_burn_rate is the max 5-minute average; window_minutes is fixed at 5 so the UI can render honest units.',
   request: { query: TokensQ },
   responses: {
     200: {
       content: {
-        "application/json": {
+        'application/json': {
           schema: z.object({
             total_tokens: z.number(),
             effective_tokens: z.number(),
@@ -233,10 +232,10 @@ const getSummary = createRoute({
           }),
         },
       },
-      description: "OK",
+      description: 'OK',
     },
   },
-});
+})
 
 // Build the timeline points. Sub-day → otel_events (with optional cwd JOIN);
 // daily → sessions grouped by DATE(started_at). Both produce the same shape.
@@ -245,18 +244,18 @@ function queryTimeline(
   w: ResolvedWindow,
   cwd: string | undefined,
 ): Array<{
-  ts: string;
-  input: number;
-  output: number;
-  cache_read: number;
-  cache_create: number;
-  cost_usd: number | null;
+  ts: string
+  input: number
+  output: number
+  cache_read: number
+  cache_create: number
+  cost_usd: number | null
 }> {
-  if (w.bucket === "hour") {
-    const bx = bucketExpr("e.timestamp", "hour");
-    const wf = windowFilter("e.timestamp", w);
-    const join = cwd ? "JOIN sessions s USING (session_id)" : "";
-    const cwdClause = cwd ? "AND s.cwd = ?" : "";
+  if (w.bucket === 'hour') {
+    const bx = bucketExpr('e.timestamp', 'hour')
+    const wf = windowFilter('e.timestamp', w)
+    const join = cwd ? 'JOIN sessions s USING (session_id)' : ''
+    const cwdClause = cwd ? 'AND s.cwd = ?' : ''
     const sql = `
       SELECT ${bx} AS ts,
         COALESCE(SUM(e.input_tokens),0) AS input,
@@ -270,21 +269,21 @@ function queryTimeline(
         ${cwdClause}
       GROUP BY ts
       ORDER BY ts
-    `;
-    const binds = cwd ? [...wf.binds, cwd] : wf.binds;
+    `
+    const binds = cwd ? [...wf.binds, cwd] : wf.binds
     return db.prepare(sql).all(...binds) as Array<{
-      ts: string;
-      input: number;
-      output: number;
-      cache_read: number;
-      cache_create: number;
-      cost_usd: number | null;
-    }>;
+      ts: string
+      input: number
+      output: number
+      cache_read: number
+      cache_create: number
+      cost_usd: number | null
+    }>
   }
   // daily branch — sessions
-  const bx = bucketExpr("started_at", "day");
-  const wf = windowFilter("started_at", w);
-  const cwdClause = cwd ? "AND cwd = ?" : "";
+  const bx = bucketExpr('started_at', 'day')
+  const wf = windowFilter('started_at', w)
+  const cwdClause = cwd ? 'AND cwd = ?' : ''
   const sql = `
     SELECT ${bx} AS ts,
       COALESCE(SUM(input_tokens),0) AS input,
@@ -297,27 +296,27 @@ function queryTimeline(
       ${cwdClause}
     GROUP BY ts
     ORDER BY ts
-  `;
-  const binds = cwd ? [...wf.binds, cwd] : wf.binds;
+  `
+  const binds = cwd ? [...wf.binds, cwd] : wf.binds
   return db.prepare(sql).all(...binds) as Array<{
-    ts: string;
-    input: number;
-    output: number;
-    cache_read: number;
-    cache_create: number;
-    cost_usd: number | null;
-  }>;
+    ts: string
+    input: number
+    output: number
+    cache_read: number
+    cache_create: number
+    cost_usd: number | null
+  }>
 }
 
-const PEAK_BURN_WINDOW_MIN = 5;
+const PEAK_BURN_WINDOW_MIN = 5
 
 // Below this many prompts in the window, percentiles are too noisy to plot
 // confidently — empirically, p95 swings >10% with one new sample at n<50.
-const LOW_SAMPLE_THRESHOLD = 50;
+const LOW_SAMPLE_THRESHOLD = 50
 
 // Cap by-project response so a long tail of single-touch cwds doesn't
 // overflow the chart. Surplus rows are summed into "other".
-const TOP_N_PROJECTS = 10;
+const TOP_N_PROJECTS = 10
 
 // Peak burn rate over the window: max(input+output) per 5-minute bucket on
 // otel_events. Always reads otel_events regardless of window size — the daily
@@ -333,9 +332,9 @@ function queryPeakBurn(
   w: ResolvedWindow,
   cwd: string | undefined,
 ): { tok_per_min: number; window_minutes: number; ts: string } | null {
-  const wf = windowFilter("e.timestamp", w);
-  const join = cwd ? "JOIN sessions s USING (session_id)" : "";
-  const cwdClause = cwd ? "AND s.cwd = ?" : "";
+  const wf = windowFilter('e.timestamp', w)
+  const join = cwd ? 'JOIN sessions s USING (session_id)' : ''
+  const cwdClause = cwd ? 'AND s.cwd = ?' : ''
   // Bucket boundary: round down to nearest 5-minute mark in localtime.
   // Both the format and the offset operate in localtime via the 'localtime'
   // modifier — applied before the '-N minutes' subtraction.
@@ -351,36 +350,36 @@ function queryPeakBurn(
     GROUP BY bucket
     ORDER BY toks DESC
     LIMIT 1
-  `;
-  const binds = cwd ? [...wf.binds, cwd] : wf.binds;
+  `
+  const binds = cwd ? [...wf.binds, cwd] : wf.binds
   const row = db.prepare(sql).get(...binds) as
     | { bucket: string; toks: number }
-    | undefined;
-  if (!row || row.toks === 0) return null;
+    | undefined
+  if (!row || row.toks === 0) return null
   return {
     tok_per_min: Math.round(row.toks / PEAK_BURN_WINDOW_MIN),
     window_minutes: PEAK_BURN_WINDOW_MIN,
     ts: row.bucket,
-  };
+  }
 }
 
 export function tokensRouter(db: Database) {
-  const app = new OpenAPIHono();
+  const app = new OpenAPIHono()
 
   app.openapi(getTimeline, (c) => {
-    const q = c.req.valid("query");
-    const w = parseWindow(q);
-    const points = queryTimeline(db, w, q.cwd);
-    return c.json({ bucket: w.bucket, points }, 200);
-  });
+    const q = c.req.valid('query')
+    const w = parseWindow(q)
+    const points = queryTimeline(db, w, q.cwd)
+    return c.json({ bucket: w.bucket, points }, 200)
+  })
 
   app.openapi(getPromptDistribution, (c) => {
-    const q = c.req.valid("query");
-    const w = parseWindow(q);
-    const wf = windowFilter("e.timestamp", w);
-    const join = q.cwd ? "JOIN sessions s USING (session_id)" : "";
-    const cwdClause = q.cwd ? "AND s.cwd = ?" : "";
-    const binds = q.cwd ? [...wf.binds, q.cwd] : wf.binds;
+    const q = c.req.valid('query')
+    const w = parseWindow(q)
+    const wf = windowFilter('e.timestamp', w)
+    const join = q.cwd ? 'JOIN sessions s USING (session_id)' : ''
+    const cwdClause = q.cwd ? 'AND s.cwd = ?' : ''
+    const binds = q.cwd ? [...wf.binds, q.cwd] : wf.binds
     const lengths = (
       db
         .prepare(
@@ -391,34 +390,38 @@ export function tokensRouter(db: Database) {
            ORDER BY prompt_length`,
         )
         .all(...binds) as Array<{ n: number }>
-    ).map((r) => r.n);
-    const n = lengths.length;
+    ).map((r) => r.n)
+    const n = lengths.length
     // Nearest-rank percentile: index = ceil(p*n) - 1 for p in (0, 1]. Matches
     // the textbook definition — p=0.5 of [10, 20] returns 10, p=1.0 returns
     // the max. The previous Math.floor variant returned the max for p=0.5
     // when n=2 (drift from any standard p50).
     const pick = (p: number) => {
-      if (n === 0) return null;
-      const rank = Math.min(Math.max(Math.ceil(n * p) - 1, 0), n - 1);
-      return lengths[rank];
-    };
+      if (n === 0) return null
+      const rank = Math.min(Math.max(Math.ceil(n * p) - 1, 0), n - 1)
+      return lengths[rank]
+    }
 
     // Fixed log-bin boundaries — chosen so a "normal" prompt sits in the
     // middle bins and the silent-killer 80k+ MCP-stuffer lands in the top.
-    const edges = [0, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000];
-    const histogram: Array<{ bucket_lo: number; bucket_hi: number; count: number }> = [];
+    const edges = [0, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000]
+    const histogram: Array<{
+      bucket_lo: number
+      bucket_hi: number
+      count: number
+    }> = []
     for (let i = 0; i < edges.length; i++) {
-      const lo = edges[i];
-      const hi = i + 1 < edges.length ? edges[i + 1] : Number.POSITIVE_INFINITY;
-      let count = 0;
+      const lo = edges[i]
+      const hi = i + 1 < edges.length ? edges[i + 1] : Number.POSITIVE_INFINITY
+      let count = 0
       for (const v of lengths) {
-        if (v >= lo && v < hi) count++;
+        if (v >= lo && v < hi) count++
       }
       histogram.push({
         bucket_lo: lo,
         bucket_hi: i + 1 < edges.length ? hi : -1, // -1 sentinel = open-ended
         count,
-      });
+      })
     }
     return c.json(
       {
@@ -433,15 +436,15 @@ export function tokensRouter(db: Database) {
         histogram,
       },
       200,
-    );
-  });
+    )
+  })
 
   app.openapi(getByModel, (c) => {
-    const q = c.req.valid("query");
-    const w = parseWindow(q);
-    const wf = windowFilter("started_at", w);
-    const cwdClause = q.cwd ? "AND cwd = ?" : "";
-    const binds = q.cwd ? [...wf.binds, q.cwd] : wf.binds;
+    const q = c.req.valid('query')
+    const w = parseWindow(q)
+    const wf = windowFilter('started_at', w)
+    const cwdClause = q.cwd ? 'AND cwd = ?' : ''
+    const binds = q.cwd ? [...wf.binds, q.cwd] : wf.binds
     const rows = db
       .prepare(
         `SELECT COALESCE(model, 'unknown') AS model,
@@ -454,23 +457,23 @@ export function tokensRouter(db: Database) {
          ORDER BY effective_tokens DESC NULLS LAST`,
       )
       .all(...binds) as Array<{
-      model: string;
-      tokens: number;
-      effective_tokens: number;
-      cost_usd: number | null;
-    }>;
-    const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0);
+      model: string
+      tokens: number
+      effective_tokens: number
+      cost_usd: number | null
+    }>
+    const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0)
     const models = rows.map((r) => ({
       ...r,
       share: totalEff > 0 ? (r.effective_tokens ?? 0) / totalEff : 0,
-    }));
-    return c.json({ models }, 200);
-  });
+    }))
+    return c.json({ models }, 200)
+  })
 
   app.openapi(getByProject, (c) => {
-    const q = c.req.valid("query");
-    const w = parseWindow(q);
-    const wf = windowFilter("started_at", w);
+    const q = c.req.valid('query')
+    const w = parseWindow(q)
+    const wf = windowFilter('started_at', w)
     // by-project ignores its own cwd filter (would always return one row).
     // The page's cwd filter is for cross-panel filtering, not for narrowing
     // this panel.
@@ -486,20 +489,20 @@ export function tokensRouter(db: Database) {
          ORDER BY effective_tokens DESC NULLS LAST`,
       )
       .all(...wf.binds) as Array<{
-      cwd: string;
-      tokens: number;
-      effective_tokens: number;
-      cost_usd: number | null;
-    }>;
-    const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0);
+      cwd: string
+      tokens: number
+      effective_tokens: number
+      cost_usd: number | null
+    }>
+    const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0)
     // Cap at TOP_N_PROJECTS so a long tail of single-touch cwds doesn't
     // overflow the chart. Surplus rows are summed into "other" below.
-    const top = rows.slice(0, TOP_N_PROJECTS);
-    const rest = rows.slice(TOP_N_PROJECTS);
+    const top = rows.slice(0, TOP_N_PROJECTS)
+    const rest = rows.slice(TOP_N_PROJECTS)
     const projects = top.map((r) => ({
       ...r,
       share: totalEff > 0 ? (r.effective_tokens ?? 0) / totalEff : 0,
-    }));
+    }))
     if (rest.length > 0) {
       const other = rest.reduce(
         (a, r) => ({
@@ -509,24 +512,24 @@ export function tokensRouter(db: Database) {
             r.cost_usd != null ? (a.cost_usd ?? 0) + r.cost_usd : a.cost_usd,
         }),
         { tokens: 0, effective_tokens: 0, cost_usd: null as number | null },
-      );
+      )
       projects.push({
-        cwd: "other",
+        cwd: 'other',
         tokens: other.tokens,
         effective_tokens: other.effective_tokens,
         cost_usd: other.cost_usd,
         share: totalEff > 0 ? other.effective_tokens / totalEff : 0,
-      });
+      })
     }
-    return c.json({ projects }, 200);
-  });
+    return c.json({ projects }, 200)
+  })
 
   app.openapi(getCacheLeverage, (c) => {
-    const q = c.req.valid("query");
-    const w = parseWindow(q);
+    const q = c.req.valid('query')
+    const w = parseWindow(q)
     const points = queryTimeline(db, w, q.cwd).map((p) => {
-      const billable = p.input + p.cache_read + p.cache_create;
-      const hitDenom = p.cache_read + p.input;
+      const billable = p.input + p.cache_read + p.cache_create
+      const hitDenom = p.cache_read + p.input
       // hit_rate is undefined when a bucket has no input AND no cache_read —
       // a zero-traffic period. Returning 0 conflates "we tried and missed"
       // with "we didn't try." Null lets the chart skip the point.
@@ -535,8 +538,8 @@ export function tokensRouter(db: Database) {
         hit_rate: hitDenom > 0 ? p.cache_read / hitDenom : null,
         billable,
         cache_create: p.cache_create,
-      };
-    });
+      }
+    })
     // Spike detection: trailing median over the previous TRAILING_K buckets.
     // For each point, look back at the K immediately-prior buckets; if at
     // least TRAILING_MIN of them are positive, take their median. Flag the
@@ -545,22 +548,23 @@ export function tokensRouter(db: Database) {
     // True rolling (vs. a single global median) catches a spike that's
     // anomalous against local context, even when the window contains
     // multiple background levels (e.g. a ramp followed by steady-state).
-    const TRAILING_K = 12;
-    const TRAILING_MIN = 5;
-    const SPIKE_FACTOR = 3;
-    const spikes: Array<{ ts: string; cache_create_tokens: number }> = [];
+    const TRAILING_K = 12
+    const TRAILING_MIN = 5
+    const SPIKE_FACTOR = 3
+    const spikes: Array<{ ts: string; cache_create_tokens: number }> = []
     for (let i = 0; i < points.length; i++) {
-      const cur = points[i].cache_create;
-      if (cur <= 0) continue;
-      const priorPositives: number[] = [];
+      const cur = points[i].cache_create
+      if (cur <= 0) continue
+      const priorPositives: number[] = []
       for (let j = Math.max(0, i - TRAILING_K); j < i; j++) {
-        if (points[j].cache_create > 0) priorPositives.push(points[j].cache_create);
+        if (points[j].cache_create > 0)
+          priorPositives.push(points[j].cache_create)
       }
-      if (priorPositives.length < TRAILING_MIN) continue;
-      priorPositives.sort((a, b) => a - b);
-      const median = priorPositives[Math.floor(priorPositives.length / 2)];
+      if (priorPositives.length < TRAILING_MIN) continue
+      priorPositives.sort((a, b) => a - b)
+      const median = priorPositives[Math.floor(priorPositives.length / 2)]
       if (cur > SPIKE_FACTOR * median) {
-        spikes.push({ ts: points[i].ts, cache_create_tokens: cur });
+        spikes.push({ ts: points[i].ts, cache_create_tokens: cur })
       }
     }
     return c.json(
@@ -574,23 +578,23 @@ export function tokensRouter(db: Database) {
         create_spikes: spikes,
       },
       200,
-    );
-  });
+    )
+  })
 
   app.openapi(getSessions, (c) => {
-    const q = c.req.valid("query");
-    const w = parseWindow(q);
-    const wf = windowFilter("started_at", w);
-    const cwdClause = q.cwd ? "AND cwd = ?" : "";
+    const q = c.req.valid('query')
+    const w = parseWindow(q)
+    const wf = windowFilter('started_at', w)
+    const cwdClause = q.cwd ? 'AND cwd = ?' : ''
     const orderCol =
-      q.sort === "tokens"
-        ? "total_tokens"
-        : q.sort === "cost"
-          ? "cost_usd"
-          : q.sort === "started_at"
-            ? "started_at"
-            : "effective_tokens";
-    const itemsBinds = q.cwd ? [...wf.binds, q.cwd] : wf.binds;
+      q.sort === 'tokens'
+        ? 'total_tokens'
+        : q.sort === 'cost'
+          ? 'cost_usd'
+          : q.sort === 'started_at'
+            ? 'started_at'
+            : 'effective_tokens'
+    const itemsBinds = q.cwd ? [...wf.binds, q.cwd] : wf.binds
     const items = db
       .prepare(
         `SELECT session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at
@@ -600,49 +604,49 @@ export function tokensRouter(db: Database) {
          LIMIT ? OFFSET ?`,
       )
       .all(...itemsBinds, q.limit, q.offset) as Array<{
-      session_id: string;
-      title: string | null;
-      cwd: string | null;
-      model: string | null;
-      total_tokens: number;
-      effective_tokens: number;
-      cost_usd: number | null;
-      started_at: string | null;
-    }>;
+      session_id: string
+      title: string | null
+      cwd: string | null
+      model: string | null
+      total_tokens: number
+      effective_tokens: number
+      cost_usd: number | null
+      started_at: string | null
+    }>
     const total = (
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM sessions WHERE ${wf.clause} ${cwdClause}`,
         )
         .get(...itemsBinds) as { n: number }
-    ).n;
-    return c.json({ items, total }, 200);
-  });
+    ).n
+    return c.json({ items, total }, 200)
+  })
 
   app.openapi(getSummary, (c) => {
-    const q = c.req.valid("query");
-    const w = parseWindow(q);
-    const points = queryTimeline(db, w, q.cwd);
+    const q = c.req.valid('query')
+    const w = parseWindow(q)
+    const points = queryTimeline(db, w, q.cwd)
     let input = 0,
       output = 0,
       cacheRead = 0,
       cacheCreate = 0,
-      cost = 0;
+      cost = 0
     for (const p of points) {
-      input += p.input ?? 0;
-      output += p.output ?? 0;
-      cacheRead += p.cache_read ?? 0;
-      cacheCreate += p.cache_create ?? 0;
-      cost += p.cost_usd ?? 0;
+      input += p.input ?? 0
+      output += p.output ?? 0
+      cacheRead += p.cache_read ?? 0
+      cacheCreate += p.cache_create ?? 0
+      cost += p.cost_usd ?? 0
     }
-    const total = input + output + cacheRead + cacheCreate;
-    const effective = input + output + cacheCreate;
+    const total = input + output + cacheRead + cacheCreate
+    const effective = input + output + cacheCreate
     // cache_read_share = cache_read / total. NOT cost savings — cache_read
     // still bills at ~10%, and that 10% surfaces in cost_usd. This number is
     // honest about what it measures: the fraction of tokens served from
     // cache. The previous "savings_pct" framing was misleading.
-    const cacheReadShare = total > 0 ? cacheRead / total : null;
-    const peak = queryPeakBurn(db, w, q.cwd);
+    const cacheReadShare = total > 0 ? cacheRead / total : null
+    const peak = queryPeakBurn(db, w, q.cwd)
     return c.json(
       {
         total_tokens: total,
@@ -652,8 +656,8 @@ export function tokensRouter(db: Database) {
         peak_burn_rate: peak,
       },
       200,
-    );
-  });
+    )
+  })
 
-  return app;
+  return app
 }

@@ -8,12 +8,12 @@
  * misdetection shows the wrong glyph — never breaks the binding.
  */
 export const isApple = (() => {
-  if (typeof navigator === "undefined") return false;
-  return /Mac|iPhone|iPad/.test(navigator.platform);
-})();
+  if (typeof navigator === 'undefined') return false
+  return /Mac|iPhone|iPad/.test(navigator.platform)
+})()
 
 /** Symbol for the "command/control" modifier on this platform. */
-export const MOD_KEY = isApple ? "⌘" : "Ctrl";
+export const MOD_KEY = isApple ? '⌘' : 'Ctrl'
 
 /** Symbol for the Enter/Return key — same on both platforms but kept here for symmetry. */
-export const ENTER_KEY = isApple ? "↵" : "Enter";
+export const ENTER_KEY = isApple ? '↵' : 'Enter'

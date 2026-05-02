@@ -13,37 +13,37 @@
  *
  * No storage. Compute on demand. The markdown file is canonical.
  */
-import type { Database } from "bun:sqlite";
+import type { Database } from 'bun:sqlite'
 
-export type LinkTier = "active-during" | "adjacent" | "same-day";
+export type LinkTier = 'active-during' | 'adjacent' | 'same-day'
 
 interface SessionLinkBase {
-  session_id: string;
-  cwd: string | null;
-  title: string | null;
-  started_at: string | null;
-  ended_at: string | null;
+  session_id: string
+  cwd: string | null
+  title: string | null
+  started_at: string | null
+  ended_at: string | null
 }
 
 export type SessionLink =
-  | (SessionLinkBase & { tier: "active-during" })
-  | (SessionLinkBase & { tier: "adjacent"; delta_seconds: number })
-  | (SessionLinkBase & { tier: "same-day" });
+  | (SessionLinkBase & { tier: 'active-during' })
+  | (SessionLinkBase & { tier: 'adjacent'; delta_seconds: number })
+  | (SessionLinkBase & { tier: 'same-day' })
 
 export interface DiaryBlock {
-  time: string;       // "HH:MM" as written
-  body: string;       // markdown body of this block (no leading heading line)
-  sessions: SessionLink[];
+  time: string // "HH:MM" as written
+  body: string // markdown body of this block (no leading heading line)
+  sessions: SessionLink[]
 }
 
 export interface ParsedDiaryEntry {
   /** Content before the first `## HH:MM` heading (typically the `# YYYY-MM-DD` title). */
-  preamble: string;
-  blocks: DiaryBlock[];
+  preamble: string
+  blocks: DiaryBlock[]
 }
 
-const HEADING_RE = /^##\s+(\d{2}:\d{2})\b\s*(.*)$/;
-const ADJACENT_WINDOW_SECONDS = 5 * 60;
+const HEADING_RE = /^##\s+(\d{2}:\d{2})\b\s*(.*)$/
+const ADJACENT_WINDOW_SECONDS = 5 * 60
 
 /**
  * Split a diary markdown file into preamble + per-`## HH:MM` blocks. Lines
@@ -51,30 +51,41 @@ const ADJACENT_WINDOW_SECONDS = 5 * 60;
  * title); each subsequent heading starts a new block whose body is everything
  * up to the next heading.
  */
-export function parseBlocks(content: string): { preamble: string; blocks: { time: string; body: string }[] } {
-  const lines = content.split("\n");
-  const blocks: { time: string; body: string }[] = [];
-  const preambleLines: string[] = [];
-  let current: { time: string; bodyLines: string[] } | null = null;
+export function parseBlocks(content: string): {
+  preamble: string
+  blocks: { time: string; body: string }[]
+} {
+  const lines = content.split('\n')
+  const blocks: { time: string; body: string }[] = []
+  const preambleLines: string[] = []
+  let current: { time: string; bodyLines: string[] } | null = null
 
   for (const line of lines) {
-    const m = line.match(HEADING_RE);
+    const m = line.match(HEADING_RE)
     if (m) {
-      const [hh, mm] = m[1]!.split(":").map(Number);
-      if (hh! > 23 || mm! > 59) continue; // drop syntactically legal but impossible times
-      if (current) blocks.push({ time: current.time, body: current.bodyLines.join("\n").trim() });
-      current = { time: m[1]!, bodyLines: [] };
-      const trailing = (m[2] ?? "").trim();
-      if (trailing) current.bodyLines.push(trailing);
+      const [hh, mm] = m[1]?.split(':').map(Number)
+      if (hh! > 23 || mm! > 59) continue // drop syntactically legal but impossible times
+      if (current)
+        blocks.push({
+          time: current.time,
+          body: current.bodyLines.join('\n').trim(),
+        })
+      current = { time: m[1]!, bodyLines: [] }
+      const trailing = (m[2] ?? '').trim()
+      if (trailing) current.bodyLines.push(trailing)
     } else if (current) {
-      current.bodyLines.push(line);
+      current.bodyLines.push(line)
     } else {
-      preambleLines.push(line);
+      preambleLines.push(line)
     }
   }
-  if (current) blocks.push({ time: current.time, body: current.bodyLines.join("\n").trim() });
+  if (current)
+    blocks.push({
+      time: current.time,
+      body: current.bodyLines.join('\n').trim(),
+    })
 
-  return { preamble: preambleLines.join("\n").trim(), blocks };
+  return { preamble: preambleLines.join('\n').trim(), blocks }
 }
 
 /**
@@ -85,15 +96,15 @@ export function parseBlocks(content: string): { preamble: string; blocks: { time
  */
 export function localToUtcIso(date: string, hhmm: string): string {
   // Construct as local time (no Z suffix → JS treats as local).
-  return new Date(`${date}T${hhmm}:00`).toISOString();
+  return new Date(`${date}T${hhmm}:00`).toISOString()
 }
 
 interface SessionRow {
-  session_id: string;
-  cwd: string | null;
-  title: string | null;
-  started_at: string | null;
-  ended_at: string | null;
+  session_id: string
+  cwd: string | null
+  title: string | null
+  started_at: string | null
+  ended_at: string | null
 }
 
 /**
@@ -106,8 +117,8 @@ export function findSessionsForTime(
   date: string,
   hhmm: string,
 ): SessionLink[] {
-  const tIso = localToUtcIso(date, hhmm);
-  const tMs = Date.parse(tIso);
+  const tIso = localToUtcIso(date, hhmm)
+  const tMs = Date.parse(tIso)
 
   // active-during: started_at <= T <= COALESCE(ended_at, last_tool_ts, T+1day)
   // The COALESCE handles still-running sessions: if ended_at is null, fall
@@ -128,9 +139,9 @@ export function findSessionsForTime(
           )
         )
     `)
-    .all(tIso, tIso) as SessionRow[];
+    .all(tIso, tIso) as SessionRow[]
 
-  const activeIds = new Set(active.map((s) => s.session_id));
+  const activeIds = new Set(active.map((s) => s.session_id))
 
   // adjacent: |T - started| < 5min OR |T - (ended | last_tool | started)| < 5min,
   // excluding sessions already in active. Compute delta_seconds as the
@@ -146,33 +157,40 @@ export function findSessionsForTime(
       FROM sessions s
       WHERE s.started_at IS NOT NULL
     `)
-    .all() as Array<SessionRow & { effective_end: string | null }>;
+    .all() as Array<SessionRow & { effective_end: string | null }>
 
-  type AdjacentLink = SessionLinkBase & { tier: "adjacent"; delta_seconds: number };
-  const adjacent: AdjacentLink[] = [];
+  type AdjacentLink = SessionLinkBase & {
+    tier: 'adjacent'
+    delta_seconds: number
+  }
+  const adjacent: AdjacentLink[] = []
   for (const r of adjacentRows) {
-    if (activeIds.has(r.session_id)) continue;
-    if (!r.started_at) continue;
-    const startMs = Date.parse(r.started_at);
-    if (Number.isNaN(startMs)) continue; // skip rows with malformed started_at
-    const endMs = r.effective_end ? Date.parse(r.effective_end) : startMs;
-    const startDelta = Math.abs(tMs - startMs) / 1000;
-    const endDelta = Math.abs(tMs - endMs) / 1000;
-    const delta = Math.min(startDelta, endDelta);
+    if (activeIds.has(r.session_id)) continue
+    if (!r.started_at) continue
+    const startMs = Date.parse(r.started_at)
+    if (Number.isNaN(startMs)) continue // skip rows with malformed started_at
+    const endMs = r.effective_end ? Date.parse(r.effective_end) : startMs
+    const startDelta = Math.abs(tMs - startMs) / 1000
+    const endDelta = Math.abs(tMs - endMs) / 1000
+    const delta = Math.min(startDelta, endDelta)
     if (delta < ADJACENT_WINDOW_SECONDS) {
       adjacent.push({
-        session_id: r.session_id, cwd: r.cwd, title: r.title,
-        started_at: r.started_at, ended_at: r.ended_at,
-        tier: "adjacent", delta_seconds: Math.round(delta),
-      });
+        session_id: r.session_id,
+        cwd: r.cwd,
+        title: r.title,
+        started_at: r.started_at,
+        ended_at: r.ended_at,
+        tier: 'adjacent',
+        delta_seconds: Math.round(delta),
+      })
     }
   }
 
   if (active.length > 0 || adjacent.length > 0) {
     return [
-      ...active.map<SessionLink>((s) => ({ ...s, tier: "active-during" })),
+      ...active.map<SessionLink>((s) => ({ ...s, tier: 'active-during' })),
       ...adjacent.sort((a, b) => a.delta_seconds - b.delta_seconds),
-    ];
+    ]
   }
 
   // same-day fallback: only when active + adjacent are both empty
@@ -184,9 +202,9 @@ export function findSessionsForTime(
         AND DATE(started_at, 'localtime') = DATE(?)
       ORDER BY started_at DESC
     `)
-    .all(date) as SessionRow[];
+    .all(date) as SessionRow[]
 
-  return sameDay.map<SessionLink>((s) => ({ ...s, tier: "same-day" }));
+  return sameDay.map<SessionLink>((s) => ({ ...s, tier: 'same-day' }))
 }
 
 /**
@@ -198,12 +216,12 @@ export function resolveEntry(
   date: string,
   content: string,
 ): ParsedDiaryEntry {
-  const { preamble, blocks } = parseBlocks(content);
+  const { preamble, blocks } = parseBlocks(content)
   return {
     preamble,
     blocks: blocks.map((b) => ({
       ...b,
       sessions: findSessionsForTime(db, date, b.time),
     })),
-  };
+  }
 }

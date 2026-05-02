@@ -1,30 +1,43 @@
-import { useState, useRef } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from 'framer-motion'
+import { useRef, useState } from 'react'
 
-export function Tooltip({ children, content }: { children: React.ReactNode; content: string }) {
-  const [visible, setVisible] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout>>();
+export function Tooltip({
+  children,
+  content,
+}: {
+  children: React.ReactNode
+  content: string
+}) {
+  const [visible, setVisible] = useState(false)
+  const timerRef = useRef<ReturnType<typeof setTimeout>>()
 
   return (
     <div
       className="relative inline-flex"
-      onMouseEnter={() => { timerRef.current = setTimeout(() => setVisible(true), 400); }}
-      onMouseLeave={() => { clearTimeout(timerRef.current); setVisible(false); }}
+      onMouseEnter={() => {
+        timerRef.current = setTimeout(() => setVisible(true), 400)
+      }}
+      onMouseLeave={() => {
+        clearTimeout(timerRef.current)
+        setVisible(false)
+      }}
     >
       {children}
       <AnimatePresence>
         {visible && (
           <motion.div
-            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 z-50 pointer-events-none"
-            initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: 4 }}
+            className="pointer-events-none absolute bottom-full left-1/2 z-50 mb-2 -translate-x-1/2"
+            initial={{ opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 4 }}
             transition={{ duration: 0.1 }}
           >
-            <div className="bg-surface-2 border border-border text-xs text-text px-2.5 py-1.5 rounded-lg shadow-xl whitespace-nowrap">
+            <div className="whitespace-nowrap rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-text text-xs shadow-xl">
               {content}
             </div>
           </motion.div>
         )}
       </AnimatePresence>
     </div>
-  );
+  )
 }

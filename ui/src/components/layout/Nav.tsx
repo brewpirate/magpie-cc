@@ -1,38 +1,47 @@
-import { useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { Link } from '@tanstack/react-router'
 import {
-  Terminal, Activity, Wrench, Command, Settings, SquareTerminal,
-  MessagesSquare, BookOpen, Plus, Coins, SlidersHorizontal,
-} from "lucide-react";
-import { SettingsDrawer } from "./SettingsDrawer";
-import { MOD_KEY } from "@/lib/platform";
+  Activity,
+  BookOpen,
+  Coins,
+  Command,
+  MessagesSquare,
+  Plus,
+  Settings,
+  SlidersHorizontal,
+  SquareTerminal,
+  Terminal,
+  Wrench,
+} from 'lucide-react'
+import { useState } from 'react'
+import { MOD_KEY } from '@/lib/platform'
+import { SettingsDrawer } from './SettingsDrawer'
 
 const NAV_ITEMS = [
-  { to: "/" as const, label: "Command", icon: Terminal },
-  { to: "/tokens" as const, label: "Tokens", icon: Coins },
-  { to: "/activity" as const, label: "Activity", icon: Activity },
-  { to: "/sessions" as const, label: "Sessions", icon: MessagesSquare },
-  { to: "/diary" as const, label: "Diary", icon: BookOpen },
-  { to: "/skills" as const, label: "Skills & MCP", icon: Wrench },
-  { to: "/terminal" as const, label: "Terminal", icon: SquareTerminal },
-  { to: "/settings" as const, label: "Settings", icon: SlidersHorizontal },
-];
+  { to: '/' as const, label: 'Command', icon: Terminal },
+  { to: '/tokens' as const, label: 'Tokens', icon: Coins },
+  { to: '/activity' as const, label: 'Activity', icon: Activity },
+  { to: '/sessions' as const, label: 'Sessions', icon: MessagesSquare },
+  { to: '/diary' as const, label: 'Diary', icon: BookOpen },
+  { to: '/skills' as const, label: 'Skills & MCP', icon: Wrench },
+  { to: '/terminal' as const, label: 'Terminal', icon: SquareTerminal },
+  { to: '/settings' as const, label: 'Settings', icon: SlidersHorizontal },
+]
 
 export function Nav({
   onOpenPalette,
   onOpenCapture,
 }: {
-  onOpenPalette: () => void;
-  onOpenCapture: () => void;
+  onOpenPalette: () => void
+  onOpenCapture: () => void
 }) {
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-border bg-bg/80 backdrop-blur-md">
-        <div className="max-w-screen-2xl mx-auto px-6 h-12 flex items-center justify-between">
+      <header className="sticky top-0 z-40 border-border border-b bg-bg/80 backdrop-blur-md">
+        <div className="mx-auto flex h-12 max-w-screen-2xl items-center justify-between px-6">
           <div className="flex items-center gap-6">
-            <span className="font-mono text-xs font-semibold text-accent tracking-widest uppercase">
+            <span className="font-mono font-semibold text-accent text-xs uppercase tracking-widest">
               CC
             </span>
             <nav className="flex items-center gap-1">
@@ -40,8 +49,11 @@ export function Nav({
                 <Link
                   key={to}
                   to={to}
-                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-text-dim hover:text-text hover:bg-surface-2 transition-colors"
-                  activeProps={{ className: "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-text bg-surface-2" }}
+                  className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-sm text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
+                  activeProps={{
+                    className:
+                      'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-text bg-surface-2',
+                  }}
                 >
                   <Icon size={14} />
                   {label}
@@ -52,16 +64,16 @@ export function Nav({
           <div className="flex items-center gap-2">
             <button
               onClick={onOpenCapture}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs text-accent hover:bg-accent/10 transition-colors border border-accent/40"
+              className="flex items-center gap-1.5 rounded-lg border border-accent/40 px-2.5 py-1.5 text-accent text-xs transition-colors hover:bg-accent/10"
               aria-label={`Quick capture (${MOD_KEY}+D)`}
               title={`Quick capture (${MOD_KEY}+D)`}
             >
               <Plus size={12} />
-              <span className="font-mono hidden sm:inline">{MOD_KEY}+D</span>
+              <span className="hidden font-mono sm:inline">{MOD_KEY}+D</span>
             </button>
             <button
               onClick={onOpenPalette}
-              className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs text-text-dim hover:text-text hover:bg-surface-2 transition-colors border border-border"
+              className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-text-dim text-xs transition-colors hover:bg-surface-2 hover:text-text"
               aria-label="Open command palette"
             >
               <Command size={12} />
@@ -69,7 +81,7 @@ export function Nav({
             </button>
             <button
               onClick={() => setSettingsOpen(true)}
-              className="p-1.5 rounded-lg text-text-dim hover:text-text hover:bg-surface-2 transition-colors"
+              className="rounded-lg p-1.5 text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
               aria-label="Open settings"
             >
               <Settings size={14} />
@@ -77,7 +89,10 @@ export function Nav({
           </div>
         </div>
       </header>
-      <SettingsDrawer open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SettingsDrawer
+        open={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+      />
     </>
-  );
+  )
 }

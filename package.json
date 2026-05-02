@@ -11,7 +11,12 @@
     "doctor": "bun run src/scripts/doctor.ts",
     "setup:otel": "bun run src/scripts/setup_otel.ts",
     "ui:dev": "cd ui && bun run dev",
-    "ui:build": "cd ui && bun run build"
+    "ui:build": "cd ui && bun run build",
+    "format": "npx @biomejs/biome format",
+    "format:fix": "npx @biomejs/biome format --write",
+    "lint": "npx @biomejs/biome lint",
+    "lint:fix": "npx @biomejs/biome lint --fix",
+    "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p ui/tsconfig.json"
   },
   "dependencies": {
     "@hono/zod-openapi": "^0.18.4",
@@ -25,6 +30,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
+    "@biomejs/biome": "2.4.14",
     "@types/bun": "^1.1.14",
     "typescript": "^5.7.2"
   },
