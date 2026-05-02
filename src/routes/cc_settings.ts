@@ -148,3 +148,5 @@ export function ccSettingsRouter() {
 
   return app;
 }
+
+export const _internals = { pruneBackups };
