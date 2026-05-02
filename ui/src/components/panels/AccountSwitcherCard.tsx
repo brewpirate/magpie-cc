@@ -37,7 +37,7 @@ function AccountRow({ account, onSwitch, switching }: {
         disabled={!!switching}
         className="ml-3 shrink-0 px-3 py-1.5 rounded-lg border border-accent/40 bg-accent/10 text-xs text-accent hover:bg-accent/20 transition-colors disabled:opacity-50"
       >
-        {switching === account.id ? "..." : "Switch"}
+        {switching === account.id ? "Switching…" : "Switch"}
       </button>
     </div>
   );
@@ -56,6 +56,9 @@ export function AccountSwitcherCard() {
   const others = accounts.filter(a => !a.isActive);
 
   async function handleSwitch(id: string) {
+    const account = accounts.find(a => a.id === id);
+    const label = account?.username || account?.identifier || id;
+    if (!window.confirm(`Switch to account "${label}"? This will overwrite ~/.claude/.credentials.json.`)) return;
     setSwitching(id);
     setError(null);
     setSwitched(false);
@@ -63,6 +66,7 @@ export function AccountSwitcherCard() {
       await api.switchAccount(id);
       await queryClient.invalidateQueries({ queryKey: ["accounts"] });
       setSwitched(true);
+      setTimeout(() => setSwitched(false), 8_000);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
