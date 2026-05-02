@@ -1,23 +1,30 @@
 import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useState } from 'react'
+import { z } from 'zod'
 import { Sheet } from '@/components/ui/Sheet'
 
-interface PendingTotp {
-  secret: string
-  uri: string
-}
+const TOTP_CODE_PATTERN = /^\d{6}$/
+
+const PendingTotpSchema = z.object({ secret: z.string(), uri: z.string() })
+const TotpStatusSchema = z.object({ configured: z.boolean() })
+const TotpErrorSchema = z.object({ error: z.string().optional() })
+
+type PendingTotp = z.infer<typeof PendingTotpSchema>
 
 function TerminalAccessSection({ open }: { open: boolean }) {
   const [configured, setConfigured] = useState<boolean | null>(null)
   const [pending, setPending] = useState<PendingTotp | null>(null)
-  const [code, setCode] = useState('')
+  const [totpCode, setTotpCode] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [busy, setBusy] = useState(false)
+  const [isBusy, setIsBusy] = useState(false)
 
   const refresh = useCallback(() => {
     fetch('/api/terminal/totp/status')
       .then((r) => r.json())
-      .then((d: { configured: boolean }) => setConfigured(d.configured))
+      .then((data) => {
+        const parsed = TotpStatusSchema.safeParse(data)
+        setConfigured(parsed.success ? parsed.data.configured : null)
+      })
       .catch(() => setConfigured(null))
   }, [])
 
@@ -26,40 +33,41 @@ function TerminalAccessSection({ open }: { open: boolean }) {
   }, [open, refresh])
 
   async function startSetup() {
-    setBusy(true)
+    setIsBusy(true)
     setError(null)
     try {
-      const r = await fetch('/api/terminal/totp/setup', { method: 'POST' })
-      const data = (await r.json()) as PendingTotp
+      const response = await fetch('/api/terminal/totp/setup', { method: 'POST' })
+      const data = PendingTotpSchema.parse(await response.json())
       setPending(data)
-      setCode('')
+      setTotpCode('')
     } catch {
       setError('setup failed')
     } finally {
-      setBusy(false)
+      setIsBusy(false)
     }
   }
 
   async function confirm() {
-    if (!(pending && /^\d{6}$/.test(code))) return
-    setBusy(true)
+    if (!(pending && TOTP_CODE_PATTERN.test(totpCode))) return
+    setIsBusy(true)
     setError(null)
     try {
-      const r = await fetch('/api/terminal/totp/confirm', {
+      const response = await fetch('/api/terminal/totp/confirm', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ secret: pending.secret, code }),
+        body: JSON.stringify({ secret: pending.secret, code: totpCode }),
       })
-      if (!r.ok) {
-        const data = (await r.json().catch(() => ({}))) as { error?: string }
-        setError(data.error ?? `verify failed (${r.status})`)
+      if (!response.ok) {
+        const raw = await response.json().catch(() => ({}))
+        const parsed = TotpErrorSchema.safeParse(raw)
+        setError(parsed.success && parsed.data.error ? parsed.data.error : `verify failed (${response.status})`)
         return
       }
       setPending(null)
-      setCode('')
+      setTotpCode('')
       refresh()
     } finally {
-      setBusy(false)
+      setIsBusy(false)
     }
   }
 
@@ -70,13 +78,13 @@ function TerminalAccessSection({ open }: { open: boolean }) {
       )
     )
       return
-    setBusy(true)
+    setIsBusy(true)
     setError(null)
     try {
       await fetch('/api/terminal/totp/disable', { method: 'POST' })
       refresh()
     } finally {
-      setBusy(false)
+      setIsBusy(false)
     }
   }
 
@@ -108,8 +116,8 @@ function TerminalAccessSection({ open }: { open: boolean }) {
           </div>
           <div className="flex gap-2">
             <input
-              value={code}
-              onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+              value={totpCode}
+              onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
               maxLength={6}
               inputMode="numeric"
               autoComplete="one-time-code"
@@ -119,19 +127,19 @@ function TerminalAccessSection({ open }: { open: boolean }) {
             <button
               type="button"
               onClick={confirm}
-              disabled={busy || !/^\d{6}$/.test(code)}
+              disabled={isBusy || !TOTP_CODE_PATTERN.test(totpCode)}
               className="rounded bg-accent px-3 py-2 font-mono text-white text-xs transition-colors hover:bg-accent/90 disabled:opacity-40"
             >
-              {busy ? '...' : 'Confirm'}
+              {isBusy ? '...' : 'Confirm'}
             </button>
             <button
               type="button"
               onClick={() => {
                 setPending(null)
-                setCode('')
+                setTotpCode('')
                 setError(null)
               }}
-              disabled={busy}
+              disabled={isBusy}
               className="px-3 py-2 font-mono text-text-subtle text-xs transition-colors hover:text-text"
             >
               Cancel
@@ -155,10 +163,10 @@ function TerminalAccessSection({ open }: { open: boolean }) {
           <button
             type="button"
             onClick={disable}
-            disabled={busy}
+            disabled={isBusy}
             className="rounded-lg border border-status-red/30 bg-status-red/10 px-3 py-1.5 text-status-red text-xs transition-colors hover:bg-status-red/20 disabled:opacity-50"
           >
-            {busy ? '...' : 'Disable TOTP'}
+            {isBusy ? '...' : 'Disable TOTP'}
           </button>
         </div>
       )}
@@ -175,10 +183,10 @@ function TerminalAccessSection({ open }: { open: boolean }) {
           <button
             type="button"
             onClick={startSetup}
-            disabled={busy}
+            disabled={isBusy}
             className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-accent text-xs transition-colors hover:bg-accent/20 disabled:opacity-50"
           >
-            {busy ? '...' : 'Enable TOTP'}
+            {isBusy ? '...' : 'Enable TOTP'}
           </button>
           {error && (
             <p className="font-mono text-status-red text-xs">{error}</p>
@@ -189,6 +197,10 @@ function TerminalAccessSection({ open }: { open: boolean }) {
   )
 }
 
+/**
+ * Slide-in settings drawer wrapping the terminal TOTP configuration section.
+ * Delegates open/close state to the caller via {@link Sheet}.
+ */
 export function SettingsDrawer({
   open,
   onClose,

@@ -4,6 +4,9 @@ import { existsSync, readFileSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
 
+const SECONDS_PER_HOUR = 3600
+const MS_PER_SECOND = 1000
+
 const PORT = process.env.PORT ?? '8765'
 const CC_DIR = process.env.CC_DIR ?? join(homedir(), '.claude')
 const DB_PATH =
@@ -18,8 +21,8 @@ function warn(_msg: string) {}
 
 // 1. Bun version
 const bunVer = Bun.version
-const [major, minor] = bunVer.split('.').map(Number)
-if (major! > 1 || (major! === 1 && minor! >= 1)) {
+const [majorVersion = 0, minorVersion = 0] = bunVer.split('.').map(Number)
+if (majorVersion > 1 || (majorVersion === 1 && minorVersion >= 1)) {
   pass(`Bun ${bunVer}`)
 } else {
   fail(`Bun ${bunVer} — requires ≥1.1`)
@@ -44,11 +47,11 @@ try {
       if (!lastEvent) {
         warn('No OTEL events yet — is OTEL enabled in ~/.claude/settings.json?')
       } else {
-        const age = (Date.now() - new Date(lastEvent).getTime()) / 1000
-        if (age < 3600) pass(`Last OTEL event: ${Math.round(age)}s ago`)
+        const age = (Date.now() - new Date(lastEvent).getTime()) / MS_PER_SECOND
+        if (age < SECONDS_PER_HOUR) pass(`Last OTEL event: ${Math.round(age)}s ago`)
         else
           warn(
-            `Last OTEL event: ${Math.round(age / 3600)}h ago — Claude Code may not be running`,
+            `Last OTEL event: ${Math.round(age / SECONDS_PER_HOUR)}h ago — Claude Code may not be running`,
           )
       }
     } catch {

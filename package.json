@@ -7,6 +7,7 @@
     "dev": "bun run --hot src/index.ts",
     "start": "bun run src/index.ts",
     "test": "bun test ./tests/",
+    "test:e2e": "bun test ./ui/tests/e2e/",
     "sync": "bun run src/lib/sync_sessions.ts --once",
     "doctor": "bun run src/scripts/doctor.ts",
     "setup:otel": "bun run src/scripts/setup_otel.ts",

@@ -21,13 +21,13 @@ describe("schema init", () => {
 
 describe("migrateAddColumn", () => {
   test("adds missing column", () => {
-    migrateAddColumn(db, "sessions", "test_col", "TEXT");
+    migrateAddColumn({ db, table: "sessions", column: "test_col", definition: "TEXT" });
     const cols = (db.query("PRAGMA table_info(sessions)").all() as Array<{name:string}>).map(r=>r.name);
     expect(cols).toContain("test_col");
   });
 
   test("no-op if column already exists", () => {
-    migrateAddColumn(db, "sessions", "title", "TEXT");
+    migrateAddColumn({ db, table: "sessions", column: "title", definition: "TEXT" });
     // Should not throw
     const cols = (db.query("PRAGMA table_info(sessions)").all() as Array<{name:string}>).filter(r=>r.name==="title");
     expect(cols).toHaveLength(1);

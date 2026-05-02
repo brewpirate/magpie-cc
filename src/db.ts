@@ -7,6 +7,11 @@ const DEFAULT_DB_PATH = './data/command-centre.db'
 
 let _db: Database | null = null
 
+/**
+ * Returns the process-wide SQLite singleton, creating and configuring it on
+ * first call. Sets WAL mode, normal sync, busy timeout, and foreign keys, then
+ * applies the full schema DDL so callers never need to think about init order.
+ */
 export function getDb(): Database {
   if (_db) return _db
   const dbPath = resolve(process.env.CC_DB_PATH ?? DEFAULT_DB_PATH)
@@ -21,45 +26,30 @@ export function getDb(): Database {
   return db
 }
 
+/**
+ * Applies the full DDL from {@link SCHEMA_DDL} and runs all additive column
+ * migrations. Safe to call on an existing database — every statement is
+ * idempotent (`CREATE TABLE IF NOT EXISTS`, existence-checked `ALTER TABLE`).
+ */
 export function initSchema(db: Database): void {
   for (const ddl of SCHEMA_DDL) {
     db.exec(ddl)
   }
   // Additive migrations for existing databases
-  migrateAddColumn(
-    db,
-    'ops_tasks',
-    'priority',
-    "TEXT NOT NULL DEFAULT 'medium'",
-  )
-  migrateAddColumn(db, 'ops_tasks', 'quadrant', 'TEXT')
-  migrateAddColumn(
-    db,
-    'ops_tasks',
-    'requires_approval',
-    'INTEGER NOT NULL DEFAULT 0',
-  )
-  migrateAddColumn(db, 'ops_tasks', 'risk_level', "TEXT NOT NULL DEFAULT 'low'")
-  migrateAddColumn(db, 'ops_tasks', 'dry_run', 'INTEGER NOT NULL DEFAULT 0')
-  migrateAddColumn(
-    db,
-    'ops_tasks',
-    'execution_mode',
-    "TEXT NOT NULL DEFAULT 'stream'",
-  )
-  migrateAddColumn(db, 'ops_tasks', 'assigned_skill', 'TEXT')
-  migrateAddColumn(db, 'ops_tasks', 'approved_at', 'TEXT')
-  migrateAddColumn(db, 'ops_tasks', 'duration_ms', 'INTEGER')
-  migrateAddColumn(db, 'ops_tasks', 'output_summary', 'TEXT')
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'priority', definition: "TEXT NOT NULL DEFAULT 'medium'" })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'quadrant', definition: 'TEXT' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'requires_approval', definition: 'INTEGER NOT NULL DEFAULT 0' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'risk_level', definition: "TEXT NOT NULL DEFAULT 'low'" })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'dry_run', definition: 'INTEGER NOT NULL DEFAULT 0' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'execution_mode', definition: "TEXT NOT NULL DEFAULT 'stream'" })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'assigned_skill', definition: 'TEXT' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'approved_at', definition: 'TEXT' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'duration_ms', definition: 'INTEGER' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'output_summary', definition: 'TEXT' })
   // subagent_sessions late-add columns (only run if the table already exists)
-  migrateAddColumn(db, 'subagent_sessions', 'model', 'TEXT')
-  migrateAddColumn(db, 'subagent_sessions', 'cost_usd', 'REAL')
-  migrateAddColumn(
-    db,
-    'subagent_sessions',
-    'file_mtime_ms',
-    'REAL NOT NULL DEFAULT 0',
-  )
+  migrateAddColumn({ db, table: 'subagent_sessions', column: 'model', definition: 'TEXT' })
+  migrateAddColumn({ db, table: 'subagent_sessions', column: 'cost_usd', definition: 'REAL' })
+  migrateAddColumn({ db, table: 'subagent_sessions', column: 'file_mtime_ms', definition: 'REAL NOT NULL DEFAULT 0' })
   migrateDropResultSummary(db)
 }
 
@@ -80,19 +70,25 @@ function migrateDropResultSummary(db: Database): void {
 }
 
 /**
- * Idempotent column add. Used by future migrations; harmless if column exists.
+ * Idempotent column add. Harmless if the column already exists.
+ *
+ * @param opts.db - The SQLite database connection
+ * @param opts.table - Table to alter
+ * @param opts.column - Column name to add
+ * @param opts.definition - Full SQL column definition (type + constraints)
  */
-export function migrateAddColumn(
-  db: Database,
-  table: string,
-  column: string,
-  type: string,
-): void {
+export function migrateAddColumn(opts: {
+  db: Database
+  table: string
+  column: string
+  definition: string
+}): void {
+  const { db, table, column, definition } = opts
   const cols = db.query(`PRAGMA table_info(${table})`).all() as Array<{
     name: string
   }>
-  if (cols.some((c) => c.name === column)) return
-  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`)
+  if (cols.some((col) => col.name === column)) return
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
 }
 
 /**
@@ -116,7 +112,10 @@ export function execWrite<T>(db: Database, fn: () => T): T {
   }
 }
 
-// For tests: an in-memory DB with the same schema applied.
+/**
+ * Creates an in-memory SQLite database with the full schema applied.
+ * Use in tests to avoid touching the filesystem.
+ */
 export function newMemoryDb(): Database {
   const db = new Database(':memory:')
   db.exec('PRAGMA journal_mode = WAL')
@@ -125,7 +124,10 @@ export function newMemoryDb(): Database {
   return db
 }
 
-// For tests: reset the singleton (do not call from production code).
+/**
+ * Closes and clears the process-wide DB singleton. Test-only — never call
+ * from production code or you will tear down the live connection mid-request.
+ */
 export function _resetForTests(): void {
   _db?.close()
   _db = null
