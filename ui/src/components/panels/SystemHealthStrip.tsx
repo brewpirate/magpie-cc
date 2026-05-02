@@ -76,40 +76,6 @@ export function SystemHealthStrip() {
       <Tooltip content={data.tzname}>
         <Pill label="tz" value={data.tzname} />
       </Tooltip>
-      {(
-        data as {
-          telegram_enabled?: boolean
-          telegram_last_seen?: string | null
-        }
-      ).telegram_enabled && (
-        <TelegramPill
-          lastSeen={
-            (data as { telegram_last_seen?: string | null })
-              .telegram_last_seen ?? null
-          }
-        />
-      )}
     </div>
-  )
-}
-
-function TelegramPill({ lastSeen }: { lastSeen: string | null }) {
-  const age = lastSeen ? Date.now() - new Date(lastSeen).getTime() : null
-  const idle = age !== null && age > 5 * 60 * 1000
-  return (
-    <Tooltip
-      content={
-        lastSeen ? `Last seen: ${ageLabel(lastSeen)}` : 'No activity yet'
-      }
-    >
-      <div
-        className={`flex items-center gap-1.5 rounded-lg border px-3 py-1.5 font-mono text-xs ${idle ? 'border-status-amber/30 bg-status-amber/10 text-status-amber' : 'border-status-green/30 bg-status-green/10 text-status-green'}`}
-      >
-        <span
-          className={`h-1.5 w-1.5 rounded-full ${idle ? 'bg-status-amber' : 'animate-pulse bg-status-green'}`}
-        />
-        <span>{idle ? 'tg idle' : 'tg connected'}</span>
-      </div>
-    </Tooltip>
   )
 }

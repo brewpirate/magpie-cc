@@ -69,10 +69,6 @@ case "$cmd" in
     bun run "$SCRIPT_DIR/src/scripts/setup_otel.ts"
     ;;
 
-  setup-telegram)
-    bun run "$SCRIPT_DIR/src/scripts/setup_telegram.ts"
-    ;;
-
   build)
     (cd "$SCRIPT_DIR/ui" && bun run build)
     echo "UI built → ui/dist/"
@@ -93,7 +89,6 @@ Commands:
   sync        Trigger a manual session sync
   doctor      Run health checks
   setup-otel      Interactive OTEL configuration wizard
-  setup-telegram  Interactive Telegram bot configuration wizard
   build       Rebuild the UI (ui/dist/)
   help        Show this help
 

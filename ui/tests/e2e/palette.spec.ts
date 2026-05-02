@@ -1,18 +1,37 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, beforeAll, afterAll } from 'bun:test'
+import { chromium, type Browser } from 'playwright-core'
 
-// @phase1 — command palette opens and closes
+const BASE_URL = `http://127.0.0.1:${process.env.PORT ?? 8765}`
+let browser: Browser
 
-test("command palette opens with Cmd+K @phase1", async ({ page }) => {
-  await page.goto("/");
-  await page.keyboard.press("Meta+k");
-  // Palette input visible
-  await expect(page.getByPlaceholder(/search/i)).toBeVisible({ timeout: 2000 });
-});
+beforeAll(async () => {
+  browser = await chromium.launch()
+})
 
-test("command palette closes on Escape @phase1", async ({ page }) => {
-  await page.goto("/");
-  await page.keyboard.press("Meta+k");
-  await expect(page.getByPlaceholder(/search/i)).toBeVisible({ timeout: 2000 });
-  await page.keyboard.press("Escape");
-  await expect(page.getByPlaceholder(/search/i)).not.toBeVisible();
-});
+afterAll(async () => {
+  await browser.close()
+})
+
+test('command palette opens with Cmd+K', async () => {
+  const page = await browser.newPage()
+  try {
+    await page.goto(`${BASE_URL}/`)
+    await page.keyboard.press('Meta+k')
+    await expect(page.getByPlaceholder(/search/i)).toBeVisible({ timeout: 2000 })
+  } finally {
+    await page.close()
+  }
+})
+
+test('command palette closes on Escape', async () => {
+  const page = await browser.newPage()
+  try {
+    await page.goto(`${BASE_URL}/`)
+    await page.keyboard.press('Meta+k')
+    await expect(page.getByPlaceholder(/search/i)).toBeVisible({ timeout: 2000 })
+    await page.keyboard.press('Escape')
+    await expect(page.getByPlaceholder(/search/i)).not.toBeVisible()
+  } finally {
+    await page.close()
+  }
+})

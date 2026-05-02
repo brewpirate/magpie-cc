@@ -140,53 +140,23 @@ try {
 
 // 9. systemd user services
 if (spawnSync('which', ['systemctl'], { encoding: 'utf8' }).status === 0) {
-  for (const unit of [
-    'com.commandcentre.dashboard',
-    'com.commandcentre.telegram',
-  ]) {
-    const r = spawnSync(
-      'systemctl',
-      ['--user', 'is-active', `${unit}.service`],
-      { encoding: 'utf8' },
+  const unit = 'com.commandcentre.dashboard'
+  const r = spawnSync('systemctl', ['--user', 'is-active', `${unit}.service`], {
+    encoding: 'utf8',
+  })
+  const state = r.stdout.trim()
+  if (state === 'active') pass(`systemd: ${unit} active`)
+  else if (state === 'inactive')
+    warn(
+      `systemd: ${unit} inactive — start with: systemctl --user start ${unit}`,
     )
-    const state = r.stdout.trim()
-    if (state === 'active') pass(`systemd: ${unit} active`)
-    else if (state === 'inactive')
-      warn(
-        `systemd: ${unit} inactive — start with: systemctl --user start ${unit}`,
-      )
-    else if (state === 'failed')
-      fail(`systemd: ${unit} failed — see: journalctl --user -u ${unit}`)
-    else warn(`systemd: ${unit} not installed (state: ${state || 'unknown'})`)
-  }
+  else if (state === 'failed')
+    fail(`systemd: ${unit} failed — see: journalctl --user -u ${unit}`)
+  else warn(`systemd: ${unit} not installed (state: ${state || 'unknown'})`)
 } else {
   warn(
     'systemctl not available — skipping service checks (manual start via ./cc start)',
   )
 }
 
-// 10. Telegram
-try {
-  const tgRes = await fetch(`http://127.0.0.1:${PORT}/api/telegram/status`)
-  if (tgRes.ok) {
-    const tg = (await tgRes.json()) as {
-      enabled: boolean
-      last_seen: string | null
-    }
-    if (!tg.enabled) {
-      warn('Telegram not configured — run: ./cc setup-telegram')
-    } else {
-      const age = tg.last_seen
-        ? (Date.now() - new Date(tg.last_seen).getTime()) / 1000
-        : null
-      if (age !== null && age < 3600)
-        pass(`Telegram connected (last seen ${Math.round(age)}s ago)`)
-      else if (age !== null)
-        warn(`Telegram idle (last seen ${Math.round(age / 3600)}h ago)`)
-      else pass('Telegram configured (no activity yet)')
-    }
-  }
-} catch {
-  /* server already flagged */
-}
 process.exit(ok ? 0 : 1)

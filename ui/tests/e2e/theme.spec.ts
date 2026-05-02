@@ -1,16 +1,33 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, beforeAll, afterAll } from 'bun:test'
+import { chromium, type Browser } from 'playwright-core'
 
-// @phase1 — dark theme persists (the app is always dark; verify bg color)
+const BASE_URL = `http://127.0.0.1:${process.env.PORT ?? 8765}`
+let browser: Browser
 
-test("dark background applied @phase1", async ({ page }) => {
-  await page.goto("/");
-  const bg = await page.evaluate(() =>
-    getComputedStyle(document.documentElement).getPropertyValue("--bg").trim()
-      || getComputedStyle(document.body).backgroundColor
-  );
-  // Dark background — either CSS var set or body is very dark
-  expect(bg).toBeTruthy();
-  // Body should not be white
-  const bodyBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
-  expect(bodyBg).not.toBe("rgb(255, 255, 255)");
-});
+beforeAll(async () => {
+  browser = await chromium.launch()
+})
+
+afterAll(async () => {
+  await browser.close()
+})
+
+test('dark background applied', async () => {
+  const page = await browser.newPage()
+  try {
+    await page.goto(`${BASE_URL}/`)
+    const bg = await page.evaluate(
+      () =>
+        getComputedStyle(document.documentElement)
+          .getPropertyValue('--bg')
+          .trim() || getComputedStyle(document.body).backgroundColor,
+    )
+    expect(bg).toBeTruthy()
+    const bodyBg = await page.evaluate(
+      () => getComputedStyle(document.body).backgroundColor,
+    )
+    expect(bodyBg).not.toBe('rgb(255, 255, 255)')
+  } finally {
+    await page.close()
+  }
+})
