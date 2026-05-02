@@ -220,6 +220,21 @@ export interface ClaudeSettings {
   [key: string]: unknown;
 }
 
+// ---- Account switcher (claude-switch) ----
+export interface ClaudeAccount {
+  id: string;
+  identifier: string;
+  username: string;
+  description: string;
+  lastUsed: string | null;
+  isActive: boolean;
+}
+export interface AccountsResponse {
+  accounts: ClaudeAccount[];
+  active: string | null;
+  available: boolean;
+}
+
 // ---- /tokens page ----
 export type WindowQuery =
   | { range: "today" | "24h" | "7d" | "30d" }
@@ -371,6 +386,10 @@ export const api = {
     apiFetch<TokensPromptDistributionResponse>(`/api/tokens/prompt-distribution?${tokensQs(q)}`),
 
   sync: () => apiFetch("/api/sync", { method: "POST" }),
+
+  accounts: () => apiFetch<AccountsResponse>("/api/accounts"),
+  switchAccount: (id: string) =>
+    apiFetch<{ ok: boolean; switched_to: string }>(`/api/accounts/${id}/switch`, { method: "POST" }),
 
   // Phase 2 — Tasks
   tasks: (params?: Record<string, string>) =>

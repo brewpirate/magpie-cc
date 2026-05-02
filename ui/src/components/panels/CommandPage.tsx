@@ -13,6 +13,7 @@ import {
   EmergencyStopBanner, TaskBoard, SchedulesCard,
   DecisionsCard, InboxCard, DecisionLatencyCard,
 } from "./MissionControlPanels";
+import { AccountSwitcherCard } from "./AccountSwitcherCard";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { useDecisions, useInbox } from "@/hooks/useQueries";
 
@@ -46,6 +47,10 @@ export function CommandPage() {
       <SystemHealthStrip />
       <AttentionBar />
       <KpiRow />
+
+      <CollapsibleSection id="account-switcher" title="Account">
+        <AccountSwitcherCard />
+      </CollapsibleSection>
 
       <CollapsibleSection id="live-sessions" title="Live Sessions">
         <LiveSessionsCard />

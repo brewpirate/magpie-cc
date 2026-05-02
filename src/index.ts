@@ -25,6 +25,7 @@ import { inboxRouter } from "./routes/inbox";
 import { telegramRouter } from "./routes/telegram";
 import { diaryRouter } from "./routes/diary";
 import { ccSettingsRouter } from "./routes/cc_settings";
+import { accountsRouter } from "./routes/accounts";
 import { runNotifier } from "./lib/notifier";
 import { startLongPoll } from "./lib/telegram_handler";
 import { terminalWs } from "./lib/terminal_ws";
@@ -91,6 +92,7 @@ api.route("/inbox", inboxRouter(db));
 api.route("/telegram", telegramRouter(db));
 api.route("/diary", diaryRouter());
 api.route("/cc-settings", ccSettingsRouter());
+api.route("/accounts", accountsRouter());
 
 // Dispatcher trigger
 api.post("/dispatcher/trigger", async (c) => {

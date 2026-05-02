@@ -87,3 +87,5 @@ export const useEmergencyStatus = () =>
 
 export const useCcSettings = () =>
   useQuery({ queryKey: ["ccSettings"], queryFn: api.ccSettings, staleTime: 0 });
+export const useAccounts = () =>
+  useQuery({ queryKey: ["accounts"], queryFn: api.accounts, refetchInterval: 30_000 });
