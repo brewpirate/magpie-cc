@@ -176,7 +176,7 @@ export interface EditMissesResponse {
   top_sessions: Array<{ session_id: string; failure_count: number }>;
 }
 
-// ---- Claude settings (~/. claude/settings.json) ----
+// ---- Claude settings (~/.claude/settings.json) ----
 export interface ClaudeSettingsHookCommand { type: "command"; command: string; }
 export interface ClaudeSettingsHookRule { matcher: string; hooks: ClaudeSettingsHookCommand[]; }
 export interface ClaudeSettingsMcpServer {
@@ -185,6 +185,8 @@ export interface ClaudeSettingsMcpServer {
   args?: string[];
   env?: Record<string, string>;
 }
+export interface ClaudeSettingsBackup { filename: string; ts: string; size_bytes: number; }
+
 export interface ClaudeSettings {
   model?: string;
   theme?: "dark" | "light" | "system";
@@ -439,6 +441,9 @@ export const api = {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(settings),
     }),
+  ccSettingsBackups: () => apiFetch<{ backups: ClaudeSettingsBackup[] }>("/api/cc-settings/backups"),
+  restoreCcSettingsBackup: (filename: string) =>
+    apiFetch<{ ok: boolean }>(`/api/cc-settings/backups/${encodeURIComponent(filename)}/restore`, { method: "POST" }),
 
   // Phase 2 — Emergency stop
   emergencyStop: (taskId?: string) =>

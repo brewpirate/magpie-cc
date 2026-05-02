@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useCcSettings } from "@/hooks/useQueries";
-import { api, type ClaudeSettings, type ClaudeSettingsHookRule } from "@/lib/api";
+import { api, type ClaudeSettings, type ClaudeSettingsHookRule, type ClaudeSettingsBackup } from "@/lib/api";
 
 // ---- Primitive components ----
 
@@ -327,6 +327,98 @@ function HookSubSection({
     </div>
   );
 }
+
+// ---- BackupsCard ----
+
+function BackupsCard({ onRestored }: { onRestored: () => void }) {
+  const [backups, setBackups] = useState<ClaudeSettingsBackup[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [restoring, setRestoring] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  function load() {
+    setLoading(true);
+    api.ccSettingsBackups()
+      .then((d) => setBackups(d.backups))
+      .catch((e) => setError(e instanceof Error ? e.message : "Failed to load backups"))
+      .finally(() => setLoading(false));
+  }
+
+  useEffect(() => { load(); }, []);
+
+  async function restore(filename: string) {
+    if (!window.confirm(`Restore this backup? Your current settings will be backed up first.\n\n${filename}`)) return;
+    setRestoring(filename);
+    setError(null);
+    try {
+      await api.restoreCcSettingsBackup(filename);
+      onRestored();
+      load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Restore failed");
+    } finally {
+      setRestoring(null);
+    }
+  }
+
+  function formatTs(ts: string): string {
+    try {
+      return new Date(ts).toLocaleString(undefined, {
+        month: "short", day: "numeric", year: "numeric",
+        hour: "2-digit", minute: "2-digit", second: "2-digit",
+      });
+    } catch {
+      return ts;
+    }
+  }
+
+  function formatSize(bytes: number): string {
+    return bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Backups</CardTitle>
+        <CardDescription>
+          A backup is saved automatically before every write. Up to {MAX_BACKUPS_DISPLAY} backups are kept.
+          Restoring also backs up your current settings first.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        {loading && <p className="text-xs text-text-dim">Loading backups…</p>}
+        {error && <p className="text-xs text-status-red font-mono">{error}</p>}
+        {!loading && backups !== null && backups.length === 0 && (
+          <p className="text-xs text-text-dim">No backups yet. Save any section to create the first backup.</p>
+        )}
+        {!loading && backups && backups.length > 0 && (
+          <div className="space-y-1">
+            {backups.map((b) => (
+              <div
+                key={b.filename}
+                className="flex items-center justify-between gap-4 py-2.5 border-b border-border last:border-0"
+              >
+                <div className="flex-1 min-w-0">
+                  <span className="text-sm text-text">{formatTs(b.ts)}</span>
+                  <span className="text-xs text-text-subtle ml-3 font-mono">{formatSize(b.size_bytes)}</span>
+                </div>
+                <button
+                  onClick={() => restore(b.filename)}
+                  disabled={restoring === b.filename}
+                  className="px-3 py-1 rounded-lg border border-border text-xs text-text-dim hover:text-text hover:bg-surface-2 transition-colors disabled:opacity-40 shrink-0"
+                >
+                  {restoring === b.filename ? "Restoring…" : "Restore"}
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+const MAX_BACKUPS_DISPLAY = 10;
 
 // ---- Main page ----
 
@@ -786,6 +878,9 @@ export function ClaudeSettingsPage() {
           />
         </FieldRow>
       </SectionCard>
+
+      {/* Backups */}
+      <BackupsCard onRestored={() => { void refetch(); }} />
     </div>
   );
 }
