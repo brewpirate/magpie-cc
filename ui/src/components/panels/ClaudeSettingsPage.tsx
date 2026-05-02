@@ -1,5 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import React, { useState, useEffect, useCallback } from "react";
 import { Plus, Trash2, HelpCircle, ChevronDown, ChevronRight } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardDescription, CardContent, CardFooter } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -330,6 +329,8 @@ function HookSubSection({
 
 // ---- BackupsCard ----
 
+const MAX_BACKUPS_DISPLAY = 10;
+
 function BackupsCard({ onRestored }: { onRestored: () => void }) {
   const [backups, setBackups] = useState<ClaudeSettingsBackup[] | null>(null);
   const [loading, setLoading] = useState(true);
@@ -339,7 +340,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
   function load() {
     setLoading(true);
     api.ccSettingsBackups()
-      .then((d) => setBackups(d.backups))
+      .then((d) => { setBackups(d.backups); setError(null); })
       .catch((e) => setError(e instanceof Error ? e.message : "Failed to load backups"))
       .finally(() => setLoading(false));
   }
@@ -418,8 +419,6 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
   );
 }
 
-const MAX_BACKUPS_DISPLAY = 10;
-
 // ---- Main page ----
 
 const KNOWN_MODELS = [
@@ -435,7 +434,6 @@ const KNOWN_MODELS = [
 
 export function ClaudeSettingsPage() {
   const { data, isLoading, isError, error, refetch } = useCcSettings();
-  const qc = useQueryClient();
 
   const serverSettings = data?.settings ?? {};
 
@@ -517,7 +515,6 @@ export function ClaudeSettingsPage() {
         const merged: ClaudeSettings = { ...serverSettings, ...partial };
         await api.saveCcSettings(merged);
         await refetch();
-        void qc.invalidateQueries({ queryKey: ["ccSettings"] });
       } catch (err) {
         setSaveErrors((e) => ({
           ...e,
@@ -527,7 +524,7 @@ export function ClaudeSettingsPage() {
         setSaving((s) => ({ ...s, [key]: false }));
       }
     },
-    [serverSettings, refetch, qc],
+    [serverSettings, refetch],
   );
 
   if (isLoading) {
