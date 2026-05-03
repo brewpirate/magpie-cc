@@ -4,38 +4,47 @@
 
 export type Range = 'today' | '7d' | '30d'
 
-export function dateFilter(range: Range): { clause: string; value: string } {
-  const _now = new Date()
+/**
+ * Build a SQL clause that filters a TIMESTAMP column to the given range,
+ * bucketed by local time. Returns the clause as a string the caller embeds
+ * in a query template.
+ *
+ * The `column` argument is interpolated directly into SQL — callers must
+ * pass only string literals from a controlled set (column or aliased column
+ * names defined in our own schema), never user input.
+ *
+ * @param range - The named time window
+ * @param column - Timestamp column name, optionally table-aliased (e.g. `tc.ts`)
+ */
+export function dateFilterFor(
+  range: Range,
+  column: string = 'timestamp',
+): string {
   switch (range) {
     case 'today':
-      return {
-        clause: "DATE(timestamp, 'localtime') = DATE('now', 'localtime')",
-        value: '',
-      }
+      return `DATE(${column}, 'localtime') = DATE('now', 'localtime')`
     case '7d':
-      return {
-        clause:
-          "DATE(timestamp, 'localtime') >= DATE('now', '-6 days', 'localtime')",
-        value: '',
-      }
+      return `DATE(${column}, 'localtime') >= DATE('now', '-6 days', 'localtime')`
     case '30d':
-      return {
-        clause:
-          "DATE(timestamp, 'localtime') >= DATE('now', '-29 days', 'localtime')",
-        value: '',
-      }
+      return `DATE(${column}, 'localtime') >= DATE('now', '-29 days', 'localtime')`
   }
 }
 
-/** For session-based queries using started_at */
-export function sessionDateFilter(range: Range): string {
+/**
+ * Build a SQL clause for the `token_usage.date` column over the given range.
+ * Unlike the timestamp-bucket helper, this compares the column directly
+ * against `DATE('now', ...)` because the sync writer already stores it as
+ * a localtime day stamp — wrapping it in `DATE(col, 'localtime')` would be
+ * redundant and slightly slower at scan time.
+ */
+export function tokenUsageDateClause(range: Range): string {
   switch (range) {
     case 'today':
-      return "DATE(started_at, 'localtime') = DATE('now', 'localtime')"
+      return "date = DATE('now', 'localtime')"
     case '7d':
-      return "DATE(started_at, 'localtime') >= DATE('now', '-6 days', 'localtime')"
+      return "date >= DATE('now', '-6 days', 'localtime')"
     case '30d':
-      return "DATE(started_at, 'localtime') >= DATE('now', '-29 days', 'localtime')"
+      return "date >= DATE('now', '-29 days', 'localtime')"
   }
 }
 

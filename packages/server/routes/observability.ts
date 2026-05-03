@@ -1,18 +1,13 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { parseRange } from '../lib/daybucket'
+import { dateFilterFor, parseRange } from '../lib/daybucket'
+import { getCacheMetrics } from '../lib/queries/cache-metrics'
+import { getTokenUsage } from '../lib/queries/token-usage'
+import { getToolLatency as getToolLatencyQuery } from '../lib/queries/tool-latency'
 
 const RQ = z.object({
   range: z.enum(['today', '7d', '30d']).optional().default('7d'),
 })
-
-function dayFilter(range: string, col = 'timestamp') {
-  if (range === 'today')
-    return `DATE(${col},'localtime') = DATE('now','localtime')`
-  if (range === '7d')
-    return `DATE(${col},'localtime') >= DATE('now','-6 days','localtime')`
-  return `DATE(${col},'localtime') >= DATE('now','-29 days','localtime')`
-}
 
 const getTokens = createRoute({
   method: 'get',
@@ -457,116 +452,22 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getTokens, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    let df: string
-    if (range === 'today') df = "date = DATE('now','localtime')"
-    else if (range === '7d') df = "date >= DATE('now','-6 days','localtime')"
-    else df = "date >= DATE('now','-29 days','localtime')"
-    const daily = db
-      .prepare(
-        `SELECT date, model, source, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_create_tokens) AS cache_create_tokens FROM token_usage WHERE ${df} GROUP BY date, model, source ORDER BY date DESC, model`,
-      )
-      .all() as {
-      date: string
-      model: string
-      source: string
-      input_tokens: number
-      output_tokens: number
-      cache_read_tokens: number
-      cache_create_tokens: number
-    }[]
-    const totals = db
-      .prepare(
-        `SELECT SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_create_tokens) AS cache_create_tokens FROM token_usage WHERE ${df}`,
-      )
-      .get() as Record<string, number | null>
-    return c.json({ totals, daily }, 200)
+    return c.json(getTokenUsage(db, range), 200)
   })
 
   app.openapi(getCache, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    let df: string
-    if (range === 'today') df = "date = DATE('now','localtime')"
-    else if (range === '7d') df = "date >= DATE('now','-6 days','localtime')"
-    else df = "date >= DATE('now','-29 days','localtime')"
-    const t = db
-      .prepare(
-        `SELECT SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${df}`,
-      )
-      .get() as { input: number; cache_read: number; cache_create: number }
-    const billable =
-      (t.input ?? 0) + (t.cache_read ?? 0) + (t.cache_create ?? 0)
-    const daily = (
-      db
-        .prepare(
-          `SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${df} GROUP BY date ORDER BY date`,
-        )
-        .all() as Array<{
-        date: string
-        input: number
-        cache_read: number
-        cache_create: number
-      }>
-    ).map((d) => {
-      const b = (d.input ?? 0) + (d.cache_read ?? 0) + (d.cache_create ?? 0)
-      return {
-        date: d.date,
-        hit_rate: b > 0 ? (d.cache_read ?? 0) / b : 0,
-        billable_tokens: b,
-      }
-    })
-    return c.json(
-      {
-        hit_rate: billable > 0 ? (t.cache_read ?? 0) / billable : 0,
-        low_sample: billable < 10_000,
-        billable_tokens: billable,
-        daily,
-      },
-      200,
-    )
+    return c.json(getCacheMetrics(db, range), 200)
   })
 
   app.openapi(getToolLatency, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range, 'ts')
-    const tools = db
-      .prepare(
-        `SELECT tool_name, COUNT(*) AS call_count, MAX(duration_ms) AS max_ms, SUM(CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END) AS error_count FROM tool_calls WHERE duration_ms IS NOT NULL AND ${df} GROUP BY tool_name`,
-      )
-      .all() as Array<{
-      tool_name: string
-      call_count: number
-      max_ms: number
-      error_count: number
-    }>
-    const result = tools.map((t) => {
-      const durations = (
-        db
-          .prepare(
-            `SELECT duration_ms FROM tool_calls WHERE tool_name=? AND duration_ms IS NOT NULL AND ${df} ORDER BY duration_ms`,
-          )
-          .all(t.tool_name) as Array<{ duration_ms: number }>
-      ).map((r) => r.duration_ms)
-      return {
-        tool_name: t.tool_name,
-        call_count: t.call_count,
-        p50_ms: durations[Math.floor(durations.length * 0.5)] ?? null,
-        p95_ms:
-          durations[
-            Math.min(Math.floor(durations.length * 0.95), durations.length - 1)
-          ] ?? null,
-        max_ms: t.max_ms,
-        error_rate: t.call_count > 0 ? t.error_count / t.call_count : 0,
-      }
-    })
-    return c.json(
-      { tools: result.sort((a, b) => (b.p95_ms ?? 0) - (a.p95_ms ?? 0)) },
-      200,
-    )
+    return c.json(getToolLatencyQuery(db, range), 200)
   })
 
   app.openapi(getHookActivity, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range)
+    const df = dateFilterFor(range)
     const daily = db
       .prepare(
         `SELECT tool_name AS hook_name, DATE(timestamp,'localtime') AS date, COUNT(*) AS fires FROM otel_events WHERE event_name='hook_execution_start' AND ${df} GROUP BY hook_name, date`,
@@ -586,7 +487,7 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getByProject, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range, 'started_at')
+    const df = dateFilterFor(range, 'started_at')
     const projects = db
       .prepare(
         `SELECT cwd, COUNT(*) AS session_count, SUM(effective_tokens) AS effective_tokens, SUM((SELECT COUNT(*) FROM tool_calls tc WHERE tc.session_id = s.session_id)) AS tool_count FROM sessions s WHERE cwd IS NOT NULL AND ${df} GROUP BY cwd ORDER BY effective_tokens DESC LIMIT 20`,
@@ -602,7 +503,7 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getAgentFanout, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range, 'ts')
+    const df = dateFilterFor(range, 'ts')
     const sessions = db
       .prepare(
         `SELECT tc.session_id, s.title, COUNT(*) AS agent_calls FROM tool_calls tc JOIN sessions s ON s.session_id = tc.session_id WHERE tc.tool_name='Agent' AND ${df} GROUP BY tc.session_id ORDER BY agent_calls DESC LIMIT 20`,
@@ -617,7 +518,7 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getEditDecisions, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range)
+    const df = dateFilterFor(range)
     const by_tool = db
       .prepare(
         `SELECT tool_name, decision, COUNT(*) AS count FROM otel_events WHERE event_name='tool_decision' AND tool_name IN ('Edit','MultiEdit','Write','NotebookEdit') AND ${df} GROUP BY tool_name, decision`,
@@ -641,7 +542,7 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getProductivity, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range)
+    const df = dateFilterFor(range)
     const metrics = [
       'claude_code.commit.count',
       'claude_code.pull_request.count',
@@ -767,7 +668,7 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getToolSequences, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range, 'ts')
+    const df = dateFilterFor(range, 'ts')
     const rows = db
       .prepare(
         `SELECT session_id, tool_name FROM tool_calls WHERE ${df} ORDER BY session_id, ts`,
@@ -902,7 +803,7 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getCostByOutcome, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range, 'started_at')
+    const df = dateFilterFor(range, 'started_at')
     const buckets: Array<[string, string]> = [
       ['errored', 'error_count > 0'],
       ['rate_limited', 'error_count = 0 AND rate_limit_hit = 1'],
@@ -965,7 +866,7 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getDecisionLatency, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range, 'created_at')
+    const df = dateFilterFor(range, 'created_at')
     const latencies = (
       db
         .prepare(
@@ -1018,8 +919,8 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getCompactionCliff, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range)
-    const tcDf = dayFilter(range, 'tc.ts')
+    const df = dateFilterFor(range)
+    const tcDf = dateFilterFor(range, 'tc.ts')
     const result = db
       .prepare(`
       SELECT oe.session_id, s.title, COUNT(*) AS compaction_count, s.cost_usd, s.total_tokens,
@@ -1042,7 +943,7 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getEditMisses, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dayFilter(range)
+    const df = dateFilterFor(range)
     const totals = db
       .prepare(
         `SELECT COUNT(*) AS total_edits, SUM(CASE WHEN tool_success=0 THEN 1 ELSE 0 END) AS failure_count FROM otel_events WHERE event_name='tool_result' AND tool_name IN ('Edit','MultiEdit') AND ${df}`,
