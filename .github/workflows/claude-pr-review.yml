@@ -1,0 +1,94 @@
+name: Claude PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Cancel previous runs against the same PR ref so a quick follow-up push
+# supersedes an in-flight review instead of stacking two reviews.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+jobs:
+  review:
+    name: Claude review
+    runs-on: ubuntu-latest
+    # Skip drafts and bot-authored PRs (mirrors request-copilot-review.yml's
+    # posture and avoids self-review loops on automation PRs).
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.type != 'Bot'
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Run Claude review
+        uses: anthropics/claude-code-action@v1
+        with:
+          # Authenticated against a Claude Pro/Max subscription via a
+          # long-lived token from `claude setup-token`. Generate locally,
+          # then add as the CLAUDE_CODE_OAUTH_TOKEN repo secret.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: >-
+            --model claude-sonnet-4-6
+            --allowed-tools Read,Grep,Glob,Bash,mcp__github__pull_request_read,mcp__github__add_comment_to_pending_review,mcp__github__pull_request_review_write,mcp__github__get_file_contents
+          prompt: |
+            You are reviewing PR #${{ github.event.pull_request.number }}
+            in ${{ github.repository }}. Be concise and direct — match the
+            posture of this repo's `.claude/rules/the-craft.md`.
+
+            ## Steps
+
+            1. Fetch the PR metadata and full diff via
+               `mcp__github__pull_request_read`.
+            2. For each non-trivial change, read the surrounding file to
+               understand context (`Read`, `mcp__github__get_file_contents`).
+            3. Apply this repo's hard rules from `.claude/rules/`:
+               - `hard-requirements.md` — Zod 4, TypeScript strict, TSDoc
+                 (not JSDoc closure style), no `console.*` in route or lib
+                 code, no commented-out code.
+               - `naming-and-style.md` — verbose names, no abbreviations,
+                 no magic numbers, explicit comparisons over falsy checks.
+               - `broken-windows.md` — flag any new test failures, type
+                 errors, lint violations, or `console.*` regressions
+                 visible in the diff.
+               - `agent-discipline.md` — flag TODO/FIXME/HACK comments,
+                 gold plating, weakened tests, hardcoded magic values.
+               - `the-craft.md` — flag confident claims unsupported by
+                 receipts, parallel speculative work, or skipped
+                 verification.
+            4. Run a security pass on the changed lines: injection,
+               authentication/authorization bypass, secret leakage, unsafe
+               deserialisation, and OWASP top-10 patterns. Treat this as
+               equivalent to the `/security-review` skill's posture.
+            5. Leave inline comments on specific lines via
+               `mcp__github__add_comment_to_pending_review` for concrete
+               issues — not nitpicks, not style preferences already
+               enforced by Biome.
+            6. Submit the review with
+               `mcp__github__pull_request_review_write`:
+               - `APPROVE` — no blocking issues.
+               - `REQUEST_CHANGES` — any rule violation, security concern,
+                 or correctness bug.
+               - `COMMENT` — advisory findings only.
+
+            ## Constraints
+
+            - Do NOT comment on issues outside the diff. If a problem
+              exists in unchanged code, skip it.
+            - Do NOT modify the PR branch.
+            - Keep the top-level review body short: one-line verdict, then
+              up to five bullets covering the most important findings. No
+              filler, no diff recap.
+            - If the diff is whitespace- or comment-only, `APPROVE` with a
+              one-line note.
