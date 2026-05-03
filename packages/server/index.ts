@@ -186,7 +186,7 @@ app.get(
 )
 
 // ---- Serve UI ----
-const uiDistPath = new URL('../ui/dist', import.meta.url).pathname
+const uiDistPath = new URL('../dashboard/dist', import.meta.url).pathname
 app.use('/*', serveStatic({ root: uiDistPath }))
 // SPA fallback: any unmatched non-API route returns index.html so client-side router can handle it
 app.notFound(async (c) => {
@@ -237,7 +237,7 @@ syncSessions(db)
   .then(() => syncSkills(db))
   .catch((_e) => {})
 
-Bun.serve<{ sid: string }, never>({
+const httpServer = Bun.serve<{ sid: string }, never>({
   port: PORT,
   hostname: HOST,
   fetch(req, server) {
@@ -269,3 +269,5 @@ Bun.serve<{ sid: string }, never>({
     },
   },
 })
+
+console.log(`Server running at http://${httpServer.hostname}:${httpServer.port}`)

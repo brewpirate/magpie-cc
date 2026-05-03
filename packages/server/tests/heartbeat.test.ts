@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
-import { newMemoryDb } from "../src/db";
-import { processHeartbeatLine } from "../src/lib/heartbeat";
+import { newMemoryDb } from "../db";
+import { processHeartbeatLine } from "../lib/heartbeat";
 import { randomUUID } from "crypto";
 
 describe("processHeartbeatLine", () => {

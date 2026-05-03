@@ -1,8 +1,9 @@
 data/
-ui/dist/
+packages/dashboard/dist/
 .local/
 tmp/
 node_modules/
 dist/
 .env
 *.tsbuildinfo
+.tanstack/

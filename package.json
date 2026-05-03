@@ -3,37 +3,31 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "workspaces": [
+    "packages/server",
+    "packages/dashboard"
+  ],
   "scripts": {
-    "dev": "bun run --hot src/index.ts",
-    "start": "bun run src/index.ts",
-    "test": "bun test ./tests/",
-    "test:e2e": "cd ui && playwright test",
-    "sync": "bun run src/lib/sync_sessions.ts --once",
-    "doctor": "bun run src/scripts/doctor.ts",
-    "setup:otel": "bun run src/scripts/setup_otel.ts",
-    "ui:dev": "cd ui && bun run dev",
-    "ui:build": "cd ui && bun run build",
+    "dev": "bun run --hot packages/server/index.ts",
+    "start": "bun run packages/server/index.ts",
+    "test": "bun test ./packages/server/tests/",
+    "test:e2e": "cd packages/dashboard && playwright test",
+    "sync": "bun run packages/server/lib/sync_sessions.ts --once",
+    "doctor": "bun run packages/server/scripts/doctor.ts",
+    "setup:otel": "bun run packages/server/scripts/setup_otel.ts",
+    "ui:dev": "cd packages/dashboard && bun run dev",
+    "ui:build": "cd packages/dashboard && bun run build",
     "format": "npx @biomejs/biome format",
     "format:fix": "npx @biomejs/biome format --write",
     "lint": "bun x @biomejs/biome lint",
     "lint:fix": "bun x @biomejs/biome lint --fix",
-    "check": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p ui/tsconfig.json && tsc --noEmit -p ui/tsconfig.test.json",
-    "tailwind-fix": "cd ui && bun x @tailwindcss/upgrade --force src/app.css src/routes/terminal.css"
-  },
-  "dependencies": {
-    "@hono/zod-openapi": "^1.3.0",
-    "@otplib/core": "^13.4.0",
-    "@otplib/plugin-crypto-web": "^13.4.0",
-    "@otplib/totp": "^13.4.0",
-    "@scalar/hono-api-reference": "^0.10.13",
-    "hono": "^4.12.16",
-    "otplib": "^13.4.0",
-    "qrcode-terminal": "^0.12.0",
-    "zod": "^4.4.2"
+    "check": "tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.test.json",
+    "tailwind-fix": "cd packages/dashboard && bun x @tailwindcss/upgrade --force src/app.css src/routes/terminal.css"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.14",
     "@types/bun": "^1.3.13",
+    "bun-types": "^1.3.13",
     "typescript": "^6.0.3"
   },
   "trustedDependencies": [

@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach } from "bun:test";
-import { newMemoryDb, migrateAddColumn, execWrite } from "../src/db";
+import { newMemoryDb, migrateAddColumn, execWrite } from "../db";
 import type { Database } from "bun:sqlite";
 
 let db: Database;
@@ -14,7 +14,7 @@ describe("schema init", () => {
   });
 
   test("init is idempotent (no error on second call)", async () => {
-    const { initSchema } = await import("../src/db");
+    const { initSchema } = await import("../db");
     expect(() => initSchema(db)).not.toThrow();
   });
 });

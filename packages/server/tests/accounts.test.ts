@@ -4,7 +4,7 @@
  * file I/O to a temp directory so no real ~/.claude-switch is touched.
  */
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { accountsRouter } from "../src/routes/accounts";
+import { accountsRouter } from "../routes/accounts";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";

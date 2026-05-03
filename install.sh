@@ -50,8 +50,8 @@ echo "✓ Server deps"
 
 # ── 3. Build UI ────────────────────────────────────────────────────────────────
 echo "Installing UI dependencies and building..."
-(cd "$INSTALL_DIR/ui" && bun install --silent && bun run build --silent)
-echo "✓ UI built → ui/dist/"
+(cd "$INSTALL_DIR/packages/dashboard" && bun install --silent && bun run build --silent)
+echo "✓ UI built → packages/dashboard/dist/"
 
 # ── 4. Symlink cc shim ─────────────────────────────────────────────────────────
 LOCAL_BIN="$HOME/.local/bin"
@@ -67,7 +67,7 @@ fi
 # ── 5. Initial sync ────────────────────────────────────────────────────────────
 echo "Running initial session sync..."
 PORT="$PORT" DB_PATH="$DB_PATH" CC_DIR="$CC_DIR" \
-  bun run "$INSTALL_DIR/src/lib/sync_sessions.ts" 2>/dev/null || true
+  bun run "$INSTALL_DIR/packages/server/lib/sync_sessions.ts" 2>/dev/null || true
 echo "✓ Initial sync done"
 
 # ── 6. systemd unit ────────────────────────────────────────────────────────────
@@ -95,7 +95,7 @@ fi
 if [[ "$NO_OTEL" -eq 0 ]]; then
   read -r -p "Configure OTEL in ~/.claude/settings.json now? (Y/n): " ans
   if [[ "${ans:-y}" =~ ^[Yy] ]]; then
-    bun run "$INSTALL_DIR/src/scripts/setup_otel.ts"
+    bun run "$INSTALL_DIR/packages/server/scripts/setup_otel.ts"
   fi
 fi
 

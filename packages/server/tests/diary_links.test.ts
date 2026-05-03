@@ -11,10 +11,10 @@
  * calendar date in any plausible host TZ.
  */
 import { describe, test, expect, beforeEach } from "bun:test";
-import { newMemoryDb } from "../src/db";
+import { newMemoryDb } from "../db";
 import {
   parseBlocks, localToUtcIso, findSessionsForTime, resolveEntry,
-} from "../src/lib/diary_links";
+} from "../lib/diary_links";
 import type { Database } from "bun:sqlite";
 
 let db: Database;

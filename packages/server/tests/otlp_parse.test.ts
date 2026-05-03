@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeEach } from "bun:test";
-import { newMemoryDb } from "../src/db";
-import { insertLogBatch, insertMetricBatch, flattenAttrs, otelDropsTotal } from "../src/lib/otlp";
+import { newMemoryDb } from "../db";
+import { insertLogBatch, insertMetricBatch, flattenAttrs, otelDropsTotal } from "../lib/otlp";
 import type { Database } from "bun:sqlite";
 
 let db: Database;

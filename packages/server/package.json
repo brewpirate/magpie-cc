@@ -1,0 +1,26 @@
+{
+  "name": "command-centre-server",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "bun run --hot index.ts",
+    "start": "bun run index.ts",
+    "test": "bun test ./tests/",
+    "sync": "bun run lib/sync_sessions.ts --once",
+    "doctor": "bun run scripts/doctor.ts",
+    "setup:otel": "bun run scripts/setup_otel.ts"
+  },
+  "dependencies": {
+    "@hono/zod-openapi": "^1.3.0",
+    "@otplib/core": "^13.4.0",
+    "@otplib/plugin-crypto-web": "^13.4.0",
+    "@otplib/totp": "^13.4.0",
+    "@scalar/hono-api-reference": "^0.10.13",
+    "hono": "^4.12.16",
+    "otplib": "^13.4.0",
+    "qrcode-terminal": "^0.12.0",
+    "zod": "^4.4.2"
+  },
+  "devDependencies": {}
+}

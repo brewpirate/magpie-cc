@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { newMemoryDb } from "../src/db";
-import { syncSubagents, parseSubagentFile } from "../src/lib/sync_subagents";
+import { newMemoryDb } from "../db";
+import { syncSubagents, parseSubagentFile } from "../lib/sync_subagents";
 import type { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";

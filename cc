@@ -19,7 +19,7 @@ case "$cmd" in
       echo "Command Centre already running (PID $(cat "$PID_FILE"))"
       exit 0
     fi
-    nohup bun run "$SCRIPT_DIR/src/index.ts" >> "$LOG_FILE" 2>&1 &
+    nohup bun run "$SCRIPT_DIR/packages/server/index.ts" >> "$LOG_FILE" 2>&1 &
     echo $! > "$PID_FILE"
     sleep 1
     if _is_running; then
@@ -62,16 +62,16 @@ case "$cmd" in
     ;;
 
   doctor)
-    bun run "$SCRIPT_DIR/src/scripts/doctor.ts"
+    bun run "$SCRIPT_DIR/packages/server/scripts/doctor.ts"
     ;;
 
   setup-otel)
-    bun run "$SCRIPT_DIR/src/scripts/setup_otel.ts"
+    bun run "$SCRIPT_DIR/packages/server/scripts/setup_otel.ts"
     ;;
 
   build)
-    (cd "$SCRIPT_DIR/ui" && bun run build)
-    echo "UI built → ui/dist/"
+    (cd "$SCRIPT_DIR/packages/dashboard" && bun run build)
+    echo "UI built → packages/dashboard/dist/"
     ;;
 
   help|--help|-h)
@@ -89,7 +89,7 @@ Commands:
   sync        Trigger a manual session sync
   doctor      Run health checks
   setup-otel      Interactive OTEL configuration wizard
-  build       Rebuild the UI (ui/dist/)
+  build       Rebuild the UI (packages/dashboard/dist/)
   help        Show this help
 
 Environment:

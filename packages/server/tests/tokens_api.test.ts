@@ -1,7 +1,7 @@
 import { describe, test, expect } from "bun:test";
 import type { Database } from "bun:sqlite";
-import { newMemoryDb } from "../src/db";
-import { tokensRouter } from "../src/routes/tokens";
+import { newMemoryDb } from "../db";
+import { tokensRouter } from "../routes/tokens";
 
 function makeRequest(path: string) {
   return new Request(`http://localhost${path}`);

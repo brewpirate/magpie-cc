@@ -1,9 +1,9 @@
 import { describe, test, expect, mock } from "bun:test";
-import { newMemoryDb } from "../src/db";
-import { sessionsRouter } from "../src/routes/sessions";
+import { newMemoryDb } from "../db";
+import { sessionsRouter } from "../routes/sessions";
 import type { Database } from "bun:sqlite";
 
-mock.module("../src/lib/dispatcher", () => ({
+mock.module("../lib/dispatcher", () => ({
   enqueue: () => {},
   emergencyStop: () => {},
   injectMessage: () => true,
