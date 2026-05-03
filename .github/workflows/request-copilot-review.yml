@@ -1,0 +1,40 @@
+name: Request Copilot Review
+
+on:
+  pull_request:
+    types: [opened, ready_for_review, reopened]
+
+permissions:
+  pull-requests: write
+
+jobs:
+  request-review:
+    name: Auto-request Copilot review
+    runs-on: ubuntu-latest
+    # Skip drafts; Copilot reviews them on demand only
+    if: github.event.pull_request.draft == false
+    timeout-minutes: 2
+
+    steps:
+      - name: Request Copilot as reviewer
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+        run: |
+          # GitHub's REST API uses "Copilot" as the reviewer name for the
+          # Copilot code review bot. The endpoint is the same as for human
+          # reviewer requests.
+          # Reference: https://docs.github.com/en/rest/pulls/review-requests
+          response=$(gh api \
+            --method POST \
+            -H "Accept: application/vnd.github+json" \
+            "repos/$REPO/pulls/$PR_NUMBER/requested_reviewers" \
+            -f 'reviewers[]=Copilot' 2>&1) || {
+              # Don't fail the workflow if Copilot can't be requested
+              # (e.g., subscription not enabled, already requested, etc.)
+              echo "::warning::Could not request Copilot review: $response"
+              exit 0
+            }
+
+          echo "::notice::Copilot review requested on PR #$PR_NUMBER"

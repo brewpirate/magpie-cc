@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+# Pre-commit hook: format check, lint, type check, and tests.
+# Fails fast on first error to keep feedback quick.
+
+set -euo pipefail
+
+echo "==> Verifying lockfile is in sync with package.json..."
+# Catches the case where someone added/changed a dep in package.json without
+# updating bun.lock. CI runs --frozen-lockfile, so catching it locally first
+# avoids a CI-only failure.
+bun install --frozen-lockfile
+
+echo "==> Checking format..."
+bun run format
+
+echo "==> Linting..."
+bun run lint
+
+echo "==> Type checking..."
+bun run check
+
+# Frontend bundle regression ratchet (#176): statically importing any module
+# that pulls a Node-only builtin (e.g. `async_hooks` via `@mastra/core/observability`)
+# into the browser bundle fails `target: 'browser'`. CI already gates on this,
+# but running it pre-commit catches the regression locally before push.
+echo "==> Building dashboard frontend..."
+bun packages/server/src/server/build.ts
+
+echo "==> Running tests..."
+# Bun 1.3.12 sometimes segfaults during shutdown after a successful test run
+# (worker thread cleanup race). Tolerate non-zero exit when the test summary
+# shows zero failures and zero errors.
+TEST_OUTPUT=$(mktemp)
+trap 'rm -f "$TEST_OUTPUT"' EXIT
+set +e
+bun test 2>&1 | tee "$TEST_OUTPUT"
+TEST_EXIT=${PIPESTATUS[0]}
+set -e
+
+if [[ $TEST_EXIT -eq 0 ]]; then
+  : # Clean exit, all good
+elif grep -qE '^ +0 fail' "$TEST_OUTPUT" && ! grep -qE '^ +[1-9][0-9]* (fail|errors?)' "$TEST_OUTPUT"; then
+  echo "==> Tests passed (Bun crashed during shutdown — known issue with worker cleanup; ignoring)."
+else
+  echo "==> Tests failed (exit $TEST_EXIT)."
+  exit $TEST_EXIT
+fi
+
+echo "==> All checks passed."

@@ -1,0 +1,87 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v2.1.0)'
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - target: bun-darwin-arm64
+            binary: barf-darwin-arm64
+            os: macos-latest
+          - target: bun-darwin-x64
+            binary: barf-darwin-x64
+            os: macos-latest
+          - target: bun-linux-x64
+            binary: barf-linux-x64
+            os: ubuntu-latest
+          - target: bun-linux-arm64
+            binary: barf-linux-arm64
+            os: ubuntu-24.04-arm
+          - target: bun-windows-x64
+            binary: barf-windows-x64.exe
+            os: windows-latest
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - run: bun install --frozen-lockfile
+
+      - name: Build dashboard frontend
+        run: bun packages/server/src/server/build.ts
+
+      - name: Build binary
+        run: bun build --compile --target=${{ matrix.target }} --outfile=dist/${{ matrix.binary }} packages/server/src/index.ts
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.binary }}
+          path: dist/${{ matrix.binary }}
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    env:
+      TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256 checksums
+        run: |
+          cd artifacts
+          sha256sum * > sha256sums.txt
+          echo "Checksums:"
+          cat sha256sums.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$TAG_NAME" \
+            --title "$TAG_NAME" \
+            --generate-notes \
+            artifacts/*
