@@ -4,11 +4,13 @@
 
 set -euo pipefail
 
-echo "==> Verifying lockfile is in sync with package.json..."
-# Catches the case where someone added/changed a dep in package.json without
-# updating bun.lock. CI runs --frozen-lockfile, so catching it locally first
-# avoids a CI-only failure.
-bun install --frozen-lockfile
+if git diff --cached --name-only | grep -qE '(package\.json|bun\.lock)'; then
+  echo "==> Verifying lockfile is in sync with package.json..."
+  # Catches the case where someone added/changed a dep in package.json without
+  # updating bun.lock. CI runs --frozen-lockfile, so catching it locally first
+  # avoids a CI-only failure.
+  bun install --frozen-lockfile
+fi
 
 echo "==> Checking format..."
 bun run format
@@ -27,13 +29,13 @@ echo "==> Building dashboard frontend..."
 bun ui:build
 
 echo "==> Running tests..."
-# Bun 1.3.12 sometimes segfaults during shutdown after a successful test run
+# Bun 1.3.13+ sometimes segfaults during shutdown after a successful test run
 # (worker thread cleanup race). Tolerate non-zero exit when the test summary
 # shows zero failures and zero errors.
 TEST_OUTPUT=$(mktemp)
 trap 'rm -f "$TEST_OUTPUT"' EXIT
 set +e
-bun test 2>&1 | tee "$TEST_OUTPUT"
+bun run test 2>&1 | tee "$TEST_OUTPUT"
 TEST_EXIT=${PIPESTATUS[0]}
 set -e
 
