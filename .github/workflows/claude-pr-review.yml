@@ -1,0 +1,98 @@
+name: Claude PR Review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+# Cancel previous runs against the same PR ref so a quick follow-up push
+# supersedes an in-flight review instead of stacking two reviews.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+  id-token: write
+
+jobs:
+  review:
+    name: Claude review
+    runs-on: ubuntu-latest
+    # Skip drafts and bot-authored PRs (mirrors request-copilot-review.yml's
+    # posture and avoids self-review loops on automation PRs).
+    if: >-
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.type != 'Bot'
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout PR head
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Run Claude review
+        uses: anthropics/claude-code-action@v1
+        with:
+          # Authenticated against a Claude Pro/Max subscription via a
+          # long-lived token from `claude setup-token`. Generate locally,
+          # then add as the CLAUDE_CODE_OAUTH_TOKEN repo secret.
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          # Required so the action runs on PR events without an @claude
+          # mention; without it the action defaults to tag mode and exits.
+          track_progress: true
+          prompt: |
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            You are reviewing this PR. Be concise and direct — match the
+            posture of `.claude/rules/the-craft.md` in this repo.
+
+            ## Steps
+
+            1. Fetch the diff with `gh pr diff $PR_NUMBER`.
+            2. For each non-trivial change, read the surrounding file with
+               `Read` to understand context.
+            3. Apply this repo's hard rules from `.claude/rules/`:
+               - `hard-requirements.md` — Zod 4, TypeScript strict, TSDoc
+                 (not JSDoc closure style), no `console.*` in route or lib
+                 code, no commented-out code.
+               - `naming-and-style.md` — verbose names, no abbreviations,
+                 no magic numbers, explicit comparisons over falsy checks.
+               - `broken-windows.md` — flag any new test failures, type
+                 errors, lint violations, or `console.*` regressions
+                 visible in the diff.
+               - `agent-discipline.md` — flag TODO/FIXME/HACK comments,
+                 gold plating, weakened tests, hardcoded magic values.
+               - `the-craft.md` — flag confident claims unsupported by
+                 receipts or skipped verification.
+            4. Run a security pass on the changed lines: injection,
+               authentication/authorization bypass, secret leakage, unsafe
+               deserialisation, OWASP top-10 patterns. Same posture as
+               the `/security-review` skill.
+            5. Leave inline comments on specific lines via
+               `mcp__github_inline_comment__create_inline_comment` for
+               concrete issues — not nitpicks already enforced by Biome.
+            6. Submit a single review verdict via `gh pr review`:
+               - `gh pr review $PR_NUMBER --approve --body "..."` if
+                 there are no blocking issues.
+               - `gh pr review $PR_NUMBER --request-changes --body "..."`
+                 if any rule violation, security concern, or correctness
+                 bug is present.
+               - `gh pr review $PR_NUMBER --comment --body "..."` if
+                 findings are advisory only.
+
+            ## Constraints
+
+            - Do NOT comment on issues outside the diff.
+            - Do NOT modify the PR branch.
+            - Keep the verdict body short: one-line summary, then up to
+              five bullets covering the most important findings. No
+              filler, no diff recap.
+            - If the diff is whitespace- or comment-only, approve with a
+              one-line note.
+
+          claude_args: |
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr review:*)"
