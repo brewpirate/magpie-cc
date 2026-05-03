@@ -110,56 +110,74 @@ export function assignParentToolUseIds(
   parentToolUses: readonly ParentToolUse[],
 ): Assignment[] {
   const sortedSubagents = [...subagents].sort((a, b) => {
-    const ax = a.started_at
+    const aTimestamp = a.started_at
       ? Date.parse(a.started_at)
       : Number.POSITIVE_INFINITY
-    const bx = b.started_at
+    const bTimestamp = b.started_at
       ? Date.parse(b.started_at)
       : Number.POSITIVE_INFINITY
-    return ax - bx
+    return aTimestamp - bTimestamp
   })
   const sortedCandidates = [...parentToolUses].sort(
     (a, b) => Date.parse(a.ts) - Date.parse(b.ts),
   )
-  const candidateTs = sortedCandidates.map((c) => Date.parse(c.ts))
+  const candidateTimestamps = sortedCandidates.map((candidate) =>
+    Date.parse(candidate.ts),
+  )
 
-  const out: Assignment[] = []
-  let candIdx = 0
-  for (const sa of sortedSubagents) {
-    if (!sa.started_at) {
-      out.push({ agent_id: sa.agent_id, parent_tool_use_id: null })
+  const assignments: Assignment[] = []
+  let candidateIndex = 0
+  for (const subagent of sortedSubagents) {
+    if (!subagent.started_at) {
+      assignments.push({
+        agent_id: subagent.agent_id,
+        parent_tool_use_id: null,
+      })
       continue
     }
-    const subTs = Date.parse(sa.started_at)
+    const subagentTimestamp = Date.parse(subagent.started_at)
 
     // Walk forward through candidates, skipping any whose timestamp is more
     // than the window EARLIER than this subagent (those candidates spawned
     // subagents we don't have parsed events for).
-    while (candIdx < sortedCandidates.length) {
-      const ct = candidateTs[candIdx]
-      if (ct === undefined || ct >= subTs - SUBAGENT_MATCH_WINDOW_MS) break
-      candIdx++
+    while (candidateIndex < sortedCandidates.length) {
+      const candidateTimestamp = candidateTimestamps[candidateIndex]
+      if (
+        candidateTimestamp === undefined ||
+        candidateTimestamp >= subagentTimestamp - SUBAGENT_MATCH_WINDOW_MS
+      ) {
+        break
+      }
+      candidateIndex++
     }
 
-    const curCandTs =
-      candIdx < sortedCandidates.length ? candidateTs[candIdx] : undefined
-    const curCand =
-      candIdx < sortedCandidates.length ? sortedCandidates[candIdx] : undefined
+    const currentCandidateTimestamp =
+      candidateIndex < sortedCandidates.length
+        ? candidateTimestamps[candidateIndex]
+        : undefined
+    const currentCandidate =
+      candidateIndex < sortedCandidates.length
+        ? sortedCandidates[candidateIndex]
+        : undefined
     if (
-      curCand !== undefined &&
-      curCandTs !== undefined &&
-      Math.abs(curCandTs - subTs) <= SUBAGENT_MATCH_WINDOW_MS
+      currentCandidate !== undefined &&
+      currentCandidateTimestamp !== undefined &&
+      Math.abs(currentCandidateTimestamp - subagentTimestamp) <=
+        SUBAGENT_MATCH_WINDOW_MS
     ) {
-      out.push({
-        agent_id: sa.agent_id,
-        parent_tool_use_id: curCand.tool_use_id,
+      assignments.push({
+        agent_id: subagent.agent_id,
+        parent_tool_use_id: currentCandidate.tool_use_id,
       })
-      candIdx++
+      candidateIndex++
     } else {
-      out.push({ agent_id: sa.agent_id, parent_tool_use_id: null })
+      assignments.push({
+        agent_id: subagent.agent_id,
+        parent_tool_use_id: null,
+      })
     }
   }
-  return out
+  return assignments
 }
 
 interface ModelPricing {
