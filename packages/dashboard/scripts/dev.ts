@@ -121,7 +121,8 @@ const server = Bun.serve({
   },
 })
 
-console.log(`[dev] Serving at http://localhost:${server.port}`)
+console.log(`[dev] Dashboard  http://localhost:${server.port}`)
+console.log(`[dev] API proxy  ${API_ORIGIN}`)
 
 process.on('SIGINT', () => {
   tsrProc.kill()

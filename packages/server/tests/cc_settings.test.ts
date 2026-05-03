@@ -4,7 +4,7 @@
  * all file I/O to a temp directory so no real ~/.claude is touched.
  */
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { ccSettingsRouter, _internals } from "../src/routes/cc_settings";
+import { ccSettingsRouter, _internals } from "../routes/cc_settings";
 import {
   mkdtempSync,
   rmSync,

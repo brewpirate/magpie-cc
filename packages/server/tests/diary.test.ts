@@ -7,8 +7,8 @@
  * it at a fresh tmpdir. No state leaks between tests.
  */
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { diaryRouter, _internals } from "../src/routes/diary";
-import { newMemoryDb } from "../src/db";
+import { diaryRouter, _internals } from "../routes/diary";
+import { newMemoryDb } from "../db";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -186,8 +186,8 @@ describe("read", () => {
   });
 
   test("blocks[].sessions links a seeded session to the correct block", async () => {
-    const { newMemoryDb } = await import("../src/db");
-    const { diaryRouter: mkRouter } = await import("../src/routes/diary");
+    const { newMemoryDb } = await import("../db");
+    const { diaryRouter: mkRouter } = await import("../routes/diary");
     const testDb = newMemoryDb();
     const testApp = mkRouter(testDb);
 

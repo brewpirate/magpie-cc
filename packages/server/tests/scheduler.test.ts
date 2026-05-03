@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeEach } from "bun:test";
-import { newMemoryDb } from "../src/db";
-import { parseCron, nextFireAt, materializeSchedules } from "../src/lib/scheduler";
+import { newMemoryDb } from "../db";
+import { parseCron, nextFireAt, materializeSchedules } from "../lib/scheduler";
 import { randomUUID } from "crypto";
 
 describe("parseCron", () => {

@@ -1,10 +1,10 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
-import { newMemoryDb } from "../src/db";
-import { tasksRouter } from "../src/routes/tasks";
+import { newMemoryDb } from "../db";
+import { tasksRouter } from "../routes/tasks";
 import { randomUUID } from "crypto";
 
 // Mock dispatcher.enqueue so tests don't actually spawn processes
-mock.module("../src/lib/dispatcher", () => ({
+mock.module("../lib/dispatcher", () => ({
   enqueue: () => {},
   emergencyStop: () => {},
   injectMessage: () => true,

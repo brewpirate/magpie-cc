@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach } from "bun:test";
-import { newMemoryDb, execWrite } from "../src/db";
+import { newMemoryDb, execWrite } from "../db";
 import type { Database } from "bun:sqlite";
 
 // Test the internal logic of sync_sessions without hitting the filesystem.

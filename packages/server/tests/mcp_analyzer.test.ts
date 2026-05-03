@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeEach } from "bun:test";
-import { newMemoryDb, execWrite } from "../src/db";
-import { getMcpServers, getMcpToolStats } from "../src/lib/mcp_analyzer";
+import { newMemoryDb, execWrite } from "../db";
+import { getMcpServers, getMcpToolStats } from "../lib/mcp_analyzer";
 import type { Database } from "bun:sqlite";
 
 let db: Database;
