@@ -1,191 +1,185 @@
 import { useQuery } from '@tanstack/react-query'
+import { hookFor } from './use-query-factory'
 import { api, type TokensQuery, type TokensSort } from '@/lib/api'
 
-export const useHealth = () =>
-  useQuery({
-    queryKey: ['health'],
-    queryFn: api.health,
-    refetchInterval: 30_000,
-  })
-export const useSystemHealth = () =>
-  useQuery({
-    queryKey: ['systemHealth'],
-    queryFn: api.systemHealth,
-    refetchInterval: 30_000,
-  })
-export const useSummary = () =>
-  useQuery({
-    queryKey: ['summary'],
-    queryFn: api.summary,
-    refetchInterval: 30_000,
-  })
-export const useAttention = () =>
-  useQuery({
-    queryKey: ['attention'],
-    queryFn: api.attention,
-    refetchInterval: 10_000,
-  })
-export const useLiveSessions = () =>
-  useQuery({
-    queryKey: ['liveSessions'],
-    queryFn: api.liveSessions,
-    refetchInterval: 5_000,
-  })
-export const useSessionDetails = (id: string) =>
-  useQuery({ queryKey: ['session', id], queryFn: () => api.sessionDetails(id) })
+export const useHealth = hookFor({
+  queryKey: 'health',
+  queryFn: api.health,
+  refetchInterval: 30_000,
+})
+export const useSystemHealth = hookFor({
+  queryKey: 'systemHealth',
+  queryFn: api.systemHealth,
+  refetchInterval: 30_000,
+})
+export const useSummary = hookFor({
+  queryKey: 'summary',
+  queryFn: api.summary,
+  refetchInterval: 30_000,
+})
+export const useAttention = hookFor({
+  queryKey: 'attention',
+  queryFn: api.attention,
+  refetchInterval: 10_000,
+})
+export const useLiveSessions = hookFor({
+  queryKey: 'liveSessions',
+  queryFn: api.liveSessions,
+  refetchInterval: 5_000,
+})
+export const useSessionDetails = hookFor({
+  queryKey: 'session',
+  queryFn: api.sessionDetails,
+})
 
-export const useTokenUsage = (range: string) =>
-  useQuery({
-    queryKey: ['tokenUsage', range],
-    queryFn: () => api.tokenUsage(range),
-    staleTime: 60_000,
-  })
-export const useCacheEfficiency = (range: string) =>
-  useQuery({
-    queryKey: ['cacheEfficiency', range],
-    queryFn: () => api.cacheEfficiency(range),
-    staleTime: 60_000,
-  })
-export const useSessionOutcomes = (range: string) =>
-  useQuery({
-    queryKey: ['sessionOutcomes', range],
-    queryFn: () => api.sessionOutcomes(range),
-    staleTime: 60_000,
-  })
-export const useToolLatency = (range: string) =>
-  useQuery({
-    queryKey: ['toolLatency', range],
-    queryFn: () => api.toolLatency(range),
-    staleTime: 60_000,
-  })
-export const useHookActivity = (range: string) =>
-  useQuery({
-    queryKey: ['hookActivity', range],
-    queryFn: () => api.hookActivity(range),
-    staleTime: 60_000,
-  })
-export const useSessionsByProject = (range: string) =>
-  useQuery({
-    queryKey: ['sessionsByProject', range],
-    queryFn: () => api.sessionsByProject(range),
-    staleTime: 60_000,
-  })
-export const useAgentFanout = (range: string) =>
-  useQuery({
-    queryKey: ['agentFanout', range],
-    queryFn: () => api.agentFanout(range),
-    staleTime: 60_000,
-  })
-export const useEditDecisions = (range: string) =>
-  useQuery({
-    queryKey: ['editDecisions', range],
-    queryFn: () => api.editDecisions(range),
-    staleTime: 60_000,
-  })
-export const useProductivity = (range: string) =>
-  useQuery({
-    queryKey: ['productivity', range],
-    queryFn: () => api.productivity(range),
-    staleTime: 60_000,
-  })
-export const usePressure = () =>
-  useQuery({ queryKey: ['pressure'], queryFn: api.pressure, staleTime: 60_000 })
-export const useToolSequences = (range: string) =>
-  useQuery({
-    queryKey: ['toolSequences', range],
-    queryFn: () => api.toolSequences(range),
-    staleTime: 60_000,
-  })
-export const useCacheRegression = () =>
-  useQuery({
-    queryKey: ['cacheRegression'],
-    queryFn: api.cacheRegression,
-    staleTime: 60_000,
-  })
-export const useCostByOutcome = (range: string) =>
-  useQuery({
-    queryKey: ['costByOutcome', range],
-    queryFn: () => api.costByOutcome(range),
-    staleTime: 60_000,
-  })
-export const useDecisionLatency = (range: string) =>
-  useQuery({
-    queryKey: ['decisionLatency', range],
-    queryFn: () => api.decisionLatency(range),
-    staleTime: 60_000,
-  })
-export const useCompactionCliff = (range: string) =>
-  useQuery({
-    queryKey: ['compactionCliff', range],
-    queryFn: () => api.compactionCliff(range),
-    staleTime: 60_000,
-  })
-export const useEditMisses = (range: string) =>
-  useQuery({
-    queryKey: ['editMisses', range],
-    queryFn: () => api.editMisses(range),
-    staleTime: 60_000,
-  })
+export const useTokenUsage = hookFor({
+  queryKey: 'tokenUsage',
+  queryFn: api.tokenUsage,
+  staleTime: 60_000,
+})
+export const useCacheEfficiency = hookFor({
+  queryKey: 'cacheEfficiency',
+  queryFn: api.cacheEfficiency,
+  staleTime: 60_000,
+})
+export const useSessionOutcomes = hookFor({
+  queryKey: 'sessionOutcomes',
+  queryFn: api.sessionOutcomes,
+  staleTime: 60_000,
+})
+export const useToolLatency = hookFor({
+  queryKey: 'toolLatency',
+  queryFn: api.toolLatency,
+  staleTime: 60_000,
+})
+export const useHookActivity = hookFor({
+  queryKey: 'hookActivity',
+  queryFn: api.hookActivity,
+  staleTime: 60_000,
+})
+export const useSessionsByProject = hookFor({
+  queryKey: 'sessionsByProject',
+  queryFn: api.sessionsByProject,
+  staleTime: 60_000,
+})
+export const useAgentFanout = hookFor({
+  queryKey: 'agentFanout',
+  queryFn: api.agentFanout,
+  staleTime: 60_000,
+})
+export const useEditDecisions = hookFor({
+  queryKey: 'editDecisions',
+  queryFn: api.editDecisions,
+  staleTime: 60_000,
+})
+export const useProductivity = hookFor({
+  queryKey: 'productivity',
+  queryFn: api.productivity,
+  staleTime: 60_000,
+})
+export const usePressure = hookFor({
+  queryKey: 'pressure',
+  queryFn: api.pressure,
+  staleTime: 60_000,
+})
+export const useToolSequences = hookFor({
+  queryKey: 'toolSequences',
+  queryFn: api.toolSequences,
+  staleTime: 60_000,
+})
+export const useCacheRegression = hookFor({
+  queryKey: 'cacheRegression',
+  queryFn: api.cacheRegression,
+  staleTime: 60_000,
+})
+export const useCostByOutcome = hookFor({
+  queryKey: 'costByOutcome',
+  queryFn: api.costByOutcome,
+  staleTime: 60_000,
+})
+export const useDecisionLatency = hookFor({
+  queryKey: 'decisionLatency',
+  queryFn: api.decisionLatency,
+  staleTime: 60_000,
+})
+export const useCompactionCliff = hookFor({
+  queryKey: 'compactionCliff',
+  queryFn: api.compactionCliff,
+  staleTime: 60_000,
+})
+export const useEditMisses = hookFor({
+  queryKey: 'editMisses',
+  queryFn: api.editMisses,
+  staleTime: 60_000,
+})
 
-export const useTokensTimeline = (q: TokensQuery) =>
-  useQuery({
-    queryKey: ['tokensTimeline', q],
-    queryFn: () => api.tokensTimeline(q),
-    staleTime: 60_000,
-  })
-export const useTokensSummary = (q: TokensQuery) =>
-  useQuery({
-    queryKey: ['tokensSummary', q],
-    queryFn: () => api.tokensSummary(q),
-    staleTime: 60_000,
-  })
+export const useTokensTimeline = hookFor({
+  queryKey: 'tokensTimeline',
+  queryFn: api.tokensTimeline,
+  staleTime: 60_000,
+})
+export const useTokensSummary = hookFor({
+  queryKey: 'tokensSummary',
+  queryFn: api.tokensSummary,
+  staleTime: 60_000,
+})
+
+// Wraps the factory so callers can omit `opts` while preserving the legacy
+// queryKey shape `['tokensSessions', q, opts]` when `opts` is undefined.
+const tokensSessionsQuery = hookFor<
+  [TokensQuery, { limit?: number; offset?: number; sort?: TokensSort } | undefined],
+  Awaited<ReturnType<typeof api.tokensSessions>>
+>({
+  queryKey: 'tokensSessions',
+  queryFn: (q, opts) => api.tokensSessions(q, opts),
+  staleTime: 60_000,
+})
 export const useTokensSessions = (
   q: TokensQuery,
   opts?: { limit?: number; offset?: number; sort?: TokensSort },
-) =>
-  useQuery({
-    queryKey: ['tokensSessions', q, opts],
-    queryFn: () => api.tokensSessions(q, opts),
-    staleTime: 60_000,
-  })
-export const useTokensCacheLeverage = (q: TokensQuery) =>
-  useQuery({
-    queryKey: ['tokensCacheLeverage', q],
-    queryFn: () => api.tokensCacheLeverage(q),
-    staleTime: 60_000,
-  })
-export const useTokensByModel = (q: TokensQuery) =>
-  useQuery({
-    queryKey: ['tokensByModel', q],
-    queryFn: () => api.tokensByModel(q),
-    staleTime: 60_000,
-  })
-export const useTokensByProject = (q: TokensQuery) =>
-  useQuery({
-    queryKey: ['tokensByProject', q],
-    queryFn: () => api.tokensByProject(q),
-    staleTime: 60_000,
-  })
-export const useTokensPromptDistribution = (q: TokensQuery) =>
-  useQuery({
-    queryKey: ['tokensPromptDistribution', q],
-    queryFn: () => api.tokensPromptDistribution(q),
-    staleTime: 60_000,
-  })
+) => tokensSessionsQuery(q, opts)
 
+export const useTokensCacheLeverage = hookFor({
+  queryKey: 'tokensCacheLeverage',
+  queryFn: api.tokensCacheLeverage,
+  staleTime: 60_000,
+})
+export const useTokensByModel = hookFor({
+  queryKey: 'tokensByModel',
+  queryFn: api.tokensByModel,
+  staleTime: 60_000,
+})
+export const useTokensByProject = hookFor({
+  queryKey: 'tokensByProject',
+  queryFn: api.tokensByProject,
+  staleTime: 60_000,
+})
+export const useTokensPromptDistribution = hookFor({
+  queryKey: 'tokensPromptDistribution',
+  queryFn: api.tokensPromptDistribution,
+  staleTime: 60_000,
+})
+
+const sessionsQuery = hookFor<
+  [Record<string, string> | undefined],
+  Awaited<ReturnType<typeof api.sessions>>
+>({
+  queryKey: 'sessions',
+  queryFn: (params) => api.sessions(params),
+  staleTime: 30_000,
+})
 export const useSessions = (params?: Record<string, string>) =>
-  useQuery({
-    queryKey: ['sessions', params],
-    queryFn: () => api.sessions(params),
-    staleTime: 30_000,
-  })
+  sessionsQuery(params)
 
-export const useMcp = (range = '7d') =>
-  useQuery({
-    queryKey: ['mcp', range],
-    queryFn: () => api.mcp(range),
-    staleTime: 60_000,
-  })
+const mcpQuery = hookFor<[string], Awaited<ReturnType<typeof api.mcp>>>({
+  queryKey: 'mcp',
+  queryFn: (range) => api.mcp(range),
+  staleTime: 60_000,
+})
+export const useMcp = (range = '7d') => mcpQuery(range)
+
+// Hand-written: passes `enabled` to useQuery, which the hookFor factory does
+// not support. Inlining keeps the gate behavior obvious at the call site.
 export const useMcpTools = (server: string, range = '7d', enabled = true) =>
   useQuery({
     queryKey: ['mcpTools', server, range],
@@ -194,20 +188,30 @@ export const useMcpTools = (server: string, range = '7d', enabled = true) =>
     staleTime: 60_000,
   })
 
+const skillsQuery = hookFor<
+  [Record<string, string> | undefined],
+  Awaited<ReturnType<typeof api.skills>>
+>({
+  queryKey: 'skills',
+  queryFn: (params) => api.skills(params),
+  staleTime: 60_000,
+})
 export const useSkills = (params?: Record<string, string>) =>
-  useQuery({
-    queryKey: ['skills', params],
-    queryFn: () => api.skills(params),
-    staleTime: 60_000,
-  })
+  skillsQuery(params)
 
 // Phase 2
-export const useTasks = (params?: Record<string, string>) =>
-  useQuery({
-    queryKey: ['tasks', params],
-    queryFn: () => api.tasks(params),
-    refetchInterval: 5_000,
-  })
+const tasksQuery = hookFor<
+  [Record<string, string> | undefined],
+  Awaited<ReturnType<typeof api.tasks>>
+>({
+  queryKey: 'tasks',
+  queryFn: (params) => api.tasks(params),
+  refetchInterval: 5_000,
+})
+export const useTasks = (params?: Record<string, string>) => tasksQuery(params)
+
+// Hand-written: gates the query with `enabled: !!id` so it does not fire
+// during route transitions before an id is bound.
 export const useTask = (id: string) =>
   useQuery({
     queryKey: ['task', id],
@@ -215,36 +219,44 @@ export const useTask = (id: string) =>
     refetchInterval: 5_000,
     enabled: !!id,
   })
-export const useSchedules = () =>
-  useQuery({
-    queryKey: ['schedules'],
-    queryFn: api.schedules,
-    staleTime: 30_000,
-  })
-export const useDecisions = (status?: string) =>
-  useQuery({
-    queryKey: ['decisions', status],
-    queryFn: () => api.decisions(status),
-    refetchInterval: 10_000,
-  })
-export const useInbox = (unreadOnly?: boolean) =>
-  useQuery({
-    queryKey: ['inbox', unreadOnly],
-    queryFn: () => api.inbox(unreadOnly),
-    refetchInterval: 10_000,
-  })
-export const useEmergencyStatus = () =>
-  useQuery({
-    queryKey: ['emergencyStatus'],
-    queryFn: api.emergencyStopStatus,
-    refetchInterval: 5_000,
-  })
+export const useSchedules = hookFor({
+  queryKey: 'schedules',
+  queryFn: api.schedules,
+  staleTime: 30_000,
+})
+const decisionsQuery = hookFor<
+  [string | undefined],
+  Awaited<ReturnType<typeof api.decisions>>
+>({
+  queryKey: 'decisions',
+  queryFn: (status) => api.decisions(status),
+  refetchInterval: 10_000,
+})
+export const useDecisions = (status?: string) => decisionsQuery(status)
 
-export const useCcSettings = () =>
-  useQuery({ queryKey: ['ccSettings'], queryFn: api.ccSettings, staleTime: 0 })
-export const useAccounts = () =>
-  useQuery({
-    queryKey: ['accounts'],
-    queryFn: api.accounts,
-    refetchInterval: 30_000,
-  })
+const inboxQuery = hookFor<
+  [boolean | undefined],
+  Awaited<ReturnType<typeof api.inbox>>
+>({
+  queryKey: 'inbox',
+  queryFn: (unreadOnly) => api.inbox(unreadOnly),
+  refetchInterval: 10_000,
+})
+export const useInbox = (unreadOnly?: boolean) => inboxQuery(unreadOnly)
+
+export const useEmergencyStatus = hookFor({
+  queryKey: 'emergencyStatus',
+  queryFn: api.emergencyStopStatus,
+  refetchInterval: 5_000,
+})
+
+export const useCcSettings = hookFor({
+  queryKey: 'ccSettings',
+  queryFn: api.ccSettings,
+  staleTime: 0,
+})
+export const useAccounts = hookFor({
+  queryKey: 'accounts',
+  queryFn: api.accounts,
+  refetchInterval: 30_000,
+})
