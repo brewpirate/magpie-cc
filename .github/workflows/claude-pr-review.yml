@@ -14,6 +14,7 @@ permissions:
   contents: read
   pull-requests: write
   issues: write
+  id-token: write
 
 jobs:
   review:
@@ -39,20 +40,21 @@ jobs:
           # long-lived token from `claude setup-token`. Generate locally,
           # then add as the CLAUDE_CODE_OAUTH_TOKEN repo secret.
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-          claude_args: >-
-            --model claude-sonnet-4-6
-            --allowed-tools Read,Grep,Glob,Bash,mcp__github__pull_request_read,mcp__github__add_comment_to_pending_review,mcp__github__pull_request_review_write,mcp__github__get_file_contents
+          # Required so the action runs on PR events without an @claude
+          # mention; without it the action defaults to tag mode and exits.
+          track_progress: true
           prompt: |
-            You are reviewing PR #${{ github.event.pull_request.number }}
-            in ${{ github.repository }}. Be concise and direct — match the
-            posture of this repo's `.claude/rules/the-craft.md`.
+            REPO: ${{ github.repository }}
+            PR NUMBER: ${{ github.event.pull_request.number }}
+
+            You are reviewing this PR. Be concise and direct — match the
+            posture of `.claude/rules/the-craft.md` in this repo.
 
             ## Steps
 
-            1. Fetch the PR metadata and full diff via
-               `mcp__github__pull_request_read`.
-            2. For each non-trivial change, read the surrounding file to
-               understand context (`Read`, `mcp__github__get_file_contents`).
+            1. Fetch the diff with `gh pr diff $PR_NUMBER`.
+            2. For each non-trivial change, read the surrounding file with
+               `Read` to understand context.
             3. Apply this repo's hard rules from `.claude/rules/`:
                - `hard-requirements.md` — Zod 4, TypeScript strict, TSDoc
                  (not JSDoc closure style), no `console.*` in route or lib
@@ -65,30 +67,32 @@ jobs:
                - `agent-discipline.md` — flag TODO/FIXME/HACK comments,
                  gold plating, weakened tests, hardcoded magic values.
                - `the-craft.md` — flag confident claims unsupported by
-                 receipts, parallel speculative work, or skipped
-                 verification.
+                 receipts or skipped verification.
             4. Run a security pass on the changed lines: injection,
                authentication/authorization bypass, secret leakage, unsafe
-               deserialisation, and OWASP top-10 patterns. Treat this as
-               equivalent to the `/security-review` skill's posture.
+               deserialisation, OWASP top-10 patterns. Same posture as
+               the `/security-review` skill.
             5. Leave inline comments on specific lines via
-               `mcp__github__add_comment_to_pending_review` for concrete
-               issues — not nitpicks, not style preferences already
-               enforced by Biome.
-            6. Submit the review with
-               `mcp__github__pull_request_review_write`:
-               - `APPROVE` — no blocking issues.
-               - `REQUEST_CHANGES` — any rule violation, security concern,
-                 or correctness bug.
-               - `COMMENT` — advisory findings only.
+               `mcp__github_inline_comment__create_inline_comment` for
+               concrete issues — not nitpicks already enforced by Biome.
+            6. Submit a single review verdict via `gh pr review`:
+               - `gh pr review $PR_NUMBER --approve --body "..."` if
+                 there are no blocking issues.
+               - `gh pr review $PR_NUMBER --request-changes --body "..."`
+                 if any rule violation, security concern, or correctness
+                 bug is present.
+               - `gh pr review $PR_NUMBER --comment --body "..."` if
+                 findings are advisory only.
 
             ## Constraints
 
-            - Do NOT comment on issues outside the diff. If a problem
-              exists in unchanged code, skip it.
+            - Do NOT comment on issues outside the diff.
             - Do NOT modify the PR branch.
-            - Keep the top-level review body short: one-line verdict, then
-              up to five bullets covering the most important findings. No
+            - Keep the verdict body short: one-line summary, then up to
+              five bullets covering the most important findings. No
               filler, no diff recap.
-            - If the diff is whitespace- or comment-only, `APPROVE` with a
+            - If the diff is whitespace- or comment-only, approve with a
               one-line note.
+
+          claude_args: |
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr review:*)"
