@@ -1,14 +1,23 @@
-export function Tile({ label, value, accent, sublabel }: {
-  label: string;
-  value: string;
-  accent?: boolean;
-  sublabel?: string;
+export function Tile({
+  label,
+  value,
+  accent,
+  sublabel,
+}: {
+  label: string
+  value: string
+  accent?: boolean
+  sublabel?: string
 }) {
   return (
-    <div className="bg-surface border border-border rounded-card p-5 flex flex-col gap-1 animate-fade-in">
+    <div className="flex animate-fade-in flex-col gap-1 rounded-card border border-border bg-surface p-5">
       <span className="kicker">{label}</span>
-      <span className={`text-3xl font-bold font-mono tracking-tight ${accent ? "text-status-red" : "text-text"}`}>{value}</span>
-      {sublabel && <span className="text-xs text-text-dim">{sublabel}</span>}
+      <span
+        className={`font-bold font-mono text-3xl tracking-tight ${accent ? 'text-status-red' : 'text-text'}`}
+      >
+        {value}
+      </span>
+      {sublabel && <span className="text-text-dim text-xs">{sublabel}</span>}
     </div>
-  );
+  )
 }

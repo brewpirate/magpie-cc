@@ -1,6 +1,5 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+@import "tailwindcss";
+@config "../tailwind.config.ts";
 
 @layer base {
   html {
@@ -12,8 +11,16 @@
     /* Layered radial gradients for depth */
     background-color: #0a0a0f;
     background-image:
-      radial-gradient(circle at 20% 10%, rgba(77, 124, 255, 0.08), transparent 40%),
-      radial-gradient(circle at 80% 70%, rgba(139, 92, 246, 0.06), transparent 40%);
+      radial-gradient(
+        circle at 20% 10%,
+        rgba(77, 124, 255, 0.08),
+        transparent 40%
+      ),
+      radial-gradient(
+        circle at 80% 70%,
+        rgba(139, 92, 246, 0.06),
+        transparent 40%
+      );
     background-attachment: fixed;
     min-height: 100vh;
   }
@@ -22,10 +29,20 @@
     border-color: #2a2a3d;
   }
 
-  ::-webkit-scrollbar { width: 6px; height: 6px; }
-  ::-webkit-scrollbar-track { background: transparent; }
-  ::-webkit-scrollbar-thumb { background: #3d3d5c; border-radius: 3px; }
-  ::-webkit-scrollbar-thumb:hover { background: #5a5a70; }
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #3d3d5c;
+    border-radius: 3px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #5a5a70;
+  }
 }
 
 @layer components {
@@ -38,10 +55,22 @@
     letter-spacing: 1.5px;
   }
 
-  .pill-green  { @apply bg-status-green/15 text-status-green border border-status-green/25; }
-  .pill-amber  { @apply bg-status-amber/15 text-status-amber border border-status-amber/25; }
-  .pill-red    { @apply bg-status-red/15   text-status-red   border border-status-red/25;   }
-  .pill-cyan   { @apply bg-status-cyan/15  text-status-cyan  border border-status-cyan/25;  }
-  .pill-purple { @apply bg-accent-purple/15 text-accent-purple border border-accent-purple/25; }
-  .pill-neutral { @apply bg-surface-2 text-text-dim border border-border; }
+  .pill-green {
+    @apply bg-status-green/15 text-status-green border border-status-green/25;
+  }
+  .pill-amber {
+    @apply bg-status-amber/15 text-status-amber border border-status-amber/25;
+  }
+  .pill-red {
+    @apply bg-status-red/15 text-status-red border border-status-red/25;
+  }
+  .pill-cyan {
+    @apply bg-status-cyan/15 text-status-cyan border border-status-cyan/25;
+  }
+  .pill-purple {
+    @apply bg-accent-purple/15 text-accent-purple border border-accent-purple/25;
+  }
+  .pill-neutral {
+    @apply bg-surface-2 text-text-dim border border-border;
+  }
 }

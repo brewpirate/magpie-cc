@@ -1,35 +1,47 @@
-import { OpenAPIHono } from "@hono/zod-openapi";
-import { streamSSE } from "hono/streaming";
-import type { Database } from "bun:sqlite";
+import type { Database } from 'bun:sqlite'
+import { OpenAPIHono } from '@hono/zod-openapi'
+import { streamSSE } from 'hono/streaming'
 
 // SSE endpoint — registered as plain app.get() since streamSSE isn't compatible
 // with the openapi() handler return type. Documented manually below.
 export function firehoseRouter(db: Database) {
-  const app = new OpenAPIHono();
+  const app = new OpenAPIHono()
 
-  app.get("/", (c) => {
-    const filterEvent = c.req.query("event_name");
+  app.get('/', (c) => {
+    const filterEvent = c.req.query('event_name')
 
     return streamSSE(c, async (stream) => {
-      const lastRow = db.prepare("SELECT MAX(id) AS id FROM otel_events").get() as { id: number | null };
-      let lastId = lastRow.id ?? 0;
-      const deadline = Date.now() + 30 * 60 * 1000;
+      const lastRow = db
+        .prepare('SELECT MAX(id) AS id FROM otel_events')
+        .get() as { id: number | null }
+      let lastId = lastRow.id ?? 0
+      const deadline = Date.now() + 30 * 60 * 1000
 
       while (Date.now() < deadline) {
-        let query = "SELECT id, event_name, session_id, tool_name, timestamp, mcp_server_name, mcp_tool_name, error_message FROM otel_events WHERE id > ?";
-        const args: (string | number | boolean | null)[] = [lastId];
-        if (filterEvent) { query += " AND event_name=?"; args.push(filterEvent); }
-        query += " ORDER BY id ASC LIMIT 50";
-
-        const rows = db.prepare(query).all(...args) as Array<{ id: number; [k: string]: unknown }>;
-        for (const row of rows) {
-          await stream.writeSSE({ data: JSON.stringify(row), id: String(row.id) });
-          lastId = row.id;
+        let query =
+          'SELECT id, event_name, session_id, tool_name, timestamp, mcp_server_name, mcp_tool_name, error_message FROM otel_events WHERE id > ?'
+        const args: (string | number | boolean | null)[] = [lastId]
+        if (filterEvent) {
+          query += ' AND event_name=?'
+          args.push(filterEvent)
         }
-        await stream.sleep(3000);
-      }
-    });
-  });
+        query += ' ORDER BY id ASC LIMIT 50'
 
-  return app;
+        const rows = db.prepare(query).all(...args) as Array<{
+          id: number
+          [k: string]: unknown
+        }>
+        for (const row of rows) {
+          await stream.writeSSE({
+            data: JSON.stringify(row),
+            id: String(row.id),
+          })
+          lastId = row.id
+        }
+        await stream.sleep(3000)
+      }
+    })
+  })
+
+  return app
 }

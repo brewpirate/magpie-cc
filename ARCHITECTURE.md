@@ -17,19 +17,12 @@ Claude Code (claude CLI)
 Bun HTTP server  (Hono + @hono/zod-openapi)
   ├─ /api/*          REST endpoints
   ├─ /api/firehose   SSE stream (otel_events tail)
-  ├─ /telegram       Webhook endpoint (Telegram Bot API)
   └─ /               Serves ui/dist/
 
 Dispatcher (src/lib/dispatcher.ts)
   ├─ Bun.spawn  → claude CLI subprocesses
   ├─ Reads ops_tasks, ops_schedules
   └─ Writes DECISION:/INBOX: markers → ops_decisions, ops_inbox
-
-Notifier (src/lib/notifier.ts)
-  └─ Polls every 10s → sends Telegram messages for unsent decisions/inbox/tasks
-
-Long-poll / Webhook (src/lib/telegram_handler.ts)
-  └─ Receives Telegram updates → dash_router.ts commands
 ```
 
 ## Database tables
@@ -72,13 +65,6 @@ All tables live in a single SQLite file (WAL mode).
 | `ops_decisions` | DECISION: markers awaiting human answer |
 | `ops_inbox` | INBOX: messages from running tasks |
 
-### Telegram (Phase 3)
-
-| Table | Notes |
-|---|---|
-| `telegram_state` | Key/value: `chat_id`, `webhook_url`, `last_seen`, `last_update_id` |
-| `notification_log` | Dedup log; UNIQUE(type, ref_id, chat_id) prevents double-sends |
-
 ## Token accounting
 
 - `effective_tokens` = `input_tokens + output_tokens + cache_creation_tokens`
@@ -101,4 +87,3 @@ Every row in a batch that fails `safeParse` increments `otel_drops_total` in `sy
 - **No ORM** — raw SQL throughout; schema defined in `src/schema.ts` as idempotent `CREATE TABLE IF NOT EXISTS`.
 - **Bun-native** — `bun:sqlite` (synchronous), `Bun.spawn` for subprocesses, `bun test` for tests.
 - **Always-200 OTEL endpoints** — `/v1/logs` and `/v1/metrics` return 200 regardless of parse errors, per OTLP collector contract.
-- **Telegram credentials in `.env`** — not in `~/.claude/settings.json` to prevent creds leaking into OTEL telemetry.

@@ -1,6 +1,12 @@
-import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
-import { HeatmapGrid, ChartsStrip, OtelFirehose, SessionsTable, UnifiedFailures } from "./ActivityPanels";
-import { ToolSequenceCard } from "./ObservabilityPanels";
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
+import {
+  ChartsStrip,
+  HeatmapGrid,
+  OtelFirehose,
+  SessionsTable,
+  UnifiedFailures,
+} from './ActivityPanels'
+import { ToolSequenceCard } from './ObservabilityPanels'
 
 export function ActivityPage() {
   return (
@@ -25,9 +31,13 @@ export function ActivityPage() {
         <UnifiedFailures />
       </CollapsibleSection>
 
-      <CollapsibleSection id="activity-sessions" title="Session History" defaultOpen={false}>
+      <CollapsibleSection
+        id="activity-sessions"
+        title="Session History"
+        defaultOpen={false}
+      >
         <SessionsTable />
       </CollapsibleSection>
     </div>
-  );
+  )
 }

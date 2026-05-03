@@ -1,47 +1,56 @@
-import { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
-import { dirname, resolve } from "node:path";
-import { SCHEMA_DDL } from "./schema";
+import { Database } from 'bun:sqlite'
+import { mkdirSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { SCHEMA_DDL } from './schema'
 
-const DEFAULT_DB_PATH = "./data/command-centre.db";
+const DEFAULT_DB_PATH = './data/command-centre.db'
 
-let _db: Database | null = null;
+let _db: Database | null = null
 
+/**
+ * Returns the process-wide SQLite singleton, creating and configuring it on
+ * first call. Sets WAL mode, normal sync, busy timeout, and foreign keys, then
+ * applies the full schema DDL so callers never need to think about init order.
+ */
 export function getDb(): Database {
-  if (_db) return _db;
-  const dbPath = resolve(process.env.CC_DB_PATH ?? DEFAULT_DB_PATH);
-  mkdirSync(dirname(dbPath), { recursive: true });
-  const db = new Database(dbPath, { create: true });
-  db.exec("PRAGMA journal_mode = WAL");
-  db.exec("PRAGMA synchronous = NORMAL");
-  db.exec("PRAGMA busy_timeout = 5000");
-  db.exec("PRAGMA foreign_keys = ON");
-  initSchema(db);
-  _db = db;
-  return db;
+  if (_db) return _db
+  const dbPath = resolve(process.env.CC_DB_PATH ?? DEFAULT_DB_PATH)
+  mkdirSync(dirname(dbPath), { recursive: true })
+  const db = new Database(dbPath, { create: true })
+  db.exec('PRAGMA journal_mode = WAL')
+  db.exec('PRAGMA synchronous = NORMAL')
+  db.exec('PRAGMA busy_timeout = 5000')
+  db.exec('PRAGMA foreign_keys = ON')
+  initSchema(db)
+  _db = db
+  return db
 }
 
+/**
+ * Applies the full DDL from {@link SCHEMA_DDL} and runs all additive column
+ * migrations. Safe to call on an existing database — every statement is
+ * idempotent (`CREATE TABLE IF NOT EXISTS`, existence-checked `ALTER TABLE`).
+ */
 export function initSchema(db: Database): void {
   for (const ddl of SCHEMA_DDL) {
-    db.exec(ddl);
+    db.exec(ddl)
   }
   // Additive migrations for existing databases
-  migrateAddColumn(db, "ops_tasks", "priority", "TEXT NOT NULL DEFAULT 'medium'");
-  migrateAddColumn(db, "ops_tasks", "quadrant", "TEXT");
-  migrateAddColumn(db, "ops_tasks", "requires_approval", "INTEGER NOT NULL DEFAULT 0");
-  migrateAddColumn(db, "ops_tasks", "risk_level", "TEXT NOT NULL DEFAULT 'low'");
-  migrateAddColumn(db, "ops_tasks", "dry_run", "INTEGER NOT NULL DEFAULT 0");
-  migrateAddColumn(db, "ops_tasks", "execution_mode", "TEXT NOT NULL DEFAULT 'stream'");
-  migrateAddColumn(db, "ops_tasks", "assigned_skill", "TEXT");
-  migrateAddColumn(db, "ops_tasks", "approved_at", "TEXT");
-  migrateAddColumn(db, "ops_tasks", "duration_ms", "INTEGER");
-  migrateAddColumn(db, "ops_tasks", "output_summary", "TEXT");
-  migrateAddColumn(db, "notification_log", "snoozed_until", "TEXT");
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'priority', definition: "TEXT NOT NULL DEFAULT 'medium'" })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'quadrant', definition: 'TEXT' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'requires_approval', definition: 'INTEGER NOT NULL DEFAULT 0' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'risk_level', definition: "TEXT NOT NULL DEFAULT 'low'" })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'dry_run', definition: 'INTEGER NOT NULL DEFAULT 0' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'execution_mode', definition: "TEXT NOT NULL DEFAULT 'stream'" })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'assigned_skill', definition: 'TEXT' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'approved_at', definition: 'TEXT' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'duration_ms', definition: 'INTEGER' })
+  migrateAddColumn({ db, table: 'ops_tasks', column: 'output_summary', definition: 'TEXT' })
   // subagent_sessions late-add columns (only run if the table already exists)
-  migrateAddColumn(db, "subagent_sessions", "model", "TEXT");
-  migrateAddColumn(db, "subagent_sessions", "cost_usd", "REAL");
-  migrateAddColumn(db, "subagent_sessions", "file_mtime_ms", "REAL NOT NULL DEFAULT 0");
-  migrateDropResultSummary(db);
+  migrateAddColumn({ db, table: 'subagent_sessions', column: 'model', definition: 'TEXT' })
+  migrateAddColumn({ db, table: 'subagent_sessions', column: 'cost_usd', definition: 'REAL' })
+  migrateAddColumn({ db, table: 'subagent_sessions', column: 'file_mtime_ms', definition: 'REAL NOT NULL DEFAULT 0' })
+  migrateDropResultSummary(db)
 }
 
 /**
@@ -49,29 +58,37 @@ export function initSchema(db: Database): void {
  * existing DBs, then drop `result_summary`. Idempotent — no-op once dropped.
  */
 function migrateDropResultSummary(db: Database): void {
-  const cols = db.query(`PRAGMA table_info(ops_tasks)`).all() as Array<{ name: string }>;
-  if (!cols.some((c) => c.name === "result_summary")) return;
+  const cols = db.query(`PRAGMA table_info(ops_tasks)`).all() as Array<{
+    name: string
+  }>
+  if (!cols.some((c) => c.name === 'result_summary')) return
   db.exec(
     `UPDATE ops_tasks SET output_summary = result_summary
-     WHERE output_summary IS NULL AND result_summary IS NOT NULL`
-  );
-  db.exec(`ALTER TABLE ops_tasks DROP COLUMN result_summary`);
+     WHERE output_summary IS NULL AND result_summary IS NOT NULL`,
+  )
+  db.exec(`ALTER TABLE ops_tasks DROP COLUMN result_summary`)
 }
 
 /**
- * Idempotent column add. Used by future migrations; harmless if column exists.
+ * Idempotent column add. Harmless if the column already exists.
+ *
+ * @param opts.db - The SQLite database connection
+ * @param opts.table - Table to alter
+ * @param opts.column - Column name to add
+ * @param opts.definition - Full SQL column definition (type + constraints)
  */
-export function migrateAddColumn(
-  db: Database,
-  table: string,
-  column: string,
-  type: string
-): void {
+export function migrateAddColumn(opts: {
+  db: Database
+  table: string
+  column: string
+  definition: string
+}): void {
+  const { db, table, column, definition } = opts
   const cols = db.query(`PRAGMA table_info(${table})`).all() as Array<{
-    name: string;
-  }>;
-  if (cols.some((c) => c.name === column)) return;
-  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${type}`);
+    name: string
+  }>
+  if (cols.some((col) => col.name === column)) return
+  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
 }
 
 /**
@@ -82,30 +99,36 @@ export function migrateAddColumn(
  * this, "database is locked" surfaces under load even with WAL.
  */
 export function execWrite<T>(db: Database, fn: () => T): T {
-  db.exec("BEGIN IMMEDIATE");
+  db.exec('BEGIN IMMEDIATE')
   try {
-    const result = fn();
-    db.exec("COMMIT");
-    return result;
+    const result = fn()
+    db.exec('COMMIT')
+    return result
   } catch (err) {
     try {
-      db.exec("ROLLBACK");
+      db.exec('ROLLBACK')
     } catch {}
-    throw err;
+    throw err
   }
 }
 
-// For tests: an in-memory DB with the same schema applied.
+/**
+ * Creates an in-memory SQLite database with the full schema applied.
+ * Use in tests to avoid touching the filesystem.
+ */
 export function newMemoryDb(): Database {
-  const db = new Database(":memory:");
-  db.exec("PRAGMA journal_mode = WAL");
-  db.exec("PRAGMA busy_timeout = 5000");
-  initSchema(db);
-  return db;
+  const db = new Database(':memory:')
+  db.exec('PRAGMA journal_mode = WAL')
+  db.exec('PRAGMA busy_timeout = 5000')
+  initSchema(db)
+  return db
 }
 
-// For tests: reset the singleton (do not call from production code).
+/**
+ * Closes and clears the process-wide DB singleton. Test-only — never call
+ * from production code or you will tear down the live connection mid-request.
+ */
 export function _resetForTests(): void {
-  _db?.close();
-  _db = null;
+  _db?.close()
+  _db = null
 }

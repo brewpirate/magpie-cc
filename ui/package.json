@@ -4,37 +4,34 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc -b && vite build",
-    "preview": "vite preview",
+    "dev": "bun scripts/dev.ts",
+    "build": "bun scripts/build.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.62.7",
-    "@tanstack/react-router": "^1.79.0",
+    "@tanstack/react-query": "^5.100.8",
+    "@tanstack/react-router": "^1.169.1",
     "@tanstack/react-virtual": "^3.13.24",
-    "@tanstack/router-vite-plugin": "^1.79.0",
     "@xterm/addon-clipboard": "^0.2.0",
-    "framer-motion": "^11.15.0",
-    "lucide-react": "^0.468.0",
+    "framer-motion": "^12.38.0",
+    "lucide-react": "^1.14.0",
     "qrcode.react": "^4.2.0",
-    "react": "^18.3.1",
-    "react-dom": "^18.3.1",
+    "react": "^19.2.5",
+    "react-dom": "^19.2.5",
     "react-markdown": "^10.1.0",
-    "recharts": "^2.14.1",
+    "recharts": "^3.8.1",
     "remark-gfm": "^4.0.1",
     "xterm": "^5.3.0",
-    "xterm-addon-fit": "^0.8.0"
+    "xterm-addon-fit": "^0.8.0",
+    "zod": "^4.4.2"
   },
   "devDependencies": {
-    "@playwright/test": "^1.49.1",
-    "@types/react": "^18.3.18",
-    "@types/react-dom": "^18.3.5",
-    "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
-    "postcss": "^8.4.49",
-    "tailwindcss": "^3.4.17",
-    "typescript": "^5.7.2",
-    "vite": "^6.0.7"
+    "@playwright/test": "^1.59.1",
+    "@tanstack/router-cli": "^1.166.40",
+    "@types/react": "^19.2.14",
+    "@types/react-dom": "^19.2.3",
+    "bun-plugin-tailwind": "^0.1.2",
+    "tailwindcss": "4.1.18",
+    "typescript": "^6.0.3"
   }
 }

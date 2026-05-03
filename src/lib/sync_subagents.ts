@@ -18,44 +18,41 @@
  * + candidates by timestamp, claim each tool_use_id once per parent) so
  * two concurrent agents don't both bind to the same parent_tool_use_id.
  */
-import {
-  readFileSync,
-  readdirSync,
-  statSync,
-} from "node:fs";
-import { join } from "node:path";
-import { homedir } from "node:os";
-import type { Database } from "bun:sqlite";
 
-const DEFAULT_PROJECTS_ROOT = join(homedir(), ".claude", "projects");
+import type { Database } from 'bun:sqlite'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+
+const DEFAULT_PROJECTS_ROOT = join(homedir(), '.claude', 'projects')
 // Subagent first-event must fall within this window of a parent Task tool_use
 // to be considered a candidate match. Observed deltas are <10ms in practice;
 // 2s gives a generous margin for clock skew or buffered writes.
-const PARENT_LINK_TOLERANCE_MS = 2_000;
+const PARENT_LINK_TOLERANCE_MS = 2_000
 // Validate the conventional Claude Code subagent filename shape.
-const AGENT_FILENAME_RE = /^agent-[0-9a-f]+\.jsonl$/i;
+const AGENT_FILENAME_RE = /^agent-[0-9a-f]+\.jsonl$/i
 
 interface SubagentRollup {
-  agent_id: string;
-  parent_session_id: string;
-  parent_tool_use_id: string | null;
-  agent_type: string | null;
-  description: string | null;
-  cwd: string | null;
-  model: string | null;
-  started_at: string | null;
-  ended_at: string | null;
-  input_tokens: number;
-  output_tokens: number;
-  cache_read_tokens: number;
-  cache_create_tokens: number;
-  total_tokens: number;
-  effective_tokens: number;
-  cost_usd: number | null;
-  duration_ms: number | null;
-  event_count: number;
-  jsonl_path: string;
-  file_mtime_ms: number;
+  agent_id: string
+  parent_session_id: string
+  parent_tool_use_id: string | null
+  agent_type: string | null
+  description: string | null
+  cwd: string | null
+  model: string | null
+  started_at: string | null
+  ended_at: string | null
+  input_tokens: number
+  output_tokens: number
+  cache_read_tokens: number
+  cache_create_tokens: number
+  total_tokens: number
+  effective_tokens: number
+  cost_usd: number | null
+  duration_ms: number | null
+  event_count: number
+  jsonl_path: string
+  file_mtime_ms: number
 }
 
 /**
@@ -69,27 +66,29 @@ function assignParentToolUseIds(
   parentSessionId: string,
   subagents: Array<{ agent_id: string; started_at: string | null }>,
 ): Map<string, string | null> {
-  const out = new Map<string, string | null>();
-  if (subagents.length === 0) return out;
+  const out = new Map<string, string | null>()
+  if (subagents.length === 0) return out
 
   // Pull all candidate Task tool_uses in this parent session within the broadest
   // possible window covering all subagents — single query, single sort.
   const earliest = subagents
     .map((s) => (s.started_at ? Date.parse(s.started_at) : null))
     .filter((v): v is number => v != null)
-    .reduce((a, b) => Math.min(a, b), Number.POSITIVE_INFINITY);
+    .reduce((a, b) => Math.min(a, b), Number.POSITIVE_INFINITY)
   const latest = subagents
     .map((s) => (s.started_at ? Date.parse(s.started_at) : null))
     .filter((v): v is number => v != null)
-    .reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY);
+    .reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY)
 
   if (!Number.isFinite(earliest)) {
-    for (const s of subagents) out.set(s.agent_id, null);
-    return out;
+    for (const s of subagents) out.set(s.agent_id, null)
+    return out
   }
 
-  const windowStart = new Date(earliest - PARENT_LINK_TOLERANCE_MS).toISOString();
-  const windowEnd = new Date(latest + PARENT_LINK_TOLERANCE_MS).toISOString();
+  const windowStart = new Date(
+    earliest - PARENT_LINK_TOLERANCE_MS,
+  ).toISOString()
+  const windowEnd = new Date(latest + PARENT_LINK_TOLERANCE_MS).toISOString()
   // tool_name is "Agent" in the actual JSONL block (verified empirically).
   // Including 'Task' too in case Claude Code ever changes naming. Reviewer
   // suggested dropping 'Agent' as dead code — but it's the live name in
@@ -102,9 +101,9 @@ function assignParentToolUseIds(
        ORDER BY ts ASC`,
     )
     .all(parentSessionId, windowStart, windowEnd) as Array<{
-      tool_use_id: string;
-      ts: string;
-    }>;
+    tool_use_id: string
+    ts: string
+  }>
 
   // Pair candidates with subagents in temporal order — Claude Code dispatches
   // Task tool_uses sequentially in the parent's event stream, so the Nth Task
@@ -113,46 +112,47 @@ function assignParentToolUseIds(
   // could cross-bind two parallel dispatches when their relative offsets were
   // smaller than the cross-distance (e.g., A@5ms paired closer to B@1ms than
   // A@0ms even though A spawned A's subagent).
-  const candTs = candidates.map((c) => Date.parse(c.ts));
-  let candIdx = 0;
+  const candTs = candidates.map((c) => Date.parse(c.ts))
+  let candIdx = 0
   for (const sa of subagents) {
     if (!sa.started_at) {
-      out.set(sa.agent_id, null);
-      continue;
+      out.set(sa.agent_id, null)
+      continue
     }
-    const subTs = Date.parse(sa.started_at);
+    const subTs = Date.parse(sa.started_at)
 
     // Walk forward through candidates, skipping any whose timestamp is more
     // than tolerance EARLIER than this subagent (those candidates spawned
     // subagents we don't have parsed events for).
     while (candIdx < candidates.length) {
-      const ct = candTs[candIdx];
-      if (ct === undefined || ct >= subTs - PARENT_LINK_TOLERANCE_MS) break;
-      candIdx++;
+      const ct = candTs[candIdx]
+      if (ct === undefined || ct >= subTs - PARENT_LINK_TOLERANCE_MS) break
+      candIdx++
     }
 
     // Pair if the current candidate falls within the tolerance window.
-    const curCandTs = candIdx < candidates.length ? candTs[candIdx] : undefined;
-    const curCand = candIdx < candidates.length ? candidates[candIdx] : undefined;
+    const curCandTs = candIdx < candidates.length ? candTs[candIdx] : undefined
+    const curCand =
+      candIdx < candidates.length ? candidates[candIdx] : undefined
     if (
       curCand !== undefined &&
       curCandTs !== undefined &&
       Math.abs(curCandTs - subTs) <= PARENT_LINK_TOLERANCE_MS
     ) {
-      out.set(sa.agent_id, curCand.tool_use_id);
-      candIdx++;
+      out.set(sa.agent_id, curCand.tool_use_id)
+      candIdx++
     } else {
-      out.set(sa.agent_id, null);
+      out.set(sa.agent_id, null)
     }
   }
-  return out;
+  return out
 }
 
 interface ModelPricing {
-  input_per_mtok: number;
-  output_per_mtok: number;
-  cache_create_per_mtok: number;
-  cache_read_per_mtok: number;
+  input_per_mtok: number
+  output_per_mtok: number
+  cache_create_per_mtok: number
+  cache_read_per_mtok: number
 }
 
 // Per-MTok USD pricing snapshot for headline Claude models. Sourced from
@@ -160,12 +160,37 @@ interface ModelPricing {
 // dashboard surfaces rough cost, not invoice-grade truth. Unknown models
 // return null; UI can decide to show "—".
 const PRICING: Record<string, ModelPricing> = {
-  "claude-opus-4-7": { input_per_mtok: 15, output_per_mtok: 75, cache_create_per_mtok: 18.75, cache_read_per_mtok: 1.5 },
-  "claude-opus-4-6": { input_per_mtok: 15, output_per_mtok: 75, cache_create_per_mtok: 18.75, cache_read_per_mtok: 1.5 },
-  "claude-sonnet-4-6": { input_per_mtok: 3, output_per_mtok: 15, cache_create_per_mtok: 3.75, cache_read_per_mtok: 0.3 },
-  "claude-sonnet-4-5": { input_per_mtok: 3, output_per_mtok: 15, cache_create_per_mtok: 3.75, cache_read_per_mtok: 0.3 },
-  "claude-haiku-4-5": { input_per_mtok: 0.8, output_per_mtok: 4, cache_create_per_mtok: 1, cache_read_per_mtok: 0.08 },
-};
+  'claude-opus-4-7': {
+    input_per_mtok: 15,
+    output_per_mtok: 75,
+    cache_create_per_mtok: 18.75,
+    cache_read_per_mtok: 1.5,
+  },
+  'claude-opus-4-6': {
+    input_per_mtok: 15,
+    output_per_mtok: 75,
+    cache_create_per_mtok: 18.75,
+    cache_read_per_mtok: 1.5,
+  },
+  'claude-sonnet-4-6': {
+    input_per_mtok: 3,
+    output_per_mtok: 15,
+    cache_create_per_mtok: 3.75,
+    cache_read_per_mtok: 0.3,
+  },
+  'claude-sonnet-4-5': {
+    input_per_mtok: 3,
+    output_per_mtok: 15,
+    cache_create_per_mtok: 3.75,
+    cache_read_per_mtok: 0.3,
+  },
+  'claude-haiku-4-5': {
+    input_per_mtok: 0.8,
+    output_per_mtok: 4,
+    cache_create_per_mtok: 1,
+    cache_read_per_mtok: 0.08,
+  },
+}
 
 function computeCostUsd(
   model: string | null,
@@ -174,21 +199,21 @@ function computeCostUsd(
   cc: number,
   cr: number,
 ): number | null {
-  if (!model) return null;
+  if (!model) return null
   // Strip date suffix and instance suffix ("claude-sonnet-4-6-20250101" → "claude-sonnet-4-6")
   const key = model
-    .replace(/-\d{8}$/, "")
-    .replace(/\[[^\]]+\]$/, "")
-    .trim();
-  const p = PRICING[key];
-  if (!p) return null;
+    .replace(/-\d{8}$/, '')
+    .replace(/\[[^\]]+\]$/, '')
+    .trim()
+  const p = PRICING[key]
+  if (!p) return null
   const cost =
     (inp * p.input_per_mtok +
       out * p.output_per_mtok +
       cc * p.cache_create_per_mtok +
       cr * p.cache_read_per_mtok) /
-    1_000_000;
-  return Math.round(cost * 10000) / 10000; // 4 decimal precision
+    1_000_000
+  return Math.round(cost * 10000) / 10000 // 4 decimal precision
 }
 
 /**
@@ -200,101 +225,110 @@ export function parseSubagentFile(
   parentSessionId: string,
   fileMtimeMs: number,
 ): SubagentRollup | null {
-  const filename = jsonlPath.split("/").pop() ?? "";
-  if (!AGENT_FILENAME_RE.test(filename)) return null;
-  const agentId = filename.replace(/^agent-/i, "").replace(/\.jsonl$/i, "");
-  if (!agentId) return null;
+  const filename = jsonlPath.split('/').pop() ?? ''
+  if (!AGENT_FILENAME_RE.test(filename)) return null
+  const agentId = filename.replace(/^agent-/i, '').replace(/\.jsonl$/i, '')
+  if (!agentId) return null
 
-  let bytes: Buffer;
+  let bytes: Buffer
   try {
-    bytes = readFileSync(jsonlPath);
+    bytes = readFileSync(jsonlPath)
   } catch {
-    return null;
+    return null
   }
 
   // Optional sibling .meta.json
-  let agentType: string | null = null;
-  let description: string | null = null;
-  const metaPath = jsonlPath.replace(/\.jsonl$/i, ".meta.json");
+  let agentType: string | null = null
+  let description: string | null = null
+  const metaPath = jsonlPath.replace(/\.jsonl$/i, '.meta.json')
   try {
-    const meta = JSON.parse(readFileSync(metaPath, "utf8")) as {
-      agentType?: string;
-      description?: string;
-    };
-    agentType = meta.agentType ?? null;
-    description = meta.description ?? null;
+    const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
+      agentType?: string
+      description?: string
+    }
+    agentType = meta.agentType ?? null
+    description = meta.description ?? null
   } catch {
     /* meta is optional */
   }
 
-  let cwd: string | null = null;
-  let model: string | null = null;
-  let firstUserText: string | null = null;
-  let firstTs: string | null = null;
-  let lastTs: string | null = null;
-  let inputTokens = 0;
-  let outputTokens = 0;
-  let cacheReadTokens = 0;
-  let cacheCreateTokens = 0;
-  let eventCount = 0;
+  let cwd: string | null = null
+  let model: string | null = null
+  let firstUserText: string | null = null
+  let firstTs: string | null = null
+  let lastTs: string | null = null
+  let inputTokens = 0
+  let outputTokens = 0
+  let cacheReadTokens = 0
+  let cacheCreateTokens = 0
+  let eventCount = 0
 
-  let cursor = 0;
+  let cursor = 0
   while (cursor < bytes.length) {
-    const nl = bytes.indexOf(0x0a, cursor);
-    if (nl === -1) break;
-    const line = bytes.toString("utf8", cursor, nl);
-    cursor = nl + 1;
-    if (!line) continue;
+    const nl = bytes.indexOf(0x0a, cursor)
+    if (nl === -1) break
+    const line = bytes.toString('utf8', cursor, nl)
+    cursor = nl + 1
+    if (!line) continue
 
-    let obj: Record<string, unknown>;
+    let obj: Record<string, unknown>
     try {
-      obj = JSON.parse(line) as Record<string, unknown>;
+      obj = JSON.parse(line) as Record<string, unknown>
     } catch {
-      continue;
+      continue
     }
-    eventCount++;
-    const ts = typeof obj.timestamp === "string" ? obj.timestamp : undefined;
+    eventCount++
+    const ts = typeof obj.timestamp === 'string' ? obj.timestamp : undefined
     if (ts) {
-      if (!firstTs) firstTs = ts;
-      lastTs = ts;
+      if (!firstTs) firstTs = ts
+      lastTs = ts
     }
-    if (typeof obj.cwd === "string" && !cwd) cwd = obj.cwd;
+    if (typeof obj.cwd === 'string' && !cwd) cwd = obj.cwd
 
-    const msg = obj.message as Record<string, unknown> | undefined;
+    const msg = obj.message as Record<string, unknown> | undefined
     if (msg) {
-      if (typeof msg.model === "string" && !model) model = msg.model;
+      if (typeof msg.model === 'string' && !model) model = msg.model
       // Capture first user text as a description fallback if .meta.json is missing
-      if (!description && obj.type === "user" && typeof msg.content === "string") {
-        firstUserText = (msg.content as string).slice(0, 200);
-      } else if (!description && obj.type === "user" && Array.isArray(msg.content)) {
+      if (
+        !description &&
+        obj.type === 'user' &&
+        typeof msg.content === 'string'
+      ) {
+        firstUserText = (msg.content as string).slice(0, 200)
+      } else if (
+        !description &&
+        obj.type === 'user' &&
+        Array.isArray(msg.content)
+      ) {
         for (const block of msg.content as Array<Record<string, unknown>>) {
-          if (block.type === "text" && typeof block.text === "string") {
-            firstUserText ??= block.text.slice(0, 200);
-            break;
+          if (block.type === 'text' && typeof block.text === 'string') {
+            firstUserText ??= block.text.slice(0, 200)
+            break
           }
         }
       }
-      const usage = msg.usage as Record<string, number> | undefined;
+      const usage = msg.usage as Record<string, number> | undefined
       if (usage) {
-        inputTokens += usage.input_tokens ?? 0;
-        outputTokens += usage.output_tokens ?? 0;
-        cacheReadTokens += usage.cache_read_input_tokens ?? 0;
-        cacheCreateTokens += usage.cache_creation_input_tokens ?? 0;
+        inputTokens += usage.input_tokens ?? 0
+        outputTokens += usage.output_tokens ?? 0
+        cacheReadTokens += usage.cache_read_input_tokens ?? 0
+        cacheCreateTokens += usage.cache_creation_input_tokens ?? 0
       }
     }
   }
 
-  if (!description && firstUserText) description = firstUserText;
+  if (!description && firstUserText) description = firstUserText
 
-  const totalTokens = inputTokens + outputTokens + cacheReadTokens + cacheCreateTokens;
+  const totalTokens =
+    inputTokens + outputTokens + cacheReadTokens + cacheCreateTokens
   // Match `sessions.effective_tokens` convention: input + output + cache_create
   // (cache_read is billed at ~10% in pricing — we surface it separately)
-  const effectiveTokens = inputTokens + outputTokens + cacheCreateTokens;
+  const effectiveTokens = inputTokens + outputTokens + cacheCreateTokens
 
   const durationMs =
     firstTs && lastTs
       ? Math.max(0, Date.parse(lastTs) - Date.parse(firstTs))
-      : null;
+      : null
 
   return {
     agent_id: agentId,
@@ -312,12 +346,18 @@ export function parseSubagentFile(
     cache_create_tokens: cacheCreateTokens,
     total_tokens: totalTokens,
     effective_tokens: effectiveTokens,
-    cost_usd: computeCostUsd(model, inputTokens, outputTokens, cacheCreateTokens, cacheReadTokens),
+    cost_usd: computeCostUsd(
+      model,
+      inputTokens,
+      outputTokens,
+      cacheCreateTokens,
+      cacheReadTokens,
+    ),
     duration_ms: durationMs,
     event_count: eventCount,
     jsonl_path: jsonlPath,
     file_mtime_ms: fileMtimeMs,
-  };
+  }
 }
 
 /**
@@ -332,88 +372,95 @@ export function syncSubagents(
   // Optional override for tests; production code calls without this arg.
   projectsRoot: string = DEFAULT_PROJECTS_ROOT,
 ): {
-  upserted: number;
-  skipped_unchanged: number;
-  skipped_invalid: number;
-  errors: number;
+  upserted: number
+  skipped_unchanged: number
+  skipped_invalid: number
+  errors: number
 } {
-  let upserted = 0;
-  let skippedUnchanged = 0;
-  let skippedInvalid = 0;
-  let errors = 0;
+  let upserted = 0
+  let skippedUnchanged = 0
+  let skippedInvalid = 0
+  let errors = 0
 
-  let projectDirs: string[];
+  let projectDirs: string[]
   try {
-    projectDirs = readdirSync(projectsRoot);
+    projectDirs = readdirSync(projectsRoot)
   } catch {
-    return { upserted, skipped_unchanged: skippedUnchanged, skipped_invalid: skippedInvalid, errors }; // no projects dir
+    return {
+      upserted,
+      skipped_unchanged: skippedUnchanged,
+      skipped_invalid: skippedInvalid,
+      errors,
+    } // no projects dir
   }
 
   // Existing rows' mtimes — used to skip files that haven't changed
-  const existingMtimes = new Map<string, number>();
+  const existingMtimes = new Map<string, number>()
   for (const row of db
     .query(`SELECT agent_id, file_mtime_ms FROM subagent_sessions`)
     .all() as Array<{ agent_id: string; file_mtime_ms: number }>) {
-    existingMtimes.set(row.agent_id, row.file_mtime_ms);
+    existingMtimes.set(row.agent_id, row.file_mtime_ms)
   }
 
   // Pre-collect: parentSessionId → list of (file, mtime) we need to (re)parse
   const toParseByParent = new Map<
     string,
     Array<{ filepath: string; mtime_ms: number; agent_id: string }>
-  >();
+  >()
 
   for (const projDir of projectDirs) {
-    const projPath = join(projectsRoot, projDir);
-    let projEntries: string[];
+    const projPath = join(projectsRoot, projDir)
+    let projEntries: string[]
     try {
-      projEntries = readdirSync(projPath);
+      projEntries = readdirSync(projPath)
     } catch {
-      continue;
+      continue
     }
 
     for (const entry of projEntries) {
-      const sessionDir = join(projPath, entry);
-      let sub: string[];
+      const sessionDir = join(projPath, entry)
+      let sub: string[]
       try {
-        const sessStat = statSync(sessionDir);
-        if (!sessStat.isDirectory()) continue;
-        sub = readdirSync(join(sessionDir, "subagents"));
+        const sessStat = statSync(sessionDir)
+        if (!sessStat.isDirectory()) continue
+        sub = readdirSync(join(sessionDir, 'subagents'))
       } catch {
-        continue;
+        continue
       }
 
-      const parentSessionId = entry;
+      const parentSessionId = entry
 
       for (const agentFile of sub) {
         // Silent skip for non-jsonl siblings (.meta.json, etc.) — these aren't
         // attempts at being subagent files, just data Claude Code writes alongside.
-        if (!agentFile.endsWith(".jsonl")) continue;
+        if (!agentFile.endsWith('.jsonl')) continue
         if (!AGENT_FILENAME_RE.test(agentFile)) {
-          skippedInvalid++;
-          continue;
+          skippedInvalid++
+          continue
         }
-        const fullPath = join(sessionDir, "subagents", agentFile);
-        const agentId = agentFile.replace(/^agent-/i, "").replace(/\.jsonl$/i, "");
+        const fullPath = join(sessionDir, 'subagents', agentFile)
+        const agentId = agentFile
+          .replace(/^agent-/i, '')
+          .replace(/\.jsonl$/i, '')
 
-        let mtimeMs: number;
+        let mtimeMs: number
         try {
-          mtimeMs = statSync(fullPath).mtimeMs;
+          mtimeMs = statSync(fullPath).mtimeMs
         } catch {
-          errors++;
-          continue;
+          errors++
+          continue
         }
 
         // mtime-skip: if the row already reflects this mtime, don't reparse
-        const known = existingMtimes.get(agentId);
+        const known = existingMtimes.get(agentId)
         if (known !== undefined && known === mtimeMs) {
-          skippedUnchanged++;
-          continue;
+          skippedUnchanged++
+          continue
         }
 
-        const list = toParseByParent.get(parentSessionId) ?? [];
-        list.push({ filepath: fullPath, mtime_ms: mtimeMs, agent_id: agentId });
-        toParseByParent.set(parentSessionId, list);
+        const list = toParseByParent.get(parentSessionId) ?? []
+        list.push({ filepath: fullPath, mtime_ms: mtimeMs, agent_id: agentId })
+        toParseByParent.set(parentSessionId, list)
       }
     }
   }
@@ -453,56 +500,65 @@ export function syncSubagents(
       jsonl_path = excluded.jsonl_path,
       file_mtime_ms = excluded.file_mtime_ms,
       synced_at = excluded.synced_at
-  `);
+  `)
 
-  const nowIso = new Date().toISOString();
+  const nowIso = new Date().toISOString()
 
   // Build batch: for each parent, parse all dirty files then assign in one go
   const batch: Array<{
-    rollup: SubagentRollup;
-    sortedKey: number;
-  }> = [];
+    rollup: SubagentRollup
+    sortedKey: number
+  }> = []
 
   for (const [parentSessionId, files] of toParseByParent) {
-    const rollups: SubagentRollup[] = [];
+    const rollups: SubagentRollup[] = []
     for (const f of files) {
-      const r = parseSubagentFile(f.filepath, parentSessionId, f.mtime_ms);
+      const r = parseSubagentFile(f.filepath, parentSessionId, f.mtime_ms)
       if (!r) {
-        skippedInvalid++;
-        continue;
+        skippedInvalid++
+        continue
       }
-      rollups.push(r);
+      rollups.push(r)
     }
 
     // Sort by started_at ASC for stable assignment — newer/null-ts subagents go last.
     rollups.sort((a, b) => {
-      const ax = a.started_at ? Date.parse(a.started_at) : Number.POSITIVE_INFINITY;
-      const bx = b.started_at ? Date.parse(b.started_at) : Number.POSITIVE_INFINITY;
-      return ax - bx;
-    });
+      const ax = a.started_at
+        ? Date.parse(a.started_at)
+        : Number.POSITIVE_INFINITY
+      const bx = b.started_at
+        ? Date.parse(b.started_at)
+        : Number.POSITIVE_INFINITY
+      return ax - bx
+    })
 
     const assignments = assignParentToolUseIds(
       db,
       parentSessionId,
       rollups.map((r) => ({ agent_id: r.agent_id, started_at: r.started_at })),
-    );
+    )
     for (const r of rollups) {
-      r.parent_tool_use_id = assignments.get(r.agent_id) ?? null;
+      r.parent_tool_use_id = assignments.get(r.agent_id) ?? null
       batch.push({
         rollup: r,
         sortedKey: r.started_at ? Date.parse(r.started_at) : 0,
-      });
+      })
     }
   }
 
   if (batch.length === 0) {
-    return { upserted, skipped_unchanged: skippedUnchanged, skipped_invalid: skippedInvalid, errors };
+    return {
+      upserted,
+      skipped_unchanged: skippedUnchanged,
+      skipped_invalid: skippedInvalid,
+      errors,
+    }
   }
 
   // Single transaction for the whole batch — eliminates per-row execWrite cost.
   const writeBatch = db.transaction(() => {
     for (const item of batch) {
-      const r = item.rollup;
+      const r = item.rollup
       try {
         stmt.run(
           r.agent_id,
@@ -526,16 +582,20 @@ export function syncSubagents(
           r.jsonl_path,
           r.file_mtime_ms,
           nowIso,
-        );
-        upserted++;
-      } catch (err) {
-        console.error(`[sync_subagents] write failed for ${r.agent_id}:`, err);
-        errors++;
+        )
+        upserted++
+      } catch (_err) {
+        errors++
       }
     }
-  });
+  })
 
-  writeBatch();
+  writeBatch()
 
-  return { upserted, skipped_unchanged: skippedUnchanged, skipped_invalid: skippedInvalid, errors };
+  return {
+    upserted,
+    skipped_unchanged: skippedUnchanged,
+    skipped_invalid: skippedInvalid,
+    errors,
+  }
 }

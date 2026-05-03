@@ -1,201 +1,240 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
-import { ArrowUpRight, ExternalLink, Plus, Search } from "lucide-react";
-import { api, type DiaryBlock, type DiaryEntry, type DiaryEntrySummary, type DiarySessionLink } from "@/lib/api";
-import { MOD_KEY } from "@/lib/platform";
+import { useQuery } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { ArrowUpRight, ExternalLink, Plus, Search } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
+import {
+  api,
+  type DiaryBlock,
+  type DiaryEntry,
+  type DiaryEntrySummary,
+  type DiarySessionLink,
+} from '@/lib/api'
+import { MOD_KEY } from '@/lib/platform'
 
-export const Route = createFileRoute("/diary")({ component: DiaryPage });
+export const Route = createFileRoute('/diary')({ component: DiaryPage })
 
 function fmtRelDate(date: string): string {
-  const today = new Date();
-  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
-  if (date === todayStr) return "Today";
-  const yest = new Date(today);
-  yest.setDate(yest.getDate() - 1);
-  const yStr = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, "0")}-${String(yest.getDate()).padStart(2, "0")}`;
-  if (date === yStr) return "Yesterday";
+  const today = new Date()
+  const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
+  if (date === todayStr) return 'Today'
+  const yest = new Date(today)
+  yest.setDate(yest.getDate() - 1)
+  const yStr = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, '0')}-${String(yest.getDate()).padStart(2, '0')}`
+  if (date === yStr) return 'Yesterday'
   // Format as "Mon, Apr 30"
-  const [yr, mo, da] = date.split("-").map(Number) as [number, number, number];
-  const d = new Date(yr, mo - 1, da);
-  return d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" });
+  const [yr, mo, da] = date.split('-').map(Number) as [number, number, number]
+  const d = new Date(yr, mo - 1, da)
+  return d.toLocaleDateString(undefined, {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+  })
 }
 
 function DiaryPage() {
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [search, setSearch] = useState("");
-  const [openingEditor, setOpeningEditor] = useState(false);
+  const [selectedDate, setSelectedDate] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
+  const [openingEditor, setOpeningEditor] = useState(false)
 
   // The Quick Capture modal is owned by AppShell so it's reachable from any
   // page; listen for its `diary:saved` event so we can jump to today when the
   // user captures while looking at another date.
   useEffect(() => {
     const handler = (e: Event) => {
-      const ev = e as CustomEvent<{ date: string }>;
-      if (ev.detail?.date) setSelectedDate(ev.detail.date);
-    };
-    window.addEventListener("diary:saved", handler);
-    return () => window.removeEventListener("diary:saved", handler);
-  }, []);
+      const ev = e as CustomEvent<{ date: string }>
+      if (ev.detail?.date) setSelectedDate(ev.detail.date)
+    }
+    window.addEventListener('diary:saved', handler)
+    return () => window.removeEventListener('diary:saved', handler)
+  }, [])
 
-  const { data: list, isLoading: listLoading, isError: listError, error: listErrorVal } = useQuery({
-    queryKey: ["diary-entries"],
+  const {
+    data: list,
+    isLoading: listLoading,
+    isError: listError,
+    error: listErrorVal,
+  } = useQuery({
+    queryKey: ['diary-entries'],
     queryFn: () => api.diaryEntries(),
     staleTime: 30_000,
-  });
+  })
 
   // Auto-select most recent on first load
-  const entries = list?.entries ?? [];
-  const effectiveDate = selectedDate ?? entries[0]?.date ?? null;
+  const entries = list?.entries ?? []
+  const effectiveDate = selectedDate ?? entries[0]?.date ?? null
 
-  const { data: entry, isLoading: entryLoading, isError: entryError, error: entryErrorVal } = useQuery({
-    queryKey: ["diary-entry", effectiveDate],
-    queryFn: () => api.diaryEntry(effectiveDate!),
+  const {
+    data: entry,
+    isLoading: entryLoading,
+    isError: entryError,
+    error: entryErrorVal,
+  } = useQuery({
+    queryKey: ['diary-entry', effectiveDate],
+    queryFn: () => api.diaryEntry(effectiveDate as string),
     staleTime: 30_000,
     enabled: !!effectiveDate,
-  });
+  })
 
   const filtered = useMemo<DiaryEntrySummary[]>(() => {
-    if (!search.trim()) return entries;
-    const q = search.trim().toLowerCase();
-    return entries.filter((e) =>
-      e.date.includes(q) || e.preview.toLowerCase().includes(q),
-    );
-  }, [entries, search]);
+    if (!search.trim()) return entries
+    const q = search.trim().toLowerCase()
+    return entries.filter(
+      (e) => e.date.includes(q) || e.preview.toLowerCase().includes(q),
+    )
+  }, [entries, search])
 
   async function handleOpenInEditor() {
-    if (!effectiveDate) return;
-    setOpeningEditor(true);
+    if (!effectiveDate) return
+    setOpeningEditor(true)
     try {
-      await api.diaryOpenInEditor(effectiveDate);
-    } catch (err) {
-      console.error("[diary] open-in-editor failed:", err);
+      await api.diaryOpenInEditor(effectiveDate)
+    } catch (_err) {
     } finally {
-      setOpeningEditor(false);
+      setOpeningEditor(false)
     }
   }
 
   function openCapture() {
     // Trigger AppShell's globally-mounted Quick Capture modal. AppShell owns
     // the keybinding and the modal state; we just emit the request.
-    window.dispatchEvent(new CustomEvent("diary:open-capture"));
+    window.dispatchEvent(new CustomEvent('diary:open-capture'))
   }
 
   return (
-    <>
-      <div className="grid grid-cols-1 lg:grid-cols-[280px_1fr] gap-4">
-        {/* Sidebar */}
-        <aside className="border border-border rounded-xl bg-surface p-3 flex flex-col gap-3 min-h-[60vh] lg:min-h-[80vh]">
-          <button
-            onClick={openCapture}
-            className="flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-accent/15 border border-accent/40 text-accent hover:bg-accent/20 text-sm font-mono transition-colors"
-            title={`Quick capture (${MOD_KEY}+D)`}
-          >
-            <Plus size={14} /> Quick capture
-          </button>
+    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
+      {/* Sidebar */}
+      <aside className="flex min-h-[60vh] flex-col gap-3 rounded-xl border border-border bg-surface p-3 lg:min-h-[80vh]">
+        <button
+          type="button"
+          onClick={openCapture}
+          className="flex items-center justify-center gap-2 rounded-lg border border-accent/40 bg-accent/15 px-3 py-2 font-mono text-accent text-sm transition-colors hover:bg-accent/20"
+          title={`Quick capture (${MOD_KEY}+D)`}
+        >
+          <Plus size={14} /> Quick capture
+        </button>
 
-          <div className="relative">
-            <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-subtle pointer-events-none" />
-            <input
-              type="search"
-              placeholder="filter dates / preview"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-7 pr-2 py-1.5 text-xs font-mono bg-surface-2 border border-border rounded-lg text-text placeholder:text-text-subtle focus:outline-none focus:border-accent"
-            />
-          </div>
+        <div className="relative">
+          <Search
+            size={12}
+            className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-text-subtle"
+          />
+          <input
+            type="search"
+            placeholder="filter dates / preview"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full rounded-lg border border-border bg-surface-2 py-1.5 pr-2 pl-7 font-mono text-text text-xs placeholder:text-text-subtle focus:border-accent focus:outline-none"
+          />
+        </div>
 
-          <div className="flex-1 overflow-y-auto -mx-1 px-1 space-y-1">
-            {listLoading && (
-              <p className="text-text-dim font-mono text-xs">Loading…</p>
-            )}
-            {listError && (
-              <p className="text-status-red font-mono text-xs">
-                Failed: {listErrorVal instanceof Error ? listErrorVal.message : String(listErrorVal)}
-              </p>
-            )}
-            {!listLoading && filtered.length === 0 && (
-              <p className="text-text-subtle font-mono text-xs italic">
-                No entries yet. Use Quick capture to write your first one.
-              </p>
-            )}
-            {filtered.map((e) => {
-              const active = e.date === effectiveDate;
-              return (
-                <button
-                  key={e.date}
-                  onClick={() => setSelectedDate(e.date)}
-                  className={`w-full text-left px-2 py-1.5 rounded-lg transition-colors ${
-                    active ? "bg-surface-2 border border-accent/40" : "hover:bg-surface-2 border border-transparent"
-                  }`}
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className={`text-xs font-mono ${active ? "text-accent" : "text-text"}`}>
-                      {fmtRelDate(e.date)}
-                    </span>
-                    <span className="text-[10px] font-mono text-text-subtle">
-                      {e.entry_count} {e.entry_count === 1 ? "entry" : "entries"}
-                    </span>
-                  </div>
-                  <div className="text-[10px] font-mono text-text-dim truncate mt-0.5" title={e.date}>
-                    {e.date}
-                  </div>
-                  {e.preview && (
-                    <div className="text-[11px] text-text-dim line-clamp-2 mt-1">
-                      {e.preview}
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </div>
-        </aside>
-
-        {/* Entry pane */}
-        <main className="border border-border rounded-xl bg-surface p-4 min-h-[60vh] lg:min-h-[80vh]">
-          {!effectiveDate && !listLoading && (
-            <p className="text-text-subtle font-mono text-sm">
-              Select a date from the sidebar, or click Quick capture ({MOD_KEY}+D) to write a new entry.
+        <div className="-mx-1 flex-1 space-y-1 overflow-y-auto px-1">
+          {listLoading && (
+            <p className="font-mono text-text-dim text-xs">Loading…</p>
+          )}
+          {listError && (
+            <p className="font-mono text-status-red text-xs">
+              Failed:{' '}
+              {listErrorVal instanceof Error
+                ? listErrorVal.message
+                : String(listErrorVal)}
             </p>
           )}
-
-          {effectiveDate && (
-            <>
-              <div className="flex items-center justify-between mb-3 pb-3 border-b border-border">
-                <div>
-                  <div className="text-xs font-mono text-text-subtle">
-                    {fmtRelDate(effectiveDate)}
-                  </div>
-                  <div className="text-sm font-mono text-text">{effectiveDate}</div>
-                </div>
-                <button
-                  onClick={handleOpenInEditor}
-                  disabled={openingEditor}
-                  className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono text-text-subtle hover:text-text border border-border rounded-lg hover:bg-surface-2 disabled:opacity-50 transition-colors"
-                  title="Open this file in your default markdown editor"
-                >
-                  <ExternalLink size={12} />
-                  Open in editor
-                </button>
-              </div>
-
-              {entryLoading && (
-                <p className="text-text-dim font-mono text-sm">Loading…</p>
-              )}
-              {entryError && (
-                <p className="text-status-red font-mono text-sm">
-                  Failed: {entryErrorVal instanceof Error ? entryErrorVal.message : String(entryErrorVal)}
-                </p>
-              )}
-              {entry && <EntryBody entry={entry} />}
-            </>
+          {!listLoading && filtered.length === 0 && (
+            <p className="font-mono text-text-subtle text-xs italic">
+              No entries yet. Use Quick capture to write your first one.
+            </p>
           )}
-        </main>
-      </div>
-    </>
-  );
+          {filtered.map((e) => {
+            const active = e.date === effectiveDate
+            return (
+              <button
+                type="button"
+                key={e.date}
+                onClick={() => setSelectedDate(e.date)}
+                className={`w-full rounded-lg px-2 py-1.5 text-left transition-colors ${
+                  active
+                    ? 'border border-accent/40 bg-surface-2'
+                    : 'border border-transparent hover:bg-surface-2'
+                }`}
+              >
+                <div className="flex items-baseline justify-between gap-2">
+                  <span
+                    className={`font-mono text-xs ${active ? 'text-accent' : 'text-text'}`}
+                  >
+                    {fmtRelDate(e.date)}
+                  </span>
+                  <span className="font-mono text-[10px] text-text-subtle">
+                    {e.entry_count} {e.entry_count === 1 ? 'entry' : 'entries'}
+                  </span>
+                </div>
+                <div
+                  className="mt-0.5 truncate font-mono text-[10px] text-text-dim"
+                  title={e.date}
+                >
+                  {e.date}
+                </div>
+                {e.preview && (
+                  <div className="mt-1 line-clamp-2 text-[11px] text-text-dim">
+                    {e.preview}
+                  </div>
+                )}
+              </button>
+            )
+          })}
+        </div>
+      </aside>
+
+      {/* Entry pane */}
+      <main className="min-h-[60vh] rounded-xl border border-border bg-surface p-4 lg:min-h-[80vh]">
+        {!(effectiveDate || listLoading) && (
+          <p className="font-mono text-sm text-text-subtle">
+            Select a date from the sidebar, or click Quick capture ({MOD_KEY}
+            +D) to write a new entry.
+          </p>
+        )}
+
+        {effectiveDate && (
+          <>
+            <div className="mb-3 flex items-center justify-between border-border border-b pb-3">
+              <div>
+                <div className="font-mono text-text-subtle text-xs">
+                  {fmtRelDate(effectiveDate)}
+                </div>
+                <div className="font-mono text-sm text-text">
+                  {effectiveDate}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={handleOpenInEditor}
+                disabled={openingEditor}
+                className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 font-mono text-text-subtle text-xs transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-50"
+                title="Open this file in your default markdown editor"
+              >
+                <ExternalLink size={12} />
+                Open in editor
+              </button>
+            </div>
+
+            {entryLoading && (
+              <p className="font-mono text-sm text-text-dim">Loading…</p>
+            )}
+            {entryError && (
+              <p className="font-mono text-sm text-status-red">
+                Failed:{' '}
+                {entryErrorVal instanceof Error
+                  ? entryErrorVal.message
+                  : String(entryErrorVal)}
+              </p>
+            )}
+            {entry && <EntryBody entry={entry} />}
+          </>
+        )}
+      </main>
+    </div>
+  )
 }
 
 function EntryBody({ entry }: { entry: DiaryEntry }) {
@@ -205,75 +244,89 @@ function EntryBody({ entry }: { entry: DiaryEntry }) {
   if (!entry.blocks?.length) {
     return (
       <article className="prose prose-invert prose-sm max-w-none font-mono">
-        <ReactMarkdown remarkPlugins={[remarkGfm]}>{entry.content}</ReactMarkdown>
+        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+          {entry.content}
+        </ReactMarkdown>
       </article>
-    );
+    )
   }
   return (
     <div className="space-y-4">
       {entry.preamble && (
         <article className="prose prose-invert prose-sm max-w-none font-mono">
-          <ReactMarkdown remarkPlugins={[remarkGfm]}>{entry.preamble}</ReactMarkdown>
+          <ReactMarkdown remarkPlugins={[remarkGfm]}>
+            {entry.preamble}
+          </ReactMarkdown>
         </article>
       )}
-      {entry.blocks.map((block, i) => (
-        <BlockView key={`${block.time}-${i}`} block={block} />
+      {entry.blocks.map((block) => (
+        <BlockView key={block.time} block={block} />
       ))}
     </div>
-  );
+  )
 }
 
 function BlockView({ block }: { block: DiaryBlock }) {
   return (
-    <section className="border-l-2 border-border pl-3 -ml-3">
-      <h3 className="text-sm font-mono text-text-subtle mb-2">## {block.time}</h3>
+    <section className="-ml-3 border-border border-l-2 pl-3">
+      <h3 className="mb-2 font-mono text-sm text-text-subtle">
+        ## {block.time}
+      </h3>
       <article className="prose prose-invert prose-sm max-w-none font-mono">
         <ReactMarkdown remarkPlugins={[remarkGfm]}>{block.body}</ReactMarkdown>
       </article>
       {block.sessions.length > 0 && <SessionFooter sessions={block.sessions} />}
     </section>
-  );
+  )
 }
 
-const TIER_LABEL: Record<DiarySessionLink["tier"], string> = {
-  "active-during": "during",
-  adjacent: "near",
-  "same-day": "earlier",
-};
-const TIER_DOT: Record<DiarySessionLink["tier"], string> = {
+const TIER_LABEL: Record<DiarySessionLink['tier'], string> = {
+  'active-during': 'during',
+  adjacent: 'near',
+  'same-day': 'earlier',
+}
+const TIER_DOT: Record<DiarySessionLink['tier'], string> = {
   // Strongest match → solid; weakest → outline. Visual signal of confidence.
-  "active-during": "bg-accent",
-  adjacent: "bg-accent/50",
-  "same-day": "bg-accent/20 border border-accent/40",
-};
+  'active-during': 'bg-accent',
+  adjacent: 'bg-accent/50',
+  'same-day': 'bg-accent/20 border border-accent/40',
+}
 
 function fmtDelta(seconds?: number): string {
-  if (seconds == null) return "";
-  if (seconds < 60) return ` ±${seconds}s`;
-  return ` ±${Math.round(seconds / 60)}m`;
+  if (seconds == null) return ''
+  if (seconds < 60) return ` ±${seconds}s`
+  return ` ±${Math.round(seconds / 60)}m`
 }
 
 function SessionFooter({ sessions }: { sessions: DiarySessionLink[] }) {
   return (
-    <div className="mt-2 text-[11px] font-mono text-text-subtle flex items-center gap-1.5 flex-wrap">
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-text-subtle">
       <span>↳</span>
       {sessions.map((s, i) => (
         <span key={s.session_id} className="inline-flex items-center gap-1">
           {i > 0 && <span className="text-text-dim">·</span>}
-          <span className={`inline-block w-1.5 h-1.5 rounded-full ${TIER_DOT[s.tier]}`} aria-hidden />
-          <span className="text-text-subtle">{TIER_LABEL[s.tier]}{s.tier === "adjacent" ? fmtDelta(s.delta_seconds) : ""}:</span>
+          <span
+            className={`inline-block h-1.5 w-1.5 rounded-full ${TIER_DOT[s.tier]}`}
+            aria-hidden
+          />
+          <span className="text-text-subtle">
+            {TIER_LABEL[s.tier]}
+            {s.tier === 'adjacent' ? fmtDelta(s.delta_seconds) : ''}:
+          </span>
           <Link
             to="/sessions/$id"
             params={{ id: s.session_id }}
-            className="text-accent hover:underline inline-flex items-center gap-0.5"
+            className="inline-flex items-center gap-0.5 text-accent hover:underline"
             title={s.title ?? s.session_id}
           >
             {s.session_id.slice(0, 8)}
-            {s.cwd && <span className="text-text-dim">·{s.cwd.split("/").pop()}</span>}
+            {s.cwd && (
+              <span className="text-text-dim">·{s.cwd.split('/').pop()}</span>
+            )}
             <ArrowUpRight size={10} />
           </Link>
         </span>
       ))}
     </div>
-  );
+  )
 }

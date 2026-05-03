@@ -1,103 +1,201 @@
-import { OpenAPIHono, createRoute, z } from "@hono/zod-openapi";
-import type { Database } from "bun:sqlite";
-import { execWrite } from "../db";
-import { injectMessage } from "../lib/dispatcher";
-import { randomUUID } from "crypto";
-import { DecisionSchema, AnswerBody, ErrorSchema, OkSchema } from "../lib/openapi_schemas";
+import type { Database } from 'bun:sqlite'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import { randomUUID } from 'crypto'
+import { execWrite } from '../db'
+import { injectMessage } from '../lib/dispatcher'
+import {
+  AnswerBody,
+  DecisionSchema,
+  ErrorSchema,
+  OkSchema,
+} from '../lib/openapi_schemas'
 
-const DecisionIdParam = z.object({ id: z.string() });
+const DecisionIdParam = z.object({ id: z.string() })
 
 const getDecisions = createRoute({
-  method: "get", path: "/", tags: ["Decisions"], summary: "List decisions by status",
-  request: { query: z.object({ status: z.enum(["pending", "answered", "dismissed"]).optional().default("pending") }) },
-  responses: { 200: { content: { "application/json": { schema: z.object({ decisions: z.array(DecisionSchema) }) } }, description: "OK" } },
-});
+  method: 'get',
+  path: '/',
+  tags: ['Decisions'],
+  summary: 'List decisions by status',
+  request: {
+    query: z.object({
+      status: z
+        .enum(['pending', 'answered', 'dismissed'])
+        .optional()
+        .default('pending'),
+    }),
+  },
+  responses: {
+    200: {
+      content: {
+        'application/json': {
+          schema: z.object({ decisions: z.array(DecisionSchema) }),
+        },
+      },
+      description: 'OK',
+    },
+  },
+})
 
 const createDecision = createRoute({
-  method: "post", path: "/", tags: ["Decisions"], summary: "Create a decision (idempotent via session_id+prompt)",
-  request: { body: { content: { "application/json": { schema: z.object({ session_id: z.string().nullable().optional(), prompt: z.string().min(1) }) } }, required: true } },
-  responses: {
-    200: { content: { "application/json": { schema: z.object({ decision_id: z.string(), created: z.boolean() }) } }, description: "OK" },
+  method: 'post',
+  path: '/',
+  tags: ['Decisions'],
+  summary: 'Create a decision (idempotent via session_id+prompt)',
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            session_id: z.string().nullable().optional(),
+            prompt: z.string().min(1),
+          }),
+        },
+      },
+      required: true,
+    },
   },
-});
+  responses: {
+    200: {
+      content: {
+        'application/json': {
+          schema: z.object({ decision_id: z.string(), created: z.boolean() }),
+        },
+      },
+      description: 'OK',
+    },
+  },
+})
 
 const answerDecision = createRoute({
-  method: "post", path: "/{id}/answer", tags: ["Decisions"], summary: "Answer a pending decision",
+  method: 'post',
+  path: '/{id}/answer',
+  tags: ['Decisions'],
+  summary: 'Answer a pending decision',
   request: {
     params: DecisionIdParam,
-    body: { content: { "application/json": { schema: AnswerBody } }, required: true },
+    body: {
+      content: { 'application/json': { schema: AnswerBody } },
+      required: true,
+    },
   },
   responses: {
-    200: { content: { "application/json": { schema: z.object({ ok: z.boolean(), injected: z.boolean() }) } }, description: "OK" },
-    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Already resolved" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    200: {
+      content: {
+        'application/json': {
+          schema: z.object({ ok: z.boolean(), injected: z.boolean() }),
+        },
+      },
+      description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Already resolved',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Not found',
+    },
   },
-});
+})
 
 const dismissDecision = createRoute({
-  method: "post", path: "/{id}/dismiss", tags: ["Decisions"], summary: "Dismiss a pending decision",
+  method: 'post',
+  path: '/{id}/dismiss',
+  tags: ['Decisions'],
+  summary: 'Dismiss a pending decision',
   request: { params: DecisionIdParam },
   responses: {
-    200: { content: { "application/json": { schema: OkSchema } }, description: "OK" },
-    400: { content: { "application/json": { schema: ErrorSchema } }, description: "Already resolved" },
-    404: { content: { "application/json": { schema: ErrorSchema } }, description: "Not found" },
+    200: {
+      content: { 'application/json': { schema: OkSchema } },
+      description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Already resolved',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Not found',
+    },
   },
-});
+})
 
 export function decisionsRouter(db: Database) {
-  const app = new OpenAPIHono();
+  const app = new OpenAPIHono()
 
   app.openapi(getDecisions, (c) => {
-    const { status } = c.req.valid("query");
-    const decisions = db.prepare(`
+    const { status } = c.req.valid('query')
+    const decisions = db
+      .prepare(`
       SELECT d.*, s.title AS session_title
       FROM ops_decisions d LEFT JOIN sessions s ON s.session_id = d.session_id
       WHERE d.status = ? ORDER BY d.created_at DESC LIMIT 100
-    `).all(status) as z.infer<typeof DecisionSchema>[];
-    return c.json({ decisions }, 200);
-  });
+    `)
+      .all(status) as z.infer<typeof DecisionSchema>[]
+    return c.json({ decisions }, 200)
+  })
 
   app.openapi(createDecision, async (c) => {
-    const { session_id, prompt } = c.req.valid("json");
+    const { session_id, prompt } = c.req.valid('json')
     const existing = session_id
-      ? db.prepare(`SELECT decision_id FROM ops_decisions WHERE session_id=? AND prompt=?`).get(session_id, prompt) as { decision_id: string } | undefined
-      : undefined;
-    if (existing) return c.json({ decision_id: existing.decision_id, created: false }, 200);
-    const id = randomUUID();
+      ? (db
+          .prepare(
+            `SELECT decision_id FROM ops_decisions WHERE session_id=? AND prompt=?`,
+          )
+          .get(session_id, prompt) as { decision_id: string } | undefined)
+      : undefined
+    if (existing)
+      return c.json({ decision_id: existing.decision_id, created: false }, 200)
+    const id = randomUUID()
     execWrite(db, () => {
-      db.prepare(`INSERT OR IGNORE INTO ops_decisions (decision_id, session_id, prompt, status, created_at) VALUES (?,?,?,'pending',?)`)
-        .run(id, session_id ?? null, prompt, new Date().toISOString());
-    });
-    return c.json({ decision_id: id, created: true }, 200);
-  });
+      db.prepare(
+        `INSERT OR IGNORE INTO ops_decisions (decision_id, session_id, prompt, status, created_at) VALUES (?,?,?,'pending',?)`,
+      ).run(id, session_id ?? null, prompt, new Date().toISOString())
+    })
+    return c.json({ decision_id: id, created: true }, 200)
+  })
 
   app.openapi(answerDecision, async (c) => {
-    const { id } = c.req.valid("param");
-    const dec = db.prepare(`SELECT * FROM ops_decisions WHERE decision_id=?`).get(id) as { status: string; session_id: string } | undefined;
-    if (!dec) return c.json({ error: "not found" }, 404);
-    if (dec.status !== "pending") return c.json({ error: "already resolved" }, 400);
-    const { answer } = c.req.valid("json");
+    const { id } = c.req.valid('param')
+    const dec = db
+      .prepare(`SELECT * FROM ops_decisions WHERE decision_id=?`)
+      .get(id) as { status: string; session_id: string } | undefined
+    if (!dec) return c.json({ error: 'not found' }, 404)
+    if (dec.status !== 'pending')
+      return c.json({ error: 'already resolved' }, 400)
+    const { answer } = c.req.valid('json')
     const task = dec.session_id
-      ? db.prepare(`SELECT task_id FROM ops_tasks WHERE session_id=? AND status='running' LIMIT 1`).get(dec.session_id) as { task_id: string } | undefined
-      : undefined;
-    if (task) injectMessage(db, task.task_id, answer);
+      ? (db
+          .prepare(
+            `SELECT task_id FROM ops_tasks WHERE session_id=? AND status='running' LIMIT 1`,
+          )
+          .get(dec.session_id) as { task_id: string } | undefined)
+      : undefined
+    if (task) injectMessage(db, task.task_id, answer)
     execWrite(db, () => {
-      db.prepare(`UPDATE ops_decisions SET status='answered', answer=?, answered_at=? WHERE decision_id=?`)
-        .run(answer, new Date().toISOString(), id);
-    });
-    return c.json({ ok: true, injected: !!task }, 200);
-  });
+      db.prepare(
+        `UPDATE ops_decisions SET status='answered', answer=?, answered_at=? WHERE decision_id=?`,
+      ).run(answer, new Date().toISOString(), id)
+    })
+    return c.json({ ok: true, injected: !!task }, 200)
+  })
 
   app.openapi(dismissDecision, (c) => {
-    const { id } = c.req.valid("param");
-    const dec = db.prepare(`SELECT status FROM ops_decisions WHERE decision_id=?`).get(id) as { status: string } | undefined;
-    if (!dec) return c.json({ error: "not found" }, 404);
-    if (dec.status !== "pending") return c.json({ error: "already resolved" }, 400);
+    const { id } = c.req.valid('param')
+    const dec = db
+      .prepare(`SELECT status FROM ops_decisions WHERE decision_id=?`)
+      .get(id) as { status: string } | undefined
+    if (!dec) return c.json({ error: 'not found' }, 404)
+    if (dec.status !== 'pending')
+      return c.json({ error: 'already resolved' }, 400)
     execWrite(db, () => {
-      db.prepare(`UPDATE ops_decisions SET status='dismissed', answered_at=? WHERE decision_id=?`).run(new Date().toISOString(), id);
-    });
-    return c.json({ ok: true as const }, 200);
-  });
+      db.prepare(
+        `UPDATE ops_decisions SET status='dismissed', answered_at=? WHERE decision_id=?`,
+      ).run(new Date().toISOString(), id)
+    })
+    return c.json({ ok: true as const }, 200)
+  })
 
-  return app;
+  return app
 }

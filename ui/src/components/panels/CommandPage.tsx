@@ -1,34 +1,44 @@
-import { AttentionBar } from "./AttentionBar";
-import { KpiRow } from "./KpiRow";
-import { SystemHealthStrip } from "./SystemHealthStrip";
-import { TokenUsageCard } from "./TokenUsageCard";
-import { LiveSessionsCard } from "./LiveSessionsCard";
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
+import { useDecisions, useInbox } from '@/hooks/useQueries'
+import { AccountSwitcherCard } from './AccountSwitcherCard'
+import { AttentionBar } from './AttentionBar'
+import { KpiRow } from './KpiRow'
+import { LiveSessionsCard } from './LiveSessionsCard'
 import {
-  CacheEfficiencyCard, SessionOutcomesCard, ToolLatencyCard,
-  HookActivityCard, ProjectBreakdownCard, AgentFanoutCard,
-  EditAcceptanceCard, ProductivityCard, PressurePanel,
+  DecisionLatencyCard,
+  DecisionsCard,
+  EmergencyStopBanner,
+  InboxCard,
+  SchedulesCard,
+  TaskBoard,
+} from './MissionControlPanels'
+import {
+  AgentFanoutCard,
+  CacheEfficiencyCard,
   CostByOutcomeCard,
-} from "./ObservabilityPanels";
-import {
-  EmergencyStopBanner, TaskBoard, SchedulesCard,
-  DecisionsCard, InboxCard, DecisionLatencyCard,
-} from "./MissionControlPanels";
-import { AccountSwitcherCard } from "./AccountSwitcherCard";
-import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
-import { useDecisions, useInbox } from "@/hooks/useQueries";
+  EditAcceptanceCard,
+  HookActivityCard,
+  PressurePanel,
+  ProductivityCard,
+  ProjectBreakdownCard,
+  SessionOutcomesCard,
+  ToolLatencyCard,
+} from './ObservabilityPanels'
+import { SystemHealthStrip } from './SystemHealthStrip'
+import { TokenUsageCard } from './TokenUsageCard'
 
 function MissionControlSection() {
-  const { data: decisionsData } = useDecisions("pending");
-  const { data: inboxData } = useInbox(true);
-  const pendingDecisions = decisionsData?.decisions?.length ?? 0;
-  const unreadInbox = inboxData?.unread_count ?? 0;
+  const { data: decisionsData } = useDecisions('pending')
+  const { data: inboxData } = useInbox(true)
+  const _pendingDecisions = decisionsData?.decisions?.length ?? 0
+  const _unreadInbox = inboxData?.unread_count ?? 0
 
   return (
     <CollapsibleSection id="mission-control" title="Mission Control">
       <EmergencyStopBanner />
       <div className="space-y-4">
         <TaskBoard />
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
           <SchedulesCard />
           <div className="space-y-4">
             <DecisionsCard />
@@ -38,7 +48,7 @@ function MissionControlSection() {
         </div>
       </div>
     </CollapsibleSection>
-  );
+  )
 }
 
 export function CommandPage() {
@@ -63,7 +73,7 @@ export function CommandPage() {
       </CollapsibleSection>
 
       <CollapsibleSection id="observability" title="Observability">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           <CacheEfficiencyCard />
           <SessionOutcomesCard />
           <CostByOutcomeCard />
@@ -80,5 +90,5 @@ export function CommandPage() {
         <PressurePanel />
       </CollapsibleSection>
     </div>
-  );
+  )
 }

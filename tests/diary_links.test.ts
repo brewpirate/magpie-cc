@@ -162,7 +162,7 @@ describe("findSessionsForTime — adjacent (±5min)", () => {
     const out = findSessionsForTime(db, "2026-04-30", "14:30");
     const link = out.find((s) => s.session_id === "s-adj");
     expect(link?.tier).toBe("adjacent");
-    expect(link?.delta_seconds).toBe(180);
+    expect((link as { delta_seconds?: number })?.delta_seconds).toBe(180);
   });
 
   test("session starting 4m59s after T also qualifies as adjacent", () => {
