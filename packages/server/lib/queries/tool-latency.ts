@@ -4,6 +4,12 @@ import { dateFilterFor, type Range } from '../daybucket'
 const P50 = 0.5
 const P95 = 0.95
 
+/**
+ * One tool's latency profile over the window. `p50_ms`/`p95_ms`/`max_ms` are
+ * `null` only when no calls had a non-null `duration_ms`. `error_rate` is
+ * `error_count / call_count`, capped at 1; never NaN since `call_count` is
+ * guaranteed > 0 for any row that surfaced from the GROUP BY.
+ */
 export interface ToolLatencyRow {
   tool_name: string
   call_count: number
@@ -13,6 +19,10 @@ export interface ToolLatencyRow {
   error_rate: number
 }
 
+/**
+ * Wrapper for the per-tool list. Sorted descending by `p95_ms` so the
+ * slowest tools surface first in the dashboard.
+ */
 export interface ToolLatencyResult {
   tools: ToolLatencyRow[]
 }

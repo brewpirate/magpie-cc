@@ -2,6 +2,13 @@ import type { Database } from 'bun:sqlite'
 import type { Session } from '@helios/core'
 import { dateFilterFor, type Range } from '../daybucket'
 
+const TOP_PROJECTS_LIMIT = 20
+
+/**
+ * Argument bag for {@link listSessions}. Uses an options object because the
+ * function takes more than two parameters; `hasErrors` is the boolean form
+ * of the route's `has_errors` query param, normalised at the route boundary.
+ */
 export interface ListSessionsOpts {
   db: Database
   range: Range
@@ -12,6 +19,11 @@ export interface ListSessionsOpts {
   hasErrors?: boolean
 }
 
+/**
+ * Page of sessions plus the total row count for the same filter. Returning
+ * `total` here saves the dashboard a follow-up COUNT query when rendering
+ * pagination controls.
+ */
 export interface ListSessionsResult {
   total: number
   page: number
@@ -19,6 +31,11 @@ export interface ListSessionsResult {
   sessions: Session[]
 }
 
+/**
+ * Outcome counts for one local-time day. Buckets are mutually exclusive —
+ * each session contributes to exactly one column — so the columns sum to
+ * `total`.
+ */
 export interface OutcomeDailyRow {
   date: string
   errored: number
@@ -29,16 +46,23 @@ export interface OutcomeDailyRow {
   total: number
 }
 
+/** Wrapper around {@link OutcomeDailyRow}s, sorted ascending by date. */
 export interface OutcomesResult {
   daily: OutcomeDailyRow[]
 }
 
+/**
+ * One project (working directory) row. `effective_tokens` is nullable
+ * because SQLite's `SUM` returns NULL when every contributing session has
+ * `effective_tokens = 0` and the column is otherwise unconstrained.
+ */
 export interface ByProjectRow {
   cwd: string
   session_count: number
   effective_tokens: number | null
 }
 
+/** Wrapper around the top-{@link TOP_PROJECTS_LIMIT} projects list. */
 export interface ByProjectResult {
   projects: ByProjectRow[]
 }
@@ -122,7 +146,7 @@ export function getSessionsByProject(
     .prepare(
       `SELECT cwd, COUNT(*) AS session_count, SUM(effective_tokens) AS effective_tokens
        FROM sessions WHERE cwd IS NOT NULL AND ${filterClause}
-       GROUP BY cwd ORDER BY effective_tokens DESC LIMIT 20`,
+       GROUP BY cwd ORDER BY effective_tokens DESC LIMIT ${TOP_PROJECTS_LIMIT}`,
     )
     .all() as ByProjectRow[]
 

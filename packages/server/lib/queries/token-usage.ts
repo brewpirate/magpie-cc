@@ -1,6 +1,11 @@
 import type { Database } from 'bun:sqlite'
-import type { Range } from '../daybucket'
+import { tokenUsageDateClause, type Range } from '../daybucket'
 
+/**
+ * One row of the daily token-usage breakdown. The grain is `(date, model,
+ * source)` — the same primary key the sync writer uses on the underlying
+ * `token_usage` table — so callers can render trends without re-grouping.
+ */
 export interface TokenUsageDailyRow {
   date: string
   model: string
@@ -11,27 +16,21 @@ export interface TokenUsageDailyRow {
   cache_create_tokens: number
 }
 
+/**
+ * Aggregate token counts for a window. Values are `null` when the underlying
+ * `SUM()` has no rows to aggregate — SQLite's null-on-empty behaviour is
+ * preserved deliberately so the dashboard can distinguish "no data" from
+ * "zero usage".
+ */
 export type TokenUsageTotals = Record<string, number | null>
 
+/**
+ * Top-level token usage response: window totals plus a per-(date, model,
+ * source) breakdown for the same window.
+ */
 export interface TokenUsageResult {
   totals: TokenUsageTotals
   daily: TokenUsageDailyRow[]
-}
-
-/**
- * `token_usage.date` is already a localtime date stamp from the sync writer,
- * so we compare it directly to `DATE('now', ...)` instead of wrapping it in
- * the timestamp helper from `daybucket`.
- */
-function tokenUsageDateClause(range: Range): string {
-  switch (range) {
-    case 'today':
-      return "date = DATE('now', 'localtime')"
-    case '7d':
-      return "date >= DATE('now', '-6 days', 'localtime')"
-    case '30d':
-      return "date >= DATE('now', '-29 days', 'localtime')"
-  }
 }
 
 /**

@@ -1,14 +1,25 @@
 import type { Database } from 'bun:sqlite'
-import type { Range } from '../daybucket'
+import { tokenUsageDateClause, type Range } from '../daybucket'
 
 const LOW_SAMPLE_BILLABLE_THRESHOLD = 10_000
 
+/**
+ * One row in the daily cache hit-rate trend. `billable_tokens` is the
+ * denominator used to compute `hit_rate` so callers can detect noise from
+ * low-sample days without recomputing it.
+ */
 export interface CacheMetricsDailyRow {
   date: string
   hit_rate: number
   billable_tokens: number
 }
 
+/**
+ * Top-level cache efficiency summary. `low_sample` warns the dashboard not
+ * to over-react when the day's billable token count is below the noise
+ * threshold — the headline `hit_rate` is still numerically valid but
+ * statistically thin.
+ */
 export interface CacheMetricsResult {
   hit_rate: number
   low_sample: boolean
@@ -24,22 +35,6 @@ interface RawCacheRow {
 
 interface RawDailyCacheRow extends RawCacheRow {
   date: string
-}
-
-/**
- * `token_usage` stores `date` as a TEXT day stamp (not a timestamp), so we
- * compare the column directly against `DATE('now', ...)` rather than wrapping
- * it in `DATE(col, 'localtime')` like a timestamp filter would.
- */
-function tokenUsageDateClause(range: Range): string {
-  switch (range) {
-    case 'today':
-      return "date = DATE('now', 'localtime')"
-    case '7d':
-      return "date >= DATE('now', '-6 days', 'localtime')"
-    case '30d':
-      return "date >= DATE('now', '-29 days', 'localtime')"
-  }
 }
 
 function billableTokens(row: RawCacheRow): number {
