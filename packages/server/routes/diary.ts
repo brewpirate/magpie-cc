@@ -28,7 +28,7 @@ import { homedir } from 'node:os'
 import { join, sep as pathSep, resolve } from 'node:path'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { resolveEntry } from '../lib/diary_links'
-import { ErrorSchema } from '../lib/openapi_schemas'
+import { ErrorSchema } from '@helios/core'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 

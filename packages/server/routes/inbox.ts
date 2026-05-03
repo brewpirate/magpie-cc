@@ -7,7 +7,7 @@ import {
   ErrorSchema,
   InboxMessageSchema,
   OkSchema,
-} from '../lib/openapi_schemas'
+} from '@helios/core'
 
 const MsgIdParam = z.object({ id: z.string() })
 

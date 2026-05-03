@@ -1,10 +1,10 @@
 ---
 paths:
-  - "src/**/*.ts"
+  - "packages/server/**/*.ts"
 trigger_phrase:
-  haiku: "promise worker cancellation patterns"
-  opus: "async promise worker safety rules"
-  sonnet: "await abort worker subprocess safety"
+  haiku: "promise await fire forget subprocess safety"
+  opus: "async promise await subprocess safety patterns"
+  sonnet: "await promise subprocess safety patterns"
 ---
 
 # Async Patterns
@@ -15,97 +15,89 @@ Never fire-and-forget without explicit error handling.
 
 ```typescript
 // WRONG — errors silently lost
-eventBus.publish('issue.transitioned', issue)
+syncSessions(db)
 
 // CORRECT — await
-await eventBus.publish('issue.transitioned', issue)
+await syncSessions(db)
 
-// CORRECT — explicit fire-and-forget with error handling
-eventBus.publish('issue.transitioned', issue).catch(error => {
-  logger.error({ err: error, issueId: issue.id }, 'Failed to publish event')
-})
+// CORRECT — explicit fire-and-forget with suppressed error (background task)
+syncSessions(db).catch((_e) => {})
 ```
 
 ## Rule: `Promise.all` for Independent Operations
 
 ```typescript
 // WRONG — sequential when parallel is possible
-const issues = await provider.listIssues()
-const config = await loadConfig()
-const sessions = await listSessions()
+const sessions = await listSessions(db)
+const skills = await listSkills(db)
 
 // CORRECT — parallel execution
-const [issues, config, sessions] = await Promise.all([
-  provider.listIssues(),
-  loadConfig(),
-  listSessions(),
+const [sessions, skills] = await Promise.all([
+  listSessions(db),
+  listSkills(db),
 ])
 ```
 
-## AbortSignal for Cancellation
+## SSE Streaming
 
-Workers and long-running operations accept `AbortSignal` for cooperative cancellation:
-
-```typescript
-// Pass through deps
-const deps: RunLoopDeps = {
-  abortSignal: controller.signal,
-}
-
-// Check in loops
-if (deps.abortSignal?.aborted) {
-  logger.info({ issueId }, 'Aborted by user')
-  return
-}
-```
-
-## Worker Protocol
-
-Workers communicate via JSON messages using a discriminated union on the `type` field:
+SSE endpoints use `ReadableStream` and return a streaming `Response`. Do not buffer SSE output — stream directly so clients receive events in real time:
 
 ```typescript
-// Worker → Main thread message types (see packages/core/src/workers/protocol.ts for full schema)
-type WorkerMessage =
-  | { type: 'log'; data: string }
-  | { type: 'progress'; tokens: number; contextPct: number }
-  | { type: 'state-change'; issueId: string; newState: IssueState }
-  | { type: 'complete'; result: 'ok' | 'stuck' | 'split' | 'overflow' }
-  | { type: 'error'; message: string }
-  | { type: 'stats-written'; issueId: string }
-  | { type: 'running'; issueId: string }
-  | { type: 'issue-start'; issueId: string; phase: string }
-  | { type: 'issue-end'; issueId: string; phase: string }
+// CORRECT — streaming SSE response
+return new Response(
+  new ReadableStream({
+    start(controller) {
+      const send = (data: string) =>
+        controller.enqueue(new TextEncoder().encode(`data: ${data}\n\n`))
+      // ... push events
+    },
+  }),
+  { headers: { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' } },
+)
 ```
-
-Workers send messages via `self.postMessage(message)` when in worker context.
-
-## Worker Pool Rules
-
-- **Lazy creation**: workers are spawned on demand, not pre-allocated
-- **Issue dedup**: pool rejects duplicate workers for the same issue
-- **Graceful shutdown**: `pool.shutdown()` terminates all workers
-- **Kill by issue**: `pool.kill(issueId)` stops a specific worker
-
-## Context Monitoring
-
-The SDK stream consumer tracks input tokens via async iterator. Throws `ContextOverflowError` when the threshold is exceeded (caught and converted to `'overflow'` outcome).
-
-## Stream Logging
-
-When `DISABLE_LOG_STREAM` is not set, raw JSONL is appended per-session to `.barf/streams/{sessionId}.jsonl`. Used for debugging Claude output.
 
 ## Subprocess Safety
 
-**Always** use `execFileNoThrow()` from `@barf/core/utils/execFileNoThrow` for async subprocesses. It uses `Bun.spawn` with array arguments, preventing shell injection.
+Use `Bun.spawn()` with array arguments for subprocesses — never shell string interpolation:
 
 ```typescript
 // WRONG — shell injection risk
-import { exec } from 'child_process'
 exec(`git log --oneline ${userInput}`)
 
-// CORRECT — array args via execFileNoThrow
-import { execFileNoThrow } from '@barf/core/utils/execFileNoThrow'
-const result = await execFileNoThrow('git', ['log', '--oneline', userInput])
+// CORRECT — array args, no shell
+const proc = Bun.spawn(['git', 'log', '--oneline', userInput], { stdout: 'pipe' })
+await proc.exited
 ```
 
-**Exception**: `execFileSync` from `node:child_process` with array args is acceptable for startup-only checks (e.g., `execFileSync('which', ['claude'])`). Never use it at runtime or with user-provided input.
+## SQLite Write Serialisation
+
+Wrap concurrent writes in `execWrite()` from `../db` to prevent `SQLITE_BUSY` under load:
+
+```typescript
+import { execWrite } from '../db'
+
+execWrite(db, () => {
+  db.prepare('INSERT INTO ...').run(...)
+  db.prepare('UPDATE ...').run(...)
+})
+```
+
+`execWrite` uses `BEGIN IMMEDIATE` so concurrent writers queue on the reserved lock rather than racing.
+
+## Background Intervals
+
+Background loops in `index.ts` use `setInterval`. Keep them defensive — catch all errors and use a guard variable to prevent overlapping runs:
+
+```typescript
+let syncRunning = false
+setInterval(async () => {
+  if (syncRunning) return
+  syncRunning = true
+  try {
+    await syncSessions(db)
+  } catch (_e) {
+  } finally {
+    syncRunning = false
+  }
+}, SYNC_INTERVAL)
+```

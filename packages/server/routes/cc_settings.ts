@@ -11,7 +11,7 @@ import {
 } from 'fs'
 import { homedir } from 'os'
 import { dirname, join } from 'path'
-import { ErrorSchema, OkSchema } from '../lib/openapi_schemas'
+import { ErrorSchema, OkSchema } from '@helios/core'
 
 const MAX_BACKUPS = 10
 

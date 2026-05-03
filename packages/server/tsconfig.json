@@ -19,7 +19,10 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "ignoreDeprecations": "6.0",
-    "baseUrl": "."
+    "baseUrl": ".",
+    "paths": {
+      "@helios/core": ["../core/src/index.ts"]
+    }
   },
   "include": [
     "**/*.ts"

@@ -1,92 +1,82 @@
 ---
 paths:
-  - "src/**/*.ts"
-  - "ui/src/**/*.{ts,tsx}"
+  - "packages/**/*.{ts,tsx}"
 trigger_phrase:
-  haiku: "monorepo alias barrel import rules"
-  opus: "monorepo path alias import rules"
-  sonnet: "barf monorepo import alias rules"
+  haiku: "relative imports alias path conventions"
+  opus: "import paths alias relative module conventions"
+  sonnet: "import path conventions alias relative"
 ---
 
 # Imports and Modules
 
-## Path Aliases
+## Monorepo Structure
 
-All imports use the `@barf/<package>/*` path alias, which maps to `packages/<package>/src/*`:
+Two packages, no shared `packages/core`:
 
-```typescript
-// Within packages/core/ — use @barf/core/*
-import { createLogger } from '@barf/core/utils/logger'
-import type { Config } from '@barf/core/types'
+- `packages/server/` — Hono API server, SQLite, session sync, OTEL ingest
+- `packages/dashboard/` — React SPA (TanStack Router + Query)
 
-// Within packages/server/ — use @barf/server/*
-import { IssueService } from '@barf/server/server/services/issue-service'
+There are **no `@barf/*` path aliases**. Each package uses its own convention.
 
-// Cross-package — same pattern
-import type { IssueProvider } from '@barf/core/core/issue/base'
-import { triageIssue } from '@barf/core/core/triage'
-```
+## Server Package: Relative Imports
 
-Test imports:
+Server code (`packages/server/`) uses **relative imports** for all intra-package references. No `@/` alias is configured in the server tsconfig.
 
 ```typescript
-import { makeIssue, makeProvider } from '@tests/fixtures/provider'
+// CORRECT — relative within packages/server/
+import { getDb } from '../db'
+import { execWrite } from '../db'
+import { ErrorSchema } from '../lib/openapi_schemas'
+import type { Database } from 'bun:sqlite'
+
+// WRONG — @/ alias does not exist in server
+import { getDb } from '@/db'
 ```
 
-## Rule: No Relative Imports (Cross-Module)
+## Dashboard Package: `@/` Alias
 
-```typescript
-// WRONG — crossing module boundaries
-import { parseIssue } from '../../../core/issue'
-import { logger } from '../../utils/logger'
-
-// CORRECT
-import { parseIssue } from '@barf/core/core/issue'
-import { logger } from '@barf/core/utils/logger'
-```
-
-**Within the same module**: use `./sibling` relative imports (e.g., `batch/audit-gate.ts` importing `./session-index`).
-
-**Exception**: `../dist/` relative imports for Bun `with { type: 'text' }` asset embeds in `static.ts`.
-
-## Barrel Files
-
-Each module's `index.ts` re-exports its public API:
-
-```typescript
-// packages/core/src/core/batch/index.ts
-export { runLoop } from './loop'
-export type { RunLoopDeps } from './loop'
-export { shouldContinue } from './helpers'
-```
-
-Consumers import from the barrel, not internal files:
+Dashboard code (`packages/dashboard/src/`) uses the `@/` alias (maps to `packages/dashboard/src/`):
 
 ```typescript
 // CORRECT
-import { runLoop, RunLoopDeps } from '@barf/core/core/batch'
+import { Card } from '@/components/ui/Card'
+import { useHealth } from '@/hooks/useQueries'
+import type { Session } from '@/lib/schemas'
 
-// WRONG — reaching into internal file
-import { runLoop } from '@barf/core/core/batch/loop'
+// WRONG — relative cross-directory import
+import { Card } from '../../components/ui/Card'
 ```
 
-## Import Organization
+Within the same directory, `./sibling` relative imports are fine.
+
+## Import Organisation
 
 Group imports in this order, separated by blank lines:
 
-1. External dependencies (`zod`, `hono`, `@anthropic-ai/claude-agent-sdk`)
-2. Cross-package imports (`@barf/core/...`)
-3. Intra-package imports (`@barf/<package>/...`)
-4. Type-only imports (`import type { ... }`) — inline `type` qualifiers in value imports (`import { type Foo, bar }`) are also acceptable
+1. External dependencies (`bun:sqlite`, `hono`, `zod`, `react`, etc.)
+2. `node:` built-ins (`node:fs`, `node:path`, `node:os`)
+3. Intra-package imports (`../db`, `@/lib/schemas`, etc.)
+4. Type-only imports (`import type { ... }`) — inline `type` qualifiers on value imports (`import { type Foo, bar }`) are also acceptable
 
 ## `mock.module()` Path Matching
 
-**Critical rule** (cross-ref with `testing.md`): `mock.module()` paths must match the exact string used in production imports. In the monorepo, production code uses `@barf/core/...`, so mocks must too:
+`mock.module()` paths must match the **exact string** used in production imports. Server tests use relative paths because server production code uses relative paths:
 
 ```typescript
-// CORRECT
-mock.module('@barf/core/utils/logger', () => ({ ... }))
+// CORRECT — matches the string in the route file being tested
+mock.module('../lib/dispatcher', () => ({
+  enqueue: () => {},
+  emergencyStop: () => {},
+  runningCount: () => 0,
+  queueDepth: () => 0,
+  runningTaskIds: () => [],
+  emergencyStopAll: () => {},
+}))
 
-// WRONG — different alias, mock silently does nothing
-mock.module('@/utils/logger', () => ({ ... }))
+// WRONG — different path form, mock silently does nothing
+mock.module('lib/dispatcher', () => ({ ... }))
 ```
+
+## No Barrel Files
+
+This codebase does not use `index.ts` barrel re-exports. Import from the specific module file directly.

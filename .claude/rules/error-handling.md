@@ -1,105 +1,74 @@
 ---
 paths:
-  - "src/**/*.ts"
+  - "packages/server/**/*.ts"
 trigger_phrase:
-  haiku: "typed error hierarchy boundary"
-  opus: "typed apperror hierarchy boundary"
-  sonnet: "typed AppError boundary propagation"
+  haiku: "error json response status route handling"
+  opus: "route error json status code handling"
+  sonnet: "route error response status code pattern"
 ---
 
 # Error Handling
 
-## Error Class Hierarchy
+## Pattern: Inline JSON Errors in Routes
 
-All domain errors extend `AppError`. Each subclass carries a machine-readable `readonly code` field for discrimination.
+This codebase does not use a global error handler or typed error classes. Routes return JSON error responses directly:
 
 ```typescript
-// Base class — packages/core/src/errors/index.ts
-export class AppError extends Error {
-  constructor(
-    public readonly code: string,
-    message: string,
-    options?: { cause?: unknown },
-  ) { ... }
+// CORRECT — explicit status + JSON error body
+if (!account) return c.json({ error: 'not found' }, 404)
+if (!body.prompt) return c.json({ error: 'prompt required' }, 400)
+return c.json({ error: String(e) }, 500)
+```
+
+There is no `AppError`, `ProviderError`, or HTTP middleware that maps error codes to statuses.
+
+## Try-Catch Scope
+
+Use try-catch narrowly around the specific I/O that can fail. Do not wrap entire route handlers:
+
+```typescript
+// CORRECT — narrow try-catch around file I/O
+let content: string
+try {
+  content = await Bun.file(path).text()
+} catch {
+  return c.json({ error: 'file not found' }, 404)
 }
 
-// Subclasses in errors/index.ts:
-InvalidTransitionError  // code: 'INVALID_TRANSITION' — invalid state machine transition
-ProviderError           // code: 'PROVIDER_ERROR' — I/O failure from issue provider
-
-// Subclasses in core/context.ts:
-ContextOverflowError    // code: 'CONTEXT_OVERFLOW' — SDK context threshold exceeded
-RateLimitError          // code: 'RATE_LIMIT' — Claude API rate limit hit
+// WRONG — catching everything including programmer errors
+try {
+  const rows = db.prepare(...).all()
+  const filtered = rows.filter(...)
+  return c.json(filtered)
+} catch (e) {
+  return c.json({ error: String(e) }, 500)
+}
 ```
 
-## Rule: Throw Typed Errors, Catch at Boundaries
+## Unknown Catches
+
+When catching `unknown`, coerce before using:
 
 ```typescript
-// WRONG — generic Error with no code
-throw new Error('Issue not found')
-
-// CORRECT — typed error with discriminant
-throw new ProviderError('Issue not found', { cause: originalError })
+catch (err) {
+  return c.json({ error: err instanceof Error ? err.message : String(err) }, 500)
+}
 ```
 
-Errors propagate up the call stack and are caught at two boundaries:
+## Fire-and-Forget Background Work
 
-1. **HTTP error handler** (`packages/server/src/server/middleware/error-handler.ts`) — maps `error.code` to HTTP status
-2. **CLI entry point** (`packages/server/src/index.ts`) — logs and exits
-
-## Rule: No Try-Catch in Routes
-
-The global error handler catches everything. Don't wrap individual routes.
-
-**Exception**: SSE streaming and WebSocket handlers may use try-catch for stream lifecycle management (cleanup, connection close).
+Background operations (sync loops, intervals) swallow errors silently to avoid crashing the server. Use empty catch blocks and keep the scope minimal:
 
 ```typescript
-// WRONG — try-catch in route
-app.get('/issues/:id', async (context) => {
+syncSessions(db).catch((_e) => {})
+
+setInterval(async () => {
   try {
-    const issue = await issueService.getIssue(context.req.param('id'))
-    return context.json(issue)
-  } catch (error) {
-    return context.json({ error: 'Not found' }, 404)
-  }
-})
-
-// CORRECT — let the error handler do its job
-app.get('/issues/:id', async (context) => {
-  const issue = await issueService.getIssue(context.req.param('id'))
-  return context.json(issue)
-})
+    await syncSessions(db)
+  } catch (_e) {}
+}, SYNC_INTERVAL)
 ```
 
-## Error Code to HTTP Status Mapping
+## No Result Types
 
-```typescript
-const ERROR_CODE_TO_STATUS = {
-  INVALID_TRANSITION: 409,  // Conflict
-  PROVIDER_ERROR: 502,      // Bad Gateway
-  CONTEXT_OVERFLOW: 413,    // Payload Too Large
-  RATE_LIMIT: 429,          // Too Many Requests
-} as const
-```
-
-## Rule: Use `toError()` / `toErrorMessage()` for Unknown Catches
-
-When catching `unknown`, use utilities from `@barf/core/utils/toError`:
-- `toError(e)` — coerces to `Error` object (for structured logging)
-- `toErrorMessage(e)` — extracts message string (for display/responses)
-
-```typescript
-// WRONG
-catch (error) {
-  logger.error({ err: error }, 'failed')  // error might not be Error
-}
-
-// CORRECT
-catch (error) {
-  logger.error({ err: toError(error) }, 'failed')
-}
-```
-
-## Rule: No Result/neverthrow
-
-This codebase uses standard `async/await` + `throw`. Functions return `Promise<T>` and throw on failure. Do not introduce Result types, neverthrow, or similar patterns.
+This codebase uses standard `async/await` + `throw`. Functions return `Promise<T>` and throw on failure. Do not introduce Result types or neverthrow.

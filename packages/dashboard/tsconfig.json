@@ -18,7 +18,8 @@
     "ignoreDeprecations": "6.0", // baseUrl+paths deprecated in TS 6.0; bundler handles aliases at runtime
     "baseUrl": ".",
     "paths": {
-      "@/*": ["src/*"]
+      "@/*": ["src/*"],
+      "@helios/core": ["../core/src/index.ts"]
     }
   },
   "include": ["src"],

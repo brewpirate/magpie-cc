@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { execWrite } from '../db'
 import { getMcpServers, getMcpToolStats } from '../lib/mcp_analyzer'
-import { McpServerSchema, McpToolSchema } from '../lib/openapi_schemas'
+import { McpServerSchema, McpToolSchema } from '@helios/core'
 
 const getMcp = createRoute({
   method: 'get',

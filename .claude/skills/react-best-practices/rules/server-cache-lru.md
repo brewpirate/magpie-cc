@@ -7,7 +7,7 @@ tags: server, cache, lru, cross-request
 
 ## Cross-Request LRU Caching
 
-`React.cache()` only works within one request. For data shared across sequential requests (user clicks button A then button B), use an LRU cache.
+For data shared across sequential requests (user clicks button A then button B), use an LRU cache keyed on the lookup ID.
 
 **Implementation:**
 
@@ -32,10 +32,6 @@ export async function getUser(id: string) {
 // Request 2: cache hit, no DB query
 ```
 
-Use when sequential user actions hit multiple endpoints needing the same data within seconds.
-
-**With Vercel's [Fluid Compute](https://vercel.com/docs/fluid-compute):** LRU caching is especially effective because multiple concurrent requests can share the same function instance and cache. This means the cache persists across requests without needing external storage like Redis.
-
-**In traditional serverless:** Each invocation runs in isolation, so consider Redis for cross-process caching.
+Use when sequential user actions hit multiple endpoints needing the same data within seconds. The cache lives in the process — this is appropriate for long-lived servers (Bun, Node.js). For multi-process deployments, use Redis instead.
 
 Reference: [https://github.com/isaacs/node-lru-cache](https://github.com/isaacs/node-lru-cache)

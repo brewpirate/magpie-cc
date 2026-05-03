@@ -1,4 +1,27 @@
 import { z } from 'zod'
+import {
+  LiveSessionSchema,
+  McpServerSchema,
+  McpToolSchema,
+  SessionSchema,
+  SkillSchema,
+} from '@helios/core'
+
+// Re-export shared schemas and their inferred types so existing imports remain unchanged.
+export {
+  LiveSessionSchema,
+  McpServerSchema,
+  McpToolSchema,
+  SessionSchema,
+  SkillSchema,
+}
+export type {
+  LiveSession,
+  McpServer,
+  McpTool,
+  Session,
+  Skill,
+} from '@helios/core'
 
 export const HealthResponseSchema = z.object({
   ok: z.boolean(),
@@ -31,23 +54,6 @@ export const AttentionIssueSchema = z.object({
 })
 export type AttentionIssue = z.infer<typeof AttentionIssueSchema>
 
-export const SessionSchema = z.object({
-  session_id: z.string(),
-  source: z.string(),
-  cwd: z.string().nullable(),
-  git_branch: z.string().nullable(),
-  model: z.string().nullable(),
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
-  total_tokens: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number().nullable(),
-  error_count: z.number(),
-  stop_reason: z.string().nullable(),
-  title: z.string().nullable(),
-})
-export type Session = z.infer<typeof SessionSchema>
-
 export const SessionsResponseSchema = z.object({
   total: z.number(),
   page: z.number(),
@@ -55,12 +61,6 @@ export const SessionsResponseSchema = z.object({
   sessions: z.array(SessionSchema),
 })
 export type SessionsResponse = z.infer<typeof SessionsResponseSchema>
-
-export const LiveSessionSchema = SessionSchema.extend({
-  state: z.string().nullable(),
-  current_tool: z.string().nullable(),
-})
-export type LiveSession = z.infer<typeof LiveSessionSchema>
 
 export const TokenUsageDaySchema = z.object({
   date: z.string(),
@@ -113,37 +113,6 @@ export const ToolLatencySchema = z.object({
   error_rate: z.number(),
 })
 export type ToolLatency = z.infer<typeof ToolLatencySchema>
-
-export const McpServerSchema = z.object({
-  server: z.string(),
-  totalCalls: z.number(),
-  errorCount: z.number(),
-  avgLatencyMs: z.number().nullable(),
-  p95LatencyMs: z.number().nullable(),
-})
-export type McpServer = z.infer<typeof McpServerSchema>
-
-export const McpToolSchema = z.object({
-  tool: z.string(),
-  callCount: z.number(),
-  p50Ms: z.number().nullable(),
-  p95Ms: z.number().nullable(),
-  maxMs: z.number().nullable(),
-  errorRate: z.number(),
-})
-export type McpTool = z.infer<typeof McpToolSchema>
-
-export const SkillSchema = z.object({
-  name: z.string(),
-  environment: z.string(),
-  description: z.string().nullable(),
-  path: z.string(),
-  autonomy_level: z.string(),
-  user_invocable: z.number(),
-  script_count: z.number(),
-  last_modified: z.string().nullable(),
-})
-export type Skill = z.infer<typeof SkillSchema>
 
 export const SubagentSchema = z.object({
   agent_id: z.string(),

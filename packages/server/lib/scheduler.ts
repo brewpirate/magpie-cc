@@ -1,46 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'crypto'
+import { nextFireAt, parseCron } from '@helios/core'
 import { execWrite } from '../db'
-
-// Supported cron grammar: "M H * * DOW"
-// M: 0-59, H: 0-23, DOW: 0-6 or comma-separated list e.g. "1,2,3,4,5"
-// All other fields must be "*"
-const CRON_RE = /^(\d+)\s+(\d+)\s+\*\s+\*\s+([\d,]+)$/
-
-export function parseCron(
-  cron: string,
-): { minute: number; hour: number; dows: number[] } | null {
-  const m = CRON_RE.exec(cron.trim())
-  if (!m) return null
-  const minute = parseInt(m[1]!, 10)
-  const hour = parseInt(m[2]!, 10)
-  const dows = m[3]!.split(',').map(Number)
-  if (minute > 59 || hour > 23 || dows.some((d) => d > 6)) return null
-  return { minute, hour, dows }
-}
-
-export function nextFireAt(cron: string, from: Date = new Date()): Date | null {
-  const parsed = parseCron(cron)
-  if (!parsed) return null
-  const { minute, hour, dows } = parsed
-
-  // Search up to 8 days ahead (covers any DOW combination)
-  const candidate = new Date(from)
-  candidate.setSeconds(0, 0)
-  candidate.setMinutes(candidate.getMinutes() + 1) // start from next minute
-
-  for (let i = 0; i < 8 * 24 * 60; i++) {
-    if (
-      dows.includes(candidate.getDay()) &&
-      candidate.getHours() === hour &&
-      candidate.getMinutes() === minute
-    ) {
-      return candidate
-    }
-    candidate.setMinutes(candidate.getMinutes() + 1)
-  }
-  return null
-}
 
 export function materializeSchedules(db: Database): void {
   const now = new Date()

@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { ErrorSchema } from '../lib/openapi_schemas'
+import { ErrorSchema } from '@helios/core'
 import { otelDropsTotal } from '../lib/otlp'
 
 const SERVER_STARTED = Date.now()

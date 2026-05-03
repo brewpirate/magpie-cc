@@ -37,7 +37,7 @@ If a test is failing and you don't know why, that is a signal to stop and invest
 
 ### No Magic Values
 
-Do not hardcode strings, numbers, or paths that belong in configuration. New config values go in `ConfigSchema` with a sensible default. See `naming-and-style.md` for the no-magic-numbers rule.
+Do not hardcode strings, numbers, or paths that belong in named constants. Extract to a `const` at the top of the file. See `naming-and-style.md` for the no-magic-numbers rule.
 
 ---
 

@@ -4,6 +4,7 @@
   "version": "0.1.0",
   "type": "module",
   "workspaces": [
+    "packages/core",
     "packages/server",
     "packages/dashboard"
   ],
@@ -21,7 +22,7 @@
     "format:fix": "npx @biomejs/biome format --write",
     "lint": "bun x @biomejs/biome lint",
     "lint:fix": "bun x @biomejs/biome lint --fix",
-    "check": "tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.test.json",
+    "check": "tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.test.json",
     "tailwind-fix": "cd packages/dashboard && bun x @tailwindcss/upgrade --force src/app.css src/routes/terminal.css"
   },
   "devDependencies": {

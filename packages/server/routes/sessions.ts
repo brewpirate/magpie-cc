@@ -7,7 +7,7 @@ import {
   ErrorSchema,
   LiveSessionSchema,
   SessionSchema,
-} from '../lib/openapi_schemas'
+} from '@helios/core'
 import { readSession, readSubagent } from '../lib/session_reader'
 import { syncSessions } from '../lib/sync_sessions'
 

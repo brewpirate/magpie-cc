@@ -1,7 +1,6 @@
 ---
 paths:
-  - "src/**/*.ts"
-  - "ui/src/**/*.{ts,tsx}"
+  - "packages/**/*.{ts,tsx}"
 trigger_phrase:
   haiku: "typescript safety patterns enforced"
   opus: "strict typescript type safety rules"
@@ -10,9 +9,7 @@ trigger_phrase:
 
 # TypeScript Patterns
 
-## Enforced Patterns (Active in Codebase)
-
-### No `any` Type
+## No `any` Type
 
 Use `unknown` with Zod validation or type guards.
 
@@ -21,20 +18,20 @@ Use `unknown` with Zod validation or type guards.
 function processData(data: any) { return data.value }
 
 // WRONG — unsafe cast
-function processData(data: unknown) { return (data as Issue).title }
+function processData(data: unknown) { return (data as Session).session_id }
 
 // CORRECT — Zod validation
-function processData(data: unknown): Issue {
-  return IssueSchema.parse(data)
+function processData(data: unknown): Session {
+  return SessionSchema.parse(data)
 }
 
 // CORRECT — type guard
-function isIssue(data: unknown): data is Issue {
-  return IssueSchema.safeParse(data).success
+function isSession(data: unknown): data is Session {
+  return SessionSchema.safeParse(data).success
 }
 ```
 
-### No `@ts-ignore` — Use `@ts-expect-error` with Justification
+## No `@ts-ignore` — Use `@ts-expect-error` with Justification
 
 ```typescript
 // WRONG
@@ -46,105 +43,100 @@ const result = bunSpecificApi()
 import styles from './styles.css' with { type: 'text' }
 ```
 
-### Explicit Return Types on Exported Functions
+## Explicit Return Types on Exported Functions
 
 ```typescript
 // WRONG
-export function parseIssue(content: string) { ... }
+export function buildSyncQuery(db: Database) { ... }
 
 // CORRECT
-export function parseIssue(content: string): Issue { ... }
+export function buildSyncQuery(db: Database): Statement { ... }
 ```
 
-### `as const` for Constants
+## `as const` for Constants
 
-Used in ~20 files. Preserves literal types and enables type derivation.
+Preserves literal types and enables type derivation from values:
 
 ```typescript
-const ISSUE_STATES = ['NEW', 'GROOMED', 'PLANNED', 'BUILT', 'COMPLETE', 'STUCK', 'SPLIT'] as const
-type IssueState = typeof ISSUE_STATES[number]
+const STOP_REASONS = ['end_turn', 'max_tokens', 'tool_use'] as const
+type StopReason = typeof STOP_REASONS[number]
 
-const ERROR_CODES = {
-  INVALID_TRANSITION: 'INVALID_TRANSITION',
-  PROVIDER_ERROR: 'PROVIDER_ERROR',
+const SOURCE_TYPES = {
+  IDE: 'ide',
+  CLI: 'cli',
 } as const
 ```
 
-### `satisfies` for Type Checking Without Widening
+## `satisfies` for Type Checking Without Widening
 
 ```typescript
-// Validates the shape while preserving literal types
-const ICONS = {
-  plan: 'clipboard',
-  build: 'hammer',
-  triage: 'search',
+// Validates shape while preserving literal types
+const SEVERITY_COLORS = {
+  ok: 'status-green',
+  warn: 'status-amber',
+  alert: 'status-red',
 } as const satisfies Record<string, string>
 
-ICONS.plan  // type: 'clipboard' (not string)
+SEVERITY_COLORS.ok  // type: 'status-green' (not string)
 ```
 
-### Nullish Coalescing `??` Over Falsy `||`
+## Nullish Coalescing `??` Over Falsy `||`
 
 ```typescript
 // WRONG — catches 0 and ''
-const limit = options.limit || 20
+const port = process.env.PORT || 8765
 
 // CORRECT — only catches null/undefined
-const limit = options.limit ?? 20
+const port = process.env.PORT ?? 8765
 ```
 
-**Exception**: `|| 0` is correct when guarding against `NaN` (e.g., `parseInt(value) || 0`), since `NaN ?? 0` does not catch `NaN`.
+**Exception**: `|| 0` is correct when guarding against `NaN` (e.g., `parseInt(value) || 0`).
 
-### Discriminated Unions via Zod
+## Discriminated Unions via Zod
 
 Prefer `z.discriminatedUnion()` over hand-written type unions. See `zod-schemas.md`.
 
-## Patterns to Adopt
+## `readonly` for Function Parameters
 
-### `readonly` for Function Parameters
-
-Prevent accidental mutation of arrays and objects passed to functions:
+Prevent accidental mutation of arrays passed to functions:
 
 ```typescript
-function processIssues(issues: readonly Issue[]): IssueSummary {
-  // issues.push(newIssue)  // ERROR: Cannot mutate
-  return issues.reduce(...)
+function summarise(rows: readonly SessionRow[]): Summary {
+  return rows.reduce(...)
 }
 ```
 
-### Type Predicates for Runtime Narrowing
+## Type Predicates for Runtime Narrowing
 
 ```typescript
-function isContextOverflow(error: unknown): error is ContextOverflowError {
-  return error instanceof AppError && error.code === 'CONTEXT_OVERFLOW'
+function isError(value: unknown): value is Error {
+  return value instanceof Error
 }
 ```
 
-### Exhaustive Switch with `never`
+## Exhaustive Switch with `never`
 
-**REQUIRED for `IssueState`** — all switch statements on `IssueState` must include a `never` exhaustiveness check. See `zod-schemas.md` for the full pattern.
-
-Recommended for other enums:
+Use when switching on a union type to get compile-time exhaustiveness checking:
 
 ```typescript
-function handleOutcome(outcome: IterationOutcome): void {
-  switch (outcome) {
-    case 'success': return
-    case 'stuck': return
-    case 'overflow': return
-    case 'rate_limited': return
-    default:
-      const _exhaustive: never = outcome
-      throw new Error(`Unhandled outcome: ${_exhaustive}`)
+function severityLabel(s: 'ok' | 'warn' | 'alert'): string {
+  switch (s) {
+    case 'ok': return 'Healthy'
+    case 'warn': return 'Warning'
+    case 'alert': return 'Critical'
+    default: {
+      const _exhaustive: never = s
+      throw new Error(`Unhandled severity: ${_exhaustive}`)
+    }
   }
 }
 ```
 
-### `any` in Tests
+## `any` in Tests
 
-`as any` is acceptable in test files for intentionally constructing invalid states. Add a comment explaining why:
+`as any` is acceptable in test files for intentionally constructing invalid states:
 
 ```typescript
-// @ts-expect-error — intentionally testing invalid state transition
-await transition(issue, 'INVALID_STATE' as any)
+// @ts-expect-error — intentionally testing invalid input
+await router.fetch(makeRequest('POST', '/', { prompt: 123 as any }))
 ```

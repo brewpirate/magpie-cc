@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/**/*.ts"
+  - "packages/server/**/*.ts"
 trigger_phrase:
   haiku: "bun native file api rules"
   opus: "bun over node fs migration"
@@ -47,5 +47,5 @@ if (await Bun.file(path).exists()) { ... }
 | File exists | `Bun.file(path).exists()` | `existsSync(path)` |
 | File size | `Bun.file(path).size` | `statSync(path).size` |
 | Glob scan | `new Glob(pattern).scanSync()` | `glob` package |
-| Subprocess | `Bun.spawn()` / `execFileNoThrow()` | `child_process.exec` |
+| Subprocess | `Bun.spawn(['cmd', arg])` | `child_process.exec` |
 | Test runner | `bun:test` | Jest / Vitest |

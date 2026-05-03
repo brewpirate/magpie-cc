@@ -12,6 +12,7 @@
     "setup:otel": "bun run scripts/setup_otel.ts"
   },
   "dependencies": {
+    "@helios/core": "workspace:*",
     "@hono/zod-openapi": "^1.3.0",
     "@otplib/core": "^13.4.0",
     "@otplib/plugin-crypto-web": "^13.4.0",

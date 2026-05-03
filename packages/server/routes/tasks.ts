@@ -8,7 +8,7 @@ import {
   ErrorSchema,
   OkSchema,
   TaskSchema,
-} from '../lib/openapi_schemas'
+} from '@helios/core'
 
 const TaskIdParam = z.object({ id: z.string() })
 const TaskListQuery = z.object({

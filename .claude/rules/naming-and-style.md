@@ -156,27 +156,29 @@ if (array.length > 0) { ... }
 
 ## No Magic Numbers
 
-Use config values from Zod-validated `ConfigSchema`. Never scatter numeric literals.
+Extract numeric literals to named constants:
 
 ```typescript
 // WRONG
-if (retryCount > 3) { ... }
+if ((Date.now() - ts) / 1000 > 300) { ... }
 
 // CORRECT
-if (retryCount > config.maxRetries) { ... }
+const OTEL_WARNING_THRESHOLD_SECONDS = 300
+if ((Date.now() - ts) / 1000 > OTEL_WARNING_THRESHOLD_SECONDS) { ... }
 ```
 
-**Acceptable**: universally understood values (`index + 1`, `percentage / 100`, `array.slice(0, 1)`).
+**Acceptable**: universally understood values (`index + 1`, `percentage / 100`, `array.slice(0, 1)`), and math constants inside pure formatting functions (e.g., `seconds % 60`, `hours * 3600`).
 
-## No Direct `process.env` Access
+## `process.env` Access
 
-All configuration flows through `.barfrc` → `ConfigSchema.parse()` → `applyEnvFallbacks()`. Never read `process.env.X` in application code. If a new setting is needed, add it to `ConfigSchema` with a default; if it also needs an env-var override, add an entry to `ENV_FALLBACKS` in `packages/core/src/core/config.ts`.
+Server configuration is read directly from `process.env` in `packages/server/index.ts` at startup:
 
-The env fallback layer handles secrets and deployment-specific operational values including `SENTRY_DSN`, `LANGFUSE_*`, `OTEL_*`, `SIGNOZ_*`, and the logging vars `BARF_LOG_FILE` / `LOG_LEVEL` / `LOG_PRETTY`. `.barfrc` wins when both are set — env only applies when the config field is still at its schema default.
+```typescript
+const PORT = parseInt(process.env.PORT ?? '8765', 10)
+const HOST = process.env.HOST ?? '127.0.0.1'
+```
 
-**Genuine exceptions** (read env directly — too early for `applyEnvFallbacks`):
-- pre-config startup script paths
-- build-time scripts (`packages/server/src/server/build.ts`, etc.)
+Env vars are acceptable in: `index.ts` (server config), `db.ts` (`CC_DB_PATH`), scripts, and route handlers where a specific env override is intentional (e.g., `CLAUDE_SWITCH_DIR` in `accounts.ts`).
 
 ## DRY: Extract at 3+ Repetitions
 
@@ -185,15 +187,22 @@ The env fallback layer handles secrets and deployment-specific operational value
 - Don't abstract prematurely — inline until the pattern emerges
 - DRY applies to **knowledge**, not just code: identical code in different domains may evolve separately
 
-## Service Layer: Thin Routes
+## Thin Routes
 
-Routes handle HTTP concerns (parsing, status codes). Business logic lives in services.
+Routes handle HTTP concerns (parsing, status codes). Business logic lives in `lib/` functions.
 
 ```typescript
-// CORRECT — thin route
-app.post('/issues/:id/transition', async (context) => {
-  const result = await issueService.transition(issueId, targetState)
-  return context.json(result)
+// CORRECT — thin route delegates to lib
+app.post('/sessions/sync', (c) => {
+  syncSessions(db).catch((_e) => {})
+  return c.json({ started: true })
+})
+
+// WRONG — business logic inline in route
+app.post('/sessions/sync', async (c) => {
+  const files = readdirSync(claudeDir)
+  for (const file of files) { /* 50 lines of parsing */ }
+  return c.json({ synced: count })
 })
 ```
 

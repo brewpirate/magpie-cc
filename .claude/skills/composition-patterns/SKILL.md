@@ -1,5 +1,5 @@
 ---
-name: vercel-composition-patterns
+name: composition-patterns
 description:
   React composition patterns that scale. Use when refactoring components with
   boolean prop proliferation, building flexible component libraries, or
@@ -7,7 +7,7 @@ description:
   render props, context providers, or component architecture. Includes React 19
   API changes.
 paths:
-  - "ui/src/**/*.{ts,tsx}"
+  - "packages/dashboard/src/**/*.{ts,tsx}"
 trigger_phrase:
   haiku: "react composition patterns boolean props"
   opus: "react composition compound components avoid boolean props"

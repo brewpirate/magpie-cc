@@ -2,7 +2,7 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { promises as fs } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
-import { ErrorSchema } from '../lib/openapi_schemas'
+import { ErrorSchema } from '@helios/core'
 
 // Allow tests to redirect file I/O away from the real ~/.claude-switch
 function switchDir(): string {

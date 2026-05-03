@@ -7,21 +7,19 @@ tags: bundle, third-party, analytics, defer
 
 ## Defer Non-Critical Third-Party Libraries
 
-Analytics, logging, and error tracking don't block user interaction. Load them after hydration.
+Analytics, logging, and error tracking don't block user interaction. Load them after hydration using `React.lazy` and a `useEffect` mount guard.
 
 **Incorrect (blocks initial bundle):**
 
 ```tsx
-import { Analytics } from '@vercel/analytics/react'
+import { Analytics } from './analytics'
 
-export default function RootLayout({ children }) {
+export function App() {
   return (
-    <html>
-      <body>
-        {children}
-        <Analytics />
-      </body>
-    </html>
+    <>
+      <Router />
+      <Analytics />
+    </>
   )
 }
 ```
@@ -29,21 +27,24 @@ export default function RootLayout({ children }) {
 **Correct (loads after hydration):**
 
 ```tsx
-import dynamic from 'next/dynamic'
+import { lazy, Suspense, useEffect, useState } from 'react'
 
-const Analytics = dynamic(
-  () => import('@vercel/analytics/react').then(m => m.Analytics),
-  { ssr: false }
-)
+const Analytics = lazy(() => import('./analytics').then(m => ({ default: m.Analytics })))
 
-export default function RootLayout({ children }) {
+export function App() {
+  const [isMounted, setIsMounted] = useState(false)
+
+  useEffect(() => { setIsMounted(true) }, [])
+
   return (
-    <html>
-      <body>
-        {children}
-        <Analytics />
-      </body>
-    </html>
+    <>
+      <Router />
+      {isMounted && (
+        <Suspense fallback={null}>
+          <Analytics />
+        </Suspense>
+      )}
+    </>
   )
 }
 ```

@@ -1,7 +1,6 @@
 ---
 paths:
-  - "src/**/*.ts"
-  - "ui/src/**/*.ts"
+  - "packages/**/*.{ts,tsx}"
 trigger_phrase:
   haiku: "options objects over positional parameters"
   opus: "options object over positional params"

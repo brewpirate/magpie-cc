@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { execWrite } from '../db'
-import { ErrorSchema, SkillSchema } from '../lib/openapi_schemas'
+import { ErrorSchema, SkillSchema } from '@helios/core'
 import { syncSkills } from '../lib/sync_skills'
 
 const getSkills = createRoute({

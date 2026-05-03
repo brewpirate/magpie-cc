@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/**/*.ts"
+  - "packages/**/*.{ts,tsx}"
 trigger_phrase:
   haiku: "zod schema first source of truth"
   opus: "zod schema first boundary validation"
@@ -11,76 +11,59 @@ trigger_phrase:
 
 ## Rule: Schema-First Development
 
-Zod schemas are the **single source of truth** for data types. Never define TypeScript interfaces separately for data that crosses boundaries.
+Zod schemas are the **single source of truth** for data types. Never define TypeScript interfaces separately for data that crosses API or module boundaries.
 
-**Exemptions**: function option bags (`*Opts`, `*Deps`), DI interfaces (`AgentRuntimePlugin`, `IssueProviderCore`), and xstate machine types may use plain interfaces since they define behavior contracts, not validated data shapes.
+**Exemptions**: plain function parameter bags (`*Opts`) and behavior contracts (Hono route handler types) may use plain interfaces.
 
 ```typescript
 // WRONG — separate interface
-interface Issue {
-  id: string
-  state: IssueState
-  title: string
+interface Session {
+  session_id: string
+  total_tokens: number
 }
 
 // CORRECT — type inferred from schema
-const IssueSchema = z.object({
-  id: z.string(),
-  state: IssueStateSchema,
-  title: z.string(),
+const SessionSchema = z.object({
+  session_id: z.string(),
+  total_tokens: z.number(),
 })
-type Issue = z.infer<typeof IssueSchema>
+type Session = z.infer<typeof SessionSchema>
 ```
 
-## Schema Location
+## Schema Locations
 
-Most schemas live in `packages/core/src/types/schema/` (23 files). Re-exported from `packages/core/src/types/index.ts`. `WorkerMessageSchema` lives in `packages/core/src/workers/protocol.ts`.
-
-Key domain schemas:
-- `IssueStateSchema` / `IssueSchema` — issue state machine and data
-- `ConfigSchema` — `.barfrc` configuration
-- `SessionSchema` / `SessionStatusSchema` — session lifecycle
-- `ActivityEntrySchema` — SDK message → activity entries
-- `VerifyResultSchema` — verification pass/fail
-- `AuditResponseSchema` — audit findings
-- `WorkerRequestSchema` — worker protocol
-
-## ID Conventions
-
-IDs are plain `z.string()` values with format conventions:
-- **Issue IDs**: slug format (e.g., `001`, `fix-login-bug`)
-- **Session IDs**: `{issueId}-{timestamp}` (e.g., `001-1710864923456`)
-- **Auto run IDs**: `run-{ms}` (e.g., `run-1710864923456`)
-- **PIDs**: `z.number().int().positive()`
+- **Dashboard API types** — `packages/dashboard/src/lib/schemas.ts` (all response types as Zod schemas + inferred types)
+- **Server OpenAPI schemas** — inline in route files via `@hono/zod-openapi` (`createRoute`, `z.object()`)
 
 ## Discriminated Unions
 
-Use `z.discriminatedUnion()` — the standard barf pattern. 8 schemas use this:
+Use `z.discriminatedUnion()` for shapes that vary by a literal field:
 
 ```typescript
-// CORRECT — Zod discriminated union (different shapes per branch)
-const AuditResponseSchema = z.discriminatedUnion('pass', [
-  z.object({ pass: z.literal(true), findings: z.array(AuditFindingSchema) }),
-  z.object({ pass: z.literal(false), findings: z.array(AuditFindingSchema), summary: z.string() }),
+// CORRECT — Zod discriminated union
+export const DiarySessionLinkSchema = z.discriminatedUnion('tier', [
+  DiarySessionLinkBaseSchema.extend({ tier: z.literal('active-during') }),
+  DiarySessionLinkBaseSchema.extend({ tier: z.literal('adjacent'), delta_seconds: z.number() }),
+  DiarySessionLinkBaseSchema.extend({ tier: z.literal('same-day') }),
 ])
 
 // WRONG — hand-written type union
-type VerifyResult = { passed: true; failures: [] } | { passed: false; failures: VerifyFailure[] }
+type DiarySessionLink =
+  | { tier: 'active-during'; session_id: string }
+  | { tier: 'adjacent'; session_id: string; delta_seconds: number }
 ```
 
 ## Schema Composition
 
 ```typescript
 // Extend an existing schema
-const DetailedIssueSchema = IssueSchema.extend({
-  comments: z.array(z.string()),
+const LiveSessionSchema = SessionSchema.extend({
+  state: z.string().nullable(),
+  current_tool: z.string().nullable(),
 })
 
-// Omit fields for creation input
-const CreateIssueSchema = IssueSchema.omit({ id: true, state: true })
-
-// Pick specific fields
-const IssueSummarySchema = IssueSchema.pick({ id: true, title: true, state: true })
+// Passthrough for partial JSON (accept unknown fields)
+const ClaudeSettingsSchema = z.object({ ... }).passthrough()
 ```
 
 ## Zod 4 Syntax
@@ -98,41 +81,22 @@ z.string().min(1, { message: 'Name is required' })
 When the same schema pattern appears in 2+ places, extract to a shared schema:
 
 ```typescript
-// BEFORE — repeated pattern
-const SessionStartEventSchema = z.object({
-  timestamp: z.string().datetime(),
-})
-const SessionEndEventSchema = z.object({
-  timestamp: z.string().datetime(),
-})
+// BEFORE — repeated nullable timestamp
+z.string().nullable()  // session.started_at
+z.string().nullable()  // session.ended_at
 
-// AFTER — shared
-const TimestampField = z.string().datetime()
+// AFTER — named if truly shared across unrelated schemas
+const NullableTimestamp = z.string().nullable()
 ```
 
-## State Machine Discipline
+## API Boundary Validation
 
-If adding or removing an `IssueState`, you **MUST** update all of these:
-
-1. `VALID_TRANSITIONS` in `packages/core/src/types/schema/issue-schema.ts`
-2. All switch/if-else blocks that handle `IssueState` (use exhaustive `never` check)
-3. Frontend state display components
-4. Tests covering state transitions
+When parsing a JSON response from the server, use `.parse()` or `.safeParse()` on the schema — never cast:
 
 ```typescript
-// REQUIRED — exhaustive check on IssueState
-function getStateColor(state: IssueState): string {
-  switch (state) {
-    case 'NEW': return 'blue'
-    case 'GROOMED': return 'yellow'
-    case 'PLANNED': return 'orange'
-    case 'BUILT': return 'green'
-    case 'COMPLETE': return 'gray'
-    case 'STUCK': return 'red'
-    case 'SPLIT': return 'purple'
-    default:
-      const _exhaustive: never = state
-      throw new Error(`Unhandled state: ${_exhaustive}`)
-  }
-}
+// WRONG — unsafe cast
+const data = (await res.json()) as Session
+
+// CORRECT — validated parse
+const data = SessionSchema.parse(await res.json())
 ```

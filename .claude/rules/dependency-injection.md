@@ -1,89 +1,63 @@
 ---
 paths:
-  - "src/**/*.ts"
+  - "packages/server/**/*.ts"
 trigger_phrase:
-  haiku: "optional deps testability pattern"
-  opus: "optional deps real defaults mock tests"
-  sonnet: "optional deps real defaults testability"
+  haiku: "newMemoryDb db injection test pattern"
+  opus: "db injection newMemoryDb route test pattern"
+  sonnet: "db injection testing pattern newMemoryDb"
 ---
 
 # Dependency Injection
 
-## Pattern: Optional `*Deps` with Real Defaults
+## Pattern: `db` as the Primary Injectable
 
-All orchestration functions accept an optional deps parameter. Real implementations are used when omitted; mocks are passed in tests.
+Routes and lib functions receive a `Database` instance as a parameter rather than importing a singleton. This allows tests to substitute `newMemoryDb()` without patching globals.
 
 ```typescript
-// Definition
-export type RunLoopDeps = {
-  agentRuntime?: AgentRuntimePlugin
-  verifyIssue?: typeof verifyIssue
-  runPreComplete?: typeof runPreComplete
-  projectCwd?: string
-  abortSignal?: AbortSignal
-  db?: Database
+// CORRECT — db passed in, not imported
+export function tasksRouter(db: Database): OpenAPIHono {
+  const app = new OpenAPIHono()
+  app.get('/', (c) => {
+    const rows = db.prepare('SELECT * FROM ops_tasks').all()
+    return c.json(rows)
+  })
+  return app
 }
 
-export async function runLoop(
-  issueId: string,
-  mode: BarfMode,
-  config: Config,
-  provider: IssueProvider,
-  deps: RunLoopDeps = {},
-): Promise<void> {
-  // Resolve defaults
-  const agentRuntime = deps.agentRuntime ?? registry.resolve(config.agentRuntime)
-  const database = deps.db ?? openWorkerDb(config.barfDir)
-  // ...
+// WRONG — importing the singleton directly inside the route
+import { getDb } from '../db'
+export function tasksRouter(): OpenAPIHono {
+  const db = getDb()  // untestable without mocking the module
+  ...
 }
 ```
 
-## Naming: `*Deps` vs `*Opts`
+## Singleton at the Entry Point Only
 
-- **`FunctionNameDeps`** — injectable **behavior** (functions, services, connections). Used for testability.
-- **`FunctionNameOpts`** — **configuration** (settings, flags, IDs). Used for call-site readability.
-
-Examples from the codebase:
-- `RunLoopDeps` — injects agentRuntime, verifyIssue, db
-- `AutoDeps` — injects triageIssue, agentRuntime, auditDeps
-- `AuditDeps` — injects execFn, audit provider
-- `TriageIssueOpts` — passes issueId, config, provider (configuration, not injectable behavior)
-
-## Rule: No Globals
-
-All state is passed as function arguments. Never use module-level mutable state for issue IDs, modes, or configuration. Historical context: `ISSUE_ID`/`MODE`/`ISSUE_STATE` as globals were the source of critical bugs in the original bash implementation.
-
-## Injectable Function References
-
-Use `typeof` to type injectable function overrides:
+`getDb()` is called once in `packages/server/index.ts` and the resulting `Database` instance is threaded into all routes and lib functions. Lib code that needs the db accepts it as a parameter.
 
 ```typescript
-export type AutoDeps = {
-  triageIssue?: typeof triageIssue    // same signature as the real function
-  verifyIssue?: typeof verifyIssue
-  agentRuntime?: RunLoopDeps['agentRuntime']
-}
+// index.ts — singleton created here, passed everywhere
+const db = getDb()
+app.route('/tasks', tasksRouter(db))
+app.route('/sessions', sessionsRouter(db))
 ```
 
-## Injectable Resources
+## Module-Level Mocking via `mock.module()`
 
-Common injectable resources:
-- `db?: Database` — SQLite connection (worker-provided)
-- `abortSignal?: AbortSignal` — cooperative cancellation
-- `execFn?: typeof execFileNoThrow` — subprocess execution (for mocking in tests)
-
-## Testing with DI
+For modules that can't receive `db` as a parameter (e.g., the dispatcher which manages background processes), use `mock.module()` in tests:
 
 ```typescript
-// Pass mock implementations via deps
-const mockRuntime: AgentRuntimePlugin = {
-  name: 'mock',
-  runIteration: async () => ({ outcome: 'success', tokens: 10, outputTokens: 5 }),
-}
-
-await autoCommand(provider, options, config, {
-  triageIssue: async () => {},  // skip triage in this test
-  agentRuntime: mockRuntime,
-  db: testDatabase,
-})
+mock.module('../lib/dispatcher', () => ({
+  enqueue: () => {},
+  emergencyStop: () => {},
+  runningCount: () => 0,
+  queueDepth: () => 0,
+  runningTaskIds: () => [],
+  emergencyStopAll: () => {},
+}))
 ```
+
+## No Module-Level Mutable State
+
+Never store request-scoped or operation-scoped state in module-level variables. The one acceptable exception is the `_db` singleton in `db.ts`, which is process-global by design.

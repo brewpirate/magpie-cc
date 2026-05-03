@@ -1,6 +1,7 @@
 import { describe, test, expect, beforeEach } from "bun:test";
 import { newMemoryDb } from "../db";
-import { parseCron, nextFireAt, materializeSchedules } from "../lib/scheduler";
+import { parseCron, nextFireAt } from '@helios/core'
+import { materializeSchedules } from "../lib/scheduler";
 import { randomUUID } from "crypto";
 
 describe("parseCron", () => {

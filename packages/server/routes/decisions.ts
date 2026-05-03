@@ -8,7 +8,7 @@ import {
   DecisionSchema,
   ErrorSchema,
   OkSchema,
-} from '../lib/openapi_schemas'
+} from '@helios/core'
 
 const DecisionIdParam = z.object({ id: z.string() })
 

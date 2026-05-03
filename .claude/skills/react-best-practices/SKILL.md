@@ -1,8 +1,8 @@
 ---
 name: react-best-practices
-description: React performance optimization guidelines from Vercel Engineering. This skill should be used when writing, reviewing, or refactoring React code to ensure optimal performance patterns. Triggers on tasks involving React components,  pages, data fetching, bundle optimization, or performance improvements.
+description: React performance optimization guidelines. Use when writing, reviewing, or refactoring React code to ensure optimal performance patterns. Triggers on tasks involving React components, data fetching, bundle optimization, or performance improvements.
 paths:
-  - "ui/src/**/*.{ts,tsx}"
+  - "packages/dashboard/src/**/*.{ts,tsx}"
 trigger_phrase:
   haiku: "react performance optimization rules"
   opus: "react performance optimization bundle waterfalls rerenders"
@@ -11,7 +11,7 @@ trigger_phrase:
 
 # React Best Practices
 
-Comprehensive performance optimization guide for React applications. Contains 58 rules across 8 categories, prioritized by impact to guide automated refactoring and code generation.
+Comprehensive performance optimization guide for React applications. Contains 52 rules across 8 categories, prioritized by impact to guide automated refactoring and code generation.
 
 ## When to Apply
 
@@ -48,21 +48,15 @@ Reference these guidelines when:
 ### 2. Bundle Size Optimization (CRITICAL)
 
 - `bundle-barrel-imports` - Import directly, avoid barrel files
-- `bundle-dynamic-imports` - Use next/dynamic for heavy components
+- `bundle-dynamic-imports` - Use React.lazy for heavy components
 - `bundle-defer-third-party` - Load analytics/logging after hydration
 - `bundle-conditional` - Load modules only when feature is activated
 - `bundle-preload` - Preload on hover/focus for perceived speed
 
 ### 3. Server-Side Performance (HIGH)
 
-- `server-auth-actions` - Authenticate server actions like API routes
-- `server-cache-react` - Use React.cache() for per-request deduplication
 - `server-cache-lru` - Use LRU cache for cross-request caching
-- `server-dedup-props` - Avoid duplicate serialization in RSC props
-- `server-hoist-static-io` - Hoist static I/O (fonts, logos) to module level
-- `server-serialization` - Minimize data passed to client components
-- `server-parallel-fetching` - Restructure components to parallelize fetches
-- `server-after-nonblocking` - Use after() for non-blocking operations
+- `server-hoist-static-io` - Hoist static I/O (templates, config) to module level
 
 ### 4. Client-Side Data Fetching (MEDIUM-HIGH)
 
@@ -134,6 +128,3 @@ Each rule file contains:
 - Correct code example with explanation
 - Additional context and references
 
-## Full Compiled Document
-
-For the complete guide with all rules expanded: `AGENTS.md`

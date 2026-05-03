@@ -1,109 +1,123 @@
 ---
 paths:
-  - "ui/src/**/*.{ts,tsx}"
+  - "packages/dashboard/src/**/*.{ts,tsx}"
 trigger_phrase:
-  haiku: "react zustand tailwind patterns"
-  opus: "zustand store split react frontend rules"
-  sonnet: "react zustand tanstack conventions"
+  haiku: "react tanstack query tailwind patterns"
+  opus: "react tanstack router query component conventions"
+  sonnet: "react tanstack tailwind component conventions"
 ---
 
 # React Patterns
 
 ## Stack
 
-React 19 + TanStack Router + Zustand v5 + DaisyUI v5 + Tailwind v4 + CodeMirror 6. No MUI.
+React 19 + TanStack Router v1 + TanStack Query v5 + Tailwind v4 + Recharts. No Zustand, no DaisyUI, no CodeMirror, no MUI.
 
-## Zustand Stores
+## State Management
 
-11 stores split by update frequency in `packages/frontend/src/lib/store/`:
+No global state library. State lives in:
+- **TanStack Query** — all server state, auto-polling, cache invalidation
+- **React `useState` / `useReducer`** — local component state
+- **URL params / route params** — navigation state (TanStack Router)
 
-| Store | Purpose | Update Frequency |
-|-------|---------|-----------------|
-| `useIssueStore` | `selectedId`, `recentTransitions` | Medium |
-| `useActivityStore` | `liveEntries`, `todoItems`, `pauseRefresh`, `termInputVisible` | High (SSE) |
-| `useRunningStore` | `runningId` (Set), `activeCommand` | Low |
-| `useSessionStore` | `selectedSessionId`, `selectedAutoRunId`, `showArchived`, `collapsedAutoRunIds` | Low |
-| `useUIStore` | `drawerOpen`, `sidebarMode`, `profiling`, `theme`, `connectionStatus` | Low |
-| `useModalStore` | `newIssueOpen`, `processOpen`, `autoConfirmOpen`, `issueDetailOpen`, `interviewTarget` | Low |
-| `useConfigStore` | `projectLoaded`, `switchProjectRequested` | Low |
-| `useToastStore` | toast notifications with auto-dismiss | Low |
-| `useCohortStore` | `cohorts`, `selectedCohortId` | Low |
-| `useFoundryStore` | `selectedExtensionId`, `detailModalOpen`, `kindFilter`, `activeTab`, `searchQuery` | Low |
+## Data Fetching
 
-### Outside React (SSE handlers, intervals)
+All query hooks live in `packages/dashboard/src/hooks/useQueries.ts`. Every hook wraps `useQuery` with a `refetchInterval` or `staleTime` appropriate to data volatility:
 
 ```typescript
-// CORRECT — direct state access outside components
-useActivityStore.getState().addEntry(entry)
-useRunningStore.getState().startCommand(issueId, command)
+// Hook pattern — centralise query keys and fetch functions
+export const useLiveSessions = () =>
+  useQuery({
+    queryKey: ['liveSessions'],
+    queryFn: api.liveSessions,
+    refetchInterval: 5_000,
+  })
 ```
 
-### Inside Components
+API functions live in `packages/dashboard/src/lib/api.ts`. Types come from `packages/dashboard/src/lib/schemas.ts` (Zod-inferred — see `zod-schemas.md`).
 
-```typescript
-// CORRECT — selector pattern
-const entries = useActivityStore(state => state.liveEntries)
-const selectedId = useIssueStore(state => state.selectedId)
-```
-
-### Reset on Project Switch
-
-```typescript
-resetAllStores()  // Clears all stores + TanStack Query cache
-```
-
-## Component Organization
+## Component Organisation
 
 ```
-packages/frontend/src/components/
-  shared/              Reusable: ProgressBar, ModalShell, ModeBadge, PanelHeader, TabBar
-  activity-log/        Entry display, filters, tool cards, error navigator
-  cohort-panel/        Cohort listing, detail, list items
-  issue-panel/         Issue detail, metadata, steps, relationship chips
-  interview-modal/     Question forms, response parsing
-  config-panel/        Config fields, reducer
-  pages/               Route pages (issues, activity, prompts, settings/*)
-  prompts-panel/       Prompt editor with var highlighting
-  session-list/        Session rows
-  stats-panel/         Stage log parsing
-  header/              BarfLogo, ThemePicker
-  setup/               Project wizard steps, reducer, navigation
+packages/dashboard/src/
+  components/
+    layout/       AppShell, Nav, CommandPalette, SettingsDrawer
+    panels/       Feature panels (ActivityPage, TokensPage, SkillsPage, …)
+    panels/tokens/ Token-specific sub-panels
+    ui/           Primitive components: Badge, Button, Card, Sheet, Skeleton, Tile, Tooltip
+    diary/        QuickCaptureModal
+  hooks/          useQueries.ts — all TanStack Query hooks
+  lib/
+    api.ts        fetch wrappers keyed to the Hono server
+    schemas.ts    Zod schemas and inferred types
+    cron.ts       cron expression utilities
+    platform.ts   OS / environment detection
+  routes/         TanStack Router file-based routes
 ```
 
-- `shared/` for components reused across features (ModalShell, ErrorBoundary, ConnectionBanner, TabBar, EmptyState)
-- Domain subdirectories for feature-specific components
-- `pages/` for route-level page components (TanStack Router)
+Primitive UI components (`ui/`) accept `className` and spread `HTMLAttributes` for composability. They use the `cn()` helper from `ui/utils.ts`.
 
-## Custom Hooks
+## Tailwind Custom Tokens
 
-Located in `packages/frontend/src/lib/hooks/` (10 hooks):
-- `use-queries` — TanStack Query wrappers for all server data with auto-polling
-- `use-activity-entries` — processes raw entries into structured `ProcessedEntry[]`
-- `use-activity-filters` — filter state for activity log
-- `use-codemirror` — CodeMirror 6 editor integration with theme sync
-- `use-command-runner` — command dispatch
-- `use-dialog` — dialog element ref management
-- `use-draft` — localStorage draft recovery
-- `use-pause-aware-query` — query wrapper respecting `pauseRefresh`
-- `use-save-handler` — debounced save with optimistic updates
-- `use-session-resizer` — drag-to-resize panel handle
+Use the project's custom design tokens — do not use arbitrary values:
 
-## No Arbitrary Tailwind Values
-
-Use standard Tailwind tokens only:
+| Token | Usage |
+|-------|-------|
+| `bg`, `surface`, `surface-2` | Background layers |
+| `border`, `border-glow` | Borders |
+| `text`, `text-dim`, `text-subtle` | Text hierarchy |
+| `accent`, `accent-purple` | Interactive / highlight |
+| `status-green/amber/red/cyan/orange` | Status indicators |
 
 ```tsx
-// WRONG
-<span className="text-[0.65rem] py-[2px] px-[5px]">
+// WRONG — arbitrary values
+<span className="text-[#8888a0] bg-[#12121a]">
 
-// CORRECT
-<span className="text-xs py-px px-1">
+// CORRECT — design tokens
+<span className="text-text-dim bg-surface">
 ```
 
-## react-doctor Score
+## TanStack Router
 
-Must maintain 97+/100. Run `bun run diagnose` after frontend changes.
+Routes are file-based in `packages/dashboard/src/routes/`. Route tree is auto-generated by `tsr` into `routeTree.gen.ts` — never edit that file manually.
 
-## Modals
+```typescript
+// Route module pattern
+import { createFileRoute } from '@tanstack/react-router'
 
-Use `createPortal` from `react-dom` for modals. The `ModalShell` component in `shared/` provides the standard pattern.
+export const Route = createFileRoute('/sessions/')({
+  component: SessionsPage,
+})
+```
+
+Root route (`__root.tsx`) wraps all pages in `<AppShell>`.
+
+## Path Alias
+
+All intra-package imports use the `@/` alias (maps to `packages/dashboard/src/`):
+
+```typescript
+// CORRECT
+import { Card } from '@/components/ui/Card'
+import { useHealth } from '@/hooks/useQueries'
+import type { Session } from '@/lib/schemas'
+
+// WRONG — relative cross-directory import
+import { Card } from '../../components/ui/Card'
+```
+
+Within the same directory, `./sibling` relative imports are fine.
+
+## `cn()` for Class Merging
+
+Use `cn()` from `@/components/ui/utils` to merge conditional class names:
+
+```typescript
+import { cn } from '@/components/ui/utils'
+
+<div className={cn('base-class', isActive && 'active-class', className)}>
+```
+
+## No Magic Tailwind Numbers
+
+Tailwind arbitrary values (`text-[0.65rem]`, `py-[2px]`) are banned. Use standard scale tokens or the custom design tokens above.
