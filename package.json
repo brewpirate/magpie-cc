@@ -11,7 +11,7 @@
   "scripts": {
     "dev": "bun run --hot packages/server/index.ts",
     "start": "bun run packages/server/index.ts",
-    "test": "bun test ./packages/server/tests/",
+    "test": "bun test ./packages/server/tests/ ./packages/dashboard/tests/",
     "test:e2e": "cd packages/dashboard && playwright test",
     "sync": "bun run packages/server/lib/sync_sessions.ts --once",
     "doctor": "bun run packages/server/scripts/doctor.ts",
