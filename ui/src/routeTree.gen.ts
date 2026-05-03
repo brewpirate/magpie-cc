@@ -9,15 +9,15 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
-import { Route as ActivityRouteImport } from './routes/activity'
-import { Route as DiaryRouteImport } from './routes/diary'
-import { Route as IndexRouteImport } from './routes/index'
-import { Route as SessionsIdRouteImport } from './routes/sessions/$id'
-import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
-import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as SkillsRouteImport } from './routes/skills'
-import { Route as TerminalRouteImport } from './routes/terminal'
 import { Route as TokensRouteImport } from './routes/tokens'
+import { Route as TerminalRouteImport } from './routes/terminal'
+import { Route as SkillsRouteImport } from './routes/skills'
+import { Route as SettingsRouteImport } from './routes/settings'
+import { Route as DiaryRouteImport } from './routes/diary'
+import { Route as ActivityRouteImport } from './routes/activity'
+import { Route as IndexRouteImport } from './routes/index'
+import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
+import { Route as SessionsIdRouteImport } from './routes/sessions/$id'
 
 const TokensRoute = TokensRouteImport.update({
   id: '/tokens',

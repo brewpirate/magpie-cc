@@ -4,16 +4,19 @@ A local dashboard for Claude Code — session history, token usage, tool latency
 
 ## Requirements
 
-- [Bun](https://bun.sh) ≥ 1.1
-- Node/npx (for Playwright, optional)
+- [Bun](https://bun.sh) ≥ 1.3
 
 ## Install
 
 ```bash
 git clone <repo> && cd command-center
-bun install
-./install.sh          # interactive wizard
-./cc start
+./install.sh
+```
+
+`install.sh` installs server and UI dependencies, builds the UI, and symlinks `cc` to `~/.local/bin/cc`. Optionally sets up a systemd service and OTEL.
+
+```bash
+cc start
 ```
 
 Open [http://127.0.0.1:8765](http://127.0.0.1:8765).
@@ -21,13 +24,34 @@ Open [http://127.0.0.1:8765](http://127.0.0.1:8765).
 ## Usage
 
 ```
-./cc start            # start server (foreground)
-./cc stop             # stop server
-./cc restart          # restart
-./cc sync             # re-scan JSONL session files
-./cc doctor           # health check
-./cc setup-otel       # configure OTEL in ~/.claude/settings.json
-./cc logs             # tail server log
+cc start        Start the dashboard server in the background
+cc stop         Stop the server
+cc restart      Restart the server
+cc status       Show running status and PID
+cc logs         Tail the server log
+cc sync         Trigger a manual session sync
+cc doctor       Run health checks
+cc setup-otel   Interactive OTEL configuration wizard
+cc build        Rebuild the UI (ui/dist/)
+```
+
+## Development
+
+```bash
+# Terminal 1 — API server with hot reload (port 8765)
+bun run dev
+
+# Terminal 2 — UI dev server with live reload (port 5173, proxies /api and /v1 to 8765)
+bun run ui:dev
+```
+
+Open [http://localhost:5173](http://localhost:5173).
+
+First-time dev setup (if you didn't run `install.sh`):
+
+```bash
+bun install
+cd ui && bun install && cd ..
 ```
 
 ## Environment variables
@@ -42,9 +66,16 @@ Open [http://127.0.0.1:8765](http://127.0.0.1:8765).
 
 ## Pages
 
-- **Command** — KPIs, live sessions, attention bar, task board, decisions, inbox, all observability panels
-- **Activity** — heatmap, charts, OTEL firehose, sessions table
-- **Skills & MCP** — MCP server latency, skills registry
+| Route | Description |
+|---|---|
+| `/` | Command — KPIs, live sessions, attention bar, task board, decisions, inbox |
+| `/activity` | Activity — heatmap, charts, OTEL firehose, sessions table |
+| `/sessions` | Sessions — session list and per-session detail |
+| `/tokens` | Tokens — token usage breakdown by model and project |
+| `/skills` | Skills & MCP — MCP server latency, skills registry |
+| `/diary` | Diary — quick-capture notes linked to sessions |
+| `/terminal` | Terminal — PTY terminal with session attachment |
+| `/settings` | Settings — TOTP, theme, and server configuration |
 
 ## Architecture
 
@@ -53,6 +84,6 @@ See [ARCHITECTURE.md](ARCHITECTURE.md).
 ## Tests
 
 ```bash
-bun test                         # unit + integration (75 tests)
-cd ui && npx playwright test     # e2e smoke (requires server running)
+bun test                    # 190 tests across 14 files
+cd ui && bun run test:e2e   # e2e smoke (requires server running)
 ```
