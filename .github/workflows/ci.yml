@@ -69,7 +69,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build dashboard frontend
-        run: bun packages/server/src/server/build.ts
+        run: bun ui:build
 
       # The root `bunfig.toml` preloads `@flaky-tests/plugin-bun/preload`
       # for local decay-telemetry, but that package is under active
@@ -81,7 +81,7 @@ jobs:
       # - name: Use CI bunfig (drops @flaky-tests preload)
       #   run: cp .github/bunfig.ci.toml bunfig.toml
 
-      # Bun 1.3.12 sometimes segfaults during test process shutdown after a
+      # Bun 1.3.13+ sometimes segfaults during test process shutdown after a
       # successful run (worker thread cleanup race). Tolerate non-zero exit when
       # either:
       #   1. The test summary shows zero failures (clean shutdown), OR
@@ -92,7 +92,7 @@ jobs:
       - name: Run tests
         run: |
           set +e
-          bun test 2>&1 | tee test-output.log
+          bun run test 2>&1 | tee test-output.log
           TEST_EXIT=${PIPESTATUS[0]}
           set -e
 
