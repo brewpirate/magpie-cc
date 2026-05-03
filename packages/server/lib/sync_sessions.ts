@@ -229,7 +229,7 @@ export function accumulateLines(
                 error: errorContent,
               })
 
-              if (isError) acc.errorCount++
+              if (isError !== 0) acc.errorCount++
               acc.toolUseMap.delete(toolUseId) // matched
             }
           }

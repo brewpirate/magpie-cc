@@ -138,8 +138,12 @@ export function healthRouter(db: Database) {
       .prepare(`SELECT value FROM system_state WHERE key='last_sync_result'`)
       .get() as { value: string } | undefined
     if (!row) return c.json(null, 200)
-    const parsed = SyncResultSchema.safeParse(JSON.parse(row.value))
-    return c.json(parsed.success ? parsed.data : null, 200)
+    try {
+      const parsed = SyncResultSchema.safeParse(JSON.parse(row.value))
+      return c.json(parsed.success ? parsed.data : null, 200)
+    } catch {
+      return c.json(null, 200)
+    }
   })
 
   app.openapi(postEmergencyResume, (c) => {
