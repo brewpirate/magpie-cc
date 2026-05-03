@@ -28,9 +28,39 @@ const DEFAULT_PROJECTS_ROOT = join(homedir(), '.claude', 'projects')
 // Subagent first-event must fall within this window of a parent Task tool_use
 // to be considered a candidate match. Observed deltas are <10ms in practice;
 // 2s gives a generous margin for clock skew or buffered writes.
-const PARENT_LINK_TOLERANCE_MS = 2_000
+export const SUBAGENT_MATCH_WINDOW_MS = 2_000
 // Validate the conventional Claude Code subagent filename shape.
 const AGENT_FILENAME_RE = /^agent-[0-9a-f]+\.jsonl$/i
+
+/**
+ * Minimal subagent shape needed for parent-tool-use matching. Fields mirror
+ * the `subagent_sessions` DB columns so callers can pass DB rows or
+ * {@link SubagentRollup} entries through unchanged.
+ */
+export interface SubagentRecord {
+  agent_id: string
+  started_at: string | null
+}
+
+/**
+ * A parent-session Task/Agent `tool_use` that is a candidate for binding to a
+ * subagent by timestamp proximity. Shape mirrors the `tool_calls` query result
+ * that {@link syncSubagents} fetches from the DB.
+ */
+export interface ParentToolUse {
+  tool_use_id: string
+  ts: string
+}
+
+/**
+ * The result of pairing one subagent with at most one parent `tool_use_id`.
+ * `parent_tool_use_id` is null when no candidate falls within
+ * {@link SUBAGENT_MATCH_WINDOW_MS} of the subagent's `started_at`.
+ */
+export interface Assignment {
+  agent_id: string
+  parent_tool_use_id: string | null
+}
 
 interface SubagentRollup {
   agent_id: string
@@ -56,93 +86,77 @@ interface SubagentRollup {
 }
 
 /**
- * Stable assignment of subagents → parent Task tool_use_ids by nearest unclaimed
- * timestamp. Caller passes pre-sorted subagents (by started_at ASC). Returns a
- * Map<agent_id, tool_use_id | null> so each tool_use_id is claimed at most once
- * per parent_session_id.
+ * Stable assignment of subagents to parent Task/Agent `tool_use_id`s by
+ * timestamp proximity. Pure: no DB, no filesystem, no global state. Each
+ * subagent claims at most one tool_use_id; each tool_use_id is claimed by at
+ * most one subagent. Inputs are sorted internally — callers do not need to
+ * pre-sort, and shuffled inputs produce the same set of assignments.
+ *
+ * Pairing is sequential-zip (not nearest-neighbor): Claude Code dispatches
+ * Task tool_uses sequentially in the parent's event stream, so the Nth Task
+ * call spawns the Nth subagent. Order-based zipping is causally correct AND
+ * robust against millisecond jitter that would cause nearest-neighbor to
+ * cross-bind two parallel dispatches.
+ *
+ * @param subagents - Subagents to assign, in any order
+ * @param parentToolUses - Candidate parent tool_uses (already filtered to the
+ *   relevant session and tool names by the caller), in any order
+ * @returns One {@link Assignment} per input subagent. Ordered by ascending
+ *   `started_at`; subagents with null `started_at` sort last and always
+ *   receive a null assignment.
  */
-function assignParentToolUseIds(
-  db: Database,
-  parentSessionId: string,
-  subagents: Array<{ agent_id: string; started_at: string | null }>,
-): Map<string, string | null> {
-  const out = new Map<string, string | null>()
-  if (subagents.length === 0) return out
+export function assignParentToolUseIds(
+  subagents: readonly SubagentRecord[],
+  parentToolUses: readonly ParentToolUse[],
+): Assignment[] {
+  const sortedSubagents = [...subagents].sort((a, b) => {
+    const ax = a.started_at
+      ? Date.parse(a.started_at)
+      : Number.POSITIVE_INFINITY
+    const bx = b.started_at
+      ? Date.parse(b.started_at)
+      : Number.POSITIVE_INFINITY
+    return ax - bx
+  })
+  const sortedCandidates = [...parentToolUses].sort(
+    (a, b) => Date.parse(a.ts) - Date.parse(b.ts),
+  )
+  const candidateTs = sortedCandidates.map((c) => Date.parse(c.ts))
 
-  // Pull all candidate Task tool_uses in this parent session within the broadest
-  // possible window covering all subagents — single query, single sort.
-  const earliest = subagents
-    .map((s) => (s.started_at ? Date.parse(s.started_at) : null))
-    .filter((v): v is number => v != null)
-    .reduce((a, b) => Math.min(a, b), Number.POSITIVE_INFINITY)
-  const latest = subagents
-    .map((s) => (s.started_at ? Date.parse(s.started_at) : null))
-    .filter((v): v is number => v != null)
-    .reduce((a, b) => Math.max(a, b), Number.NEGATIVE_INFINITY)
-
-  if (!Number.isFinite(earliest)) {
-    for (const s of subagents) out.set(s.agent_id, null)
-    return out
-  }
-
-  const windowStart = new Date(
-    earliest - PARENT_LINK_TOLERANCE_MS,
-  ).toISOString()
-  const windowEnd = new Date(latest + PARENT_LINK_TOLERANCE_MS).toISOString()
-  // tool_name is "Agent" in the actual JSONL block (verified empirically).
-  // Including 'Task' too in case Claude Code ever changes naming. Reviewer
-  // suggested dropping 'Agent' as dead code — but it's the live name in
-  // Claude Code's emitted tool_use blocks; 'Task' would be the dead one.
-  const candidates = db
-    .prepare(
-      `SELECT tool_use_id, ts FROM tool_calls
-       WHERE session_id = ? AND tool_name IN ('Agent','Task')
-         AND ts BETWEEN ? AND ?
-       ORDER BY ts ASC`,
-    )
-    .all(parentSessionId, windowStart, windowEnd) as Array<{
-    tool_use_id: string
-    ts: string
-  }>
-
-  // Pair candidates with subagents in temporal order — Claude Code dispatches
-  // Task tool_uses sequentially in the parent's event stream, so the Nth Task
-  // call spawns the Nth subagent. Order-based zipping is causally correct AND
-  // robust against millisecond-level jitter. Earlier nearest-neighbor approach
-  // could cross-bind two parallel dispatches when their relative offsets were
-  // smaller than the cross-distance (e.g., A@5ms paired closer to B@1ms than
-  // A@0ms even though A spawned A's subagent).
-  const candTs = candidates.map((c) => Date.parse(c.ts))
+  const out: Assignment[] = []
   let candIdx = 0
-  for (const sa of subagents) {
+  for (const sa of sortedSubagents) {
     if (!sa.started_at) {
-      out.set(sa.agent_id, null)
+      out.push({ agent_id: sa.agent_id, parent_tool_use_id: null })
       continue
     }
     const subTs = Date.parse(sa.started_at)
 
     // Walk forward through candidates, skipping any whose timestamp is more
-    // than tolerance EARLIER than this subagent (those candidates spawned
+    // than the window EARLIER than this subagent (those candidates spawned
     // subagents we don't have parsed events for).
-    while (candIdx < candidates.length) {
-      const ct = candTs[candIdx]
-      if (ct === undefined || ct >= subTs - PARENT_LINK_TOLERANCE_MS) break
+    while (candIdx < sortedCandidates.length) {
+      const ct = candidateTs[candIdx]
+      if (ct === undefined || ct >= subTs - SUBAGENT_MATCH_WINDOW_MS) break
       candIdx++
     }
 
-    // Pair if the current candidate falls within the tolerance window.
-    const curCandTs = candIdx < candidates.length ? candTs[candIdx] : undefined
+    const curCandTs =
+      candIdx < sortedCandidates.length ? candidateTs[candIdx] : undefined
     const curCand =
-      candIdx < candidates.length ? candidates[candIdx] : undefined
+      candIdx < sortedCandidates.length ? sortedCandidates[candIdx] : undefined
     if (
       curCand !== undefined &&
       curCandTs !== undefined &&
-      Math.abs(curCandTs - subTs) <= PARENT_LINK_TOLERANCE_MS
+      Math.abs(curCandTs - subTs) <= SUBAGENT_MATCH_WINDOW_MS
     ) {
-      out.set(sa.agent_id, curCand.tool_use_id)
+      out.push({
+        agent_id: sa.agent_id,
+        parent_tool_use_id: curCand.tool_use_id,
+      })
       candIdx++
     } else {
-      out.set(sa.agent_id, null)
+      out.push({ agent_id: sa.agent_id, parent_tool_use_id: null })
     }
   }
   return out
@@ -532,13 +546,43 @@ export function syncSubagents(
       return ax - bx
     })
 
+    // Compute the window across all rollups so the SQL prefilters candidate
+    // tool_uses to those that could plausibly match. tool_name is "Agent" in
+    // emitted Claude Code blocks; "Task" is included defensively in case the
+    // naming ever flips.
+    const subagentTimes = rollups
+      .map((r) => (r.started_at ? Date.parse(r.started_at) : null))
+      .filter((v): v is number => v != null)
+
+    let parentToolUses: ParentToolUse[] = []
+    if (subagentTimes.length > 0) {
+      const earliest = Math.min(...subagentTimes)
+      const latest = Math.max(...subagentTimes)
+      const windowStart = new Date(
+        earliest - SUBAGENT_MATCH_WINDOW_MS,
+      ).toISOString()
+      const windowEnd = new Date(
+        latest + SUBAGENT_MATCH_WINDOW_MS,
+      ).toISOString()
+      parentToolUses = db
+        .prepare(
+          `SELECT tool_use_id, ts FROM tool_calls
+           WHERE session_id = ? AND tool_name IN ('Agent','Task')
+             AND ts BETWEEN ? AND ?
+           ORDER BY ts ASC`,
+        )
+        .all(parentSessionId, windowStart, windowEnd) as ParentToolUse[]
+    }
+
     const assignments = assignParentToolUseIds(
-      db,
-      parentSessionId,
       rollups.map((r) => ({ agent_id: r.agent_id, started_at: r.started_at })),
+      parentToolUses,
+    )
+    const linkByAgent = new Map(
+      assignments.map((a) => [a.agent_id, a.parent_tool_use_id]),
     )
     for (const r of rollups) {
-      r.parent_tool_use_id = assignments.get(r.agent_id) ?? null
+      r.parent_tool_use_id = linkByAgent.get(r.agent_id) ?? null
       batch.push({
         rollup: r,
         sortedKey: r.started_at ? Date.parse(r.started_at) : 0,

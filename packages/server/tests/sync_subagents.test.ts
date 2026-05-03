@@ -1,6 +1,13 @@
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { newMemoryDb } from "../db";
-import { syncSubagents, parseSubagentFile } from "../lib/sync_subagents";
+import {
+  syncSubagents,
+  parseSubagentFile,
+  assignParentToolUseIds,
+  SUBAGENT_MATCH_WINDOW_MS,
+  type SubagentRecord,
+  type ParentToolUse,
+} from "../lib/sync_subagents";
 import type { Database } from "bun:sqlite";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -322,5 +329,112 @@ describe("parseSubagentFile — direct unit tests", () => {
     writeFileSync(path, makeAgentJsonl([{ type: "user", timestamp: "2026-01-01T00:00:00Z" }]));
     const r = parseSubagentFile(path, "P", 7777);
     expect(r!.file_mtime_ms).toBe(7777);
+  });
+});
+
+// Pure-function tests for the timestamp-matching algorithm. No DB, no
+// filesystem — these exercise assignParentToolUseIds in isolation so the
+// collision and ordering edge cases are directly testable.
+describe("assignParentToolUseIds — pure function", () => {
+  test("happy path: 1 subagent + 1 parent tool_use within window → assigned", () => {
+    const subagents: SubagentRecord[] = [
+      { agent_id: "a1", started_at: "2026-01-01T00:00:00.005Z" },
+    ];
+    const parentToolUses: ParentToolUse[] = [
+      { tool_use_id: "toolu_X", ts: "2026-01-01T00:00:00.000Z" },
+    ];
+    expect(assignParentToolUseIds(subagents, parentToolUses)).toEqual([
+      { agent_id: "a1", parent_tool_use_id: "toolu_X" },
+    ]);
+  });
+
+  test("collision: 2 subagents within 2s + 2 parents → unique binding, no double-bind", () => {
+    const subagents: SubagentRecord[] = [
+      { agent_id: "a1", started_at: "2026-01-01T00:00:00.005Z" },
+      { agent_id: "a2", started_at: "2026-01-01T00:00:00.008Z" },
+    ];
+    const parentToolUses: ParentToolUse[] = [
+      { tool_use_id: "toolu_A", ts: "2026-01-01T00:00:00.000Z" },
+      { tool_use_id: "toolu_B", ts: "2026-01-01T00:00:00.001Z" },
+    ];
+    const result = assignParentToolUseIds(subagents, parentToolUses);
+    const links = result.map((r) => r.parent_tool_use_id);
+    expect(new Set(links).size).toBe(2);
+    expect(links).not.toContain(null);
+    // Sequential zip: earliest subagent claims earliest tool_use.
+    const byAgent = new Map(result.map((r) => [r.agent_id, r.parent_tool_use_id]));
+    expect(byAgent.get("a1")).toBe("toolu_A");
+    expect(byAgent.get("a2")).toBe("toolu_B");
+  });
+
+  test("no-match: subagent 10s after all parents → null assignment, no crash", () => {
+    const subagents: SubagentRecord[] = [
+      { agent_id: "a1", started_at: "2026-01-01T00:00:10.000Z" },
+    ];
+    const parentToolUses: ParentToolUse[] = [
+      { tool_use_id: "toolu_X", ts: "2026-01-01T00:00:00.000Z" },
+    ];
+    expect(assignParentToolUseIds(subagents, parentToolUses)).toEqual([
+      { agent_id: "a1", parent_tool_use_id: null },
+    ]);
+  });
+
+  test("many-to-one guard: 2 subagents, 1 parent → exactly 1 wins (the earliest)", () => {
+    const subagents: SubagentRecord[] = [
+      { agent_id: "a1", started_at: "2026-01-01T00:00:00.005Z" },
+      { agent_id: "a2", started_at: "2026-01-01T00:00:00.010Z" },
+    ];
+    const parentToolUses: ParentToolUse[] = [
+      { tool_use_id: "toolu_X", ts: "2026-01-01T00:00:00.000Z" },
+    ];
+    const result = assignParentToolUseIds(subagents, parentToolUses);
+    const bound = result.filter((r) => r.parent_tool_use_id !== null);
+    expect(bound).toHaveLength(1);
+    expect(bound[0]!.parent_tool_use_id).toBe("toolu_X");
+    expect(bound[0]!.agent_id).toBe("a1");
+  });
+
+  test("order independence: shuffled inputs produce the same assignment set", () => {
+    const subagents: SubagentRecord[] = [
+      { agent_id: "a1", started_at: "2026-01-01T00:00:00.005Z" },
+      { agent_id: "a2", started_at: "2026-01-01T00:00:00.008Z" },
+      { agent_id: "a3", started_at: "2026-01-01T00:00:00.012Z" },
+    ];
+    const parentToolUses: ParentToolUse[] = [
+      { tool_use_id: "toolu_A", ts: "2026-01-01T00:00:00.000Z" },
+      { tool_use_id: "toolu_B", ts: "2026-01-01T00:00:00.001Z" },
+      { tool_use_id: "toolu_C", ts: "2026-01-01T00:00:00.003Z" },
+    ];
+    const refSet = new Set(
+      assignParentToolUseIds(subagents, parentToolUses).map(
+        (a) => `${a.agent_id}:${a.parent_tool_use_id}`,
+      ),
+    );
+    const reversedSet = new Set(
+      assignParentToolUseIds(
+        [...subagents].reverse(),
+        [...parentToolUses].reverse(),
+      ).map((a) => `${a.agent_id}:${a.parent_tool_use_id}`),
+    );
+    expect(reversedSet).toEqual(refSet);
+    expect(refSet.has("a1:toolu_A")).toBe(true);
+    expect(refSet.has("a2:toolu_B")).toBe(true);
+    expect(refSet.has("a3:toolu_C")).toBe(true);
+  });
+
+  test("empty inputs → empty result", () => {
+    expect(assignParentToolUseIds([], [])).toEqual([]);
+  });
+
+  test("subagent with null started_at → null assignment, no crash", () => {
+    const result = assignParentToolUseIds(
+      [{ agent_id: "a1", started_at: null }],
+      [{ tool_use_id: "toolu_X", ts: "2026-01-01T00:00:00.000Z" }],
+    );
+    expect(result).toEqual([{ agent_id: "a1", parent_tool_use_id: null }]);
+  });
+
+  test("SUBAGENT_MATCH_WINDOW_MS is 2000", () => {
+    expect(SUBAGENT_MATCH_WINDOW_MS).toBe(2000);
   });
 });
