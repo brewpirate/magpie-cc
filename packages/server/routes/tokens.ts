@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import { ErrorSchema } from '@helios/core'
 import {
   bucketExpr,
   parseWindow,
@@ -36,8 +37,6 @@ const TimelinePoint = z.object({
   cost_usd: z.number().nullable(),
 })
 
-const ErrorResponse = z.object({ error: z.string() })
-
 const getTimeline = createRoute({
   method: 'get',
   path: '/tokens/timeline',
@@ -58,8 +57,12 @@ const getTimeline = createRoute({
       description: 'OK',
     },
     400: {
-      content: { 'application/json': { schema: ErrorResponse } },
+      content: { 'application/json': { schema: ErrorSchema } },
       description: 'Invalid query parameters',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Internal error',
     },
   },
 })
@@ -93,6 +96,14 @@ const getPromptDistribution = createRoute({
       },
       description: 'OK',
     },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid query parameters',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Internal error',
+    },
   },
 })
 
@@ -119,6 +130,14 @@ const getByModel = createRoute({
         },
       },
       description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid query parameters',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Internal error',
     },
   },
 })
@@ -152,6 +171,14 @@ const getByProject = createRoute({
       },
       description: 'OK',
     },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid query parameters',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Internal error',
+    },
   },
 })
 
@@ -182,6 +209,14 @@ const getCacheLeverage = createRoute({
         },
       },
       description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid query parameters',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Internal error',
     },
   },
 })
@@ -223,6 +258,14 @@ const getSessions = createRoute({
       },
       description: 'OK',
     },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid query parameters',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Internal error',
+    },
   },
 })
 
@@ -253,6 +296,14 @@ const getSummary = createRoute({
         },
       },
       description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid query parameters',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Internal error',
     },
   },
 })

@@ -1,5 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import type { Database } from "bun:sqlite";
+import { OpenAPIHono } from "@hono/zod-openapi";
 import { newMemoryDb } from "../db";
 import { tokensRouter } from "../routes/tokens";
 
@@ -796,5 +797,46 @@ describe("tokens API — review followup", () => {
     // Identical projects regardless of the cwd param.
     expect(withCwd.projects.length).toBe(without.projects.length);
     expect(withCwd.projects.length).toBe(2);
+  });
+});
+
+const TOKENS_ROUTES = [
+  "/tokens/timeline",
+  "/tokens/summary",
+  "/tokens/sessions",
+  "/tokens/prompt-distribution",
+  "/tokens/by-model",
+  "/tokens/by-project",
+  "/tokens/cache-leverage",
+] as const;
+
+describe("tokens routes — OpenAPI error responses", () => {
+  test("every tokens route declares 400 + 500 with ErrorSchema", () => {
+    const db = newMemoryDb();
+    const parent = new OpenAPIHono();
+    parent.route("/", tokensRouter(db));
+    const doc = parent.getOpenAPIDocument({
+      openapi: "3.1.0",
+      info: { title: "test", version: "0" },
+    });
+
+    for (const path of TOKENS_ROUTES) {
+      const responses = doc.paths?.[path]?.get?.responses;
+      expect(
+        responses,
+        `${path} missing GET responses`,
+      ).toBeDefined();
+      for (const status of ["400", "500"] as const) {
+        const entry = responses?.[status] as
+          | { content?: { "application/json"?: { schema?: unknown } } }
+          | undefined;
+        expect(entry, `${path} missing ${status}`).toBeDefined();
+        const schema = entry?.content?.["application/json"]?.schema as
+          | { type?: string; properties?: { error?: { type?: string } } }
+          | undefined;
+        expect(schema?.type).toBe("object");
+        expect(schema?.properties?.error?.type).toBe("string");
+      }
+    }
   });
 });
