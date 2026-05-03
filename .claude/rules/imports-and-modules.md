@@ -11,12 +11,31 @@ trigger_phrase:
 
 ## Monorepo Structure
 
-Two packages, no shared `packages/core`:
+Three packages:
 
+- `packages/core/` — `@helios/core` shared schemas, logger factory, and cron utilities
 - `packages/server/` — Hono API server, SQLite, session sync, OTEL ingest
 - `packages/dashboard/` — React SPA (TanStack Router + Query)
 
 There are **no `@barf/*` path aliases**. Each package uses its own convention.
+
+## Shared Package: `@helios/core`
+
+Domain Zod schemas, the `createLogger()` factory, and cron utilities live in `@helios/core`. Both `packages/server` and `packages/dashboard` depend on it.
+
+```typescript
+// Import domain types and schemas — both packages
+import { SessionSchema, type Session } from '@helios/core'
+import { parseCron, nextFireAt } from '@helios/core'
+import { createLogger } from '@helios/core'
+
+// Schemas that live in core:
+//   SessionSchema, LiveSessionSchema, SkillSchema
+//   McpServerSchema, McpToolSchema
+//   TaskSchema, ScheduleSchema, CreateTaskBody, CreateScheduleBody, PatchScheduleBody
+//   DecisionSchema, AnswerBody, InboxMessageSchema
+//   ErrorSchema, OkSchema, RangeQuery, UuidParam
+```
 
 ## Server Package: Relative Imports
 
@@ -26,7 +45,7 @@ Server code (`packages/server/`) uses **relative imports** for all intra-package
 // CORRECT — relative within packages/server/
 import { getDb } from '../db'
 import { execWrite } from '../db'
-import { ErrorSchema } from '../lib/openapi_schemas'
+import { ErrorSchema, TaskSchema } from '@helios/core'
 import type { Database } from 'bun:sqlite'
 
 // WRONG — @/ alias does not exist in server
@@ -38,10 +57,14 @@ import { getDb } from '@/db'
 Dashboard code (`packages/dashboard/src/`) uses the `@/` alias (maps to `packages/dashboard/src/`):
 
 ```typescript
-// CORRECT
+// CORRECT — shared types from core
+import type { Session } from '@helios/core'
+
+// CORRECT — dashboard-specific types from local schemas
+import type { SessionsResponse } from '@/lib/schemas'
+
+// CORRECT — local component
 import { Card } from '@/components/ui/Card'
-import { useHealth } from '@/hooks/useQueries'
-import type { Session } from '@/lib/schemas'
 
 // WRONG — relative cross-directory import
 import { Card } from '../../components/ui/Card'

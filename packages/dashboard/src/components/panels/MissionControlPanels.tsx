@@ -21,7 +21,7 @@ import {
   useTasks,
 } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
-import { nextFireAt } from '@/lib/cron'
+import { nextFireAt } from '@helios/core'
 
 // ─── Types ─────────────────────────────────────────────────────────────────
 

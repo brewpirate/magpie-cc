@@ -1,3 +1,4 @@
+import type { LiveSession, McpServer, McpTool, Session, Skill } from '@helios/core'
 import type {
   AccountsResponse,
   AttentionIssue,
@@ -19,17 +20,12 @@ import type {
   DiarySessionLink,
   EditMissesResponse,
   HealthResponse,
-  LiveSession,
-  McpServer,
-  McpTool,
   OtelEvent,
   OutcomeDay,
   ProductivityTotals,
-  Session,
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
-  Skill,
   Subagent,
   Summary,
   SystemHealth,

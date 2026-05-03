@@ -1,27 +1,5 @@
 import { z } from 'zod'
-import {
-  LiveSessionSchema,
-  McpServerSchema,
-  McpToolSchema,
-  SessionSchema,
-  SkillSchema,
-} from '@helios/core'
-
-// Re-export shared schemas and their inferred types so existing imports remain unchanged.
-export {
-  LiveSessionSchema,
-  McpServerSchema,
-  McpToolSchema,
-  SessionSchema,
-  SkillSchema,
-}
-export type {
-  LiveSession,
-  McpServer,
-  McpTool,
-  Session,
-  Skill,
-} from '@helios/core'
+import { SessionSchema } from '@helios/core'
 
 export const HealthResponseSchema = z.object({
   ok: z.boolean(),
