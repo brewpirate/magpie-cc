@@ -141,8 +141,11 @@ export interface BuildDateFilterOpts {
  * Parameter-bound filter clause + bindings. Caller appends `clause` to its
  * WHERE and spreads `bindings` into the prepared statement.
  *
- * The `'all'` preset returns an empty clause and empty bindings — callers that
- * concatenate must guard with `${df.clause ? \`AND ${df.clause}\` : ''}`.
+ * The `'all'` preset returns `{ clause: '1=1', bindings: [] }` — a no-op
+ * predicate that's safe in every SQL templating position (`WHERE ${clause}`,
+ * `AND ${clause}`, etc.). The slight noise from `AND 1=1` is the price of
+ * eliminating a footgun that would surface as a `WHERE ` syntax error if
+ * any caller's range enum ever widens to include `'all'`.
  *
  * `column` is interpolated directly into the clause and is never user input —
  * it is always a literal in the route. Same trust model as the previous
@@ -154,7 +157,7 @@ export function buildDateFilter(opts: BuildDateFilterOpts): {
 } {
   const { column, range } = opts
   if (range.fromIso === null || range.toIso === null) {
-    return { clause: '', bindings: [] }
+    return { clause: '1=1', bindings: [] }
   }
   return {
     clause: `${column} >= ? AND ${column} < ?`,

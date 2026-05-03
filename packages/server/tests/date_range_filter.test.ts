@@ -54,10 +54,12 @@ describe("buildDateFilter", () => {
     expect(Math.abs(span - 30 * 86_400 * 1000)).toBeLessThan(1000);
   });
 
-  test("all preset returns empty clause and empty bindings", () => {
+  test("all preset returns no-op '1=1' clause and empty bindings", () => {
     const range = parseRangeQuery({ range: "all" });
     const df = buildDateFilter({ column: "timestamp", range });
-    expect(df.clause).toBe("");
+    // '1=1' is safe in every SQL position (WHERE ${clause}, AND ${clause}, etc.)
+    // — see buildDateFilter JSDoc for why this beats returning ''.
+    expect(df.clause).toBe("1=1");
     expect(df.bindings).toEqual([]);
   });
 
