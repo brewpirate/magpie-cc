@@ -1,0 +1,272 @@
+// Single source of truth for converting a range preset (or custom from/to) into
+// a SQL WHERE clause + bindings. Replaces the previous duplication across
+// window.ts, daybucket.ts, mcp_analyzer.rangeToSql, retention.ts inlined
+// templates, and the local dayFilter helpers in observability.ts and
+// sessions.ts. A bug in any preset boundary now requires a fix in one place.
+
+import { z } from '@hono/zod-openapi'
+
+export type RangePreset = 'today' | '24h' | '7d' | '30d' | 'all'
+export type Bucket = 'hour' | 'day'
+
+const HOUR_SECONDS = 3600
+const DAY_SECONDS = 86_400
+// Bucket boundary: hourly for ≤7d, daily for >7d. +60s slack so that
+// "exactly 7d" requests still resolve to hourly (the natural reading of "≤7d").
+const HOURLY_MAX_SECONDS = 7 * DAY_SECONDS + 60
+// Cap custom windows to a year and change. Without this, an attacker (or a
+// curious user) can type from=1970-01-01 and trigger a full table scan.
+const MAX_WINDOW_SECONDS = 366 * DAY_SECONDS
+
+/**
+ * Query schema accepted by routes that filter by date range. Validates that
+ * `from`/`to` are supplied together and that they are not combined with `range`.
+ */
+export const RangeQuerySchema = z
+  .object({
+    range: z.enum(['today', '24h', '7d', '30d', 'all']).optional(),
+    from: z.string().datetime().optional(),
+    to: z.string().datetime().optional(),
+  })
+  .refine((q) => !((q.from && !q.to) || (q.to && !q.from)), {
+    error: 'from and to must be provided together',
+  })
+  .refine((q) => !(q.range && (q.from || q.to)), {
+    error: 'use range OR from/to, not both',
+  })
+  .refine((q) => !(q.from && q.to) || Date.parse(q.from) < Date.parse(q.to), {
+    error: 'from must be earlier than to',
+  })
+
+export type RangeQueryInput = z.infer<typeof RangeQuerySchema>
+
+/**
+ * Lenient adapter for callers that hold a raw string from the wire (e.g. an
+ * upstream router validated a narrower enum that doesn't include `'all'`).
+ * Returns a valid {@link RangeQueryInput} — falls back to the `'7d'` default
+ * if the string isn't a known preset (or is missing).
+ */
+export function coerceRangeInput(raw: string | undefined): RangeQueryInput {
+  if (raw === undefined) return { range: '7d' }
+  const parsed = RangeQuerySchema.safeParse({ range: raw })
+  if (parsed.success && parsed.data.range !== undefined) return parsed.data
+  return { range: '7d' }
+}
+
+/**
+ * Resolved range descriptor. `fromIso`/`toIso` are null only for the `'all'`
+ * preset. `bucket` and `windowSeconds` are derived from the resolved span.
+ */
+export interface ResolvedRange {
+  fromIso: string | null
+  toIso: string | null
+  bucket: Bucket
+  windowSeconds: number
+}
+
+/**
+ * Resolves a range query into concrete from/to ISO strings plus bucket info.
+ * Defaults to `'7d'` when neither `range` nor `from`/`to` is supplied. Custom
+ * windows wider than {@link MAX_WINDOW_SECONDS} are clamped by pulling `from`
+ * forward — preserves the `to` anchor the caller actually cares about.
+ */
+export function parseRangeQuery(query: RangeQueryInput): ResolvedRange {
+  const now = new Date()
+
+  if (query.range === 'all') {
+    return {
+      fromIso: null,
+      toIso: null,
+      bucket: 'day',
+      windowSeconds: 0,
+    }
+  }
+
+  let fromIso: string
+  let toIso: string
+
+  if (query.from && query.to) {
+    fromIso = query.from
+    toIso = query.to
+  } else {
+    const preset: Exclude<RangePreset, 'all'> =
+      (query.range as Exclude<RangePreset, 'all'> | undefined) ?? '7d'
+    toIso = now.toISOString()
+    fromIso = computePresetFrom(now, preset)
+  }
+
+  let windowSeconds = Math.max(
+    1,
+    Math.round((Date.parse(toIso) - Date.parse(fromIso)) / 1000),
+  )
+  if (windowSeconds > MAX_WINDOW_SECONDS) {
+    fromIso = new Date(
+      Date.parse(toIso) - MAX_WINDOW_SECONDS * 1000,
+    ).toISOString()
+    windowSeconds = MAX_WINDOW_SECONDS
+  }
+  const bucket: Bucket = windowSeconds <= HOURLY_MAX_SECONDS ? 'hour' : 'day'
+  return { fromIso, toIso, bucket, windowSeconds }
+}
+
+function computePresetFrom(
+  now: Date,
+  preset: Exclude<RangePreset, 'all'>,
+): string {
+  switch (preset) {
+    case 'today': {
+      // Local-midnight start. Compute via the timezone offset so the page
+      // matches every other "today" filter in the app (which uses SQLite
+      // DATE('now','localtime')).
+      const offsetMs = now.getTimezoneOffset() * 60_000
+      const localMidnight = new Date(now.getTime() - offsetMs)
+      localMidnight.setUTCHours(0, 0, 0, 0)
+      return new Date(localMidnight.getTime() + offsetMs).toISOString()
+    }
+    case '24h':
+      return new Date(now.getTime() - 24 * HOUR_SECONDS * 1000).toISOString()
+    case '7d':
+      return new Date(now.getTime() - 7 * DAY_SECONDS * 1000).toISOString()
+    case '30d':
+      return new Date(now.getTime() - 30 * DAY_SECONDS * 1000).toISOString()
+  }
+}
+
+export interface BuildDateFilterOpts {
+  column: string
+  range: ResolvedRange
+}
+
+/**
+ * Parameter-bound filter clause + bindings. Caller appends `clause` to its
+ * WHERE and spreads `bindings` into the prepared statement.
+ *
+ * The `'all'` preset returns `{ clause: '1=1', bindings: [] }` — a no-op
+ * predicate that's safe in every SQL templating position (`WHERE ${clause}`,
+ * `AND ${clause}`, etc.). The slight noise from `AND 1=1` is the price of
+ * eliminating a footgun that would surface as a `WHERE ` syntax error if
+ * any caller's range enum ever widens to include `'all'`.
+ *
+ * `column` is interpolated directly into the clause and is never user input —
+ * it is always a literal in the route. Same trust model as the previous
+ * `windowFilter` helper.
+ */
+export function buildDateFilter(opts: BuildDateFilterOpts): {
+  clause: string
+  bindings: string[]
+} {
+  const { column, range } = opts
+  if (range.fromIso === null || range.toIso === null) {
+    return { clause: '1=1', bindings: [] }
+  }
+  return {
+    clause: `${column} >= ? AND ${column} < ?`,
+    bindings: [range.fromIso, range.toIso],
+  }
+}
+
+export interface BucketExprOpts {
+  column: string
+  bucket: Bucket
+}
+
+/**
+ * SQL bucket expression for grouping. Returns local-time bucketed strings:
+ *   hour → 'YYYY-MM-DD HH:00'
+ *   day  → 'YYYY-MM-DD'
+ */
+export function bucketExpr(opts: BucketExprOpts): string {
+  const { column, bucket } = opts
+  return bucket === 'hour'
+    ? `strftime('%Y-%m-%d %H:00', ${column}, 'localtime')`
+    : `DATE(${column}, 'localtime')`
+}
+
+/**
+ * Inlined-SQL filter clause for the calendar-day range presets used by the
+ * observability + queries modules. No bindings — the clause is embedded
+ * directly in a query template. Use {@link buildDateFilter} when sub-day
+ * precision or custom from/to is needed (e.g. tokens.ts hourly buckets).
+ *
+ * `column` is interpolated directly into SQL — callers must pass only string
+ * literals from a controlled set, never user input.
+ */
+export type Range = 'today' | '7d' | '30d'
+
+export function dateFilterFor(
+  range: Range,
+  column: string = 'timestamp',
+): string {
+  switch (range) {
+    case 'today':
+      return `DATE(${column}, 'localtime') = DATE('now', 'localtime')`
+    case '7d':
+      return `DATE(${column}, 'localtime') >= DATE('now', '-6 days', 'localtime')`
+    case '30d':
+      return `DATE(${column}, 'localtime') >= DATE('now', '-29 days', 'localtime')`
+  }
+}
+
+/**
+ * Filter clause for the `token_usage.date` column over the given range.
+ * Unlike {@link dateFilterFor}, this compares the column directly against
+ * `DATE('now', ...)` because the sync writer already stores it as a
+ * localtime day stamp — wrapping it in `DATE(col, 'localtime')` would be
+ * redundant and slightly slower at scan time.
+ */
+export function tokenUsageDateClause(range: Range): string {
+  switch (range) {
+    case 'today':
+      return "date = DATE('now', 'localtime')"
+    case '7d':
+      return "date >= DATE('now', '-6 days', 'localtime')"
+    case '30d':
+      return "date >= DATE('now', '-29 days', 'localtime')"
+  }
+}
+
+/**
+ * Validate and coerce a query string range param into a {@link Range}.
+ * Falls back to `'7d'` if the value isn't a recognised preset.
+ */
+export function parseRange(raw: unknown): Range {
+  if (raw === 'today' || raw === '7d' || raw === '30d') return raw
+  return '7d'
+}
+
+export interface BuildOlderThanFilterOpts {
+  column: string
+  olderThanDays: number
+}
+
+/**
+ * Filter clause for retention-style cutoffs ("rows whose local calendar day is
+ * before today − (N − 1) days"). Returns parameterized SQL — the cutoff is
+ * computed once in JS so the bound value is stable for the lifetime of the
+ * prepared statement. Callers spread `bindings` into `.run(...)`.
+ */
+export function buildOlderThanFilter(opts: BuildOlderThanFilterOpts): {
+  clause: string
+  bindings: string[]
+} {
+  const { column, olderThanDays } = opts
+  const cutoffIso = computeCutoffIso(new Date(), olderThanDays)
+  return {
+    clause: `DATE(${column}, 'localtime') < ?`,
+    bindings: [cutoffIso],
+  }
+}
+
+function computeCutoffIso(now: Date, olderThanDays: number): string {
+  // Match the previous template-literal semantics: keep `olderThanDays`
+  // worth of data, so the cutoff is the local-calendar date of
+  // (today − (olderThanDays − 1) days). Returns the bare YYYY-MM-DD string
+  // so SQLite's DATE() comparison is purely lexical against the bound value.
+  const offsetMs = now.getTimezoneOffset() * 60_000
+  const localNow = new Date(now.getTime() - offsetMs)
+  localNow.setUTCDate(localNow.getUTCDate() - (olderThanDays - 1))
+  const yyyy = localNow.getUTCFullYear()
+  const mm = String(localNow.getUTCMonth() + 1).padStart(2, '0')
+  const dd = String(localNow.getUTCDate()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd}`
+}
