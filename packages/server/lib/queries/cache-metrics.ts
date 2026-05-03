@@ -1,0 +1,87 @@
+import type { Database } from 'bun:sqlite'
+import { tokenUsageDateClause, type Range } from '../daybucket'
+
+const LOW_SAMPLE_BILLABLE_THRESHOLD = 10_000
+
+/**
+ * One row in the daily cache hit-rate trend. `billable_tokens` is the
+ * denominator used to compute `hit_rate` so callers can detect noise from
+ * low-sample days without recomputing it.
+ */
+export interface CacheMetricsDailyRow {
+  date: string
+  hit_rate: number
+  billable_tokens: number
+}
+
+/**
+ * Top-level cache efficiency summary. `low_sample` warns the dashboard not
+ * to over-react when the day's billable token count is below the noise
+ * threshold — the headline `hit_rate` is still numerically valid but
+ * statistically thin.
+ */
+export interface CacheMetricsResult {
+  hit_rate: number
+  low_sample: boolean
+  billable_tokens: number
+  daily: CacheMetricsDailyRow[]
+}
+
+interface RawCacheRow {
+  input: number | null
+  cache_read: number | null
+  cache_create: number | null
+}
+
+interface RawDailyCacheRow extends RawCacheRow {
+  date: string
+}
+
+function billableTokens(row: RawCacheRow): number {
+  return (row.input ?? 0) + (row.cache_read ?? 0) + (row.cache_create ?? 0)
+}
+
+function hitRate(row: RawCacheRow, billable: number): number {
+  if (billable === 0) return 0
+  return (row.cache_read ?? 0) / billable
+}
+
+/**
+ * Cache efficiency: aggregate hit rate over `range` plus a daily series.
+ * Zero billable tokens yield `hit_rate: 0` (never NaN/Infinity).
+ */
+export function getCacheMetrics(
+  db: Database,
+  range: Range,
+): CacheMetricsResult {
+  const dateClause = tokenUsageDateClause(range)
+
+  const totals = db
+    .prepare(
+      `SELECT SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${dateClause}`,
+    )
+    .get() as RawCacheRow
+  const billable = billableTokens(totals)
+
+  const dailyRows = db
+    .prepare(
+      `SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${dateClause} GROUP BY date ORDER BY date`,
+    )
+    .all() as RawDailyCacheRow[]
+
+  const daily: CacheMetricsDailyRow[] = dailyRows.map((d) => {
+    const dailyBillable = billableTokens(d)
+    return {
+      date: d.date,
+      hit_rate: hitRate(d, dailyBillable),
+      billable_tokens: dailyBillable,
+    }
+  })
+
+  return {
+    hit_rate: hitRate(totals, billable),
+    low_sample: billable < LOW_SAMPLE_BILLABLE_THRESHOLD,
+    billable_tokens: billable,
+    daily,
+  }
+}

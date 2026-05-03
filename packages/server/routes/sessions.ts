@@ -10,6 +10,11 @@ import {
   SubagentSchema,
   ToolCallSchema,
 } from '@helios/core'
+import {
+  getSessionOutcomes,
+  getSessionsByProject,
+  listSessions,
+} from '../lib/queries/session-stats'
 import { readSession, readSubagent } from '../lib/session_reader'
 import { syncSessions } from '../lib/sync_sessions'
 
@@ -473,49 +478,11 @@ export function sessionsRouter(db: Database) {
   const app = new OpenAPIHono()
 
   app.openapi(getSessions, (c) => {
-    const { page, limit, range, source, model, has_errors } =
-      c.req.valid('query')
-    const offset = (page - 1) * limit
-
-    let where = 'WHERE 1=1'
-    const args: (string | number | boolean | null)[] = []
-    if (range === 'today') {
-      where += " AND DATE(started_at,'localtime')=DATE('now','localtime')"
-    } else if (range === '7d') {
-      where +=
-        " AND DATE(started_at,'localtime')>=DATE('now','-6 days','localtime')"
-    } else {
-      where +=
-        " AND DATE(started_at,'localtime')>=DATE('now','-29 days','localtime')"
-    }
-    if (source) {
-      where += ' AND source=?'
-      args.push(source)
-    }
-    if (model) {
-      where += ' AND model=?'
-      args.push(model)
-    }
-    if (has_errors === 'true') {
-      where += ' AND error_count > 0'
-    }
-
-    const total = (
-      db
-        .prepare(`SELECT COUNT(*) AS n FROM sessions ${where}`)
-        .get(...args) as { n: number }
-    ).n
-    let sessions: z.infer<typeof SessionSchema>[]
+    const { has_errors, ...rest } = c.req.valid('query')
+    const hasErrors = has_errors === 'true'
+    let result: ReturnType<typeof listSessions>
     try {
-      sessions = z.array(SessionSchema).parse(
-        db
-          .prepare(`
-        SELECT session_id, source, cwd, git_branch, model, started_at, ended_at,
-               total_tokens, effective_tokens, cost_usd, error_count, stop_reason, title
-        FROM sessions ${where} ORDER BY started_at DESC LIMIT ? OFFSET ?
-      `)
-          .all(...args, limit, offset),
-      )
+      result = listSessions({ db, ...rest, hasErrors })
     } catch (err) {
       return c.json(
         {
@@ -524,8 +491,7 @@ export function sessionsRouter(db: Database) {
         500,
       )
     }
-
-    return c.json({ total, page, limit, sessions }, 200)
+    return c.json(result, 200)
   })
 
   app.openapi(getLive, (c) => {
@@ -628,39 +594,7 @@ export function sessionsRouter(db: Database) {
 
   app.openapi(getOutcomes, (c) => {
     const { range } = c.req.valid('query')
-    let dayFilter: string
-    if (range === 'today')
-      dayFilter = "DATE(started_at,'localtime') = DATE('now','localtime')"
-    else if (range === '7d')
-      dayFilter =
-        "DATE(started_at,'localtime') >= DATE('now','-6 days','localtime')"
-    else
-      dayFilter =
-        "DATE(started_at,'localtime') >= DATE('now','-29 days','localtime')"
-
-    const daily = db
-      .prepare(`
-      SELECT DATE(started_at,'localtime') AS date,
-        SUM(CASE WHEN error_count > 0 THEN 1 ELSE 0 END) AS errored,
-        SUM(CASE WHEN rate_limit_hit=1 AND error_count=0 THEN 1 ELSE 0 END) AS rate_limited,
-        SUM(CASE WHEN stop_reason='max_tokens' AND rate_limit_hit=0 AND error_count=0 THEN 1 ELSE 0 END) AS truncated,
-        SUM(CASE WHEN ended_at IS NULL AND rate_limit_hit=0 AND error_count=0 AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN 1 ELSE 0 END) AS unfinished,
-        SUM(CASE WHEN ended_at IS NOT NULL AND error_count=0 AND rate_limit_hit=0 AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN 1 ELSE 0 END) AS ok,
-        COUNT(*) AS total
-      FROM sessions WHERE ${dayFilter}
-      GROUP BY date ORDER BY date
-    `)
-      .all() as {
-      date: string
-      errored: number
-      rate_limited: number
-      truncated: number
-      unfinished: number
-      ok: number
-      total: number
-    }[]
-
-    return c.json({ daily }, 200)
+    return c.json(getSessionOutcomes(db, range), 200)
   })
 
   app.openapi(getProjectList, (c) => {
@@ -684,29 +618,7 @@ export function sessionsRouter(db: Database) {
 
   app.openapi(getByProject, (c) => {
     const { range } = c.req.valid('query')
-    let dayFilter: string
-    if (range === 'today')
-      dayFilter = "DATE(started_at,'localtime') = DATE('now','localtime')"
-    else if (range === '7d')
-      dayFilter =
-        "DATE(started_at,'localtime') >= DATE('now','-6 days','localtime')"
-    else
-      dayFilter =
-        "DATE(started_at,'localtime') >= DATE('now','-29 days','localtime')"
-
-    const projects = db
-      .prepare(`
-      SELECT cwd, COUNT(*) AS session_count, SUM(effective_tokens) AS effective_tokens
-      FROM sessions WHERE cwd IS NOT NULL AND ${dayFilter}
-      GROUP BY cwd ORDER BY effective_tokens DESC LIMIT 20
-    `)
-      .all() as {
-      cwd: string
-      session_count: number
-      effective_tokens: number | null
-    }[]
-
-    return c.json({ projects }, 200)
+    return c.json(getSessionsByProject(db, range), 200)
   })
 
   app.openapi(getSessionDetail, (c) => {
