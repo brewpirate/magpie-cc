@@ -1,4 +1,9 @@
 import type { Database } from 'bun:sqlite'
+import {
+  buildDateFilter,
+  coerceRangeInput,
+  parseRangeQuery,
+} from './date-range-filter'
 
 export interface McpServerStats {
   server: string
@@ -25,7 +30,9 @@ export interface McpToolStats {
  * 3. mcp_stats table (from manual measure run)
  */
 export function getMcpServers(db: Database, range: string): McpServerStats[] {
-  const rangeSql = rangeToSql(range, 'timestamp')
+  const resolved = parseRangeQuery(coerceRangeInput(range))
+  const otelDf = buildDateFilter({ column: 'timestamp', range: resolved })
+  const tcDf = buildDateFilter({ column: 'ts', range: resolved })
 
   // Source 1: OTEL events
   const otelRows = db
@@ -39,10 +46,10 @@ export function getMcpServers(db: Database, range: string): McpServerStats[] {
     WHERE event_name = 'tool_result'
       AND mcp_server_name IS NOT NULL
       AND mcp_server_name != ''
-      ${rangeSql ? `AND ${rangeSql}` : ''}
+      ${otelDf.clause ? `AND ${otelDf.clause}` : ''}
     GROUP BY mcp_server_name
   `)
-    .all() as Array<{
+    .all(...otelDf.bindings) as Array<{
     server: string
     total_calls: number
     error_count: number
@@ -61,11 +68,11 @@ export function getMcpServers(db: Database, range: string): McpServerStats[] {
       MAX(ts) AS last_seen
     FROM tool_calls
     WHERE tool_name LIKE 'mcp__%'
-      ${range !== 'all' ? `AND ${rangeToSql(range, 'ts')}` : ''}
+      ${tcDf.clause ? `AND ${tcDf.clause}` : ''}
     GROUP BY server
     HAVING server IS NOT NULL AND server != ''
   `)
-    .all() as Array<{
+    .all(...tcDf.bindings) as Array<{
     server: string
     total_calls: number
     error_count: number
@@ -109,7 +116,9 @@ export function getMcpToolStats(
   server: string,
   range: string,
 ): McpToolStats[] {
-  const rangeSql = rangeToSql(range, 'timestamp')
+  const resolved = parseRangeQuery(coerceRangeInput(range))
+  const otelDf = buildDateFilter({ column: 'timestamp', range: resolved })
+  const tcDf = buildDateFilter({ column: 'ts', range: resolved })
 
   // Source 1: OTEL events
   const otelRows = db
@@ -123,10 +132,10 @@ export function getMcpToolStats(
     WHERE event_name = 'tool_result'
       AND mcp_server_name = ?
       AND mcp_tool_name IS NOT NULL
-      ${rangeSql ? `AND ${rangeSql}` : ''}
+      ${otelDf.clause ? `AND ${otelDf.clause}` : ''}
     GROUP BY mcp_tool_name
   `)
-    .all(server) as Array<{
+    .all(server, ...otelDf.bindings) as Array<{
     tool: string
     call_count: number
     avg_ms: number | null
@@ -157,10 +166,10 @@ export function getMcpToolStats(
       SUM(CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END) AS errors
     FROM tool_calls
     WHERE tool_name LIKE ?
-      ${range !== 'all' ? `AND ${rangeToSql(range, 'ts')}` : ''}
+      ${tcDf.clause ? `AND ${tcDf.clause}` : ''}
     GROUP BY tool
   `)
-    .all(prefix.length + 1, `${prefix}%`) as typeof otelRows
+    .all(prefix.length + 1, `${prefix}%`, ...tcDf.bindings) as typeof otelRows
 
   return jsonlRows.map((r) => ({
     tool: r.tool,
@@ -170,13 +179,4 @@ export function getMcpToolStats(
     maxMs: r.max_ms,
     errorRate: r.call_count > 0 ? r.errors / r.call_count : 0,
   }))
-}
-
-function rangeToSql(range: string, col: string): string {
-  if (range === 'all') return ''
-  if (range === '7d')
-    return `DATE(${col}, 'localtime') >= DATE('now', '-6 days', 'localtime')`
-  if (range === '30d')
-    return `DATE(${col}, 'localtime') >= DATE('now', '-29 days', 'localtime')`
-  return `DATE(${col}, 'localtime') = DATE('now', 'localtime')`
 }

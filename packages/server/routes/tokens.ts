@@ -3,10 +3,10 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { ErrorSchema } from '@helios/core'
 import {
   bucketExpr,
-  parseWindow,
-  type ResolvedWindow,
-  windowFilter,
-} from '../lib/window'
+  buildDateFilter,
+  parseRangeQuery,
+  type ResolvedRange,
+} from '../lib/date-range-filter'
 
 // Common query schema shared by every endpoint on this router.
 // Flat object (not ZodIntersection) so hono/zod-openapi accepts it as RouteParameter.
@@ -312,7 +312,7 @@ const getSummary = createRoute({
 // daily → sessions grouped by DATE(started_at). Both produce the same shape.
 function queryTimeline(
   db: Database,
-  w: ResolvedWindow,
+  w: ResolvedRange,
   cwd: string | undefined,
 ): Array<{
   ts: string
@@ -323,8 +323,8 @@ function queryTimeline(
   cost_usd: number | null
 }> {
   if (w.bucket === 'hour') {
-    const bx = bucketExpr('e.timestamp', 'hour')
-    const wf = windowFilter('e.timestamp', w)
+    const bx = bucketExpr({ column: 'e.timestamp', bucket: 'hour' })
+    const wf = buildDateFilter({ column: 'e.timestamp', range: w })
     const join = cwd ? 'JOIN sessions s USING (session_id)' : ''
     const cwdClause = cwd ? 'AND s.cwd = ?' : ''
     const sql = `
@@ -341,7 +341,7 @@ function queryTimeline(
       GROUP BY ts
       ORDER BY ts
     `
-    const binds = cwd ? [...wf.binds, cwd] : wf.binds
+    const binds = cwd ? [...wf.bindings, cwd] : wf.bindings
     return db.prepare(sql).all(...binds) as Array<{
       ts: string
       input: number
@@ -352,8 +352,8 @@ function queryTimeline(
     }>
   }
   // daily branch — sessions
-  const bx = bucketExpr('started_at', 'day')
-  const wf = windowFilter('started_at', w)
+  const bx = bucketExpr({ column: 'started_at', bucket: 'day' })
+  const wf = buildDateFilter({ column: 'started_at', range: w })
   const cwdClause = cwd ? 'AND cwd = ?' : ''
   const sql = `
     SELECT ${bx} AS ts,
@@ -368,7 +368,7 @@ function queryTimeline(
     GROUP BY ts
     ORDER BY ts
   `
-  const binds = cwd ? [...wf.binds, cwd] : wf.binds
+  const binds = cwd ? [...wf.bindings, cwd] : wf.bindings
   return db.prepare(sql).all(...binds) as Array<{
     ts: string
     input: number
@@ -400,10 +400,10 @@ const TOP_N_PROJECTS = 10
 // honestly ("5-min avg") instead of pretending it's per-minute precision.
 function queryPeakBurn(
   db: Database,
-  w: ResolvedWindow,
+  w: ResolvedRange,
   cwd: string | undefined,
 ): { tok_per_min: number; window_minutes: number; ts: string } | null {
-  const wf = windowFilter('e.timestamp', w)
+  const wf = buildDateFilter({ column: 'e.timestamp', range: w })
   const join = cwd ? 'JOIN sessions s USING (session_id)' : ''
   const cwdClause = cwd ? 'AND s.cwd = ?' : ''
   // Bucket boundary: round down to nearest 5-minute mark in localtime.
@@ -422,7 +422,7 @@ function queryPeakBurn(
     ORDER BY toks DESC
     LIMIT 1
   `
-  const binds = cwd ? [...wf.binds, cwd] : wf.binds
+  const binds = cwd ? [...wf.bindings, cwd] : wf.bindings
   const row = db.prepare(sql).get(...binds) as
     | { bucket: string; toks: number }
     | undefined
@@ -441,18 +441,18 @@ export function tokensRouter(db: Database) {
     const q = c.req.valid('query')
     const err = validateWindow(q)
     if (err) return c.json({ error: err }, 400)
-    const w = parseWindow(q)
+    const w = parseRangeQuery(q)
     const points = queryTimeline(db, w, q.cwd)
     return c.json({ bucket: w.bucket, points }, 200)
   })
 
   app.openapi(getPromptDistribution, (c) => {
     const q = c.req.valid('query')
-    const w = parseWindow(q)
-    const wf = windowFilter('e.timestamp', w)
+    const w = parseRangeQuery(q)
+    const wf = buildDateFilter({ column: 'e.timestamp', range: w })
     const join = q.cwd ? 'JOIN sessions s USING (session_id)' : ''
     const cwdClause = q.cwd ? 'AND s.cwd = ?' : ''
-    const binds = q.cwd ? [...wf.binds, q.cwd] : wf.binds
+    const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
     const lengths = (
       db
         .prepare(
@@ -514,10 +514,10 @@ export function tokensRouter(db: Database) {
 
   app.openapi(getByModel, (c) => {
     const q = c.req.valid('query')
-    const w = parseWindow(q)
-    const wf = windowFilter('started_at', w)
+    const w = parseRangeQuery(q)
+    const wf = buildDateFilter({ column: 'started_at', range: w })
     const cwdClause = q.cwd ? 'AND cwd = ?' : ''
-    const binds = q.cwd ? [...wf.binds, q.cwd] : wf.binds
+    const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
     const rows = db
       .prepare(
         `SELECT COALESCE(model, 'unknown') AS model,
@@ -545,8 +545,8 @@ export function tokensRouter(db: Database) {
 
   app.openapi(getByProject, (c) => {
     const q = c.req.valid('query')
-    const w = parseWindow(q)
-    const wf = windowFilter('started_at', w)
+    const w = parseRangeQuery(q)
+    const wf = buildDateFilter({ column: 'started_at', range: w })
     // by-project ignores its own cwd filter (would always return one row).
     // The page's cwd filter is for cross-panel filtering, not for narrowing
     // this panel.
@@ -561,7 +561,7 @@ export function tokensRouter(db: Database) {
          GROUP BY cwd
          ORDER BY effective_tokens DESC NULLS LAST`,
       )
-      .all(...wf.binds) as Array<{
+      .all(...wf.bindings) as Array<{
       cwd: string
       tokens: number
       effective_tokens: number
@@ -599,7 +599,7 @@ export function tokensRouter(db: Database) {
 
   app.openapi(getCacheLeverage, (c) => {
     const q = c.req.valid('query')
-    const w = parseWindow(q)
+    const w = parseRangeQuery(q)
     const points = queryTimeline(db, w, q.cwd).map((p) => {
       const billable = p.input + p.cache_read + p.cache_create
       const hitDenom = p.cache_read + p.input
@@ -656,15 +656,15 @@ export function tokensRouter(db: Database) {
 
   app.openapi(getSessions, (c) => {
     const q = c.req.valid('query')
-    const w = parseWindow(q)
-    const wf = windowFilter('started_at', w)
+    const w = parseRangeQuery(q)
+    const wf = buildDateFilter({ column: 'started_at', range: w })
     const cwdClause = q.cwd ? 'AND cwd = ?' : ''
     let orderCol: string
     if (q.sort === 'tokens') orderCol = 'total_tokens'
     else if (q.sort === 'cost') orderCol = 'cost_usd'
     else if (q.sort === 'started_at') orderCol = 'started_at'
     else orderCol = 'effective_tokens'
-    const itemsBinds = q.cwd ? [...wf.binds, q.cwd] : wf.binds
+    const itemsBinds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
     const items = db
       .prepare(
         `SELECT session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at
@@ -695,7 +695,7 @@ export function tokensRouter(db: Database) {
 
   app.openapi(getSummary, (c) => {
     const q = c.req.valid('query')
-    const w = parseWindow(q)
+    const w = parseRangeQuery(q)
     const points = queryTimeline(db, w, q.cwd)
     let input = 0,
       output = 0,

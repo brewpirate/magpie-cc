@@ -1,5 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { execWrite } from '../db'
+import { buildOlderThanFilter } from './date-range-filter'
 
 export function runRetention(db: Database): {
   otelDeleted: number
@@ -15,23 +16,27 @@ export function runRetention(db: Database): {
   let toolCallsDeleted = 0
 
   if (otelDays > 0) {
+    const filter = buildOlderThanFilter({
+      column: 'received_at',
+      olderThanDays: otelDays,
+    })
     const result = execWrite(db, () =>
       db
-        .prepare(
-          `DELETE FROM otel_events WHERE DATE(received_at, 'localtime') < DATE('now', '-${otelDays - 1} days', 'localtime')`,
-        )
-        .run(),
+        .prepare(`DELETE FROM otel_events WHERE ${filter.clause}`)
+        .run(...filter.bindings),
     )
     otelDeleted = result.changes
   }
 
   if (toolCallsDays > 0) {
+    const filter = buildOlderThanFilter({
+      column: 'ts',
+      olderThanDays: toolCallsDays,
+    })
     const result = execWrite(db, () =>
       db
-        .prepare(
-          `DELETE FROM tool_calls WHERE DATE(ts, 'localtime') < DATE('now', '-${toolCallsDays - 1} days', 'localtime')`,
-        )
-        .run(),
+        .prepare(`DELETE FROM tool_calls WHERE ${filter.clause}`)
+        .run(...filter.bindings),
     )
     toolCallsDeleted = result.changes
   }
