@@ -358,11 +358,16 @@ describe("assignParentToolUseIds — pure function", () => {
       { tool_use_id: "toolu_B", ts: "2026-01-01T00:00:00.001Z" },
     ];
     const result = assignParentToolUseIds(subagents, parentToolUses);
-    const links = result.map((r) => r.parent_tool_use_id);
+    const links = result.map((assignment) => assignment.parent_tool_use_id);
     expect(new Set(links).size).toBe(2);
     expect(links).not.toContain(null);
     // Sequential zip: earliest subagent claims earliest tool_use.
-    const byAgent = new Map(result.map((r) => [r.agent_id, r.parent_tool_use_id]));
+    const byAgent = new Map(
+      result.map((assignment) => [
+        assignment.agent_id,
+        assignment.parent_tool_use_id,
+      ]),
+    );
     expect(byAgent.get("a1")).toBe("toolu_A");
     expect(byAgent.get("a2")).toBe("toolu_B");
   });
@@ -388,7 +393,9 @@ describe("assignParentToolUseIds — pure function", () => {
       { tool_use_id: "toolu_X", ts: "2026-01-01T00:00:00.000Z" },
     ];
     const result = assignParentToolUseIds(subagents, parentToolUses);
-    const bound = result.filter((r) => r.parent_tool_use_id !== null);
+    const bound = result.filter(
+      (assignment) => assignment.parent_tool_use_id !== null,
+    );
     expect(bound).toHaveLength(1);
     expect(bound[0]!.parent_tool_use_id).toBe("toolu_X");
     expect(bound[0]!.agent_id).toBe("a1");
@@ -407,14 +414,18 @@ describe("assignParentToolUseIds — pure function", () => {
     ];
     const refSet = new Set(
       assignParentToolUseIds(subagents, parentToolUses).map(
-        (a) => `${a.agent_id}:${a.parent_tool_use_id}`,
+        (assignment) =>
+          `${assignment.agent_id}:${assignment.parent_tool_use_id}`,
       ),
     );
     const reversedSet = new Set(
       assignParentToolUseIds(
         [...subagents].reverse(),
         [...parentToolUses].reverse(),
-      ).map((a) => `${a.agent_id}:${a.parent_tool_use_id}`),
+      ).map(
+        (assignment) =>
+          `${assignment.agent_id}:${assignment.parent_tool_use_id}`,
+      ),
     );
     expect(reversedSet).toEqual(refSet);
     expect(refSet.has("a1:toolu_A")).toBe(true);

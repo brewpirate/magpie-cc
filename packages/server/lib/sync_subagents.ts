@@ -569,8 +569,12 @@ export function syncSubagents(
     // emitted Claude Code blocks; "Task" is included defensively in case the
     // naming ever flips.
     const subagentTimes = rollups
-      .map((r) => (r.started_at ? Date.parse(r.started_at) : null))
-      .filter((v): v is number => v != null)
+      .map((rollup) =>
+        rollup.started_at ? Date.parse(rollup.started_at) : null,
+      )
+      .filter(
+        (subagentTime): subagentTime is number => subagentTime != null,
+      )
 
     let parentToolUses: ParentToolUse[] = []
     if (subagentTimes.length > 0) {
@@ -593,17 +597,23 @@ export function syncSubagents(
     }
 
     const assignments = assignParentToolUseIds(
-      rollups.map((r) => ({ agent_id: r.agent_id, started_at: r.started_at })),
+      rollups.map((rollup) => ({
+        agent_id: rollup.agent_id,
+        started_at: rollup.started_at,
+      })),
       parentToolUses,
     )
     const linkByAgent = new Map(
-      assignments.map((a) => [a.agent_id, a.parent_tool_use_id]),
+      assignments.map((assignment) => [
+        assignment.agent_id,
+        assignment.parent_tool_use_id,
+      ]),
     )
-    for (const r of rollups) {
-      r.parent_tool_use_id = linkByAgent.get(r.agent_id) ?? null
+    for (const rollup of rollups) {
+      rollup.parent_tool_use_id = linkByAgent.get(rollup.agent_id) ?? null
       batch.push({
-        rollup: r,
-        sortedKey: r.started_at ? Date.parse(r.started_at) : 0,
+        rollup,
+        sortedKey: rollup.started_at ? Date.parse(rollup.started_at) : 0,
       })
     }
   }
