@@ -157,9 +157,7 @@ export function accumulateLines(
         const inputTokens = Number(usage.input_tokens ?? 0)
         const outputTokens = Number(usage.output_tokens ?? 0)
         const cacheReadTokens = Number(usage.cache_read_input_tokens ?? 0)
-        const cacheCreateTokens = Number(
-          usage.cache_creation_input_tokens ?? 0,
-        )
+        const cacheCreateTokens = Number(usage.cache_creation_input_tokens ?? 0)
         acc.inputTokens += inputTokens
         acc.outputTokens += outputTokens
         acc.cacheReadTokens += cacheReadTokens
@@ -358,10 +356,7 @@ export async function syncSessions(
 
         if (bytesRead === 0) continue
 
-        const newLines = buf
-          .subarray(0, bytesRead)
-          .toString('utf8')
-          .split('\n')
+        const newLines = buf.subarray(0, bytesRead).toString('utf8').split('\n')
 
         // Build or update accumulator
         const acc =
