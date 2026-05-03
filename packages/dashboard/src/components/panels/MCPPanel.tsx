@@ -68,7 +68,11 @@ function ServerRow({
   defaultOpen: boolean
 }) {
   const [open, setOpen] = useState(defaultOpen)
-  const { data, isLoading } = useMcpTools(server.server, range, open)
+  const { data, isLoading } = useMcpTools({
+    server: server.server,
+    range,
+    enabled: open,
+  })
 
   const toolTable = !data?.tools.length ? (
     <p className="px-8 py-2 text-text-subtle text-xs">No tool data for range</p>

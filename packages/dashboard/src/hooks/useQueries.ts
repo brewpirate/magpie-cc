@@ -183,13 +183,19 @@ export const useMcp = (range = '7d') => mcpQuery(range)
 
 // Hand-written: passes `enabled` to useQuery, which the hookFor factory does
 // not support. Inlining keeps the gate behavior obvious at the call site.
-export const useMcpTools = (server: string, range = '7d', enabled = true) =>
-  useQuery({
+export const useMcpTools = (opts: {
+  server: string
+  range?: string
+  enabled?: boolean
+}) => {
+  const { server, range = '7d', enabled = true } = opts
+  return useQuery({
     queryKey: ['mcpTools', server, range],
     queryFn: () => api.mcpTools(server, range),
     enabled,
     staleTime: 60_000,
   })
+}
 
 const skillsQuery = hookFor<
   [Record<string, string> | undefined],
@@ -202,7 +208,6 @@ const skillsQuery = hookFor<
 export const useSkills = (params?: Record<string, string>) =>
   skillsQuery(params)
 
-// Phase 2
 const tasksQuery = hookFor<
   [Record<string, string> | undefined],
   Awaited<ReturnType<typeof api.tasks>>
