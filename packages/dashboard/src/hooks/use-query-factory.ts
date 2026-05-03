@@ -5,10 +5,7 @@ import { useQuery, type UseQueryResult } from '@tanstack/react-query'
  * resolved data type (`TResult`) are inferred from `queryFn`, so call sites
  * preserve full type safety without manual annotations.
  */
-export interface HookForOpts<
-  TArgs extends readonly unknown[],
-  TResult,
-> {
+export interface HookForOpts<TArgs extends readonly unknown[], TResult> {
   /**
    * Stable string prefix for the TanStack queryKey. The hook appends each
    * call-arg after this prefix, so a hook built with `queryKey: 'tokenUsage'`
@@ -34,10 +31,7 @@ export interface HookForOpts<
  * arguments through positionally if you need to preserve a fixed key length
  * across optional parameters.
  */
-export function hookFor<
-  TArgs extends readonly unknown[],
-  TResult,
->(
+export function hookFor<TArgs extends readonly unknown[], TResult>(
   opts: HookForOpts<TArgs, TResult>,
 ): (...args: TArgs) => UseQueryResult<TResult, Error> {
   const { queryKey, queryFn, staleTime, refetchInterval } = opts

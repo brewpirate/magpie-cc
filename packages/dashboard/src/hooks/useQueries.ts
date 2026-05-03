@@ -127,7 +127,10 @@ export const useTokensSummary = hookFor({
 // Wraps the factory so callers can omit `opts` while preserving the legacy
 // queryKey shape `['tokensSessions', q, opts]` when `opts` is undefined.
 const tokensSessionsQuery = hookFor<
-  [TokensQuery, { limit?: number; offset?: number; sort?: TokensSort } | undefined],
+  [
+    TokensQuery,
+    { limit?: number; offset?: number; sort?: TokensSort } | undefined,
+  ],
   Awaited<ReturnType<typeof api.tokensSessions>>
 >({
   queryKey: 'tokensSessions',
