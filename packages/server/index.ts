@@ -200,7 +200,14 @@ setInterval(async () => {
   if (syncRunning) return
   syncRunning = true
   try {
-    await syncSessions(db)
+    const syncResult = await syncSessions(db)
+    db.prepare(
+      `INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES (?,?,?)`,
+    ).run(
+      'last_sync_result',
+      JSON.stringify(syncResult),
+      new Date().toISOString(),
+    )
     // Subagent sync runs after main sync so tool_calls is populated for the
     // parent_tool_use_id correlation.
     syncSubagents(db)
