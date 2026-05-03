@@ -148,7 +148,8 @@ export const terminalWs = {
 
     try {
       if (msg.type === 'input') s.proc.terminal!.write(msg.data)
-      else if (msg.type === 'resize') s.proc.terminal!.resize(msg.cols, msg.rows)
+      else if (msg.type === 'resize')
+        s.proc.terminal!.resize(msg.cols, msg.rows)
       else if (msg.type === 'kill') destroySession(s)
     } catch (err) {
       try {

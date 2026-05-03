@@ -48,7 +48,8 @@ try {
         warn('No OTEL events yet — is OTEL enabled in ~/.claude/settings.json?')
       } else {
         const age = (Date.now() - new Date(lastEvent).getTime()) / MS_PER_SECOND
-        if (age < SECONDS_PER_HOUR) pass(`Last OTEL event: ${Math.round(age)}s ago`)
+        if (age < SECONDS_PER_HOUR)
+          pass(`Last OTEL event: ${Math.round(age)}s ago`)
         else
           warn(
             `Last OTEL event: ${Math.round(age / SECONDS_PER_HOUR)}h ago — Claude Code may not be running`,

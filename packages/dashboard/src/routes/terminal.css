@@ -1,6 +1,7 @@
 @font-face {
   font-family: "JetBrainsMono Nerd Font";
-  src: url("../../public/fonts/JetBrainsMonoNerdFont-Regular.ttf") format("truetype");
+  src: url("../../public/fonts/JetBrainsMonoNerdFont-Regular.ttf")
+    format("truetype");
   font-weight: 400;
   font-style: normal;
   font-display: swap;

@@ -21,8 +21,7 @@ const TokensQ = z.object({
 function validateWindow(q: { range?: string; from?: string; to?: string }) {
   if ((q.from && !q.to) || (q.to && !q.from))
     return 'from and to must be provided together'
-  if (q.range && (q.from || q.to))
-    return 'use range OR from/to, not both'
+  if (q.range && (q.from || q.to)) return 'use range OR from/to, not both'
   if (q.from && q.to && Date.parse(q.from) >= Date.parse(q.to))
     return 'from must be earlier than to'
   return null

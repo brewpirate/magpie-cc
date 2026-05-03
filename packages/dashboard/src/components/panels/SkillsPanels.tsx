@@ -87,7 +87,10 @@ export function SkillsRegistry() {
           <button
             type="button"
             onClick={() => {
-              api.syncSkills().then(() => refetch()).catch(() => {})
+              api
+                .syncSkills()
+                .then(() => refetch())
+                .catch(() => {})
             }}
             className="font-mono text-text-subtle text-xs transition-colors hover:text-text-dim"
           >

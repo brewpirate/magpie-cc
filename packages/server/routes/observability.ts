@@ -937,7 +937,9 @@ export function observabilityRouter(db: Database) {
         session_count: row.session_count,
         total_cost: row.total_cost,
         median_cost:
-          costs.length > 0 ? (costs[Math.floor(costs.length / 2)] ?? null) : null,
+          costs.length > 0
+            ? (costs[Math.floor(costs.length / 2)] ?? null)
+            : null,
       }
     })
     const daily = db

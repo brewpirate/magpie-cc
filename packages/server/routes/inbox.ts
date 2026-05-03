@@ -3,11 +3,7 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
 import { execWrite } from '../db'
 import { injectMessage } from '../lib/dispatcher'
-import {
-  ErrorSchema,
-  InboxMessageSchema,
-  OkSchema,
-} from '@helios/core'
+import { ErrorSchema, InboxMessageSchema, OkSchema } from '@helios/core'
 
 const MsgIdParam = z.object({ id: z.string() })
 

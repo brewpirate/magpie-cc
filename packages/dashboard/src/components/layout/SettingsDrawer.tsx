@@ -36,7 +36,9 @@ function TerminalAccessSection({ open }: { open: boolean }) {
     setIsBusy(true)
     setError(null)
     try {
-      const response = await fetch('/api/terminal/totp/setup', { method: 'POST' })
+      const response = await fetch('/api/terminal/totp/setup', {
+        method: 'POST',
+      })
       const data = PendingTotpSchema.parse(await response.json())
       setPending(data)
       setTotpCode('')
@@ -60,7 +62,11 @@ function TerminalAccessSection({ open }: { open: boolean }) {
       if (!response.ok) {
         const raw = await response.json().catch(() => ({}))
         const parsed = TotpErrorSchema.safeParse(raw)
-        setError(parsed.success && parsed.data.error ? parsed.data.error : `verify failed (${response.status})`)
+        setError(
+          parsed.success && parsed.data.error
+            ? parsed.data.error
+            : `verify failed (${response.status})`,
+        )
         return
       }
       setPending(null)

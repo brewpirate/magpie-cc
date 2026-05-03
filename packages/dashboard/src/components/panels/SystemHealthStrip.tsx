@@ -34,7 +34,9 @@ function Pill({
       className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 font-mono text-xs ${isWarning ? 'border-status-amber/30 bg-status-amber/10 text-status-amber' : 'border-border bg-surface-2 text-text-dim'}`}
     >
       <span className="text-text-subtle">{label}</span>
-      <span className={isWarning ? 'text-status-amber' : 'text-text'}>{value}</span>
+      <span className={isWarning ? 'text-status-amber' : 'text-text'}>
+        {value}
+      </span>
     </div>
   )
 }

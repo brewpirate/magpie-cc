@@ -56,11 +56,14 @@ const tsrProc = Bun.spawn([process.execPath, 'x', 'tsr', 'watch'], {
   stderr: 'inherit',
 })
 
-const debouncedBuild = debounce(() => { void runBuild() }, 200)
+const debouncedBuild = debounce(() => {
+  void runBuild()
+}, 200)
 
 // Watch source files — exclude routeTree.gen.ts to avoid a rebuild loop
 watch(resolve(rootDir, 'src'), { recursive: true }, (_event, filename) => {
-  if (typeof filename === 'string' && filename.endsWith('routeTree.gen.ts')) return
+  if (typeof filename === 'string' && filename.endsWith('routeTree.gen.ts'))
+    return
   debouncedBuild()
 })
 watch(resolve(rootDir, 'index.html'), () => debouncedBuild())
@@ -88,11 +91,17 @@ const server = Bun.serve({
 
     // API proxy — body is streamed so SSE endpoints (/api/firehose, session streams) work
     if (url.pathname.startsWith('/api') || url.pathname.startsWith('/v1')) {
-      const upstream = await fetch(`${API_ORIGIN}${url.pathname}${url.search}`, {
-        method: request.method,
-        headers: request.headers,
-        body: request.method !== 'GET' && request.method !== 'HEAD' ? request.body : undefined,
-      })
+      const upstream = await fetch(
+        `${API_ORIGIN}${url.pathname}${url.search}`,
+        {
+          method: request.method,
+          headers: request.headers,
+          body:
+            request.method !== 'GET' && request.method !== 'HEAD'
+              ? request.body
+              : undefined,
+        },
+      )
       return new Response(upstream.body, {
         status: upstream.status,
         headers: upstream.headers,
@@ -105,9 +114,12 @@ const server = Bun.serve({
     if (await file.exists()) {
       if (pathname === '/index.html') {
         const html = await file.text()
-        return new Response(html.replace('</body>', `${DEV_RELOAD_SCRIPT}</body>`), {
-          headers: { 'Content-Type': 'text/html' },
-        })
+        return new Response(
+          html.replace('</body>', `${DEV_RELOAD_SCRIPT}</body>`),
+          {
+            headers: { 'Content-Type': 'text/html' },
+          },
+        )
       }
       return new Response(file)
     }
@@ -115,9 +127,12 @@ const server = Bun.serve({
     // SPA fallback — let TanStack Router handle client-side routing
     const indexFile = Bun.file(resolve(distDir, 'index.html'))
     const html = await indexFile.text()
-    return new Response(html.replace('</body>', `${DEV_RELOAD_SCRIPT}</body>`), {
-      headers: { 'Content-Type': 'text/html' },
-    })
+    return new Response(
+      html.replace('</body>', `${DEV_RELOAD_SCRIPT}</body>`),
+      {
+        headers: { 'Content-Type': 'text/html' },
+      },
+    )
   },
 })
 

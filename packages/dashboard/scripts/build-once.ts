@@ -21,4 +21,7 @@ if (!result.success) {
   process.exit(1)
 }
 
-await cp(resolve(rootDir, 'public'), resolve(rootDir, 'dist'), { recursive: true, force: true })
+await cp(resolve(rootDir, 'public'), resolve(rootDir, 'dist'), {
+  recursive: true,
+  force: true,
+})

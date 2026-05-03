@@ -50,7 +50,9 @@ const getSystemState = createRoute({
   summary: 'Key-value system state',
   responses: {
     200: {
-      content: { 'application/json': { schema: z.record(z.string(), z.string()) } },
+      content: {
+        'application/json': { schema: z.record(z.string(), z.string()) },
+      },
       description: 'OK',
     },
   },

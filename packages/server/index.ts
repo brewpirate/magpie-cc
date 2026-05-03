@@ -270,4 +270,6 @@ const httpServer = Bun.serve<{ sid: string }, never>({
   },
 })
 
-console.log(`Server running at http://${httpServer.hostname}:${httpServer.port}`)
+console.log(
+  `Server running at http://${httpServer.hostname}:${httpServer.port}`,
+)

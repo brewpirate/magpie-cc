@@ -36,20 +36,85 @@ export function initSchema(db: Database): void {
     db.exec(ddl)
   }
   // Additive migrations for existing databases
-  migrateAddColumn({ db, table: 'ops_tasks', column: 'priority', definition: "TEXT NOT NULL DEFAULT 'medium'" })
-  migrateAddColumn({ db, table: 'ops_tasks', column: 'quadrant', definition: 'TEXT' })
-  migrateAddColumn({ db, table: 'ops_tasks', column: 'requires_approval', definition: 'INTEGER NOT NULL DEFAULT 0' })
-  migrateAddColumn({ db, table: 'ops_tasks', column: 'risk_level', definition: "TEXT NOT NULL DEFAULT 'low'" })
-  migrateAddColumn({ db, table: 'ops_tasks', column: 'dry_run', definition: 'INTEGER NOT NULL DEFAULT 0' })
-  migrateAddColumn({ db, table: 'ops_tasks', column: 'execution_mode', definition: "TEXT NOT NULL DEFAULT 'stream'" })
-  migrateAddColumn({ db, table: 'ops_tasks', column: 'assigned_skill', definition: 'TEXT' })
-  migrateAddColumn({ db, table: 'ops_tasks', column: 'approved_at', definition: 'TEXT' })
-  migrateAddColumn({ db, table: 'ops_tasks', column: 'duration_ms', definition: 'INTEGER' })
-  migrateAddColumn({ db, table: 'ops_tasks', column: 'output_summary', definition: 'TEXT' })
+  migrateAddColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'priority',
+    definition: "TEXT NOT NULL DEFAULT 'medium'",
+  })
+  migrateAddColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'quadrant',
+    definition: 'TEXT',
+  })
+  migrateAddColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'requires_approval',
+    definition: 'INTEGER NOT NULL DEFAULT 0',
+  })
+  migrateAddColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'risk_level',
+    definition: "TEXT NOT NULL DEFAULT 'low'",
+  })
+  migrateAddColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'dry_run',
+    definition: 'INTEGER NOT NULL DEFAULT 0',
+  })
+  migrateAddColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'execution_mode',
+    definition: "TEXT NOT NULL DEFAULT 'stream'",
+  })
+  migrateAddColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'assigned_skill',
+    definition: 'TEXT',
+  })
+  migrateAddColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'approved_at',
+    definition: 'TEXT',
+  })
+  migrateAddColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'duration_ms',
+    definition: 'INTEGER',
+  })
+  migrateAddColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'output_summary',
+    definition: 'TEXT',
+  })
   // subagent_sessions late-add columns (only run if the table already exists)
-  migrateAddColumn({ db, table: 'subagent_sessions', column: 'model', definition: 'TEXT' })
-  migrateAddColumn({ db, table: 'subagent_sessions', column: 'cost_usd', definition: 'REAL' })
-  migrateAddColumn({ db, table: 'subagent_sessions', column: 'file_mtime_ms', definition: 'REAL NOT NULL DEFAULT 0' })
+  migrateAddColumn({
+    db,
+    table: 'subagent_sessions',
+    column: 'model',
+    definition: 'TEXT',
+  })
+  migrateAddColumn({
+    db,
+    table: 'subagent_sessions',
+    column: 'cost_usd',
+    definition: 'REAL',
+  })
+  migrateAddColumn({
+    db,
+    table: 'subagent_sessions',
+    column: 'file_mtime_ms',
+    definition: 'REAL NOT NULL DEFAULT 0',
+  })
   migrateDropResultSummary(db)
 }
 

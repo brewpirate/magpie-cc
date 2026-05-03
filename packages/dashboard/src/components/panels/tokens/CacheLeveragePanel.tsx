@@ -109,7 +109,9 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
               }}
               formatter={(v, k) => {
                 const n = typeof v === 'number' ? v : 0
-                return k === 'rate' ? [`${n.toFixed(1)}%`, 'hit rate'] : [fmtToks(n), 'billable']
+                return k === 'rate'
+                  ? [`${n.toFixed(1)}%`, 'hit rate']
+                  : [fmtToks(n), 'billable']
               }}
             />
             <Bar

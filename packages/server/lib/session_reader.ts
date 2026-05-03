@@ -142,7 +142,10 @@ function buildMinuteIndex(
     if (ev.ts_ms == null) continue
     const minute = Math.floor(ev.ts_ms / 60_000)
     if (minute !== lastMinute) {
-      minuteIndex.push({ minute_ms: minute * 60_000, event_index: ev.event_index })
+      minuteIndex.push({
+        minute_ms: minute * 60_000,
+        event_index: ev.event_index,
+      })
       lastMinute = minute
     }
   }

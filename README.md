@@ -38,6 +38,8 @@ cc build        Rebuild the UI (ui/dist/)
 ## Development
 
 ```bash
+git config core.hooksPath .githooks
+
 # Terminal 1 — API server with hot reload (port 8765)
 bun run dev
 
