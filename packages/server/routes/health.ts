@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { ErrorSchema } from '@helios/core'
 import { otelDropsTotal } from '../lib/otlp'
+import { SyncResultSchema } from '../lib/sync_sessions'
 
 const SERVER_STARTED = Date.now()
 
@@ -54,6 +55,21 @@ const getSystemState = createRoute({
         'application/json': { schema: z.record(z.string(), z.string()) },
       },
       description: 'OK',
+    },
+  },
+})
+
+const getSyncStatus = createRoute({
+  method: 'get',
+  path: '/system/sync-status',
+  tags: ['System'],
+  summary: 'Last syncSessions result',
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: SyncResultSchema.nullable() },
+      },
+      description: 'Last sync result, or null if never run',
     },
   },
 })
@@ -115,6 +131,19 @@ export function healthRouter(db: Database) {
     const state: Record<string, string> = {}
     for (const r of rows) state[r.key] = r.value
     return c.json(state, 200)
+  })
+
+  app.openapi(getSyncStatus, (c) => {
+    const row = db
+      .prepare(`SELECT value FROM system_state WHERE key='last_sync_result'`)
+      .get() as { value: string } | undefined
+    if (!row) return c.json(null, 200)
+    try {
+      const parsed = SyncResultSchema.safeParse(JSON.parse(row.value))
+      return c.json(parsed.success ? parsed.data : null, 200)
+    } catch {
+      return c.json(null, 200)
+    }
   })
 
   app.openapi(postEmergencyResume, (c) => {

@@ -1,9 +1,10 @@
-import { describe, test, expect, beforeEach } from "bun:test";
+import { describe, test, expect, beforeEach, afterEach } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { newMemoryDb, execWrite } from "../db";
+import { accumulateLines, syncSessions } from "../lib/sync_sessions";
 import type { Database } from "bun:sqlite";
-
-// Test the internal logic of sync_sessions without hitting the filesystem.
-// We simulate processLines by calling syncSessions on a temp dir.
 
 let db: Database;
 beforeEach(() => { db = newMemoryDb(); });
@@ -38,7 +39,6 @@ describe("token_usage rollup", () => {
 
 describe("tool_calls pairing", () => {
   test("respects 10-minute cap for duration_ms", () => {
-    const sessionId = "test-session-1";
     const toolUseTs = "2024-01-01T10:00:00.000Z";
     const toolResultTs = "2024-01-01T10:15:00.000Z"; // 15 min later — exceeds cap
     const durationMs = new Date(toolResultTs).getTime() - new Date(toolUseTs).getTime(); // 900_000
@@ -79,5 +79,213 @@ describe("effective_tokens calculation", () => {
     expect(effective).toBe(1300);
     expect(total).toBe(6300);
     expect(effective).toBeLessThan(total);
+  });
+});
+
+interface TestAccum {
+  sessionId: string;
+  source: string;
+  cwd: string | null;
+  gitBranch: string | null;
+  model: string | null;
+  startedAt: string | null;
+  endedAt: string | null;
+  inputTokens: number;
+  outputTokens: number;
+  cacheReadTokens: number;
+  cacheCreateTokens: number;
+  costUsd: number | null;
+  durationMs: number | null;
+  errorCount: number;
+  rateLimitHit: number;
+  stopReason: string | null;
+  title: string | null;
+  toolUseMap: Map<string, { name: string; ts: string }>;
+  tokensByDay: Map<string, { input: number; output: number; cacheRead: number; cacheCreate: number }>;
+}
+
+function emptyAccumForTest(sessionId: string): TestAccum {
+  return {
+    sessionId,
+    source: "ide",
+    cwd: null,
+    gitBranch: null,
+    model: null,
+    startedAt: null,
+    endedAt: null,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheReadTokens: 0,
+    cacheCreateTokens: 0,
+    costUsd: null,
+    durationMs: null,
+    errorCount: 0,
+    rateLimitHit: 0,
+    stopReason: null,
+    title: null,
+    toolUseMap: new Map(),
+    tokensByDay: new Map(),
+  };
+}
+
+describe("accumulateLines (pure)", () => {
+  test("rolls up tokens and pairs tool_use → tool_result without DB", () => {
+    const acc = emptyAccumForTest("s-pure-1");
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: {
+          model: "claude-opus-4-7",
+          usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 0, cache_creation_input_tokens: 10 },
+          content: [{ type: "tool_use", id: "tu-1", name: "Read" }],
+        },
+      }),
+      JSON.stringify({
+        type: "user",
+        timestamp: "2024-01-01T10:00:02.000Z",
+        message: {
+          content: [{ type: "tool_result", tool_use_id: "tu-1", is_error: false }],
+        },
+      }),
+      JSON.stringify({
+        type: "result",
+        timestamp: "2024-01-01T10:00:03.000Z",
+        total_cost_usd: 0.001,
+        duration_ms: 3000,
+        stop_reason: "end_turn",
+      }),
+    ];
+
+    const { toolCalls, parseErrorCount } = accumulateLines({
+      sessionId: "s-pure-1",
+      lines,
+      acc,
+    });
+
+    expect(parseErrorCount).toBe(0);
+    expect(acc.inputTokens).toBe(100);
+    expect(acc.outputTokens).toBe(50);
+    expect(acc.cacheCreateTokens).toBe(10);
+    expect(acc.model).toBe("claude-opus-4-7");
+    expect(acc.stopReason).toBe("end_turn");
+    expect(toolCalls).toHaveLength(1);
+    expect(toolCalls[0]?.toolName).toBe("Read");
+    expect(toolCalls[0]?.durationMs).toBe(2000);
+    expect(toolCalls[0]?.error).toBeNull();
+  });
+
+  test("malformed JSONL line is counted, valid lines still processed", () => {
+    const acc = emptyAccumForTest("s-pure-2");
+    const lines = [
+      "{not json",
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: {
+          model: "claude-opus-4-7",
+          usage: { input_tokens: 5, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+        },
+      }),
+    ];
+
+    const { toolCalls, parseErrorCount } = accumulateLines({
+      sessionId: "s-pure-2",
+      lines,
+      acc,
+    });
+
+    expect(parseErrorCount).toBe(1);
+    expect(acc.inputTokens).toBe(5);
+    expect(toolCalls).toHaveLength(0);
+  });
+});
+
+describe("syncSessions end-to-end", () => {
+  let tmpDir: string;
+  let projDir: string;
+  const originalProjectsEnv = process.env.CC_CLAUDE_PROJECTS;
+
+  beforeEach(() => {
+    tmpDir = mkdtempSync(join(tmpdir(), "sync-sessions-test-"));
+    projDir = join(tmpDir, "test-project");
+    mkdirSync(projDir);
+    process.env.CC_CLAUDE_PROJECTS = tmpDir;
+  });
+
+  afterEach(() => {
+    rmSync(tmpDir, { recursive: true, force: true });
+    if (originalProjectsEnv === undefined) delete process.env.CC_CLAUDE_PROJECTS;
+    else process.env.CC_CLAUDE_PROJECTS = originalProjectsEnv;
+  });
+
+  test("returns SyncResult with correct counts for one valid session", async () => {
+    const sessionId = "abc-123";
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: {
+          model: "claude-opus-4-7",
+          usage: { input_tokens: 100, output_tokens: 50, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+          content: [{ type: "tool_use", id: "tu-1", name: "Read" }],
+        },
+      }),
+      JSON.stringify({
+        type: "user",
+        timestamp: "2024-01-01T10:00:01.000Z",
+        message: {
+          content: [{ type: "tool_result", tool_use_id: "tu-1", is_error: false }],
+        },
+      }),
+    ];
+    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
+
+    const result = await syncSessions(db);
+
+    expect(result.sessionsSynced).toBe(1);
+    expect(result.toolCallsSynced).toBe(1);
+    expect(result.tokenRecordsSynced).toBe(1);
+    expect(result.errorCount).toBe(0);
+    expect(result.errors).toHaveLength(0);
+
+    const sessionRow = db.prepare("SELECT input_tokens FROM sessions WHERE session_id=?").get(sessionId) as { input_tokens: number } | null;
+    expect(sessionRow?.input_tokens).toBe(100);
+  });
+
+  test("malformed line increments errorCount but sync still completes", async () => {
+    const sessionId = "abc-456";
+    const lines = [
+      "{not json",
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: {
+          model: "claude-opus-4-7",
+          usage: { input_tokens: 7, output_tokens: 3, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+        },
+      }),
+    ];
+    const filePath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(filePath, lines.join("\n"));
+
+    const result = await syncSessions(db);
+
+    expect(result.errorCount).toBe(1);
+    expect(result.errors).toHaveLength(1);
+    expect(result.errors[0]?.file).toBe(filePath);
+    expect(result.errors[0]?.message).toContain("malformed");
+    expect(result.sessionsSynced).toBe(1);
+
+    const sessionRow = db.prepare("SELECT input_tokens FROM sessions WHERE session_id=?").get(sessionId) as { input_tokens: number } | null;
+    expect(sessionRow?.input_tokens).toBe(7);
+  });
+
+  test("returns empty SyncResult when projects dir does not exist", async () => {
+    process.env.CC_CLAUDE_PROJECTS = join(tmpDir, "does-not-exist");
+    const result = await syncSessions(db);
+    expect(result.sessionsSynced).toBe(0);
+    expect(result.errorCount).toBe(0);
+    expect(result.errors).toHaveLength(0);
   });
 });
