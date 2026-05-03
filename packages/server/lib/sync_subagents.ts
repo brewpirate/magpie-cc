@@ -572,9 +572,7 @@ export function syncSubagents(
       .map((rollup) =>
         rollup.started_at ? Date.parse(rollup.started_at) : null,
       )
-      .filter(
-        (subagentTime): subagentTime is number => subagentTime != null,
-      )
+      .filter((subagentTime): subagentTime is number => subagentTime != null)
 
     let parentToolUses: ParentToolUse[] = []
     if (subagentTimes.length > 0) {
