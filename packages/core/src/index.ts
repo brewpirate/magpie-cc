@@ -5,8 +5,18 @@ export { PinoAdapter } from './logger/index'
 export { WinstonAdapter, type WinstonLike } from './logger/index'
 
 // Schemas — session
-export { SessionSchema, LiveSessionSchema } from './schemas/session'
-export type { Session, LiveSession } from './schemas/session'
+export {
+  SessionSchema,
+  LiveSessionSchema,
+  SubagentSchema,
+  ToolCallSchema,
+} from './schemas/session'
+export type {
+  Session,
+  LiveSession,
+  Subagent,
+  ToolCall,
+} from './schemas/session'
 
 // Schemas — skill
 export { SkillSchema } from './schemas/skill'

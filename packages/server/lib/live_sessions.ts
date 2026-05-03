@@ -1,22 +1,15 @@
 import type { Database } from 'bun:sqlite'
+import type { LiveSession } from '@helios/core'
 
 const LIVE_WINDOW_MS = 5 * 60 * 1000
 
-export function getLiveSessions(db: Database): Array<{
-  session_id: string
-  cwd: string | null
-  model: string | null
-  title: string | null
-  started_at: string | null
-  total_tokens: number
-  state: string | null
-  current_tool: string | null
-}> {
+export function getLiveSessions(db: Database): LiveSession[] {
   const cutoff = new Date(Date.now() - LIVE_WINDOW_MS).toISOString()
   return db
     .prepare(`
-      SELECT s.session_id, s.cwd, s.model, s.title, s.started_at,
-             s.total_tokens,
+      SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
+             s.started_at, s.ended_at, s.total_tokens, s.effective_tokens,
+             s.cost_usd, s.error_count, s.stop_reason, s.title,
              l.state, l.current_tool
       FROM sessions s
       LEFT JOIN live_session_state l ON l.session_id = s.session_id
@@ -26,7 +19,7 @@ export function getLiveSessions(db: Database): Array<{
       ORDER BY s.started_at DESC
       LIMIT 20
     `)
-    .all(cutoff, cutoff) as ReturnType<typeof getLiveSessions>
+    .all(cutoff, cutoff) as LiveSession[]
 }
 
 export function getLiveSessionState(

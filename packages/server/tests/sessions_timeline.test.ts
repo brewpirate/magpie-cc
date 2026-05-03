@@ -180,4 +180,91 @@ describe("GET /:id/timeline", () => {
     expect(body.ended_ms).toBeNull();
     expect(body.duration_ms).toBeGreaterThan(0);
   });
+
+  test("500 when a tool_calls row has duration_ms as non-numeric text", async () => {
+    const db = newMemoryDb();
+    seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
+    // duration_ms is INTEGER affinity; non-numeric text fails to convert and
+    // gets stored as TEXT, which ToolCallSchema (z.number().nullable()) rejects.
+    db.prepare(`
+      INSERT INTO tool_calls (session_id, tool_use_id, tool_name, ts, duration_ms, error)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(SID, "tu_bad", "Bash", "2026-04-30T10:00:01Z", "not_a_number" as unknown as number, null);
+
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/timeline`);
+    expect(res.status).toBe(500);
+    const body = await res.json() as { error: string };
+    expect(body.error).toMatch(/tool_calls row validation failed/i);
+  });
+});
+
+describe("GET / (sessions list)", () => {
+  test("500 when a sessions row has total_tokens as a non-number", async () => {
+    const db = newMemoryDb();
+    // total_tokens is INTEGER affinity; non-numeric text gets stored as TEXT
+    // and bun:sqlite returns it as a string, which SessionSchema rejects.
+    // started_at must be recent to land inside the default 30d range filter.
+    const recent = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    db.prepare(`
+      INSERT INTO sessions (session_id, source, started_at, total_tokens, synced_at)
+      VALUES (?, 'ide', ?, ?, ?)
+    `).run(SID, recent, "not_a_number" as unknown as number, NOW);
+
+    const app = sessionsRouter(db);
+    const res = await get(app, "/");
+    expect(res.status).toBe(500);
+    const body = await res.json() as { error: string };
+    expect(body.error).toMatch(/sessions row validation failed/i);
+  });
+});
+
+describe("GET /:id/subagents", () => {
+  test("500 when a subagent_sessions row has event_count as a non-number", async () => {
+    const db = newMemoryDb();
+    seedSession(db);
+    db.prepare(`
+      INSERT INTO subagent_sessions (
+        agent_id, parent_session_id, parent_tool_use_id, agent_type, description,
+        event_count, jsonl_path, synced_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      "abc",
+      SID,
+      null,
+      null,
+      null,
+      "not_a_number" as unknown as number,
+      "/tmp/x.jsonl",
+      NOW,
+    );
+
+    const app = sessionsRouter(db);
+    const res = await get(app, `/${SID}/subagents`);
+    expect(res.status).toBe(500);
+    const body = await res.json() as { error: string };
+    expect(body.error).toMatch(/subagent_sessions row validation failed/i);
+  });
+});
+
+describe("GET /live", () => {
+  test("500 when a live session row has total_tokens as a non-number", async () => {
+    const db = newMemoryDb();
+    db.prepare(`
+      INSERT INTO sessions (session_id, source, total_tokens, started_at, ended_at, synced_at)
+      VALUES (?, 'ide', ?, ?, ?, ?)
+    `).run(
+      SID,
+      "not_a_number" as unknown as number,
+      // ended_at in the future → row qualifies for /live's window
+      new Date(Date.now() - 60_000).toISOString(),
+      new Date(Date.now() + 60_000).toISOString(),
+      NOW,
+    );
+    const app = sessionsRouter(db);
+    const res = await get(app, "/live");
+    expect(res.status).toBe(500);
+    const body = await res.json() as { error: string };
+    expect(body.error).toMatch(/live sessions row validation failed/i);
+  });
 });
