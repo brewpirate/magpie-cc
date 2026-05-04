@@ -8,6 +8,8 @@ import {
   triageInternalErrors,
 } from '../lib/internal-error-triage'
 
+const MS_PER_DAY = 86_400_000
+
 let db: Database
 beforeEach(() => {
   db = newMemoryDb()
@@ -166,12 +168,8 @@ describe('triageInternalErrors', () => {
   })
 
   test('respects daysWindow cutoff', () => {
-    const oldTimestamp = new Date(
-      Date.now() - 60 * 86_400_000,
-    ).toISOString()
-    const recentTimestamp = new Date(
-      Date.now() - 1 * 86_400_000,
-    ).toISOString()
+    const oldTimestamp = new Date(Date.now() - 60 * MS_PER_DAY).toISOString()
+    const recentTimestamp = new Date(Date.now() - MS_PER_DAY).toISOString()
     seed(db, { errorMessage: 'old error', timestamp: oldTimestamp })
     seed(db, { errorMessage: 'recent error', timestamp: recentTimestamp })
     const report = triageInternalErrors({ db, daysWindow: 7, topStems: 5 })

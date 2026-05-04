@@ -64,6 +64,14 @@ const StemSummarySchema = z.object({
   lastSeen: z.string(),
 })
 
+/**
+ * Shape of a one-pass `internal_error` triage report. Returned by
+ * {@link triageInternalErrors} and consumed by
+ * {@link formatTriageReportMarkdown}. Use `.parse()` only when the report
+ * crosses an untrusted boundary (e.g. deserialised from disk or the wire) —
+ * the in-process call from script → formatter is type-safe and doesn't need
+ * runtime validation.
+ */
 export const InternalErrorTriageReportSchema = z.object({
   windowDays: z.number(),
   totalErrors: z.number(),
@@ -74,6 +82,13 @@ export type InternalErrorTriageReport = z.infer<
   typeof InternalErrorTriageReportSchema
 >
 
+/**
+ * Options for {@link triageInternalErrors}. Pass `daysWindow: 0` to aggregate
+ * over all time; any positive value filters rows whose `timestamp` is within
+ * the last N days. `topStems` caps the number of stem groups in the report —
+ * distinctStems still reflects the full set so callers know how much was
+ * truncated.
+ */
 export interface TriageInternalErrorsOpts {
   db: Database
   daysWindow: number
@@ -85,7 +100,6 @@ interface RawErrorRow {
   session_id: string | null
   tool_name: string | null
   mcp_server_name: string | null
-  mcp_tool_name: string | null
   timestamp: string
 }
 
@@ -126,7 +140,7 @@ export function triageInternalErrors(
   }
   const rows = db
     .prepare(
-      `SELECT error_message, session_id, tool_name, mcp_server_name, mcp_tool_name, timestamp
+      `SELECT error_message, session_id, tool_name, mcp_server_name, timestamp
        FROM otel_events WHERE ${where} ORDER BY timestamp ASC`,
     )
     .all(...params) as RawErrorRow[]
