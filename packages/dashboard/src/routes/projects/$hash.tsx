@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { ProjectCacheCard } from '@/components/panels/projects/ProjectCacheCard'
 import { ProjectKpiStrip } from '@/components/panels/projects/ProjectKpiStrip'
 import { ProjectModelsCard } from '@/components/panels/projects/ProjectModelsCard'
+import { ProjectMemoryCard } from '@/components/panels/projects/ProjectMemoryCard'
 import { ProjectSessionsCard } from '@/components/panels/projects/ProjectSessionsCard'
 import { ProjectSubagentsCard } from '@/components/panels/projects/ProjectSubagentsCard'
 import { ProjectTimeline } from '@/components/panels/projects/ProjectTimeline'
@@ -54,6 +55,7 @@ function ProjectDetailPage() {
       </div>
       <ProjectCacheCard hash={hash} range={range} />
       <ProjectSessionsCard hash={hash} range={range} />
+      <ProjectMemoryCard hash={hash} />
     </div>
   )
 }

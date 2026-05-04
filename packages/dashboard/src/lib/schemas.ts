@@ -765,3 +765,31 @@ export const ProjectSubagentsResponseSchema = z.object({
 export type ProjectSubagentsResponse = z.infer<
   typeof ProjectSubagentsResponseSchema
 >
+
+export const ProjectMemoryItemSchema = z.object({
+  filename: z.string(),
+  name: z.string(),
+  description: z.string(),
+  type: z.string(),
+  enabled: z.boolean(),
+})
+export type ProjectMemoryItem = z.infer<typeof ProjectMemoryItemSchema>
+
+export const ProjectMemoryDetailSchema = ProjectMemoryItemSchema.extend({
+  body: z.string(),
+})
+export type ProjectMemoryDetail = z.infer<typeof ProjectMemoryDetailSchema>
+
+export const ProjectMemoryListResponseSchema = z.object({
+  items: z.array(ProjectMemoryItemSchema),
+})
+export type ProjectMemoryListResponse = z.infer<
+  typeof ProjectMemoryListResponseSchema
+>
+
+export const ProjectMemoryAuditSchema = z.object({
+  missing: z.array(z.string()),
+  extra: z.array(z.string()),
+  ok: z.boolean(),
+})
+export type ProjectMemoryAudit = z.infer<typeof ProjectMemoryAuditSchema>

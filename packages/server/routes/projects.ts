@@ -1,7 +1,142 @@
 import type { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
+import {
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  renameSync,
+  unlinkSync,
+} from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve, sep } from 'node:path'
 import { OpenAPIHono } from '@hono/zod-openapi'
+import { z } from 'zod'
 import { dateFilterFor, type Range } from '../lib/daybucket'
+
+// ---- Memory file helpers ----
+
+const SAFE_MEMORY_FILENAME_RE = /^[a-z0-9][a-z0-9_-]*\.md$/
+
+function encodedCwdPath(cwd: string): string {
+  return cwd.replace(/\//g, '-')
+}
+
+function projectMemoryDir(cwd: string): string {
+  return join(homedir(), '.claude', 'projects', encodedCwdPath(cwd), 'memory')
+}
+
+function projectMemoryBackupDir(cwd: string): string {
+  return join(homedir(), '.claude', 'memory-backup', encodedCwdPath(cwd))
+}
+
+/** Returns resolved path only if filename passes the safe-filename check and stays within dir. */
+function safeMemoryPath(dir: string, filename: string): string | null {
+  if (!SAFE_MEMORY_FILENAME_RE.test(filename)) return null
+  const candidate = resolve(dir, filename)
+  if (!candidate.startsWith(resolve(dir) + sep)) return null
+  return candidate
+}
+
+/** Derive a safe filename from a human name, deduplicating against existing files. */
+const MAX_MEMORY_FILENAME_BASE_LENGTH = 40
+
+function sanitizeFrontmatterValue(value: string): string {
+  return value.replace(/[\r\n]/g, ' ').trim()
+}
+
+function deriveFilename(name: string, existing: string[]): string {
+  const base =
+    name
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_|_$/g, '')
+      .slice(0, MAX_MEMORY_FILENAME_BASE_LENGTH) || 'memory'
+  let candidate = `${base}.md`
+  let counter = 2
+  while (existing.includes(candidate)) {
+    candidate = `${base}_${counter++}.md`
+  }
+  return candidate
+}
+
+/** Parse YAML-style frontmatter from a memory file. Returns empty strings for missing fields. */
+function parseMemoryFrontmatter(content: string): {
+  name: string
+  description: string
+  type: string
+} {
+  const nameMatch = content.match(/^name:\s*(.+)$/m)
+  const descMatch = content.match(/^description:\s*(.+)$/m)
+  const typeMatch = content.match(/^type:\s*(.+)$/m)
+  return {
+    name: nameMatch?.[1]?.trim() ?? '',
+    description: descMatch?.[1]?.trim() ?? '',
+    type: typeMatch?.[1]?.trim() ?? '',
+  }
+}
+
+/** Extract the body text after the closing --- of the frontmatter block. */
+function parseMemoryBody(content: string): string {
+  const closingFence = content.indexOf('---', 4)
+  if (closingFence === -1) return content
+  return content.slice(closingFence + 3).trimStart()
+}
+
+/** Serialise frontmatter + body into a memory file string. */
+function serializeMemoryFile(options: {
+  name: string
+  description: string
+  type: string
+  body: string
+}): string {
+  const { name, description, type, body } = options
+  return `---\nname: ${sanitizeFrontmatterValue(name)}\ndescription: ${sanitizeFrontmatterValue(description)}\ntype: ${sanitizeFrontmatterValue(type)}\n---\n\n${body}`
+}
+
+/**
+ * Regenerate MEMORY.md to list only the active files in memoryDir. Called
+ * after every create/update/disable/enable/delete so the index stays in sync.
+ * Writes atomically via a .tmp file + rename.
+ */
+async function regenerateMemoryIndex(memoryDir: string): Promise<void> {
+  const activeFiles = existsSync(memoryDir)
+    ? readdirSync(memoryDir)
+        .filter((file) => file.endsWith('.md') && file !== 'MEMORY.md')
+        .sort()
+    : []
+
+  const lines = await Promise.all(
+    activeFiles.map(async (file) => {
+      const content = await Bun.file(join(memoryDir, file)).text()
+      const { name, description } = parseMemoryFrontmatter(content)
+      const displayName = name || file
+      return `- [${displayName}](${file})${description ? ` — ${description}` : ''}`
+    }),
+  )
+
+  const index =
+    lines.length > 0
+      ? `# Memory Index\n\n${lines.join('\n')}\n`
+      : `# Memory Index\n\n_(no active memories)_\n`
+
+  const tmpPath = join(memoryDir, 'MEMORY.md.tmp')
+  await Bun.write(tmpPath, index)
+  renameSync(tmpPath, join(memoryDir, 'MEMORY.md'))
+}
+
+const MemoryCreateBodySchema = z.object({
+  name: z.string().min(1, { error: 'name is required' }),
+  description: z.string().default(''),
+  type: z.string().default('project'),
+  body: z.string().default(''),
+})
+
+const MemoryPatchBodySchema = z.object({
+  name: z.string().optional(),
+  description: z.string().optional(),
+  type: z.string().optional(),
+  body: z.string().optional(),
+})
 
 /**
  * Pick the value at fractional position `p` from a sorted array. Returns
@@ -597,6 +732,339 @@ export function projectsRouter(db: Database): OpenAPIHono {
       total_count: totalCount,
       total_tokens: totalTokens,
     })
+  })
+
+  // ---- Memory endpoints ----
+  // Route order is significant: /audit must come before /:filename so Hono
+  // doesn't swallow the literal string "audit" as a filename param.
+
+  // GET /api/projects/:hash/memory — list active + backup files
+  app.get('/:hash/memory', async (c) => {
+    const hash = c.req.param('hash')
+    const resolved = resolveCwdByHash(db, hash)
+    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (resolved.cwd === null)
+      return c.json(
+        { error: 'memory not available for uncategorized sessions' },
+        404,
+      )
+
+    const { cwd } = resolved
+    const memoryDir = projectMemoryDir(cwd)
+    const backupDir = projectMemoryBackupDir(cwd)
+
+    const readDir = async (dir: string, enabled: boolean) => {
+      if (!existsSync(dir)) return []
+      const files = readdirSync(dir).filter(
+        (file) => file.endsWith('.md') && file !== 'MEMORY.md',
+      )
+      return Promise.all(
+        files.map(async (file) => {
+          const content = await Bun.file(join(dir, file)).text()
+          const { name, description, type } = parseMemoryFrontmatter(content)
+          return { filename: file, name, description, type, enabled }
+        }),
+      )
+    }
+
+    const [activeItems, backupItems] = await Promise.all([
+      readDir(memoryDir, true),
+      readDir(backupDir, false),
+    ])
+
+    return c.json({ items: [...activeItems, ...backupItems] })
+  })
+
+  // GET /api/projects/:hash/memory/audit — diff active files vs MEMORY.md
+  app.get('/:hash/memory/audit', async (c) => {
+    const hash = c.req.param('hash')
+    const resolved = resolveCwdByHash(db, hash)
+    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (resolved.cwd === null)
+      return c.json(
+        { error: 'memory not available for uncategorized sessions' },
+        404,
+      )
+
+    const memoryDir = projectMemoryDir(resolved.cwd)
+
+    if (!existsSync(memoryDir)) {
+      return c.json({ missing: [], extra: [], ok: true })
+    }
+
+    const activeFiles = new Set(
+      readdirSync(memoryDir).filter(
+        (file) => file.endsWith('.md') && file !== 'MEMORY.md',
+      ),
+    )
+
+    const indexPath = join(memoryDir, 'MEMORY.md')
+    const indexedFiles = new Set<string>()
+    if (existsSync(indexPath)) {
+      const content = await Bun.file(indexPath).text()
+      for (const match of content.matchAll(/\[.*?\]\(([^)]+\.md)\)/g)) {
+        if (match[1]) indexedFiles.add(match[1])
+      }
+    }
+
+    const missing = [...activeFiles].filter((file) => !indexedFiles.has(file))
+    const extra = [...indexedFiles].filter((file) => !activeFiles.has(file))
+
+    return c.json({
+      missing,
+      extra,
+      ok: missing.length === 0 && extra.length === 0,
+    })
+  })
+
+  // POST /api/projects/:hash/memory/audit/fix — repair MEMORY.md
+  app.post('/:hash/memory/audit/fix', async (c) => {
+    const hash = c.req.param('hash')
+    const resolved = resolveCwdByHash(db, hash)
+    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (resolved.cwd === null)
+      return c.json(
+        { error: 'memory not available for uncategorized sessions' },
+        404,
+      )
+
+    const memoryDir = projectMemoryDir(resolved.cwd)
+    mkdirSync(memoryDir, { recursive: true })
+    await regenerateMemoryIndex(memoryDir)
+    return c.json({ ok: true })
+  })
+
+  // GET /api/projects/:hash/memory/:filename — single item with body
+  app.get('/:hash/memory/:filename', async (c) => {
+    const hash = c.req.param('hash')
+    const filename = c.req.param('filename')
+    const resolved = resolveCwdByHash(db, hash)
+    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (resolved.cwd === null)
+      return c.json(
+        { error: 'memory not available for uncategorized sessions' },
+        404,
+      )
+
+    const { cwd } = resolved
+    const memoryDir = projectMemoryDir(cwd)
+    const backupDir = projectMemoryBackupDir(cwd)
+
+    // Check active dir first, then backup
+    const activePath = safeMemoryPath(memoryDir, filename)
+    const backupPath = safeMemoryPath(backupDir, filename)
+    if (!(activePath && backupPath))
+      return c.json({ error: 'invalid filename' }, 400)
+
+    let content: string
+    let enabled: boolean
+    if (existsSync(activePath)) {
+      content = await Bun.file(activePath).text()
+      enabled = true
+    } else if (existsSync(backupPath)) {
+      content = await Bun.file(backupPath).text()
+      enabled = false
+    } else {
+      return c.json({ error: 'memory file not found' }, 404)
+    }
+
+    const { name, description, type } = parseMemoryFrontmatter(content)
+    const body = parseMemoryBody(content)
+    return c.json({ filename, name, description, type, enabled, body })
+  })
+
+  // POST /api/projects/:hash/memory — create new memory file
+  app.post('/:hash/memory', async (c) => {
+    const hash = c.req.param('hash')
+    const resolved = resolveCwdByHash(db, hash)
+    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (resolved.cwd === null)
+      return c.json(
+        { error: 'memory not available for uncategorized sessions' },
+        404,
+      )
+
+    const parsed = MemoryCreateBodySchema.safeParse(await c.req.json())
+    if (!parsed.success) return c.json({ error: parsed.error.message }, 400)
+    const { name, description, type, body: bodyText } = parsed.data
+
+    const memoryDir = projectMemoryDir(resolved.cwd)
+    mkdirSync(memoryDir, { recursive: true })
+
+    const existingFiles = existsSync(memoryDir)
+      ? readdirSync(memoryDir).filter(
+          (file) => file.endsWith('.md') && file !== 'MEMORY.md',
+        )
+      : []
+
+    const filename = deriveFilename(name, existingFiles)
+    const filePath = join(memoryDir, filename)
+    const tmpPath = `${filePath}.tmp`
+
+    const fileContent = serializeMemoryFile({
+      name,
+      description,
+      type,
+      body: bodyText,
+    })
+
+    await Bun.write(tmpPath, fileContent)
+    renameSync(tmpPath, filePath)
+    await regenerateMemoryIndex(memoryDir)
+
+    return c.json({ filename, ok: true }, 201)
+  })
+
+  // PATCH /api/projects/:hash/memory/:filename — update a memory file
+  app.patch('/:hash/memory/:filename', async (c) => {
+    const hash = c.req.param('hash')
+    const filename = c.req.param('filename')
+    const resolved = resolveCwdByHash(db, hash)
+    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (resolved.cwd === null)
+      return c.json(
+        { error: 'memory not available for uncategorized sessions' },
+        404,
+      )
+
+    const { cwd } = resolved
+    const memoryDir = projectMemoryDir(cwd)
+    const backupDir = projectMemoryBackupDir(cwd)
+
+    const activePath = safeMemoryPath(memoryDir, filename)
+    const backupPath = safeMemoryPath(backupDir, filename)
+    if (!(activePath && backupPath))
+      return c.json({ error: 'invalid filename' }, 400)
+
+    let filePath: string
+    let isActive: boolean
+    if (existsSync(activePath)) {
+      filePath = activePath
+      isActive = true
+    } else if (existsSync(backupPath)) {
+      filePath = backupPath
+      isActive = false
+    } else {
+      return c.json({ error: 'memory file not found' }, 404)
+    }
+
+    const existing = await Bun.file(filePath).text()
+    const current = parseMemoryFrontmatter(existing)
+    const currentBody = parseMemoryBody(existing)
+
+    const patchParsed = MemoryPatchBodySchema.safeParse(await c.req.json())
+    if (!patchParsed.success)
+      return c.json({ error: patchParsed.error.message }, 400)
+    const patch = patchParsed.data
+
+    const fileContent = serializeMemoryFile({
+      name: (patch.name ?? current.name).trim(),
+      description: (patch.description ?? current.description).trim(),
+      type: (patch.type ?? current.type).trim(),
+      body: (patch.body ?? currentBody).trim(),
+    })
+
+    const tmpPath = `${filePath}.tmp`
+    await Bun.write(tmpPath, fileContent)
+    renameSync(tmpPath, filePath)
+
+    // Only regenerate index when updating an active file (name/description may have changed)
+    if (isActive) await regenerateMemoryIndex(memoryDir)
+
+    return c.json({ ok: true })
+  })
+
+  // DELETE /api/projects/:hash/memory/:filename — permanently delete
+  app.delete('/:hash/memory/:filename', async (c) => {
+    const hash = c.req.param('hash')
+    const filename = c.req.param('filename')
+    const resolved = resolveCwdByHash(db, hash)
+    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (resolved.cwd === null)
+      return c.json(
+        { error: 'memory not available for uncategorized sessions' },
+        404,
+      )
+
+    const { cwd } = resolved
+    const memoryDir = projectMemoryDir(cwd)
+    const backupDir = projectMemoryBackupDir(cwd)
+
+    const activePath = safeMemoryPath(memoryDir, filename)
+    const backupPath = safeMemoryPath(backupDir, filename)
+    if (!(activePath && backupPath))
+      return c.json({ error: 'invalid filename' }, 400)
+
+    if (existsSync(activePath)) {
+      unlinkSync(activePath)
+      await regenerateMemoryIndex(memoryDir)
+    } else if (existsSync(backupPath)) {
+      unlinkSync(backupPath)
+    } else {
+      return c.json({ error: 'memory file not found' }, 404)
+    }
+
+    return c.json({ ok: true })
+  })
+
+  // POST /api/projects/:hash/memory/:filename/disable — move active → backup
+  app.post('/:hash/memory/:filename/disable', async (c) => {
+    const hash = c.req.param('hash')
+    const filename = c.req.param('filename')
+    const resolved = resolveCwdByHash(db, hash)
+    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (resolved.cwd === null)
+      return c.json(
+        { error: 'memory not available for uncategorized sessions' },
+        404,
+      )
+
+    const { cwd } = resolved
+    const memoryDir = projectMemoryDir(cwd)
+    const backupDir = projectMemoryBackupDir(cwd)
+
+    const activePath = safeMemoryPath(memoryDir, filename)
+    const backupPath = safeMemoryPath(backupDir, filename)
+    if (!(activePath && backupPath))
+      return c.json({ error: 'invalid filename' }, 400)
+    if (!existsSync(activePath))
+      return c.json({ error: 'memory file not found' }, 404)
+
+    mkdirSync(backupDir, { recursive: true })
+    renameSync(activePath, backupPath)
+    await regenerateMemoryIndex(memoryDir)
+
+    return c.json({ ok: true })
+  })
+
+  // POST /api/projects/:hash/memory/:filename/enable — move backup → active
+  app.post('/:hash/memory/:filename/enable', async (c) => {
+    const hash = c.req.param('hash')
+    const filename = c.req.param('filename')
+    const resolved = resolveCwdByHash(db, hash)
+    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (resolved.cwd === null)
+      return c.json(
+        { error: 'memory not available for uncategorized sessions' },
+        404,
+      )
+
+    const { cwd } = resolved
+    const memoryDir = projectMemoryDir(cwd)
+    const backupDir = projectMemoryBackupDir(cwd)
+
+    const activePath = safeMemoryPath(memoryDir, filename)
+    const backupPath = safeMemoryPath(backupDir, filename)
+    if (!(activePath && backupPath))
+      return c.json({ error: 'invalid filename' }, 400)
+    if (!existsSync(backupPath))
+      return c.json({ error: 'memory file not found in backup' }, 404)
+
+    mkdirSync(memoryDir, { recursive: true })
+    renameSync(backupPath, activePath)
+    await regenerateMemoryIndex(memoryDir)
+
+    return c.json({ ok: true })
   })
 
   return app
