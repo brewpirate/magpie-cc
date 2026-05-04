@@ -1,6 +1,8 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, EyeOff, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import ReactMarkdown from 'react-markdown'
+import remarkGfm from 'remark-gfm'
 import type { ProjectMemoryDetail, ProjectMemoryItem } from '@/lib/schemas'
 import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/Badge'
@@ -402,12 +404,102 @@ function MemoryViewer({
           <span className="text-text-subtle text-sm">{detail.description}</span>
         )}
       </div>
-      <div className="rounded border border-border bg-surface-2 p-4">
-        <pre className="whitespace-pre-wrap font-mono text-sm text-text leading-relaxed">
-          {detail.body || (
-            <span className="text-text-subtle italic">No body content</span>
-          )}
-        </pre>
+      <div className="text-sm text-text leading-relaxed">
+        {detail.body.length > 0 ? (
+          <ReactMarkdown
+            remarkPlugins={[remarkGfm]}
+            components={{
+              p: ({ children }) => <p className="my-1.5">{children}</p>,
+              h1: ({ children }) => (
+                <h1 className="mb-1.5 mt-3 font-semibold text-base text-text">
+                  {children}
+                </h1>
+              ),
+              h2: ({ children }) => (
+                <h2 className="mb-1.5 mt-3 font-semibold text-sm text-text">
+                  {children}
+                </h2>
+              ),
+              h3: ({ children }) => (
+                <h3 className="mb-1 mt-2 font-semibold text-sm text-text-dim">
+                  {children}
+                </h3>
+              ),
+              ul: ({ children }) => (
+                <ul className="my-1 ml-5 list-disc space-y-0.5">{children}</ul>
+              ),
+              ol: ({ children }) => (
+                <ol className="my-1 ml-5 list-decimal space-y-0.5">
+                  {children}
+                </ol>
+              ),
+              li: ({ children }) => <li className="text-text">{children}</li>,
+              a: ({ children, href }) => (
+                <a
+                  href={href}
+                  className="text-accent hover:underline"
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  {children}
+                </a>
+              ),
+              strong: ({ children }) => (
+                <strong className="font-semibold text-text">{children}</strong>
+              ),
+              em: ({ children }) => (
+                <em className="italic text-text-dim">{children}</em>
+              ),
+              blockquote: ({ children }) => (
+                <blockquote className="my-2 border-border border-l-2 pl-3 italic text-text-dim">
+                  {children}
+                </blockquote>
+              ),
+              code: ({ className, children, ...rest }) => {
+                const isBlock =
+                  (rest as { node?: unknown }).node &&
+                  /\n/.test(String(children))
+                if (isBlock) {
+                  return (
+                    <code className={`block ${className ?? ''}`}>
+                      {children}
+                    </code>
+                  )
+                }
+                return (
+                  <code className="rounded bg-bg/60 px-1 py-0.5 font-mono text-[0.85em] text-status-cyan">
+                    {children}
+                  </code>
+                )
+              },
+              pre: ({ children }) => (
+                <pre className="my-2 overflow-x-auto rounded border border-border bg-bg/60 p-3 font-mono text-text-dim text-xs">
+                  {children}
+                </pre>
+              ),
+              hr: () => <hr className="my-3 border-border" />,
+              table: ({ children }) => (
+                <div className="my-2 overflow-x-auto">
+                  <table className="border-collapse text-xs">{children}</table>
+                </div>
+              ),
+              th: ({ children }) => (
+                <th className="border border-border px-2 py-1 text-left font-semibold text-text-dim">
+                  {children}
+                </th>
+              ),
+              td: ({ children }) => (
+                <td className="border border-border px-2 py-1 text-text">
+                  {children}
+                </td>
+              ),
+            }}
+          >
+            {detail.body}
+          </ReactMarkdown>
+        ) : (
+          <p className="italic text-text-subtle">No body content</p>
+        )}
       </div>
       <p className="text-text-dim text-xs">{detail.filename}</p>
     </div>
