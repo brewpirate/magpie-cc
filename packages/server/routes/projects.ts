@@ -238,7 +238,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
            ORDER BY tc.duration_ms`,
         )
         .all(...cwdBindings) as Array<{ duration_ms: number }>
-    ).map((r) => r.duration_ms)
+    ).map((row) => row.duration_ms)
 
     const displayCwd = cwd === null ? '(no cwd)' : cwd
 
@@ -313,26 +313,32 @@ export function projectsRouter(db: Database): OpenAPIHono {
       )
       .all(...cwdBindings) as ToolAggregateRow[]
 
-    const tools = aggregates.map((tool) => {
-      const durations = (
-        db
-          .prepare(
-            `SELECT tc.duration_ms FROM tool_calls tc
-             JOIN sessions s ON s.session_id = tc.session_id
-             WHERE tc.tool_name = ? AND s.${cwdClause} AND tc.duration_ms IS NOT NULL AND ${sessionFilter}
-             ORDER BY tc.duration_ms`,
-          )
-          .all(tool.tool_name, ...cwdBindings) as Array<{ duration_ms: number }>
-      ).map((r) => r.duration_ms)
+    const allDurations = db
+      .prepare(
+        `SELECT tc.tool_name, tc.duration_ms
+         FROM tool_calls tc
+         JOIN sessions s ON s.session_id = tc.session_id
+         WHERE s.${cwdClause} AND tc.duration_ms IS NOT NULL AND ${sessionFilter}
+         ORDER BY tc.tool_name, tc.duration_ms`,
+      )
+      .all(...cwdBindings) as Array<{ tool_name: string; duration_ms: number }>
 
-      return {
-        tool_name: tool.tool_name,
-        call_count: tool.call_count,
-        p95_ms: percentile(durations, 0.95),
-        error_rate:
-          tool.call_count > 0 ? tool.error_count / tool.call_count : 0,
+    const durationsByTool = new Map<string, number[]>()
+    for (const row of allDurations) {
+      const existing = durationsByTool.get(row.tool_name)
+      if (existing !== undefined) {
+        existing.push(row.duration_ms)
+      } else {
+        durationsByTool.set(row.tool_name, [row.duration_ms])
       }
-    })
+    }
+
+    const tools = aggregates.map((tool) => ({
+      tool_name: tool.tool_name,
+      call_count: tool.call_count,
+      p95_ms: percentile(durationsByTool.get(tool.tool_name) ?? [], 0.95),
+      error_rate: tool.call_count > 0 ? tool.error_count / tool.call_count : 0,
+    }))
 
     return c.json({ tools })
   })
@@ -400,9 +406,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
       }
     })
 
-    const overallCacheRead = rows.reduce((sum, r) => sum + r.cache_read, 0)
+    const overallCacheRead = rows.reduce((sum, row) => sum + row.cache_read, 0)
     const overallTotal = rows.reduce(
-      (sum, r) => sum + r.input_tokens + r.cache_create + r.cache_read,
+      (sum, row) => sum + row.input_tokens + row.cache_create + row.cache_read,
       0,
     )
     const overallHitRate =
@@ -484,12 +490,18 @@ export function projectsRouter(db: Database): OpenAPIHono {
       max_tokens: number
     }>
 
+    const totalSessionCount = daily.reduce(
+      (sum, row) => sum + row.session_count,
+      0,
+    )
     const overall =
       daily.length > 0
         ? {
             avg_tokens: Math.round(
-              daily.reduce((sum, row) => sum + row.avg_tokens, 0) /
-                daily.length,
+              daily.reduce(
+                (sum, row) => sum + row.avg_tokens * row.session_count,
+                0,
+              ) / totalSessionCount,
             ),
             max_tokens: Math.max(...daily.map((row) => row.max_tokens)),
           }

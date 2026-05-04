@@ -60,7 +60,7 @@ app.use(
     origin: (origin) => {
       const corsOrigins = readCorsOrigins(db)
       if (corsOrigins === '*') return origin
-      const allowed = corsOrigins.split(',').map((s) => s.trim())
+      const allowed = corsOrigins.split(',').map((origin) => origin.trim())
       return allowed.includes(origin) ? origin : ''
     },
   }),
