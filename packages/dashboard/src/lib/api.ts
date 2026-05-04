@@ -5,6 +5,8 @@ import type {
   Session,
   Skill,
 } from '@helios/core'
+import { TokensSummaryResponseSchema } from '@helios/core'
+import type { ZodType } from 'zod'
 import type {
   AccountsResponse,
   AttentionIssue,
@@ -146,7 +148,11 @@ export type {
 
 const BASE = ''
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
+async function apiFetch<T>(
+  path: string,
+  init?: RequestInit,
+  schema?: ZodType<T>,
+): Promise<T> {
   const res = await fetch(`${BASE}${path}`, init)
   if (!res.ok) {
     // Prefer the server's structured `{error: "..."}` JSON when present —
@@ -166,7 +172,17 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(msg)
   }
-  return res.json() as Promise<T>
+  const data = (await res.json()) as T
+  if (schema !== undefined) {
+    const result = schema.safeParse(data)
+    if (!result.success) {
+      throw new Error(
+        `Response schema mismatch at ${path}: ${result.error.message}`,
+      )
+    }
+    return result.data
+  }
+  return data
 }
 
 // Serialize a TokensQuery to a URL search string. `cwd` is included by default
@@ -306,7 +322,11 @@ export const api = {
   tokensTimeline: (q: TokensQuery) =>
     apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(q)}`),
   tokensSummary: (q: TokensQuery) =>
-    apiFetch<TokensSummaryResponse>(`/api/tokens/summary?${tokensQs(q)}`),
+    apiFetch<TokensSummaryResponse>(
+      `/api/tokens/summary?${tokensQs(q)}`,
+      undefined,
+      TokensSummaryResponseSchema,
+    ),
   tokensSessions: (
     q: TokensQuery,
     opts?: { limit?: number; offset?: number; sort?: TokensSort },

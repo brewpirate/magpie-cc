@@ -1,6 +1,16 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { ErrorSchema } from '@helios/core'
+import {
+  ErrorSchema,
+  TokensByModelResponseSchema,
+  TokensByProjectResponseSchema,
+  TokensCacheLeverageResponseSchema,
+  TokensPromptDistributionResponseSchema,
+  TokensSessionsResponseSchema,
+  TokensSortSchema,
+  TokensSummaryResponseSchema,
+  TokensTimelineResponseSchema,
+} from '@helios/core'
 import {
   bucketExpr,
   buildDateFilter,
@@ -28,15 +38,6 @@ function validateWindow(q: { range?: string; from?: string; to?: string }) {
   return null
 }
 
-const TimelinePoint = z.object({
-  ts: z.string(),
-  input: z.number(),
-  output: z.number(),
-  cache_read: z.number(),
-  cache_create: z.number(),
-  cost_usd: z.number().nullable(),
-})
-
 const getTimeline = createRoute({
   method: 'get',
   path: '/tokens/timeline',
@@ -48,10 +49,7 @@ const getTimeline = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({
-            bucket: z.enum(['hour', 'day']),
-            points: z.array(TimelinePoint),
-          }),
+          schema: TokensTimelineResponseSchema,
         },
       },
       description: 'OK',
@@ -65,12 +63,6 @@ const getTimeline = createRoute({
       description: 'Internal error',
     },
   },
-})
-
-const HistogramBin = z.object({
-  bucket_lo: z.number(),
-  bucket_hi: z.number(),
-  count: z.number(),
 })
 
 const getPromptDistribution = createRoute({
@@ -84,14 +76,7 @@ const getPromptDistribution = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({
-            n: z.number(),
-            low_sample: z.boolean(),
-            p50: z.number().nullable(),
-            p95: z.number().nullable(),
-            max: z.number().nullable(),
-            histogram: z.array(HistogramBin),
-          }),
+          schema: TokensPromptDistributionResponseSchema,
         },
       },
       description: 'OK',
@@ -105,14 +90,6 @@ const getPromptDistribution = createRoute({
       description: 'Internal error',
     },
   },
-})
-
-const ByModelRow = z.object({
-  model: z.string(),
-  tokens: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number().nullable(),
-  share: z.number(),
 })
 
 const getByModel = createRoute({
@@ -126,7 +103,7 @@ const getByModel = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({ models: z.array(ByModelRow) }),
+          schema: TokensByModelResponseSchema,
         },
       },
       description: 'OK',
@@ -140,14 +117,6 @@ const getByModel = createRoute({
       description: 'Internal error',
     },
   },
-})
-
-const ByProjectRow = z.object({
-  cwd: z.string(),
-  tokens: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number().nullable(),
-  share: z.number(),
 })
 
 // by-project intentionally does NOT accept ?cwd — filtering by a single cwd
@@ -166,7 +135,7 @@ const getByProject = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({ projects: z.array(ByProjectRow) }),
+          schema: TokensByProjectResponseSchema,
         },
       },
       description: 'OK',
@@ -193,19 +162,7 @@ const getCacheLeverage = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({
-            bucket: z.enum(['hour', 'day']),
-            points: z.array(
-              z.object({
-                ts: z.string(),
-                hit_rate: z.number().nullable(),
-                billable: z.number(),
-              }),
-            ),
-            create_spikes: z.array(
-              z.object({ ts: z.string(), cache_create_tokens: z.number() }),
-            ),
-          }),
+          schema: TokensCacheLeverageResponseSchema,
         },
       },
       description: 'OK',
@@ -221,22 +178,10 @@ const getCacheLeverage = createRoute({
   },
 })
 
-const SortKey = z.enum(['effective', 'tokens', 'cost', 'started_at'])
 const SessionsQ = TokensQ.extend({
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
   offset: z.coerce.number().int().min(0).optional().default(0),
-  sort: SortKey.optional().default('effective'),
-})
-
-const SessionRow = z.object({
-  session_id: z.string(),
-  title: z.string().nullable(),
-  cwd: z.string().nullable(),
-  model: z.string().nullable(),
-  total_tokens: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number().nullable(),
-  started_at: z.string().nullable(),
+  sort: TokensSortSchema.optional().default('effective'),
 })
 
 const getSessions = createRoute({
@@ -250,10 +195,7 @@ const getSessions = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({
-            items: z.array(SessionRow),
-            total: z.number(),
-          }),
+          schema: TokensSessionsResponseSchema,
         },
       },
       description: 'OK',
@@ -280,19 +222,7 @@ const getSummary = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({
-            total_tokens: z.number(),
-            effective_tokens: z.number(),
-            cache_read_share: z.number().nullable(),
-            cost_usd: z.number(),
-            peak_burn_rate: z
-              .object({
-                tok_per_min: z.number(),
-                window_minutes: z.number(),
-                ts: z.string(),
-              })
-              .nullable(),
-          }),
+          schema: TokensSummaryResponseSchema,
         },
       },
       description: 'OK',
