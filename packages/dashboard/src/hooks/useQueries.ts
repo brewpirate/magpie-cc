@@ -315,3 +315,18 @@ export const useProjectSessions = hookFor({
   queryFn: api.projectSessions,
   staleTime: 30_000,
 })
+export const useProjectTokenTrend = hookFor({
+  queryKey: 'projectTokenTrend',
+  queryFn: api.projectTokenTrend,
+  staleTime: 60_000,
+})
+export const useProjectToolErrors = hookFor({
+  queryKey: 'projectToolErrors',
+  queryFn: api.projectToolErrors,
+  staleTime: 60_000,
+})
+export const useProjectSubagents = hookFor({
+  queryKey: 'projectSubagents',
+  queryFn: api.projectSubagents,
+  staleTime: 60_000,
+})

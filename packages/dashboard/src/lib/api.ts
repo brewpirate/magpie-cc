@@ -36,7 +36,10 @@ import type {
   ProjectListResponse,
   ProjectModelsResponse,
   ProjectSessionsResponse,
+  ProjectSubagentsResponse,
   ProjectTimelineResponse,
+  ProjectTokenTrendResponse,
+  ProjectToolErrorsResponse,
   ProjectToolsResponse,
   SessionEvent,
   SessionsResponse,
@@ -100,7 +103,10 @@ export type {
   ProjectListResponse,
   ProjectModelsResponse,
   ProjectSessionsResponse,
+  ProjectSubagentsResponse,
   ProjectTimelineResponse,
+  ProjectTokenTrendResponse,
+  ProjectToolErrorsResponse,
   ProjectToolsResponse,
   Session,
   SessionEvent,
@@ -531,5 +537,17 @@ export const api = {
   projectSessions: (hash: string, page = 1, range = '7d') =>
     apiFetch<ProjectSessionsResponse>(
       `/api/projects/${hash}/sessions?page=${page}&range=${range}`,
+    ),
+  projectTokenTrend: (hash: string, range = '7d') =>
+    apiFetch<ProjectTokenTrendResponse>(
+      `/api/projects/${hash}/token-trend?range=${range}`,
+    ),
+  projectToolErrors: (hash: string, range = '7d') =>
+    apiFetch<ProjectToolErrorsResponse>(
+      `/api/projects/${hash}/tool-errors?range=${range}`,
+    ),
+  projectSubagents: (hash: string, range = '7d') =>
+    apiFetch<ProjectSubagentsResponse>(
+      `/api/projects/${hash}/subagents?range=${range}`,
     ),
 }

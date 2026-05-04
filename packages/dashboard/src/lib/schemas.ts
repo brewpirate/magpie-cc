@@ -712,3 +712,56 @@ export const ProjectSessionsResponseSchema = z.object({
 export type ProjectSessionsResponse = z.infer<
   typeof ProjectSessionsResponseSchema
 >
+
+export const ProjectTokenTrendDaySchema = z.object({
+  day: z.string(),
+  session_count: z.number(),
+  avg_tokens: z.number(),
+  max_tokens: z.number(),
+})
+export type ProjectTokenTrendDay = z.infer<typeof ProjectTokenTrendDaySchema>
+
+export const ProjectTokenTrendResponseSchema = z.object({
+  daily: z.array(ProjectTokenTrendDaySchema),
+  overall: z.object({
+    avg_tokens: z.number(),
+    max_tokens: z.number(),
+  }),
+})
+export type ProjectTokenTrendResponse = z.infer<
+  typeof ProjectTokenTrendResponseSchema
+>
+
+export const ProjectToolErrorRowSchema = z.object({
+  tool_name: z.string(),
+  total_calls: z.number(),
+  error_count: z.number(),
+  error_rate: z.number(),
+})
+export type ProjectToolErrorRow = z.infer<typeof ProjectToolErrorRowSchema>
+
+export const ProjectToolErrorsResponseSchema = z.object({
+  tools: z.array(ProjectToolErrorRowSchema),
+})
+export type ProjectToolErrorsResponse = z.infer<
+  typeof ProjectToolErrorsResponseSchema
+>
+
+export const ProjectSubagentTypeRowSchema = z.object({
+  agent_type: z.string(),
+  count: z.number(),
+  avg_tokens: z.number(),
+  total_tokens: z.number(),
+})
+export type ProjectSubagentTypeRow = z.infer<
+  typeof ProjectSubagentTypeRowSchema
+>
+
+export const ProjectSubagentsResponseSchema = z.object({
+  by_type: z.array(ProjectSubagentTypeRowSchema),
+  total_count: z.number(),
+  total_tokens: z.number(),
+})
+export type ProjectSubagentsResponse = z.infer<
+  typeof ProjectSubagentsResponseSchema
+>
