@@ -1,6 +1,7 @@
 import { describe, test, expect, mock } from 'bun:test'
 import { newMemoryDb } from '../db'
 import { inboxRouter } from '../routes/inbox'
+import { makeRequest } from './helpers'
 import { randomUUID } from 'crypto'
 
 mock.module('../lib/dispatcher', () => ({
@@ -12,10 +13,6 @@ mock.module('../lib/dispatcher', () => ({
   runningTaskIds: () => [],
   emergencyStopAll: () => {},
 }))
-
-function makeRequest(method: string, path: string): Request {
-  return new Request(`http://localhost${path}`, { method })
-}
 
 describe('inbox API — DB row validation', () => {
   test('GET / returns 500 when ops_inbox.read is non-numeric text', async () => {

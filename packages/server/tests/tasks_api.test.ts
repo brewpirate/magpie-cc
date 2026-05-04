@@ -1,6 +1,7 @@
 import { describe, test, expect, mock, beforeEach } from "bun:test";
 import { newMemoryDb } from "../db";
 import { tasksRouter } from "../routes/tasks";
+import { makeRequest } from "./helpers";
 import { randomUUID } from "crypto";
 
 // Mock dispatcher.enqueue so tests don't actually spawn processes
@@ -13,16 +14,6 @@ mock.module("../lib/dispatcher", () => ({
   runningTaskIds: () => [],
   emergencyStopAll: () => {},
 }));
-
-function makeRequest(method: string, path: string, body?: unknown) {
-  const url = `http://localhost${path}`;
-  const init: RequestInit = { method };
-  if (body) {
-    init.headers = { "Content-Type": "application/json" };
-    init.body = JSON.stringify(body);
-  }
-  return new Request(url, init);
-}
 
 describe("tasks API", () => {
   test("POST /tasks creates a pending task", async () => {

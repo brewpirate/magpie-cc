@@ -1,6 +1,7 @@
 import { describe, test, expect, mock } from 'bun:test'
 import { newMemoryDb } from '../db'
 import { decisionsRouter } from '../routes/decisions'
+import { makeRequest } from './helpers'
 import { randomUUID } from 'crypto'
 
 mock.module('../lib/dispatcher', () => ({
@@ -12,10 +13,6 @@ mock.module('../lib/dispatcher', () => ({
   runningTaskIds: () => [],
   emergencyStopAll: () => {},
 }))
-
-function makeRequest(method: string, path: string): Request {
-  return new Request(`http://localhost${path}`, { method })
-}
 
 describe('decisions API — DB row validation', () => {
   test('GET / returns 500 when ops_decisions.prompt is a BLOB instead of TEXT', async () => {

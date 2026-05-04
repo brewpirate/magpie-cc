@@ -480,9 +480,19 @@ export function sessionsRouter(db: Database) {
   app.openapi(getSessions, (c) => {
     const { has_errors, ...rest } = c.req.valid('query')
     const hasErrors = has_errors === 'true'
-    let result: ReturnType<typeof listSessions>
+    const {
+      total,
+      page,
+      limit,
+      sessions: rawSessions,
+    } = listSessions({
+      db,
+      ...rest,
+      hasErrors,
+    })
+    let sessions: z.infer<typeof SessionSchema>[]
     try {
-      result = listSessions({ db, ...rest, hasErrors })
+      sessions = z.array(SessionSchema).parse(rawSessions)
     } catch (err) {
       return c.json(
         {
@@ -491,7 +501,7 @@ export function sessionsRouter(db: Database) {
         500,
       )
     }
-    return c.json(result, 200)
+    return c.json({ total, page, limit, sessions }, 200)
   })
 
   app.openapi(getLive, (c) => {

@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
+import { SessionSchema } from '@helios/core'
+import { z } from 'zod'
 import { execWrite, newMemoryDb } from '../db'
 import {
   getSessionOutcomes,
@@ -79,7 +81,8 @@ describe('listSessions', () => {
       model: 'claude-opus-4-7',
     })
     expect(result.total).toBe(1)
-    expect(result.sessions[0]?.session_id).toBe('s1')
+    const [first] = z.array(SessionSchema).parse(result.sessions)
+    expect(first?.session_id).toBe('s1')
   })
 
   test('hasErrors filter excludes sessions with error_count = 0', () => {
@@ -93,7 +96,8 @@ describe('listSessions', () => {
       hasErrors: true,
     })
     expect(result.total).toBe(1)
-    expect(result.sessions[0]?.session_id).toBe('broken')
+    const [broken] = z.array(SessionSchema).parse(result.sessions)
+    expect(broken?.session_id).toBe('broken')
   })
 })
 
