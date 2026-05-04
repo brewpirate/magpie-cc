@@ -2,6 +2,7 @@ import { describe, test, expect } from "bun:test";
 import { newMemoryDb } from "../db";
 import type { Dispatcher } from "../lib/dispatcher";
 import { tasksRouter } from "../routes/tasks";
+import { makeRequest } from "./helpers";
 import { randomUUID } from "crypto";
 
 function noopDispatcher(): Dispatcher {
@@ -14,16 +15,6 @@ function noopDispatcher(): Dispatcher {
     queueDepth: () => 0,
     runningTaskIds: () => [],
   };
-}
-
-function makeRequest(method: string, path: string, body?: unknown) {
-  const url = `http://localhost${path}`;
-  const init: RequestInit = { method };
-  if (body) {
-    init.headers = { "Content-Type": "application/json" };
-    init.body = JSON.stringify(body);
-  }
-  return new Request(url, init);
 }
 
 describe("tasks API", () => {
@@ -106,5 +97,37 @@ describe("tasks API", () => {
 
     const res = await app.fetch(makeRequest("DELETE", `/${id}`));
     expect(res.status).toBe(400);
+  });
+
+  test("GET /tasks returns 500 when a row violates the schema", async () => {
+    const db = newMemoryDb();
+    const app = tasksRouter(db, noopDispatcher());
+    const id = randomUUID();
+    // Seed a row whose status is not in the TaskSchema enum. This bypasses the
+    // route's validators (mirrors a stale row left over from a renamed enum).
+    db.prepare(`
+      INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
+      VALUES (?, 'Bad', 'x', 'totally_not_a_real_status', ?)
+    `).run(id, new Date().toISOString());
+
+    const res = await app.fetch(makeRequest("GET", "/"));
+    expect(res.status).toBe(500);
+    const body = await res.json() as { error: string };
+    expect(body.error).toMatch(/ops_tasks row validation failed/i);
+  });
+
+  test("GET /:id returns 500 when the row violates the schema", async () => {
+    const db = newMemoryDb();
+    const app = tasksRouter(db, noopDispatcher());
+    const id = randomUUID();
+    db.prepare(`
+      INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
+      VALUES (?, 'Bad', 'x', 'totally_not_a_real_status', ?)
+    `).run(id, new Date().toISOString());
+
+    const res = await app.fetch(makeRequest("GET", `/${id}`));
+    expect(res.status).toBe(500);
+    const body = await res.json() as { error: string };
+    expect(body.error).toMatch(/ops_tasks row validation failed/i);
   });
 });

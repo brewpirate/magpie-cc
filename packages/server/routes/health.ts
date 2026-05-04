@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { ErrorSchema } from '@helios/core'
-import { otelDropsTotal } from '../lib/otlp'
+import { LastOtlpIngestSchema, readLastOtlpIngest } from '../lib/otlp'
 import { SyncResultSchema } from '../lib/sync_sessions'
 
 const SERVER_STARTED = Date.now()
@@ -14,8 +14,16 @@ const SystemHealthResponse = z.object({
   memory_rss_mb: z.number(),
   otel_last_event_at: z.string().nullable(),
   sync_last_at: z.string().nullable(),
+  // Drops in the most recent OTLP batch (sourced from system_state.last_otlp_ingest).
+  // Previously a process-lifetime counter; switched to per-batch so the warning
+  // signal in SystemHealthStrip reflects current ingest health, not historical drift.
   otel_drops_total: z.number(),
   tzname: z.string(),
+})
+
+const SyncStatusResponse = z.object({
+  sync: SyncResultSchema.nullable(),
+  otlp: LastOtlpIngestSchema.nullable(),
 })
 
 const getHealth = createRoute({
@@ -63,13 +71,14 @@ const getSyncStatus = createRoute({
   method: 'get',
   path: '/system/sync-status',
   tags: ['System'],
-  summary: 'Last syncSessions result',
+  summary: 'Last syncSessions result and last OTLP ingest result',
   responses: {
     200: {
       content: {
-        'application/json': { schema: SyncResultSchema.nullable() },
+        'application/json': { schema: SyncStatusResponse },
       },
-      description: 'Last sync result, or null if never run',
+      description:
+        'Combined view: last sync result and last OTLP ingest result. Either field is null if that subsystem has never run.',
     },
   },
 })
@@ -110,6 +119,7 @@ export function healthRouter(db: Database) {
       )
       .get() as { ts: string | null }
     const mem = process.memoryUsage()
+    const lastIngest = readLastOtlpIngest(db)
     return c.json(
       {
         ok: true as const,
@@ -117,7 +127,7 @@ export function healthRouter(db: Database) {
         memory_rss_mb: Math.round(mem.rss / 1024 / 1024),
         otel_last_event_at: lastOtel.ts,
         sync_last_at: lastSync.ts,
-        otel_drops_total: otelDropsTotal,
+        otel_drops_total: lastIngest?.dropped_count ?? 0,
         tzname: Intl.DateTimeFormat().resolvedOptions().timeZone,
       },
       200,
@@ -137,13 +147,16 @@ export function healthRouter(db: Database) {
     const row = db
       .prepare(`SELECT value FROM system_state WHERE key='last_sync_result'`)
       .get() as { value: string } | undefined
-    if (!row) return c.json(null, 200)
-    try {
-      const parsed = SyncResultSchema.safeParse(JSON.parse(row.value))
-      return c.json(parsed.success ? parsed.data : null, 200)
-    } catch {
-      return c.json(null, 200)
+    let sync: z.infer<typeof SyncResultSchema> | null = null
+    if (row) {
+      try {
+        const parsed = SyncResultSchema.safeParse(JSON.parse(row.value))
+        if (parsed.success) sync = parsed.data
+      } catch {
+        sync = null
+      }
     }
+    return c.json({ sync, otlp: readLastOtlpIngest(db) }, 200)
   })
 
   app.openapi(postEmergencyResume, (c) => {

@@ -29,6 +29,10 @@ const getDecisions = createRoute({
       },
       description: 'OK',
     },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
+    },
   },
 })
 
@@ -121,13 +125,25 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
 
   app.openapi(getDecisions, (c) => {
     const { status } = c.req.valid('query')
-    const decisions = db
-      .prepare(`
-      SELECT d.*, s.title AS session_title
-      FROM ops_decisions d LEFT JOIN sessions s ON s.session_id = d.session_id
-      WHERE d.status = ? ORDER BY d.created_at DESC LIMIT 100
-    `)
-      .all(status) as z.infer<typeof DecisionSchema>[]
+    let decisions: z.infer<typeof DecisionSchema>[]
+    try {
+      decisions = z.array(DecisionSchema).parse(
+        db
+          .prepare(`
+        SELECT d.*, s.title AS session_title
+        FROM ops_decisions d LEFT JOIN sessions s ON s.session_id = d.session_id
+        WHERE d.status = ? ORDER BY d.created_at DESC LIMIT 100
+      `)
+          .all(status),
+      )
+    } catch (err) {
+      return c.json(
+        {
+          error: `ops_decisions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
     return c.json({ decisions }, 200)
   })
 

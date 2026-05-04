@@ -1,5 +1,11 @@
 import type { Database } from 'bun:sqlite'
-import { ErrorSchema, LiveSessionSchema, SessionSchema } from '@helios/core'
+import {
+  ErrorSchema,
+  LiveSessionSchema,
+  SessionSchema,
+  SubagentSchema,
+  ToolCallSchema,
+} from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
 import type { Dispatcher } from '../lib/dispatcher'
@@ -52,6 +58,10 @@ const getSessions = createRoute({
       },
       description: 'OK',
     },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
+    },
   },
 })
 
@@ -68,6 +78,10 @@ const getLive = createRoute({
         },
       },
       description: 'OK',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
     },
   },
 })
@@ -225,25 +239,7 @@ const getSessionSubagents = createRoute({
         'application/json': {
           schema: z.object({
             session_id: z.string(),
-            subagents: z.array(
-              z.object({
-                agent_id: z.string(),
-                parent_tool_use_id: z.string().nullable(),
-                agent_type: z.string().nullable(),
-                description: z.string().nullable(),
-                cwd: z.string().nullable(),
-                started_at: z.string().nullable(),
-                ended_at: z.string().nullable(),
-                duration_ms: z.number().nullable(),
-                event_count: z.number(),
-                input_tokens: z.number(),
-                output_tokens: z.number(),
-                cache_read_tokens: z.number(),
-                cache_create_tokens: z.number(),
-                total_tokens: z.number(),
-                effective_tokens: z.number(),
-              }),
-            ),
+            subagents: z.array(SubagentSchema),
           }),
         },
       },
@@ -252,6 +248,10 @@ const getSessionSubagents = createRoute({
     400: {
       content: { 'application/json': { schema: ErrorSchema } },
       description: 'Invalid session id',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
     },
   },
 })
@@ -345,6 +345,16 @@ const TimelineEventSchema = z.object({
   tool_name: z.string(),
   duration_ms: z.number().nullable(),
   error: z.string().nullable(),
+})
+
+// The timeline endpoint only needs a handful of subagent fields; .pick() keeps
+// the schema in sync with SubagentSchema while limiting validation cost.
+const SubagentSummarySchema = SubagentSchema.pick({
+  agent_id: true,
+  parent_tool_use_id: true,
+  agent_type: true,
+  description: true,
+  total_tokens: true,
 })
 
 const getSessionTimeline = createRoute({
@@ -470,15 +480,44 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   app.openapi(getSessions, (c) => {
     const { has_errors, ...rest } = c.req.valid('query')
     const hasErrors = has_errors === 'true'
-    return c.json(listSessions({ db, ...rest, hasErrors }), 200)
+    const {
+      total,
+      page,
+      limit,
+      sessions: rawSessions,
+    } = listSessions({
+      db,
+      ...rest,
+      hasErrors,
+    })
+    let sessions: z.infer<typeof SessionSchema>[]
+    try {
+      sessions = z.array(SessionSchema).parse(rawSessions)
+    } catch (err) {
+      return c.json(
+        {
+          error: `sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
+    return c.json({ total, page, limit, sessions }, 200)
   })
 
-  app.openapi(getLive, (c) =>
-    c.json(
-      { sessions: getLiveSessions(db) as z.infer<typeof LiveSessionSchema>[] },
-      200,
-    ),
-  )
+  app.openapi(getLive, (c) => {
+    let sessions: z.infer<typeof LiveSessionSchema>[]
+    try {
+      sessions = z.array(LiveSessionSchema).parse(getLiveSessions(db))
+    } catch (err) {
+      return c.json(
+        {
+          error: `live sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
+    return c.json({ sessions }, 200)
+  })
 
   app.openapi(getLiveState, (c) => {
     const { sid } = c.req.valid('param')
@@ -608,37 +647,32 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     return c.json({ session: session as Record<string, unknown>, tools }, 200)
   })
 
-  type SubagentRow = {
-    agent_id: string
-    parent_tool_use_id: string | null
-    agent_type: string | null
-    description: string | null
-    cwd: string | null
-    started_at: string | null
-    ended_at: string | null
-    duration_ms: number | null
-    event_count: number
-    input_tokens: number
-    output_tokens: number
-    cache_read_tokens: number
-    cache_create_tokens: number
-    total_tokens: number
-    effective_tokens: number
-  }
   app.openapi(getSessionSubagents, (c) => {
     const { id } = c.req.valid('param')
     if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
-    const subagents = db
-      .prepare(`
-      SELECT agent_id, parent_tool_use_id, agent_type, description, cwd,
-             started_at, ended_at, duration_ms, event_count,
-             input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
-             total_tokens, effective_tokens
-      FROM subagent_sessions
-      WHERE parent_session_id = ?
-      ORDER BY started_at ASC
-    `)
-      .all(id) as SubagentRow[]
+    let subagents: z.infer<typeof SubagentSchema>[]
+    try {
+      subagents = z.array(SubagentSchema).parse(
+        db
+          .prepare(`
+        SELECT agent_id, parent_tool_use_id, agent_type, description, cwd,
+               started_at, ended_at, duration_ms, event_count,
+               input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
+               total_tokens, effective_tokens
+        FROM subagent_sessions
+        WHERE parent_session_id = ?
+        ORDER BY started_at ASC
+      `)
+          .all(id),
+      )
+    } catch (err) {
+      return c.json(
+        {
+          error: `subagent_sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
     return c.json({ session_id: id, subagents }, 200)
   })
 
@@ -726,34 +760,47 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       const endedMs = Number.isFinite(endedRaw) ? endedRaw : null
       const durationMs = (endedMs ?? Date.now()) - startedMs
 
-      type ToolRow = {
-        tool_use_id: string
-        tool_name: string
-        ts: string
-        duration_ms: number | null
-        error: string | null
+      let tools: z.infer<typeof ToolCallSchema>[]
+      try {
+        tools = z.array(ToolCallSchema).parse(
+          db
+            .prepare(`
+          SELECT tool_use_id, tool_name, ts, duration_ms, error
+          FROM tool_calls WHERE session_id = ? ORDER BY ts ASC
+        `)
+            .all(id),
+        )
+      } catch (err) {
+        return c.json(
+          {
+            error: `tool_calls row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          },
+          500,
+        )
       }
-      const tools = db
-        .prepare(`
-        SELECT tool_use_id, tool_name, ts, duration_ms, error
-        FROM tool_calls WHERE session_id = ? ORDER BY ts ASC
-      `)
-        .all(id) as ToolRow[]
 
-      type SubRow = {
-        agent_id: string
-        parent_tool_use_id: string | null
-        agent_type: string | null
-        description: string | null
-        total_tokens: number | null
+      let subs: z.infer<typeof SubagentSummarySchema>[]
+      try {
+        subs = z.array(SubagentSummarySchema).parse(
+          db
+            .prepare(`
+          SELECT agent_id, parent_tool_use_id, agent_type, description, total_tokens
+          FROM subagent_sessions WHERE parent_session_id = ?
+        `)
+            .all(id),
+        )
+      } catch (err) {
+        return c.json(
+          {
+            error: `subagent_sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          },
+          500,
+        )
       }
-      const subs = db
-        .prepare(`
-        SELECT agent_id, parent_tool_use_id, agent_type, description, total_tokens
-        FROM subagent_sessions WHERE parent_session_id = ?
-      `)
-        .all(id) as SubRow[]
-      const subByToolUse = new Map<string, SubRow>()
+      const subByToolUse = new Map<
+        string,
+        z.infer<typeof SubagentSummarySchema>
+      >()
       for (const s of subs) {
         if (s.parent_tool_use_id) subByToolUse.set(s.parent_tool_use_id, s)
       }

@@ -27,6 +27,10 @@ const getTasks = createRoute({
       },
       description: 'OK',
     },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
+    },
   },
 })
 
@@ -49,6 +53,10 @@ const createTask = createRoute({
     400: {
       content: { 'application/json': { schema: ErrorSchema } },
       description: 'Validation error',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
     },
   },
 })
@@ -74,6 +82,10 @@ const getTask = createRoute({
     404: {
       content: { 'application/json': { schema: ErrorSchema } },
       description: 'Not found',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
     },
   },
 })
@@ -188,11 +200,25 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
         .prepare(`SELECT COUNT(*) AS n FROM ops_tasks ${where}`)
         .get(...args) as { n: number }
     ).n
-    const tasks = db
-      .prepare(
-        `SELECT * FROM ops_tasks ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+    let tasks: z.infer<typeof TaskSchema>[]
+    try {
+      tasks = z
+        .array(TaskSchema)
+        .parse(
+          db
+            .prepare(
+              `SELECT * FROM ops_tasks ${where} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+            )
+            .all(...args, limit, offset),
+        )
+    } catch (err) {
+      return c.json(
+        {
+          error: `ops_tasks row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
       )
-      .all(...args, limit, offset) as z.infer<typeof TaskSchema>[]
+    }
     return c.json({ total, tasks }, 200)
   })
 
@@ -238,20 +264,39 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
       )
     })
     if (!needsApproval) dispatcher.enqueue(taskId)
-    return c.json(
-      db
-        .prepare(`SELECT * FROM ops_tasks WHERE task_id=?`)
-        .get(taskId) as z.infer<typeof TaskSchema>,
-      201,
-    )
+    let createdTask: z.infer<typeof TaskSchema>
+    try {
+      createdTask = TaskSchema.parse(
+        db.prepare(`SELECT * FROM ops_tasks WHERE task_id=?`).get(taskId),
+      )
+    } catch (err) {
+      return c.json(
+        {
+          error: `ops_tasks row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
+    return c.json(createdTask, 201)
   })
 
   app.openapi(getTask, (c) => {
     const { id } = c.req.valid('param')
-    const task = db
+    const rawTask = db
       .prepare(`SELECT * FROM ops_tasks WHERE task_id=?`)
-      .get(id) as z.infer<typeof TaskSchema> | undefined
-    if (!task) return c.json({ error: 'not found' }, 404)
+      .get(id)
+    if (!rawTask) return c.json({ error: 'not found' }, 404)
+    let task: z.infer<typeof TaskSchema>
+    try {
+      task = TaskSchema.parse(rawTask)
+    } catch (err) {
+      return c.json(
+        {
+          error: `ops_tasks row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
     const tools = (
       task.session_id
         ? db

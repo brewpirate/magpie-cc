@@ -29,6 +29,10 @@ const getSchedules = createRoute({
       },
       description: 'OK',
     },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
+    },
   },
 })
 
@@ -51,6 +55,10 @@ const createSchedule = createRoute({
     400: {
       content: { 'application/json': { schema: ErrorSchema } },
       description: 'Validation or cron error',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
     },
   },
 })
@@ -79,6 +87,10 @@ const patchSchedule = createRoute({
     404: {
       content: { 'application/json': { schema: ErrorSchema } },
       description: 'Not found',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
     },
   },
 })
@@ -125,6 +137,10 @@ const getScheduleRuns = createRoute({
       content: { 'application/json': { schema: ErrorSchema } },
       description: 'Not found',
     },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
+    },
   },
 })
 
@@ -165,9 +181,23 @@ export function schedulesRouter(db: Database) {
   const app = new OpenAPIHono()
 
   app.openapi(getSchedules, (c) => {
-    const schedules = db
-      .prepare(`SELECT * FROM ops_schedules ORDER BY created_at DESC`)
-      .all() as z.infer<typeof ScheduleSchema>[]
+    let schedules: z.infer<typeof ScheduleSchema>[]
+    try {
+      schedules = z
+        .array(ScheduleSchema)
+        .parse(
+          db
+            .prepare(`SELECT * FROM ops_schedules ORDER BY created_at DESC`)
+            .all(),
+        )
+    } catch (err) {
+      return c.json(
+        {
+          error: `ops_schedules row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
     return c.json({ schedules }, 200)
   })
 
@@ -192,12 +222,22 @@ export function schedulesRouter(db: Database) {
         now,
       )
     })
-    return c.json(
-      db
-        .prepare(`SELECT * FROM ops_schedules WHERE schedule_id=?`)
-        .get(scheduleId) as z.infer<typeof ScheduleSchema>,
-      201,
-    )
+    let created: z.infer<typeof ScheduleSchema>
+    try {
+      created = ScheduleSchema.parse(
+        db
+          .prepare(`SELECT * FROM ops_schedules WHERE schedule_id=?`)
+          .get(scheduleId),
+      )
+    } catch (err) {
+      return c.json(
+        {
+          error: `ops_schedules row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
+    return c.json(created, 201)
   })
 
   app.openapi(patchSchedule, async (c) => {
@@ -224,12 +264,20 @@ export function schedulesRouter(db: Database) {
         id,
       )
     })
-    return c.json(
-      db
-        .prepare(`SELECT * FROM ops_schedules WHERE schedule_id=?`)
-        .get(id) as z.infer<typeof ScheduleSchema>,
-      200,
-    )
+    let updated: z.infer<typeof ScheduleSchema>
+    try {
+      updated = ScheduleSchema.parse(
+        db.prepare(`SELECT * FROM ops_schedules WHERE schedule_id=?`).get(id),
+      )
+    } catch (err) {
+      return c.json(
+        {
+          error: `ops_schedules row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
+    return c.json(updated, 200)
   })
 
   app.openapi(deleteSchedule, (c) => {
@@ -250,11 +298,25 @@ export function schedulesRouter(db: Database) {
     const { limit } = c.req.valid('query')
     if (!db.prepare(`SELECT 1 FROM ops_schedules WHERE schedule_id=?`).get(id))
       return c.json({ error: 'not found' }, 404)
-    const tasks = db
-      .prepare(
-        `SELECT * FROM ops_tasks WHERE schedule_id=? ORDER BY created_at DESC LIMIT ?`,
+    let tasks: z.infer<typeof TaskSchema>[]
+    try {
+      tasks = z
+        .array(TaskSchema)
+        .parse(
+          db
+            .prepare(
+              `SELECT * FROM ops_tasks WHERE schedule_id=? ORDER BY created_at DESC LIMIT ?`,
+            )
+            .all(id, limit),
+        )
+    } catch (err) {
+      return c.json(
+        {
+          error: `ops_tasks row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
       )
-      .all(id, limit) as z.infer<typeof TaskSchema>[]
+    }
     return c.json({ tasks }, 200)
   })
 
