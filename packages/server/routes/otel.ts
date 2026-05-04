@@ -1,6 +1,11 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { insertLogBatch, insertMetricBatch } from '../lib/otlp'
+import {
+  type InsertBatchResult,
+  insertLogBatch,
+  insertMetricBatch,
+  recordLastOtlpIngest,
+} from '../lib/otlp'
 
 // OTLP payloads are complex/untyped — accept any JSON object
 const OtlpBody = z.record(z.string(), z.unknown())
@@ -20,7 +25,8 @@ const postLogs = createRoute({
   responses: {
     200: {
       content: { 'application/json': { schema: OtlpResponse } },
-      description: 'Always OK — per-row errors are silently counted',
+      description:
+        'Always OK — per-row drop reasons are persisted to system_state.last_otlp_ingest',
     },
   },
 })
@@ -44,16 +50,33 @@ const postMetrics = createRoute({
   },
 })
 
-export function otelRouter(db: Database) {
+function persistIngest(opts: {
+  db: Database
+  kind: 'logs' | 'metrics'
+  result: InsertBatchResult
+}): void {
+  const { db, kind, result } = opts
+  recordLastOtlpIngest(db, {
+    at: new Date().toISOString(),
+    kind,
+    inserted: result.inserted,
+    dropped_count: result.dropped.length,
+    drop_reasons: result.dropped,
+  })
+}
+
+export function otelRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(postLogs, (c) => {
-    insertLogBatch(db, c.req.valid('json'))
+    const result = insertLogBatch(db, c.req.valid('json'))
+    persistIngest({ db, kind: 'logs', result })
     return c.json({ ok: true as const }, 200)
   })
 
   app.openapi(postMetrics, (c) => {
-    insertMetricBatch(db, c.req.valid('json'))
+    const result = insertMetricBatch(db, c.req.valid('json'))
+    persistIngest({ db, kind: 'metrics', result })
     return c.json({ ok: true as const }, 200)
   })
 
