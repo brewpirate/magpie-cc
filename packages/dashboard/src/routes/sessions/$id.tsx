@@ -14,7 +14,7 @@ import {
   YAxis,
 } from 'recharts'
 import remarkGfm from 'remark-gfm'
-import { SessionTimelineChart } from '@/components/panels/SessionTimelineChart'
+import { SessionTimelineChart } from '@/components/panels/command/SessionTimelineChart'
 import { api, type SessionEvent, type Subagent } from '@/lib/api'
 
 export const Route = createFileRoute('/sessions/$id')({

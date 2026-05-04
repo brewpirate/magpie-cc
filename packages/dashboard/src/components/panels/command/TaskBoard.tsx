@@ -1,0 +1,535 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { Square, Trash2 } from 'lucide-react'
+import { useState } from 'react'
+import { Badge } from '@/components/ui/Badge'
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Sheet } from '@/components/ui/Sheet'
+import { SkeletonCard } from '@/components/ui/Skeleton'
+import { useTask, useTasks } from '@/hooks/useQueries'
+import { api } from '@/lib/api'
+import { relTime } from '@/lib/format'
+
+interface Task {
+  task_id: string
+  title: string
+  prompt: string
+  cwd: string | null
+  model: string | null
+  status: string
+  session_id: string | null
+  consecutive_failures: number
+  created_at: string
+  started_at: string | null
+  ended_at: string | null
+  priority: string
+  quadrant: string | null
+  requires_approval: number
+  risk_level: string
+  dry_run: number
+  execution_mode: string
+  assigned_skill: string | null
+  approved_at: string | null
+  duration_ms: number | null
+  output_summary: string | null
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  pending: 'text-text-subtle',
+  running: 'text-accent',
+  completed: 'text-status-green',
+  failed: 'text-status-red',
+  cancelled: 'text-text-subtle',
+}
+
+const LANES: Array<{ status: string; label: string }> = [
+  { status: 'awaiting_approval', label: 'Approval' },
+  { status: 'pending', label: 'Pending' },
+  { status: 'running', label: 'Running' },
+  { status: 'completed', label: 'Done' },
+  { status: 'failed', label: 'Failed' },
+]
+
+function TaskDetailDrawer({
+  taskId,
+  onClose,
+}: {
+  taskId: string
+  onClose: () => void
+}) {
+  const { data, isLoading } = useTask(taskId)
+  const qc = useQueryClient()
+  const task = data?.task as Task | undefined
+  const tools = data?.tools as
+    | Array<{
+        tool_name: string
+        ts: string
+        duration_ms: number | null
+        error: string | null
+      }>
+    | undefined
+
+  async function cancel() {
+    await api.cancelTask(taskId)
+    qc.invalidateQueries({ queryKey: ['tasks'] })
+    onClose()
+  }
+  async function approve() {
+    await api.approveTask(taskId)
+    qc.invalidateQueries({ queryKey: ['tasks'] })
+    onClose()
+  }
+  async function rerun() {
+    await api.rerunTask(taskId)
+    qc.invalidateQueries({ queryKey: ['tasks'] })
+    onClose()
+  }
+  async function remove() {
+    await api.deleteTask(taskId)
+    qc.invalidateQueries({ queryKey: ['tasks'] })
+    onClose()
+  }
+
+  return (
+    <Sheet open title={task?.title ?? 'Task'} onClose={onClose}>
+      {isLoading || !task ? (
+        <div className="h-32 animate-pulse rounded bg-surface-2" />
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2 text-xs">
+            <div>
+              <span className="kicker">Status</span>
+              <p className={`mt-0.5 font-mono ${STATUS_COLORS[task.status]}`}>
+                {task.status}
+              </p>
+            </div>
+            <div>
+              <span className="kicker">Started</span>
+              <p className="mt-0.5 font-mono text-text-dim">
+                {relTime(task.started_at)}
+              </p>
+            </div>
+            {task.cwd && (
+              <div className="col-span-2">
+                <span className="kicker">CWD</span>
+                <p className="mt-0.5 truncate font-mono text-text-dim">
+                  {task.cwd}
+                </p>
+              </div>
+            )}
+            {task.consecutive_failures > 0 && (
+              <div>
+                <span className="kicker">Failures</span>
+                <p className="mt-0.5 font-mono text-status-red">
+                  {task.consecutive_failures}
+                </p>
+              </div>
+            )}
+          </div>
+
+          <div>
+            <p className="kicker mb-1">Prompt</p>
+            <p className="whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-text-dim text-xs">
+              {task.prompt}
+            </p>
+          </div>
+
+          {(tools?.length ?? 0) > 0 && (
+            <div>
+              <p className="kicker mb-2">Recent Tool Calls</p>
+              <div className="max-h-48 space-y-1 overflow-y-auto">
+                {tools?.map((t) => (
+                  <div
+                    key={`${t.tool_name}-${t.ts}`}
+                    className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
+                  >
+                    <span className="shrink-0 font-mono text-text-subtle">
+                      {new Date(t.ts).toLocaleTimeString()}
+                    </span>
+                    <span
+                      className={`font-mono ${t.error ? 'text-status-red' : 'text-accent'}`}
+                    >
+                      {t.tool_name}
+                    </span>
+                    {t.duration_ms != null && (
+                      <span className="ml-auto text-text-subtle">
+                        {t.duration_ms}ms
+                      </span>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2 pt-2">
+            {task.status === 'awaiting_approval' && (
+              <button
+                type="button"
+                onClick={approve}
+                className="flex items-center gap-1.5 rounded-lg bg-status-yellow/10 px-3 py-1.5 font-mono text-status-yellow text-xs transition-colors hover:bg-status-yellow/20"
+              >
+                ✓ Approve
+              </button>
+            )}
+            {task.status === 'failed' && (
+              <button
+                type="button"
+                onClick={rerun}
+                className="flex items-center gap-1.5 rounded-lg bg-accent/10 px-3 py-1.5 font-mono text-accent text-xs transition-colors hover:bg-accent/20"
+              >
+                ↻ Rerun
+              </button>
+            )}
+            {['pending', 'running', 'awaiting_approval'].includes(
+              task.status,
+            ) && (
+              <button
+                type="button"
+                onClick={cancel}
+                className="flex items-center gap-1.5 rounded-lg bg-status-red/10 px-3 py-1.5 font-mono text-status-red text-xs transition-colors hover:bg-status-red/20"
+              >
+                <Square size={12} /> Cancel
+              </button>
+            )}
+            {['completed', 'failed', 'cancelled'].includes(task.status) && (
+              <button
+                type="button"
+                onClick={remove}
+                className="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 font-mono text-text-subtle text-xs transition-colors hover:bg-border"
+              >
+                <Trash2 size={12} /> Delete
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </Sheet>
+  )
+}
+
+function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="w-full rounded-lg border border-border/50 bg-surface-2 px-3 py-2.5 text-left transition-colors hover:bg-border"
+    >
+      <div className="mb-1 flex items-center gap-2">
+        <span className="flex-1 truncate text-text text-xs">{task.title}</span>
+        {task.consecutive_failures >= 3 && (
+          <Badge color="red">{task.consecutive_failures}×</Badge>
+        )}
+      </div>
+      <div className="flex items-center gap-2">
+        <span className="flex-1 truncate font-mono text-text-subtle text-xs">
+          {task.cwd?.replace(/^\/(?:home|Users)\/[^/]+/, '~') ?? '—'}
+        </span>
+        <span className="text-text-subtle text-xs">
+          {relTime(task.started_at ?? task.created_at)}
+        </span>
+      </div>
+    </button>
+  )
+}
+
+function TaskComposerSheet({
+  onClose,
+  onCreated,
+}: {
+  onClose: () => void
+  onCreated: () => void
+}) {
+  const [title, setTitle] = useState('')
+  const [prompt, setPrompt] = useState('')
+  const [cwd, setCwd] = useState('')
+  const [model, setModel] = useState('')
+  const [priority, setPriority] = useState<'high' | 'medium' | 'low'>('medium')
+  const [quadrant, setQuadrant] = useState('')
+  const [riskLevel, setRiskLevel] = useState<'low' | 'medium' | 'high'>('low')
+  const [executionMode, setExecutionMode] = useState<'stream' | 'classic'>(
+    'stream',
+  )
+  const [requiresApproval, setRequiresApproval] = useState(false)
+  const [dryRun, setDryRun] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault()
+    if (!prompt.trim()) {
+      setError('Prompt is required')
+      return
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      await api.createTask({
+        title: title || prompt.slice(0, 60),
+        prompt,
+        cwd: cwd || undefined,
+        model: model || undefined,
+        priority,
+        quadrant: quadrant || undefined,
+        risk_level: riskLevel,
+        execution_mode: executionMode,
+        requires_approval: requiresApproval,
+        dry_run: dryRun,
+      })
+      onCreated()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to create task')
+      setSaving(false)
+    }
+  }
+
+  const inputCls =
+    'w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-text placeholder:text-text-subtle focus:outline-none focus:border-accent/50'
+  const selectCls = inputCls
+
+  return (
+    <Sheet open title="New Task" onClose={onClose}>
+      <form onSubmit={submit} className="space-y-4">
+        <div>
+          <label htmlFor="task-title" className="kicker mb-1 block">
+            Title
+          </label>
+          <input
+            id="task-title"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Optional — defaults to first 60 chars of prompt"
+            className={inputCls}
+          />
+        </div>
+        <div>
+          <label htmlFor="task-prompt" className="kicker mb-1 block">
+            Prompt *
+          </label>
+          <textarea
+            id="task-prompt"
+            value={prompt}
+            onChange={(e) => setPrompt(e.target.value)}
+            rows={5}
+            required
+            placeholder="What should Claude do?"
+            className={`${inputCls} resize-none`}
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <label htmlFor="task-cwd" className="kicker mb-1 block">
+              CWD
+            </label>
+            <input
+              id="task-cwd"
+              value={cwd}
+              onChange={(e) => setCwd(e.target.value)}
+              placeholder="~/Projects/..."
+              className={inputCls}
+            />
+          </div>
+          <div>
+            <label htmlFor="task-model" className="kicker mb-1 block">
+              Model
+            </label>
+            <select
+              id="task-model"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              className={selectCls}
+            >
+              <option value="">Default</option>
+              <option value="claude-opus-4-7">claude-opus-4-7</option>
+              <option value="claude-sonnet-4-6">claude-sonnet-4-6</option>
+              <option value="claude-haiku-4-5-20251001">
+                claude-haiku-4-5
+              </option>
+            </select>
+          </div>
+        </div>
+        <div className="grid grid-cols-3 gap-3">
+          <div>
+            <label htmlFor="task-priority" className="kicker mb-1 block">
+              Priority
+            </label>
+            <select
+              id="task-priority"
+              value={priority}
+              onChange={(e) =>
+                setPriority(e.target.value as 'high' | 'medium' | 'low')
+              }
+              className={selectCls}
+            >
+              <option value="high">High</option>
+              <option value="medium">Medium</option>
+              <option value="low">Low</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="task-risk" className="kicker mb-1 block">
+              Risk
+            </label>
+            <select
+              id="task-risk"
+              value={riskLevel}
+              onChange={(e) =>
+                setRiskLevel(e.target.value as 'low' | 'medium' | 'high')
+              }
+              className={selectCls}
+            >
+              <option value="low">Low</option>
+              <option value="medium">Medium</option>
+              <option value="high">High</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="task-mode" className="kicker mb-1 block">
+              Mode
+            </label>
+            <select
+              id="task-mode"
+              value={executionMode}
+              onChange={(e) =>
+                setExecutionMode(e.target.value as 'stream' | 'classic')
+              }
+              className={selectCls}
+            >
+              <option value="stream">Stream</option>
+              <option value="classic">Classic</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label htmlFor="task-quadrant" className="kicker mb-1 block">
+            Quadrant
+          </label>
+          <select
+            id="task-quadrant"
+            value={quadrant}
+            onChange={(e) => setQuadrant(e.target.value)}
+            className={selectCls}
+          >
+            <option value="">None</option>
+            <option value="do">Do (urgent + important)</option>
+            <option value="schedule">Schedule (not urgent + important)</option>
+            <option value="delegate">Delegate (urgent + not important)</option>
+            <option value="archive">
+              Archive (not urgent + not important)
+            </option>
+          </select>
+        </div>
+        <div className="flex gap-6">
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-text">
+            <input
+              type="checkbox"
+              checked={requiresApproval}
+              onChange={(e) => setRequiresApproval(e.target.checked)}
+              className="rounded border-border bg-surface-2 text-accent"
+            />
+            <span>Requires approval before running</span>
+          </label>
+          <label
+            className="flex cursor-pointer items-center gap-2 text-sm text-text"
+            title="Runs the task but skips any destructive actions"
+          >
+            <input
+              type="checkbox"
+              checked={dryRun}
+              onChange={(e) => setDryRun(e.target.checked)}
+              className="rounded border-border bg-surface-2 text-accent"
+            />
+            <span>Dry run</span>
+          </label>
+        </div>
+        {error && <p className="text-status-red text-xs">{error}</p>}
+        <button
+          type="submit"
+          disabled={saving || !prompt.trim()}
+          className="w-full rounded-lg bg-accent/20 py-2 font-mono text-accent text-sm transition-colors hover:bg-accent/30 disabled:opacity-40"
+        >
+          {(() => {
+            if (saving) return 'Creating…'
+            if (requiresApproval) return 'Create (needs approval)'
+            return 'Create Task'
+          })()}
+        </button>
+      </form>
+    </Sheet>
+  )
+}
+
+/**
+ * Kanban-style board showing tasks grouped by status lane.
+ * Supports creating new tasks and viewing/acting on individual tasks.
+ */
+export function TaskBoard() {
+  const { data, isLoading } = useTasks()
+  const [selected, setSelected] = useState<string | null>(null)
+  const [composing, setComposing] = useState(false)
+  const qc = useQueryClient()
+
+  if (isLoading) return <SkeletonCard />
+  const tasks = (data?.tasks ?? []) as Task[]
+
+  return (
+    <>
+      <Card>
+        <CardHeader>
+          <div className="flex items-center justify-between">
+            <CardTitle>Task Board</CardTitle>
+            <button
+              type="button"
+              onClick={() => setComposing(true)}
+              className="font-mono text-accent text-xs transition-colors hover:text-accent/80"
+            >
+              + New Task
+            </button>
+          </div>
+        </CardHeader>
+        <div className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-5">
+          {LANES.map(({ status, label }) => {
+            const lane = tasks.filter((t) => t.status === status)
+            return (
+              <div key={status}>
+                <div className="mb-2 flex items-center gap-2">
+                  <span className="font-mono text-text-subtle text-xs">
+                    {label}
+                  </span>
+                  {lane.length > 0 && (
+                    <Badge color="neutral">{lane.length}</Badge>
+                  )}
+                </div>
+                <div className="space-y-2">
+                  {lane.map((t) => (
+                    <TaskCard
+                      key={t.task_id}
+                      task={t}
+                      onClick={() => setSelected(t.task_id)}
+                    />
+                  ))}
+                  {lane.length === 0 && (
+                    <p className="py-2 text-center text-text-subtle/50 text-xs">
+                      —
+                    </p>
+                  )}
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      </Card>
+      {selected && (
+        <TaskDetailDrawer taskId={selected} onClose={() => setSelected(null)} />
+      )}
+      {composing && (
+        <TaskComposerSheet
+          onClose={() => setComposing(false)}
+          onCreated={() => {
+            qc.invalidateQueries({ queryKey: ['tasks'] })
+            setComposing(false)
+          }}
+        />
+      )}
+    </>
+  )
+}

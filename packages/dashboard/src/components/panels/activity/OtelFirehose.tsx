@@ -1,0 +1,93 @@
+import { useEffect, useRef, useState } from 'react'
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { EmptyState } from '@/components/ui/Skeleton'
+import type { OtelEvent } from '@/lib/api'
+
+const EVENT_COLORS: Record<string, string> = {
+  tool_use: 'text-accent',
+  tool_result: 'text-status-green',
+  api_error: 'text-status-red',
+  rate_limited: 'text-status-amber',
+}
+
+/**
+ * Live-streaming OTEL event feed via Server-Sent Events from /api/firehose.
+ * Shows the 100 most recent events with connection status indicator.
+ */
+export function OtelFirehose() {
+  const [events, setEvents] = useState<OtelEvent[]>([])
+  const [connected, setConnected] = useState(false)
+  const esRef = useRef<EventSource | null>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+
+  useEffect(() => {
+    const es = new EventSource('/api/firehose')
+    esRef.current = es
+
+    es.onopen = () => setConnected(true)
+    es.onerror = () => setConnected(false)
+    es.addEventListener('event', (e) => {
+      try {
+        const ev = JSON.parse(e.data) as OtelEvent
+        setEvents((prev) => [ev, ...prev].slice(0, 100))
+      } catch {
+        /* ignore */
+      }
+    })
+
+    return () => es.close()
+  }, [])
+
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
+          <CardTitle>OTEL Firehose</CardTitle>
+          <div
+            className={`flex items-center gap-1.5 font-mono text-xs ${connected ? 'text-status-green' : 'text-text-subtle'}`}
+          >
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-status-green' : 'bg-text-subtle'}`}
+            />
+            {connected ? 'live' : 'connecting'}
+          </div>
+        </div>
+      </CardHeader>
+      {events.length === 0 ? (
+        <EmptyState
+          message="Waiting for events"
+          detail="OTEL events stream in as Claude Code runs."
+        />
+      ) : (
+        <div
+          ref={listRef}
+          className="max-h-72 space-y-0.5 overflow-y-auto font-mono text-xs"
+        >
+          {events.map((ev) => (
+            <div
+              key={ev.id}
+              className="flex items-center gap-2 border-border/20 border-b py-0.5"
+            >
+              <span className="shrink-0 text-text-subtle">
+                {new Date(ev.timestamp).toLocaleTimeString()}
+              </span>
+              <span className={EVENT_COLORS[ev.event_name] ?? 'text-text-dim'}>
+                {ev.event_name}
+              </span>
+              {ev.tool_name && (
+                <span className="truncate text-text-subtle">
+                  {ev.tool_name}
+                </span>
+              )}
+              {ev.error_message && (
+                <span className="ml-auto truncate text-status-red">
+                  {ev.error_message}
+                </span>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  )
+}

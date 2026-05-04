@@ -1,0 +1,58 @@
+import { Line, LineChart, ResponsiveContainer } from 'recharts'
+import { Badge } from '@/components/ui/Badge'
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { SkeletonCard } from '@/components/ui/Skeleton'
+import { useCacheEfficiency, useCacheRegression } from '@/hooks/useQueries'
+
+type Range = 'today' | '24h' | '7d' | '30d'
+
+/**
+ * Displays cache hit rate percentage with a sparkline and regression detection.
+ */
+export function CacheEfficiencyCard({ range }: { range: Range }) {
+  const { data, isLoading } = useCacheEfficiency(range)
+  const { data: regData } = useCacheRegression()
+  if (isLoading) return <SkeletonCard />
+  const pct = data ? Math.round(data.hit_rate * 100) : 0
+  const regColorMap: Record<string, string> = {
+    alert: 'text-status-red',
+    warn: 'text-status-amber',
+  }
+  const regColor = regColorMap[regData?.severity ?? ''] ?? 'text-status-green'
+  const regLabel =
+    regData && regData.severity !== 'ok'
+      ? `▼ ${Math.abs(regData.delta_pct).toFixed(1)}pp${regData.regression_start_date ? ` since ${regData.regression_start_date}` : ''}`
+      : null
+  return (
+    <Card className="h-full">
+      <CardHeader>
+        <CardTitle>Cache Efficiency</CardTitle>
+        <div className="mt-1 flex flex-wrap items-center gap-2">
+          {data?.low_sample && <Badge color="amber">low sample</Badge>}
+          {regData && !regData.low_sample && (
+            <span className={`font-mono text-xs ${regColor}`}>
+              {regLabel ?? '✓ stable'}
+            </span>
+          )}
+        </div>
+      </CardHeader>
+      <div className="font-bold font-mono text-5xl text-text">
+        {pct}
+        <span className="text-text-dim text-xl">%</span>
+      </div>
+      <p className="mt-1 text-text-subtle text-xs">target: 70%+</p>
+      {data && data.daily.length > 0 && (
+        <ResponsiveContainer width="100%" height={60} className="mt-3">
+          <LineChart data={data.daily}>
+            <Line
+              dataKey="hit_rate"
+              stroke="#4d7cff"
+              dot={false}
+              strokeWidth={2}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      )}
+    </Card>
+  )
+}

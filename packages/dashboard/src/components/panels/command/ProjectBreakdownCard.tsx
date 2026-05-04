@@ -1,0 +1,64 @@
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { useSessionsByProject } from '@/hooks/useQueries'
+
+type Range = 'today' | '24h' | '7d' | '30d'
+
+/**
+ * Horizontal bar chart of token usage by project directory.
+ */
+export function ProjectBreakdownCard({ range }: { range: Range }) {
+  const { data, isLoading } = useSessionsByProject(range)
+  if (isLoading) return <SkeletonCard />
+  const projects = (data?.projects ?? []) as Array<{
+    cwd: string
+    session_count: number
+    effective_tokens: number
+  }>
+  const totalTokens = projects.reduce(
+    (a, p) => a + (p.effective_tokens ?? 0),
+    0,
+  )
+  return (
+    <Card className="h-full">
+      <CardHeader>
+        <CardTitle>Projects</CardTitle>
+      </CardHeader>
+      {projects.length === 0 ? (
+        <EmptyState message="No sessions" />
+      ) : (
+        <div className="space-y-2">
+          {projects.map((p) => {
+            const name = p.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')
+            const pct =
+              totalTokens > 0
+                ? Math.round((p.effective_tokens / totalTokens) * 100)
+                : 0
+            return (
+              <div key={p.cwd} className="flex items-center gap-2">
+                <span
+                  className="flex-1 truncate font-mono text-text-dim text-xs"
+                  title={p.cwd}
+                >
+                  {name}
+                </span>
+                <span className="font-mono text-text-subtle text-xs">
+                  {p.session_count}s
+                </span>
+                <div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-2">
+                  <div
+                    className="h-full rounded-full bg-accent"
+                    style={{ width: `${pct}%` }}
+                  />
+                </div>
+                <span className="w-7 text-right font-mono text-text-subtle text-xs">
+                  {pct}%
+                </span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+    </Card>
+  )
+}

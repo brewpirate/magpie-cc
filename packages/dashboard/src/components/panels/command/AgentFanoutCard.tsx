@@ -1,0 +1,55 @@
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { useAgentFanout } from '@/hooks/useQueries'
+
+type Range = 'today' | '24h' | '7d' | '30d'
+
+/**
+ * Lists sessions with the most Agent tool sub-calls for identifying heavy orchestration.
+ */
+export function AgentFanoutCard({ range }: { range: Range }) {
+  const { data, isLoading } = useAgentFanout(range)
+  if (isLoading) return <SkeletonCard />
+  const sessions =
+    (
+      data as
+        | {
+            sessions: Array<{
+              session_id: string
+              title: string | null
+              agent_calls: number
+            }>
+          }
+        | undefined
+    )?.sessions ?? []
+  return (
+    <Card className="h-full">
+      <CardHeader>
+        <CardTitle>Agent Fanout</CardTitle>
+      </CardHeader>
+      {sessions.length === 0 ? (
+        <EmptyState message="No Agent tool calls" />
+      ) : (
+        <div className="space-y-2">
+          {sessions.map((s) => (
+            <div
+              key={s.session_id}
+              className="flex items-center justify-between gap-2"
+            >
+              <span className="flex-1 truncate font-mono text-text-dim text-xs">
+                {s.title ?? (
+                  <span className="text-text-subtle">
+                    session:{s.session_id.slice(0, 8)}
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 font-mono text-accent text-xs">
+                {s.agent_calls} calls
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
+    </Card>
+  )
+}

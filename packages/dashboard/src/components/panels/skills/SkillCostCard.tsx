@@ -1,0 +1,54 @@
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { useSkills } from '@/hooks/useQueries'
+
+const AUTONOMY_LEVELS = ['ask', 'auto', 'deny'] as const
+
+/**
+ * Summary card showing count of skills at each autonomy level (ask/auto/deny).
+ */
+export function SkillCostCard() {
+  const { data, isLoading } = useSkills()
+  if (isLoading) return <SkeletonCard />
+  const skills = data?.skills ?? []
+  const byAutonomy = skills.reduce((acc: Record<string, number>, s) => {
+    acc[s.autonomy_level] = (acc[s.autonomy_level] ?? 0) + 1
+    return acc
+  }, {})
+
+  return (
+    <Card className="h-full">
+      <CardHeader>
+        <CardTitle>Skill Autonomy</CardTitle>
+      </CardHeader>
+      {skills.length === 0 ? (
+        <EmptyState message="No skills" />
+      ) : (
+        <div className="mt-2 flex gap-4">
+          {AUTONOMY_LEVELS.map((level) => {
+            const levelColorMap: Record<string, string> = {
+              deny: 'text-status-red',
+              auto: 'text-accent',
+              ask: 'text-status-amber',
+            }
+            const levelColor = levelColorMap[level] ?? 'text-text'
+            return (
+              <div key={level} className="flex flex-col">
+                <span className="kicker">{level}</span>
+                <span className={`font-bold font-mono text-2xl ${levelColor}`}>
+                  {byAutonomy[level] ?? 0}
+                </span>
+              </div>
+            )
+          })}
+          <div className="ml-auto flex flex-col text-right">
+            <span className="kicker">total</span>
+            <span className="font-bold font-mono text-2xl text-text">
+              {skills.length}
+            </span>
+          </div>
+        </div>
+      )}
+    </Card>
+  )
+}
