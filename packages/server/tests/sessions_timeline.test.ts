@@ -9,7 +9,7 @@ function noopDispatcher(): Dispatcher {
     enqueue: () => {},
     emergencyStop: () => {},
     emergencyStopAll: () => {},
-    injectMessage: async () => true,
+    injectMessage: () => true,
     runningCount: () => 0,
     queueDepth: () => 0,
     runningTaskIds: () => [],

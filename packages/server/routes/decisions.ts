@@ -167,7 +167,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
           )
           .get(dec.session_id) as { task_id: string } | undefined)
       : undefined
-    if (task) dispatcher.injectMessage(task.task_id, answer).catch(() => {})
+    if (task) dispatcher.injectMessage(task.task_id, answer)
     execWrite(db, () => {
       db.prepare(
         `UPDATE ops_decisions SET status='answered', answer=?, answered_at=? WHERE decision_id=?`,

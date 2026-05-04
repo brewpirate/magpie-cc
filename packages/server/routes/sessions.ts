@@ -865,7 +865,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       )
       .get(sid) as { task_id: string } | undefined
     if (!task) return c.json({ error: 'no running task for this session' }, 404)
-    const ok = await dispatcher.injectMessage(task.task_id, text)
+    const ok = dispatcher.injectMessage(task.task_id, text)
     return c.json({ ok }, 200)
   })
 

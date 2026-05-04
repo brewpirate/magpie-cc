@@ -45,18 +45,26 @@ app.route('/sessions', sessionsRouter(db))
 
 ## Module-Level Mocking via `mock.module()`
 
-For modules that can't receive `db` as a parameter (e.g., the dispatcher which manages background processes), use `mock.module()` in tests:
+In rare cases where a module truly cannot accept its dependencies as parameters (no clean refactor available), use `mock.module()` in tests. Most lib modules — including the dispatcher (`createDispatcher`) — now expose a factory that returns an instance, so tests inject a fake instance instead of patching the module:
 
 ```typescript
-mock.module('../lib/dispatcher', () => ({
+// CORRECT — inject a no-op Dispatcher into the router under test
+import type { Dispatcher } from '../lib/dispatcher'
+
+const noopDispatcher: Dispatcher = {
   enqueue: () => {},
   emergencyStop: () => {},
+  emergencyStopAll: () => {},
+  injectMessage: () => true,
   runningCount: () => 0,
   queueDepth: () => 0,
   runningTaskIds: () => [],
-  emergencyStopAll: () => {},
-}))
+}
+
+const app = tasksRouter(db, noopDispatcher)
 ```
+
+Reach for `mock.module()` only when no factory seam exists; prefer to add one.
 
 ## No Module-Level Mutable State
 

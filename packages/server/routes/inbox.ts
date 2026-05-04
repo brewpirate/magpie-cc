@@ -179,7 +179,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
         )
         .get(msg.session_id) as { task_id: string } | undefined
       if (task) {
-        dispatcher.injectMessage(task.task_id, text).catch(() => {})
+        dispatcher.injectMessage(task.task_id, text)
         replied = true
       }
     }

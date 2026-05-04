@@ -1,5 +1,11 @@
 import type { Database } from 'bun:sqlite'
-import { mkdirSync } from 'node:fs'
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from 'node:fs'
 import { join } from 'node:path'
 import { execWrite } from '../db'
 import { processHeartbeatLine } from './heartbeat'
@@ -24,15 +30,13 @@ export interface CreateDispatcherOpts {
 /**
  * Behaviour contract for an in-process task dispatcher. State (running map and
  * pending queue) lives on the instance, so multiple dispatchers can coexist
- * without sharing module-level state. {@link Dispatcher.injectMessage} is
- * async because persisting the queued message uses {@link Bun.file} /
- * {@link Bun.write}.
+ * without sharing module-level state.
  */
 export interface Dispatcher {
   enqueue(taskId: string): void
   emergencyStop(taskId: string): void
   emergencyStopAll(): void
-  injectMessage(taskId: string, text: string): Promise<boolean>
+  injectMessage(taskId: string, text: string): boolean
   runningCount(): number
   queueDepth(): number
   runningTaskIds(): string[]
@@ -171,7 +175,16 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
   }
 
   function onTaskExit(taskId: string, code: number | null): void {
-    running.delete(taskId)
+    // If the task is no longer in `running`, emergencyStop already removed it
+    // and wrote status='cancelled' — skip the status update so we don't
+    // overwrite 'cancelled' with 'failed' when the SIGTERM'd process exits.
+    const wasRunning = running.delete(taskId)
+    if (!wasRunning) {
+      const next = queue.shift()
+      if (next) spawnTask(next)
+      return
+    }
+
     Bun.file(pidFile(taskId))
       .delete()
       .catch(() => {
@@ -208,27 +221,23 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     }
   }
 
-  async function injectMessage(taskId: string, text: string): Promise<boolean> {
+  function injectMessage(taskId: string, text: string): boolean {
     const entry = running.get(taskId)
     if (!entry) return false
 
     const sessionId = entry.sessionId ?? taskId
     const line = `${JSON.stringify({ type: 'human', text })}\n`
 
-    const path = queueFile(sessionId)
-    const existing = (await Bun.file(path).exists())
-      ? await Bun.file(path).text()
-      : ''
-    await Bun.write(path, existing + line)
+    // Use sync node:fs ops here — `appendFileSync` is a single atomic syscall.
+    // The Bun-native `Bun.file().exists() / .text() / Bun.write` sequence has
+    // a TOCTOU window that loses one append under concurrent calls.
+    appendFileSync(queueFile(sessionId), line)
 
     const offsetPath = injectedFile(sessionId)
-    const previousOffset = (await Bun.file(offsetPath).exists())
-      ? parseInt(await Bun.file(offsetPath).text(), 10)
+    const previousOffset = existsSync(offsetPath)
+      ? parseInt(readFileSync(offsetPath, 'utf8'), 10)
       : 0
-    await Bun.write(
-      offsetPath,
-      String(previousOffset + Buffer.byteLength(line)),
-    )
+    writeFileSync(offsetPath, String(previousOffset + Buffer.byteLength(line)))
 
     const stdin = entry.proc.stdin
     if (stdin && typeof stdin !== 'number') stdin.write(`${text}\n`)

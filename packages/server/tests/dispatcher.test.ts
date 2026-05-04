@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { randomUUID } from 'node:crypto'
-import { mkdtempSync } from 'node:fs'
+import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Database } from 'bun:sqlite'
@@ -189,5 +189,75 @@ describe('createDispatcher', () => {
     fakeA.procs[1]!.finish(0)
     fakeB.procs[0]!.finish(0)
     await tick()
+  })
+
+  test('injectMessage atomically appends to the queue file and writes to stdin', async () => {
+    const db = newMemoryDb()
+    const fake = makeFakeSpawn()
+    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
+    const dispatcher = createDispatcher({
+      db,
+      spawnProcess: fake.spawn,
+      tmpDir: tmp,
+    })
+
+    const taskId = seedTask(db, 'do work')
+    dispatcher.enqueue(taskId)
+    await tick()
+
+    const ok = dispatcher.injectMessage(taskId, 'first')
+    expect(ok).toBe(true)
+    expect(dispatcher.injectMessage(taskId, 'second')).toBe(true)
+
+    // Two appends to the same session file — both lines must survive.
+    const queuePath = join(tmp, 'queue', `${taskId}.jsonl`)
+    const lines = readFileSync(queuePath, 'utf8').trim().split('\n')
+    expect(lines).toHaveLength(2)
+    expect(JSON.parse(lines[0]!)).toEqual({ type: 'human', text: 'first' })
+    expect(JSON.parse(lines[1]!)).toEqual({ type: 'human', text: 'second' })
+
+    // Offset file accumulates the byte counts of the appended lines.
+    const offsetPath = join(tmp, 'queue', `${taskId}.injected`)
+    const expectedOffset = lines.reduce((sum, line) => sum + line.length + 1, 0)
+    expect(parseInt(readFileSync(offsetPath, 'utf8'), 10)).toBe(expectedOffset)
+
+    expect(fake.procs[0]!.stdinWrites).toEqual(['first\n', 'second\n'])
+
+    expect(dispatcher.injectMessage('not-a-running-task', 'x')).toBe(false)
+
+    fake.procs[0]!.finish(0)
+  })
+
+  test('emergencyStop status is not overwritten by the killed process exit', async () => {
+    const db = newMemoryDb()
+    const fake = makeFakeSpawn()
+    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
+    const dispatcher = createDispatcher({
+      db,
+      spawnProcess: fake.spawn,
+      tmpDir: tmp,
+    })
+
+    const taskId = seedTask(db)
+    dispatcher.enqueue(taskId)
+    await tick()
+    expect(dispatcher.runningCount()).toBe(1)
+
+    dispatcher.emergencyStop(taskId)
+    expect(dispatcher.runningCount()).toBe(0)
+    const afterStop = db
+      .prepare('SELECT status FROM ops_tasks WHERE task_id=?')
+      .get(taskId) as { status: string }
+    expect(afterStop.status).toBe('cancelled')
+
+    // The killed proc finally exits — onTaskExit runs, but must NOT clobber
+    // the 'cancelled' status with 'failed'.
+    fake.procs[0]!.finish(143) // 128 + SIGTERM
+    await tick()
+
+    const afterExit = db
+      .prepare('SELECT status FROM ops_tasks WHERE task_id=?')
+      .get(taskId) as { status: string }
+    expect(afterExit.status).toBe('cancelled')
   })
 })
