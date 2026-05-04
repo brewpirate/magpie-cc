@@ -16,6 +16,7 @@
     "sync": "bun run packages/server/lib/sync_sessions.ts --once",
     "doctor": "bun run packages/server/scripts/doctor.ts",
     "setup:otel": "bun run packages/server/scripts/setup_otel.ts",
+    "triage:errors": "bun run packages/server/scripts/triage_internal_errors.ts",
     "ui:dev": "cd packages/dashboard && bun run dev",
     "ui:build": "cd packages/dashboard && bun run build",
     "format": "npx @biomejs/biome format",
