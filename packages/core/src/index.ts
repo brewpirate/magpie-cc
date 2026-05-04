@@ -56,6 +56,34 @@ export {
   TaskSchema,
 } from './schemas/task'
 
+// Schemas — observability route response shapes
+export type {
+  AttentionIssue,
+  CacheResponse,
+  CacheRegressionResponse,
+  CompactionCliffResponse,
+  CostByOutcomeResponse,
+  DecisionLatencyResponse,
+  EditMissesResponse,
+  ToolLatency,
+  ToolSequencesResponse,
+  TokenUsageDay,
+  TokenUsageResponse,
+} from './schemas/observability'
+export {
+  AttentionIssueSchema,
+  CacheRegressionResponseSchema,
+  CacheResponseSchema,
+  CompactionCliffResponseSchema,
+  CostByOutcomeResponseSchema,
+  DecisionLatencyResponseSchema,
+  EditMissesResponseSchema,
+  ToolLatencySchema,
+  ToolSequencesResponseSchema,
+  TokenUsageDaySchema,
+  TokenUsageResponseSchema,
+} from './schemas/observability'
+
 // Schemas — tokens route response shapes
 export type {
   TokensCacheLeverageResponse,
