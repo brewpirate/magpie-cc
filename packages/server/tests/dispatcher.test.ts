@@ -1,0 +1,193 @@
+import { describe, expect, test } from 'bun:test'
+import { randomUUID } from 'node:crypto'
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { Database } from 'bun:sqlite'
+
+import { newMemoryDb } from '../db'
+import { createDispatcher } from '../lib/dispatcher'
+
+interface FakeProcRecord {
+  pid: number
+  exited: Promise<number>
+  finish: (code: number) => void
+  stdinWrites: string[]
+  killed: string[]
+}
+
+interface FakeSpawn {
+  spawn: typeof Bun.spawn
+  calls: { args: string[]; opts: unknown }[]
+  procs: FakeProcRecord[]
+}
+
+function makeFakeSpawn(): FakeSpawn {
+  const calls: FakeSpawn['calls'] = []
+  const procs: FakeProcRecord[] = []
+  const emptyStream = (): AsyncIterable<Uint8Array> =>
+    (async function* () {})()
+
+  const fake = (args: string[], opts: unknown) => {
+    let resolveExit: (code: number) => void = () => {}
+    const exited = new Promise<number>((resolve) => {
+      resolveExit = resolve
+    })
+    const stdinWrites: string[] = []
+    const killed: string[] = []
+    const record: FakeProcRecord = {
+      pid: 10_000 + procs.length,
+      exited,
+      finish: (code) => resolveExit(code),
+      stdinWrites,
+      killed,
+    }
+    const proc = {
+      pid: record.pid,
+      stdin: { write: (chunk: string) => stdinWrites.push(chunk) },
+      stdout: emptyStream(),
+      stderr: emptyStream(),
+      exited,
+      kill: (signal?: string) => killed.push(signal ?? 'SIGTERM'),
+    }
+    calls.push({ args, opts })
+    procs.push(record)
+    return proc
+  }
+
+  return {
+    spawn: fake as unknown as typeof Bun.spawn,
+    calls,
+    procs,
+  }
+}
+
+function seedTask(db: Database, prompt = 'p'): string {
+  const id = randomUUID()
+  db.prepare(
+    `INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
+     VALUES (?, 'test', ?, 'pending', ?)`,
+  ).run(id, prompt, new Date().toISOString())
+  return id
+}
+
+const tick = (): Promise<void> =>
+  new Promise((resolve) => setTimeout(resolve, 0))
+
+describe('createDispatcher', () => {
+  test('dispatch invokes injected spawner with claude args and marks task running', async () => {
+    const db = newMemoryDb()
+    const fake = makeFakeSpawn()
+    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
+    const dispatcher = createDispatcher({
+      db,
+      spawnProcess: fake.spawn,
+      tmpDir: tmp,
+    })
+
+    const taskId = seedTask(db, 'hello world')
+    dispatcher.enqueue(taskId)
+    await tick()
+
+    expect(fake.calls).toHaveLength(1)
+    expect(fake.calls[0]!.args).toEqual([
+      'claude',
+      '--dangerously-skip-permissions',
+      '-p',
+      'hello world',
+    ])
+
+    const row = db
+      .prepare('SELECT status FROM ops_tasks WHERE task_id=?')
+      .get(taskId) as { status: string }
+    expect(row.status).toBe('running')
+    expect(dispatcher.runningCount()).toBe(1)
+    expect(dispatcher.runningTaskIds()).toEqual([taskId])
+
+    fake.procs[0]!.finish(0)
+  })
+
+  test('queue drains in FIFO order when concurrency cap is reached', async () => {
+    const db = newMemoryDb()
+    const fake = makeFakeSpawn()
+    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
+    const dispatcher = createDispatcher({
+      db,
+      spawnProcess: fake.spawn,
+      tmpDir: tmp,
+      maxConcurrent: 1,
+    })
+
+    const ids = [seedTask(db), seedTask(db), seedTask(db)]
+    for (const id of ids) dispatcher.enqueue(id)
+    await tick()
+
+    expect(fake.calls).toHaveLength(1)
+    expect(fake.calls[0]!.args[3]).toBe('p')
+    expect(dispatcher.queueDepth()).toBe(2)
+
+    fake.procs[0]!.finish(0)
+    await tick()
+    expect(fake.calls).toHaveLength(2)
+    expect(dispatcher.queueDepth()).toBe(1)
+
+    fake.procs[1]!.finish(0)
+    await tick()
+    expect(fake.calls).toHaveLength(3)
+    expect(dispatcher.queueDepth()).toBe(0)
+
+    fake.procs[2]!.finish(0)
+    await tick()
+    expect(dispatcher.runningCount()).toBe(0)
+
+    for (const id of ids) {
+      const row = db
+        .prepare('SELECT status FROM ops_tasks WHERE task_id=?')
+        .get(id) as { status: string }
+      expect(row.status).toBe('completed')
+    }
+  })
+
+  test('two dispatcher instances share no state', async () => {
+    const dbA = newMemoryDb()
+    const dbB = newMemoryDb()
+    const fakeA = makeFakeSpawn()
+    const fakeB = makeFakeSpawn()
+    const tmpA = mkdtempSync(join(tmpdir(), 'disp-A-'))
+    const tmpB = mkdtempSync(join(tmpdir(), 'disp-B-'))
+    const a = createDispatcher({
+      db: dbA,
+      spawnProcess: fakeA.spawn,
+      tmpDir: tmpA,
+      maxConcurrent: 5,
+    })
+    const b = createDispatcher({
+      db: dbB,
+      spawnProcess: fakeB.spawn,
+      tmpDir: tmpB,
+      maxConcurrent: 5,
+    })
+
+    a.enqueue(seedTask(dbA))
+    a.enqueue(seedTask(dbA))
+    await tick()
+
+    expect(fakeA.calls).toHaveLength(2)
+    expect(fakeB.calls).toHaveLength(0)
+    expect(a.runningCount()).toBe(2)
+    expect(b.runningCount()).toBe(0)
+
+    b.enqueue(seedTask(dbB))
+    await tick()
+
+    expect(fakeA.calls).toHaveLength(2)
+    expect(fakeB.calls).toHaveLength(1)
+    expect(a.runningCount()).toBe(2)
+    expect(b.runningCount()).toBe(1)
+
+    fakeA.procs[0]!.finish(0)
+    fakeA.procs[1]!.finish(0)
+    fakeB.procs[0]!.finish(0)
+    await tick()
+  })
+})

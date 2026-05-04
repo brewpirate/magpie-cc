@@ -1,9 +1,9 @@
 import type { Database } from 'bun:sqlite'
+import { AnswerBody, DecisionSchema, ErrorSchema, OkSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
 import { execWrite } from '../db'
-import { injectMessage } from '../lib/dispatcher'
-import { AnswerBody, DecisionSchema, ErrorSchema, OkSchema } from '@helios/core'
+import type { Dispatcher } from '../lib/dispatcher'
 
 const DecisionIdParam = z.object({ id: z.string() })
 
@@ -116,7 +116,7 @@ const dismissDecision = createRoute({
   },
 })
 
-export function decisionsRouter(db: Database) {
+export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
   const app = new OpenAPIHono()
 
   app.openapi(getDecisions, (c) => {
@@ -167,7 +167,7 @@ export function decisionsRouter(db: Database) {
           )
           .get(dec.session_id) as { task_id: string } | undefined)
       : undefined
-    if (task) injectMessage(db, task.task_id, answer)
+    if (task) dispatcher.injectMessage(task.task_id, answer).catch(() => {})
     execWrite(db, () => {
       db.prepare(
         `UPDATE ops_decisions SET status='answered', answer=?, answered_at=? WHERE decision_id=?`,

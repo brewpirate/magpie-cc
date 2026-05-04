@@ -1,18 +1,20 @@
-import { describe, test, expect, mock, beforeEach } from "bun:test";
+import { describe, test, expect } from "bun:test";
 import { newMemoryDb } from "../db";
+import type { Dispatcher } from "../lib/dispatcher";
 import { tasksRouter } from "../routes/tasks";
 import { randomUUID } from "crypto";
 
-// Mock dispatcher.enqueue so tests don't actually spawn processes
-mock.module("../lib/dispatcher", () => ({
-  enqueue: () => {},
-  emergencyStop: () => {},
-  injectMessage: () => true,
-  runningCount: () => 0,
-  queueDepth: () => 0,
-  runningTaskIds: () => [],
-  emergencyStopAll: () => {},
-}));
+function noopDispatcher(): Dispatcher {
+  return {
+    enqueue: () => {},
+    emergencyStop: () => {},
+    emergencyStopAll: () => {},
+    injectMessage: async () => true,
+    runningCount: () => 0,
+    queueDepth: () => 0,
+    runningTaskIds: () => [],
+  };
+}
 
 function makeRequest(method: string, path: string, body?: unknown) {
   const url = `http://localhost${path}`;
@@ -27,7 +29,7 @@ function makeRequest(method: string, path: string, body?: unknown) {
 describe("tasks API", () => {
   test("POST /tasks creates a pending task", async () => {
     const db = newMemoryDb();
-    const app = tasksRouter(db);
+    const app = tasksRouter(db, noopDispatcher());
     const res = await app.fetch(makeRequest("POST", "/", { title: "Test", prompt: "do stuff" }));
     expect(res.status).toBe(201);
     const task = await res.json() as { status: string; task_id: string };
@@ -37,7 +39,7 @@ describe("tasks API", () => {
 
   test("GET /tasks lists tasks", async () => {
     const db = newMemoryDb();
-    const app = tasksRouter(db);
+    const app = tasksRouter(db, noopDispatcher());
     await app.fetch(makeRequest("POST", "/", { title: "T1", prompt: "p1" }));
     await app.fetch(makeRequest("POST", "/", { title: "T2", prompt: "p2" }));
     const res = await app.fetch(makeRequest("GET", "/"));
@@ -47,14 +49,14 @@ describe("tasks API", () => {
 
   test("POST /tasks returns 400 for missing prompt", async () => {
     const db = newMemoryDb();
-    const app = tasksRouter(db);
+    const app = tasksRouter(db, noopDispatcher());
     const res = await app.fetch(makeRequest("POST", "/", { title: "No prompt" }));
     expect(res.status).toBe(400);
   });
 
   test("PATCH /:id/cancel cancels pending task", async () => {
     const db = newMemoryDb();
-    const app = tasksRouter(db);
+    const app = tasksRouter(db, noopDispatcher());
     const createRes = await app.fetch(makeRequest("POST", "/", { title: "Cancel me", prompt: "work" }));
     const task = await createRes.json() as { task_id: string };
 
@@ -68,7 +70,7 @@ describe("tasks API", () => {
 
   test("PATCH /:id/cancel returns 400 for completed task", async () => {
     const db = newMemoryDb();
-    const app = tasksRouter(db);
+    const app = tasksRouter(db, noopDispatcher());
     const id = randomUUID();
     db.prepare(`
       INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
@@ -81,7 +83,7 @@ describe("tasks API", () => {
 
   test("DELETE /:id removes completed task", async () => {
     const db = newMemoryDb();
-    const app = tasksRouter(db);
+    const app = tasksRouter(db, noopDispatcher());
     const id = randomUUID();
     db.prepare(`
       INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
@@ -95,7 +97,7 @@ describe("tasks API", () => {
 
   test("DELETE /:id returns 400 for running task", async () => {
     const db = newMemoryDb();
-    const app = tasksRouter(db);
+    const app = tasksRouter(db, noopDispatcher());
     const id = randomUUID();
     db.prepare(`
       INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
