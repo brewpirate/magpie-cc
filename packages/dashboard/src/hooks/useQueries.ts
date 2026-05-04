@@ -268,3 +268,50 @@ export const useAccounts = hookFor({
   queryFn: api.accounts,
   refetchInterval: 30_000,
 })
+
+export const useTerminalConfig = hookFor({
+  queryKey: 'terminalConfig',
+  queryFn: api.terminalConfig,
+  staleTime: 60_000,
+})
+export const useCurrentIdentity = hookFor({
+  queryKey: 'currentIdentity',
+  queryFn: api.currentIdentity,
+  staleTime: 60_000,
+})
+
+export const useProjects = hookFor({
+  queryKey: 'projects',
+  queryFn: api.projects,
+  staleTime: 30_000,
+})
+export const useProjectDetail = hookFor({
+  queryKey: 'projectDetail',
+  queryFn: api.projectDetail,
+  staleTime: 30_000,
+})
+export const useProjectTimeline = hookFor({
+  queryKey: 'projectTimeline',
+  queryFn: api.projectTimeline,
+  staleTime: 60_000,
+})
+export const useProjectTools = hookFor({
+  queryKey: 'projectTools',
+  queryFn: api.projectTools,
+  staleTime: 60_000,
+})
+export const useProjectModels = hookFor({
+  queryKey: 'projectModels',
+  queryFn: api.projectModels,
+  staleTime: 60_000,
+})
+export const useProjectCache = hookFor({
+  queryKey: 'projectCache',
+  queryFn: api.projectCache,
+  staleTime: 60_000,
+})
+export const useProjectSessions = hookFor({
+  queryKey: 'projectSessions',
+  queryFn: api.projectSessions,
+  staleTime: 30_000,
+})

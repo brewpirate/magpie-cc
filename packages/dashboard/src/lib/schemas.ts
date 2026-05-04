@@ -442,6 +442,35 @@ export const AccountsResponseSchema = z.object({
 })
 export type AccountsResponse = z.infer<typeof AccountsResponseSchema>
 
+export const CurrentIdentitySchema = z.object({
+  verified: z.boolean(),
+  email: z.string().nullable(),
+  name: z.string().nullable(),
+})
+export type CurrentIdentity = z.infer<typeof CurrentIdentitySchema>
+
+export const TerminalConfigSchema = z.object({
+  totpEnabled: z.boolean(),
+  sessionDurationMinutes: z.number(),
+  corsOrigins: z.string(),
+})
+export type TerminalConfig = z.infer<typeof TerminalConfigSchema>
+
+export const TotpSessionSchema = z.object({
+  token: z.string(),
+  expiresAt: z.string(),
+})
+export type TotpSession = z.infer<typeof TotpSessionSchema>
+
+export const ImportAccountBodySchema = z.object({
+  id: z.string(),
+  identifier: z.string(),
+  username: z.string(),
+  description: z.string(),
+  credentials: z.string(),
+})
+export type ImportAccountBody = z.infer<typeof ImportAccountBodySchema>
+
 export const WindowQuerySchema = z.union([
   z.object({ range: z.enum(['today', '24h', '7d', '30d']) }),
   z.object({ from: z.string(), to: z.string() }),
@@ -581,4 +610,105 @@ export const TokensPromptDistributionResponseSchema = z.object({
 })
 export type TokensPromptDistributionResponse = z.infer<
   typeof TokensPromptDistributionResponseSchema
+>
+
+// ---- Projects ----
+
+export const ProjectListItemSchema = z.object({
+  hash: z.string(),
+  display_cwd: z.string(),
+  raw_cwd: z.string().nullable(),
+  session_count: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number(),
+  error_count: z.number(),
+  last_active_at: z.string().nullable(),
+  is_active: z.boolean(),
+})
+export type ProjectListItem = z.infer<typeof ProjectListItemSchema>
+
+export const ProjectListResponseSchema = z.object({
+  projects: z.array(ProjectListItemSchema),
+})
+export type ProjectListResponse = z.infer<typeof ProjectListResponseSchema>
+
+export const ProjectDetailSchema = z.object({
+  hash: z.string(),
+  display_cwd: z.string(),
+  raw_cwd: z.string().nullable(),
+  session_count: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number(),
+  error_count: z.number(),
+  last_active_at: z.string().nullable(),
+  p95_tool_ms: z.number().nullable(),
+})
+export type ProjectDetail = z.infer<typeof ProjectDetailSchema>
+
+export const ProjectTimelineDaySchema = z.object({
+  date: z.string(),
+  errored: z.number(),
+  rate_limited: z.number(),
+  truncated: z.number(),
+  unfinished: z.number(),
+  ok: z.number(),
+  total: z.number(),
+})
+export type ProjectTimelineDay = z.infer<typeof ProjectTimelineDaySchema>
+
+export const ProjectTimelineResponseSchema = z.object({
+  daily: z.array(ProjectTimelineDaySchema),
+})
+export type ProjectTimelineResponse = z.infer<
+  typeof ProjectTimelineResponseSchema
+>
+
+export const ProjectToolRowSchema = z.object({
+  tool_name: z.string(),
+  call_count: z.number(),
+  p95_ms: z.number().nullable(),
+  error_rate: z.number(),
+})
+export type ProjectToolRow = z.infer<typeof ProjectToolRowSchema>
+
+export const ProjectToolsResponseSchema = z.object({
+  tools: z.array(ProjectToolRowSchema),
+})
+export type ProjectToolsResponse = z.infer<typeof ProjectToolsResponseSchema>
+
+export const ProjectModelRowSchema = z.object({
+  model: z.string(),
+  session_count: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number(),
+})
+export type ProjectModelRow = z.infer<typeof ProjectModelRowSchema>
+
+export const ProjectModelsResponseSchema = z.object({
+  models: z.array(ProjectModelRowSchema),
+})
+export type ProjectModelsResponse = z.infer<typeof ProjectModelsResponseSchema>
+
+export const ProjectCacheDaySchema = z.object({
+  date: z.string(),
+  hit_rate: z.number(),
+  cache_read: z.number(),
+  total_input: z.number(),
+})
+export type ProjectCacheDay = z.infer<typeof ProjectCacheDaySchema>
+
+export const ProjectCacheResponseSchema = z.object({
+  daily: z.array(ProjectCacheDaySchema),
+  overall_hit_rate: z.number(),
+})
+export type ProjectCacheResponse = z.infer<typeof ProjectCacheResponseSchema>
+
+export const ProjectSessionsResponseSchema = z.object({
+  total: z.number(),
+  page: z.number(),
+  limit: z.number(),
+  sessions: z.array(SessionSchema),
+})
+export type ProjectSessionsResponse = z.infer<
+  typeof ProjectSessionsResponseSchema
 >

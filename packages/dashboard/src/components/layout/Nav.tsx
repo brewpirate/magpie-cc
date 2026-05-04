@@ -4,6 +4,7 @@ import {
   BookOpen,
   Coins,
   Command,
+  FolderOpen,
   MessagesSquare,
   Plus,
   Settings,
@@ -22,6 +23,7 @@ const NAV_ITEMS = [
   { to: '/activity' as const, label: 'Activity', icon: Activity },
   { to: '/sessions' as const, label: 'Sessions', icon: MessagesSquare },
   { to: '/diary' as const, label: 'Diary', icon: BookOpen },
+  { to: '/projects' as const, label: 'Projects', icon: FolderOpen },
   { to: '/skills' as const, label: 'Skills & MCP', icon: Wrench },
   { to: '/terminal' as const, label: 'Terminal', icon: SquareTerminal },
   {
@@ -29,6 +31,7 @@ const NAV_ITEMS = [
     label: 'Claude Settings',
     icon: SlidersHorizontal,
   },
+  { to: '/config' as const, label: 'Config', icon: Settings },
 ]
 
 export function Nav({

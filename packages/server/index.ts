@@ -19,7 +19,18 @@ import {
   setTotpSecret,
   verifyTotpCode,
 } from './lib/totp'
+import {
+  cleanExpiredTotpSessions,
+  createTotpSession,
+  validateTotpSession,
+} from './lib/totp-sessions'
 import { accountsRouter } from './routes/accounts'
+import { projectsRouter } from './routes/projects'
+import {
+  configRouter,
+  readCorsOrigins,
+  readTotpSessionDuration,
+} from './routes/config'
 import { ccSettingsRouter } from './routes/cc_settings'
 import { decisionsRouter } from './routes/decisions'
 import { diaryRouter } from './routes/diary'
@@ -43,7 +54,17 @@ const db = getDb()
 const dispatcher = createDispatcher({ db })
 const app = new OpenAPIHono()
 
-app.use('*', cors({ origin: '*' }))
+app.use(
+  '*',
+  cors({
+    origin: (origin) => {
+      const corsOrigins = readCorsOrigins(db)
+      if (corsOrigins === '*') return origin
+      const allowed = corsOrigins.split(',').map((s) => s.trim())
+      return allowed.includes(origin) ? origin : ''
+    },
+  }),
+)
 
 // ---- OTEL ingest (outside /api — Claude Code posts to /v1/*) ----
 const v1 = otelRouter(db)
@@ -59,6 +80,7 @@ const obs = observabilityRouter(db)
 api.route('/', obs)
 // Sessions (/sessions/*, summary, sync)
 api.route('/sessions', sessionsRouter(db, dispatcher))
+api.route('/projects', projectsRouter(db))
 // Top-level endpoints that sessionsRouter exposes at sub-paths need re-mounting
 // /api/summary lives in sessionsRouter as GET /summary — access via /api/sessions/summary
 // but spec wants /api/summary, so we re-expose it here:
@@ -102,6 +124,7 @@ api.route('/inbox', inboxRouter(db, dispatcher))
 api.route('/diary', diaryRouter(db))
 api.route('/cc-settings', ccSettingsRouter())
 api.route('/accounts', accountsRouter())
+api.route('/config', configRouter(db))
 
 // Dispatcher trigger
 api.post('/dispatcher/trigger', async (c) => {
@@ -117,7 +140,7 @@ api.post('/dispatcher/trigger', async (c) => {
   return c.json({ triggered: true })
 })
 
-// Terminal access (TOTP) — drawer surfaces these
+// Terminal access (TOTP)
 api.get('/terminal/config', (c) => {
   return c.json({ auth: getTotpSecret(db) ? 'totp' : 'none' })
 })
@@ -145,6 +168,21 @@ api.post('/terminal/totp/confirm', async (c) => {
 api.post('/terminal/totp/disable', (c) => {
   clearTotpSecret(db)
   return c.json({ ok: true as const })
+})
+// Verify a TOTP code at runtime and issue a session token so callers don't
+// need to re-enter a code for each reconnect within the configured window.
+api.post('/terminal/totp/verify', async (c) => {
+  const body = (await c.req.json().catch(() => null)) as {
+    code?: string
+  } | null
+  if (!body?.code) return c.json({ error: 'code required' }, 400)
+  const secret = getTotpSecret(db)
+  if (!secret) return c.json({ error: 'totp not configured' }, 401)
+  if (!verifyTotpCode(secret, body.code))
+    return c.json({ error: 'invalid code' }, 401)
+  const durationMinutes = readTotpSessionDuration(db)
+  const session = createTotpSession(db, durationMinutes)
+  return c.json(session)
 })
 
 // Emergency stop
@@ -226,6 +264,15 @@ setInterval(() => {
   } catch (_e) {}
 }, 60_000)
 
+// TOTP session cleanup — runs every 5 minutes
+const TOTP_SESSION_CLEANUP_INTERVAL = 5 * 60 * 1000
+cleanExpiredTotpSessions(db)
+setInterval(() => {
+  try {
+    cleanExpiredTotpSessions(db)
+  } catch (_e) {}
+}, TOTP_SESSION_CLEANUP_INTERVAL)
+
 // Nightly retention check (every 4h, only deletes if CC_RETENTION_*_DAYS > 0)
 setInterval(
   () => {
@@ -249,11 +296,15 @@ const httpServer = Bun.serve<{ sid: string }, never>({
   fetch(req, server) {
     const url = new URL(req.url)
     if (url.pathname === '/ws/terminal') {
-      // TOTP gate (only when a secret is configured via setup_totp.ts)
+      // TOTP gate (only when a secret is configured)
       const secret = getTotpSecret(db)
       if (secret) {
-        const code = url.searchParams.get('totp')
-        if (!(code && verifyTotpCode(secret, code))) {
+        const sessionToken = url.searchParams.get('session_token')
+        const totpCode = url.searchParams.get('totp')
+        const isValid =
+          (sessionToken && validateTotpSession(db, sessionToken)) ||
+          (totpCode && verifyTotpCode(secret, totpCode))
+        if (!isValid) {
           return new Response('totp required', { status: 401 })
         }
       }

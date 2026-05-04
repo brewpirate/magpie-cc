@@ -12,12 +12,16 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as TerminalRouteImport } from './routes/terminal'
 import { Route as SkillsRouteImport } from './routes/skills'
+import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as DiaryRouteImport } from './routes/diary'
+import { Route as ConfigRouteImport } from './routes/config'
 import { Route as CcSettingsRouteImport } from './routes/cc-settings'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
+import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as SessionsIdRouteImport } from './routes/sessions/$id'
+import { Route as ProjectsHashRouteImport } from './routes/projects/$hash'
 
 const TokensRoute = TokensRouteImport.update({
   id: '/tokens',
@@ -34,9 +38,19 @@ const SkillsRoute = SkillsRouteImport.update({
   path: '/skills',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsRoute = ProjectsRouteImport.update({
+  id: '/projects',
+  path: '/projects',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DiaryRoute = DiaryRouteImport.update({
   id: '/diary',
   path: '/diary',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ConfigRoute = ConfigRouteImport.update({
+  id: '/config',
+  path: '/config',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CcSettingsRoute = CcSettingsRouteImport.update({
@@ -59,32 +73,49 @@ const SessionsIndexRoute = SessionsIndexRouteImport.update({
   path: '/sessions/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => ProjectsRoute,
+} as any)
 const SessionsIdRoute = SessionsIdRouteImport.update({
   id: '/sessions/$id',
   path: '/sessions/$id',
   getParentRoute: () => rootRouteImport,
+} as any)
+const ProjectsHashRoute = ProjectsHashRouteImport.update({
+  id: '/$hash',
+  path: '/$hash',
+  getParentRoute: () => ProjectsRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/cc-settings': typeof CcSettingsRoute
+  '/config': typeof ConfigRoute
   '/diary': typeof DiaryRoute
+  '/projects': typeof ProjectsRouteWithChildren
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
+  '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/sessions/': typeof SessionsIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/cc-settings': typeof CcSettingsRoute
+  '/config': typeof ConfigRoute
   '/diary': typeof DiaryRoute
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
+  '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
+  '/projects': typeof ProjectsIndexRoute
   '/sessions': typeof SessionsIndexRoute
 }
 export interface FileRoutesById {
@@ -92,11 +123,15 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
   '/cc-settings': typeof CcSettingsRoute
+  '/config': typeof ConfigRoute
   '/diary': typeof DiaryRoute
+  '/projects': typeof ProjectsRouteWithChildren
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
+  '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
+  '/projects/': typeof ProjectsIndexRoute
   '/sessions/': typeof SessionsIndexRoute
 }
 export interface FileRouteTypes {
@@ -105,33 +140,44 @@ export interface FileRouteTypes {
     | '/'
     | '/activity'
     | '/cc-settings'
+    | '/config'
     | '/diary'
+    | '/projects'
     | '/skills'
     | '/terminal'
     | '/tokens'
+    | '/projects/$hash'
     | '/sessions/$id'
+    | '/projects/'
     | '/sessions/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/activity'
     | '/cc-settings'
+    | '/config'
     | '/diary'
     | '/skills'
     | '/terminal'
     | '/tokens'
+    | '/projects/$hash'
     | '/sessions/$id'
+    | '/projects'
     | '/sessions'
   id:
     | '__root__'
     | '/'
     | '/activity'
     | '/cc-settings'
+    | '/config'
     | '/diary'
+    | '/projects'
     | '/skills'
     | '/terminal'
     | '/tokens'
+    | '/projects/$hash'
     | '/sessions/$id'
+    | '/projects/'
     | '/sessions/'
   fileRoutesById: FileRoutesById
 }
@@ -139,7 +185,9 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ActivityRoute: typeof ActivityRoute
   CcSettingsRoute: typeof CcSettingsRoute
+  ConfigRoute: typeof ConfigRoute
   DiaryRoute: typeof DiaryRoute
+  ProjectsRoute: typeof ProjectsRouteWithChildren
   SkillsRoute: typeof SkillsRoute
   TerminalRoute: typeof TerminalRoute
   TokensRoute: typeof TokensRoute
@@ -170,11 +218,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SkillsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects': {
+      id: '/projects'
+      path: '/projects'
+      fullPath: '/projects'
+      preLoaderRoute: typeof ProjectsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/diary': {
       id: '/diary'
       path: '/diary'
       fullPath: '/diary'
       preLoaderRoute: typeof DiaryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/config': {
+      id: '/config'
+      path: '/config'
+      fullPath: '/config'
+      preLoaderRoute: typeof ConfigRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/cc-settings': {
@@ -205,6 +267,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessionsIndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/': {
+      id: '/projects/'
+      path: '/'
+      fullPath: '/projects/'
+      preLoaderRoute: typeof ProjectsIndexRouteImport
+      parentRoute: typeof ProjectsRoute
+    }
     '/sessions/$id': {
       id: '/sessions/$id'
       path: '/sessions/$id'
@@ -212,14 +281,37 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SessionsIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/projects/$hash': {
+      id: '/projects/$hash'
+      path: '/$hash'
+      fullPath: '/projects/$hash'
+      preLoaderRoute: typeof ProjectsHashRouteImport
+      parentRoute: typeof ProjectsRoute
+    }
   }
 }
+
+interface ProjectsRouteChildren {
+  ProjectsHashRoute: typeof ProjectsHashRoute
+  ProjectsIndexRoute: typeof ProjectsIndexRoute
+}
+
+const ProjectsRouteChildren: ProjectsRouteChildren = {
+  ProjectsHashRoute: ProjectsHashRoute,
+  ProjectsIndexRoute: ProjectsIndexRoute,
+}
+
+const ProjectsRouteWithChildren = ProjectsRoute._addFileChildren(
+  ProjectsRouteChildren,
+)
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActivityRoute: ActivityRoute,
   CcSettingsRoute: CcSettingsRoute,
+  ConfigRoute: ConfigRoute,
   DiaryRoute: DiaryRoute,
+  ProjectsRoute: ProjectsRouteWithChildren,
   SkillsRoute: SkillsRoute,
   TerminalRoute: TerminalRoute,
   TokensRoute: TokensRoute,
