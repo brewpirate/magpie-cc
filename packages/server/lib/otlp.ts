@@ -74,7 +74,7 @@ export type DropReason = z.infer<typeof DropReasonSchema>
 
 export const InsertBatchResultSchema = z.object({
   inserted: z.number(),
-  dropped: z.array(z.object({ reason: DropReasonSchema })),
+  dropped: z.array(DropReasonSchema),
 })
 export type InsertBatchResult = z.infer<typeof InsertBatchResultSchema>
 
@@ -201,9 +201,7 @@ export function insertLogBatch(
   if (!parsed.success) {
     return {
       inserted: 0,
-      dropped: [
-        { reason: { kind: 'schema_mismatch', error: parsed.error.message } },
-      ],
+      dropped: [{ kind: 'schema_mismatch', error: parsed.error.message }],
     }
   }
 
@@ -223,7 +221,7 @@ export function insertLogBatch(
   `)
 
   const now = new Date().toISOString()
-  const dropped: InsertBatchResult['dropped'] = []
+  const dropped: DropReason[] = []
   let inserted = 0
 
   execWrite(db, () => {
@@ -231,17 +229,15 @@ export function insertLogBatch(
       for (const scopeLogs of resourceLogs.scopeLogs) {
         for (const record of scopeLogs.logRecords) {
           const prepared = parseLogRecord(record, now)
-          if ('reason' in prepared) {
-            dropped.push({ reason: prepared.reason })
+          if ('kind' in prepared) {
+            dropped.push(prepared)
             continue
           }
           try {
             stmt.run(...prepared.row)
             inserted++
           } catch (err) {
-            dropped.push({
-              reason: { kind: 'insert_error', error: errorMessage(err) },
-            })
+            dropped.push({ kind: 'insert_error', error: errorMessage(err) })
           }
         }
       }
@@ -252,7 +248,7 @@ export function insertLogBatch(
 }
 
 type PreparedRow = { row: ReadonlyArray<string | number | null> }
-type RecordOutcome = PreparedRow | { reason: DropReason }
+type RecordOutcome = PreparedRow | DropReason
 
 /**
  * Convert a single OTLP `LogRecord` into the positional argument tuple expected
@@ -263,30 +259,20 @@ function parseLogRecord(
   record: z.infer<typeof LogRecord>,
   receivedAt: string,
 ): RecordOutcome {
-  let attrs: Record<string, unknown>
-  try {
-    const parsedAttrs = OtlpAttributesSchema.safeParse(record.attributes)
-    attrs = parsedAttrs.success ? flattenAttributes(parsedAttrs.data) : {}
-  } catch (err) {
-    return {
-      reason: {
-        kind: 'parse_error',
-        field: 'attributes',
-        error: errorMessage(err),
-      },
-    }
-  }
+  // OtlpAttributesSchema.safeParse and flattenAttributes are both total —
+  // safeParse returns a result rather than throwing, and flattenAttributes
+  // is a pure loop over already-validated data. No try-catch needed here.
+  const parsedAttrs = OtlpAttributesSchema.safeParse(record.attributes)
+  const attrs = parsedAttrs.success ? flattenAttributes(parsedAttrs.data) : {}
 
   let timestamp: string
   try {
     timestamp = nanoToIso(record.timeUnixNano ?? record.observedTimeUnixNano)
   } catch (err) {
     return {
-      reason: {
-        kind: 'parse_error',
-        field: 'timeUnixNano',
-        error: errorMessage(err),
-      },
+      kind: 'parse_error',
+      field: 'timeUnixNano',
+      error: errorMessage(err),
     }
   }
 
@@ -349,9 +335,7 @@ export function insertMetricBatch(
   if (!parsed.success) {
     return {
       inserted: 0,
-      dropped: [
-        { reason: { kind: 'schema_mismatch', error: parsed.error.message } },
-      ],
+      dropped: [{ kind: 'schema_mismatch', error: parsed.error.message }],
     }
   }
 
@@ -360,7 +344,7 @@ export function insertMetricBatch(
     VALUES (?,?,?,?,?,?)
   `)
 
-  const dropped: InsertBatchResult['dropped'] = []
+  const dropped: DropReason[] = []
   let inserted = 0
 
   execWrite(db, () => {
@@ -391,7 +375,9 @@ export function insertMetricBatch(
               const value = dataPoint.asDouble ?? asIntParsed
               if (Number.isNaN(value)) {
                 dropped.push({
-                  reason: { kind: 'parse_error', field: 'value', error: 'NaN' },
+                  kind: 'parse_error',
+                  field: 'value',
+                  error: 'NaN',
                 })
                 continue
               }
@@ -405,9 +391,7 @@ export function insertMetricBatch(
               )
               inserted++
             } catch (err) {
-              dropped.push({
-                reason: { kind: 'insert_error', error: errorMessage(err) },
-              })
+              dropped.push({ kind: 'insert_error', error: errorMessage(err) })
             }
           }
         }

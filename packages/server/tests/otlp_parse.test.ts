@@ -258,7 +258,7 @@ describe('insertLogBatch', () => {
     const result = insertLogBatch(db, null)
     expect(result.inserted).toBe(0)
     expect(result.dropped).toHaveLength(1)
-    expect(result.dropped[0]?.reason.kind).toBe('schema_mismatch')
+    expect(result.dropped[0]?.kind).toBe('schema_mismatch')
     const rows = db.prepare('SELECT COUNT(*) AS n FROM otel_events').get() as {
       n: number
     }
@@ -296,7 +296,7 @@ describe('insertLogBatch', () => {
     const result = insertLogBatch(db, payload)
     // Bad nano timestamp surfaces as parse_error during nanoToIso (BigInt throws).
     expect(result.dropped).toHaveLength(1)
-    expect(result.dropped[0]?.reason.kind).toBe('parse_error')
+    expect(result.dropped[0]?.kind).toBe('parse_error')
     expect(result.inserted).toBe(1)
     const rows = db
       .prepare('SELECT event_name FROM otel_events')
@@ -370,6 +370,6 @@ describe('insertMetricBatch', () => {
   test('schema_mismatch metric payload returns drop reason', () => {
     const result = insertMetricBatch(db, null)
     expect(result.inserted).toBe(0)
-    expect(result.dropped[0]?.reason.kind).toBe('schema_mismatch')
+    expect(result.dropped[0]?.kind).toBe('schema_mismatch')
   })
 })

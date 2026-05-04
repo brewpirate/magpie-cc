@@ -50,17 +50,18 @@ const postMetrics = createRoute({
   },
 })
 
-function persistIngest(
-  db: Database,
-  kind: 'logs' | 'metrics',
-  result: InsertBatchResult,
-): void {
+function persistIngest(opts: {
+  db: Database
+  kind: 'logs' | 'metrics'
+  result: InsertBatchResult
+}): void {
+  const { db, kind, result } = opts
   recordLastOtlpIngest(db, {
     at: new Date().toISOString(),
     kind,
     inserted: result.inserted,
     dropped_count: result.dropped.length,
-    drop_reasons: result.dropped.map((entry) => entry.reason),
+    drop_reasons: result.dropped,
   })
 }
 
@@ -69,13 +70,13 @@ export function otelRouter(db: Database): OpenAPIHono {
 
   app.openapi(postLogs, (c) => {
     const result = insertLogBatch(db, c.req.valid('json'))
-    persistIngest(db, 'logs', result)
+    persistIngest({ db, kind: 'logs', result })
     return c.json({ ok: true as const }, 200)
   })
 
   app.openapi(postMetrics, (c) => {
     const result = insertMetricBatch(db, c.req.valid('json'))
-    persistIngest(db, 'metrics', result)
+    persistIngest({ db, kind: 'metrics', result })
     return c.json({ ok: true as const }, 200)
   })
 

@@ -79,6 +79,9 @@ describe('POST /logs persistence', () => {
     expect(ingest?.inserted).toBe(0)
     expect(ingest?.dropped_count).toBe(1)
     expect(ingest?.drop_reasons[0]?.kind).toBe('schema_mismatch')
+    if (ingest?.drop_reasons[0]?.kind === 'schema_mismatch') {
+      expect(typeof ingest.drop_reasons[0].error).toBe('string')
+    }
   })
 
   test('persisted blob round-trips through LastOtlpIngestSchema', async () => {
