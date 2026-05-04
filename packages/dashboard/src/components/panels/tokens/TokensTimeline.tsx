@@ -1,7 +1,7 @@
 import {
-  Area,
-  AreaChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ResponsiveContainer,
   Tooltip as ReTooltip,
   XAxis,
@@ -75,7 +75,7 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
         </div>
       ) : (
         <ResponsiveContainer width="100%" height={280}>
-          <AreaChart
+          <LineChart
             data={chartData}
             margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
           >
@@ -106,39 +106,31 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
               }}
               formatter={(v, k) => [fmtToks(typeof v === 'number' ? v : 0), k]}
             />
-            <Area
+            <Line
               type="monotone"
               dataKey="input"
-              stackId="1"
               stroke={COLORS.input}
-              fill={COLORS.input}
-              fillOpacity={0.6}
+              dot={false}
             />
-            <Area
+            <Line
               type="monotone"
               dataKey="output"
-              stackId="1"
               stroke={COLORS.output}
-              fill={COLORS.output}
-              fillOpacity={0.6}
+              dot={false}
             />
-            <Area
+            <Line
               type="monotone"
               dataKey="cache_read"
-              stackId="1"
               stroke={COLORS.cache_read}
-              fill={COLORS.cache_read}
-              fillOpacity={0.6}
+              dot={false}
             />
-            <Area
+            <Line
               type="monotone"
               dataKey="cache_create"
-              stackId="1"
               stroke={COLORS.cache_create}
-              fill={COLORS.cache_create}
-              fillOpacity={0.6}
+              dot={false}
             />
-          </AreaChart>
+          </LineChart>
         </ResponsiveContainer>
       )}
     </Card>

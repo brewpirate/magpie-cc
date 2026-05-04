@@ -9,7 +9,7 @@
     "packages/dashboard"
   ],
   "scripts": {
-    "dev": "bun run --hot packages/server/index.ts",
+    "dev": "bun scripts/dev.ts",
     "start": "bun run packages/server/index.ts",
     "test": "bun test ./packages/server/tests/ ./packages/dashboard/tests/",
     "test:e2e": "cd packages/dashboard && playwright test",
@@ -17,12 +17,13 @@
     "doctor": "bun run packages/server/scripts/doctor.ts",
     "setup:otel": "bun run packages/server/scripts/setup_otel.ts",
     "triage:errors": "bun run packages/server/scripts/triage_internal_errors.ts",
-    "ui:dev": "cd packages/dashboard && bun run dev",
-    "ui:build": "cd packages/dashboard && bun run build",
+    "dashboard:dev": "cd packages/dashboard && bun run dev",
+    "dashboard:build": "cd packages/dashboard && bun run build",
     "format": "npx @biomejs/biome format",
     "format:fix": "npx @biomejs/biome format --write",
     "lint": "bun x @biomejs/biome lint",
     "lint:fix": "bun x @biomejs/biome lint --fix",
+    "fix": "bun run format:fix && bun run lint:fix",
     "check": "tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.test.json",
     "tailwind-fix": "cd packages/dashboard && bun x @tailwindcss/upgrade --force src/app.css src/routes/terminal.css"
   },

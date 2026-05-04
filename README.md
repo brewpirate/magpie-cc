@@ -44,7 +44,7 @@ git config core.hooksPath .githooks
 bun run dev
 
 # Terminal 2 — UI dev server with live reload (port 5173, proxies /api and /v1 to 8765)
-bun run ui:dev
+bun run dashboard:dev
 ```
 
 Open [http://localhost:5173](http://localhost:5173).

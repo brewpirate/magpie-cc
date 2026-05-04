@@ -53,6 +53,10 @@ app.route('/v1', v1)
 const api = new OpenAPIHono()
 // Health (/, /system/health, /system/state)
 api.route('/', healthRouter(db))
+// Observability — must be mounted before sessionsRouter to prevent the sessions
+// /{id} catch-all from intercepting /sessions/cost-by-outcome etc.
+const obs = observabilityRouter(db)
+api.route('/', obs)
 // Sessions (/sessions/*, summary, sync)
 api.route('/sessions', sessionsRouter(db, dispatcher))
 // Top-level endpoints that sessionsRouter exposes at sub-paths need re-mounting
@@ -83,9 +87,6 @@ api.post('/sync', (c) => {
   syncSessions(db).catch((_e) => {})
   return c.json({ started: true })
 })
-// Observability — mount at /api root since paths already include full prefix
-const obs = observabilityRouter(db)
-api.route('/', obs)
 // Tokens (/api/tokens/*) — paths already include full prefix
 api.route('/', tokensRouter(db))
 // MCP + Skills + Firehose

@@ -37,7 +37,7 @@ function destroySession(s: Session): void {
     s.killTimer = null
   }
   try {
-    s.proc.terminal!.close()
+    s.proc.terminal?.close()
   } catch {
     /* already closed */
   }
@@ -147,9 +147,9 @@ export const terminalWs = {
     }
 
     try {
-      if (msg.type === 'input') s.proc.terminal!.write(msg.data)
+      if (msg.type === 'input') s.proc.terminal?.write(msg.data)
       else if (msg.type === 'resize')
-        s.proc.terminal!.resize(msg.cols, msg.rows)
+        s.proc.terminal?.resize(msg.cols, msg.rows)
       else if (msg.type === 'kill') destroySession(s)
     } catch (err) {
       try {

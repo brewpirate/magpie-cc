@@ -25,7 +25,7 @@ import {
   ToolLatencyCard,
 } from './ObservabilityPanels'
 import { SystemHealthStrip } from './SystemHealthStrip'
-import { TokenUsageCard } from './TokenUsageCard'
+import { TokensTimeline } from './tokens/TokensTimeline'
 
 function MissionControlSection() {
   const { data: decisionsData } = useDecisions('pending')
@@ -69,7 +69,7 @@ export function CommandPage() {
       <MissionControlSection />
 
       <CollapsibleSection id="token-usage" title="Token Usage">
-        <TokenUsageCard />
+        <TokensTimeline query={{ range: '7d' }} />
       </CollapsibleSection>
 
       <CollapsibleSection id="observability" title="Observability">

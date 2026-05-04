@@ -19,21 +19,10 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "ignoreDeprecations": "6.0",
-    "baseUrl": ".",
-    "paths": {
-      "@/*": [
-        "src/*"
-      ]
-    }
+    "baseUrl": "."
   },
-  "include": [
-    "src/**/*",
-    "tests/**/*"
-  ],
+  "files": [],
   "exclude": [
-    "node_modules",
-    "ui",
-    "data",
-    "logs"
+    "node_modules"
   ]
 }

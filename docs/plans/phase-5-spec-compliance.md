@@ -159,4 +159,4 @@ After implementing:
 4. Let task fail → call `POST /api/tasks/:id/rerun` → confirm it resets and re-runs
 5. `POST /api/system/emergency-stop` then `POST /api/system/emergency-resume` → confirm flag clears
 6. Create schedule → wait past next_run_at → `GET /api/schedules/:id/runs` returns the materialized task
-7. `bun run ui:build` — no type errors
+7. `bun run dashboard:build` — no type errors

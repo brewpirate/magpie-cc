@@ -69,7 +69,7 @@ jobs:
         run: bun install --frozen-lockfile
 
       - name: Build dashboard frontend
-        run: bun ui:build
+        run: bun dashboard:build
 
       # The root `bunfig.toml` preloads `@flaky-tests/plugin-bun/preload`
       # for local decay-telemetry, but that package is under active

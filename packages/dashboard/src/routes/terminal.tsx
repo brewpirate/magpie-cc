@@ -6,7 +6,7 @@ import { Terminal } from 'xterm'
 import { FitAddon } from 'xterm-addon-fit'
 import { DEFAULT_THEME, TERMINAL_THEMES } from './terminal-themes'
 import 'xterm/css/xterm.css'
-import './terminal.css'
+import '../css/terminal.css'
 
 export const Route = createFileRoute('/terminal')({
   component: TerminalPage,

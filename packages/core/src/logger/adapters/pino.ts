@@ -43,7 +43,9 @@ export class PinoAdapter implements LoggerAdapter {
 
   constructor(options?: LoggerOptions) {
     this.rootLogger = pino({
-      level: process.env.LOG_LEVEL ?? 'info',
+      level:
+        (typeof process !== 'undefined' ? process.env.LOG_LEVEL : undefined) ??
+        'info',
       ...options,
     })
   }

@@ -65,6 +65,6 @@ This is a larger refactor (every `api.*` call changes signature) — treat as a 
 
 ## Verification
 1. `bun run check` (TypeScript) passes with no errors
-2. `bun run ui:dev` starts without errors
+2. `bun run dashboard:dev` starts without errors
 3. Open the UI in browser — Sessions, Tokens, Diary pages load data correctly
 4. Optional: add a `.safeParse()` call in apiFetch on one endpoint and confirm Zod errors surface on shape mismatch

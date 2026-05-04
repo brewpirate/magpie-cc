@@ -484,8 +484,11 @@ export function tokensRouter(db: Database) {
       count: number
     }> = []
     for (let i = 0; i < edges.length; i++) {
-      const lo = edges[i]!
-      const hi = i + 1 < edges.length ? edges[i + 1]! : Number.POSITIVE_INFINITY
+      const lo = edges[i] ?? 0
+      const hi =
+        i + 1 < edges.length
+          ? (edges[i + 1] ?? Number.POSITIVE_INFINITY)
+          : Number.POSITIVE_INFINITY
       let count = 0
       for (const v of lengths) {
         if (v >= lo && v < hi) count++
@@ -626,18 +629,21 @@ export function tokensRouter(db: Database) {
     const SPIKE_FACTOR = 3
     const spikes: Array<{ ts: string; cache_create_tokens: number }> = []
     for (let i = 0; i < points.length; i++) {
-      const cur = points[i]!.cache_create
+      const point = points[i]
+      if (!point) continue
+      const cur = point.cache_create
       if (cur <= 0) continue
       const priorPositives: number[] = []
       for (let j = Math.max(0, i - TRAILING_K); j < i; j++) {
-        if (points[j]!.cache_create > 0)
-          priorPositives.push(points[j]!.cache_create)
+        const priorPoint = points[j]
+        if (priorPoint && priorPoint.cache_create > 0)
+          priorPositives.push(priorPoint.cache_create)
       }
       if (priorPositives.length < TRAILING_MIN) continue
       priorPositives.sort((a, b) => a - b)
       const median = priorPositives[Math.floor(priorPositives.length / 2)] ?? 0
       if (cur > SPIKE_FACTOR * median) {
-        spikes.push({ ts: points[i]!.ts, cache_create_tokens: cur })
+        spikes.push({ ts: point.ts, cache_create_tokens: cur })
       }
     }
     return c.json(
