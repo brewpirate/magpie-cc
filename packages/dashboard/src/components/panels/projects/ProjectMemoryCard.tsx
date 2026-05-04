@@ -1,11 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, EyeOff, Pencil, Play, Plus, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import type { ProjectMemoryItem } from '@/lib/schemas'
+import type { ProjectMemoryDetail, ProjectMemoryItem } from '@/lib/schemas'
 import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Modal } from '@/components/ui/Modal'
 import { Sheet } from '@/components/ui/Sheet'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useProjectMemory, useProjectMemoryAudit } from '@/hooks/useQueries'
@@ -53,6 +54,8 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
   const [editor, setEditor] = useState<EditorState>(EMPTY_EDITOR)
   const [saveError, setSaveError] = useState<string | null>(null)
   const bodyRef = useRef<HTMLTextAreaElement>(null)
+
+  const [viewDetail, setViewDetail] = useState<ProjectMemoryDetail | null>(null)
 
   const memoryQueryKey = ['projectMemory', hash]
   const auditQueryKey = ['projectMemoryAudit', hash]
@@ -116,6 +119,11 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
   const openNew = () => {
     setEditor(EMPTY_EDITOR)
     setSheetOpen(true)
+  }
+
+  const openView = async (item: ProjectMemoryItem) => {
+    const detail = await api.projectMemoryDetail(hash, item.filename)
+    setViewDetail(detail)
   }
 
   const openEdit = async (item: ProjectMemoryItem) => {
@@ -204,6 +212,7 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
               <MemoryRow
                 key={item.filename}
                 item={item}
+                onView={() => openView(item)}
                 onEdit={() => openEdit(item)}
                 onDisable={() => disableMutation.mutate(item.filename)}
                 onDelete={() => deleteMutation.mutate(item.filename)}
@@ -223,6 +232,7 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
                   <MemoryRow
                     key={item.filename}
                     item={item}
+                    onView={() => openView(item)}
                     onEdit={() => openEdit(item)}
                     onEnable={() => enableMutation.mutate(item.filename)}
                     onDelete={() => deleteMutation.mutate(item.filename)}
@@ -236,6 +246,16 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
           </div>
         )}
       </Card>
+
+      <Modal
+        open={viewDetail !== null}
+        onClose={() => setViewDetail(null)}
+        title={viewDetail?.name ?? ''}
+      >
+        {viewDetail !== null && (
+          <MemoryViewer detail={viewDetail} typeColors={MEMORY_TYPE_COLORS} />
+        )}
+      </Modal>
 
       <Sheet
         open={sheetOpen}
@@ -365,8 +385,38 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
   )
 }
 
+function MemoryViewer({
+  detail,
+  typeColors,
+}: {
+  detail: ProjectMemoryDetail
+  typeColors: Record<string, 'cyan' | 'purple' | 'amber' | 'green' | 'neutral'>
+}) {
+  const badgeColor = typeColors[detail.type] ?? 'neutral'
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2">
+        <Badge color={badgeColor}>{detail.type || 'unknown'}</Badge>
+        {detail.description.length > 0 && (
+          <span className="text-text-subtle text-sm">{detail.description}</span>
+        )}
+      </div>
+      <div className="rounded border border-border bg-surface-2 p-4">
+        <pre className="whitespace-pre-wrap font-mono text-sm text-text leading-relaxed">
+          {detail.body || (
+            <span className="text-text-subtle italic">No body content</span>
+          )}
+        </pre>
+      </div>
+      <p className="text-text-dim text-xs">{detail.filename}</p>
+    </div>
+  )
+}
+
 function MemoryRow({
   item,
+  onView,
   onEdit,
   onDisable,
   onEnable,
@@ -377,6 +427,7 @@ function MemoryRow({
   dimmed = false,
 }: {
   item: ProjectMemoryItem
+  onView: () => void
   onEdit: () => void
   onDisable?: () => void
   onEnable?: () => void
@@ -395,8 +446,12 @@ function MemoryRow({
       <Badge color={badgeColor} className="mt-0.5 shrink-0">
         {item.type || 'unknown'}
       </Badge>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-text">
+      <button
+        type="button"
+        onClick={onView}
+        className="min-w-0 flex-1 text-left"
+      >
+        <p className="truncate text-sm text-text hover:text-accent">
           {item.name || item.filename}
         </p>
         {item.description.length > 0 && (
@@ -404,7 +459,7 @@ function MemoryRow({
             {item.description}
           </p>
         )}
-      </div>
+      </button>
       <div className="flex shrink-0 items-center gap-1">
         <button
           type="button"
