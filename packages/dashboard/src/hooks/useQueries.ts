@@ -330,3 +330,13 @@ export const useProjectSubagents = hookFor({
   queryFn: api.projectSubagents,
   staleTime: 60_000,
 })
+export const useProjectMemory = hookFor({
+  queryKey: 'projectMemory',
+  queryFn: api.projectMemoryList,
+  staleTime: 30_000,
+})
+export const useProjectMemoryAudit = hookFor({
+  queryKey: 'projectMemoryAudit',
+  queryFn: api.projectMemoryAudit,
+  staleTime: 30_000,
+})

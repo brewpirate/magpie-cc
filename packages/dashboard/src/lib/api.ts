@@ -34,6 +34,9 @@ import type {
   ProjectCacheResponse,
   ProjectDetail,
   ProjectListResponse,
+  ProjectMemoryAudit,
+  ProjectMemoryDetail,
+  ProjectMemoryListResponse,
   ProjectModelsResponse,
   ProjectSessionsResponse,
   ProjectSubagentsResponse,
@@ -101,6 +104,9 @@ export type {
   ProjectCacheResponse,
   ProjectDetail,
   ProjectListResponse,
+  ProjectMemoryAudit,
+  ProjectMemoryDetail,
+  ProjectMemoryListResponse,
   ProjectModelsResponse,
   ProjectSessionsResponse,
   ProjectSubagentsResponse,
@@ -550,4 +556,55 @@ export const api = {
     apiFetch<ProjectSubagentsResponse>(
       `/api/projects/${hash}/subagents?range=${range}`,
     ),
+  projectMemoryList: (hash: string) =>
+    apiFetch<ProjectMemoryListResponse>(`/api/projects/${hash}/memory`),
+  projectMemoryDetail: (hash: string, filename: string) =>
+    apiFetch<ProjectMemoryDetail>(`/api/projects/${hash}/memory/${filename}`),
+  projectMemoryCreate: (
+    hash: string,
+    body: { name: string; description: string; type: string; body: string },
+  ) =>
+    apiFetch<{ filename: string; ok: boolean }>(
+      `/api/projects/${hash}/memory`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    ),
+  projectMemoryUpdate: (
+    hash: string,
+    filename: string,
+    patch: {
+      name?: string
+      description?: string
+      type?: string
+      body?: string
+    },
+  ) =>
+    apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/${filename}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    }),
+  projectMemoryDelete: (hash: string, filename: string) =>
+    apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/${filename}`, {
+      method: 'DELETE',
+    }),
+  projectMemoryDisable: (hash: string, filename: string) =>
+    apiFetch<{ ok: boolean }>(
+      `/api/projects/${hash}/memory/${filename}/disable`,
+      { method: 'POST' },
+    ),
+  projectMemoryEnable: (hash: string, filename: string) =>
+    apiFetch<{ ok: boolean }>(
+      `/api/projects/${hash}/memory/${filename}/enable`,
+      { method: 'POST' },
+    ),
+  projectMemoryAudit: (hash: string) =>
+    apiFetch<ProjectMemoryAudit>(`/api/projects/${hash}/memory/audit`),
+  projectMemoryAuditFix: (hash: string) =>
+    apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/audit/fix`, {
+      method: 'POST',
+    }),
 }
