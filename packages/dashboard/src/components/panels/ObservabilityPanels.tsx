@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import {
   Bar,
   BarChart,
@@ -28,33 +27,9 @@ import {
   useToolSequences,
 } from '@/hooks/useQueries'
 
-type Range = 'today' | '7d' | '30d'
+export type Range = 'today' | '24h' | '7d' | '30d'
 
-function RangeTabs({
-  range,
-  setRange,
-}: {
-  range: Range
-  setRange: (r: Range) => void
-}) {
-  return (
-    <div className="flex gap-1">
-      {(['today', '7d', '30d'] as Range[]).map((r) => (
-        <button
-          type="button"
-          key={r}
-          onClick={() => setRange(r)}
-          className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-accent/20 text-accent' : 'text-text-subtle hover:text-text-dim'}`}
-        >
-          {r}
-        </button>
-      ))}
-    </div>
-  )
-}
-
-export function CacheEfficiencyCard() {
-  const [range, setRange] = useState<Range>('7d')
+export function CacheEfficiencyCard({ range }: { range: Range }) {
   const { data, isLoading } = useCacheEfficiency(range)
   const { data: regData } = useCacheRegression()
   if (isLoading) return <SkeletonCard />
@@ -71,10 +46,7 @@ export function CacheEfficiencyCard() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Cache Efficiency</CardTitle>
-          <RangeTabs range={range} setRange={setRange} />
-        </div>
+        <CardTitle>Cache Efficiency</CardTitle>
         <div className="mt-1 flex flex-wrap items-center gap-2">
           {data?.low_sample && <Badge color="amber">low sample</Badge>}
           {regData && !regData.low_sample && (
@@ -105,17 +77,13 @@ export function CacheEfficiencyCard() {
   )
 }
 
-export function SessionOutcomesCard() {
-  const [range, setRange] = useState<Range>('7d')
+export function SessionOutcomesCard({ range }: { range: Range }) {
   const { data, isLoading } = useSessionOutcomes(range)
   if (isLoading) return <SkeletonCard />
   return (
     <Card className="h-full">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Session Outcomes</CardTitle>
-          <RangeTabs range={range} setRange={setRange} />
-        </div>
+        <CardTitle>Session Outcomes</CardTitle>
       </CardHeader>
       {!data || data.daily.length === 0 ? (
         <EmptyState
@@ -151,18 +119,14 @@ export function SessionOutcomesCard() {
   )
 }
 
-export function ToolLatencyCard() {
-  const [range, setRange] = useState<Range>('7d')
+export function ToolLatencyCard({ range }: { range: Range }) {
   const { data, isLoading } = useToolLatency(range)
   if (isLoading) return <SkeletonCard />
   const tools = data?.tools ?? []
   return (
     <Card className="h-full">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Tool Latency</CardTitle>
-          <RangeTabs range={range} setRange={setRange} />
-        </div>
+        <CardTitle>Tool Latency</CardTitle>
       </CardHeader>
       {tools.length === 0 ? (
         <EmptyState message="No tool call data yet" />
@@ -219,8 +183,7 @@ export function ToolLatencyCard() {
   )
 }
 
-export function HookActivityCard() {
-  const [range, setRange] = useState<Range>('7d')
+export function HookActivityCard({ range }: { range: Range }) {
   const { data, isLoading } = useHookActivity(range)
   if (isLoading) return <SkeletonCard />
   const d = data as
@@ -244,10 +207,7 @@ export function HookActivityCard() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Hook Activity</CardTitle>
-          <RangeTabs range={range} setRange={setRange} />
-        </div>
+        <CardTitle>Hook Activity</CardTitle>
       </CardHeader>
       <p className="mb-3 font-bold font-mono text-2xl text-text">
         {d.totalFires} <span className="text-sm text-text-dim">fires</span>
@@ -269,8 +229,7 @@ export function HookActivityCard() {
   )
 }
 
-export function ProjectBreakdownCard() {
-  const [range, setRange] = useState<Range>('7d')
+export function ProjectBreakdownCard({ range }: { range: Range }) {
   const { data, isLoading } = useSessionsByProject(range)
   if (isLoading) return <SkeletonCard />
   const projects = (data?.projects ?? []) as Array<{
@@ -285,10 +244,7 @@ export function ProjectBreakdownCard() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Projects</CardTitle>
-          <RangeTabs range={range} setRange={setRange} />
-        </div>
+        <CardTitle>Projects</CardTitle>
       </CardHeader>
       {projects.length === 0 ? (
         <EmptyState message="No sessions" />
@@ -329,8 +285,7 @@ export function ProjectBreakdownCard() {
   )
 }
 
-export function AgentFanoutCard() {
-  const [range, setRange] = useState<Range>('7d')
+export function AgentFanoutCard({ range }: { range: Range }) {
   const { data, isLoading } = useAgentFanout(range)
   if (isLoading) return <SkeletonCard />
   const sessions =
@@ -348,10 +303,7 @@ export function AgentFanoutCard() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Agent Fanout</CardTitle>
-          <RangeTabs range={range} setRange={setRange} />
-        </div>
+        <CardTitle>Agent Fanout</CardTitle>
       </CardHeader>
       {sessions.length === 0 ? (
         <EmptyState message="No Agent tool calls" />
@@ -380,8 +332,7 @@ export function AgentFanoutCard() {
   )
 }
 
-export function EditAcceptanceCard() {
-  const [range, setRange] = useState<Range>('7d')
+export function EditAcceptanceCard({ range }: { range: Range }) {
   const { data, isLoading } = useEditDecisions(range)
   const { data: missData } = useEditMisses(range)
   if (isLoading) return <SkeletonCard />
@@ -436,18 +387,14 @@ export function EditAcceptanceCard() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Edit Acceptance</CardTitle>
-          <RangeTabs range={range} setRange={setRange} />
-        </div>
+        <CardTitle>Edit Acceptance</CardTitle>
       </CardHeader>
       {editContent}
     </Card>
   )
 }
 
-export function ProductivityCard() {
-  const [range, setRange] = useState<Range>('7d')
+export function ProductivityCard({ range }: { range: Range }) {
   const { data, isLoading } = useProductivity(range)
   if (isLoading) return <SkeletonCard />
   const d = data as
@@ -475,10 +422,7 @@ export function ProductivityCard() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Productivity</CardTitle>
-          <RangeTabs range={range} setRange={setRange} />
-        </div>
+        <CardTitle>Productivity</CardTitle>
       </CardHeader>
       <div className="grid grid-cols-3 gap-3">
         {[
@@ -496,9 +440,9 @@ export function ProductivityCard() {
   )
 }
 
-export function PressurePanel() {
+export function PressurePanel({ range }: { range: Range }) {
   const { data, isLoading } = usePressure()
-  const { data: cliffData } = useCompactionCliff('7d')
+  const { data: cliffData } = useCompactionCliff(range)
   if (isLoading) return <SkeletonCard />
   const d = data as
     | {
@@ -517,7 +461,7 @@ export function PressurePanel() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>System Pressure (7d)</CardTitle>
+        <CardTitle>System Pressure ({range})</CardTitle>
       </CardHeader>
       <div className="mb-4 grid grid-cols-2 gap-4">
         <div>
@@ -602,8 +546,7 @@ export function PressurePanel() {
   )
 }
 
-export function CostByOutcomeCard() {
-  const [range, setRange] = useState<Range>('7d')
+export function CostByOutcomeCard({ range }: { range: Range }) {
   const { data, isLoading } = useCostByOutcome(range)
   if (isLoading) return <SkeletonCard />
   const daily = data?.daily ?? []
@@ -618,10 +561,7 @@ export function CostByOutcomeCard() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Cost by Outcome</CardTitle>
-          <RangeTabs range={range} setRange={setRange} />
-        </div>
+        <CardTitle>Cost by Outcome</CardTitle>
       </CardHeader>
       {daily.length === 0 ? (
         <EmptyState
@@ -696,8 +636,7 @@ export function CostByOutcomeCard() {
   )
 }
 
-export function ToolSequenceCard() {
-  const [range, setRange] = useState<Range>('7d')
+export function ToolSequenceCard({ range }: { range: Range }) {
   const { data, isLoading } = useToolSequences(range)
   if (isLoading) return <SkeletonCard />
   const transitions = data?.transitions ?? []
@@ -706,10 +645,7 @@ export function ToolSequenceCard() {
   return (
     <Card className="h-full">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Tool Sequences</CardTitle>
-          <RangeTabs range={range} setRange={setRange} />
-        </div>
+        <CardTitle>Tool Sequences</CardTitle>
         {data?.low_sample && (
           <Badge color="amber" className="mt-1">
             low sample (&lt;100 calls)

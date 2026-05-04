@@ -15,6 +15,14 @@ fi
 echo "==> Checking format..."
 bun run format
 
+echo "==> Checking for biome-ignore suppressions..."
+if git diff --cached --name-only | grep -qE '\.tsx?$'; then
+  if git diff --cached | grep '^\+' | grep -q '// biome-ignore'; then
+    echo "Error: biome-ignore suppression comment found in staged changes. Fix the lint issue instead."
+    exit 1
+  fi
+fi
+
 echo "==> Linting..."
 bun run lint
 

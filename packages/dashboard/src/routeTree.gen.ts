@@ -12,8 +12,8 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as TerminalRouteImport } from './routes/terminal'
 import { Route as SkillsRouteImport } from './routes/skills'
-import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as DiaryRouteImport } from './routes/diary'
+import { Route as CcSettingsRouteImport } from './routes/cc-settings'
 import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
@@ -34,14 +34,14 @@ const SkillsRoute = SkillsRouteImport.update({
   path: '/skills',
   getParentRoute: () => rootRouteImport,
 } as any)
-const SettingsRoute = SettingsRouteImport.update({
-  id: '/settings',
-  path: '/settings',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DiaryRoute = DiaryRouteImport.update({
   id: '/diary',
   path: '/diary',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CcSettingsRoute = CcSettingsRouteImport.update({
+  id: '/cc-settings',
+  path: '/cc-settings',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ActivityRoute = ActivityRouteImport.update({
@@ -68,8 +68,8 @@ const SessionsIdRoute = SessionsIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/cc-settings': typeof CcSettingsRoute
   '/diary': typeof DiaryRoute
-  '/settings': typeof SettingsRoute
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
@@ -79,8 +79,8 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/cc-settings': typeof CcSettingsRoute
   '/diary': typeof DiaryRoute
-  '/settings': typeof SettingsRoute
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
@@ -91,8 +91,8 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/activity': typeof ActivityRoute
+  '/cc-settings': typeof CcSettingsRoute
   '/diary': typeof DiaryRoute
-  '/settings': typeof SettingsRoute
   '/skills': typeof SkillsRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
@@ -104,8 +104,8 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/activity'
+    | '/cc-settings'
     | '/diary'
-    | '/settings'
     | '/skills'
     | '/terminal'
     | '/tokens'
@@ -115,8 +115,8 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/activity'
+    | '/cc-settings'
     | '/diary'
-    | '/settings'
     | '/skills'
     | '/terminal'
     | '/tokens'
@@ -126,8 +126,8 @@ export interface FileRouteTypes {
     | '__root__'
     | '/'
     | '/activity'
+    | '/cc-settings'
     | '/diary'
-    | '/settings'
     | '/skills'
     | '/terminal'
     | '/tokens'
@@ -138,8 +138,8 @@ export interface FileRouteTypes {
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ActivityRoute: typeof ActivityRoute
+  CcSettingsRoute: typeof CcSettingsRoute
   DiaryRoute: typeof DiaryRoute
-  SettingsRoute: typeof SettingsRoute
   SkillsRoute: typeof SkillsRoute
   TerminalRoute: typeof TerminalRoute
   TokensRoute: typeof TokensRoute
@@ -170,18 +170,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SkillsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/settings': {
-      id: '/settings'
-      path: '/settings'
-      fullPath: '/settings'
-      preLoaderRoute: typeof SettingsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/diary': {
       id: '/diary'
       path: '/diary'
       fullPath: '/diary'
       preLoaderRoute: typeof DiaryRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cc-settings': {
+      id: '/cc-settings'
+      path: '/cc-settings'
+      fullPath: '/cc-settings'
+      preLoaderRoute: typeof CcSettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/activity': {
@@ -218,8 +218,8 @@ declare module '@tanstack/react-router' {
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ActivityRoute: ActivityRoute,
+  CcSettingsRoute: CcSettingsRoute,
   DiaryRoute: DiaryRoute,
-  SettingsRoute: SettingsRoute,
   SkillsRoute: SkillsRoute,
   TerminalRoute: TerminalRoute,
   TokensRoute: TokensRoute,

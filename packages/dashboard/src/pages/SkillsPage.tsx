@@ -1,10 +1,10 @@
-import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
-import { MCPPanel } from './MCPPanel'
+import { MCPPanel } from '@/components/panels/MCPPanel'
 import {
   ContextHealthCard,
   SkillCostCard,
   SkillsRegistry,
-} from './SkillsPanels'
+} from '@/components/panels/SkillsPanels'
+import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
 
 export function SkillsPage() {
   return (

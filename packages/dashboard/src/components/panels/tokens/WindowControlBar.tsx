@@ -8,6 +8,8 @@ export interface WindowControlBarProps {
   onChange: (next: TokensQuery) => void
   cwdFilter?: string
   onClearCwd?: () => void
+  showCwd?: boolean
+  showCustom?: boolean
 }
 
 const tzName =
@@ -33,6 +35,8 @@ export function WindowControlBar({
   onChange,
   cwdFilter,
   onClearCwd,
+  showCwd = true,
+  showCustom = true,
 }: WindowControlBarProps) {
   const isCustom = 'from' in value
   const activePreset: Preset | null = isCustom ? null : value.range
@@ -56,28 +60,30 @@ export function WindowControlBar({
             {p}
           </button>
         ))}
-        <button
-          type="button"
-          onClick={() => {
-            const to = new Date()
-            const from = new Date(to.getTime() - 24 * 3600 * 1000)
-            onChange({
-              from: from.toISOString(),
-              to: to.toISOString(),
-              ...(cwdFilter ? { cwd: cwdFilter } : {}),
-            })
-          }}
-          className={`rounded px-3 py-1.5 font-mono text-xs transition-colors ${
-            isCustom
-              ? 'bg-accent/20 text-accent'
-              : 'text-text-subtle hover:bg-surface-2 hover:text-text-dim'
-          }`}
-        >
-          custom
-        </button>
+        {showCustom && (
+          <button
+            type="button"
+            onClick={() => {
+              const to = new Date()
+              const from = new Date(to.getTime() - 24 * 3600 * 1000)
+              onChange({
+                from: from.toISOString(),
+                to: to.toISOString(),
+                ...(cwdFilter ? { cwd: cwdFilter } : {}),
+              })
+            }}
+            className={`rounded px-3 py-1.5 font-mono text-xs transition-colors ${
+              isCustom
+                ? 'bg-accent/20 text-accent'
+                : 'text-text-subtle hover:bg-surface-2 hover:text-text-dim'
+            }`}
+          >
+            custom
+          </button>
+        )}
       </div>
 
-      {isCustom && (
+      {showCustom && isCustom && (
         <div className="flex items-center gap-2 text-xs">
           <input
             type="datetime-local"
@@ -111,7 +117,7 @@ export function WindowControlBar({
         TZ: {tzName}
       </span>
 
-      {cwdFilter && onClearCwd && (
+      {showCwd && cwdFilter && onClearCwd && (
         <button
           type="button"
           onClick={onClearCwd}

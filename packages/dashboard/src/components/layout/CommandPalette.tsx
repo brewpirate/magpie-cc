@@ -29,7 +29,7 @@ export function CommandPalette({
       group: 'Navigation',
       icon: <Terminal size={14} />,
       action: () => {
-        navigate({ to: '/' })
+        navigate({ to: '/', search: { range: '7d' } })
         onClose()
       },
     },
@@ -39,7 +39,7 @@ export function CommandPalette({
       group: 'Navigation',
       icon: <Activity size={14} />,
       action: () => {
-        navigate({ to: '/activity' })
+        navigate({ to: '/activity', search: { range: '7d' } })
         onClose()
       },
     },

@@ -6,7 +6,7 @@ import { getTokenUsage } from '../lib/queries/token-usage'
 import { getToolLatency as getToolLatencyQuery } from '../lib/queries/tool-latency'
 
 const RQ = z.object({
-  range: z.enum(['today', '7d', '30d']).optional().default('7d'),
+  range: z.enum(['today', '24h', '7d', '30d']).optional().default('7d'),
 })
 
 const getTokens = createRoute({

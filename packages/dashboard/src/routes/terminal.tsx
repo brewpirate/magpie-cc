@@ -4,7 +4,7 @@ import { ClipboardAddon } from '@xterm/addon-clipboard'
 import { useEffect, useRef, useState } from 'react'
 import { Terminal } from 'xterm'
 import { FitAddon } from 'xterm-addon-fit'
-import { DEFAULT_THEME, TERMINAL_THEMES } from './terminal-themes'
+import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
 import 'xterm/css/xterm.css'
 import '../css/terminal.css'
 
@@ -241,7 +241,11 @@ function TerminalPage() {
     term.loadAddon(clipboard)
     term.open(el)
     el.classList.add('xterm-host')
-    fit.fit()
+    // Defer by one animation frame so the browser measures the container before
+    // FitAddon reads its dimensions (reading before layout → undefined crash).
+    const rafId = requestAnimationFrame(() => {
+      fit.fit()
+    })
 
     term.write('\x1b[2;37m── click [Connect] to attach a shell ──\x1b[0m\r\n')
 
@@ -250,6 +254,7 @@ function TerminalPage() {
     term.focus()
 
     return () => {
+      cancelAnimationFrame(rafId)
       window.removeEventListener('resize', handleResize)
       termRef.current = null
       term.dispose()

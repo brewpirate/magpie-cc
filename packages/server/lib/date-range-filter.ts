@@ -191,7 +191,7 @@ export function bucketExpr(opts: BucketExprOpts): string {
  * `column` is interpolated directly into SQL — callers must pass only string
  * literals from a controlled set, never user input.
  */
-export type Range = 'today' | '7d' | '30d'
+export type Range = 'today' | '24h' | '7d' | '30d'
 
 export function dateFilterFor(
   range: Range,
@@ -200,6 +200,8 @@ export function dateFilterFor(
   switch (range) {
     case 'today':
       return `DATE(${column}, 'localtime') = DATE('now', 'localtime')`
+    case '24h':
+      return `${column} >= DATETIME('now', '-24 hours')`
     case '7d':
       return `DATE(${column}, 'localtime') >= DATE('now', '-6 days', 'localtime')`
     case '30d':
@@ -218,6 +220,9 @@ export function tokenUsageDateClause(range: Range): string {
   switch (range) {
     case 'today':
       return "date = DATE('now', 'localtime')"
+    case '24h':
+      // token_usage stores date-only; include today and yesterday to cover a rolling 24h window
+      return "date >= DATE('now', '-1 day', 'localtime')"
     case '7d':
       return "date >= DATE('now', '-6 days', 'localtime')"
     case '30d':
@@ -230,7 +235,8 @@ export function tokenUsageDateClause(range: Range): string {
  * Falls back to `'7d'` if the value isn't a recognised preset.
  */
 export function parseRange(raw: unknown): Range {
-  if (raw === 'today' || raw === '7d' || raw === '30d') return raw
+  if (raw === 'today' || raw === '24h' || raw === '7d' || raw === '30d')
+    return raw
   return '7d'
 }
 

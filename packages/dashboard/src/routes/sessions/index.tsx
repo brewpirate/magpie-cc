@@ -1,14 +1,22 @@
-import { createFileRoute, Link } from '@tanstack/react-router'
+import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type React from 'react'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
+import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSessions } from '@/hooks/useQueries'
 import type { Session } from '@/lib/api'
 
-type Range = 'today' | '7d' | '30d'
+type Range = 'today' | '24h' | '7d' | '30d'
+
+const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
 
 export const Route = createFileRoute('/sessions/')({
+  validateSearch: (search: Record<string, unknown>) => ({
+    range: VALID_RANGES.includes(search.range as Range)
+      ? (search.range as Range)
+      : ('7d' as const),
+  }),
   component: SessionsListPage,
 })
 
@@ -34,11 +42,19 @@ function stopReasonColor(r: string | null) {
 }
 
 function SessionsListPage() {
-  const [range, setRange] = useState<Range>('7d')
+  const { range } = Route.useSearch()
+  const navigate = useNavigate({ from: '/sessions/' })
   const [errorsOnly, setErrorsOnly] = useState(false)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const limit = 50
+
+  // Reset page when range changes (derived state during render — avoids stale effect deps)
+  const prevRangeRef = useRef(range)
+  if (prevRangeRef.current !== range) {
+    prevRangeRef.current = range
+    setPage(1)
+  }
 
   const params = useMemo<Record<string, string>>(() => {
     const p: Record<string, string> = {
@@ -144,23 +160,19 @@ function SessionsListPage() {
         </span>
       </div>
 
+      <WindowControlBar
+        value={{ range }}
+        onChange={(next) => {
+          if ('range' in next) {
+            navigate({ search: { range: next.range } }).catch(() => {})
+          }
+        }}
+        showCwd={false}
+        showCustom={false}
+      />
+
       <Card>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1 overflow-hidden rounded-lg border border-border">
-            {(['today', '7d', '30d'] as const).map((r) => (
-              <button
-                type="button"
-                key={r}
-                onClick={() => {
-                  setRange(r)
-                  setPage(1)
-                }}
-                className={`px-3 py-1 font-mono text-xs ${range === r ? 'bg-surface-2 text-text' : 'text-text-subtle hover:text-text'}`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
           <button
             type="button"
             onClick={() => {

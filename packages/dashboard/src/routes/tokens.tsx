@@ -1,8 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import {
-  TokensPage,
-  type TokensPageSearch,
-} from '@/components/panels/TokensPage'
+import { TokensPage, type TokensPageSearch } from '@/pages/TokensPage'
 
 export const Route = createFileRoute('/tokens')({
   component: TokensPage,

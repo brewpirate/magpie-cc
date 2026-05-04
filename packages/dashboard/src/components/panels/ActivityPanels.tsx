@@ -223,8 +223,11 @@ export function HeatmapGrid() {
 
 // ─── Charts Strip ──────────────────────────────────────────────────────────
 
-export function ChartsStrip() {
-  const [range, setRange] = useState<'today' | '7d' | '30d'>('7d')
+export function ChartsStrip({
+  range,
+}: {
+  range: 'today' | '24h' | '7d' | '30d'
+}) {
   const { data, isLoading } = useSessionOutcomes(range)
 
   if (isLoading) return <SkeletonCard />
@@ -244,21 +247,7 @@ export function ChartsStrip() {
   return (
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Session Outcomes</CardTitle>
-          <div className="flex gap-1">
-            {(['today', '7d', '30d'] as const).map((r) => (
-              <button
-                type="button"
-                key={r}
-                onClick={() => setRange(r)}
-                className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-accent/20 text-accent' : 'text-text-subtle hover:text-text-dim'}`}
-              >
-                {r}
-              </button>
-            ))}
-          </div>
-        </div>
+        <CardTitle>Session Outcomes</CardTitle>
         <div className="mt-2 flex flex-wrap gap-4">
           {[
             ['ok', totals.ok, '#10b981'],

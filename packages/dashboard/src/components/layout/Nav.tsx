@@ -24,7 +24,11 @@ const NAV_ITEMS = [
   { to: '/diary' as const, label: 'Diary', icon: BookOpen },
   { to: '/skills' as const, label: 'Skills & MCP', icon: Wrench },
   { to: '/terminal' as const, label: 'Terminal', icon: SquareTerminal },
-  { to: '/settings' as const, label: 'Settings', icon: SlidersHorizontal },
+  {
+    to: '/cc-settings' as const,
+    label: 'Claude Settings',
+    icon: SlidersHorizontal,
+  },
 ]
 
 export function Nav({

@@ -26,7 +26,7 @@ const UUID_RE =
 const AGENT_ID_RE = /^[0-9a-f]{1,64}$/i
 
 const RangeQ = z.object({
-  range: z.enum(['today', '7d', '30d']).optional().default('7d'),
+  range: z.enum(['today', '24h', '7d', '30d']).optional().default('7d'),
 })
 
 const getSessions = createRoute({
@@ -38,7 +38,7 @@ const getSessions = createRoute({
     query: z.object({
       page: z.coerce.number().min(1).optional().default(1),
       limit: z.coerce.number().min(1).max(200).optional().default(50),
-      range: z.enum(['today', '7d', '30d']).optional().default('30d'),
+      range: z.enum(['today', '24h', '7d', '30d']).optional().default('30d'),
       source: z.string().optional(),
       model: z.string().optional(),
       has_errors: z.enum(['true', 'false']).optional(),

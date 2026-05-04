@@ -8,6 +8,7 @@ const API_ORIGIN = 'http://127.0.0.1:8765'
 
 let buildVersion = 0
 let buildPending = false
+let lastBuildErrors = ''
 
 async function runBuild(): Promise<void> {
   if (buildPending) return
@@ -16,13 +17,19 @@ async function runBuild(): Promise<void> {
     const proc = Bun.spawn([process.execPath, 'scripts/build-once.ts'], {
       cwd: rootDir,
       stdout: 'inherit',
-      stderr: 'inherit',
+      stderr: 'pipe',
     })
-    await proc.exited
+    const [stderrText] = await Promise.all([
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ])
     if (proc.exitCode === 0) {
+      lastBuildErrors = ''
       buildVersion++
       console.log(`[dev] Built (v${buildVersion})`)
     } else {
+      lastBuildErrors = stderrText
+      process.stderr.write(stderrText)
       console.error('[dev] Build failed — check output above')
     }
   } finally {
@@ -70,11 +77,36 @@ watch(resolve(rootDir, 'index.html'), () => debouncedBuild())
 watch(resolve(rootDir, 'tailwind.config.ts'), () => debouncedBuild())
 
 const DEV_RELOAD_SCRIPT = `<script>
-!(function(){let v=null;setInterval(async()=>{try{
-  const r=await fetch('/.build-id',{cache:'no-store'});
-  const n=await r.text();
-  if(v===null){v=n}else if(v!==n){location.reload()}
-}catch(_){}},500)})();
+!(function(){
+  let buildId=null;
+  const overlay=document.createElement('div');
+  overlay.id='__dev_error_overlay__';
+  Object.assign(overlay.style,{
+    display:'none',position:'fixed',inset:'0',zIndex:'99999',
+    background:'rgba(10,0,0,0.92)',color:'#ff6b6b',
+    fontFamily:'monospace',fontSize:'13px',
+    padding:'24px',overflowY:'auto',whiteSpace:'pre-wrap',
+  });
+  document.body.appendChild(overlay);
+  setInterval(async()=>{
+    try{
+      const[idRes,statusRes]=await Promise.all([
+        fetch('/.build-id',{cache:'no-store'}),
+        fetch('/.build-status',{cache:'no-store'}),
+      ]);
+      const newId=await idRes.text();
+      const status=await statusRes.json();
+      if(status.success){
+        overlay.style.display='none';
+        if(buildId!==null&&buildId!==newId)location.reload();
+      }else{
+        overlay.style.display='block';
+        overlay.textContent='[Build Error]\\n\\n'+status.errors;
+      }
+      buildId=newId;
+    }catch(_){}
+  },500);
+})();
 </script>`
 
 const server = Bun.serve({
@@ -87,6 +119,22 @@ const server = Bun.serve({
       return new Response(String(buildVersion), {
         headers: { 'Cache-Control': 'no-store' },
       })
+    }
+
+    // Build error status for the browser overlay
+    if (url.pathname === '/.build-status') {
+      return new Response(
+        JSON.stringify({
+          success: lastBuildErrors === '',
+          errors: lastBuildErrors,
+        }),
+        {
+          headers: {
+            'Content-Type': 'application/json',
+            'Cache-Control': 'no-store',
+          },
+        },
+      )
     }
 
     // API proxy — body is streamed so SSE endpoints (/api/firehose, session streams) work
