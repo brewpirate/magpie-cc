@@ -69,6 +69,18 @@
       }
     }
   },
+  "overrides": [
+    {
+      "includes": ["packages/*/scripts/**", "packages/server/index.ts"],
+      "linter": {
+        "rules": {
+          "suspicious": {
+            "noConsole": "off"
+          }
+        }
+      }
+    }
+  ],
   "vcs": {
     "clientKind": "git",
     "defaultBranch": "main",

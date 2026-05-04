@@ -433,7 +433,9 @@ export function tokensRouter(db: Database) {
       count: number
     }> = []
     for (let i = 0; i < edges.length; i++) {
+      // biome-ignore lint/style/noNonNullAssertion: bounds-checked loop, noUncheckedIndexedAccess requires !
       const lo = edges[i]!
+      // biome-ignore lint/style/noNonNullAssertion: bounds-checked loop, noUncheckedIndexedAccess requires !
       const hi = i + 1 < edges.length ? edges[i + 1]! : Number.POSITIVE_INFINITY
       let count = 0
       for (const v of lengths) {
@@ -575,17 +577,21 @@ export function tokensRouter(db: Database) {
     const SPIKE_FACTOR = 3
     const spikes: Array<{ ts: string; cache_create_tokens: number }> = []
     for (let i = 0; i < points.length; i++) {
+      // biome-ignore lint/style/noNonNullAssertion: bounds-checked loop, noUncheckedIndexedAccess requires !
       const cur = points[i]!.cache_create
       if (cur <= 0) continue
       const priorPositives: number[] = []
       for (let j = Math.max(0, i - TRAILING_K); j < i; j++) {
+        // biome-ignore lint/style/noNonNullAssertion: bounds-checked loop, noUncheckedIndexedAccess requires !
         if (points[j]!.cache_create > 0)
+          // biome-ignore lint/style/noNonNullAssertion: bounds-checked loop, noUncheckedIndexedAccess requires !
           priorPositives.push(points[j]!.cache_create)
       }
       if (priorPositives.length < TRAILING_MIN) continue
       priorPositives.sort((a, b) => a - b)
       const median = priorPositives[Math.floor(priorPositives.length / 2)] ?? 0
       if (cur > SPIKE_FACTOR * median) {
+        // biome-ignore lint/style/noNonNullAssertion: bounds-checked loop, noUncheckedIndexedAccess requires !
         spikes.push({ ts: points[i]!.ts, cache_create_tokens: cur })
       }
     }

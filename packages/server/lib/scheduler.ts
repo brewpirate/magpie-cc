@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'crypto'
-import { nextFireAt, parseCron } from '@helios/core'
+import { nextFireAt } from '@helios/core'
 import { execWrite } from '../db'
 
 export function materializeSchedules(db: Database): void {
