@@ -1,9 +1,15 @@
 import type { Database } from 'bun:sqlite'
-import type { LiveSession } from '@helios/core'
 
 const LIVE_WINDOW_MS = 5 * 60 * 1000
 
-export function getLiveSessions(db: Database): LiveSession[] {
+/**
+ * Returns the rows that match the live-session window. Rows are returned as
+ * `unknown[]` because validation lives at the route boundary — every caller
+ * must run the result through `LiveSessionSchema.array().parse(...)` (or a
+ * narrower schema) before using the data. A typed return here would be a
+ * lie: nothing in this function checks the row shape.
+ */
+export function getLiveSessions(db: Database): unknown[] {
   const cutoff = new Date(Date.now() - LIVE_WINDOW_MS).toISOString()
   return db
     .prepare(`
@@ -19,7 +25,7 @@ export function getLiveSessions(db: Database): LiveSession[] {
       ORDER BY s.started_at DESC
       LIMIT 20
     `)
-    .all(cutoff, cutoff) as LiveSession[]
+    .all(cutoff, cutoff)
 }
 
 export function getLiveSessionState(
