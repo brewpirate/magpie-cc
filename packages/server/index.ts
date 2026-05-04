@@ -225,8 +225,12 @@ app.get(
 // ---- Serve UI ----
 const uiDistPath = new URL('../dashboard/dist', import.meta.url).pathname
 app.use('/*', serveStatic({ root: uiDistPath }))
-// SPA fallback: any unmatched non-API route returns index.html so client-side router can handle it
+// API routes that reach notFound are genuine typos — return JSON, not HTML.
+// Non-API routes fall through to index.html so the client-side router handles them.
 app.notFound(async (c) => {
+  if (c.req.path.startsWith('/api/')) {
+    return c.json({ error: 'not found' }, 404)
+  }
   const html = await Bun.file(`${uiDistPath}/index.html`).text()
   return c.html(html)
 })

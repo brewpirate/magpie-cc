@@ -5,6 +5,8 @@ import type {
   Session,
   Skill,
 } from '@helios/core'
+import { TokensSummaryResponseSchema } from '@helios/core'
+import type { ZodType } from 'zod'
 import type {
   AccountsResponse,
   AttentionIssue,
@@ -146,8 +148,11 @@ export type {
 
 const BASE = ''
 
-async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, init)
+async function apiFetch<T>(
+  path: string,
+  opts?: { init?: RequestInit; schema?: ZodType<T> },
+): Promise<T> {
+  const res = await fetch(`${BASE}${path}`, opts?.init)
   if (!res.ok) {
     // Prefer the server's structured `{error: "..."}` JSON when present —
     // matches the shape every route in this codebase uses for errors. Fall
@@ -166,7 +171,17 @@ async function apiFetch<T>(path: string, init?: RequestInit): Promise<T> {
     }
     throw new Error(msg)
   }
-  return res.json() as Promise<T>
+  const data = (await res.json()) as T
+  if (opts?.schema !== undefined) {
+    const result = opts.schema.safeParse(data)
+    if (!result.success) {
+      throw new Error(
+        `Response schema mismatch at ${path}: ${result.error.message}`,
+      )
+    }
+    return result.data
+  }
+  return data
 }
 
 // Serialize a TokensQuery to a URL search string. `cwd` is included by default
@@ -278,12 +293,14 @@ export const api = {
 
   skills: (params?: Record<string, string>) =>
     apiFetch<{ skills: Skill[] }>(`/api/skills?${new URLSearchParams(params)}`),
-  syncSkills: () => apiFetch('/api/skills/sync', { method: 'POST' }),
+  syncSkills: () => apiFetch('/api/skills/sync', { init: { method: 'POST' } }),
   updateSkillAutonomy: (name: string, level: string) =>
     apiFetch(`/api/skills/${encodeURIComponent(name)}/autonomy`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ autonomy_level: level }),
+      init: {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ autonomy_level: level }),
+      },
     }),
 
   toolSequences: (range: string) =>
@@ -306,7 +323,9 @@ export const api = {
   tokensTimeline: (q: TokensQuery) =>
     apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(q)}`),
   tokensSummary: (q: TokensQuery) =>
-    apiFetch<TokensSummaryResponse>(`/api/tokens/summary?${tokensQs(q)}`),
+    apiFetch<TokensSummaryResponse>(`/api/tokens/summary?${tokensQs(q)}`, {
+      schema: TokensSummaryResponseSchema,
+    }),
   tokensSessions: (
     q: TokensQuery,
     opts?: { limit?: number; offset?: number; sort?: TokensSort },
@@ -334,7 +353,7 @@ export const api = {
       `/api/tokens/prompt-distribution?${tokensQs(q)}`,
     ),
 
-  sync: () => apiFetch('/api/sync', { method: 'POST' }),
+  sync: () => apiFetch('/api/sync', { init: { method: 'POST' } }),
 
   currentIdentity: () =>
     apiFetch<CurrentIdentity>('/api/accounts/current-identity'),
@@ -342,43 +361,55 @@ export const api = {
   switchAccount: (id: string) =>
     apiFetch<{ ok: boolean; switched_to: string }>(
       `/api/accounts/${id}/switch`,
-      { method: 'POST' },
+      {
+        init: { method: 'POST' },
+      },
     ),
   importAccount: (body: ImportAccountBody) =>
     apiFetch<{ ok: boolean; id: string }>('/api/accounts/import', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(body),
+      init: {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      },
     }),
   deleteAccount: (id: string) =>
-    apiFetch<{ ok: boolean }>(`/api/accounts/${id}`, { method: 'DELETE' }),
+    apiFetch<{ ok: boolean }>(`/api/accounts/${id}`, {
+      init: { method: 'DELETE' },
+    }),
 
   terminalConfig: () => apiFetch<TerminalConfig>('/api/config/terminal'),
   saveTerminalConfig: (config: Partial<TerminalConfig>) =>
     apiFetch<{ ok: boolean }>('/api/config/terminal', {
-      method: 'PUT',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(config),
+      init: {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(config),
+      },
     }),
   verifyTotp: (code: string) =>
     apiFetch<TotpSession>('/api/terminal/totp/verify', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ code }),
+      init: {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ code }),
+      },
     }),
   totpSetup: () =>
     apiFetch<{ secret: string; uri: string }>('/api/terminal/totp/setup', {
-      method: 'POST',
+      init: { method: 'POST' },
     }),
   totpConfirm: (secret: string, code: string) =>
     apiFetch<{ ok: boolean }>('/api/terminal/totp/confirm', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ secret, code }),
+      init: {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ secret, code }),
+      },
     }),
   totpDisable: () =>
     apiFetch<{ ok: boolean }>('/api/terminal/totp/disable', {
-      method: 'POST',
+      init: { method: 'POST' },
     }),
 
   // Phase 2 — Tasks
@@ -402,18 +433,20 @@ export const api = {
     assigned_skill?: string
   }) =>
     apiFetch('/api/tasks', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
     }),
   cancelTask: (id: string) =>
-    apiFetch(`/api/tasks/${id}/cancel`, { method: 'PATCH' }),
+    apiFetch(`/api/tasks/${id}/cancel`, { init: { method: 'PATCH' } }),
   approveTask: (id: string) =>
-    apiFetch(`/api/tasks/${id}/approve`, { method: 'POST' }),
+    apiFetch(`/api/tasks/${id}/approve`, { init: { method: 'POST' } }),
   rerunTask: (id: string) =>
-    apiFetch(`/api/tasks/${id}/rerun`, { method: 'POST' }),
+    apiFetch(`/api/tasks/${id}/rerun`, { init: { method: 'POST' } }),
   deleteTask: (id: string) =>
-    apiFetch(`/api/tasks/${id}`, { method: 'DELETE' }),
+    apiFetch(`/api/tasks/${id}`, { init: { method: 'DELETE' } }),
 
   // Phase 2 — Schedules
   schedules: () => apiFetch<{ schedules: unknown[] }>('/api/schedules'),
@@ -425,18 +458,22 @@ export const api = {
     model?: string
   }) =>
     apiFetch('/api/schedules', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
     }),
   updateSchedule: (id: string, body: Record<string, unknown>) =>
     apiFetch(`/api/schedules/${id}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      init: {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
     }),
   deleteSchedule: (id: string) =>
-    apiFetch(`/api/schedules/${id}`, { method: 'DELETE' }),
+    apiFetch(`/api/schedules/${id}`, { init: { method: 'DELETE' } }),
 
   // Phase 2 — Decisions
   decisions: (status?: string) =>
@@ -445,12 +482,14 @@ export const api = {
     ),
   answerDecision: (id: string, answer: string) =>
     apiFetch(`/api/decisions/${id}/answer`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ answer }),
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ answer }),
+      },
     }),
   dismissDecision: (id: string) =>
-    apiFetch(`/api/decisions/${id}/dismiss`, { method: 'POST' }),
+    apiFetch(`/api/decisions/${id}/dismiss`, { init: { method: 'POST' } }),
 
   // Phase 2 — Inbox
   inbox: (unreadOnly?: boolean) =>
@@ -458,9 +497,9 @@ export const api = {
       `/api/inbox${unreadOnly ? '?unread=true' : ''}`,
     ),
   markInboxRead: (id: string) =>
-    apiFetch(`/api/inbox/${id}/read`, { method: 'POST' }),
+    apiFetch(`/api/inbox/${id}/read`, { init: { method: 'POST' } }),
   deleteInboxMessage: (id: string) =>
-    apiFetch(`/api/inbox/${id}`, { method: 'DELETE' }),
+    apiFetch(`/api/inbox/${id}`, { init: { method: 'DELETE' } }),
 
   // Diary — user-authored notes at ~/.claude/diary/YYYY-MM-DD.md
   diaryEntries: () =>
@@ -471,16 +510,20 @@ export const api = {
     apiFetch<{ date: string; time: string; size_bytes: number }>(
       '/api/diary/append',
       {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text }),
+        init: {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text }),
+        },
       },
     ),
   diaryOpenInEditor: (date: string) =>
     apiFetch<{ ok: boolean; launcher: string }>('/api/diary/open-in-editor', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ date }),
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ date }),
+      },
     }),
 
   // Claude settings
@@ -490,29 +533,33 @@ export const api = {
     ),
   saveCcSettings: (settings: ClaudeSettings) =>
     apiFetch<{ ok: boolean }>('/api/cc-settings', {
-      method: 'PUT',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(settings),
+      init: {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(settings),
+      },
     }),
   ccSettingsBackups: () =>
     apiFetch<{ backups: ClaudeSettingsBackup[] }>('/api/cc-settings/backups'),
   restoreCcSettingsBackup: (filename: string) =>
     apiFetch<{ ok: boolean }>(
       `/api/cc-settings/backups/${encodeURIComponent(filename)}/restore`,
-      { method: 'POST' },
+      { init: { method: 'POST' } },
     ),
   deleteCcSettingsBackup: (filename: string) =>
     apiFetch<{ ok: boolean }>(
       `/api/cc-settings/backups/${encodeURIComponent(filename)}`,
-      { method: 'DELETE' },
+      { init: { method: 'DELETE' } },
     ),
 
   // Phase 2 — Emergency stop
   emergencyStop: (taskId?: string) =>
     apiFetch('/api/system/emergency-stop', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(taskId ? { task_id: taskId } : {}),
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(taskId ? { task_id: taskId } : {}),
+      },
     }),
   emergencyStopStatus: () =>
     apiFetch<{ running: number; queued: number }>(
@@ -567,9 +614,11 @@ export const api = {
     apiFetch<{ filename: string; ok: boolean }>(
       `/api/projects/${hash}/memory`,
       {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
+        init: {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
       },
     ),
   projectMemoryUpdate: (
@@ -583,28 +632,30 @@ export const api = {
     },
   ) =>
     apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/${filename}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(patch),
+      init: {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      },
     }),
   projectMemoryDelete: (hash: string, filename: string) =>
     apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/${filename}`, {
-      method: 'DELETE',
+      init: { method: 'DELETE' },
     }),
   projectMemoryDisable: (hash: string, filename: string) =>
     apiFetch<{ ok: boolean }>(
       `/api/projects/${hash}/memory/${filename}/disable`,
-      { method: 'POST' },
+      { init: { method: 'POST' } },
     ),
   projectMemoryEnable: (hash: string, filename: string) =>
     apiFetch<{ ok: boolean }>(
       `/api/projects/${hash}/memory/${filename}/enable`,
-      { method: 'POST' },
+      { init: { method: 'POST' } },
     ),
   projectMemoryAudit: (hash: string) =>
     apiFetch<ProjectMemoryAudit>(`/api/projects/${hash}/memory/audit`),
   projectMemoryAuditFix: (hash: string) =>
     apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/audit/fix`, {
-      method: 'POST',
+      init: { method: 'POST' },
     }),
 }
