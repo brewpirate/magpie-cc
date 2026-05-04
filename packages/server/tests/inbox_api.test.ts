@@ -1,18 +1,21 @@
-import { describe, test, expect, mock } from 'bun:test'
+import { describe, test, expect } from 'bun:test'
 import { newMemoryDb } from '../db'
+import type { Dispatcher } from '../lib/dispatcher'
 import { inboxRouter } from '../routes/inbox'
 import { makeRequest } from './helpers'
 import { randomUUID } from 'crypto'
 
-mock.module('../lib/dispatcher', () => ({
-  enqueue: () => {},
-  emergencyStop: () => {},
-  injectMessage: () => true,
-  runningCount: () => 0,
-  queueDepth: () => 0,
-  runningTaskIds: () => [],
-  emergencyStopAll: () => {},
-}))
+function noopDispatcher(): Dispatcher {
+  return {
+    enqueue: () => {},
+    emergencyStop: () => {},
+    emergencyStopAll: () => {},
+    injectMessage: () => true,
+    runningCount: () => 0,
+    queueDepth: () => 0,
+    runningTaskIds: () => [],
+  }
+}
 
 describe('inbox API — DB row validation', () => {
   test('GET / returns 500 when ops_inbox.read is non-numeric text', async () => {
@@ -30,7 +33,7 @@ describe('inbox API — DB row validation', () => {
       new Date().toISOString(),
     )
 
-    const app = inboxRouter(db)
+    const app = inboxRouter(db, noopDispatcher())
     const res = await app.fetch(makeRequest('GET', '/'))
     expect(res.status).toBe(500)
     const body = (await res.json()) as { error: string }

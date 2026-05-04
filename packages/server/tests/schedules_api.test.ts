@@ -1,18 +1,8 @@
-import { describe, test, expect, mock } from 'bun:test'
+import { describe, test, expect } from 'bun:test'
 import { newMemoryDb } from '../db'
 import { schedulesRouter } from '../routes/schedules'
 import { makeRequest } from './helpers'
 import { randomUUID } from 'crypto'
-
-mock.module('../lib/dispatcher', () => ({
-  enqueue: () => {},
-  emergencyStop: () => {},
-  injectMessage: () => true,
-  runningCount: () => 0,
-  queueDepth: () => 0,
-  runningTaskIds: () => [],
-  emergencyStopAll: () => {},
-}))
 
 describe('schedules API — DB row validation', () => {
   test('GET / returns 500 when ops_schedules.enabled is non-numeric text', async () => {

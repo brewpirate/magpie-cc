@@ -1,9 +1,9 @@
 import type { Database } from 'bun:sqlite'
+import { CreateTaskBody, ErrorSchema, OkSchema, TaskSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
 import { execWrite } from '../db'
-import { emergencyStop, enqueue } from '../lib/dispatcher'
-import { CreateTaskBody, ErrorSchema, OkSchema, TaskSchema } from '@helios/core'
+import type { Dispatcher } from '../lib/dispatcher'
 
 const TaskIdParam = z.object({ id: z.string() })
 const TaskListQuery = z.object({
@@ -184,7 +184,7 @@ const deleteTask = createRoute({
   },
 })
 
-export function tasksRouter(db: Database) {
+export function tasksRouter(db: Database, dispatcher: Dispatcher) {
   const app = new OpenAPIHono()
 
   app.openapi(getTasks, (c) => {
@@ -263,7 +263,7 @@ export function tasksRouter(db: Database) {
         assigned_skill ?? null,
       )
     })
-    if (!needsApproval) enqueue(db, taskId)
+    if (!needsApproval) dispatcher.enqueue(taskId)
     let createdTask: z.infer<typeof TaskSchema>
     try {
       createdTask = TaskSchema.parse(
@@ -321,7 +321,7 @@ export function tasksRouter(db: Database) {
         400,
       )
     if (task.status === 'running') {
-      emergencyStop(db, id)
+      dispatcher.emergencyStop(id)
     } else {
       execWrite(db, () => {
         db.prepare(
@@ -348,7 +348,7 @@ export function tasksRouter(db: Database) {
         `UPDATE ops_tasks SET status='pending', approved_at=? WHERE task_id=?`,
       ).run(new Date().toISOString(), id)
     })
-    enqueue(db, id)
+    dispatcher.enqueue(id)
     return c.json({ approved: true }, 200)
   })
 
@@ -369,7 +369,7 @@ export function tasksRouter(db: Database) {
           session_id=NULL, output_summary=NULL WHERE task_id=?
       `).run(id)
     })
-    enqueue(db, id)
+    dispatcher.enqueue(id)
     return c.json({ rerun: true, task_id: id }, 200)
   })
 

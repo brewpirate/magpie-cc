@@ -1,8 +1,4 @@
 import type { Database } from 'bun:sqlite'
-import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { streamSSE } from 'hono/streaming'
-import { injectMessage } from '../lib/dispatcher'
-import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
 import {
   ErrorSchema,
   LiveSessionSchema,
@@ -10,6 +6,10 @@ import {
   SubagentSchema,
   ToolCallSchema,
 } from '@helios/core'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import { streamSSE } from 'hono/streaming'
+import type { Dispatcher } from '../lib/dispatcher'
+import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
 import {
   getSessionOutcomes,
   getSessionsByProject,
@@ -474,7 +474,7 @@ const postSync = createRoute({
   },
 })
 
-export function sessionsRouter(db: Database) {
+export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   const app = new OpenAPIHono()
 
   app.openapi(getSessions, (c) => {
@@ -912,7 +912,7 @@ export function sessionsRouter(db: Database) {
       )
       .get(sid) as { task_id: string } | undefined
     if (!task) return c.json({ error: 'no running task for this session' }, 404)
-    const ok = injectMessage(db, task.task_id, text)
+    const ok = dispatcher.injectMessage(task.task_id, text)
     return c.json({ ok }, 200)
   })
 

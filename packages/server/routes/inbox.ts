@@ -1,9 +1,9 @@
 import type { Database } from 'bun:sqlite'
+import { ErrorSchema, InboxMessageSchema, OkSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
 import { execWrite } from '../db'
-import { injectMessage } from '../lib/dispatcher'
-import { ErrorSchema, InboxMessageSchema, OkSchema } from '@helios/core'
+import type { Dispatcher } from '../lib/dispatcher'
 
 const MsgIdParam = z.object({ id: z.string() })
 
@@ -126,7 +126,7 @@ const deleteMessage = createRoute({
   },
 })
 
-export function inboxRouter(db: Database) {
+export function inboxRouter(db: Database, dispatcher: Dispatcher) {
   const app = new OpenAPIHono()
 
   app.openapi(getInbox, (c) => {
@@ -195,7 +195,7 @@ export function inboxRouter(db: Database) {
         )
         .get(msg.session_id) as { task_id: string } | undefined
       if (task) {
-        injectMessage(db, task.task_id, text)
+        dispatcher.injectMessage(task.task_id, text)
         replied = true
       }
     }

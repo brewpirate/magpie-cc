@@ -4,12 +4,7 @@ import { serveStatic } from 'hono/bun'
 import { cors } from 'hono/cors'
 
 import { getDb } from './db'
-import {
-  emergencyStopAll,
-  enqueue,
-  queueDepth,
-  runningCount,
-} from './lib/dispatcher'
+import { createDispatcher } from './lib/dispatcher'
 import { runRetention } from './lib/retention'
 import { materializeSchedules } from './lib/scheduler'
 import { syncSessions } from './lib/sync_sessions'
@@ -45,6 +40,7 @@ const HOST = process.env.HOST ?? '127.0.0.1'
 const SYNC_INTERVAL = parseInt(process.env.CC_SYNC_INTERVAL ?? '120', 10) * 1000
 
 const db = getDb()
+const dispatcher = createDispatcher({ db })
 const app = new OpenAPIHono()
 
 app.use('*', cors({ origin: '*' }))
@@ -58,7 +54,7 @@ const api = new OpenAPIHono()
 // Health (/, /system/health, /system/state)
 api.route('/', healthRouter(db))
 // Sessions (/sessions/*, summary, sync)
-api.route('/sessions', sessionsRouter(db))
+api.route('/sessions', sessionsRouter(db, dispatcher))
 // Top-level endpoints that sessionsRouter exposes at sub-paths need re-mounting
 // /api/summary lives in sessionsRouter as GET /summary — access via /api/sessions/summary
 // but spec wants /api/summary, so we re-expose it here:
@@ -98,10 +94,10 @@ api.route('/skills', skillsRouter(db))
 api.route('/firehose', firehoseRouter(db))
 
 // Phase 2 routes
-api.route('/tasks', tasksRouter(db))
+api.route('/tasks', tasksRouter(db, dispatcher))
 api.route('/schedules', schedulesRouter(db))
-api.route('/decisions', decisionsRouter(db))
-api.route('/inbox', inboxRouter(db))
+api.route('/decisions', decisionsRouter(db, dispatcher))
+api.route('/inbox', inboxRouter(db, dispatcher))
 api.route('/diary', diaryRouter(db))
 api.route('/cc-settings', ccSettingsRouter())
 api.route('/accounts', accountsRouter())
@@ -116,7 +112,7 @@ api.post('/dispatcher/trigger', async (c) => {
   if (!task) return c.json({ error: 'not found' }, 404)
   if (task.status !== 'pending')
     return c.json({ error: `task is '${task.status}', not pending` }, 400)
-  enqueue(db, body.task_id)
+  dispatcher.enqueue(body.task_id)
   return c.json({ triggered: true })
 })
 
@@ -154,15 +150,17 @@ api.post('/terminal/totp/disable', (c) => {
 api.post('/system/emergency-stop', async (c) => {
   const body = (await c.req.json().catch(() => ({}))) as { task_id?: string }
   if (body.task_id) {
-    const { emergencyStop } = await import('./lib/dispatcher')
-    emergencyStop(db, body.task_id)
+    dispatcher.emergencyStop(body.task_id)
     return c.json({ ok: true, stopped: [body.task_id] })
   }
-  emergencyStopAll(db)
+  dispatcher.emergencyStopAll()
   return c.json({ ok: true, stopped: 'all' })
 })
 api.get('/system/emergency-stop/status', (c) => {
-  return c.json({ running: runningCount(), queued: queueDepth() })
+  return c.json({
+    running: dispatcher.runningCount(),
+    queued: dispatcher.queueDepth(),
+  })
 })
 
 app.route('/api', api)

@@ -1,17 +1,20 @@
-import { describe, test, expect, mock } from "bun:test";
+import { describe, test, expect } from "bun:test";
 import { newMemoryDb } from "../db";
+import type { Dispatcher } from "../lib/dispatcher";
 import { sessionsRouter } from "../routes/sessions";
 import type { Database } from "bun:sqlite";
 
-mock.module("../lib/dispatcher", () => ({
-  enqueue: () => {},
-  emergencyStop: () => {},
-  injectMessage: () => true,
-  runningCount: () => 0,
-  queueDepth: () => 0,
-  runningTaskIds: () => [],
-  emergencyStopAll: () => {},
-}));
+function noopDispatcher(): Dispatcher {
+  return {
+    enqueue: () => {},
+    emergencyStop: () => {},
+    emergencyStopAll: () => {},
+    injectMessage: () => true,
+    runningCount: () => 0,
+    queueDepth: () => 0,
+    runningTaskIds: () => [],
+  };
+}
 
 const SID = "11111111-2222-3333-4444-555555555555";
 const NOW = "2026-04-30T10:00:00.000Z";
@@ -49,14 +52,14 @@ async function get(app: ReturnType<typeof sessionsRouter>, path: string): Promis
 describe("GET /:id/timeline", () => {
   test("400 on invalid uuid", async () => {
     const db = newMemoryDb();
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, "/not-a-uuid/timeline");
     expect(res.status).toBe(400);
   });
 
   test("404 on unknown session", async () => {
     const db = newMemoryDb();
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     expect(res.status).toBe(404);
   });
@@ -64,7 +67,7 @@ describe("GET /:id/timeline", () => {
   test("422 when started_at is null (avoid bogus zero anchor)", async () => {
     const db = newMemoryDb();
     seedSession(db, { started_at: null });
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     expect(res.status).toBe(422);
   });
@@ -72,7 +75,7 @@ describe("GET /:id/timeline", () => {
   test("422 when started_at is malformed (Date.parse → NaN)", async () => {
     const db = newMemoryDb();
     seedSession(db, { started_at: "" });
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     expect(res.status).toBe(422);
   });
@@ -82,7 +85,7 @@ describe("GET /:id/timeline", () => {
     seedSession(db);
     insertTool(db, { tool_use_id: "tu_good", tool_name: "Bash", ts: "2026-04-30T10:00:01Z", duration_ms: 100 });
     insertTool(db, { tool_use_id: "tu_bad", tool_name: "Bash", ts: "not-a-date", duration_ms: 100 });
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     expect(res.status).toBe(200);
     const body = await res.json() as { main_lane: Array<{ tool_use_id: string; timestamp_ms: number }> };
@@ -99,7 +102,7 @@ describe("GET /:id/timeline", () => {
     insertTool(db, { tool_use_id: "tu_task", tool_name: "Task", ts: "2026-04-30T10:00:15Z", duration_ms: 3000 });
     insertTool(db, { tool_use_id: "tu_skill", tool_name: "Skill", ts: "2026-04-30T10:00:20Z" });
 
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     expect(res.status).toBe(200);
     const body = await res.json() as {
@@ -120,7 +123,7 @@ describe("GET /:id/timeline", () => {
     insertTool(db, { tool_use_id: "tu_main_err", tool_name: "Bash", ts: "2026-04-30T10:00:05Z", error: "boom" });
     insertTool(db, { tool_use_id: "tu_agent_err", tool_name: "Agent", ts: "2026-04-30T10:00:10Z", duration_ms: 1000, error: "agent boom" });
 
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     const body = await res.json() as {
       main_lane: Array<{ tool_use_id: string }>;
@@ -144,7 +147,7 @@ describe("GET /:id/timeline", () => {
       description: "investigate auth flow",
       total_tokens: 4321,
     });
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     const body = await res.json() as { agent_lanes: Array<{ label: string; agent_type: string | null; agent_id: string | null; token_cost: number | null }> };
     expect(body.agent_lanes).toHaveLength(1);
@@ -159,7 +162,7 @@ describe("GET /:id/timeline", () => {
     const db = newMemoryDb();
     seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
     insertTool(db, { tool_use_id: "tu_orphan", tool_name: "Agent", ts: "2026-04-30T10:00:10Z", duration_ms: 5000 });
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     const body = await res.json() as { agent_lanes: Array<{ label: string; agent_type: string | null; agent_id: string | null; token_cost: number | null }> };
     expect(body.agent_lanes).toHaveLength(1);
@@ -173,7 +176,7 @@ describe("GET /:id/timeline", () => {
   test("running session (ended_at null) computes positive duration from now()", async () => {
     const db = newMemoryDb();
     seedSession(db, { started_at: new Date(Date.now() - 60_000).toISOString(), ended_at: null });
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     expect(res.status).toBe(200);
     const body = await res.json() as { ended_ms: number | null; duration_ms: number };
@@ -191,7 +194,7 @@ describe("GET /:id/timeline", () => {
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(SID, "tu_bad", "Bash", "2026-04-30T10:00:01Z", "not_a_number" as unknown as number, null);
 
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     expect(res.status).toBe(500);
     const body = await res.json() as { error: string };
@@ -211,7 +214,7 @@ describe("GET / (sessions list)", () => {
       VALUES (?, 'ide', ?, ?, ?)
     `).run(SID, recent, "not_a_number" as unknown as number, NOW);
 
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, "/");
     expect(res.status).toBe(500);
     const body = await res.json() as { error: string };
@@ -239,7 +242,7 @@ describe("GET /:id/subagents", () => {
       NOW,
     );
 
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/subagents`);
     expect(res.status).toBe(500);
     const body = await res.json() as { error: string };
@@ -261,7 +264,7 @@ describe("GET /live", () => {
       new Date(Date.now() + 60_000).toISOString(),
       NOW,
     );
-    const app = sessionsRouter(db);
+    const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, "/live");
     expect(res.status).toBe(500);
     const body = await res.json() as { error: string };
