@@ -2,6 +2,7 @@ import { z } from 'zod'
 
 // ---- Token usage ----
 
+/** Daily token breakdown row from the /usage/tokens endpoint, keyed by model and source. */
 export const TokenUsageDaySchema = z.object({
   date: z.string(),
   model: z.string(),
@@ -13,6 +14,7 @@ export const TokenUsageDaySchema = z.object({
 })
 export type TokenUsageDay = z.infer<typeof TokenUsageDaySchema>
 
+/** Response from /usage/tokens — aggregate totals plus the daily breakdown. */
 export const TokenUsageResponseSchema = z.object({
   totals: z.record(z.string(), z.number().nullable()),
   daily: z.array(TokenUsageDaySchema),
@@ -21,6 +23,7 @@ export type TokenUsageResponse = z.infer<typeof TokenUsageResponseSchema>
 
 // ---- Cache ----
 
+/** Cache efficiency result from /usage/cache. `hit_rate` is a 0–1 fraction; `billable_tokens` excludes cache reads. */
 export const CacheResponseSchema = z.object({
   hit_rate: z.number(),
   low_sample: z.boolean(),
@@ -37,6 +40,7 @@ export type CacheResponse = z.infer<typeof CacheResponseSchema>
 
 // ---- Tool latency ----
 
+/** Per-tool latency row from /tools/latency. All `*_ms` fields are milliseconds; `error_rate` is 0–1. */
 export const ToolLatencySchema = z.object({
   tool_name: z.string(),
   call_count: z.number(),
@@ -49,6 +53,7 @@ export type ToolLatency = z.infer<typeof ToolLatencySchema>
 
 // ---- Tool sequences ----
 
+/** Tool transition and thrash-detection result from /tools/sequences. `cycles` counts alternating A→B→A→B repetitions. */
 export const ToolSequencesResponseSchema = z.object({
   transitions: z.array(
     z.object({ from: z.string(), to: z.string(), count: z.number() }),
@@ -66,6 +71,11 @@ export type ToolSequencesResponse = z.infer<typeof ToolSequencesResponseSchema>
 
 // ---- Cache regression ----
 
+/**
+ * Cache hit-rate regression result from /usage/cache/regression.
+ * `delta_pct` is percentage points (today_rate − trailing_median) × 100.
+ * `severity` is `'ok'` | `'warn'` (≥−10pp) | `'alert'` (≥−20pp).
+ */
 export const CacheRegressionResponseSchema = z.object({
   today_rate: z.number(),
   trailing_median: z.number(),
@@ -80,6 +90,7 @@ export type CacheRegressionResponse = z.infer<
 
 // ---- Cost by outcome ----
 
+/** Session cost bucketed by outcome from /sessions/cost-by-outcome. `daily` rows carry cost sums per outcome category. */
 export const CostByOutcomeResponseSchema = z.object({
   by_outcome: z.array(
     z.object({
@@ -104,6 +115,11 @@ export type CostByOutcomeResponse = z.infer<typeof CostByOutcomeResponseSchema>
 
 // ---- Decision latency ----
 
+/**
+ * HITL decision response-time distribution from /decisions/latency.
+ * All `*_min` fields are minutes. `pending_past_p95` counts decisions still
+ * open beyond the p95 latency threshold.
+ */
 export const DecisionLatencyResponseSchema = z.object({
   p50_min: z.number().nullable(),
   p95_min: z.number().nullable(),
@@ -118,6 +134,7 @@ export type DecisionLatencyResponse = z.infer<
 
 // ---- Compaction cliff ----
 
+/** Sessions that compacted 2+ times, from /sessions/compaction-cliff. High compaction counts indicate context pressure. */
 export const CompactionCliffResponseSchema = z.object({
   sessions: z.array(
     z.object({
@@ -137,6 +154,7 @@ export type CompactionCliffResponse = z.infer<
 
 // ---- Edit misses ----
 
+/** Edit/MultiEdit failure rate from /tools/edit-misses. `failure_rate` is null when `total_edits` is 0. */
 export const EditMissesResponseSchema = z.object({
   failure_count: z.number(),
   total_edits: z.number(),
@@ -157,6 +175,7 @@ export type EditMissesResponse = z.infer<typeof EditMissesResponseSchema>
 
 // ---- Attention ----
 
+/** A single attention issue from the /attention feed. `type` is a machine-readable category; `message` is human-readable. */
 export const AttentionIssueSchema = z.object({
   type: z.string(),
   message: z.string(),
