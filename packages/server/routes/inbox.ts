@@ -27,6 +27,10 @@ const getInbox = createRoute({
       },
       description: 'OK',
     },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
+    },
   },
 })
 
@@ -127,14 +131,26 @@ export function inboxRouter(db: Database) {
 
   app.openapi(getInbox, (c) => {
     const { unread } = c.req.valid('query')
-    const messages = db
-      .prepare(`
-      SELECT i.*, s.title AS session_title
-      FROM ops_inbox i LEFT JOIN sessions s ON s.session_id = i.session_id
-      ${unread === 'true' ? 'WHERE i.read = 0' : ''}
-      ORDER BY i.read ASC, i.created_at DESC LIMIT 100
-    `)
-      .all() as z.infer<typeof InboxMessageSchema>[]
+    let messages: z.infer<typeof InboxMessageSchema>[]
+    try {
+      messages = z.array(InboxMessageSchema).parse(
+        db
+          .prepare(`
+        SELECT i.*, s.title AS session_title
+        FROM ops_inbox i LEFT JOIN sessions s ON s.session_id = i.session_id
+        ${unread === 'true' ? 'WHERE i.read = 0' : ''}
+        ORDER BY i.read ASC, i.created_at DESC LIMIT 100
+      `)
+          .all(),
+      )
+    } catch (err) {
+      return c.json(
+        {
+          error: `ops_inbox row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
     const unread_count = (
       db.prepare(`SELECT COUNT(*) AS n FROM ops_inbox WHERE read=0`).get() as {
         n: number

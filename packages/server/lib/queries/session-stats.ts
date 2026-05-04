@@ -1,5 +1,4 @@
 import type { Database } from 'bun:sqlite'
-import type { Session } from '@helios/core'
 import { dateFilterFor, type Range } from '../daybucket'
 
 const TOP_PROJECTS_LIMIT = 20
@@ -20,15 +19,17 @@ export interface ListSessionsOpts {
 }
 
 /**
- * Page of sessions plus the total row count for the same filter. Returning
- * `total` here saves the dashboard a follow-up COUNT query when rendering
- * pagination controls.
+ * Page of sessions plus the total row count for the same filter. `sessions`
+ * is `unknown[]` because validation lives at the route boundary — a typed
+ * return here would lie about what this function actually checked. Callers
+ * must run the rows through `SessionSchema.array().parse(...)` (or a narrower
+ * schema) before using individual fields.
  */
 export interface ListSessionsResult {
   total: number
   page: number
   limit: number
-  sessions: Session[]
+  sessions: unknown[]
 }
 
 /**
@@ -102,7 +103,7 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
     .prepare(
       `SELECT session_id, source, cwd, git_branch, model, started_at, ended_at, total_tokens, effective_tokens, cost_usd, error_count, stop_reason, title FROM sessions ${where} ORDER BY started_at DESC LIMIT ? OFFSET ?`,
     )
-    .all(...args, limit, offset) as Session[]
+    .all(...args, limit, offset)
 
   return { total, page, limit, sessions }
 }
