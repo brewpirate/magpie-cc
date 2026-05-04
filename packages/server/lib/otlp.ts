@@ -2,9 +2,6 @@ import type { Database } from 'bun:sqlite'
 import { z } from 'zod'
 import { execWrite } from '../db'
 
-// Global drop counter — reset on process start, exposed via /api/system/health
-export let otelDropsTotal = 0
-
 // ---- OTLP/HTTP JSON structure ----
 // attributes is [{key, value: {stringValue | intValue | boolValue | doubleValue}}]
 const OtlpAnyValue = z.object({
@@ -13,25 +10,10 @@ const OtlpAnyValue = z.object({
   boolValue: z.boolean().optional(),
   doubleValue: z.number().optional(),
 })
-const OtlpAttribute = z.object({ key: z.string(), value: OtlpAnyValue })
-const OtlpAttributes = z.array(OtlpAttribute)
+const OtlpAttributeSchema = z.object({ key: z.string(), value: OtlpAnyValue })
+const OtlpAttributesSchema = z.array(OtlpAttributeSchema)
 
-/** Flatten [{key, value: {stringValue: ...}}] → Record<string, string | number | boolean> */
-export function flattenAttrs(raw: unknown): Record<string, unknown> {
-  const parsed = OtlpAttributes.safeParse(raw)
-  if (!parsed.success) return {}
-  const out: Record<string, unknown> = {}
-  for (const a of parsed.data) {
-    const v = a.value
-    let intParsed: number | undefined
-    if (v.intValue !== undefined) {
-      intParsed =
-        typeof v.intValue === 'string' ? parseInt(v.intValue, 10) : v.intValue
-    }
-    out[a.key] = v.stringValue ?? v.boolValue ?? intParsed ?? v.doubleValue
-  }
-  return out
-}
+export type OtlpAttribute = z.infer<typeof OtlpAttributeSchema>
 
 // LogRecord inside a scopeLogs array
 const LogRecord = z.object({
@@ -71,6 +53,133 @@ export const OtlpMetricsPayload = z.object({
   resourceMetrics: z.array(ResourceMetrics).default([]),
 })
 
+// ---- Drop reasons ----
+
+/**
+ * Why a single OTLP record could not be persisted. Returned from
+ * {@link insertLogBatch} and {@link insertMetricBatch} so callers can surface
+ * not just *how many* but *why* events were dropped — the previous global
+ * counter recorded only the count, leaving operators blind to root causes.
+ */
+export const DropReasonSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('schema_mismatch'), error: z.string() }),
+  z.object({
+    kind: z.literal('parse_error'),
+    field: z.string(),
+    error: z.string(),
+  }),
+  z.object({ kind: z.literal('insert_error'), error: z.string() }),
+])
+export type DropReason = z.infer<typeof DropReasonSchema>
+
+export const InsertBatchResultSchema = z.object({
+  inserted: z.number(),
+  dropped: z.array(z.object({ reason: DropReasonSchema })),
+})
+export type InsertBatchResult = z.infer<typeof InsertBatchResultSchema>
+
+// ---- Pure parsing helpers ----
+
+/**
+ * Flatten an OTLP attribute array (`[{key, value: {stringValue: ...}}]`) into a
+ * plain `Record<string, unknown>`. The OTLP spec encodes scalars as a
+ * discriminated `AnyValue` — this picks the first present scalar in the order
+ * `stringValue → boolValue → intValue → doubleValue`. Returns `null` for
+ * attributes whose value matches none of those keys (defensive: real producers
+ * sometimes emit empty objects).
+ */
+export function flattenAttributes(
+  attributes: OtlpAttribute[],
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const attribute of attributes) {
+    const value = attribute.value
+    let intParsed: number | undefined
+    if (value.intValue !== undefined) {
+      intParsed =
+        typeof value.intValue === 'string'
+          ? parseInt(value.intValue, 10)
+          : value.intValue
+    }
+    out[attribute.key] =
+      value.stringValue ?? value.boolValue ?? intParsed ?? value.doubleValue
+  }
+  return out
+}
+
+/**
+ * Extract a printable string from an OTLP `body` field. The OTLP-JSON spec
+ * encodes bodies as AnyValue — typically `{stringValue: "..."}`, sometimes
+ * `{kvlistValue: {values: [...]}}` for structured payloads. Returns null when
+ * the body is missing/empty so the caller can prefer attribute-derived data.
+ */
+export function extractBodyText(body: unknown): string | null {
+  if (body == null) return null
+  if (typeof body === 'string') return body || null
+  if (typeof body !== 'object') return null
+  const bodyObject = body as Record<string, unknown>
+  if (typeof bodyObject.stringValue === 'string' && bodyObject.stringValue) {
+    return bodyObject.stringValue
+  }
+  // kvlistValue / arrayValue: stringify so the user gets *something* readable
+  if (bodyObject.kvlistValue || bodyObject.arrayValue) {
+    try {
+      return JSON.stringify(bodyObject.kvlistValue ?? bodyObject.arrayValue)
+    } catch {
+      return null
+    }
+  }
+  return null
+}
+
+/**
+ * Resolve an MCP server / tool name from already-flattened attributes. Tries
+ * three sources in order, mirroring the historical inline behaviour of
+ * {@link insertLogBatch}:
+ *
+ *  1. `tool_parameters` JSON drilling — when `tool.name` is the literal
+ *     `'mcp_tool'` or `'mcp__'`, the real names live inside a JSON-encoded
+ *     `tool_parameters` attribute.
+ *  2. Direct `mcp_server_name` / `mcp_tool_name` attributes — emitted by some
+ *     newer Claude Code builds without the wrapper attribute.
+ *  3. The `mcp__<server>__<tool>` naming convention — parsed from `tool_name`
+ *     when neither of the above produced a server.
+ *
+ * Returns `null` when all three sources fail to populate at least a server
+ * name. Tool may be empty when the source only carried a server.
+ */
+export function parseMcpToolName(
+  attrs: Record<string, unknown>,
+): { server: string; tool: string } | null {
+  const toolName = String(attrs['tool.name'] ?? attrs.tool_name ?? '')
+  let server = ''
+  let tool = ''
+
+  if (toolName === 'mcp_tool' || toolName === 'mcp__') {
+    const params = attrs.tool_parameters
+    if (typeof params === 'string') {
+      try {
+        const parsed = JSON.parse(params) as Record<string, unknown>
+        server = String(parsed.mcp_server_name ?? '')
+        tool = String(parsed.mcp_tool_name ?? '')
+      } catch {
+        // fall through to direct-attribute lookup
+      }
+    }
+    if (!server) server = String(attrs.mcp_server_name ?? '')
+    if (!tool) tool = String(attrs.mcp_tool_name ?? '')
+  }
+
+  if (!server && toolName.startsWith('mcp__')) {
+    const parts = toolName.split('__')
+    server = parts[1] ?? ''
+    tool = parts.slice(2).join('__')
+  }
+
+  if (!server) return null
+  return { server, tool }
+}
+
 // ---- Per-record inserters ----
 
 function nanoToIso(nano: string | number | undefined): string {
@@ -80,35 +189,22 @@ function nanoToIso(nano: string | number | undefined): string {
   return new Date(ms).toISOString()
 }
 
-/**
- * Extract a printable string from an OTLP `body` field. The OTLP-JSON spec
- * encodes bodies as AnyValue — typically `{stringValue: "..."}`, sometimes
- * `{kvlistValue: {values: [...]}}` for structured payloads. Returns null when
- * the body is missing/empty so the caller can prefer attribute-derived data.
- */
-function extractBodyText(body: unknown): string | null {
-  if (body == null) return null
-  if (typeof body === 'string') return body || null
-  if (typeof body !== 'object') return null
-  const b = body as Record<string, unknown>
-  if (typeof b.stringValue === 'string' && b.stringValue) return b.stringValue
-  // kvlistValue / arrayValue: stringify so the user gets *something* readable
-  if (b.kvlistValue || b.arrayValue) {
-    try {
-      return JSON.stringify(b.kvlistValue ?? b.arrayValue)
-    } catch {
-      return null
-    }
-  }
-  return null
+function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err)
 }
 
-export function insertLogBatch(db: Database, payload: unknown): void {
+export function insertLogBatch(
+  db: Database,
+  payload: unknown,
+): InsertBatchResult {
   const parsed = OtlpLogsPayload.safeParse(payload)
   if (!parsed.success) {
-    otelDropsTotal++
-
-    return
+    return {
+      inserted: 0,
+      dropped: [
+        { reason: { kind: 'schema_mismatch', error: parsed.error.message } },
+      ],
+    }
   }
 
   const stmt = db.prepare(`
@@ -127,111 +223,136 @@ export function insertLogBatch(db: Database, payload: unknown): void {
   `)
 
   const now = new Date().toISOString()
+  const dropped: InsertBatchResult['dropped'] = []
+  let inserted = 0
 
   execWrite(db, () => {
-    for (const rl of parsed.data.resourceLogs) {
-      for (const sl of rl.scopeLogs) {
-        for (const rec of sl.logRecords) {
+    for (const resourceLogs of parsed.data.resourceLogs) {
+      for (const scopeLogs of resourceLogs.scopeLogs) {
+        for (const record of scopeLogs.logRecords) {
+          const prepared = parseLogRecord(record, now)
+          if ('reason' in prepared) {
+            dropped.push({ reason: prepared.reason })
+            continue
+          }
           try {
-            const attrs = flattenAttrs(rec.attributes)
-            const ts = nanoToIso(rec.timeUnixNano ?? rec.observedTimeUnixNano)
-
-            // OTLP log records can carry the human-readable message in `body`
-            // (per spec: `body.stringValue` for plain strings, `body.kvlistValue`
-            // for structured payloads). Claude Code's `internal_error` and
-            // `api_error` events put the message there rather than in an
-            // attribute — without this extraction, error_message is always null.
-            const bodyText = extractBodyText(rec.body)
-
-            // For mcp_tool events with tool_parameters, drill into JSON
-            let mcpServer: string | null = null
-            let mcpTool: string | null = null
-            const toolName = String(attrs['tool.name'] ?? attrs.tool_name ?? '')
-            if (toolName === 'mcp_tool' || toolName === 'mcp__') {
-              const params = attrs.tool_parameters
-              if (typeof params === 'string') {
-                try {
-                  const p = JSON.parse(params) as Record<string, unknown>
-                  mcpServer = String(p.mcp_server_name ?? '')
-                  mcpTool = String(p.mcp_tool_name ?? '')
-                } catch {}
-              }
-              // Also try direct attributes
-              if (!mcpServer)
-                mcpServer = String(attrs.mcp_server_name ?? '') || null
-              if (!mcpTool) mcpTool = String(attrs.mcp_tool_name ?? '') || null
-            }
-            // Fallback: parse mcp__<server>__<tool> from tool_name
-            if (!mcpServer && toolName.startsWith('mcp__')) {
-              const parts = toolName.split('__')
-              mcpServer = parts[1] ?? null
-              mcpTool = parts.slice(2).join('__') || null
-            }
-
-            stmt.run(
-              String(attrs['event.name'] ?? attrs.event_name ?? ''),
-              String(attrs['session.id'] ?? attrs.session_id ?? '') || null,
-              String(attrs['prompt.id'] ?? attrs.prompt_id ?? '') || null,
-              ts,
-              String(attrs.model ?? '') || null,
-              toolName || null,
-              attrs['tool.success'] != null
-                ? Number(Boolean(attrs['tool.success']))
-                : null,
-              Number(
-                attrs['tool.duration_ms'] ?? attrs.tool_duration_ms ?? NaN,
-              ) || null,
-              String(attrs['tool.error'] ?? attrs.tool_error ?? '') || null,
-              Number(attrs.cost_usd ?? NaN) || null,
-              Number(
-                attrs['api.duration_ms'] ?? attrs.api_duration_ms ?? NaN,
-              ) || null,
-              Number(attrs.input_tokens ?? NaN) || null,
-              Number(attrs.output_tokens ?? NaN) || null,
-              Number(attrs.cache_read_input_tokens ?? NaN) || null,
-              Number(attrs.cache_creation_input_tokens ?? NaN) || null,
-              String(attrs.speed ?? '') || null,
-              String(attrs['error.message'] ?? attrs.error_message ?? '') ||
-                bodyText,
-              String(attrs['http.status_code'] ?? attrs.status_code ?? '') ||
-                null,
-              Number(attrs.attempt_count ?? NaN) || null,
-              String(attrs['skill.name'] ?? attrs.skill_name ?? '') || null,
-              String(attrs['skill.source'] ?? attrs.skill_source ?? '') || null,
-              Number(attrs['prompt.length'] ?? attrs.prompt_length ?? NaN) ||
-                null,
-              String(attrs.decision ?? '') || null,
-              String(attrs['decision.source'] ?? attrs.decision_source ?? '') ||
-                null,
-              String(attrs['request.id'] ?? attrs.request_id ?? '') || null,
-              Number(attrs.tool_result_size_bytes ?? NaN) || null,
-              String(attrs.mcp_server_scope ?? '') || null,
-              String(attrs['plugin.name'] ?? attrs.plugin_name ?? '') || null,
-              String(attrs['plugin.version'] ?? attrs.plugin_version ?? '') ||
-                null,
-              String(
-                attrs['marketplace.name'] ?? attrs.marketplace_name ?? '',
-              ) || null,
-              String(attrs.install_trigger ?? '') || null,
-              mcpServer,
-              mcpTool,
-              now,
-            )
-          } catch (_err) {
-            otelDropsTotal++
+            stmt.run(...prepared.row)
+            inserted++
+          } catch (err) {
+            dropped.push({
+              reason: { kind: 'insert_error', error: errorMessage(err) },
+            })
           }
         }
       }
     }
   })
+
+  return { inserted, dropped }
 }
 
-export function insertMetricBatch(db: Database, payload: unknown): void {
+type PreparedRow = { row: ReadonlyArray<string | number | null> }
+type RecordOutcome = PreparedRow | { reason: DropReason }
+
+/**
+ * Convert a single OTLP `LogRecord` into the positional argument tuple expected
+ * by the `otel_events` insert statement, or a {@link DropReason} explaining
+ * why the record could not be parsed.
+ */
+function parseLogRecord(
+  record: z.infer<typeof LogRecord>,
+  receivedAt: string,
+): RecordOutcome {
+  let attrs: Record<string, unknown>
+  try {
+    const parsedAttrs = OtlpAttributesSchema.safeParse(record.attributes)
+    attrs = parsedAttrs.success ? flattenAttributes(parsedAttrs.data) : {}
+  } catch (err) {
+    return {
+      reason: {
+        kind: 'parse_error',
+        field: 'attributes',
+        error: errorMessage(err),
+      },
+    }
+  }
+
+  let timestamp: string
+  try {
+    timestamp = nanoToIso(record.timeUnixNano ?? record.observedTimeUnixNano)
+  } catch (err) {
+    return {
+      reason: {
+        kind: 'parse_error',
+        field: 'timeUnixNano',
+        error: errorMessage(err),
+      },
+    }
+  }
+
+  // OTLP log records can carry the human-readable message in `body`
+  // (per spec: `body.stringValue` for plain strings, `body.kvlistValue`
+  // for structured payloads). Claude Code's `internal_error` and
+  // `api_error` events put the message there rather than in an
+  // attribute — without this extraction, error_message is always null.
+  const bodyText = extractBodyText(record.body)
+  const mcp = parseMcpToolName(attrs)
+  const toolName = String(attrs['tool.name'] ?? attrs.tool_name ?? '')
+
+  const row: ReadonlyArray<string | number | null> = [
+    String(attrs['event.name'] ?? attrs.event_name ?? ''),
+    String(attrs['session.id'] ?? attrs.session_id ?? '') || null,
+    String(attrs['prompt.id'] ?? attrs.prompt_id ?? '') || null,
+    timestamp,
+    String(attrs.model ?? '') || null,
+    toolName || null,
+    attrs['tool.success'] != null
+      ? Number(Boolean(attrs['tool.success']))
+      : null,
+    Number(attrs['tool.duration_ms'] ?? attrs.tool_duration_ms ?? NaN) || null,
+    String(attrs['tool.error'] ?? attrs.tool_error ?? '') || null,
+    Number(attrs.cost_usd ?? NaN) || null,
+    Number(attrs['api.duration_ms'] ?? attrs.api_duration_ms ?? NaN) || null,
+    Number(attrs.input_tokens ?? NaN) || null,
+    Number(attrs.output_tokens ?? NaN) || null,
+    Number(attrs.cache_read_input_tokens ?? NaN) || null,
+    Number(attrs.cache_creation_input_tokens ?? NaN) || null,
+    String(attrs.speed ?? '') || null,
+    String(attrs['error.message'] ?? attrs.error_message ?? '') || bodyText,
+    String(attrs['http.status_code'] ?? attrs.status_code ?? '') || null,
+    Number(attrs.attempt_count ?? NaN) || null,
+    String(attrs['skill.name'] ?? attrs.skill_name ?? '') || null,
+    String(attrs['skill.source'] ?? attrs.skill_source ?? '') || null,
+    Number(attrs['prompt.length'] ?? attrs.prompt_length ?? NaN) || null,
+    String(attrs.decision ?? '') || null,
+    String(attrs['decision.source'] ?? attrs.decision_source ?? '') || null,
+    String(attrs['request.id'] ?? attrs.request_id ?? '') || null,
+    Number(attrs.tool_result_size_bytes ?? NaN) || null,
+    String(attrs.mcp_server_scope ?? '') || null,
+    String(attrs['plugin.name'] ?? attrs.plugin_name ?? '') || null,
+    String(attrs['plugin.version'] ?? attrs.plugin_version ?? '') || null,
+    String(attrs['marketplace.name'] ?? attrs.marketplace_name ?? '') || null,
+    String(attrs.install_trigger ?? '') || null,
+    mcp?.server || null,
+    mcp?.tool || null,
+    receivedAt,
+  ]
+
+  return { row }
+}
+
+export function insertMetricBatch(
+  db: Database,
+  payload: unknown,
+): InsertBatchResult {
   const parsed = OtlpMetricsPayload.safeParse(payload)
   if (!parsed.success) {
-    otelDropsTotal++
-
-    return
+    return {
+      inserted: 0,
+      dropped: [
+        { reason: { kind: 'schema_mismatch', error: parsed.error.message } },
+      ],
+    }
   }
 
   const stmt = db.prepare(`
@@ -239,29 +360,39 @@ export function insertMetricBatch(db: Database, payload: unknown): void {
     VALUES (?,?,?,?,?,?)
   `)
 
+  const dropped: InsertBatchResult['dropped'] = []
+  let inserted = 0
+
   execWrite(db, () => {
-    for (const rm of parsed.data.resourceMetrics) {
-      for (const sm of rm.scopeMetrics) {
-        for (const metric of sm.metrics) {
+    for (const resourceMetrics of parsed.data.resourceMetrics) {
+      for (const scopeMetrics of resourceMetrics.scopeMetrics) {
+        for (const metric of scopeMetrics.metrics) {
           const dataPoints = [
             ...(metric.sum?.dataPoints ?? []),
             ...(metric.gauge?.dataPoints ?? []),
           ]
           const metricType = metric.sum ? 'counter' : 'gauge'
-          for (const dp of dataPoints) {
+          for (const dataPoint of dataPoints) {
             try {
-              const attrs = flattenAttrs(dp.attributes)
-              const ts = nanoToIso(dp.timeUnixNano)
-              let asIntParsed: number = NaN
-              if (dp.asInt !== undefined) {
+              const parsedAttrs = OtlpAttributesSchema.safeParse(
+                dataPoint.attributes,
+              )
+              const attrs = parsedAttrs.success
+                ? flattenAttributes(parsedAttrs.data)
+                : {}
+              const timestamp = nanoToIso(dataPoint.timeUnixNano)
+              let asIntParsed = NaN
+              if (dataPoint.asInt !== undefined) {
                 asIntParsed =
-                  typeof dp.asInt === 'string'
-                    ? parseInt(dp.asInt, 10)
-                    : dp.asInt
+                  typeof dataPoint.asInt === 'string'
+                    ? parseInt(dataPoint.asInt, 10)
+                    : dataPoint.asInt
               }
-              const value = dp.asDouble ?? asIntParsed
+              const value = dataPoint.asDouble ?? asIntParsed
               if (Number.isNaN(value)) {
-                otelDropsTotal++
+                dropped.push({
+                  reason: { kind: 'parse_error', field: 'value', error: 'NaN' },
+                })
                 continue
               }
               stmt.run(
@@ -270,14 +401,71 @@ export function insertMetricBatch(db: Database, payload: unknown): void {
                 value,
                 String(attrs['session.id'] ?? attrs.session_id ?? '') || null,
                 String(attrs.model ?? '') || null,
-                ts,
+                timestamp,
               )
-            } catch (_err) {
-              otelDropsTotal++
+              inserted++
+            } catch (err) {
+              dropped.push({
+                reason: { kind: 'insert_error', error: errorMessage(err) },
+              })
             }
           }
         }
       }
     }
   })
+
+  return { inserted, dropped }
+}
+
+// ---- system_state persistence ----
+
+/**
+ * Schema for the JSON blob persisted to `system_state.last_otlp_ingest` after
+ * each `POST /v1/logs` or `POST /v1/metrics` call. Surfaced to operators via
+ * `GET /api/system/sync-status` so drop reasons are observable without tail-
+ * grepping the server logs.
+ */
+export const LastOtlpIngestSchema = z.object({
+  at: z.string(),
+  kind: z.enum(['logs', 'metrics']),
+  inserted: z.number(),
+  dropped_count: z.number(),
+  drop_reasons: z.array(DropReasonSchema),
+})
+export type LastOtlpIngest = z.infer<typeof LastOtlpIngestSchema>
+
+const LAST_OTLP_INGEST_KEY = 'last_otlp_ingest'
+
+/**
+ * Persist the most recent OTLP ingest result. Replaces the previous module-
+ * level `otelDropsTotal` counter with a per-batch record that survives process
+ * restarts and carries the discriminated drop reasons.
+ */
+export function recordLastOtlpIngest(
+  db: Database,
+  ingest: LastOtlpIngest,
+): void {
+  db.prepare(
+    `INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES (?, ?, ?)`,
+  ).run(LAST_OTLP_INGEST_KEY, JSON.stringify(ingest), ingest.at)
+}
+
+/**
+ * Read the `system_state.last_otlp_ingest` blob and validate it against
+ * {@link LastOtlpIngestSchema}. Returns `null` when no batch has been ingested
+ * yet or when the stored JSON fails validation (e.g. shape drift across
+ * versions).
+ */
+export function readLastOtlpIngest(db: Database): LastOtlpIngest | null {
+  const row = db
+    .prepare(`SELECT value FROM system_state WHERE key=?`)
+    .get(LAST_OTLP_INGEST_KEY) as { value: string } | undefined
+  if (!row) return null
+  try {
+    const parsed = LastOtlpIngestSchema.safeParse(JSON.parse(row.value))
+    return parsed.success ? parsed.data : null
+  } catch {
+    return null
+  }
 }
