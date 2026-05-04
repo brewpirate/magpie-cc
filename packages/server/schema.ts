@@ -258,4 +258,11 @@ export const SCHEMA_DDL = [
   `CREATE INDEX IF NOT EXISTS idx_ops_inbox_read ON ops_inbox(read, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_ops_inbox_session ON ops_inbox(session_id)`,
   `CREATE UNIQUE INDEX IF NOT EXISTS idx_ops_inbox_dedup ON ops_inbox(session_id, body)`,
+
+  `CREATE TABLE IF NOT EXISTS totp_sessions (
+    token TEXT PRIMARY KEY,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_totp_sessions_expires ON totp_sessions(expires_at)`,
 ]

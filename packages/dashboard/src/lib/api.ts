@@ -18,6 +18,7 @@ import type {
   ClaudeSettingsMcpServer,
   CompactionCliffResponse,
   CostByOutcomeResponse,
+  CurrentIdentity,
   DecisionLatencyResponse,
   DiaryBlock,
   DiaryEntry,
@@ -26,15 +27,27 @@ import type {
   DiarySessionLink,
   EditMissesResponse,
   HealthResponse,
+  ImportAccountBody,
   OtelEvent,
   OutcomeDay,
   ProductivityTotals,
+  ProjectCacheResponse,
+  ProjectDetail,
+  ProjectListResponse,
+  ProjectModelsResponse,
+  ProjectSessionsResponse,
+  ProjectSubagentsResponse,
+  ProjectTimelineResponse,
+  ProjectTokenTrendResponse,
+  ProjectToolErrorsResponse,
+  ProjectToolsResponse,
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
   Subagent,
   Summary,
   SystemHealth,
+  TerminalConfig,
   TokensByModelResponse,
   TokensByModelRow,
   TokensByProjectResponse,
@@ -52,6 +65,7 @@ import type {
   TokenUsageResponse,
   ToolLatency,
   ToolSequencesResponse,
+  TotpSession,
   WindowQuery,
 } from './schemas'
 
@@ -68,6 +82,7 @@ export type {
   ClaudeSettingsMcpServer,
   CompactionCliffResponse,
   CostByOutcomeResponse,
+  CurrentIdentity,
   DecisionLatencyResponse,
   DiaryBlock,
   DiaryEntry,
@@ -76,12 +91,23 @@ export type {
   DiarySessionLink,
   EditMissesResponse,
   HealthResponse,
+  ImportAccountBody,
   LiveSession,
   McpServer,
   McpTool,
   OtelEvent,
   OutcomeDay,
   ProductivityTotals,
+  ProjectCacheResponse,
+  ProjectDetail,
+  ProjectListResponse,
+  ProjectModelsResponse,
+  ProjectSessionsResponse,
+  ProjectSubagentsResponse,
+  ProjectTimelineResponse,
+  ProjectTokenTrendResponse,
+  ProjectToolErrorsResponse,
+  ProjectToolsResponse,
   Session,
   SessionEvent,
   SessionsResponse,
@@ -90,6 +116,7 @@ export type {
   Subagent,
   Summary,
   SystemHealth,
+  TerminalConfig,
   TokensByModelResponse,
   TokensByModelRow,
   TokensByProjectResponse,
@@ -107,6 +134,7 @@ export type {
   TokenUsageResponse,
   ToolLatency,
   ToolSequencesResponse,
+  TotpSession,
   WindowQuery,
 }
 
@@ -302,12 +330,50 @@ export const api = {
 
   sync: () => apiFetch('/api/sync', { method: 'POST' }),
 
+  currentIdentity: () =>
+    apiFetch<CurrentIdentity>('/api/accounts/current-identity'),
   accounts: () => apiFetch<AccountsResponse>('/api/accounts'),
   switchAccount: (id: string) =>
     apiFetch<{ ok: boolean; switched_to: string }>(
       `/api/accounts/${id}/switch`,
       { method: 'POST' },
     ),
+  importAccount: (body: ImportAccountBody) =>
+    apiFetch<{ ok: boolean; id: string }>('/api/accounts/import', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(body),
+    }),
+  deleteAccount: (id: string) =>
+    apiFetch<{ ok: boolean }>(`/api/accounts/${id}`, { method: 'DELETE' }),
+
+  terminalConfig: () => apiFetch<TerminalConfig>('/api/config/terminal'),
+  saveTerminalConfig: (config: Partial<TerminalConfig>) =>
+    apiFetch<{ ok: boolean }>('/api/config/terminal', {
+      method: 'PUT',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(config),
+    }),
+  verifyTotp: (code: string) =>
+    apiFetch<TotpSession>('/api/terminal/totp/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ code }),
+    }),
+  totpSetup: () =>
+    apiFetch<{ secret: string; uri: string }>('/api/terminal/totp/setup', {
+      method: 'POST',
+    }),
+  totpConfirm: (secret: string, code: string) =>
+    apiFetch<{ ok: boolean }>('/api/terminal/totp/confirm', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ secret, code }),
+    }),
+  totpDisable: () =>
+    apiFetch<{ ok: boolean }>('/api/terminal/totp/disable', {
+      method: 'POST',
+    }),
 
   // Phase 2 — Tasks
   tasks: (params?: Record<string, string>) =>
@@ -445,5 +511,43 @@ export const api = {
   emergencyStopStatus: () =>
     apiFetch<{ running: number; queued: number }>(
       '/api/system/emergency-stop/status',
+    ),
+
+  // Projects
+  projects: (range = '7d', sort = 'recent') =>
+    apiFetch<ProjectListResponse>(`/api/projects?range=${range}&sort=${sort}`),
+  projectDetail: (hash: string, range = '7d') =>
+    apiFetch<ProjectDetail>(`/api/projects/${hash}?range=${range}`),
+  projectTimeline: (hash: string, range = '7d') =>
+    apiFetch<ProjectTimelineResponse>(
+      `/api/projects/${hash}/timeline?range=${range}`,
+    ),
+  projectTools: (hash: string, range = '7d') =>
+    apiFetch<ProjectToolsResponse>(
+      `/api/projects/${hash}/tools?range=${range}`,
+    ),
+  projectModels: (hash: string, range = '7d') =>
+    apiFetch<ProjectModelsResponse>(
+      `/api/projects/${hash}/models?range=${range}`,
+    ),
+  projectCache: (hash: string, range = '7d') =>
+    apiFetch<ProjectCacheResponse>(
+      `/api/projects/${hash}/cache?range=${range}`,
+    ),
+  projectSessions: (hash: string, page = 1, range = '7d') =>
+    apiFetch<ProjectSessionsResponse>(
+      `/api/projects/${hash}/sessions?page=${page}&range=${range}`,
+    ),
+  projectTokenTrend: (hash: string, range = '7d') =>
+    apiFetch<ProjectTokenTrendResponse>(
+      `/api/projects/${hash}/token-trend?range=${range}`,
+    ),
+  projectToolErrors: (hash: string, range = '7d') =>
+    apiFetch<ProjectToolErrorsResponse>(
+      `/api/projects/${hash}/tool-errors?range=${range}`,
+    ),
+  projectSubagents: (hash: string, range = '7d') =>
+    apiFetch<ProjectSubagentsResponse>(
+      `/api/projects/${hash}/subagents?range=${range}`,
     ),
 }
