@@ -10,6 +10,7 @@ import {
 import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { OpenAPIHono } from '@hono/zod-openapi'
+import { z } from 'zod'
 import { dateFilterFor, type Range } from '../lib/daybucket'
 
 // ---- Memory file helpers ----
@@ -37,13 +38,19 @@ function safeMemoryPath(dir: string, filename: string): string | null {
 }
 
 /** Derive a safe filename from a human name, deduplicating against existing files. */
+const MAX_MEMORY_FILENAME_BASE_LENGTH = 40
+
+function sanitizeFrontmatterValue(value: string): string {
+  return value.replace(/[\r\n]/g, ' ').trim()
+}
+
 function deriveFilename(name: string, existing: string[]): string {
   const base =
     name
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '_')
       .replace(/^_|_$/g, '')
-      .slice(0, 40) || 'memory'
+      .slice(0, MAX_MEMORY_FILENAME_BASE_LENGTH) || 'memory'
   let candidate = `${base}.md`
   let counter = 2
   while (existing.includes(candidate)) {
@@ -76,14 +83,14 @@ function parseMemoryBody(content: string): string {
 }
 
 /** Serialise frontmatter + body into a memory file string. */
-function serializeMemoryFile(opts: {
+function serializeMemoryFile(options: {
   name: string
   description: string
   type: string
   body: string
 }): string {
-  const { name, description, type, body } = opts
-  return `---\nname: ${name}\ndescription: ${description}\ntype: ${type}\n---\n\n${body}`
+  const { name, description, type, body } = options
+  return `---\nname: ${sanitizeFrontmatterValue(name)}\ndescription: ${sanitizeFrontmatterValue(description)}\ntype: ${sanitizeFrontmatterValue(type)}\n---\n\n${body}`
 }
 
 /**
@@ -116,6 +123,20 @@ async function regenerateMemoryIndex(memoryDir: string): Promise<void> {
   await Bun.write(tmpPath, index)
   renameSync(tmpPath, join(memoryDir, 'MEMORY.md'))
 }
+
+const MemoryCreateBodySchema = z.object({
+  name: z.string().min(1, { error: 'name is required' }),
+  description: z.string().default(''),
+  type: z.string().default('project'),
+  body: z.string().default(''),
+})
+
+const MemoryPatchBodySchema = z.object({
+  name: z.string().optional(),
+  description: z.string().optional(),
+  type: z.string().optional(),
+  body: z.string().optional(),
+})
 
 /**
  * Pick the value at fractional position `p` from a sorted array. Returns
@@ -863,13 +884,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
         404,
       )
 
-    const body = await c.req.json<{
-      name: string
-      description: string
-      type: string
-      body: string
-    }>()
-    if (!body.name?.trim()) return c.json({ error: 'name is required' }, 400)
+    const parsed = MemoryCreateBodySchema.safeParse(await c.req.json())
+    if (!parsed.success) return c.json({ error: parsed.error.message }, 400)
+    const { name, description, type, body: bodyText } = parsed.data
 
     const memoryDir = projectMemoryDir(resolved.cwd)
     mkdirSync(memoryDir, { recursive: true })
@@ -880,15 +897,15 @@ export function projectsRouter(db: Database): OpenAPIHono {
         )
       : []
 
-    const filename = deriveFilename(body.name, existingFiles)
+    const filename = deriveFilename(name, existingFiles)
     const filePath = join(memoryDir, filename)
     const tmpPath = `${filePath}.tmp`
 
     const fileContent = serializeMemoryFile({
-      name: body.name.trim(),
-      description: (body.description ?? '').trim(),
-      type: (body.type ?? 'project').trim(),
-      body: (body.body ?? '').trim(),
+      name,
+      description,
+      type,
+      body: bodyText,
     })
 
     await Bun.write(tmpPath, fileContent)
@@ -935,12 +952,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const current = parseMemoryFrontmatter(existing)
     const currentBody = parseMemoryBody(existing)
 
-    const patch = await c.req.json<{
-      name?: string
-      description?: string
-      type?: string
-      body?: string
-    }>()
+    const patchParsed = MemoryPatchBodySchema.safeParse(await c.req.json())
+    if (!patchParsed.success)
+      return c.json({ error: patchParsed.error.message }, 400)
+    const patch = patchParsed.data
 
     const fileContent = serializeMemoryFile({
       name: (patch.name ?? current.name).trim(),

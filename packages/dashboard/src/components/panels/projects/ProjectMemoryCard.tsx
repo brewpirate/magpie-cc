@@ -119,16 +119,22 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
   }
 
   const openEdit = async (item: ProjectMemoryItem) => {
-    const detail = await api.projectMemoryDetail(hash, item.filename)
-    setEditor({
-      filename: detail.filename,
-      name: detail.name,
-      description: detail.description,
-      type: (MEMORY_TYPES.includes(detail.type as MemoryType)
-        ? detail.type
-        : 'project') as MemoryType,
-      body: detail.body,
-    })
+    try {
+      const detail = await api.projectMemoryDetail(hash, item.filename)
+      setEditor({
+        filename: detail.filename,
+        name: detail.name,
+        description: detail.description,
+        type: (MEMORY_TYPES.includes(detail.type as MemoryType)
+          ? detail.type
+          : 'project') as MemoryType,
+        body: detail.body,
+      })
+    } catch (error) {
+      setSaveError(
+        error instanceof Error ? error.message : 'Failed to load memory entry',
+      )
+    }
     setSheetOpen(true)
   }
 
