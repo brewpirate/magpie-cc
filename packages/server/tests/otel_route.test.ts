@@ -52,8 +52,8 @@ async function postLogs(payload: unknown): Promise<Response> {
 
 describe('POST /logs persistence', () => {
   test('valid batch inserts row and persists last_otlp_ingest', async () => {
-    const res = await postLogs(validLogPayload)
-    expect(res.status).toBe(200)
+    const response = await postLogs(validLogPayload)
+    expect(response.status).toBe(200)
 
     const eventCount = db
       .prepare('SELECT COUNT(*) AS n FROM otel_events')
@@ -71,8 +71,8 @@ describe('POST /logs persistence', () => {
   test('schema-mismatched batch persists drop_reason in last_otlp_ingest', async () => {
     // Hono body validation accepts any object via z.record(); inner OTLP
     // shape mismatch (resourceLogs not an array) is what triggers the drop.
-    const res = await postLogs({ resourceLogs: 'not-an-array' })
-    expect(res.status).toBe(200)
+    const response = await postLogs({ resourceLogs: 'not-an-array' })
+    expect(response.status).toBe(200)
 
     const ingest = readLastOtlpIngest(db)
     expect(ingest).not.toBeNull()
@@ -99,11 +99,11 @@ describe('GET /system/sync-status surfaces OTLP ingest', () => {
   test('returns combined { sync, otlp } with otlp populated after ingest', async () => {
     await postLogs(validLogPayload)
 
-    const res = await healthApp.fetch(
+    const response = await healthApp.fetch(
       new Request('http://localhost/system/sync-status', { method: 'GET' }),
     )
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as {
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as {
       sync: unknown
       otlp: LastOtlpIngest | null
     }
@@ -114,11 +114,11 @@ describe('GET /system/sync-status surfaces OTLP ingest', () => {
   })
 
   test('returns null otlp when no ingest has happened', async () => {
-    const res = await healthApp.fetch(
+    const response = await healthApp.fetch(
       new Request('http://localhost/system/sync-status', { method: 'GET' }),
     )
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as {
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as {
       sync: unknown
       otlp: LastOtlpIngest | null
     }
@@ -130,20 +130,20 @@ describe('GET /system/sync-status surfaces OTLP ingest', () => {
 describe('GET /system/health surfaces last-batch drops', () => {
   test('otel_drops_total reflects most recent batch dropped_count', async () => {
     await postLogs({ resourceLogs: 'not-an-array' })
-    const res = await healthApp.fetch(
+    const response = await healthApp.fetch(
       new Request('http://localhost/system/health', { method: 'GET' }),
     )
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as { otel_drops_total: number }
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { otel_drops_total: number }
     expect(body.otel_drops_total).toBe(1)
   })
 
   test('otel_drops_total is 0 when no ingest has happened', async () => {
-    const res = await healthApp.fetch(
+    const response = await healthApp.fetch(
       new Request('http://localhost/system/health', { method: 'GET' }),
     )
-    expect(res.status).toBe(200)
-    const body = (await res.json()) as { otel_drops_total: number }
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as { otel_drops_total: number }
     expect(body.otel_drops_total).toBe(0)
   })
 })
