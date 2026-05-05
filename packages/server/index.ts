@@ -1,10 +1,12 @@
+import { statSync } from 'node:fs'
+import { PinoAdapter, setDefaultAdapter } from '@helios/core'
 import { OpenAPIHono } from '@hono/zod-openapi'
-import { apiReference } from '@scalar/hono-api-reference'
+import { Scalar } from '@scalar/hono-api-reference'
 import { serveStatic } from 'hono/bun'
 import { cors } from 'hono/cors'
-
 import { getDb } from './db'
 import { createDispatcher } from './lib/dispatcher'
+import { readLogFilePath } from './lib/logging-config'
 import { runRetention } from './lib/retention'
 import { materializeSchedules } from './lib/scheduler'
 import { syncSessions } from './lib/sync_sessions'
@@ -25,13 +27,12 @@ import {
   validateTotpSession,
 } from './lib/totp-sessions'
 import { accountsRouter } from './routes/accounts'
-import { projectsRouter } from './routes/projects'
+import { ccSettingsRouter } from './routes/cc_settings'
 import {
   configRouter,
   readCorsOrigins,
   readTotpSessionDuration,
 } from './routes/config'
-import { ccSettingsRouter } from './routes/cc_settings'
 import { decisionsRouter } from './routes/decisions'
 import { diaryRouter } from './routes/diary'
 import { firehoseRouter } from './routes/firehose'
@@ -40,6 +41,7 @@ import { inboxRouter } from './routes/inbox'
 import { mcpRouter } from './routes/mcp'
 import { observabilityRouter } from './routes/observability'
 import { otelRouter } from './routes/otel'
+import { projectsRouter } from './routes/projects'
 import { schedulesRouter } from './routes/schedules'
 import { sessionsRouter } from './routes/sessions'
 import { skillsRouter } from './routes/skills'
@@ -51,6 +53,22 @@ const HOST = process.env.HOST ?? '127.0.0.1'
 const SYNC_INTERVAL = parseInt(process.env.CC_SYNC_INTERVAL ?? '120', 10) * 1000
 
 const db = getDb()
+
+// Configure log destination before any request handler runs. The proxy
+// loggers in lib/* will pick up the new adapter on their next call.
+const logFilePath = readLogFilePath(db)
+if (logFilePath) {
+  let resolvedLogPath = logFilePath
+  try {
+    if (statSync(logFilePath).isDirectory()) {
+      resolvedLogPath = `${logFilePath}/server.log`
+    }
+  } catch {
+    // path doesn't exist yet — treat as a file path, pino will create it
+  }
+  setDefaultAdapter(new PinoAdapter({ destinationFile: resolvedLogPath }))
+}
+
 const dispatcher = createDispatcher({ db })
 const app = new OpenAPIHono()
 
@@ -216,7 +234,7 @@ app.doc('/api/openapi.json', {
 })
 app.get(
   '/api/docs',
-  apiReference({
+  Scalar({
     url: '/api/openapi.json',
     pageTitle: 'Command Centre',
   }),

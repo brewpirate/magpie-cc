@@ -30,24 +30,44 @@ class PinoBoundLogger implements BoundLogger {
  * passed to {@link createLogger}. Log level is read from the `LOG_LEVEL`
  * environment variable, defaulting to `'info'`.
  *
+ * Pass `destinationFile` to write logs to a file in addition to stdout.
+ * The file must be in a directory that already exists.
+ *
  * @example
  * ```typescript
- * const logger = createLogger('sessions')                       // default pino
+ * const logger = createLogger('sessions')                       // default pino → stdout
  * const logger = createLogger('sessions', {
- *   adapter: new PinoAdapter({ level: 'debug' })               // custom options
+ *   adapter: new PinoAdapter({ destinationFile: '/var/log/app.log' })
  * })
  * ```
  */
 export class PinoAdapter implements LoggerAdapter {
   private readonly rootLogger: Logger
 
-  constructor(options?: LoggerOptions) {
-    this.rootLogger = pino({
-      level:
-        (typeof process !== 'undefined' ? process.env.LOG_LEVEL : undefined) ??
-        'info',
-      ...options,
-    })
+  constructor(options?: LoggerOptions & { destinationFile?: string }) {
+    const { destinationFile, ...pinoOptions } = options ?? {}
+    const level =
+      (typeof process !== 'undefined' ? process.env.LOG_LEVEL : undefined) ??
+      'info'
+
+    if (destinationFile) {
+      this.rootLogger = pino(
+        { level, ...pinoOptions },
+        pino.multistream([
+          { stream: process.stdout, level },
+          {
+            stream: pino.destination({
+              dest: destinationFile,
+              append: true,
+              sync: false,
+            }),
+            level,
+          },
+        ]),
+      )
+    } else {
+      this.rootLogger = pino({ level, ...pinoOptions })
+    }
   }
 
   createRootLogger(module: string): BoundLogger {

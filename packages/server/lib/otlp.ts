@@ -1,6 +1,9 @@
 import type { Database } from 'bun:sqlite'
+import { createLogger } from '@helios/core'
 import { z } from 'zod'
 import { execWrite } from '../db'
+
+const logger = createLogger('otlp')
 
 // ---- OTLP/HTTP JSON structure ----
 // attributes is [{key, value: {stringValue | intValue | boolValue | doubleValue}}]
@@ -244,7 +247,16 @@ export function insertLogBatch(
     }
   })
 
-  return { inserted, dropped }
+  const result = { inserted, dropped }
+  if (dropped.length > 0) {
+    logger.warn(
+      { inserted, dropped: dropped.length },
+      'otlp log batch: records dropped',
+    )
+  } else {
+    logger.debug({ inserted }, 'otlp log batch inserted')
+  }
+  return result
 }
 
 type PreparedRow = { row: ReadonlyArray<string | number | null> }
@@ -399,7 +411,16 @@ export function insertMetricBatch(
     }
   })
 
-  return { inserted, dropped }
+  const metricResult = { inserted, dropped }
+  if (dropped.length > 0) {
+    logger.warn(
+      { inserted, dropped: dropped.length },
+      'otlp metric batch: records dropped',
+    )
+  } else {
+    logger.debug({ inserted }, 'otlp metric batch inserted')
+  }
+  return metricResult
 }
 
 // ---- system_state persistence ----

@@ -4,8 +4,7 @@ export type { BoundLogger, LoggerAdapter } from './logger/index'
 export {
   createLogger,
   PinoAdapter,
-  WinstonAdapter,
-  type WinstonLike,
+  setDefaultAdapter,
 } from './logger/index'
 export type {
   ApiError,
@@ -18,6 +17,33 @@ export { ErrorSchema, OkSchema, RangeQuery, UuidParam } from './schemas/common'
 export type { McpServer, McpTool } from './schemas/mcp'
 // Schemas — MCP
 export { McpServerSchema, McpToolSchema } from './schemas/mcp'
+// Schemas — observability route response shapes
+export type {
+  AttentionIssue,
+  CacheRegressionResponse,
+  CacheResponse,
+  CompactionCliffResponse,
+  CostByOutcomeResponse,
+  DecisionLatencyResponse,
+  EditMissesResponse,
+  TokenUsageDay,
+  TokenUsageResponse,
+  ToolLatency,
+  ToolSequencesResponse,
+} from './schemas/observability'
+export {
+  AttentionIssueSchema,
+  CacheRegressionResponseSchema,
+  CacheResponseSchema,
+  CompactionCliffResponseSchema,
+  CostByOutcomeResponseSchema,
+  DecisionLatencyResponseSchema,
+  EditMissesResponseSchema,
+  TokenUsageDaySchema,
+  TokenUsageResponseSchema,
+  ToolLatencySchema,
+  ToolSequencesResponseSchema,
+} from './schemas/observability'
 export type {
   LiveSession,
   Session,
@@ -56,41 +82,13 @@ export {
   TaskSchema,
 } from './schemas/task'
 
-// Schemas — observability route response shapes
-export type {
-  AttentionIssue,
-  CacheResponse,
-  CacheRegressionResponse,
-  CompactionCliffResponse,
-  CostByOutcomeResponse,
-  DecisionLatencyResponse,
-  EditMissesResponse,
-  ToolLatency,
-  ToolSequencesResponse,
-  TokenUsageDay,
-  TokenUsageResponse,
-} from './schemas/observability'
-export {
-  AttentionIssueSchema,
-  CacheRegressionResponseSchema,
-  CacheResponseSchema,
-  CompactionCliffResponseSchema,
-  CostByOutcomeResponseSchema,
-  DecisionLatencyResponseSchema,
-  EditMissesResponseSchema,
-  ToolLatencySchema,
-  ToolSequencesResponseSchema,
-  TokenUsageDaySchema,
-  TokenUsageResponseSchema,
-} from './schemas/observability'
-
 // Schemas — tokens route response shapes
 export type {
-  TokensCacheLeverageResponse,
   TokensByModelResponse,
   TokensByModelRow,
   TokensByProjectResponse,
   TokensByProjectRow,
+  TokensCacheLeverageResponse,
   TokensPromptDistributionResponse,
   TokensSessionRow,
   TokensSessionsResponse,

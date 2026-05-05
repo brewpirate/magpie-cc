@@ -563,3 +563,9 @@ export const ProjectMemoryAuditSchema = z.object({
   ok: z.boolean(),
 })
 export type ProjectMemoryAudit = z.infer<typeof ProjectMemoryAuditSchema>
+
+export const LoggingConfigSchema = z.object({
+  debugEnabled: z.boolean(),
+  filePath: z.string().nullable(),
+})
+export type LoggingConfig = z.infer<typeof LoggingConfigSchema>

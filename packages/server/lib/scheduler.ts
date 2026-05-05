@@ -1,7 +1,9 @@
 import type { Database } from 'bun:sqlite'
-import { nextFireAt } from '@helios/core'
+import { createLogger, nextFireAt } from '@helios/core'
 import { randomUUID } from 'crypto'
 import { execWrite } from '../db'
+
+const logger = createLogger('scheduler')
 
 export function materializeSchedules(db: Database): void {
   const now = new Date()
@@ -25,6 +27,11 @@ export function materializeSchedules(db: Database): void {
   for (const sched of due) {
     const taskId = randomUUID()
     const next = nextFireAt(sched.cron, now)
+
+    logger.info(
+      { scheduleId: sched.schedule_id, title: sched.title, taskId },
+      'schedule fired',
+    )
 
     execWrite(db, () => {
       db.prepare(`

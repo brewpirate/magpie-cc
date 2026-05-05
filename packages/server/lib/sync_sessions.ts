@@ -2,8 +2,11 @@ import type { Database } from 'bun:sqlite'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { createLogger } from '@helios/core'
 import { z } from 'zod'
 import { execWrite, getDb } from '../db'
+
+const logger = createLogger('sync-sessions')
 
 const TEN_MINUTES_MS = 10 * 60 * 1000
 const DEFAULT_PROJECTS_PATH = join(homedir(), '.claude', 'projects')
@@ -289,6 +292,8 @@ export async function syncSessions(
     return result // ~/.claude/projects not found — nothing to sync
   }
 
+  logger.debug({ fileCount: projectDirs.length }, 'sync-sessions started')
+
   for (const projDir of projectDirs) {
     const projPath = join(projectsPath, projDir)
     let jsonlFiles: string[]
@@ -512,14 +517,26 @@ export async function syncSessions(
         result.toolCallsSynced += toolCalls.length
         result.tokenRecordsSynced += acc.tokensByDay.size
       } catch (err) {
+        const message = err instanceof Error ? err.message : String(err)
         result.errorCount++
-        result.errors.push({
-          file: fullPath,
-          message: err instanceof Error ? err.message : String(err),
-        })
+        result.errors.push({ file: fullPath, message })
+        logger.warn(
+          { file: fullPath, error: message },
+          'sync-sessions file error',
+        )
       }
     }
   }
+
+  logger.info(
+    {
+      sessions: result.sessionsSynced,
+      tokens: result.tokenRecordsSynced,
+      toolCalls: result.toolCallsSynced,
+      errors: result.errorCount,
+    },
+    'sync-sessions complete',
+  )
 
   return result
 }

@@ -3,7 +3,11 @@ import { createFileRoute } from '@tanstack/react-router'
 import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useState } from 'react'
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
-import { useAccounts, useTerminalConfig } from '@/hooks/useQueries'
+import {
+  useAccounts,
+  useLoggingConfig,
+  useTerminalConfig,
+} from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { TERMINAL_THEMES } from '@/lib/terminal-themes'
 
@@ -666,6 +670,110 @@ function AccountsSection() {
   )
 }
 
+// ─── Logging Settings ─────────────────────────────────────────────────────────
+
+function LoggingSettingsSection() {
+  const queryClient = useQueryClient()
+  const { data: loggingConfig, isLoading } = useLoggingConfig()
+
+  const [debugEnabled, setDebugEnabled] = useState<boolean>(
+    loggingConfig?.debugEnabled ?? false,
+  )
+  const [filePath, setFilePath] = useState<string>(
+    loggingConfig?.filePath ?? '',
+  )
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [savedOk, setSavedOk] = useState(false)
+
+  useEffect(() => {
+    if (loggingConfig) {
+      setDebugEnabled(loggingConfig.debugEnabled)
+      setFilePath(loggingConfig.filePath ?? '')
+    }
+  }, [loggingConfig])
+
+  async function saveSettings() {
+    setIsSaving(true)
+    setSaveError(null)
+    setSavedOk(false)
+    try {
+      await api.saveLoggingConfig({
+        debugEnabled,
+        filePath: filePath.trim() === '' ? null : filePath.trim(),
+      })
+      await queryClient.invalidateQueries({ queryKey: ['loggingConfig'] })
+      setSavedOk(true)
+      setTimeout(() => setSavedOk(false), 2000)
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : 'Save failed')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  if (isLoading) {
+    return <p className="text-text-dim text-xs">Loading…</p>
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-1.5">
+        <label className="flex cursor-pointer items-center gap-3">
+          <input
+            type="checkbox"
+            checked={debugEnabled}
+            onChange={(e) => setDebugEnabled(e.target.checked)}
+            className="h-4 w-4 rounded border-border accent-accent"
+          />
+          <span className="text-sm text-text">Debug mode</span>
+        </label>
+        <p className="text-text-dim text-xs">
+          Logs raw OTLP payloads at debug level on every ingest. Takes effect
+          immediately — no restart required.
+        </p>
+      </div>
+
+      <div className="space-y-1.5">
+        <label htmlFor="log-file-path" className="text-text-subtle text-xs">
+          Log file path
+        </label>
+        <p className="text-text-dim text-xs">
+          File path to write structured NDJSON logs (in addition to stdout). Can
+          be a directory — server appends{' '}
+          <code className="font-mono">/server.log</code> automatically. Takes
+          effect on next server restart.
+        </p>
+        <input
+          id="log-file-path"
+          type="text"
+          value={filePath}
+          onChange={(e) => setFilePath(e.target.value)}
+          placeholder="/home/user/.magpie/logs/server.log"
+          className="w-full max-w-md rounded border border-border bg-surface-2 px-3 py-1.5 font-mono text-sm text-text focus:border-accent focus:outline-none"
+        />
+      </div>
+
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={saveSettings}
+          disabled={isSaving}
+          className="rounded-lg border border-accent/40 bg-accent/10 px-4 py-1.5 text-accent text-xs transition-colors hover:bg-accent/20 disabled:opacity-50"
+        >
+          {isSaving ? 'Saving…' : 'Save'}
+        </button>
+        {savedOk && (
+          <span className="font-mono text-status-green text-xs">Saved</span>
+        )}
+        {saveError && (
+          <span className="font-mono text-status-red text-xs">{saveError}</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 function ConfigPage() {
@@ -675,6 +783,10 @@ function ConfigPage() {
 
       <CollapsibleSection id="config-terminal" title="Terminal Settings">
         <TerminalSettingsSection />
+      </CollapsibleSection>
+
+      <CollapsibleSection id="config-logging" title="Logging">
+        <LoggingSettingsSection />
       </CollapsibleSection>
 
       <CollapsibleSection id="config-accounts" title="Accounts">
