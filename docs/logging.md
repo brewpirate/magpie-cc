@@ -38,6 +38,7 @@ Filter log lines by `module` to narrow to a subsystem:
 | `scheduler` | `lib/scheduler.ts` — cron schedule materialisation |
 | `terminal` | `lib/terminal_ws.ts` — terminal PTY lifecycle |
 | `otlp` | `lib/otlp.ts` — OTLP batch insert stats |
+| `otel-route` | `routes/otel.ts` — raw OTLP payload debug capture (debug mode only) |
 
 ## Debug Mode
 
@@ -50,7 +51,7 @@ When enabled:
 
 Example debug line:
 ```json
-{"level":20,"time":1746000000000,"module":"otlp","payload":{...},"msg":"OTLP raw payload received"}
+{"level":20,"time":1746000000000,"module":"otel-route","payload":{...},"msg":"OTLP raw payload received"}
 ```
 
 ## Log File Path

@@ -7,25 +7,16 @@ import {
   readLogDebugEnabled,
   readLogFilePath,
 } from '../lib/logging-config'
+import {
+  readSystemStateValue,
+  writeSystemStateValue,
+} from '../lib/system-state'
 import { getTotpSecret } from '../lib/totp'
 
 const TOTP_SESSION_DURATION_KEY = 'terminal_totp_session_duration_minutes'
 const CORS_ORIGINS_KEY = 'terminal_cors_origins'
 const DEFAULT_SESSION_DURATION = 60
 const DEFAULT_CORS_ORIGINS = '*'
-
-function readSystemStateValue(db: Database, key: string): string | null {
-  const row = db
-    .prepare(`SELECT value FROM system_state WHERE key=?`)
-    .get(key) as { value: string } | undefined
-  return row?.value ?? null
-}
-
-function writeSystemStateValue(db: Database, key: string, value: string): void {
-  db.prepare(
-    `INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES (?, ?, ?)`,
-  ).run(key, value, new Date().toISOString())
-}
 
 /**
  * Reads the current cors origins setting from system_state.

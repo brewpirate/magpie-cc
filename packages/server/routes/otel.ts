@@ -9,7 +9,7 @@ import {
   recordLastOtlpIngest,
 } from '../lib/otlp'
 
-const logger = createLogger('otlp')
+const logger = createLogger('otel-route')
 
 // OTLP payloads are complex/untyped — accept any JSON object
 const OtlpBody = z.record(z.string(), z.unknown())

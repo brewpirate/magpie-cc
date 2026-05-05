@@ -1,14 +1,8 @@
 import type { Database } from 'bun:sqlite'
+import { readSystemStateValue } from './system-state'
 
 export const LOG_DEBUG_ENABLED_KEY = 'log_debug_enabled'
 export const LOG_FILE_PATH_KEY = 'log_file_path'
-
-function readSystemStateValue(db: Database, key: string): string | null {
-  const row = db
-    .prepare(`SELECT value FROM system_state WHERE key=?`)
-    .get(key) as { value: string } | undefined
-  return row?.value ?? null
-}
 
 /**
  * Returns true when the operator has enabled debug mode via the config UI.
