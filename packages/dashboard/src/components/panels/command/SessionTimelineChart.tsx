@@ -108,7 +108,7 @@ export function SessionTimelineChart({
 
   if (isLoading) {
     return (
-      <div className="py-8 text-center font-mono text-text-dim text-xs">
+      <div className="py-8 text-center font-mono text-muted-foreground text-xs">
         Loading timeline…
       </div>
     )
@@ -341,43 +341,43 @@ function SessionTimelineChartInner({
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-        <span className="text-text-subtle">Lanes</span>
-        <span className="text-text-dim">·</span>
-        <span className="text-text-dim">
+        <span className="text-muted-foreground">Lanes</span>
+        <span className="text-muted-foreground">·</span>
+        <span className="text-muted-foreground">
           {main_lane.length} main · {agent_lanes.length} agents ·{' '}
           {skill_markers.length} skills · {error_markers.length} errors
         </span>
-        <span className="text-text-dim">·</span>
-        <span className="text-text-dim">{fmtRel(duration_ms)}</span>
+        <span className="text-muted-foreground">·</span>
+        <span className="text-muted-foreground">{fmtRel(duration_ms)}</span>
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
             onClick={() => setHideAgents(!hideAgents)}
-            className={`rounded border px-1.5 py-0.5 ${hideAgents ? 'border-border text-text-subtle' : 'border-accent/40 text-accent'}`}
+            className={`rounded border px-1.5 py-0.5 ${hideAgents ? 'border-border text-muted-foreground' : 'border-primary/40 text-primary'}`}
           >
             agents
           </button>
           <button
             type="button"
             onClick={() => setHideSkills(!hideSkills)}
-            className={`rounded border px-1.5 py-0.5 ${hideSkills ? 'border-border text-text-subtle' : 'border-status-green/40 text-status-green'}`}
+            className={`rounded border px-1.5 py-0.5 ${hideSkills ? 'border-border text-muted-foreground' : 'border-status-green/40 text-status-green'}`}
           >
             skills
           </button>
           <button
             type="button"
             onClick={() => setHideErrors(!hideErrors)}
-            className={`rounded border px-1.5 py-0.5 ${hideErrors ? 'border-border text-text-subtle' : 'border-status-red/40 text-status-red'}`}
+            className={`rounded border px-1.5 py-0.5 ${hideErrors ? 'border-border text-muted-foreground' : 'border-status-red/40 text-status-red'}`}
           >
             errors
           </button>
-          <span className="mx-1 text-text-dim">·</span>
+          <span className="mx-1 text-muted-foreground">·</span>
           {([1, 2, 4] as const).map((z) => (
             <button
               key={z}
               type="button"
               onClick={() => setZoom(z)}
-              className={`rounded border px-1.5 py-0.5 ${zoom === z ? 'border-accent text-accent' : 'border-border text-text-subtle hover:text-text'}`}
+              className={`rounded border px-1.5 py-0.5 ${zoom === z ? 'border-primary text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}
             >
               {z}x
             </button>
@@ -387,7 +387,7 @@ function SessionTimelineChartInner({
 
       <div
         ref={containerRef}
-        className="relative max-h-[60vh] overflow-x-auto overflow-y-auto rounded-lg border border-border bg-surface"
+        className="relative max-h-[60vh] overflow-x-auto overflow-y-auto rounded-lg border border-border bg-card"
       >
         <svg
           aria-hidden="true"
@@ -422,7 +422,7 @@ function SessionTimelineChartInner({
                 <text
                   x={3}
                   y={AXIS_HEIGHT - 8}
-                  className="fill-text-subtle font-mono"
+                  className="fill-muted-foreground font-mono"
                   fontSize="10"
                 >
                   {t.label}
@@ -437,7 +437,7 @@ function SessionTimelineChartInner({
                 width={Math.max(2, brushOverlay.x2 - brushOverlay.x1)}
                 height={totalHeight - AXIS_HEIGHT}
                 fill="currentColor"
-                className="text-accent/10"
+                className="text-primary/10"
                 pointerEvents="none"
               />
             )}
@@ -447,7 +447,7 @@ function SessionTimelineChartInner({
           <text
             x={8}
             y={mainRowY + LANE_HEIGHT * 0.7}
-            className="fill-text-dim font-mono"
+            className="fill-muted-foreground font-mono"
             fontSize="11"
           >
             Main
@@ -506,7 +506,7 @@ function SessionTimelineChartInner({
                   x={LABEL_WIDTH - 6}
                   y={y + LANE_HEIGHT * 0.7}
                   textAnchor="end"
-                  className="cursor-pointer fill-text-dim font-mono hover:fill-accent"
+                  className="cursor-pointer fill-muted-foreground font-mono hover:fill-primary"
                   fontSize="10"
                 >
                   {truncate(ag.label, 24)}
@@ -556,7 +556,7 @@ function SessionTimelineChartInner({
               <text
                 x={8}
                 y={skillRowY + MARKER_ROW_HEIGHT * 0.8}
-                className="fill-text-dim font-mono"
+                className="fill-muted-foreground font-mono"
                 fontSize="10"
               >
                 Skills
@@ -638,13 +638,13 @@ function SessionTimelineChartInner({
 
       {/* Selected event details */}
       {detailEvent && (
-        <div className="rounded-lg border border-border bg-surface px-3 py-2 font-mono text-xs">
+        <div className="rounded-lg border border-border bg-card px-3 py-2 font-mono text-xs">
           <div className="mb-1 flex items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="kicker">{detailEvent.lane}</span>
-              <span className="text-text">{detailEvent.tool_name}</span>
+              <span className="text-foreground">{detailEvent.tool_name}</span>
               {detailEvent.agent_label && (
-                <span className="text-text-dim">
+                <span className="text-muted-foreground">
                   · {detailEvent.agent_label}
                 </span>
               )}
@@ -652,30 +652,30 @@ function SessionTimelineChartInner({
             <button
               type="button"
               onClick={() => setSelected(null)}
-              className="text-text-subtle hover:text-text"
+              className="text-muted-foreground hover:text-foreground"
               aria-label="Clear selection"
             >
               ✕
             </button>
           </div>
-          <div className="grid grid-cols-2 gap-2 text-text-dim sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 text-muted-foreground sm:grid-cols-4">
             <div>
-              <span className="text-text-subtle">at</span>{' '}
+              <span className="text-muted-foreground">at</span>{' '}
               {fmtRel(detailEvent.timestamp_ms - started_ms)}
             </div>
             <div>
-              <span className="text-text-subtle">duration</span>{' '}
+              <span className="text-muted-foreground">duration</span>{' '}
               {detailEvent.duration_ms != null
                 ? fmtRel(detailEvent.duration_ms)
                 : '—'}
             </div>
             <div className="truncate">
-              <span className="text-text-subtle">tool_use_id</span>{' '}
+              <span className="text-muted-foreground">tool_use_id</span>{' '}
               {detailEvent.tool_use_id.slice(0, 14)}…
             </div>
             {detailEvent.agent_id && (
               <div className="truncate">
-                <span className="text-text-subtle">agent_id</span>{' '}
+                <span className="text-muted-foreground">agent_id</span>{' '}
                 {detailEvent.agent_id.slice(0, 14)}…
               </div>
             )}
@@ -694,7 +694,7 @@ function SessionTimelineChartInner({
                   detailEvent.tool_use_id,
                 )
               }
-              className="mt-2 text-accent hover:underline"
+              className="mt-2 text-primary hover:underline"
             >
               ↗ Open subagent drawer
             </button>

@@ -28,10 +28,10 @@ export function SkillCostCard() {
           {AUTONOMY_LEVELS.map((level) => {
             const levelColorMap: Record<string, string> = {
               deny: 'text-status-red',
-              auto: 'text-accent',
+              auto: 'text-primary',
               ask: 'text-status-amber',
             }
-            const levelColor = levelColorMap[level] ?? 'text-text'
+            const levelColor = levelColorMap[level] ?? 'text-foreground'
             return (
               <div key={level} className="flex flex-col">
                 <span className="kicker">{level}</span>
@@ -43,7 +43,7 @@ export function SkillCostCard() {
           })}
           <div className="ml-auto flex flex-col text-right">
             <span className="kicker">total</span>
-            <span className="font-bold font-mono text-2xl text-text">
+            <span className="font-bold font-mono text-2xl text-foreground">
               {skills.length}
             </span>
           </div>

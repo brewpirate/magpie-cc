@@ -47,15 +47,15 @@ function FieldRow({
   return (
     <div className="flex items-start gap-4 border-border border-b py-3 last:border-0">
       <div className="flex w-52 shrink-0 items-center gap-1.5 pt-1">
-        <span className="text-sm text-text-dim">{label}</span>
+        <span className="text-sm text-muted-foreground">{label}</span>
         <Tooltip content={tooltip}>
-          <HelpCircle size={12} className="cursor-help text-text-subtle" />
+          <HelpCircle size={12} className="cursor-help text-muted-foreground" />
         </Tooltip>
       </div>
       <div className="min-w-0 flex-1">
         {children}
         {helpText && (
-          <p className="mt-1 text-text-subtle text-xs">{helpText}</p>
+          <p className="mt-1 text-muted-foreground text-xs">{helpText}</p>
         )}
       </div>
     </div>
@@ -63,7 +63,7 @@ function FieldRow({
 }
 
 const INPUT_CLS =
-  'w-full bg-surface-2 border border-border rounded px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none'
+  'w-full bg-muted border border-border rounded px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none'
 const SELECT_CLS = `${INPUT_CLS} appearance-none`
 
 function ToggleField({
@@ -81,10 +81,10 @@ function ToggleField({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 rounded accent-[--color-accent]"
-        style={{ accentColor: 'var(--color-accent, #4d7cff)' }}
+        className="h-4 w-4 rounded accent-[--color-primary]"
+        style={{ accentColor: 'var(--color-primary, #4d7cff)' }}
       />
-      {label && <span className="text-sm text-text-dim">{label}</span>}
+      {label && <span className="text-sm text-muted-foreground">{label}</span>}
     </label>
   )
 }
@@ -148,7 +148,7 @@ function KeyValueEditor({
               )
             }
             placeholder={keyPlaceholder}
-            className="w-2/5 rounded border border-border bg-surface-2 px-3 py-1.5 font-mono text-sm text-text focus:border-accent focus:outline-none"
+            className="w-2/5 rounded border border-border bg-muted px-3 py-1.5 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
           />
           <input
             value={row.value}
@@ -160,12 +160,12 @@ function KeyValueEditor({
               )
             }
             placeholder={valuePlaceholder}
-            className="flex-1 rounded border border-border bg-surface-2 px-3 py-1.5 font-mono text-sm text-text focus:border-accent focus:outline-none"
+            className="flex-1 rounded border border-border bg-muted px-3 py-1.5 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
           />
           <button
             type="button"
             onClick={() => update(rows.filter((r) => r.id !== row.id))}
-            className="shrink-0 p-1 text-text-subtle transition-colors hover:text-status-red"
+            className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove row"
           >
             <Trash2 size={14} />
@@ -177,7 +177,7 @@ function KeyValueEditor({
         onClick={() =>
           update([...rows, { id: String(Date.now()), key: '', value: '' }])
         }
-        className="flex items-center gap-1.5 px-1 py-1 text-text-subtle text-xs transition-colors hover:text-text"
+        className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
       >
         <Plus size={13} />
         Add row
@@ -230,12 +230,12 @@ function StringListEditor({
               )
             }
             placeholder={placeholder}
-            className={`flex-1 rounded border border-border bg-surface-2 px-3 py-1.5 font-mono text-sm text-text focus:border-accent focus:outline-none`}
+            className={`flex-1 rounded border border-border bg-muted px-3 py-1.5 font-mono text-sm text-foreground focus:border-primary focus:outline-none`}
           />
           <button
             type="button"
             onClick={() => update(rows.filter((r) => r.id !== row.id))}
-            className="shrink-0 p-1 text-text-subtle transition-colors hover:text-status-red"
+            className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove entry"
           >
             <Trash2 size={14} />
@@ -245,7 +245,7 @@ function StringListEditor({
       <button
         type="button"
         onClick={() => update([...rows, { id: String(Date.now()), value: '' }])}
-        className="flex items-center gap-1.5 px-1 py-1 text-text-subtle text-xs transition-colors hover:text-text"
+        className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
       >
         <Plus size={13} />
         Add entry
@@ -303,13 +303,13 @@ function HookRulesEditor({
       {rows.map((row) => (
         <div
           key={row.id}
-          className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 p-3"
+          className="flex items-start gap-2 rounded-lg border border-border bg-muted p-3"
         >
           <div className="grid flex-1 grid-cols-2 gap-2">
             <div>
               <label
                 htmlFor={`hook-matcher-${row.id}`}
-                className="mb-1 block text-text-subtle text-xs"
+                className="mb-1 block text-muted-foreground text-xs"
               >
                 Matcher
               </label>
@@ -324,13 +324,13 @@ function HookRulesEditor({
                   )
                 }
                 placeholder="Bash"
-                className="w-full rounded border border-border bg-surface px-2 py-1 font-mono text-sm text-text focus:border-accent focus:outline-none"
+                className="w-full rounded border border-border bg-card px-2 py-1 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
             <div>
               <label
                 htmlFor={`hook-command-${row.id}`}
-                className="mb-1 block text-text-subtle text-xs"
+                className="mb-1 block text-muted-foreground text-xs"
               >
                 Command
               </label>
@@ -345,14 +345,14 @@ function HookRulesEditor({
                   )
                 }
                 placeholder="echo 'tool used'"
-                className="w-full rounded border border-border bg-surface px-2 py-1 font-mono text-sm text-text focus:border-accent focus:outline-none"
+                className="w-full rounded border border-border bg-card px-2 py-1 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
           </div>
           <button
             type="button"
             onClick={() => update(rows.filter((r) => r.id !== row.id))}
-            className="mt-5 shrink-0 p-1 text-text-subtle transition-colors hover:text-status-red"
+            className="mt-5 shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove rule"
           >
             <Trash2 size={14} />
@@ -367,7 +367,7 @@ function HookRulesEditor({
             { id: String(Date.now()), matcher: '', command: '' },
           ])
         }
-        className="flex items-center gap-1.5 px-1 py-1 text-text-subtle text-xs transition-colors hover:text-text"
+        className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
       >
         <Plus size={13} />
         Add rule
@@ -454,27 +454,27 @@ function HookSubSection({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between bg-surface-2 px-4 py-3 transition-colors hover:bg-surface"
+        className="flex w-full items-center justify-between bg-muted px-4 py-3 transition-colors hover:bg-card"
       >
         <div className="flex items-center gap-3">
           {open ? (
-            <ChevronDown size={13} className="text-text-subtle" />
+            <ChevronDown size={13} className="text-muted-foreground" />
           ) : (
-            <ChevronRight size={13} className="text-text-subtle" />
+            <ChevronRight size={13} className="text-muted-foreground" />
           )}
-          <span className="font-medium text-sm text-text">{type}</span>
+          <span className="font-medium text-sm text-foreground">{type}</span>
           {rules.length > 0 && (
-            <span className="font-mono text-accent text-xs">
+            <span className="font-mono text-primary text-xs">
               {rules.length} rule{rules.length !== 1 ? 's' : ''}
             </span>
           )}
         </div>
-        <span className="text-text-subtle text-xs">
+        <span className="text-muted-foreground text-xs">
           {HOOK_DESCRIPTIONS[type]}
         </span>
       </button>
       {open && (
-        <div className="bg-surface p-4">
+        <div className="bg-card p-4">
           <HookRulesEditor rules={rules} onChange={onChange} />
         </div>
       )}
@@ -580,10 +580,12 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {loading && <p className="text-text-dim text-xs">Loading backups…</p>}
+        {loading && (
+          <p className="text-muted-foreground text-xs">Loading backups…</p>
+        )}
         {error && <p className="font-mono text-status-red text-xs">{error}</p>}
         {!loading && backups !== null && backups.length === 0 && (
-          <p className="text-text-dim text-xs">
+          <p className="text-muted-foreground text-xs">
             No backups yet. Save any section to create the first backup.
           </p>
         )}
@@ -595,8 +597,10 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                 className="flex items-center justify-between gap-4 border-border border-b py-2.5 last:border-0"
               >
                 <div className="min-w-0 flex-1">
-                  <span className="text-sm text-text">{formatTs(b.ts)}</span>
-                  <span className="ml-3 font-mono text-text-subtle text-xs">
+                  <span className="text-sm text-foreground">
+                    {formatTs(b.ts)}
+                  </span>
+                  <span className="ml-3 font-mono text-muted-foreground text-xs">
                     {formatSize(b.size_bytes)}
                   </span>
                 </div>
@@ -607,7 +611,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                     disabled={
                       restoring === b.filename || deleting === b.filename
                     }
-                    className="rounded-lg border border-border px-3 py-1 text-text-dim text-xs transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-40"
+                    className="rounded-lg border border-border px-3 py-1 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
                   >
                     {restoring === b.filename ? 'Restoring…' : 'Restore'}
                   </button>
@@ -617,7 +621,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                     disabled={
                       restoring === b.filename || deleting === b.filename
                     }
-                    className="p-1 text-text-subtle transition-colors hover:text-status-red disabled:opacity-40"
+                    className="p-1 text-muted-foreground transition-colors hover:text-status-red disabled:opacity-40"
                     aria-label="Delete backup"
                   >
                     <Trash2 size={14} />
@@ -773,8 +777,8 @@ function ClaudeSettingsPage() {
     return (
       <div className="max-w-3xl space-y-6">
         <div>
-          <div className="mb-2 h-6 w-48 animate-pulse rounded bg-surface-2" />
-          <div className="h-4 w-96 animate-pulse rounded bg-surface-2" />
+          <div className="mb-2 h-6 w-48 animate-pulse rounded bg-muted" />
+          <div className="h-4 w-96 animate-pulse rounded bg-muted" />
         </div>
         {(['general', 'ux', 'env', 'permissions'] as const).map((section) => (
           <Card key={section}>
@@ -806,10 +810,12 @@ function ClaudeSettingsPage() {
     <div className="max-w-3xl space-y-6">
       {/* Page header */}
       <div>
-        <h2 className="font-semibold text-lg text-text">Claude Settings</h2>
-        <p className="mt-1 text-text-dim text-xs">
+        <h2 className="font-semibold text-lg text-foreground">
+          Claude Settings
+        </h2>
+        <p className="mt-1 text-muted-foreground text-xs">
           Manages{' '}
-          <code className="rounded bg-surface-2 px-1 font-mono">
+          <code className="rounded bg-muted px-1 font-mono">
             ~/.claude/settings.json
           </code>
           . Changes take effect in new Claude Code sessions.
@@ -1181,12 +1187,12 @@ function ClaudeSettingsPage() {
             />
           ))}
         </div>
-        <p className="mt-3 text-text-subtle text-xs">
+        <p className="mt-3 text-muted-foreground text-xs">
           Matcher examples:{' '}
-          <code className="rounded bg-surface-2 px-1 font-mono">Bash</code>,{' '}
-          <code className="rounded bg-surface-2 px-1 font-mono">*</code>,{' '}
-          <code className="rounded bg-surface-2 px-1 font-mono">Edit</code>.
-          Command runs in your default shell.
+          <code className="rounded bg-muted px-1 font-mono">Bash</code>,{' '}
+          <code className="rounded bg-muted px-1 font-mono">*</code>,{' '}
+          <code className="rounded bg-muted px-1 font-mono">Edit</code>. Command
+          runs in your default shell.
         </p>
       </SectionCard>
 

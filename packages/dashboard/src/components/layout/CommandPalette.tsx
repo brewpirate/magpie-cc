@@ -84,7 +84,7 @@ export function CommandPalette({
             onClick={onClose}
           />
           <motion.div
-            className="relative z-10 w-full max-w-lg overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
+            className="relative z-10 w-full max-w-lg overflow-hidden rounded-xl border border-border bg-card shadow-2xl"
             initial={{ opacity: 0, scale: 0.96, y: -8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.96, y: -8 }}
@@ -92,18 +92,18 @@ export function CommandPalette({
             data-testid="command-palette"
           >
             <div className="flex items-center gap-3 border-border border-b px-4 py-3">
-              <Search size={16} className="shrink-0 text-text-dim" />
+              <Search size={16} className="shrink-0 text-muted-foreground" />
               <input
                 ref={inputRef}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search pages…"
-                className="flex-1 bg-transparent text-sm text-text placeholder-text-subtle outline-none"
+                className="flex-1 bg-transparent text-sm text-foreground placeholder-muted-foreground outline-none"
               />
               <button
                 type="button"
                 onClick={onClose}
-                className="text-text-dim transition-colors hover:text-text"
+                className="text-muted-foreground transition-colors hover:text-foreground"
               >
                 <X size={14} />
               </button>
@@ -114,18 +114,18 @@ export function CommandPalette({
                   <button
                     type="button"
                     onClick={item.action}
-                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
+                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   >
-                    <span className="text-text-subtle">{item.icon}</span>
+                    <span className="text-muted-foreground">{item.icon}</span>
                     <span>{item.label}</span>
-                    <span className="ml-auto text-text-subtle text-xs">
+                    <span className="ml-auto text-muted-foreground text-xs">
                       {item.group}
                     </span>
                   </button>
                 </li>
               ))}
               {filtered.length === 0 && (
-                <li className="px-4 py-6 text-center text-sm text-text-subtle">
+                <li className="px-4 py-6 text-center text-sm text-muted-foreground">
                   No results
                 </li>
               )}

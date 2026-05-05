@@ -55,28 +55,28 @@ export function InboxCard() {
           {messages.map((m) => (
             <div
               key={m.message_id}
-              className={`flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors ${m.read ? 'opacity-50' : 'bg-surface-2'}`}
+              className={`flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors ${m.read ? 'opacity-50' : 'bg-muted'}`}
             >
               <div className="min-w-0 flex-1">
                 <p
-                  className={`text-xs ${m.read ? 'text-text-subtle' : 'text-text'} truncate`}
+                  className={`text-xs ${m.read ? 'text-muted-foreground' : 'text-foreground'} truncate`}
                 >
                   {m.body}
                 </p>
                 {m.session_title && (
-                  <p className="mt-0.5 truncate text-text-subtle/70 text-xs">
+                  <p className="mt-0.5 truncate text-muted-foreground/70 text-xs">
                     {m.session_title}
                   </p>
                 )}
               </div>
-              <span className="shrink-0 text-text-subtle text-xs">
+              <span className="shrink-0 text-muted-foreground text-xs">
                 {relTime(m.created_at)}
               </span>
               {!m.read && (
                 <button
                   type="button"
                   onClick={() => markRead(m.message_id)}
-                  className="shrink-0 text-text-subtle text-xs transition-colors hover:text-text-dim"
+                  className="shrink-0 text-muted-foreground text-xs transition-colors hover:text-muted-foreground"
                 >
                   ✓
                 </button>
@@ -84,7 +84,7 @@ export function InboxCard() {
               <button
                 type="button"
                 onClick={() => remove(m.message_id)}
-                className="shrink-0 text-text-subtle transition-colors hover:text-status-red"
+                className="shrink-0 text-muted-foreground transition-colors hover:text-status-red"
               >
                 <Trash2 size={12} />
               </button>

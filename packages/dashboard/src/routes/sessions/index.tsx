@@ -34,11 +34,11 @@ function relTime(ts: string | null) {
   return `${Math.floor(d / 86_400_000)}d ago`
 }
 function stopReasonColor(r: string | null) {
-  if (!r) return 'text-text-subtle'
+  if (!r) return 'text-muted-foreground'
   if (r === 'end_turn') return 'text-status-green'
   if (r === 'max_tokens') return 'text-status-amber'
   if (r.includes('error')) return 'text-status-red'
-  return 'text-text-dim'
+  return 'text-muted-foreground'
 }
 
 function SessionsListPage() {
@@ -93,7 +93,7 @@ function SessionsListPage() {
       <div className="overflow-x-auto">
         <table className="w-full text-xs">
           <thead>
-            <tr className="border-border border-b text-text-subtle">
+            <tr className="border-border border-b text-muted-foreground">
               <th className="py-2 text-left font-mono font-normal">
                 Title / CWD
               </th>
@@ -109,28 +109,28 @@ function SessionsListPage() {
             {filtered.map((s: Session) => (
               <tr
                 key={s.session_id}
-                className="group border-border/40 border-b transition-colors hover:bg-surface-2/40"
+                className="group border-border/40 border-b transition-colors hover:bg-muted/40"
               >
                 <td className="max-w-xl py-2 pr-4">
                   <Link
                     to="/sessions/$id"
                     params={{ id: s.session_id }}
-                    className="block transition-colors hover:text-accent"
+                    className="block transition-colors hover:text-primary"
                   >
-                    <p className="truncate text-text group-hover:text-accent">
+                    <p className="truncate text-foreground group-hover:text-primary">
                       {s.title ?? `session:${s.session_id.slice(0, 8)}`}
                     </p>
                     {s.cwd && (
-                      <p className="truncate font-mono text-text-subtle">
+                      <p className="truncate font-mono text-muted-foreground">
                         {s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
                       </p>
                     )}
                   </Link>
                 </td>
-                <td className="text-right font-mono text-text tabular-nums">
+                <td className="text-right font-mono text-foreground tabular-nums">
                   {fmtK(s.total_tokens)}
                 </td>
-                <td className="hidden text-right font-mono text-text-subtle sm:table-cell">
+                <td className="hidden text-right font-mono text-muted-foreground sm:table-cell">
                   {s.model?.replace('claude-', '') ?? '—'}
                 </td>
                 <td
@@ -140,7 +140,7 @@ function SessionsListPage() {
                     ? `${s.error_count} err`
                     : (s.stop_reason ?? '—')}
                 </td>
-                <td className="text-right font-mono text-text-subtle">
+                <td className="text-right font-mono text-muted-foreground">
                   {relTime(s.started_at)}
                 </td>
               </tr>
@@ -154,8 +154,8 @@ function SessionsListPage() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="font-mono text-lg text-text">Sessions</h1>
-        <span className="font-mono text-text-subtle text-xs">
+        <h1 className="font-mono text-lg text-foreground">Sessions</h1>
+        <span className="font-mono text-muted-foreground text-xs">
           {total.toLocaleString()} total
         </span>
       </div>
@@ -179,7 +179,7 @@ function SessionsListPage() {
               setErrorsOnly((v) => !v)
               setPage(1)
             }}
-            className={`rounded-lg border px-3 py-1 font-mono text-xs ${errorsOnly ? 'border-status-red bg-status-red/5 text-status-red' : 'border-border text-text-subtle hover:text-text'}`}
+            className={`rounded-lg border px-3 py-1 font-mono text-xs ${errorsOnly ? 'border-status-red bg-status-red/5 text-status-red' : 'border-border text-muted-foreground hover:text-foreground'}`}
           >
             Errors only
           </button>
@@ -188,7 +188,7 @@ function SessionsListPage() {
             placeholder="Search title / cwd / id…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="ml-auto min-w-[16rem] max-w-md flex-1 rounded-lg border border-border bg-surface-2 px-3 py-1 font-mono text-text text-xs placeholder:text-text-subtle focus:border-accent focus:outline-none"
+            className="ml-auto min-w-[16rem] max-w-md flex-1 rounded-lg border border-border bg-muted px-3 py-1 font-mono text-foreground text-xs placeholder:text-muted-foreground focus:border-primary focus:outline-none"
           />
         </div>
 
@@ -204,18 +204,18 @@ function SessionsListPage() {
               type="button"
               disabled={page === 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="font-mono text-text-subtle text-xs hover:text-text disabled:opacity-30"
+              className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               ← prev
             </button>
-            <span className="font-mono text-text-subtle text-xs">
+            <span className="font-mono text-muted-foreground text-xs">
               page {page} / {totalPages}
             </span>
             <button
               type="button"
               disabled={page >= totalPages}
               onClick={() => setPage((p) => p + 1)}
-              className="font-mono text-text-subtle text-xs hover:text-text disabled:opacity-30"
+              className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               next →
             </button>

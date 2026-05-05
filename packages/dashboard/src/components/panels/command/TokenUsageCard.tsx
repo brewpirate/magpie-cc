@@ -61,7 +61,7 @@ export function TokenUsageCard() {
                 type="button"
                 key={r}
                 onClick={() => setRange(r)}
-                className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-accent/20 text-accent' : 'text-text-subtle hover:text-text-dim'}`}
+                className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-muted-foreground'}`}
               >
                 {r}
               </button>
@@ -76,8 +76,8 @@ export function TokenUsageCard() {
             ['Cache Create', tot?.cache_create_tokens],
           ].map(([l, v]) => (
             <div key={l as string} className="flex flex-col">
-              <span className="text-text-subtle text-xs">{l}</span>
-              <span className="font-mono text-sm text-text">
+              <span className="text-muted-foreground text-xs">{l}</span>
+              <span className="font-mono text-sm text-foreground">
                 {fmtK((v as number) ?? 0)}
               </span>
             </div>

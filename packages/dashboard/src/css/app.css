@@ -1,5 +1,54 @@
 @import "tailwindcss";
-@config "../../tailwind.config.ts";
+
+@theme {
+  /* Core semantic colors (shadcn naming) */
+  --color-background: #0a0a0f;
+  --color-foreground: #e8e8f0;
+  --color-card: #12121a;
+  --color-card-foreground: #e8e8f0;
+  --color-muted: #1a1a27;
+  --color-muted-foreground: #8888a0;
+  --color-border: #2a2a3d;
+  --color-input: #2a2a3d;
+  --color-primary: #4d7cff;
+  --color-primary-foreground: #ffffff;
+  --color-secondary: #1a1a27;
+  --color-secondary-foreground: #e8e8f0;
+  --color-destructive: #ef4444;
+  --color-destructive-foreground: #ffffff;
+  --color-ring: #4d7cff;
+
+  /* Status colors — app-specific, kept as extensions */
+  --color-status-green: #10b981;
+  --color-status-amber: #f59e0b;
+  --color-status-red: #ef4444;
+  --color-status-cyan: #06b6d4;
+  --color-status-orange: #f97316;
+
+  /* Typography */
+  --font-sans: Inter, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", "Fira Code", monospace;
+
+  /* Border radius */
+  --radius-card: 14px;
+
+  /* Background images */
+  --background-image-accent-gradient: linear-gradient(135deg, #4d7cff, #8b5cf6);
+
+  /* Animations */
+  --animate-fade-in: fadeIn 300ms ease-out;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
 
 @layer base {
   html {
@@ -8,7 +57,6 @@
   }
 
   body {
-    /* Layered radial gradients for depth */
     background-color: #0a0a0f;
     background-image:
       radial-gradient(
@@ -47,11 +95,11 @@
 
 @layer components {
   .card {
-    @apply bg-surface border border-border rounded-card p-6;
+    @apply bg-card border border-border rounded-card p-6;
   }
 
   .kicker {
-    @apply font-mono text-xs uppercase tracking-widest text-text-subtle;
+    @apply font-mono text-xs uppercase tracking-widest text-muted-foreground;
     letter-spacing: 1.5px;
   }
 
@@ -67,10 +115,10 @@
   .pill-cyan {
     @apply bg-status-cyan/15 text-status-cyan border border-status-cyan/25;
   }
-  .pill-purple {
-    @apply bg-accent-purple/15 text-accent-purple border border-accent-purple/25;
+  .pill-primary {
+    @apply bg-primary/15 text-primary border border-primary/25;
   }
   .pill-neutral {
-    @apply bg-surface-2 text-text-dim border border-border;
+    @apply bg-muted text-muted-foreground border border-border;
   }
 }

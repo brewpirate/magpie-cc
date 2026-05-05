@@ -24,7 +24,7 @@ export function EditAcceptanceCard({ range }: { range: Range }) {
   const pct = d?.accept_rate != null ? Math.round(d.accept_rate * 100) : null
   const failRatePct =
     missData?.failure_rate != null ? missData.failure_rate * 100 : null
-  let missColor = 'text-text-subtle'
+  let missColor = 'text-muted-foreground'
   if (failRatePct != null && failRatePct > 5) missColor = 'text-status-red'
   else if (failRatePct != null && failRatePct > 1)
     missColor = 'text-status-amber'
@@ -37,11 +37,11 @@ export function EditAcceptanceCard({ range }: { range: Range }) {
       />
     ) : (
       <div>
-        <p className="font-bold font-mono text-5xl text-text">
+        <p className="font-bold font-mono text-5xl text-foreground">
           {pct}
-          <span className="text-text-dim text-xl">%</span>
+          <span className="text-muted-foreground text-xl">%</span>
         </p>
-        <p className="mt-1 text-text-subtle text-xs">
+        <p className="mt-1 text-muted-foreground text-xs">
           accepted ({d?.accepted}/{d?.total})
         </p>
         {missData && !missData.low_sample && failRatePct != null && (

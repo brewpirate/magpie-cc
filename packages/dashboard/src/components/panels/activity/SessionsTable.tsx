@@ -7,11 +7,11 @@ import type { Session } from '@/lib/api'
 import { fmtK, relTime } from '@/lib/format'
 
 function stopReasonColor(r: string | null): string {
-  if (!r) return 'text-text-subtle'
+  if (!r) return 'text-muted-foreground'
   if (r === 'end_turn') return 'text-status-green'
   if (r === 'max_tokens') return 'text-status-amber'
   if (r.includes('error')) return 'text-status-red'
-  return 'text-text-dim'
+  return 'text-muted-foreground'
 }
 
 /**
@@ -35,7 +35,7 @@ export function SessionsTable() {
         <div className="overflow-x-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="border-border border-b text-text-subtle">
+              <tr className="border-border border-b text-muted-foreground">
                 <th className="py-2 text-left font-mono font-normal">
                   Title / CWD
                 </th>
@@ -55,28 +55,28 @@ export function SessionsTable() {
               {sessions.map((s: Session) => (
                 <tr
                   key={s.session_id}
-                  className="group cursor-pointer border-border/40 border-b transition-colors hover:bg-surface-2/40"
+                  className="group cursor-pointer border-border/40 border-b transition-colors hover:bg-muted/40"
                 >
                   <td className="max-w-xs py-2 pr-4">
                     <Link
                       to="/sessions/$id"
                       params={{ id: s.session_id }}
-                      className="block transition-colors hover:text-accent"
+                      className="block transition-colors hover:text-primary"
                     >
-                      <p className="truncate text-text group-hover:text-accent">
+                      <p className="truncate text-foreground group-hover:text-primary">
                         {s.title ?? `session:${s.session_id.slice(0, 8)}`}
                       </p>
                       {s.cwd && (
-                        <p className="truncate font-mono text-text-subtle">
+                        <p className="truncate font-mono text-muted-foreground">
                           {s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
                         </p>
                       )}
                     </Link>
                   </td>
-                  <td className="text-right font-mono text-text tabular-nums">
+                  <td className="text-right font-mono text-foreground tabular-nums">
                     {fmtK(s.total_tokens)}
                   </td>
-                  <td className="hidden text-right font-mono text-text-subtle sm:table-cell">
+                  <td className="hidden text-right font-mono text-muted-foreground sm:table-cell">
                     {s.model?.replace('claude-', '') ?? '—'}
                   </td>
                   <td
@@ -84,7 +84,7 @@ export function SessionsTable() {
                   >
                     {s.stop_reason ?? '—'}
                   </td>
-                  <td className="text-right font-mono text-text-subtle">
+                  <td className="text-right font-mono text-muted-foreground">
                     {relTime(s.started_at)}
                   </td>
                 </tr>
@@ -98,18 +98,18 @@ export function SessionsTable() {
               type="button"
               disabled={page === 0}
               onClick={() => setPage((p) => p - 1)}
-              className="font-mono text-text-subtle text-xs hover:text-text disabled:opacity-30"
+              className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               ← prev
             </button>
-            <span className="text-text-subtle text-xs">
+            <span className="text-muted-foreground text-xs">
               {page + 1} / {Math.ceil(total / limit)}
             </span>
             <button
               type="button"
               disabled={(page + 1) * limit >= total}
               onClick={() => setPage((p) => p + 1)}
-              className="font-mono text-text-subtle text-xs hover:text-text disabled:opacity-30"
+              className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               next →
             </button>
@@ -123,7 +123,7 @@ export function SessionsTable() {
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle>Sessions</CardTitle>
-          <span className="font-mono text-text-subtle text-xs">
+          <span className="font-mono text-muted-foreground text-xs">
             {total} total
           </span>
         </div>

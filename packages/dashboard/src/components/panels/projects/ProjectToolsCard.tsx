@@ -37,7 +37,7 @@ export function ProjectToolsCard({
         <CardTitle>Top Tools</CardTitle>
       </CardHeader>
       {tools.length === 0 ? (
-        <p className="py-4 text-center text-text-subtle text-xs">
+        <p className="py-4 text-center text-muted-foreground text-xs">
           No tool call data
         </p>
       ) : (
@@ -45,8 +45,10 @@ export function ProjectToolsCard({
           {tools.map((tool) => (
             <div key={tool.tool_name} className="space-y-1">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-mono text-text">{tool.tool_name}</span>
-                <div className="flex gap-3 text-text-dim">
+                <span className="font-mono text-foreground">
+                  {tool.tool_name}
+                </span>
+                <div className="flex gap-3 text-muted-foreground">
                   <span>{tool.call_count.toLocaleString()} calls</span>
                   <span>p95 {fmtMs(tool.p95_ms)}</span>
                   {tool.error_rate > 0 && (
@@ -56,9 +58,9 @@ export function ProjectToolsCard({
                   )}
                 </div>
               </div>
-              <div className="h-1 overflow-hidden rounded-full bg-surface-2">
+              <div className="h-1 overflow-hidden rounded-full bg-muted">
                 <div
-                  className="h-full rounded-full bg-accent/60"
+                  className="h-full rounded-full bg-primary/60"
                   style={{
                     width: `${(tool.call_count / maxCallCount) * 100}%`,
                   }}

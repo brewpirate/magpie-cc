@@ -4,7 +4,7 @@ import { EmptyState } from '@/components/ui/Skeleton'
 import type { OtelEvent } from '@/lib/api'
 
 const EVENT_COLORS: Record<string, string> = {
-  tool_use: 'text-accent',
+  tool_use: 'text-primary',
   tool_result: 'text-status-green',
   api_error: 'text-status-red',
   rate_limited: 'text-status-amber',
@@ -44,10 +44,10 @@ export function OtelFirehose() {
         <div className="flex items-center justify-between">
           <CardTitle>OTEL Firehose</CardTitle>
           <div
-            className={`flex items-center gap-1.5 font-mono text-xs ${connected ? 'text-status-green' : 'text-text-subtle'}`}
+            className={`flex items-center gap-1.5 font-mono text-xs ${connected ? 'text-status-green' : 'text-muted-foreground'}`}
           >
             <span
-              className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-status-green' : 'bg-text-subtle'}`}
+              className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-status-green' : 'bg-muted-foreground'}`}
             />
             {connected ? 'live' : 'connecting'}
           </div>
@@ -68,14 +68,18 @@ export function OtelFirehose() {
               key={ev.id}
               className="flex items-center gap-2 border-border/20 border-b py-0.5"
             >
-              <span className="shrink-0 text-text-subtle">
+              <span className="shrink-0 text-muted-foreground">
                 {new Date(ev.timestamp).toLocaleTimeString()}
               </span>
-              <span className={EVENT_COLORS[ev.event_name] ?? 'text-text-dim'}>
+              <span
+                className={
+                  EVENT_COLORS[ev.event_name] ?? 'text-muted-foreground'
+                }
+              >
                 {ev.event_name}
               </span>
               {ev.tool_name && (
-                <span className="truncate text-text-subtle">
+                <span className="truncate text-muted-foreground">
                   {ev.tool_name}
                 </span>
               )}

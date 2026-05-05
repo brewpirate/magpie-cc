@@ -33,7 +33,9 @@ export function ProjectModelsCard({
         <CardTitle>Models</CardTitle>
       </CardHeader>
       {models.length === 0 ? (
-        <p className="py-4 text-center text-text-subtle text-xs">No data</p>
+        <p className="py-4 text-center text-muted-foreground text-xs">
+          No data
+        </p>
       ) : (
         <div className="space-y-3">
           {models.map((model) => {
@@ -44,16 +46,18 @@ export function ProjectModelsCard({
             return (
               <div key={model.model} className="space-y-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono text-text">{model.model}</span>
-                  <div className="flex gap-2 text-text-dim">
+                  <span className="font-mono text-foreground">
+                    {model.model}
+                  </span>
+                  <div className="flex gap-2 text-muted-foreground">
                     <span>{fmtTokens(model.effective_tokens)} tok</span>
                     <span>{fmtCost(model.cost_usd)}</span>
-                    <span className="text-accent">{sharePct}%</span>
+                    <span className="text-primary">{sharePct}%</span>
                   </div>
                 </div>
-                <div className="h-1 overflow-hidden rounded-full bg-surface-2">
+                <div className="h-1 overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full rounded-full bg-accent-purple/60"
+                    className="h-full rounded-full bg-primary/60"
                     style={{ width: `${sharePct}%` }}
                   />
                 </div>

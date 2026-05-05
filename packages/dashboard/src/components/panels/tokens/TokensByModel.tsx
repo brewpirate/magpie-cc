@@ -26,7 +26,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
         <CardHeader>
           <CardTitle>By model</CardTitle>
         </CardHeader>
-        <p className="py-2 text-text-subtle text-xs">No data</p>
+        <p className="py-2 text-muted-foreground text-xs">No data</p>
       </Card>
     )
   }
@@ -39,14 +39,14 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
         {data.models.map((m) => (
           <div key={m.model} className="text-xs">
             <div className="mb-1 flex justify-between">
-              <span className="font-mono text-text">{m.model}</span>
-              <span className="font-mono text-text-dim">
+              <span className="font-mono text-foreground">{m.model}</span>
+              <span className="font-mono text-muted-foreground">
                 {fmtToks(m.effective_tokens)} · {fmtCost(m.cost_usd)}
               </span>
             </div>
-            <div className="h-2 overflow-hidden rounded bg-surface-2">
+            <div className="h-2 overflow-hidden rounded bg-muted">
               <div
-                className="h-full bg-accent"
+                className="h-full bg-primary"
                 style={{ width: `${(m.share * 100).toFixed(1)}%` }}
               />
             </div>

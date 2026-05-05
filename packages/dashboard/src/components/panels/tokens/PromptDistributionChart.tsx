@@ -51,7 +51,7 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
               <Badge color="amber">low sample (N={data.n})</Badge>
             )}
             {!data.low_sample && (
-              <span className="font-mono text-text-subtle text-xs">
+              <span className="font-mono text-muted-foreground text-xs">
                 N={data.n}
               </span>
             )}
@@ -66,28 +66,28 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
       </CardHeader>
 
       <div className="mb-3 grid grid-cols-3 gap-2 text-xs">
-        <div className="rounded bg-surface-2 p-2">
+        <div className="rounded bg-muted p-2">
           <span className="kicker">p50</span>
-          <p className="mt-0.5 font-mono text-text">
+          <p className="mt-0.5 font-mono text-foreground">
             {data.p50 != null ? fmtToks(data.p50) : '—'}
           </p>
         </div>
-        <div className="rounded bg-surface-2 p-2">
+        <div className="rounded bg-muted p-2">
           <span className="kicker">p95</span>
-          <p className="mt-0.5 font-mono text-text">
+          <p className="mt-0.5 font-mono text-foreground">
             {data.p95 != null ? fmtToks(data.p95) : '—'}
           </p>
         </div>
-        <div className="rounded bg-surface-2 p-2">
+        <div className="rounded bg-muted p-2">
           <span className="kicker">max</span>
-          <p className="mt-0.5 font-mono text-text">
+          <p className="mt-0.5 font-mono text-foreground">
             {data.max != null ? fmtToks(data.max) : '—'}
           </p>
         </div>
       </div>
 
       {data.n === 0 ? (
-        <div className="flex h-32 items-center justify-center text-sm text-text-subtle">
+        <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
           No prompt-level data
         </div>
       ) : (

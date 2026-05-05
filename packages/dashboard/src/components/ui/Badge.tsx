@@ -27,8 +27,9 @@ export function Badge({
         color === 'amber' && 'pill-amber',
         color === 'red' && 'pill-red',
         color === 'cyan' && 'pill-cyan',
-        color === 'purple' && 'pill-purple',
-        color === 'blue' && 'border border-accent/25 bg-accent/15 text-accent',
+        color === 'purple' && 'pill-primary',
+        color === 'blue' &&
+          'border border-primary/25 bg-primary/15 text-primary',
         color === 'neutral' && 'pill-neutral',
         className,
       )}

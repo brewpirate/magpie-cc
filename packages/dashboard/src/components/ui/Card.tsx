@@ -9,7 +9,7 @@ export function Card({
   return (
     <div
       className={cn(
-        'animate-fade-in rounded-card border border-border bg-surface p-6',
+        'animate-fade-in rounded-card border border-border bg-card p-6',
         className,
       )}
       {...props}
@@ -35,7 +35,10 @@ export function CardTitle({
   ...props
 }: React.HTMLAttributes<HTMLHeadingElement>) {
   return (
-    <h3 className={cn('font-semibold text-sm text-text', className)} {...props}>
+    <h3
+      className={cn('font-semibold text-sm text-foreground', className)}
+      {...props}
+    >
       {children}
     </h3>
   )
@@ -46,7 +49,7 @@ export function CardDescription({
   ...props
 }: React.HTMLAttributes<HTMLParagraphElement>) {
   return (
-    <p className={cn('text-text-dim text-xs', className)} {...props}>
+    <p className={cn('text-muted-foreground text-xs', className)} {...props}>
       {children}
     </p>
   )

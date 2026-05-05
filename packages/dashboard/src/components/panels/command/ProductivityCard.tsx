@@ -40,8 +40,8 @@ export function ProductivityCard({ range }: { range: Range }) {
       <div className="grid grid-cols-3 gap-3">
         {[
           ['Commits', commits, 'text-status-green'],
-          ['PRs', prs, 'text-accent'],
-          ['Lines', lines, 'text-accent-purple'],
+          ['PRs', prs, 'text-primary'],
+          ['Lines', lines, 'text-primary'],
         ].map(([l, v, c]) => (
           <div key={l as string} className="flex flex-col">
             <span className="kicker">{l}</span>

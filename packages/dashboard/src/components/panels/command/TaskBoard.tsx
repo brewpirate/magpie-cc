@@ -34,11 +34,11 @@ interface Task {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  pending: 'text-text-subtle',
-  running: 'text-accent',
+  pending: 'text-muted-foreground',
+  running: 'text-primary',
   completed: 'text-status-green',
   failed: 'text-status-red',
-  cancelled: 'text-text-subtle',
+  cancelled: 'text-muted-foreground',
 }
 
 const LANES: Array<{ status: string; label: string }> = [
@@ -92,7 +92,7 @@ function TaskDetailDrawer({
   return (
     <Sheet open title={task?.title ?? 'Task'} onClose={onClose}>
       {isLoading || !task ? (
-        <div className="h-32 animate-pulse rounded bg-surface-2" />
+        <div className="h-32 animate-pulse rounded bg-muted" />
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2 text-xs">
@@ -104,14 +104,14 @@ function TaskDetailDrawer({
             </div>
             <div>
               <span className="kicker">Started</span>
-              <p className="mt-0.5 font-mono text-text-dim">
+              <p className="mt-0.5 font-mono text-muted-foreground">
                 {relTime(task.started_at)}
               </p>
             </div>
             {task.cwd && (
               <div className="col-span-2">
                 <span className="kicker">CWD</span>
-                <p className="mt-0.5 truncate font-mono text-text-dim">
+                <p className="mt-0.5 truncate font-mono text-muted-foreground">
                   {task.cwd}
                 </p>
               </div>
@@ -128,7 +128,7 @@ function TaskDetailDrawer({
 
           <div>
             <p className="kicker mb-1">Prompt</p>
-            <p className="whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-text-dim text-xs">
+            <p className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-muted-foreground text-xs">
               {task.prompt}
             </p>
           </div>
@@ -142,16 +142,16 @@ function TaskDetailDrawer({
                     key={`${t.tool_name}-${t.ts}`}
                     className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
                   >
-                    <span className="shrink-0 font-mono text-text-subtle">
+                    <span className="shrink-0 font-mono text-muted-foreground">
                       {new Date(t.ts).toLocaleTimeString()}
                     </span>
                     <span
-                      className={`font-mono ${t.error ? 'text-status-red' : 'text-accent'}`}
+                      className={`font-mono ${t.error ? 'text-status-red' : 'text-primary'}`}
                     >
                       {t.tool_name}
                     </span>
                     {t.duration_ms != null && (
-                      <span className="ml-auto text-text-subtle">
+                      <span className="ml-auto text-muted-foreground">
                         {t.duration_ms}ms
                       </span>
                     )}
@@ -175,7 +175,7 @@ function TaskDetailDrawer({
               <button
                 type="button"
                 onClick={rerun}
-                className="flex items-center gap-1.5 rounded-lg bg-accent/10 px-3 py-1.5 font-mono text-accent text-xs transition-colors hover:bg-accent/20"
+                className="flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 font-mono text-primary text-xs transition-colors hover:bg-primary/20"
               >
                 ↻ Rerun
               </button>
@@ -195,7 +195,7 @@ function TaskDetailDrawer({
               <button
                 type="button"
                 onClick={remove}
-                className="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 font-mono text-text-subtle text-xs transition-colors hover:bg-border"
+                className="flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 font-mono text-muted-foreground text-xs transition-colors hover:bg-border"
               >
                 <Trash2 size={12} /> Delete
               </button>
@@ -212,19 +212,21 @@ function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="w-full rounded-lg border border-border/50 bg-surface-2 px-3 py-2.5 text-left transition-colors hover:bg-border"
+      className="w-full rounded-lg border border-border/50 bg-muted px-3 py-2.5 text-left transition-colors hover:bg-border"
     >
       <div className="mb-1 flex items-center gap-2">
-        <span className="flex-1 truncate text-text text-xs">{task.title}</span>
+        <span className="flex-1 truncate text-foreground text-xs">
+          {task.title}
+        </span>
         {task.consecutive_failures >= 3 && (
           <Badge color="red">{task.consecutive_failures}×</Badge>
         )}
       </div>
       <div className="flex items-center gap-2">
-        <span className="flex-1 truncate font-mono text-text-subtle text-xs">
+        <span className="flex-1 truncate font-mono text-muted-foreground text-xs">
           {task.cwd?.replace(/^\/(?:home|Users)\/[^/]+/, '~') ?? '—'}
         </span>
-        <span className="text-text-subtle text-xs">
+        <span className="text-muted-foreground text-xs">
           {relTime(task.started_at ?? task.created_at)}
         </span>
       </div>
@@ -283,7 +285,7 @@ function TaskComposerSheet({
   }
 
   const inputCls =
-    'w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-text placeholder:text-text-subtle focus:outline-none focus:border-accent/50'
+    'w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50'
   const selectCls = inputCls
 
   return (
@@ -419,24 +421,24 @@ function TaskComposerSheet({
           </select>
         </div>
         <div className="flex gap-6">
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-text">
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
             <input
               type="checkbox"
               checked={requiresApproval}
               onChange={(e) => setRequiresApproval(e.target.checked)}
-              className="rounded border-border bg-surface-2 text-accent"
+              className="rounded border-border bg-muted text-primary"
             />
             <span>Requires approval before running</span>
           </label>
           <label
-            className="flex cursor-pointer items-center gap-2 text-sm text-text"
+            className="flex cursor-pointer items-center gap-2 text-sm text-foreground"
             title="Runs the task but skips any destructive actions"
           >
             <input
               type="checkbox"
               checked={dryRun}
               onChange={(e) => setDryRun(e.target.checked)}
-              className="rounded border-border bg-surface-2 text-accent"
+              className="rounded border-border bg-muted text-primary"
             />
             <span>Dry run</span>
           </label>
@@ -445,7 +447,7 @@ function TaskComposerSheet({
         <button
           type="submit"
           disabled={saving || !prompt.trim()}
-          className="w-full rounded-lg bg-accent/20 py-2 font-mono text-accent text-sm transition-colors hover:bg-accent/30 disabled:opacity-40"
+          className="w-full rounded-lg bg-primary/20 py-2 font-mono text-primary text-sm transition-colors hover:bg-primary/30 disabled:opacity-40"
         >
           {(() => {
             if (saving) return 'Creating…'
@@ -480,7 +482,7 @@ export function TaskBoard() {
             <button
               type="button"
               onClick={() => setComposing(true)}
-              className="font-mono text-accent text-xs transition-colors hover:text-accent/80"
+              className="font-mono text-primary text-xs transition-colors hover:text-primary/80"
             >
               + New Task
             </button>
@@ -492,7 +494,7 @@ export function TaskBoard() {
             return (
               <div key={status}>
                 <div className="mb-2 flex items-center gap-2">
-                  <span className="font-mono text-text-subtle text-xs">
+                  <span className="font-mono text-muted-foreground text-xs">
                     {label}
                   </span>
                   {lane.length > 0 && (
@@ -508,7 +510,7 @@ export function TaskBoard() {
                     />
                   ))}
                   {lane.length === 0 && (
-                    <p className="py-2 text-center text-text-subtle/50 text-xs">
+                    <p className="py-2 text-center text-muted-foreground/50 text-xs">
                       —
                     </p>
                   )}

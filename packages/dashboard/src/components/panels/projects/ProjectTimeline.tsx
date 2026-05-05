@@ -32,7 +32,7 @@ export function ProjectTimeline({
         <CardHeader>
           <CardTitle>Session Outcomes</CardTitle>
         </CardHeader>
-        <p className="py-6 text-center text-text-subtle text-xs">
+        <p className="py-6 text-center text-muted-foreground text-xs">
           No sessions in this range
         </p>
       </Card>

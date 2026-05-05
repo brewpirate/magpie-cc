@@ -62,7 +62,7 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
         </CardDescription>
       </CardHeader>
       {chartData.length === 0 ? (
-        <div className="flex h-48 items-center justify-center text-sm text-text-subtle">
+        <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
           No data
         </div>
       ) : (
@@ -131,7 +131,7 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
         </ResponsiveContainer>
       )}
       {data.create_spikes.length > 0 && (
-        <div className="mt-3 text-text-subtle text-xs">
+        <div className="mt-3 text-muted-foreground text-xs">
           Spike timestamps:{' '}
           <span className="font-mono text-status-amber">
             {data.create_spikes

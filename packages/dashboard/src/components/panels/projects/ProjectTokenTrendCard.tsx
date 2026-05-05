@@ -41,7 +41,7 @@ export function ProjectTokenTrendCard({
         <CardHeader>
           <CardTitle>Token Trend</CardTitle>
         </CardHeader>
-        <p className="py-6 text-center text-text-subtle text-xs">
+        <p className="py-6 text-center text-muted-foreground text-xs">
           No sessions with token data in this range
         </p>
       </Card>
@@ -53,7 +53,7 @@ export function ProjectTokenTrendCard({
       <CardHeader>
         <CardTitle>Token Trend</CardTitle>
         {overall && (
-          <span className="text-text-dim text-xs">
+          <span className="text-muted-foreground text-xs">
             avg {formatTokens(overall.avg_tokens)} · peak{' '}
             {formatTokens(overall.max_tokens)}
           </span>

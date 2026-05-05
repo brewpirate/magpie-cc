@@ -9,7 +9,7 @@ import { api } from '@/lib/api'
 function AccountAvatar({ label }: { label: string }) {
   const initial = label.charAt(0).toUpperCase()
   return (
-    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-accent/20 font-semibold text-accent text-sm">
+    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/20 font-semibold text-primary text-sm">
       {initial}
     </div>
   )
@@ -66,19 +66,19 @@ export function SettingsDrawer({
       <div className="space-y-6">
         {/* Active account identity */}
         <section>
-          <h3 className="mb-3 font-semibold text-text-subtle text-xs uppercase tracking-widest">
+          <h3 className="mb-3 font-semibold text-muted-foreground text-xs uppercase tracking-widest">
             Logged in as
           </h3>
           {isLoading && (
-            <div className="h-14 animate-pulse rounded-lg bg-surface-2" />
+            <div className="h-14 animate-pulse rounded-lg bg-muted" />
           )}
           {!(isLoading || displayEmail) && (
-            <p className="text-text-dim text-xs">
+            <p className="text-muted-foreground text-xs">
               No active account. Import a session via{' '}
               <Link
                 to="/config"
                 onClick={onClose}
-                className="text-accent hover:underline"
+                className="text-primary hover:underline"
               >
                 Config
               </Link>
@@ -90,16 +90,18 @@ export function SettingsDrawer({
               <AccountAvatar label={displayName ?? displayEmail} />
               <div className="min-w-0 flex-1">
                 {displayName && displayName !== displayEmail && (
-                  <p className="truncate text-sm text-text">{displayName}</p>
+                  <p className="truncate text-sm text-foreground">
+                    {displayName}
+                  </p>
                 )}
-                <p className="truncate font-mono text-text-dim text-xs">
+                <p className="truncate font-mono text-muted-foreground text-xs">
                   {displayEmail}
                 </p>
               </div>
               {identity?.verified ? (
                 <Badge color="green">verified</Badge>
               ) : (
-                <span className="shrink-0 font-mono text-text-subtle text-xs">
+                <span className="shrink-0 font-mono text-muted-foreground text-xs">
                   ○ unverified
                 </span>
               )}
@@ -110,7 +112,7 @@ export function SettingsDrawer({
         {/* Quick account switch */}
         {otherAccounts.length > 0 && (
           <section>
-            <h3 className="mb-3 font-semibold text-text-subtle text-xs uppercase tracking-widest">
+            <h3 className="mb-3 font-semibold text-muted-foreground text-xs uppercase tracking-widest">
               Switch to
             </h3>
             <div className="space-y-2">
@@ -119,14 +121,16 @@ export function SettingsDrawer({
                 return (
                   <div
                     key={account.id}
-                    className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2.5"
+                    className="flex items-center justify-between rounded-lg bg-muted px-3 py-2.5"
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
                       <AccountAvatar label={label} />
                       <div className="min-w-0">
-                        <p className="truncate text-sm text-text">{label}</p>
+                        <p className="truncate text-sm text-foreground">
+                          {label}
+                        </p>
                         {account.description && (
-                          <p className="truncate text-text-dim text-xs">
+                          <p className="truncate text-muted-foreground text-xs">
                             {account.description}
                           </p>
                         )}
@@ -136,7 +140,7 @@ export function SettingsDrawer({
                       type="button"
                       onClick={() => handleSwitch(account.id)}
                       disabled={switching !== null}
-                      className="ml-3 shrink-0 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-accent text-xs transition-colors hover:bg-accent/20 disabled:opacity-50"
+                      className="ml-3 shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20 disabled:opacity-50"
                     >
                       {switching === account.id ? '…' : 'Switch'}
                     </button>
@@ -156,7 +160,7 @@ export function SettingsDrawer({
         <Link
           to="/config"
           onClick={onClose}
-          className="block text-accent text-xs transition-colors hover:underline"
+          className="block text-primary text-xs transition-colors hover:underline"
         >
           Manage accounts →
         </Link>

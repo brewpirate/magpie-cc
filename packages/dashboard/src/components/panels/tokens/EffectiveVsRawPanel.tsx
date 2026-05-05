@@ -50,7 +50,7 @@ export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
         </CardDescription>
       </CardHeader>
       {chartData.length === 0 ? (
-        <div className="flex h-48 items-center justify-center text-sm text-text-subtle">
+        <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
           No data
         </div>
       ) : (

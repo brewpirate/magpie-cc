@@ -26,21 +26,21 @@ function ToolRow({
   }
 }) {
   const p95Val = tool.p95Ms ?? 0
-  let p95Color = 'text-text'
+  let p95Color = 'text-foreground'
   if (p95Val >= 10000) p95Color = 'text-status-red'
   else if (p95Val < 500) p95Color = 'text-status-green'
   return (
-    <tr className="border-border/40 border-b hover:bg-surface-2/50">
-      <td className="py-1.5 pr-4 pl-4 font-mono text-text-dim text-xs">
+    <tr className="border-border/40 border-b hover:bg-muted/50">
+      <td className="py-1.5 pr-4 pl-4 font-mono text-muted-foreground text-xs">
         {tool.tool}
       </td>
-      <td className="text-right font-mono text-text text-xs">
+      <td className="text-right font-mono text-foreground text-xs">
         {fmtMs(tool.p50Ms)}
       </td>
       <td className={`text-right font-mono text-xs ${p95Color}`}>
         {fmtMs(tool.p95Ms)}
       </td>
-      <td className="text-right font-mono text-text-subtle text-xs">
+      <td className="text-right font-mono text-muted-foreground text-xs">
         {tool.callCount}
       </td>
       <td className="pr-2 text-right font-mono text-xs">
@@ -49,7 +49,7 @@ function ToolRow({
             {Math.round(tool.errorRate * 100)}%
           </span>
         ) : (
-          <span className="text-text-subtle">
+          <span className="text-muted-foreground">
             {Math.round(tool.errorRate * 100)}%
           </span>
         )}
@@ -75,11 +75,13 @@ function ServerRow({
   })
 
   const toolTable = !data?.tools.length ? (
-    <p className="px-8 py-2 text-text-subtle text-xs">No tool data for range</p>
+    <p className="px-8 py-2 text-muted-foreground text-xs">
+      No tool data for range
+    </p>
   ) : (
     <table className="w-full text-xs">
       <thead>
-        <tr className="text-text-subtle">
+        <tr className="text-muted-foreground">
           <th className="py-1 pl-4 text-left font-mono font-normal">Tool</th>
           <th className="text-right font-mono font-normal">p50</th>
           <th className="text-right font-mono font-normal">p95</th>
@@ -95,7 +97,7 @@ function ServerRow({
     </table>
   )
   const toolContent = isLoading ? (
-    <div className="mx-3 h-12 animate-pulse rounded bg-surface-2" />
+    <div className="mx-3 h-12 animate-pulse rounded bg-muted" />
   ) : (
     toolTable
   )
@@ -105,21 +107,21 @@ function ServerRow({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-2/60"
+        className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/60"
       >
         <ChevronRight
           size={14}
-          className={`shrink-0 text-text-subtle transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
+          className={`shrink-0 text-muted-foreground transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
         />
-        <span className="flex-1 truncate font-mono text-sm text-text">
+        <span className="flex-1 truncate font-mono text-sm text-foreground">
           {server.server}
         </span>
-        <span className="mr-2 font-mono text-text-subtle text-xs">
+        <span className="mr-2 font-mono text-muted-foreground text-xs">
           {server.totalCalls} calls
         </span>
         {server.p95LatencyMs != null && (
           <span
-            className={`mr-2 font-mono text-xs ${server.p95LatencyMs >= 10000 ? 'text-status-red' : 'text-text-dim'}`}
+            className={`mr-2 font-mono text-xs ${server.p95LatencyMs >= 10000 ? 'text-status-red' : 'text-muted-foreground'}`}
           >
             p95 {fmtMs(server.p95LatencyMs)}
           </span>
@@ -152,7 +154,7 @@ export function MCPPanel() {
                 type="button"
                 key={r}
                 onClick={() => setRange(r)}
-                className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-accent/20 text-accent' : 'text-text-subtle hover:text-text-dim'}`}
+                className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-muted-foreground'}`}
               >
                 {r}
               </button>

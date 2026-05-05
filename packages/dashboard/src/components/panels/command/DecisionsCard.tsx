@@ -58,17 +58,17 @@ function DecisionRow({
             className="mt-0.5 shrink-0 text-status-amber"
           />
         )}
-        <span className="flex-1 truncate text-text text-xs">
+        <span className="flex-1 truncate text-foreground text-xs">
           {decision.prompt}
         </span>
-        <span className="shrink-0 text-text-subtle text-xs">
+        <span className="shrink-0 text-muted-foreground text-xs">
           {relTime(decision.created_at)}
         </span>
       </button>
       {expanded && (
         <div className="space-y-2 px-3 pb-3">
           {decision.session_title && (
-            <p className="text-text-subtle text-xs">
+            <p className="text-muted-foreground text-xs">
               Session: {decision.session_title}
             </p>
           )}
@@ -77,14 +77,14 @@ function DecisionRow({
             onChange={(e) => setAnswer(e.target.value)}
             rows={3}
             placeholder="Your answer…"
-            className="w-full resize-none rounded-lg border border-border bg-surface-2 px-3 py-2 text-text text-xs focus:border-accent/50 focus:outline-none"
+            className="w-full resize-none rounded-lg border border-border bg-muted px-3 py-2 text-foreground text-xs focus:border-primary/50 focus:outline-none"
           />
           <div className="flex gap-2">
             <button
               type="button"
               onClick={submit}
               disabled={saving || !answer.trim()}
-              className="flex-1 rounded-lg bg-accent/20 py-1.5 font-mono text-accent text-xs transition-colors hover:bg-accent/30 disabled:opacity-40"
+              className="flex-1 rounded-lg bg-primary/20 py-1.5 font-mono text-primary text-xs transition-colors hover:bg-primary/30 disabled:opacity-40"
             >
               Answer
             </button>
@@ -92,7 +92,7 @@ function DecisionRow({
               type="button"
               onClick={dismiss}
               disabled={saving}
-              className="rounded-lg bg-surface-2 px-3 py-1.5 font-mono text-text-subtle text-xs transition-colors hover:bg-border disabled:opacity-40"
+              className="rounded-lg bg-muted px-3 py-1.5 font-mono text-muted-foreground text-xs transition-colors hover:bg-border disabled:opacity-40"
             >
               Dismiss
             </button>
@@ -146,7 +146,7 @@ export function DecisionsCard() {
             <button
               type="button"
               onClick={() => setShowResolved((v) => !v)}
-              className="mt-2 flex w-full items-center gap-1.5 border-border/40 border-t pt-2 text-text-subtle text-xs transition-colors hover:text-text-dim"
+              className="mt-2 flex w-full items-center gap-1.5 border-border/40 border-t pt-2 text-muted-foreground text-xs transition-colors hover:text-muted-foreground"
             >
               {showResolved ? (
                 <ChevronDown size={13} />
@@ -160,9 +160,11 @@ export function DecisionsCard() {
             resolved.map((d) => (
               <div
                 key={d.decision_id}
-                className="rounded-lg bg-surface-2/50 px-3 py-2 opacity-60"
+                className="rounded-lg bg-muted/50 px-3 py-2 opacity-60"
               >
-                <p className="truncate text-text-subtle text-xs">{d.prompt}</p>
+                <p className="truncate text-muted-foreground text-xs">
+                  {d.prompt}
+                </p>
               </div>
             ))}
         </div>

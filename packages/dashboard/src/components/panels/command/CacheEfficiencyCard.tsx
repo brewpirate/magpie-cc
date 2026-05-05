@@ -36,11 +36,11 @@ export function CacheEfficiencyCard({ range }: { range: Range }) {
           )}
         </div>
       </CardHeader>
-      <div className="font-bold font-mono text-5xl text-text">
+      <div className="font-bold font-mono text-5xl text-foreground">
         {pct}
-        <span className="text-text-dim text-xl">%</span>
+        <span className="text-muted-foreground text-xl">%</span>
       </div>
-      <p className="mt-1 text-text-subtle text-xs">target: 70%+</p>
+      <p className="mt-1 text-muted-foreground text-xs">target: 70%+</p>
       {data && data.daily.length > 0 && (
         <ResponsiveContainer width="100%" height={60} className="mt-3">
           <LineChart data={data.daily}>

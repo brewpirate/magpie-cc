@@ -45,7 +45,7 @@ export function ChartsStrip({
             ['errored', totals.errored, '#ef4444'],
           ].map(([l, v, c]) => (
             <div key={l as string} className="flex flex-col">
-              <span className="text-text-subtle text-xs">{l}</span>
+              <span className="text-muted-foreground text-xs">{l}</span>
               <span
                 className="font-bold font-mono text-sm"
                 style={{ color: c as string }}

@@ -33,8 +33,9 @@ export function HookActivityCard({ range }: { range: Range }) {
       <CardHeader>
         <CardTitle>Hook Activity</CardTitle>
       </CardHeader>
-      <p className="mb-3 font-bold font-mono text-2xl text-text">
-        {d.totalFires} <span className="text-sm text-text-dim">fires</span>
+      <p className="mb-3 font-bold font-mono text-2xl text-foreground">
+        {d.totalFires}{' '}
+        <span className="text-sm text-muted-foreground">fires</span>
       </p>
       <div className="space-y-1 text-xs">
         {Object.entries(
@@ -43,9 +44,12 @@ export function HookActivityCard({ range }: { range: Range }) {
             return acc
           }, {}),
         ).map(([name, fires]) => (
-          <div key={name} className="flex justify-between text-text-dim">
+          <div
+            key={name}
+            className="flex justify-between text-muted-foreground"
+          >
             <span className="truncate font-mono">{name}</span>
-            <span className="ml-4 font-mono text-text">{fires}</span>
+            <span className="ml-4 font-mono text-foreground">{fires}</span>
           </div>
         ))}
       </div>

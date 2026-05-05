@@ -105,11 +105,11 @@ function DiaryPage() {
   return (
     <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
       {/* Sidebar */}
-      <aside className="flex min-h-[60vh] flex-col gap-3 rounded-xl border border-border bg-surface p-3 lg:min-h-[80vh]">
+      <aside className="flex min-h-[60vh] flex-col gap-3 rounded-xl border border-border bg-card p-3 lg:min-h-[80vh]">
         <button
           type="button"
           onClick={openCapture}
-          className="flex items-center justify-center gap-2 rounded-lg border border-accent/40 bg-accent/15 px-3 py-2 font-mono text-accent text-sm transition-colors hover:bg-accent/20"
+          className="flex items-center justify-center gap-2 rounded-lg border border-primary/40 bg-primary/15 px-3 py-2 font-mono text-primary text-sm transition-colors hover:bg-primary/20"
           title={`Quick capture (${MOD_KEY}+D)`}
         >
           <Plus size={14} /> Quick capture
@@ -118,20 +118,20 @@ function DiaryPage() {
         <div className="relative">
           <Search
             size={12}
-            className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-text-subtle"
+            className="pointer-events-none absolute top-1/2 left-2 -translate-y-1/2 text-muted-foreground"
           />
           <input
             type="search"
             placeholder="filter dates / preview"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full rounded-lg border border-border bg-surface-2 py-1.5 pr-2 pl-7 font-mono text-text text-xs placeholder:text-text-subtle focus:border-accent focus:outline-none"
+            className="w-full rounded-lg border border-border bg-muted py-1.5 pr-2 pl-7 font-mono text-foreground text-xs placeholder:text-muted-foreground focus:border-primary focus:outline-none"
           />
         </div>
 
         <div className="-mx-1 flex-1 space-y-1 overflow-y-auto px-1">
           {listLoading && (
-            <p className="font-mono text-text-dim text-xs">Loading…</p>
+            <p className="font-mono text-muted-foreground text-xs">Loading…</p>
           )}
           {listError && (
             <p className="font-mono text-status-red text-xs">
@@ -142,7 +142,7 @@ function DiaryPage() {
             </p>
           )}
           {!listLoading && filtered.length === 0 && (
-            <p className="font-mono text-text-subtle text-xs italic">
+            <p className="font-mono text-muted-foreground text-xs italic">
               No entries yet. Use Quick capture to write your first one.
             </p>
           )}
@@ -155,28 +155,28 @@ function DiaryPage() {
                 onClick={() => setSelectedDate(e.date)}
                 className={`w-full rounded-lg px-2 py-1.5 text-left transition-colors ${
                   active
-                    ? 'border border-accent/40 bg-surface-2'
-                    : 'border border-transparent hover:bg-surface-2'
+                    ? 'border border-primary/40 bg-muted'
+                    : 'border border-transparent hover:bg-muted'
                 }`}
               >
                 <div className="flex items-baseline justify-between gap-2">
                   <span
-                    className={`font-mono text-xs ${active ? 'text-accent' : 'text-text'}`}
+                    className={`font-mono text-xs ${active ? 'text-primary' : 'text-foreground'}`}
                   >
                     {fmtRelDate(e.date)}
                   </span>
-                  <span className="font-mono text-[10px] text-text-subtle">
+                  <span className="font-mono text-[10px] text-muted-foreground">
                     {e.entry_count} {e.entry_count === 1 ? 'entry' : 'entries'}
                   </span>
                 </div>
                 <div
-                  className="mt-0.5 truncate font-mono text-[10px] text-text-dim"
+                  className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground"
                   title={e.date}
                 >
                   {e.date}
                 </div>
                 {e.preview && (
-                  <div className="mt-1 line-clamp-2 text-[11px] text-text-dim">
+                  <div className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
                     {e.preview}
                   </div>
                 )}
@@ -187,9 +187,9 @@ function DiaryPage() {
       </aside>
 
       {/* Entry pane */}
-      <main className="min-h-[60vh] rounded-xl border border-border bg-surface p-4 lg:min-h-[80vh]">
+      <main className="min-h-[60vh] rounded-xl border border-border bg-card p-4 lg:min-h-[80vh]">
         {!(effectiveDate || listLoading) && (
-          <p className="font-mono text-sm text-text-subtle">
+          <p className="font-mono text-sm text-muted-foreground">
             Select a date from the sidebar, or click Quick capture ({MOD_KEY}
             +D) to write a new entry.
           </p>
@@ -199,10 +199,10 @@ function DiaryPage() {
           <>
             <div className="mb-3 flex items-center justify-between border-border border-b pb-3">
               <div>
-                <div className="font-mono text-text-subtle text-xs">
+                <div className="font-mono text-muted-foreground text-xs">
                   {fmtRelDate(effectiveDate)}
                 </div>
-                <div className="font-mono text-sm text-text">
+                <div className="font-mono text-sm text-foreground">
                   {effectiveDate}
                 </div>
               </div>
@@ -210,7 +210,7 @@ function DiaryPage() {
                 type="button"
                 onClick={handleOpenInEditor}
                 disabled={openingEditor}
-                className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 font-mono text-text-subtle text-xs transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-50"
+                className="flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
                 title="Open this file in your default markdown editor"
               >
                 <ExternalLink size={12} />
@@ -219,7 +219,9 @@ function DiaryPage() {
             </div>
 
             {entryLoading && (
-              <p className="font-mono text-sm text-text-dim">Loading…</p>
+              <p className="font-mono text-sm text-muted-foreground">
+                Loading…
+              </p>
             )}
             {entryError && (
               <p className="font-mono text-sm text-status-red">
@@ -269,7 +271,7 @@ function EntryBody({ entry }: { entry: DiaryEntry }) {
 function BlockView({ block }: { block: DiaryBlock }) {
   return (
     <section className="-ml-3 border-border border-l-2 pl-3">
-      <h3 className="mb-2 font-mono text-sm text-text-subtle">
+      <h3 className="mb-2 font-mono text-sm text-muted-foreground">
         ## {block.time}
       </h3>
       <article className="prose prose-invert prose-sm max-w-none font-mono">
@@ -287,9 +289,9 @@ const TIER_LABEL: Record<DiarySessionLink['tier'], string> = {
 }
 const TIER_DOT: Record<DiarySessionLink['tier'], string> = {
   // Strongest match → solid; weakest → outline. Visual signal of confidence.
-  'active-during': 'bg-accent',
-  adjacent: 'bg-accent/50',
-  'same-day': 'bg-accent/20 border border-accent/40',
+  'active-during': 'bg-primary',
+  adjacent: 'bg-primary/50',
+  'same-day': 'bg-primary/20 border border-primary/40',
 }
 
 function fmtDelta(seconds?: number): string {
@@ -300,28 +302,30 @@ function fmtDelta(seconds?: number): string {
 
 function SessionFooter({ sessions }: { sessions: DiarySessionLink[] }) {
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-text-subtle">
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
       <span>↳</span>
       {sessions.map((s, i) => (
         <span key={s.session_id} className="inline-flex items-center gap-1">
-          {i > 0 && <span className="text-text-dim">·</span>}
+          {i > 0 && <span className="text-muted-foreground">·</span>}
           <span
             className={`inline-block h-1.5 w-1.5 rounded-full ${TIER_DOT[s.tier]}`}
             aria-hidden
           />
-          <span className="text-text-subtle">
+          <span className="text-muted-foreground">
             {TIER_LABEL[s.tier]}
             {s.tier === 'adjacent' ? fmtDelta(s.delta_seconds) : ''}:
           </span>
           <Link
             to="/sessions/$id"
             params={{ id: s.session_id }}
-            className="inline-flex items-center gap-0.5 text-accent hover:underline"
+            className="inline-flex items-center gap-0.5 text-primary hover:underline"
             title={s.title ?? s.session_id}
           >
             {s.session_id.slice(0, 8)}
             {s.cwd && (
-              <span className="text-text-dim">·{s.cwd.split('/').pop()}</span>
+              <span className="text-muted-foreground">
+                ·{s.cwd.split('/').pop()}
+              </span>
             )}
             <ArrowUpRight size={10} />
           </Link>

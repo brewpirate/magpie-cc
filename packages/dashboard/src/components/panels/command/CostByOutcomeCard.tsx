@@ -83,19 +83,21 @@ export function CostByOutcomeCard({ range }: { range: Range }) {
                       className="inline-block h-2 w-2 rounded-sm"
                       style={{ background: COLORS[b.outcome] ?? '#888' }}
                     />
-                    <span className="font-mono text-text-dim">{b.outcome}</span>
-                    <span className="text-text-subtle">
+                    <span className="font-mono text-muted-foreground">
+                      {b.outcome}
+                    </span>
+                    <span className="text-muted-foreground">
                       ({b.session_count})
                     </span>
                   </span>
-                  <span className="font-mono text-text">
+                  <span className="font-mono text-foreground">
                     ${b.total_cost.toFixed(3)}
                   </span>
                 </div>
               ))}
             <div className="mt-1 flex justify-between border-border border-t pt-1 font-mono text-xs">
-              <span className="text-text-subtle">total</span>
-              <span className="text-text">${totalCost.toFixed(3)}</span>
+              <span className="text-muted-foreground">total</span>
+              <span className="text-foreground">${totalCost.toFixed(3)}</span>
             </div>
           </div>
         </>

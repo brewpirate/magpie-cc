@@ -39,19 +39,19 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
             onClick={onClose}
           />
           <motion.div
-            className="relative z-10 flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-border bg-surface shadow-2xl"
+            className="relative z-10 flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl"
             initial={{ opacity: 0, scale: 0.96 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.96 }}
             transition={{ type: 'spring', damping: 30, stiffness: 350 }}
           >
             <div className="flex shrink-0 items-center justify-between border-border border-b px-6 py-4">
-              <h2 className="font-semibold text-sm text-text">{title}</h2>
+              <h2 className="font-semibold text-sm text-foreground">{title}</h2>
               <button
                 type="button"
                 ref={closeButtonRef}
                 onClick={onClose}
-                className="rounded p-1 text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
+                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <X size={16} />
               </button>

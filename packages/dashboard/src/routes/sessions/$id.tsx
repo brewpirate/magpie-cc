@@ -135,7 +135,7 @@ function SessionDetailPage() {
   })
 
   return (
-    <div className="min-h-screen bg-bg text-text">
+    <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-screen-2xl px-6 py-6">
         <SessionHeader
           sessionId={id}
@@ -165,7 +165,7 @@ function SessionDetailPage() {
         />
 
         {isLoading && (
-          <div className="mt-6 font-mono text-sm text-text-dim">
+          <div className="mt-6 font-mono text-sm text-muted-foreground">
             Loading conversation…
           </div>
         )}
@@ -176,7 +176,7 @@ function SessionDetailPage() {
           </div>
         )}
         {data && data.events.length === 0 && (
-          <div className="mt-6 font-mono text-sm text-text-dim">
+          <div className="mt-6 font-mono text-sm text-muted-foreground">
             No events in this session — JSONL exists but has no parseable lines.
           </div>
         )}
@@ -236,12 +236,12 @@ const AGENT_TYPE_COLOR: Record<string, string> = {
   Explore: 'text-status-cyan border-status-cyan/30 bg-status-cyan/5',
   'general-purpose':
     'text-status-amber border-status-amber/30 bg-status-amber/5',
-  Plan: 'text-accent border-accent/30 bg-accent/5',
-  Agent: 'text-accent-purple border-accent-purple/30 bg-accent-purple/5',
+  Plan: 'text-primary border-primary/30 bg-primary/5',
+  Agent: 'text-primary border-primary/30 bg-primary/5',
 }
 function agentTypeClass(t: string | null): string {
-  if (!t) return 'text-text-subtle border-border bg-surface-2'
-  return AGENT_TYPE_COLOR[t] ?? 'text-text-dim border-border bg-surface-2'
+  if (!t) return 'text-muted-foreground border-border bg-muted'
+  return AGENT_TYPE_COLOR[t] ?? 'text-muted-foreground border-border bg-muted'
 }
 
 function SubagentsSection({
@@ -270,9 +270,9 @@ function SubagentsSection({
   const totalTokens = subagents.reduce((s, sa) => s + sa.total_tokens, 0)
 
   return (
-    <div className="mt-4 rounded-xl border border-border bg-surface p-3">
+    <div className="mt-4 rounded-xl border border-border bg-card p-3">
       <div className="mb-2 flex items-center justify-between px-1">
-        <div className="font-mono text-text-subtle text-xs">
+        <div className="font-mono text-muted-foreground text-xs">
           <span className="kicker">Subagents</span>
           <span className="ml-2">
             {subagents.length} dispatched · {fmtTokens(totalTokens)} tokens
@@ -285,7 +285,7 @@ function SubagentsSection({
             type="button"
             key={sa.agent_id}
             onClick={() => onOpen(sa)}
-            className="group rounded-lg border border-border bg-bg/40 p-3 text-left transition-colors hover:border-accent/50 hover:bg-surface-2"
+            className="group rounded-lg border border-border bg-background/40 p-3 text-left transition-colors hover:border-primary/50 hover:bg-muted"
           >
             <div className="mb-1 flex items-start justify-between gap-2">
               <span
@@ -293,16 +293,18 @@ function SubagentsSection({
               >
                 {sa.agent_type ?? 'agent'}
               </span>
-              <span className="font-mono text-[10px] text-text-subtle group-hover:text-text-dim">
+              <span className="font-mono text-[10px] text-muted-foreground group-hover:text-muted-foreground">
                 {fmtDuration(sa.duration_ms)} · {fmtTokens(sa.total_tokens)}↓
               </span>
             </div>
-            <div className="line-clamp-2 text-text-dim text-xs group-hover:text-text">
+            <div className="line-clamp-2 text-muted-foreground text-xs group-hover:text-foreground">
               {sa.description ?? (
-                <span className="text-text-subtle italic">no description</span>
+                <span className="text-muted-foreground italic">
+                  no description
+                </span>
               )}
             </div>
-            <div className="mt-1.5 font-mono text-[10px] text-text-subtle">
+            <div className="mt-1.5 font-mono text-[10px] text-muted-foreground">
               {sa.event_count} events ·{' '}
               {sa.started_at
                 ? new Date(sa.started_at).toLocaleTimeString()
@@ -366,7 +368,7 @@ function SubagentDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby={headerId}
-        className="ml-auto flex h-full w-full max-w-3xl flex-col overflow-hidden border-border border-l bg-bg"
+        className="ml-auto flex h-full w-full max-w-3xl flex-col overflow-hidden border-border border-l bg-background"
       >
         {/* Header */}
         <div className="flex items-start justify-between gap-3 border-border border-b px-4 py-3">
@@ -377,14 +379,14 @@ function SubagentDrawer({
               >
                 {subagent.agent_type ?? 'agent'}
               </span>
-              <span className="font-mono text-text-subtle text-xs">
+              <span className="font-mono text-muted-foreground text-xs">
                 {subagent.agent_id.slice(0, 12)}…
               </span>
             </div>
-            <div id={headerId} className="truncate text-sm text-text">
+            <div id={headerId} className="truncate text-sm text-foreground">
               {subagent.description ?? 'no description'}
             </div>
-            <div className="mt-1 font-mono text-[11px] text-text-subtle">
+            <div className="mt-1 font-mono text-[11px] text-muted-foreground">
               {subagent.event_count} events ·{' '}
               {fmtDuration(subagent.duration_ms)} ·{' '}
               {fmtTokens(subagent.total_tokens)} tokens
@@ -392,7 +394,7 @@ function SubagentDrawer({
                 <>
                   {' '}
                   · parent tool_use{' '}
-                  <code className="text-text-dim">
+                  <code className="text-muted-foreground">
                     {subagent.parent_tool_use_id.slice(0, 16)}…
                   </code>
                 </>
@@ -402,7 +404,7 @@ function SubagentDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-text-subtle transition-colors hover:text-text"
+            className="p-1 text-muted-foreground transition-colors hover:text-foreground"
             title="Close (Esc)"
           >
             <X size={18} />
@@ -411,7 +413,7 @@ function SubagentDrawer({
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-4 py-3">
           {isLoading && (
-            <div className="font-mono text-sm text-text-dim">
+            <div className="font-mono text-sm text-muted-foreground">
               Loading subagent's events…
             </div>
           )}
@@ -422,7 +424,9 @@ function SubagentDrawer({
             </div>
           )}
           {data && data.events.length === 0 && (
-            <div className="font-mono text-sm text-text-dim">No events.</div>
+            <div className="font-mono text-sm text-muted-foreground">
+              No events.
+            </div>
           )}
           {data && data.events.length > 0 && (
             <div className="space-y-3">
@@ -461,13 +465,13 @@ function LiveIndicator({
       animate: 'animate-pulse',
     },
     live: { dot: 'bg-status-green', label: 'live', animate: 'animate-pulse' },
-    idle: { dot: 'bg-text-subtle', label: 'idle', animate: '' },
-    off: { dot: 'bg-text-subtle/40', label: 'off', animate: '' },
+    idle: { dot: 'bg-muted-foreground', label: 'idle', animate: '' },
+    off: { dot: 'bg-muted-foreground/40', label: 'off', animate: '' },
   } as const
   const { dot, label, animate } = styles[state]
   return (
     <span
-      className="flex items-center gap-1.5 text-text-subtle"
+      className="flex items-center gap-1.5 text-muted-foreground"
       title={`SSE: ${state}`}
     >
       <span
@@ -507,15 +511,15 @@ function SessionHeader({
   onPick: (sid: string) => void
 }) {
   return (
-    <div className="rounded-xl border border-border bg-surface p-4">
+    <div className="rounded-xl border border-border bg-card p-4">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="mb-1 flex items-center gap-2 font-mono text-text-subtle text-xs">
+          <div className="mb-1 flex items-center gap-2 font-mono text-muted-foreground text-xs">
             <span className="kicker">Session</span>
             <button
               type="button"
               onClick={onPickAnother}
-              className="flex items-center gap-1 rounded bg-surface-2 px-2 py-0.5 transition-colors hover:bg-border"
+              className="flex items-center gap-1 rounded bg-muted px-2 py-0.5 transition-colors hover:bg-border"
             >
               {sessionId.slice(0, 8)}…
               <ChevronDown
@@ -529,17 +533,17 @@ function SessionHeader({
             </button>
           </div>
           <div
-            className="truncate font-mono text-sm text-text-dim"
+            className="truncate font-mono text-sm text-muted-foreground"
             title={cwd ?? ''}
           >
             {cwd ? (
               shortenCwd(cwd)
             ) : (
-              <span className="text-text-subtle">cwd unknown</span>
+              <span className="text-muted-foreground">cwd unknown</span>
             )}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-4 font-mono text-text-dim text-xs">
+        <div className="flex shrink-0 items-center gap-4 font-mono text-muted-foreground text-xs">
           <LiveIndicator state={liveState} />
           {eventCount != null && (
             <span>{eventCount.toLocaleString()} events</span>
@@ -554,27 +558,27 @@ function SessionHeader({
 
       {pickerOpen && (
         <div className="mt-3 border-border border-t pt-3">
-          <div className="mb-2 font-mono text-text-subtle text-xs">
+          <div className="mb-2 font-mono text-muted-foreground text-xs">
             Recent sessions
           </div>
           <div className="max-h-64 space-y-1 overflow-y-auto">
             {recentSessions.length === 0 && (
-              <div className="text-text-subtle text-xs">Loading…</div>
+              <div className="text-muted-foreground text-xs">Loading…</div>
             )}
             {recentSessions.map((s) => (
               <button
                 type="button"
                 key={s.session_id}
                 onClick={() => onPick(s.session_id)}
-                className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left font-mono text-xs transition-colors hover:bg-surface-2"
+                className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left font-mono text-xs transition-colors hover:bg-muted"
               >
-                <span className="shrink-0 text-text-subtle">
+                <span className="shrink-0 text-muted-foreground">
                   {s.session_id.slice(0, 8)}
                 </span>
-                <span className="flex-1 truncate text-text-dim">
+                <span className="flex-1 truncate text-muted-foreground">
                   {shortenCwd(s.cwd)}
                 </span>
-                <span className="shrink-0 text-text-subtle">
+                <span className="shrink-0 text-muted-foreground">
                   {relTime(s.started_at)}
                 </span>
               </button>
@@ -786,13 +790,13 @@ function Timeline({
   }
 
   return (
-    <div className="mt-4 rounded-xl border border-border bg-surface p-3">
-      <div className="mb-2 flex items-center justify-between px-1 font-mono text-text-subtle text-xs">
+    <div className="mt-4 rounded-xl border border-border bg-card p-3">
+      <div className="mb-2 flex items-center justify-between px-1 font-mono text-muted-foreground text-xs">
         <div className="flex items-center gap-3">
           <span>
             Timeline · {rows.length} buckets · {bucketSec}s each
           </span>
-          <div className="flex items-center rounded bg-surface-2 p-0.5">
+          <div className="flex items-center rounded bg-muted p-0.5">
             {(['counts', 'tokens', 'lanes'] as const).map((m) => (
               <button
                 type="button"
@@ -800,8 +804,8 @@ function Timeline({
                 onClick={() => onModeChange(m)}
                 className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
                   mode === m
-                    ? 'bg-accent/20 text-accent'
-                    : 'text-text-subtle hover:text-text-dim'
+                    ? 'bg-primary/20 text-primary'
+                    : 'text-muted-foreground hover:text-muted-foreground'
                 }`}
               >
                 {m}
@@ -894,7 +898,7 @@ function Timeline({
         </div>
       )}
       {mode !== 'lanes' && (
-        <div className="flex items-center gap-3 px-1 pt-2 font-mono text-text-subtle text-xs">
+        <div className="flex items-center gap-3 px-1 pt-2 font-mono text-muted-foreground text-xs">
           {mode === 'counts' ? (
             <>
               <LegendDot color="#4d7cff" label="text" />
@@ -984,13 +988,13 @@ function WindowSummary({
   }
 
   return (
-    <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-surface px-4 py-2 font-mono text-xs">
-      <div className="flex items-center gap-4 text-text-dim">
-        <span className={brushRange ? 'text-accent' : 'text-text-subtle'}>
+    <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2 font-mono text-xs">
+      <div className="flex items-center gap-4 text-muted-foreground">
+        <span className={brushRange ? 'text-primary' : 'text-muted-foreground'}>
           {brushRange ? 'Selected' : 'Full session'}
         </span>
         {firstTs && lastTs && (
-          <span className="text-text-subtle">
+          <span className="text-muted-foreground">
             {new Date(firstTs).toLocaleTimeString()} →{' '}
             {new Date(lastTs).toLocaleTimeString()} ({durationStr})
           </span>
@@ -1008,7 +1012,7 @@ function WindowSummary({
         <button
           type="button"
           onClick={() => exportMarkdown(slice, sessionId, brushRange)}
-          className="text-text-subtle transition-colors hover:text-accent"
+          className="text-muted-foreground transition-colors hover:text-primary"
           title="Download conversation as markdown"
         >
           export .md
@@ -1016,7 +1020,7 @@ function WindowSummary({
         <button
           type="button"
           onClick={() => exportJson(slice, sessionId, brushRange)}
-          className="text-text-subtle transition-colors hover:text-accent"
+          className="text-muted-foreground transition-colors hover:text-primary"
           title="Download raw events as JSON"
         >
           export .json
@@ -1025,7 +1029,7 @@ function WindowSummary({
           <button
             type="button"
             onClick={onClear}
-            className="text-text-subtle transition-colors hover:text-accent"
+            className="text-muted-foreground transition-colors hover:text-primary"
           >
             reset to full
           </button>
@@ -1300,7 +1304,7 @@ function ConversationPane({ events }: { events: SessionEvent[] }) {
         <button
           type="button"
           onClick={scrollToBottom}
-          className="fixed right-6 bottom-6 z-30 flex items-center gap-2 rounded-full bg-accent/90 px-3 py-2 font-mono text-white text-xs shadow-lg transition-colors hover:bg-accent"
+          className="fixed right-6 bottom-6 z-30 flex items-center gap-2 rounded-full bg-primary/90 px-3 py-2 font-mono text-white text-xs shadow-lg transition-colors hover:bg-primary"
           title="Scroll to latest events"
         >
           <span>
@@ -1316,9 +1320,9 @@ function ConversationPane({ events }: { events: SessionEvent[] }) {
 void TokenTiersContext
 
 const ROLE_STYLES: Record<string, string> = {
-  user: 'border-accent/30 bg-accent/5',
-  assistant: 'border-border bg-surface',
-  system: 'border-text-subtle/20 bg-surface-2 text-text-dim',
+  user: 'border-primary/30 bg-primary/5',
+  assistant: 'border-border bg-card',
+  system: 'border-muted-foreground/20 bg-muted text-muted-foreground',
 }
 
 const EventCard = memo(function EventCard({
@@ -1339,23 +1343,23 @@ const EventCard = memo(function EventCard({
     event.type === 'file-history-snapshot'
   ) {
     return (
-      <div className="px-3 py-1.5 font-mono text-text-subtle/70 text-xs italic">
+      <div className="px-3 py-1.5 font-mono text-muted-foreground/70 text-xs italic">
         · {event.type} · {event.timestamp ? relTime(event.timestamp) : ''}
       </div>
     )
   }
 
   const role = event.message?.role ?? event.type
-  const containerClass = ROLE_STYLES[role] ?? 'border-border bg-surface'
+  const containerClass = ROLE_STYLES[role] ?? 'border-border bg-card'
   const usage = event.message?.usage
 
   return (
     <div className={`rounded-lg border p-3 ${containerClass}`}>
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <div className="font-mono text-text-subtle text-xs uppercase tracking-widest">
+        <div className="font-mono text-muted-foreground text-xs uppercase tracking-widest">
           {role}
         </div>
-        <div className="flex items-center gap-3 font-mono text-text-subtle text-xs">
+        <div className="flex items-center gap-3 font-mono text-muted-foreground text-xs">
           {usage && <UsageBadge usage={usage} tiers={tiers} />}
           <span title={event.timestamp}>
             {event.timestamp
@@ -1393,10 +1397,10 @@ function UsageBadge({
     ringClass = 'border border-status-amber/50 bg-status-amber/10'
     ringTitle = '≥ p75 of this session'
   } else if (tiers.p50 > 0 && cost >= tiers.p50) {
-    ringClass = 'border border-border bg-surface-2'
+    ringClass = 'border border-border bg-muted'
     ringTitle = '≥ median'
   } else {
-    ringClass = 'border border-transparent text-text-subtle/70'
+    ringClass = 'border border-transparent text-muted-foreground/70'
     ringTitle = 'below median'
   }
 
@@ -1482,7 +1486,7 @@ const MarkdownText = memo(function MarkdownText({
     return (
       <div
         ref={visibilityRef}
-        className="whitespace-pre-wrap text-sm text-text leading-relaxed"
+        className="whitespace-pre-wrap text-sm text-foreground leading-relaxed"
       >
         {children}
       </div>
@@ -1490,23 +1494,26 @@ const MarkdownText = memo(function MarkdownText({
   }
 
   return (
-    <div ref={visibilityRef} className="text-sm text-text leading-relaxed">
+    <div
+      ref={visibilityRef}
+      className="text-sm text-foreground leading-relaxed"
+    >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
           p: ({ children }) => <p className="my-1.5">{children}</p>,
           h1: ({ children }) => (
-            <h1 className="mt-3 mb-1.5 font-semibold text-base text-text">
+            <h1 className="mt-3 mb-1.5 font-semibold text-base text-foreground">
               {children}
             </h1>
           ),
           h2: ({ children }) => (
-            <h2 className="mt-3 mb-1.5 font-semibold text-sm text-text">
+            <h2 className="mt-3 mb-1.5 font-semibold text-sm text-foreground">
               {children}
             </h2>
           ),
           h3: ({ children }) => (
-            <h3 className="mt-2 mb-1 font-semibold text-sm text-text-dim">
+            <h3 className="mt-2 mb-1 font-semibold text-sm text-muted-foreground">
               {children}
             </h3>
           ),
@@ -1516,11 +1523,11 @@ const MarkdownText = memo(function MarkdownText({
           ol: ({ children }) => (
             <ol className="my-1 ml-5 list-decimal space-y-0.5">{children}</ol>
           ),
-          li: ({ children }) => <li className="text-text">{children}</li>,
+          li: ({ children }) => <li className="text-foreground">{children}</li>,
           a: ({ children, href }) => (
             <a
               href={href}
-              className="text-accent hover:underline"
+              className="text-primary hover:underline"
               target="_blank"
               rel="noreferrer"
             >
@@ -1528,13 +1535,15 @@ const MarkdownText = memo(function MarkdownText({
             </a>
           ),
           strong: ({ children }) => (
-            <strong className="font-semibold text-text">{children}</strong>
+            <strong className="font-semibold text-foreground">
+              {children}
+            </strong>
           ),
           em: ({ children }) => (
-            <em className="text-text-dim italic">{children}</em>
+            <em className="text-muted-foreground italic">{children}</em>
           ),
           blockquote: ({ children }) => (
-            <blockquote className="my-2 border-border border-l-2 pl-3 text-text-dim italic">
+            <blockquote className="my-2 border-border border-l-2 pl-3 text-muted-foreground italic">
               {children}
             </blockquote>
           ),
@@ -1547,13 +1556,13 @@ const MarkdownText = memo(function MarkdownText({
               )
             }
             return (
-              <code className="rounded bg-bg/60 px-1 py-0.5 font-mono text-[0.85em] text-status-cyan">
+              <code className="rounded bg-background/60 px-1 py-0.5 font-mono text-[0.85em] text-status-cyan">
                 {children}
               </code>
             )
           },
           pre: ({ children }) => (
-            <pre className="my-2 overflow-x-auto rounded border border-border bg-bg/60 p-3 font-mono text-text-dim text-xs">
+            <pre className="my-2 overflow-x-auto rounded border border-border bg-background/60 p-3 font-mono text-muted-foreground text-xs">
               {children}
             </pre>
           ),
@@ -1564,7 +1573,7 @@ const MarkdownText = memo(function MarkdownText({
             </div>
           ),
           th: ({ children }) => (
-            <th className="border border-border px-2 py-1 text-left font-semibold text-text-dim">
+            <th className="border border-border px-2 py-1 text-left font-semibold text-muted-foreground">
               {children}
             </th>
           ),
@@ -1611,10 +1620,10 @@ const Block = memo(function Block({
     const text = (block.thinking as string) ?? ''
     return (
       <details className="text-xs">
-        <summary className="cursor-pointer font-mono text-text-subtle hover:text-text-dim">
+        <summary className="cursor-pointer font-mono text-muted-foreground hover:text-muted-foreground">
           ▸ thinking ({text.length.toLocaleString()} chars)
         </summary>
-        <div className="mt-2 whitespace-pre-wrap border-border border-l pl-3 text-text-dim italic">
+        <div className="mt-2 whitespace-pre-wrap border-border border-l pl-3 text-muted-foreground italic">
           {text}
         </div>
       </details>
@@ -1626,15 +1635,15 @@ const Block = memo(function Block({
     const input = block.input as Record<string, unknown> | undefined
     const inputPreview = input ? JSON.stringify(input).slice(0, 200) : ''
     return (
-      <details className="rounded border border-border bg-bg/50 text-xs">
-        <summary className="cursor-pointer px-2 py-1 font-mono text-text-dim hover:text-text">
+      <details className="rounded border border-border bg-background/50 text-xs">
+        <summary className="cursor-pointer px-2 py-1 font-mono text-muted-foreground hover:text-foreground">
           🔧 {name}{' '}
-          <span className="text-text-subtle">
+          <span className="text-muted-foreground">
             {inputPreview}
             {inputPreview.length === 200 ? '…' : ''}
           </span>
         </summary>
-        <pre className="overflow-x-auto px-2 py-2 text-text-subtle">
+        <pre className="overflow-x-auto px-2 py-2 text-muted-foreground">
           {JSON.stringify(input, null, 2)}
         </pre>
       </details>
@@ -1655,17 +1664,17 @@ const Block = memo(function Block({
     }
     const isError = block.is_error === true
     return (
-      <details className="rounded border border-border bg-bg/50 text-xs">
+      <details className="rounded border border-border bg-background/50 text-xs">
         <summary
-          className={`cursor-pointer px-2 py-1 font-mono ${isError ? 'text-status-red' : 'text-text-dim'} hover:text-text`}
+          className={`cursor-pointer px-2 py-1 font-mono ${isError ? 'text-status-red' : 'text-muted-foreground'} hover:text-foreground`}
         >
           {isError ? '✗' : '↩'} tool_result{' '}
-          <span className="text-text-subtle">
+          <span className="text-muted-foreground">
             {previewStr.slice(0, 200)}
             {previewStr.length > 200 ? '…' : ''}
           </span>
         </summary>
-        <pre className="overflow-x-auto whitespace-pre-wrap px-2 py-2 text-text-subtle">
+        <pre className="overflow-x-auto whitespace-pre-wrap px-2 py-2 text-muted-foreground">
           {previewStr}
         </pre>
       </details>
@@ -1674,7 +1683,7 @@ const Block = memo(function Block({
 
   // Unknown block type — show shape for debug
   return (
-    <div className="font-mono text-text-subtle text-xs italic">
+    <div className="font-mono text-muted-foreground text-xs italic">
       [{t ?? 'unknown'} block]
     </div>
   )

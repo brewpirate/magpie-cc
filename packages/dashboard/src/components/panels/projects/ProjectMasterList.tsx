@@ -62,7 +62,7 @@ function ProjectRow({
       params={{ hash: project.hash }}
       search={{ range, sort }}
       className={`group flex cursor-pointer flex-col gap-1 rounded-lg px-3 py-2.5 transition-colors ${
-        isSelected ? 'bg-accent/10 text-text' : 'hover:bg-surface-2'
+        isSelected ? 'bg-primary/10 text-foreground' : 'hover:bg-muted'
       }`}
     >
       <div className="flex items-center justify-between gap-2">
@@ -80,11 +80,11 @@ function ProjectRow({
             {displayCwd}
           </span>
         </div>
-        <span className="shrink-0 text-text-subtle text-xs">
+        <span className="shrink-0 text-muted-foreground text-xs">
           {relTime(project.last_active_at)}
         </span>
       </div>
-      <div className="flex gap-4 text-text-dim text-xs">
+      <div className="flex gap-4 text-muted-foreground text-xs">
         <span>{project.session_count} sessions</span>
         <span>{fmtTokens(project.effective_tokens)} tok</span>
         {project.error_count > 0 && (
@@ -129,7 +129,7 @@ export function ProjectMasterList({
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Filter projects…"
-          className="w-full rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-text text-xs placeholder:text-text-subtle focus:border-accent/60 focus:outline-none"
+          className="w-full rounded-lg border border-border bg-muted px-3 py-1.5 text-foreground text-xs placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
         />
         <div className="flex gap-1">
           {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (
@@ -139,15 +139,15 @@ export function ProjectMasterList({
               onClick={() => onSortChange(key)}
               className={`rounded px-2 py-0.5 text-xs transition-colors ${
                 sort === key
-                  ? 'bg-accent/20 text-accent'
-                  : 'text-text-dim hover:text-text'
+                  ? 'bg-primary/20 text-primary'
+                  : 'text-muted-foreground hover:text-foreground'
               }`}
             >
               {SORT_LABELS[key]}
             </button>
           ))}
         </div>
-        <p className="text-text-subtle text-xs">
+        <p className="text-muted-foreground text-xs">
           {filtered.length} project{filtered.length !== 1 ? 's' : ''}
         </p>
       </div>
@@ -161,7 +161,7 @@ export function ProjectMasterList({
           </div>
         )}
         {!isLoading && filtered.length === 0 && (
-          <p className="py-8 text-center text-text-subtle text-xs">
+          <p className="py-8 text-center text-muted-foreground text-xs">
             {search ? 'No matching projects' : 'No sessions recorded yet'}
           </p>
         )}

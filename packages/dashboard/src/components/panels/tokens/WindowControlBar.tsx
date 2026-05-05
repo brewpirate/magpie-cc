@@ -42,7 +42,7 @@ export function WindowControlBar({
   const activePreset: Preset | null = isCustom ? null : value.range
 
   return (
-    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-card border border-border bg-surface p-3">
+    <div className="mb-4 flex flex-wrap items-center gap-3 rounded-card border border-border bg-card p-3">
       <div className="flex gap-1">
         {PRESETS.map((p) => (
           <button
@@ -53,8 +53,8 @@ export function WindowControlBar({
             }
             className={`rounded px-3 py-1.5 font-mono text-xs transition-colors ${
               activePreset === p
-                ? 'bg-accent/20 text-accent'
-                : 'text-text-subtle hover:bg-surface-2 hover:text-text-dim'
+                ? 'bg-primary/20 text-primary'
+                : 'text-muted-foreground hover:bg-muted hover:text-muted-foreground'
             }`}
           >
             {p}
@@ -74,8 +74,8 @@ export function WindowControlBar({
             }}
             className={`rounded px-3 py-1.5 font-mono text-xs transition-colors ${
               isCustom
-                ? 'bg-accent/20 text-accent'
-                : 'text-text-subtle hover:bg-surface-2 hover:text-text-dim'
+                ? 'bg-primary/20 text-primary'
+                : 'text-muted-foreground hover:bg-muted hover:text-muted-foreground'
             }`}
           >
             custom
@@ -95,9 +95,9 @@ export function WindowControlBar({
                 ...(cwdFilter ? { cwd: cwdFilter } : {}),
               })
             }
-            className="rounded border border-border bg-bg px-2 py-1 font-mono text-text"
+            className="rounded border border-border bg-background px-2 py-1 font-mono text-foreground"
           />
-          <span className="text-text-subtle">→</span>
+          <span className="text-muted-foreground">→</span>
           <input
             type="datetime-local"
             value={isoToLocalInput(value.to)}
@@ -108,12 +108,12 @@ export function WindowControlBar({
                 ...(cwdFilter ? { cwd: cwdFilter } : {}),
               })
             }
-            className="rounded border border-border bg-bg px-2 py-1 font-mono text-text"
+            className="rounded border border-border bg-background px-2 py-1 font-mono text-foreground"
           />
         </div>
       )}
 
-      <span className="ml-auto font-mono text-text-subtle text-xs">
+      <span className="ml-auto font-mono text-muted-foreground text-xs">
         TZ: {tzName}
       </span>
 
@@ -121,7 +121,7 @@ export function WindowControlBar({
         <button
           type="button"
           onClick={onClearCwd}
-          className="flex items-center gap-1 rounded bg-accent/10 px-2 py-1 font-mono text-accent text-xs hover:bg-accent/20"
+          className="flex items-center gap-1 rounded bg-primary/10 px-2 py-1 font-mono text-primary text-xs hover:bg-primary/20"
           title="Clear cwd filter"
         >
           cwd: {cwdFilter}

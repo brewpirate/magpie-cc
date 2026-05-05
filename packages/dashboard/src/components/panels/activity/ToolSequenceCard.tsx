@@ -38,20 +38,20 @@ export function ToolSequenceCard({ range }: { range: Range }) {
                 key={`${t.from}-${t.to}`}
                 className="flex items-center gap-2 text-xs"
               >
-                <span className="w-40 shrink-0 truncate font-mono text-text-dim">
+                <span className="w-40 shrink-0 truncate font-mono text-muted-foreground">
                   {t.from}
-                  <span className="text-text-subtle">→</span>
+                  <span className="text-muted-foreground">→</span>
                   {t.to}
                 </span>
-                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full rounded-full bg-accent"
+                    className="h-full rounded-full bg-primary"
                     style={{
                       width: `${Math.round((t.count / maxCount) * 100)}%`,
                     }}
                   />
                 </div>
-                <span className="w-12 shrink-0 text-right font-mono text-text-subtle">
+                <span className="w-12 shrink-0 text-right font-mono text-muted-foreground">
                   {t.count.toLocaleString()}
                 </span>
               </div>
@@ -71,7 +71,7 @@ export function ToolSequenceCard({ range }: { range: Range }) {
                     <span className="font-mono text-status-amber">
                       {s.pair}
                     </span>
-                    <span className="font-mono text-text-subtle">
+                    <span className="font-mono text-muted-foreground">
                       {s.session_id.slice(0, 8)} ×{s.cycles}
                     </span>
                   </div>

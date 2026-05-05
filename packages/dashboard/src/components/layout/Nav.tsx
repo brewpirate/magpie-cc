@@ -47,10 +47,10 @@ export function Nav({
 
   return (
     <>
-      <header className="sticky top-0 z-40 border-border border-b bg-bg/80 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-border border-b bg-background/80 backdrop-blur-md">
         <div className="mx-auto flex h-12 max-w-screen-2xl items-center justify-between px-6">
           <div className="flex items-center gap-6">
-            <span className="font-mono font-semibold text-accent text-xs uppercase tracking-widest">
+            <span className="font-mono font-semibold text-primary text-xs uppercase tracking-widest">
               CC
             </span>
             <nav className="flex items-center gap-1">
@@ -58,10 +58,10 @@ export function Nav({
                 <Link
                   key={to}
                   to={to}
-                  className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-sm text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
+                  className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-medium text-sm text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                   activeProps={{
                     className:
-                      'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-text bg-surface-2',
+                      'flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-foreground bg-muted',
                   }}
                 >
                   <Icon size={14} />
@@ -74,7 +74,7 @@ export function Nav({
             <button
               type="button"
               onClick={onOpenCapture}
-              className="flex items-center gap-1.5 rounded-lg border border-accent/40 px-2.5 py-1.5 text-accent text-xs transition-colors hover:bg-accent/10"
+              className="flex items-center gap-1.5 rounded-lg border border-primary/40 px-2.5 py-1.5 text-primary text-xs transition-colors hover:bg-primary/10"
               aria-label={`Quick capture (${MOD_KEY}+D)`}
               title={`Quick capture (${MOD_KEY}+D)`}
             >
@@ -84,7 +84,7 @@ export function Nav({
             <button
               type="button"
               onClick={onOpenPalette}
-              className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-text-dim text-xs transition-colors hover:bg-surface-2 hover:text-text"
+              className="flex items-center gap-2 rounded-lg border border-border px-3 py-1.5 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
               aria-label="Open command palette"
             >
               <Command size={12} />
@@ -93,7 +93,7 @@ export function Nav({
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="rounded-lg p-1.5 text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
+              className="rounded-lg p-1.5 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               aria-label="Open settings"
             >
               <Settings size={14} />

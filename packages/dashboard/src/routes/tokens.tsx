@@ -66,8 +66,8 @@ function TokensPage() {
   return (
     <div className="space-y-4">
       <div>
-        <h2 className="font-semibold text-lg text-text">Tokens</h2>
-        <p className="text-text-dim text-xs">
+        <h2 className="font-semibold text-lg text-foreground">Tokens</h2>
+        <p className="text-muted-foreground text-xs">
           Token usage, cost, and burn rate over a tunable window. Sub-day
           windows source per-prompt OTEL events; longer windows roll up at
           session end — totals across the boundary won't match exactly.

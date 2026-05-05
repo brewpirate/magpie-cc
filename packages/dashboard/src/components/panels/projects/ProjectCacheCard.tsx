@@ -28,12 +28,14 @@ export function ProjectCacheCard({
     <Card>
       <CardHeader>
         <CardTitle>Cache Hit Rate</CardTitle>
-        <p className="font-mono text-accent text-sm">
+        <p className="font-mono text-primary text-sm">
           {(overallHitRate * 100).toFixed(1)}%
         </p>
       </CardHeader>
       {daily.length === 0 ? (
-        <p className="py-4 text-center text-text-subtle text-xs">No data</p>
+        <p className="py-4 text-center text-muted-foreground text-xs">
+          No data
+        </p>
       ) : (
         <ResponsiveContainer width="100%" height={60}>
           <LineChart data={daily}>

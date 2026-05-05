@@ -41,7 +41,7 @@ export function TokensByProject({
         <CardHeader>
           <CardTitle>By project</CardTitle>
         </CardHeader>
-        <p className="py-2 text-text-subtle text-xs">No data</p>
+        <p className="py-2 text-muted-foreground text-xs">No data</p>
       </Card>
     )
   }
@@ -66,20 +66,20 @@ export function TokensByProject({
               className={`w-full text-left text-xs ${
                 isOther
                   ? 'cursor-default opacity-60'
-                  : 'cursor-pointer hover:bg-surface-2/50'
+                  : 'cursor-pointer hover:bg-muted/50'
               } rounded px-2 py-1.5`}
             >
               <div className="mb-1 flex justify-between">
-                <span className="truncate pr-2 font-mono text-text">
+                <span className="truncate pr-2 font-mono text-foreground">
                   {isOther ? 'other' : shortCwd(p.cwd)}
                 </span>
-                <span className="shrink-0 font-mono text-text-dim">
+                <span className="shrink-0 font-mono text-muted-foreground">
                   {fmtToks(p.effective_tokens)} · {fmtCost(p.cost_usd)}
                 </span>
               </div>
-              <div className="h-1.5 overflow-hidden rounded bg-surface-2">
+              <div className="h-1.5 overflow-hidden rounded bg-muted">
                 <div
-                  className={`h-full ${isOther ? 'bg-text-subtle' : 'bg-accent'}`}
+                  className={`h-full ${isOther ? 'bg-muted-foreground' : 'bg-primary'}`}
                   style={{ width: `${(p.share * 100).toFixed(1)}%` }}
                 />
               </div>

@@ -40,7 +40,7 @@ export function Tooltip({
             exit={{ opacity: 0, y: 4 }}
             transition={{ duration: 0.1 }}
           >
-            <div className="whitespace-nowrap rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-text text-xs shadow-xl">
+            <div className="whitespace-nowrap rounded-lg border border-border bg-muted px-2.5 py-1.5 text-foreground text-xs shadow-xl">
               {content}
             </div>
           </motion.div>

@@ -31,7 +31,7 @@ export function ProjectToolErrorsCard({
         <CardHeader>
           <CardTitle>Tool Errors</CardTitle>
         </CardHeader>
-        <p className="py-6 text-center text-text-subtle text-xs">
+        <p className="py-6 text-center text-muted-foreground text-xs">
           No tool errors in this range
         </p>
       </Card>
@@ -46,7 +46,7 @@ export function ProjectToolErrorsCard({
     <Card>
       <CardHeader>
         <CardTitle>Tool Errors</CardTitle>
-        <span className="text-text-dim text-xs">
+        <span className="text-muted-foreground text-xs">
           {tools.length} tools with errors
         </span>
       </CardHeader>
@@ -54,15 +54,15 @@ export function ProjectToolErrorsCard({
         {tools.map((tool: ProjectToolErrorRow) => (
           <div key={tool.tool_name} className="space-y-0.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-mono text-text truncate max-w-48">
+              <span className="font-mono text-foreground truncate max-w-48">
                 {tool.tool_name}
               </span>
-              <span className="text-text-dim shrink-0 pl-2">
+              <span className="text-muted-foreground shrink-0 pl-2">
                 {tool.error_count} err · {formatPercent(tool.error_rate)} ·{' '}
                 {tool.total_calls} calls
               </span>
             </div>
-            <div className="h-1 rounded-full bg-surface-2 overflow-hidden">
+            <div className="h-1 rounded-full bg-muted overflow-hidden">
               <div
                 className="h-full rounded-full bg-status-red"
                 style={{ width: `${(tool.error_count / maxErrors) * 100}%` }}

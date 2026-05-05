@@ -47,19 +47,19 @@ export function Sheet({
           />
           <motion.aside
             style={{ width }}
-            className="relative z-10 flex h-full flex-col overflow-hidden border-border border-l bg-surface"
+            className="relative z-10 flex h-full flex-col overflow-hidden border-border border-l bg-card"
             initial={{ x: '100%' }}
             animate={{ x: 0 }}
             exit={{ x: '100%' }}
             transition={{ type: 'spring', damping: 30, stiffness: 300 }}
           >
             <div className="flex shrink-0 items-center justify-between border-border border-b px-6 py-4">
-              <h2 className="font-semibold text-sm text-text">{title}</h2>
+              <h2 className="font-semibold text-sm text-foreground">{title}</h2>
               <button
                 type="button"
                 ref={firstFocusRef}
                 onClick={onClose}
-                className="rounded p-1 text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
+                className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <X size={16} />
               </button>

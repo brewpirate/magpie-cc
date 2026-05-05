@@ -52,15 +52,15 @@ export function CollapsibleSection({
         >
           <ChevronRight
             size={14}
-            className="text-text-subtle transition-colors group-hover:text-text-dim"
+            className="text-muted-foreground transition-colors group-hover:text-muted-foreground"
           />
         </motion.span>
         <span className="kicker">{title}</span>
         {subtitle && (
-          <span className="text-text-subtle text-xs">{subtitle}</span>
+          <span className="text-muted-foreground text-xs">{subtitle}</span>
         )}
         {!open && summary && (
-          <span className="ml-auto font-mono text-text-subtle text-xs">
+          <span className="ml-auto font-mono text-muted-foreground text-xs">
             {summary}
           </span>
         )}

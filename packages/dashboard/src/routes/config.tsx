@@ -106,10 +106,10 @@ function TotpSection({
     return (
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-text-subtle">TOTP</span>
-          <span className="font-mono text-text-subtle">○ disabled</span>
+          <span className="text-muted-foreground">TOTP</span>
+          <span className="font-mono text-muted-foreground">○ disabled</span>
         </div>
-        <p className="text-text-dim text-xs">
+        <p className="text-muted-foreground text-xs">
           Terminal connects with no auth. Anyone with localhost access can spawn
           a shell.
         </p>
@@ -117,7 +117,7 @@ function TotpSection({
           type="button"
           onClick={startSetup}
           disabled={isBusy}
-          className="rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-accent text-xs transition-colors hover:bg-accent/20 disabled:opacity-50"
+          className="rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20 disabled:opacity-50"
         >
           {isBusy ? '…' : 'Enable TOTP'}
         </button>
@@ -130,10 +130,10 @@ function TotpSection({
     return (
       <div className="space-y-3">
         <div className="flex items-center justify-between text-xs">
-          <span className="text-text-subtle">TOTP</span>
+          <span className="text-muted-foreground">TOTP</span>
           <span className="font-mono text-status-amber">● setting up</span>
         </div>
-        <p className="text-text-dim text-xs">
+        <p className="text-muted-foreground text-xs">
           Scan with your authenticator, then confirm with the current 6-digit
           code.
         </p>
@@ -142,10 +142,10 @@ function TotpSection({
             <QRCodeSVG value={pending.uri} size={120} level="M" />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="mb-1 text-text-subtle text-xs">
+            <p className="mb-1 text-muted-foreground text-xs">
               Or paste this secret:
             </p>
-            <code className="block break-all rounded bg-surface-2 px-2 py-1 font-mono text-[10px] text-text">
+            <code className="block break-all rounded bg-muted px-2 py-1 font-mono text-[10px] text-foreground">
               {pending.secret}
             </code>
           </div>
@@ -158,13 +158,13 @@ function TotpSection({
             inputMode="numeric"
             autoComplete="one-time-code"
             placeholder="123456"
-            className="flex-1 rounded border border-border bg-surface-2 px-3 py-2 text-center font-mono text-sm text-text tracking-widest focus:border-accent focus:outline-none"
+            className="flex-1 rounded border border-border bg-muted px-3 py-2 text-center font-mono text-sm text-foreground tracking-widest focus:border-primary focus:outline-none"
           />
           <button
             type="button"
             onClick={confirmSetup}
             disabled={isBusy || !TOTP_CODE_PATTERN.test(totpCode)}
-            className="rounded bg-accent px-3 py-2 font-mono text-white text-xs transition-colors hover:bg-accent/90 disabled:opacity-40"
+            className="rounded bg-primary px-3 py-2 font-mono text-white text-xs transition-colors hover:bg-primary/90 disabled:opacity-40"
           >
             {isBusy ? '…' : 'Confirm'}
           </button>
@@ -172,7 +172,7 @@ function TotpSection({
             type="button"
             onClick={cancelSetup}
             disabled={isBusy}
-            className="px-3 py-2 font-mono text-text-subtle text-xs transition-colors hover:text-text"
+            className="px-3 py-2 font-mono text-muted-foreground text-xs transition-colors hover:text-foreground"
           >
             Cancel
           </button>
@@ -185,10 +185,10 @@ function TotpSection({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between text-xs">
-        <span className="text-text-subtle">TOTP</span>
+        <span className="text-muted-foreground">TOTP</span>
         <span className="font-mono text-status-green">● enabled</span>
       </div>
-      <p className="text-text-dim text-xs">
+      <p className="text-muted-foreground text-xs">
         Terminal connections require a 6-digit code from your authenticator.
       </p>
       <button
@@ -254,7 +254,7 @@ function TerminalSettingsSection() {
   }, [queryClient])
 
   if (isLoading) {
-    return <p className="text-text-dim text-xs">Loading…</p>
+    return <p className="text-muted-foreground text-xs">Loading…</p>
   }
 
   return (
@@ -268,11 +268,11 @@ function TerminalSettingsSection() {
         <div className="space-y-1.5">
           <label
             htmlFor="session-duration"
-            className="text-text-subtle text-xs"
+            className="text-muted-foreground text-xs"
           >
             Verification session duration (minutes)
           </label>
-          <p className="text-text-dim text-xs">
+          <p className="text-muted-foreground text-xs">
             After a successful TOTP verification, reconnecting within this
             window skips the code prompt.
           </p>
@@ -285,20 +285,23 @@ function TerminalSettingsSection() {
             onChange={(e) =>
               setSessionDurationMinutes(Number(e.target.value) || 60)
             }
-            className="w-32 rounded border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
+            className="w-32 rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
           />
         </div>
       )}
 
       <div className="space-y-1.5">
-        <label htmlFor="terminal-theme" className="text-text-subtle text-xs">
+        <label
+          htmlFor="terminal-theme"
+          className="text-muted-foreground text-xs"
+        >
           Terminal theme
         </label>
         <select
           id="terminal-theme"
           value={theme}
           onChange={(e) => handleThemeChange(e.target.value)}
-          className="rounded border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
+          className="rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
         >
           {Object.keys(TERMINAL_THEMES).map((name) => (
             <option key={name} value={name}>
@@ -306,16 +309,16 @@ function TerminalSettingsSection() {
             </option>
           ))}
         </select>
-        <p className="text-text-dim text-xs">
+        <p className="text-muted-foreground text-xs">
           Takes effect immediately on the terminal page.
         </p>
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="cors-origins" className="text-text-subtle text-xs">
+        <label htmlFor="cors-origins" className="text-muted-foreground text-xs">
           CORS allow-origin
         </label>
-        <p className="text-text-dim text-xs">
+        <p className="text-muted-foreground text-xs">
           Controls which origins the server accepts. Use <code>*</code> for any
           origin, or comma-separated values for a specific allow-list.
         </p>
@@ -325,7 +328,7 @@ function TerminalSettingsSection() {
           value={corsOrigins}
           onChange={(e) => setCorsOrigins(e.target.value)}
           placeholder="*"
-          className="w-full max-w-sm rounded border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
+          className="w-full max-w-sm rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
         />
       </div>
 
@@ -334,7 +337,7 @@ function TerminalSettingsSection() {
           type="button"
           onClick={saveSettings}
           disabled={isSaving}
-          className="rounded-lg bg-accent px-4 py-1.5 text-sm text-white transition-colors hover:bg-accent/90 disabled:opacity-50"
+          className="rounded-lg bg-primary px-4 py-1.5 text-sm text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
         >
           {isSaving ? 'Saving…' : 'Save'}
         </button>
@@ -405,16 +408,21 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
   return (
     // biome-ignore lint/a11y/noStaticElementInteractions: backdrop dismiss is supplementary to the Cancel button
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-bg/80 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={(e) => e.key === 'Escape' && onClose()}
     >
-      <div className="w-full max-w-lg rounded-xl border border-border bg-surface p-6 shadow-xl">
-        <h2 className="mb-4 font-semibold text-sm text-text">Import Session</h2>
+      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl">
+        <h2 className="mb-4 font-semibold text-sm text-foreground">
+          Import Session
+        </h2>
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label htmlFor="import-id" className="text-text-subtle text-xs">
+              <label
+                htmlFor="import-id"
+                className="text-muted-foreground text-xs"
+              >
                 ID <span className="text-status-red">*</span>
               </label>
               <input
@@ -422,13 +430,13 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
                 placeholder="work-account"
-                className="w-full rounded border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
+                className="w-full rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
             <div className="space-y-1">
               <label
                 htmlFor="import-identifier"
-                className="text-text-subtle text-xs"
+                className="text-muted-foreground text-xs"
               >
                 Identifier <span className="text-status-red">*</span>
               </label>
@@ -437,7 +445,7 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="user@example.com"
-                className="w-full rounded border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
+                className="w-full rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
           </div>
@@ -445,7 +453,7 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
             <div className="space-y-1">
               <label
                 htmlFor="import-username"
-                className="text-text-subtle text-xs"
+                className="text-muted-foreground text-xs"
               >
                 Username
               </label>
@@ -454,13 +462,13 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Jane Doe"
-                className="w-full rounded border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
+                className="w-full rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
             <div className="space-y-1">
               <label
                 htmlFor="import-description"
-                className="text-text-subtle text-xs"
+                className="text-muted-foreground text-xs"
               >
                 Description
               </label>
@@ -469,14 +477,14 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Work account"
-                className="w-full rounded border border-border bg-surface-2 px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none"
+                className="w-full rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
           </div>
           <div className="space-y-1">
             <label
               htmlFor="import-credentials"
-              className="text-text-subtle text-xs"
+              className="text-muted-foreground text-xs"
             >
               Credentials JSON <span className="text-status-red">*</span>
             </label>
@@ -486,7 +494,7 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
               onChange={(e) => setCredentialsJson(e.target.value)}
               rows={6}
               placeholder='{"claudeAiOauth":{"accessToken":"..."}}'
-              className="w-full rounded border border-border bg-surface-2 px-3 py-2 font-mono text-text text-xs focus:border-accent focus:outline-none"
+              className="w-full rounded border border-border bg-muted px-3 py-2 font-mono text-foreground text-xs focus:border-primary focus:outline-none"
             />
           </div>
           {error && (
@@ -498,7 +506,7 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="rounded-lg px-4 py-1.5 text-sm text-text-dim transition-colors hover:text-text"
+            className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             Cancel
           </button>
@@ -506,7 +514,7 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
             type="button"
             onClick={submit}
             disabled={isSubmitting}
-            className="rounded-lg bg-accent px-4 py-1.5 text-sm text-white transition-colors hover:bg-accent/90 disabled:opacity-50"
+            className="rounded-lg bg-primary px-4 py-1.5 text-sm text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
           >
             {isSubmitting ? 'Importing…' : 'Import'}
           </button>
@@ -562,7 +570,7 @@ function AccountsSection() {
   }
 
   if (isLoading) {
-    return <p className="text-text-dim text-xs">Loading…</p>
+    return <p className="text-muted-foreground text-xs">Loading…</p>
   }
 
   const accounts = accountsData?.accounts ?? []
@@ -570,7 +578,7 @@ function AccountsSection() {
   return (
     <div className="space-y-4">
       {!accountsData?.available && (
-        <p className="text-text-dim text-xs">
+        <p className="text-muted-foreground text-xs">
           No accounts directory found at <code>~/.claude-switch</code>. Import a
           session to create it.
         </p>
@@ -580,7 +588,7 @@ function AccountsSection() {
         <div className="overflow-hidden rounded-lg border border-border">
           <table className="w-full text-xs">
             <thead>
-              <tr className="border-border border-b text-left text-text-subtle">
+              <tr className="border-border border-b text-left text-muted-foreground">
                 <th className="px-4 py-2 font-medium">Account</th>
                 <th className="px-4 py-2 font-medium">Identifier</th>
                 <th className="px-4 py-2 font-medium">Last used</th>
@@ -592,18 +600,22 @@ function AccountsSection() {
               {accounts.map((account) => (
                 <tr
                   key={account.id}
-                  className="border-border border-b last:border-0 hover:bg-surface-2"
+                  className="border-border border-b last:border-0 hover:bg-muted"
                 >
                   <td className="px-4 py-2.5">
-                    <div className="font-mono text-text">{account.id}</div>
+                    <div className="font-mono text-foreground">
+                      {account.id}
+                    </div>
                     {account.username && (
-                      <div className="text-text-dim">{account.username}</div>
+                      <div className="text-muted-foreground">
+                        {account.username}
+                      </div>
                     )}
                   </td>
-                  <td className="px-4 py-2.5 text-text-dim">
+                  <td className="px-4 py-2.5 text-muted-foreground">
                     {account.identifier}
                   </td>
-                  <td className="px-4 py-2.5 text-text-dim">
+                  <td className="px-4 py-2.5 text-muted-foreground">
                     {account.lastUsed
                       ? new Date(account.lastUsed).toLocaleDateString()
                       : '—'}
@@ -614,7 +626,7 @@ function AccountsSection() {
                         ● active
                       </span>
                     ) : (
-                      <span className="text-text-subtle">—</span>
+                      <span className="text-muted-foreground">—</span>
                     )}
                   </td>
                   <td className="px-4 py-2.5">
@@ -624,7 +636,7 @@ function AccountsSection() {
                           type="button"
                           onClick={() => handleSwitch(account.id)}
                           disabled={switchingId === account.id}
-                          className="rounded border border-border px-2 py-1 text-text-dim text-xs transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-50"
+                          className="rounded border border-border px-2 py-1 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
                         >
                           {switchingId === account.id ? '…' : 'Switch'}
                         </button>
@@ -655,7 +667,7 @@ function AccountsSection() {
       <button
         type="button"
         onClick={() => setShowImportModal(true)}
-        className="rounded-lg border border-accent/40 bg-accent/10 px-4 py-1.5 text-accent text-xs transition-colors hover:bg-accent/20"
+        className="rounded-lg border border-primary/40 bg-primary/10 px-4 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20"
       >
         Import Session
       </button>
@@ -713,7 +725,7 @@ function LoggingSettingsSection() {
   }
 
   if (isLoading) {
-    return <p className="text-text-dim text-xs">Loading…</p>
+    return <p className="text-muted-foreground text-xs">Loading…</p>
   }
 
   return (
@@ -724,21 +736,24 @@ function LoggingSettingsSection() {
             type="checkbox"
             checked={debugEnabled}
             onChange={(e) => setDebugEnabled(e.target.checked)}
-            className="h-4 w-4 rounded border-border accent-accent"
+            className="h-4 w-4 rounded border-border primary-primary"
           />
-          <span className="text-sm text-text">Debug mode</span>
+          <span className="text-sm text-foreground">Debug mode</span>
         </label>
-        <p className="text-text-dim text-xs">
+        <p className="text-muted-foreground text-xs">
           Logs raw OTLP payloads at debug level on every ingest. Takes effect
           immediately — no restart required.
         </p>
       </div>
 
       <div className="space-y-1.5">
-        <label htmlFor="log-file-path" className="text-text-subtle text-xs">
+        <label
+          htmlFor="log-file-path"
+          className="text-muted-foreground text-xs"
+        >
           Log file path
         </label>
-        <p className="text-text-dim text-xs">
+        <p className="text-muted-foreground text-xs">
           File path to write structured NDJSON logs (in addition to stdout). Can
           be a directory — server appends{' '}
           <code className="font-mono">/server.log</code> automatically. Takes
@@ -750,7 +765,7 @@ function LoggingSettingsSection() {
           value={filePath}
           onChange={(e) => setFilePath(e.target.value)}
           placeholder="/home/user/.magpie/logs/server.log"
-          className="w-full max-w-md rounded border border-border bg-surface-2 px-3 py-1.5 font-mono text-sm text-text focus:border-accent focus:outline-none"
+          className="w-full max-w-md rounded border border-border bg-muted px-3 py-1.5 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
         />
       </div>
 
@@ -759,7 +774,7 @@ function LoggingSettingsSection() {
           type="button"
           onClick={saveSettings}
           disabled={isSaving}
-          className="rounded-lg border border-accent/40 bg-accent/10 px-4 py-1.5 text-accent text-xs transition-colors hover:bg-accent/20 disabled:opacity-50"
+          className="rounded-lg border border-primary/40 bg-primary/10 px-4 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20 disabled:opacity-50"
         >
           {isSaving ? 'Saving…' : 'Save'}
         </button>
@@ -779,7 +794,7 @@ function LoggingSettingsSection() {
 function ConfigPage() {
   return (
     <div className="mx-auto max-w-3xl px-6 py-8">
-      <h1 className="mb-6 font-semibold text-text text-xl">Config</h1>
+      <h1 className="mb-6 font-semibold text-foreground text-xl">Config</h1>
 
       <CollapsibleSection id="config-terminal" title="Terminal Settings">
         <TerminalSettingsSection />

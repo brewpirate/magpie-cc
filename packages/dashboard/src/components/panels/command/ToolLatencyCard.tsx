@@ -22,7 +22,7 @@ export function ToolLatencyCard({ range }: { range: Range }) {
         <div className="max-h-56 overflow-auto">
           <table className="w-full text-xs">
             <thead>
-              <tr className="border-border border-b text-text-subtle">
+              <tr className="border-border border-b text-muted-foreground">
                 <th className="pb-2 text-left font-mono">Tool</th>
                 <th className="pb-2 text-right font-mono">p50</th>
                 <th className="pb-2 text-right font-mono">p95</th>
@@ -34,30 +34,30 @@ export function ToolLatencyCard({ range }: { range: Range }) {
             <tbody>
               {tools.map((t) => {
                 const p95Val = t.p95_ms ?? 0
-                let p95Color = 'text-text'
+                let p95Color = 'text-foreground'
                 if (p95Val >= 10000) p95Color = 'text-status-red'
                 else if (p95Val < 500) p95Color = 'text-status-green'
                 return (
                   <tr
                     key={t.tool_name}
-                    className="border-border/50 border-b hover:bg-surface-2/50"
+                    className="border-border/50 border-b hover:bg-muted/50"
                   >
-                    <td className="py-1.5 pr-4 font-mono text-text-dim">
+                    <td className="py-1.5 pr-4 font-mono text-muted-foreground">
                       {t.tool_name}
                     </td>
-                    <td className="text-right font-mono text-text">
+                    <td className="text-right font-mono text-foreground">
                       {t.p50_ms != null ? `${t.p50_ms}ms` : '—'}
                     </td>
                     <td className={`text-right font-mono ${p95Color}`}>
                       {t.p95_ms != null ? `${t.p95_ms}ms` : '—'}
                     </td>
-                    <td className="text-right font-mono text-text-dim">
+                    <td className="text-right font-mono text-muted-foreground">
                       {t.max_ms != null ? `${t.max_ms}ms` : '—'}
                     </td>
-                    <td className="text-right font-mono text-text-dim">
+                    <td className="text-right font-mono text-muted-foreground">
                       {Math.round(t.error_rate * 100)}%
                     </td>
-                    <td className="text-right font-mono text-text-subtle">
+                    <td className="text-right font-mono text-muted-foreground">
                       {t.call_count}
                     </td>
                   </tr>

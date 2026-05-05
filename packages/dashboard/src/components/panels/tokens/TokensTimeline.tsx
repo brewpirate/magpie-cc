@@ -58,7 +58,7 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle>Burn timeline</CardTitle>
-          <span className="font-mono text-text-subtle text-xs">
+          <span className="font-mono text-muted-foreground text-xs">
             {data.bucket === 'hour' ? 'hourly' : 'daily'} · {data.points.length}{' '}
             buckets
           </span>
@@ -70,7 +70,7 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
         </CardDescription>
       </CardHeader>
       {chartData.length === 0 ? (
-        <div className="flex h-64 items-center justify-center text-sm text-text-subtle">
+        <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
           No data in this window
         </div>
       ) : (
