@@ -10,7 +10,6 @@ import {
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useModelStats } from '@/hooks/useQueries'
-import { shortModel } from '@/lib/model-utils'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -26,14 +25,21 @@ const MODEL_COLORS = [
 const MAX_LATENCY_MS = 30_000
 const MAX_COST_PER_TOKEN = 0.00005
 
+function shortModel(model: string): string {
+  if (model.includes('opus')) return 'Opus'
+  if (model.includes('sonnet')) return 'Sonnet'
+  if (model.includes('haiku')) return 'Haiku'
+  return model.split('-').slice(-2).join('-')
+}
+
 interface AxisPoint {
   axis: string
   [model: string]: number | string
 }
 
 /**
- * Overlapping radar chart comparing models across 4 normalized dimensions:
- * Cost Efficiency, Cache Affinity, Reliability, and Speed.
+ * Overlapping radar chart comparing models across 5 normalized dimensions:
+ * Cost Efficiency, Cache Affinity, Reliability, Speed, and Output Density.
  * A model with a larger polygon area is more efficient overall.
  */
 export function ModelRadarCard({ range = '7d' }: { range?: Range }) {
@@ -56,7 +62,13 @@ export function ModelRadarCard({ range = '7d' }: { range?: Range }) {
     )
   }
 
-  const AXES = ['Cost Efficiency', 'Cache Affinity', 'Reliability', 'Speed']
+  const AXES = [
+    'Cost Efficiency',
+    'Cache Affinity',
+    'Reliability',
+    'Speed',
+    'Output Density',
+  ]
 
   const radarData: AxisPoint[] = AXES.map((axis) => {
     const point: AxisPoint = { axis }
@@ -79,8 +91,10 @@ export function ModelRadarCard({ range = '7d' }: { range?: Range }) {
         point[label] = Math.min(1, cacheAffinity)
       } else if (axis === 'Reliability') {
         point[label] = reliability
-      } else {
+      } else if (axis === 'Speed') {
         point[label] = speed
+      } else {
+        point[label] = 0.5
       }
     }
     return point
