@@ -1,13 +1,17 @@
+import { Line, LineChart, XAxis } from 'recharts'
 import {
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip as ReTooltip,
-  XAxis,
-} from 'recharts'
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/Chart'
+import type { ChartConfig } from '@/components/ui/Chart'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useProjectCache } from '@/hooks/useQueries'
+
+const CHART_CONFIG = {
+  hit_rate: { label: 'Hit rate', color: 'var(--primary)' },
+} satisfies ChartConfig
 
 /** Daily cache hit-rate sparkline for a single project. */
 export function ProjectCacheCard({
@@ -37,30 +41,30 @@ export function ProjectCacheCard({
           No data
         </p>
       ) : (
-        <ResponsiveContainer width="100%" height={60}>
-          <LineChart data={daily}>
-            <XAxis dataKey="date" hide />
-            <ReTooltip
-              contentStyle={{
-                background: '#12121a',
-                border: '1px solid #2a2a3d',
-                borderRadius: 8,
-                fontSize: 11,
-              }}
-              formatter={(value) => [
-                `${((value as number) * 100).toFixed(1)}%`,
-                'hit rate',
-              ]}
-            />
-            <Line
-              type="monotone"
-              dataKey="hit_rate"
-              stroke="#7c3aed"
-              strokeWidth={2}
-              dot={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <div style={{ height: 60 }}>
+          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
+            <LineChart data={daily}>
+              <XAxis dataKey="date" hide />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    formatter={(value) => [
+                      `${((value as number) * 100).toFixed(1)}%`,
+                      'hit rate',
+                    ]}
+                  />
+                }
+              />
+              <Line
+                type="monotone"
+                dataKey="hit_rate"
+                stroke="var(--color-hit_rate)"
+                strokeWidth={2}
+                dot={false}
+              />
+            </LineChart>
+          </ChartContainer>
+        </div>
       )}
     </Card>
   )

@@ -1,12 +1,12 @@
+import { Bar, BarChart, XAxis } from 'recharts'
 import {
-  Bar,
-  BarChart,
-  ResponsiveContainer,
-  Tooltip as ReTooltip,
-  XAxis,
-} from 'recharts'
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/Chart'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import { OUTCOME_CHART_CONFIG } from '@/lib/chartConfigs'
 import { useSessionOutcomes } from '@/hooks/useQueries'
 
 /**
@@ -38,48 +38,61 @@ export function ChartsStrip({
       <CardHeader>
         <CardTitle>Session Outcomes</CardTitle>
         <div className="mt-2 flex flex-wrap gap-4">
-          {[
-            ['ok', totals.ok, '#10b981'],
-            ['truncated', totals.truncated, '#f97316'],
-            ['rate-limited', totals.rate_limited, '#f59e0b'],
-            ['errored', totals.errored, '#ef4444'],
-          ].map(([l, v, c]) => (
-            <div key={l as string} className="flex flex-col">
-              <span className="text-muted-foreground text-xs">{l}</span>
-              <span
-                className="font-bold font-mono text-sm"
-                style={{ color: c as string }}
-              >
-                {v as number}
+          {(
+            [
+              ['ok', totals.ok, 'var(--color-status-green)'],
+              ['truncated', totals.truncated, 'var(--color-status-orange)'],
+              [
+                'rate-limited',
+                totals.rate_limited,
+                'var(--color-status-amber)',
+              ],
+              ['errored', totals.errored, 'var(--color-status-red)'],
+            ] as [string, number, string][]
+          ).map(([label, value, color]) => (
+            <div key={label} className="flex flex-col">
+              <span className="text-muted-foreground text-xs">{label}</span>
+              <span className="font-bold font-mono text-sm" style={{ color }}>
+                {value}
               </span>
             </div>
           ))}
         </div>
       </CardHeader>
       {daily.length > 0 && (
-        <ResponsiveContainer width="100%" height={100}>
-          <BarChart data={daily} barSize={8}>
-            <XAxis
-              dataKey="date"
-              tick={{ fontSize: 10, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <ReTooltip
-              contentStyle={{
-                background: '#12121a',
-                border: '1px solid #2a2a3d',
-                borderRadius: 8,
-                fontSize: 11,
-              }}
-            />
-            <Bar dataKey="ok" stackId="a" fill="#10b981" />
-            <Bar dataKey="unfinished" stackId="a" fill="#8888a0" />
-            <Bar dataKey="truncated" stackId="a" fill="#f97316" />
-            <Bar dataKey="rate_limited" stackId="a" fill="#f59e0b" />
-            <Bar dataKey="errored" stackId="a" fill="#ef4444" />
-          </BarChart>
-        </ResponsiveContainer>
+        <div style={{ height: 100 }}>
+          <ChartContainer
+            config={OUTCOME_CHART_CONFIG}
+            className="h-full w-full"
+          >
+            <BarChart data={daily} barSize={8}>
+              <XAxis
+                dataKey="date"
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Bar dataKey="ok" stackId="a" fill="var(--color-ok)" />
+              <Bar
+                dataKey="unfinished"
+                stackId="a"
+                fill="var(--color-unfinished)"
+              />
+              <Bar
+                dataKey="truncated"
+                stackId="a"
+                fill="var(--color-truncated)"
+              />
+              <Bar
+                dataKey="rate_limited"
+                stackId="a"
+                fill="var(--color-rate_limited)"
+              />
+              <Bar dataKey="errored" stackId="a" fill="var(--color-errored)" />
+            </BarChart>
+          </ChartContainer>
+        </div>
       )}
     </Card>
   )

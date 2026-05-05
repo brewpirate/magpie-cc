@@ -1,12 +1,12 @@
+import { Bar, BarChart, XAxis } from 'recharts'
 import {
-  Bar,
-  BarChart,
-  ResponsiveContainer,
-  Tooltip as ReTooltip,
-  XAxis,
-} from 'recharts'
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/Chart'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { OUTCOME_CHART_CONFIG, OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { useCostByOutcome } from '@/hooks/useQueries'
 
 type Range = 'today' | '24h' | '7d' | '30d'
@@ -18,14 +18,8 @@ export function CostByOutcomeCard({ range }: { range: Range }) {
   const { data, isLoading } = useCostByOutcome(range)
   if (isLoading) return <SkeletonCard />
   const daily = data?.daily ?? []
-  const COLORS: Record<string, string> = {
-    ok: '#10b981',
-    unfinished: '#8888a0',
-    truncated: '#f97316',
-    rate_limited: '#f59e0b',
-    errored: '#ef4444',
-  }
-  const totalCost = data?.by_outcome.reduce((s, b) => s + b.total_cost, 0) ?? 0
+  const totalCost =
+    data?.by_outcome.reduce((sum, bucket) => sum + bucket.total_cost, 0) ?? 0
   return (
     <Card className="h-full">
       <CardHeader>
@@ -38,60 +32,79 @@ export function CostByOutcomeCard({ range }: { range: Range }) {
         />
       ) : (
         <>
-          <ResponsiveContainer width="100%" height={120}>
-            <BarChart data={daily} barSize={10}>
-              <XAxis
-                dataKey="date"
-                tick={{ fontSize: 10, fill: '#5a5a70' }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <ReTooltip
-                contentStyle={{
-                  background: '#12121a',
-                  border: '1px solid #2a2a3d',
-                  borderRadius: 8,
-                  fontSize: 11,
-                }}
-                formatter={(v, name) => [
-                  `$${(typeof v === 'number' ? v : 0).toFixed(4)}`,
-                  name,
-                ]}
-              />
-              <Bar dataKey="ok" stackId="a" fill={COLORS.ok} />
-              <Bar dataKey="unfinished" stackId="a" fill={COLORS.unfinished} />
-              <Bar dataKey="truncated" stackId="a" fill={COLORS.truncated} />
-              <Bar
-                dataKey="rate_limited"
-                stackId="a"
-                fill={COLORS.rate_limited}
-              />
-              <Bar dataKey="errored" stackId="a" fill={COLORS.errored} />
-            </BarChart>
-          </ResponsiveContainer>
+          <div style={{ height: 120 }}>
+            <ChartContainer
+              config={OUTCOME_CHART_CONFIG}
+              className="h-full w-full"
+            >
+              <BarChart data={daily} barSize={10}>
+                <XAxis
+                  dataKey="date"
+                  tick={{ fontSize: 10 }}
+                  axisLine={false}
+                  tickLine={false}
+                />
+                <ChartTooltip
+                  content={
+                    <ChartTooltipContent
+                      formatter={(value, name) => [
+                        `$${(typeof value === 'number' ? value : 0).toFixed(4)}`,
+                        name,
+                      ]}
+                    />
+                  }
+                />
+                <Bar dataKey="ok" stackId="a" fill="var(--color-ok)" />
+                <Bar
+                  dataKey="unfinished"
+                  stackId="a"
+                  fill="var(--color-unfinished)"
+                />
+                <Bar
+                  dataKey="truncated"
+                  stackId="a"
+                  fill="var(--color-truncated)"
+                />
+                <Bar
+                  dataKey="rate_limited"
+                  stackId="a"
+                  fill="var(--color-rate_limited)"
+                />
+                <Bar
+                  dataKey="errored"
+                  stackId="a"
+                  fill="var(--color-errored)"
+                />
+              </BarChart>
+            </ChartContainer>
+          </div>
           <div className="mt-2 space-y-1">
             {(data?.by_outcome ?? [])
-              .filter((b) => b.total_cost > 0)
+              .filter((bucket) => bucket.total_cost > 0)
               .sort((a, b) => b.total_cost - a.total_cost)
-              .map((b) => (
+              .map((bucket) => (
                 <div
-                  key={b.outcome}
+                  key={bucket.outcome}
                   className="flex items-center justify-between text-xs"
                 >
                   <span className="flex items-center gap-1.5">
                     <span
                       className="inline-block h-2 w-2 rounded-sm"
-                      style={{ background: COLORS[b.outcome] ?? '#888' }}
+                      style={{
+                        background:
+                          OUTCOME_LEGEND_COLORS[bucket.outcome] ??
+                          'var(--muted-foreground)',
+                      }}
                     />
                     <span className="font-mono text-muted-foreground">
-                      {b.outcome}
+                      {bucket.outcome}
                     </span>
                     <span className="text-muted-foreground">
-                      ({b.session_count})
+                      ({bucket.session_count})
                     </span>
                   </span>
                   <span className="font-mono text-foreground">
-                    ${b.total_cost.toFixed(3)}
+                    ${bucket.total_cost.toFixed(3)}
                   </span>
                 </div>
               ))}

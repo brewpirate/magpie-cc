@@ -9,11 +9,11 @@ import {
   BarChart,
   Brush,
   ResponsiveContainer,
-  Tooltip,
   XAxis,
   YAxis,
 } from 'recharts'
 import remarkGfm from 'remark-gfm'
+import { ChartTooltip, ChartTooltipContent } from '@/components/ui/Chart'
 import { SessionTimelineChart } from '@/components/panels/command/SessionTimelineChart'
 import { api, type SessionEvent, type Subagent } from '@/lib/api'
 
@@ -834,58 +834,55 @@ function Timeline({
             >
               <XAxis
                 dataKey="bucket_label"
-                tick={{
-                  fill: '#5a5a70',
-                  fontSize: 10,
-                  fontFamily: 'JetBrains Mono',
-                }}
-                axisLine={{ stroke: '#2a2a3d' }}
-                tickLine={{ stroke: '#2a2a3d' }}
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
                 interval="preserveStartEnd"
                 minTickGap={40}
               />
               <YAxis
-                tick={{
-                  fill: '#5a5a70',
-                  fontSize: 10,
-                  fontFamily: 'JetBrains Mono',
-                }}
-                axisLine={{ stroke: '#2a2a3d' }}
-                tickLine={{ stroke: '#2a2a3d' }}
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
                 width={28}
               />
-              <Tooltip
-                contentStyle={{
-                  background: '#12121a',
-                  border: '1px solid #2a2a3d',
-                  borderRadius: 8,
-                  fontSize: 12,
-                  fontFamily: 'JetBrains Mono',
-                }}
-                labelStyle={{ color: '#e8e8f0' }}
+              <ChartTooltip
+                content={<ChartTooltipContent />}
                 cursor={{ fill: 'rgba(77,124,255,0.08)' }}
               />
               {mode === 'counts' ? (
                 <>
-                  <Bar dataKey="text" stackId="a" fill="#4d7cff" />
-                  <Bar dataKey="tool_use" stackId="a" fill="#8b5cf6" />
-                  <Bar dataKey="errors" stackId="a" fill="#ef4444" />
-                  <Bar dataKey="side" stackId="a" fill="#3d3d5c" />
+                  <Bar dataKey="text" stackId="a" fill="var(--primary)" />
+                  <Bar dataKey="tool_use" stackId="a" fill="var(--secondary)" />
+                  <Bar
+                    dataKey="errors"
+                    stackId="a"
+                    fill="var(--color-status-red)"
+                  />
+                  <Bar dataKey="side" stackId="a" fill="var(--muted)" />
                 </>
               ) : (
                 <>
-                  <Bar dataKey="in_tokens" stackId="a" fill="#4d7cff" />
-                  <Bar dataKey="out_tokens" stackId="a" fill="#10b981" />
-                  <Bar dataKey="cache_create" stackId="a" fill="#f59e0b" />
-                  <Bar dataKey="cache_read" stackId="a" fill="#06b6d4" />
+                  <Bar dataKey="in_tokens" stackId="a" fill="var(--primary)" />
+                  <Bar
+                    dataKey="out_tokens"
+                    stackId="a"
+                    fill="var(--color-status-green)"
+                  />
+                  <Bar
+                    dataKey="cache_create"
+                    stackId="a"
+                    fill="var(--color-status-amber)"
+                  />
+                  <Bar dataKey="cache_read" stackId="a" fill="var(--accent)" />
                 </>
               )}
               <Brush
                 dataKey="bucket_label"
                 height={40}
-                stroke="#4d7cff"
+                stroke="var(--primary)"
                 strokeWidth={2}
-                fill="#1a1a27"
+                fill="var(--card)"
                 travellerWidth={16}
                 gap={1}
                 startIndex={brushStartIdx}
@@ -901,17 +898,20 @@ function Timeline({
         <div className="flex items-center gap-3 px-1 pt-2 font-mono text-muted-foreground text-xs">
           {mode === 'counts' ? (
             <>
-              <LegendDot color="#4d7cff" label="text" />
-              <LegendDot color="#8b5cf6" label="tool_use" />
-              <LegendDot color="#ef4444" label="errors" />
-              <LegendDot color="#3d3d5c" label="side-channel" />
+              <LegendDot color="var(--primary)" label="text" />
+              <LegendDot color="var(--secondary)" label="tool_use" />
+              <LegendDot color="var(--color-status-red)" label="errors" />
+              <LegendDot color="var(--muted-foreground)" label="side-channel" />
             </>
           ) : (
             <>
-              <LegendDot color="#4d7cff" label="input" />
-              <LegendDot color="#10b981" label="output" />
-              <LegendDot color="#f59e0b" label="cache create" />
-              <LegendDot color="#06b6d4" label="cache read" />
+              <LegendDot color="var(--primary)" label="input" />
+              <LegendDot color="var(--color-status-green)" label="output" />
+              <LegendDot
+                color="var(--color-status-amber)"
+                label="cache create"
+              />
+              <LegendDot color="var(--accent)" label="cache read" />
             </>
           )}
         </div>

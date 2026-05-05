@@ -1,13 +1,10 @@
+import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
 import {
-  Bar,
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ResponsiveContainer,
-  Tooltip as ReTooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/Chart'
+import type { ChartConfig } from '@/components/ui/Chart'
 import { Badge } from '@/components/ui/Badge'
 import {
   Card,
@@ -29,6 +26,11 @@ function fmtToks(n: number): string {
   if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
   return String(n)
 }
+
+const CHART_CONFIG = {
+  billable: { label: 'Billable', color: 'var(--accent)' },
+  rate: { label: 'Hit rate', color: 'var(--color-status-green)' },
+} satisfies ChartConfig
 
 export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensCacheLeverage(query)
@@ -66,69 +68,65 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
           No data
         </div>
       ) : (
-        <ResponsiveContainer width="100%" height={200}>
-          <ComposedChart
-            data={chartData}
-            margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
-          >
-            <CartesianGrid
-              stroke="#2a2a3d"
-              strokeDasharray="3 3"
-              vertical={false}
-            />
-            <XAxis
-              dataKey="ts"
-              tick={{ fontSize: 10, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <YAxis
-              yAxisId="rate"
-              tickFormatter={(v) => `${v.toFixed(0)}%`}
-              tick={{ fontSize: 10, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-              width={40}
-              domain={[0, 100]}
-            />
-            <YAxis
-              yAxisId="bill"
-              orientation="right"
-              tickFormatter={fmtToks}
-              tick={{ fontSize: 10, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-              width={50}
-            />
-            <ReTooltip
-              contentStyle={{
-                background: '#12121a',
-                border: '1px solid #2a2a3d',
-                borderRadius: 8,
-                fontSize: 11,
-              }}
-              formatter={(v, k) => {
-                const n = typeof v === 'number' ? v : 0
-                return k === 'rate'
-                  ? [`${n.toFixed(1)}%`, 'hit rate']
-                  : [fmtToks(n), 'billable']
-              }}
-            />
-            <Bar
-              yAxisId="bill"
-              dataKey="billable"
-              fill="#06b6d4"
-              fillOpacity={0.4}
-            />
-            <Line
-              yAxisId="rate"
-              dataKey="rate"
-              stroke="#10b981"
-              strokeWidth={2}
-              dot={false}
-            />
-          </ComposedChart>
-        </ResponsiveContainer>
+        <div style={{ height: 200 }}>
+          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
+            <ComposedChart
+              data={chartData}
+              margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis
+                dataKey="ts"
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                yAxisId="rate"
+                tickFormatter={(v) => `${v.toFixed(0)}%`}
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+                width={40}
+                domain={[0, 100]}
+              />
+              <YAxis
+                yAxisId="bill"
+                orientation="right"
+                tickFormatter={fmtToks}
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+                width={50}
+              />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    formatter={(v, k) => {
+                      const n = typeof v === 'number' ? v : 0
+                      return k === 'rate'
+                        ? [`${n.toFixed(1)}%`, 'hit rate']
+                        : [fmtToks(n), 'billable']
+                    }}
+                  />
+                }
+              />
+              <Bar
+                yAxisId="bill"
+                dataKey="billable"
+                fill="var(--color-billable)"
+                fillOpacity={0.4}
+              />
+              <Line
+                yAxisId="rate"
+                dataKey="rate"
+                stroke="var(--color-rate)"
+                strokeWidth={2}
+                dot={false}
+              />
+            </ComposedChart>
+          </ChartContainer>
+        </div>
       )}
       {data.create_spikes.length > 0 && (
         <div className="mt-3 text-muted-foreground text-xs">

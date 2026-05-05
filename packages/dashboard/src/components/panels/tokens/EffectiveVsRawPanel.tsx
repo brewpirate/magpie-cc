@@ -1,12 +1,10 @@
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts'
 import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip as ReTooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/Chart'
+import type { ChartConfig } from '@/components/ui/Chart'
 import {
   Card,
   CardDescription,
@@ -27,6 +25,11 @@ function fmtToks(n: number): string {
   if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
   return String(n)
 }
+
+const CHART_CONFIG = {
+  total: { label: 'Raw', color: 'var(--accent)' },
+  effective: { label: 'Effective', color: 'var(--secondary)' },
+} satisfies ChartConfig
 
 export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensTimeline(query)
@@ -54,56 +57,53 @@ export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
           No data
         </div>
       ) : (
-        <ResponsiveContainer width="100%" height={200}>
-          <LineChart
-            data={chartData}
-            margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
-          >
-            <CartesianGrid
-              stroke="#2a2a3d"
-              strokeDasharray="3 3"
-              vertical={false}
-            />
-            <XAxis
-              dataKey="ts"
-              tick={{ fontSize: 10, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <YAxis
-              tickFormatter={fmtToks}
-              tick={{ fontSize: 10, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-              width={50}
-            />
-            <ReTooltip
-              contentStyle={{
-                background: '#12121a',
-                border: '1px solid #2a2a3d',
-                borderRadius: 8,
-                fontSize: 11,
-              }}
-              formatter={(v, k) => [fmtToks(typeof v === 'number' ? v : 0), k]}
-            />
-            <Line
-              type="monotone"
-              dataKey="total"
-              stroke="#06b6d4"
-              strokeWidth={2}
-              dot={false}
-              name="raw"
-            />
-            <Line
-              type="monotone"
-              dataKey="effective"
-              stroke="#8b5cf6"
-              strokeWidth={2}
-              dot={false}
-              name="effective"
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <div style={{ height: 200 }}>
+          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
+            <LineChart
+              data={chartData}
+              margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis
+                dataKey="ts"
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                tickFormatter={fmtToks}
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+                width={50}
+              />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    formatter={(v, k) => [
+                      fmtToks(typeof v === 'number' ? v : 0),
+                      k,
+                    ]}
+                  />
+                }
+              />
+              <Line
+                type="monotone"
+                dataKey="total"
+                stroke="var(--color-total)"
+                strokeWidth={2}
+                dot={false}
+              />
+              <Line
+                type="monotone"
+                dataKey="effective"
+                stroke="var(--color-effective)"
+                strokeWidth={2}
+                dot={false}
+              />
+            </LineChart>
+          </ChartContainer>
+        </div>
       )}
     </Card>
   )

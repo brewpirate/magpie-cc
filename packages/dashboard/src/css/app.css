@@ -78,6 +78,11 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.546 0.245 262.881);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.7148 0.1257 215.22);
+  --chart-4: oklch(0.78 0.16 65);
+  --chart-5: oklch(0.55 0.22 295);
 }
 
 /* ── ESLinks Dark ──────────────────────────────────────── */
@@ -109,6 +114,11 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(0.275 0 0);
   --sidebar-ring: oklch(0.439 0 0);
+  --chart-1: oklch(0.6854 0.1699 252.9926);
+  --chart-2: oklch(0.7233 0.1657 159.2353);
+  --chart-3: oklch(0.7748 0.1318 201.6395);
+  --chart-4: oklch(0.78 0.18 65);
+  --chart-5: oklch(0.7 0.22 295);
 }
 
 @keyframes collapsible-down {
@@ -213,5 +223,9 @@
   }
   .pill-neutral {
     @apply bg-muted text-muted-foreground border border-border;
+  }
+
+  .chart-tooltip {
+    @apply rounded-lg border bg-card px-3 py-2 text-xs shadow-xl;
   }
 }

@@ -1,12 +1,10 @@
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
 import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip as ReTooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/Chart'
+import type { ChartConfig } from '@/components/ui/Chart'
 import { Badge } from '@/components/ui/Badge'
 import {
   Card,
@@ -29,6 +27,10 @@ function fmtBin(lo: number, hi: number): string {
   if (hi < 0) return `${fmtToks(lo)}+`
   return `${fmtToks(lo)}–${fmtToks(hi)}`
 }
+
+const CHART_CONFIG = {
+  count: { label: 'Sessions', color: 'var(--secondary)' },
+} satisfies ChartConfig
 
 export function PromptDistributionChart({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensPromptDistribution(query)
@@ -91,39 +93,30 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
           No prompt-level data
         </div>
       ) : (
-        <ResponsiveContainer width="100%" height={180}>
-          <BarChart
-            data={chartData}
-            margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
-          >
-            <CartesianGrid
-              stroke="#2a2a3d"
-              strokeDasharray="3 3"
-              vertical={false}
-            />
-            <XAxis
-              dataKey="label"
-              tick={{ fontSize: 9, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <YAxis
-              tick={{ fontSize: 10, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-              width={30}
-            />
-            <ReTooltip
-              contentStyle={{
-                background: '#12121a',
-                border: '1px solid #2a2a3d',
-                borderRadius: 8,
-                fontSize: 11,
-              }}
-            />
-            <Bar dataKey="count" fill="#8b5cf6" />
-          </BarChart>
-        </ResponsiveContainer>
+        <div style={{ height: 180 }}>
+          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
+            <BarChart
+              data={chartData}
+              margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 9 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+                width={30}
+              />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Bar dataKey="count" fill="var(--color-count)" />
+            </BarChart>
+          </ChartContainer>
+        </div>
       )}
     </Card>
   )

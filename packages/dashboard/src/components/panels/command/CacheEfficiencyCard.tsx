@@ -1,10 +1,16 @@
-import { Line, LineChart, ResponsiveContainer } from 'recharts'
+import { Line, LineChart } from 'recharts'
+import { ChartContainer } from '@/components/ui/Chart'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useCacheEfficiency, useCacheRegression } from '@/hooks/useQueries'
+import type { ChartConfig } from '@/components/ui/Chart'
 
 type Range = 'today' | '24h' | '7d' | '30d'
+
+const CHART_CONFIG = {
+  hit_rate: { label: 'Hit rate', color: 'var(--primary)' },
+} satisfies ChartConfig
 
 /**
  * Displays cache hit rate percentage with a sparkline and regression detection.
@@ -42,16 +48,18 @@ export function CacheEfficiencyCard({ range }: { range: Range }) {
       </div>
       <p className="mt-1 text-muted-foreground text-xs">target: 70%+</p>
       {data && data.daily.length > 0 && (
-        <ResponsiveContainer width="100%" height={60} className="mt-3">
-          <LineChart data={data.daily}>
-            <Line
-              dataKey="hit_rate"
-              stroke="#4d7cff"
-              dot={false}
-              strokeWidth={2}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <div style={{ height: 60 }} className="mt-3">
+          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
+            <LineChart data={data.daily}>
+              <Line
+                dataKey="hit_rate"
+                stroke="var(--color-hit_rate)"
+                dot={false}
+                strokeWidth={2}
+              />
+            </LineChart>
+          </ChartContainer>
+        </div>
       )}
     </Card>
   )
