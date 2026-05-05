@@ -24,10 +24,10 @@ import { useProjectMemory, useProjectMemoryAudit } from '@/hooks/useQueries'
 
 const MEMORY_TYPE_COLORS: Record<
   string,
-  'cyan' | 'purple' | 'amber' | 'green' | 'neutral'
+  'cyan' | 'primary' | 'amber' | 'green' | 'neutral'
 > = {
   user: 'cyan',
-  project: 'purple',
+  project: 'primary',
   feedback: 'amber',
   reference: 'green',
 }
@@ -415,7 +415,7 @@ function MemoryViewer({
   typeColors,
 }: {
   detail: ProjectMemoryDetail
-  typeColors: Record<string, 'cyan' | 'purple' | 'amber' | 'green' | 'neutral'>
+  typeColors: Record<string, 'cyan' | 'primary' | 'amber' | 'green' | 'neutral'>
 }) {
   const badgeColor = typeColors[detail.type] ?? 'neutral'
 

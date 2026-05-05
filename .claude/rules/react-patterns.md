@@ -63,18 +63,21 @@ Use the project's custom design tokens — do not use arbitrary values:
 
 | Token | Usage |
 |-------|-------|
-| `bg`, `surface`, `surface-2` | Background layers |
-| `border`, `border-glow` | Borders |
-| `text`, `text-dim`, `text-subtle` | Text hierarchy |
-| `accent`, `accent-purple` | Interactive / highlight |
+| `background`, `card`, `popover` | Background layers |
+| `foreground`, `muted-foreground` | Text hierarchy |
+| `border` | Borders |
+| `primary`, `secondary`, `accent` | Brand / interactive colors |
+| `muted` | Subtle backgrounds |
+| `destructive` | Destructive actions |
 | `status-green/amber/red/cyan/orange` | Status indicators |
 
 ```tsx
-// WRONG — arbitrary values
+// WRONG — arbitrary values or old token names
 <span className="text-[#8888a0] bg-[#12121a]">
-
-// CORRECT — design tokens
 <span className="text-text-dim bg-surface">
+
+// CORRECT — shadcn design tokens
+<span className="text-muted-foreground bg-card">
 ```
 
 ## TanStack Router

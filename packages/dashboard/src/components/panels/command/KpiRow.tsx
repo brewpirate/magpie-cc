@@ -27,7 +27,7 @@ export function KpiRow() {
       <Tile
         label="errors"
         value={fmtNum(data.today_errors)}
-        primary={data.today_errors > 0}
+        danger={data.today_errors > 0}
       />
     </div>
   )
