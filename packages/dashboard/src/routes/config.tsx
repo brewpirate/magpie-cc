@@ -3,6 +3,15 @@ import { createFileRoute } from '@tanstack/react-router'
 import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useState } from 'react'
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
+import { Input } from '@/components/ui/Input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select'
+import { Textarea } from '@/components/ui/Textarea'
 import {
   useAccounts,
   useLoggingConfig,
@@ -151,14 +160,14 @@ function TotpSection({
           </div>
         </div>
         <div className="flex gap-2">
-          <input
+          <Input
             value={totpCode}
             onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
             maxLength={6}
             inputMode="numeric"
             autoComplete="one-time-code"
             placeholder="123456"
-            className="flex-1 rounded border border-border bg-muted px-3 py-2 text-center font-mono text-sm text-foreground tracking-widest focus:border-primary focus:outline-none"
+            className="flex-1 text-center font-mono tracking-widest"
           />
           <button
             type="button"
@@ -276,7 +285,7 @@ function TerminalSettingsSection() {
             After a successful TOTP verification, reconnecting within this
             window skips the code prompt.
           </p>
-          <input
+          <Input
             id="session-duration"
             type="number"
             min={1}
@@ -285,7 +294,7 @@ function TerminalSettingsSection() {
             onChange={(e) =>
               setSessionDurationMinutes(Number(e.target.value) || 60)
             }
-            className="w-32 rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
+            className="w-32"
           />
         </div>
       )}
@@ -297,18 +306,18 @@ function TerminalSettingsSection() {
         >
           Terminal theme
         </label>
-        <select
-          id="terminal-theme"
-          value={theme}
-          onChange={(e) => handleThemeChange(e.target.value)}
-          className="rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
-        >
-          {Object.keys(TERMINAL_THEMES).map((name) => (
-            <option key={name} value={name}>
-              {name}
-            </option>
-          ))}
-        </select>
+        <Select value={theme} onValueChange={handleThemeChange}>
+          <SelectTrigger id="terminal-theme">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {Object.keys(TERMINAL_THEMES).map((name) => (
+              <SelectItem key={name} value={name}>
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <p className="text-muted-foreground text-xs">
           Takes effect immediately on the terminal page.
         </p>
@@ -322,13 +331,13 @@ function TerminalSettingsSection() {
           Controls which origins the server accepts. Use <code>*</code> for any
           origin, or comma-separated values for a specific allow-list.
         </p>
-        <input
+        <Input
           id="cors-origins"
           type="text"
           value={corsOrigins}
           onChange={(e) => setCorsOrigins(e.target.value)}
           placeholder="*"
-          className="w-full max-w-sm rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
+          className="max-w-sm"
         />
       </div>
 
@@ -425,12 +434,11 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
               >
                 ID <span className="text-status-red">*</span>
               </label>
-              <input
+              <Input
                 id="import-id"
                 value={accountId}
                 onChange={(e) => setAccountId(e.target.value)}
                 placeholder="work-account"
-                className="w-full rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
             <div className="space-y-1">
@@ -440,12 +448,11 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
               >
                 Identifier <span className="text-status-red">*</span>
               </label>
-              <input
+              <Input
                 id="import-identifier"
                 value={identifier}
                 onChange={(e) => setIdentifier(e.target.value)}
                 placeholder="user@example.com"
-                className="w-full rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
           </div>
@@ -457,12 +464,11 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
               >
                 Username
               </label>
-              <input
+              <Input
                 id="import-username"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Jane Doe"
-                className="w-full rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
             <div className="space-y-1">
@@ -472,12 +478,11 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
               >
                 Description
               </label>
-              <input
+              <Input
                 id="import-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Work account"
-                className="w-full rounded border border-border bg-muted px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none"
               />
             </div>
           </div>
@@ -488,13 +493,13 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
             >
               Credentials JSON <span className="text-status-red">*</span>
             </label>
-            <textarea
+            <Textarea
               id="import-credentials"
               value={credentialsJson}
               onChange={(e) => setCredentialsJson(e.target.value)}
               rows={6}
               placeholder='{"claudeAiOauth":{"accessToken":"..."}}'
-              className="w-full rounded border border-border bg-muted px-3 py-2 font-mono text-foreground text-xs focus:border-primary focus:outline-none"
+              className="font-mono text-xs"
             />
           </div>
           {error && (
@@ -759,13 +764,13 @@ function LoggingSettingsSection() {
           <code className="font-mono">/server.log</code> automatically. Takes
           effect on next server restart.
         </p>
-        <input
+        <Input
           id="log-file-path"
           type="text"
           value={filePath}
           onChange={(e) => setFilePath(e.target.value)}
           placeholder="/home/user/.magpie/logs/server.log"
-          className="w-full max-w-md rounded border border-border bg-muted px-3 py-1.5 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
+          className="max-w-md font-mono"
         />
       </div>
 

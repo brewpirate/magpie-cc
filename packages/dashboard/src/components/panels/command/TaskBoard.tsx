@@ -3,8 +3,17 @@ import { Square, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select'
 import { Sheet } from '@/components/ui/Sheet'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import { Textarea } from '@/components/ui/Textarea'
 import { useTask, useTasks } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { relTime } from '@/lib/format'
@@ -284,10 +293,6 @@ function TaskComposerSheet({
     }
   }
 
-  const inputCls =
-    'w-full bg-muted border border-border rounded-lg px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-primary/50'
-  const selectCls = inputCls
-
   return (
     <Sheet open title="New Task" onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
@@ -295,26 +300,25 @@ function TaskComposerSheet({
           <label htmlFor="task-title" className="kicker mb-1 block">
             Title
           </label>
-          <input
+          <Input
             id="task-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Optional — defaults to first 60 chars of prompt"
-            className={inputCls}
           />
         </div>
         <div>
           <label htmlFor="task-prompt" className="kicker mb-1 block">
             Prompt *
           </label>
-          <textarea
+          <Textarea
             id="task-prompt"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             rows={5}
             required
             placeholder="What should Claude do?"
-            className={`${inputCls} resize-none`}
+            className="resize-none"
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -322,31 +326,32 @@ function TaskComposerSheet({
             <label htmlFor="task-cwd" className="kicker mb-1 block">
               CWD
             </label>
-            <input
+            <Input
               id="task-cwd"
               value={cwd}
               onChange={(e) => setCwd(e.target.value)}
               placeholder="~/Projects/..."
-              className={inputCls}
             />
           </div>
           <div>
             <label htmlFor="task-model" className="kicker mb-1 block">
               Model
             </label>
-            <select
-              id="task-model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className={selectCls}
-            >
-              <option value="">Default</option>
-              <option value="claude-opus-4-7">claude-opus-4-7</option>
-              <option value="claude-sonnet-4-6">claude-sonnet-4-6</option>
-              <option value="claude-haiku-4-5-20251001">
-                claude-haiku-4-5
-              </option>
-            </select>
+            <Select value={model} onValueChange={setModel}>
+              <SelectTrigger id="task-model">
+                <SelectValue placeholder="Default" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">Default</SelectItem>
+                <SelectItem value="claude-opus-4-7">claude-opus-4-7</SelectItem>
+                <SelectItem value="claude-sonnet-4-6">
+                  claude-sonnet-4-6
+                </SelectItem>
+                <SelectItem value="claude-haiku-4-5-20251001">
+                  claude-haiku-4-5
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
         <div className="grid grid-cols-3 gap-3">
@@ -354,71 +359,80 @@ function TaskComposerSheet({
             <label htmlFor="task-priority" className="kicker mb-1 block">
               Priority
             </label>
-            <select
-              id="task-priority"
+            <Select
               value={priority}
-              onChange={(e) =>
-                setPriority(e.target.value as 'high' | 'medium' | 'low')
-              }
-              className={selectCls}
+              onValueChange={(v) => setPriority(v as 'high' | 'medium' | 'low')}
             >
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
-            </select>
+              <SelectTrigger id="task-priority">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="high">High</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="low">Low</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div>
             <label htmlFor="task-risk" className="kicker mb-1 block">
               Risk
             </label>
-            <select
-              id="task-risk"
+            <Select
               value={riskLevel}
-              onChange={(e) =>
-                setRiskLevel(e.target.value as 'low' | 'medium' | 'high')
+              onValueChange={(v) =>
+                setRiskLevel(v as 'low' | 'medium' | 'high')
               }
-              className={selectCls}
             >
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
+              <SelectTrigger id="task-risk">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="low">Low</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="high">High</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div>
             <label htmlFor="task-mode" className="kicker mb-1 block">
               Mode
             </label>
-            <select
-              id="task-mode"
+            <Select
               value={executionMode}
-              onChange={(e) =>
-                setExecutionMode(e.target.value as 'stream' | 'classic')
-              }
-              className={selectCls}
+              onValueChange={(v) => setExecutionMode(v as 'stream' | 'classic')}
             >
-              <option value="stream">Stream</option>
-              <option value="classic">Classic</option>
-            </select>
+              <SelectTrigger id="task-mode">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="stream">Stream</SelectItem>
+                <SelectItem value="classic">Classic</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
         <div>
           <label htmlFor="task-quadrant" className="kicker mb-1 block">
             Quadrant
           </label>
-          <select
-            id="task-quadrant"
-            value={quadrant}
-            onChange={(e) => setQuadrant(e.target.value)}
-            className={selectCls}
-          >
-            <option value="">None</option>
-            <option value="do">Do (urgent + important)</option>
-            <option value="schedule">Schedule (not urgent + important)</option>
-            <option value="delegate">Delegate (urgent + not important)</option>
-            <option value="archive">
-              Archive (not urgent + not important)
-            </option>
-          </select>
+          <Select value={quadrant} onValueChange={setQuadrant}>
+            <SelectTrigger id="task-quadrant">
+              <SelectValue placeholder="None" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">None</SelectItem>
+              <SelectItem value="do">Do (urgent + important)</SelectItem>
+              <SelectItem value="schedule">
+                Schedule (not urgent + important)
+              </SelectItem>
+              <SelectItem value="delegate">
+                Delegate (urgent + not important)
+              </SelectItem>
+              <SelectItem value="archive">
+                Archive (not urgent + not important)
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex gap-6">
           <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">

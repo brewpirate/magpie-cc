@@ -3,6 +3,7 @@ import { ChevronDown, ChevronRight } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Textarea } from '@/components/ui/Textarea'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useDecisions } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
@@ -72,12 +73,12 @@ function DecisionRow({
               Session: {decision.session_title}
             </p>
           )}
-          <textarea
+          <Textarea
             value={answer}
             onChange={(e) => setAnswer(e.target.value)}
             rows={3}
             placeholder="Your answer…"
-            className="w-full resize-none rounded-lg border border-border bg-muted px-3 py-2 text-foreground text-xs focus:border-primary/50 focus:outline-none"
+            className="resize-none text-xs"
           />
           <div className="flex gap-2">
             <button

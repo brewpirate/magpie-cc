@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { useState } from 'react'
+import { Input } from '@/components/ui/Input'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useProjects } from '@/hooks/useQueries'
 import type { ProjectListItem } from '@/lib/schemas'
@@ -124,12 +125,12 @@ export function ProjectMasterList({
   return (
     <div className="flex h-full flex-col">
       <div className="shrink-0 space-y-2 border-border border-b p-3">
-        <input
+        <Input
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder="Filter projects…"
-          className="w-full rounded-lg border border-border bg-muted px-3 py-1.5 text-foreground text-xs placeholder:text-muted-foreground focus:border-primary/60 focus:outline-none"
+          className="text-xs"
         />
         <div className="flex gap-1">
           {(Object.keys(SORT_LABELS) as SortKey[]).map((key) => (

@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { Textarea } from '@/components/ui/Textarea'
 import { api } from '@/lib/api'
 import { ENTER_KEY, MOD_KEY } from '@/lib/platform'
 
@@ -120,7 +121,7 @@ export function QuickCaptureModal({
         </div>
 
         <div className="p-4">
-          <textarea
+          <Textarea
             ref={textareaRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -128,7 +129,7 @@ export function QuickCaptureModal({
             placeholder={
               "What's on your mind?\n\nTip: mention @session:abcd123 or @project:command-center to cross-link."
             }
-            className="max-h-[60vh] min-h-[8rem] w-full resize-y rounded-lg border border-border bg-card px-3 py-2 font-mono text-sm text-foreground placeholder:text-muted-foreground/60 focus:border-primary focus:outline-none"
+            className="max-h-[60vh] min-h-[8rem] bg-card font-mono placeholder:text-muted-foreground/60"
             disabled={saving}
           />
 

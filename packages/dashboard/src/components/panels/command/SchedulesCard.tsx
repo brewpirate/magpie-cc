@@ -2,8 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
 import { Sheet } from '@/components/ui/Sheet'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { Textarea } from '@/components/ui/Textarea'
 import { useSchedules } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { relTime } from '@/lib/format'
@@ -100,12 +102,11 @@ function ScheduleComposerSheet({
           <label htmlFor="sched-title" className="kicker mb-1 block">
             Title
           </label>
-          <input
+          <Input
             id="sched-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Daily standup, weekly review…"
-            className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none"
           />
         </div>
         <div>
@@ -117,27 +118,27 @@ function ScheduleComposerSheet({
               <span className="mb-1 block text-muted-foreground text-xs">
                 Hour (0–23)
               </span>
-              <input
+              <Input
                 id="sched-hour"
                 type="number"
                 min={0}
                 max={23}
                 value={hour}
                 onChange={(e) => setHour(e.target.value)}
-                className="w-16 rounded-lg border border-border bg-muted px-2 py-1.5 font-mono text-sm text-foreground focus:border-primary/50 focus:outline-none"
+                className="w-16 font-mono"
               />
             </div>
             <div>
               <span className="mb-1 block text-muted-foreground text-xs">
                 Minute (0–59)
               </span>
-              <input
+              <Input
                 type="number"
                 min={0}
                 max={59}
                 value={minute}
                 onChange={(e) => setMinute(e.target.value)}
-                className="w-16 rounded-lg border border-border bg-muted px-2 py-1.5 font-mono text-sm text-foreground focus:border-primary/50 focus:outline-none"
+                className="w-16 font-mono"
               />
             </div>
           </div>
@@ -170,25 +171,24 @@ function ScheduleComposerSheet({
           <label htmlFor="sched-prompt" className="kicker mb-1 block">
             Prompt *
           </label>
-          <textarea
+          <Textarea
             id="sched-prompt"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             rows={4}
             required
-            className="w-full resize-none rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none"
+            className="resize-none"
           />
         </div>
         <div>
           <label htmlFor="sched-cwd" className="kicker mb-1 block">
             CWD
           </label>
-          <input
+          <Input
             id="sched-cwd"
             value={cwd}
             onChange={(e) => setCwd(e.target.value)}
             placeholder="~/Projects/…"
-            className="w-full rounded-lg border border-border bg-muted px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary/50 focus:outline-none"
           />
         </div>
         {error && <p className="text-status-red text-xs">{error}</p>}

@@ -3,6 +3,7 @@ import type React from 'react'
 import { useMemo, useRef, useState } from 'react'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import {
   Table,
@@ -184,12 +185,12 @@ function SessionsListPage() {
           >
             Errors only
           </button>
-          <input
+          <Input
             type="search"
             placeholder="Search title / cwd / id…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="ml-auto min-w-[16rem] max-w-md flex-1 rounded-lg border border-border bg-muted px-3 py-1 font-mono text-foreground text-xs placeholder:text-muted-foreground focus:border-primary focus:outline-none"
+            className="ml-auto min-w-[16rem] max-w-md flex-1 font-mono text-xs"
           />
         </div>
 

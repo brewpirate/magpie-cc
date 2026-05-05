@@ -17,7 +17,16 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { Textarea } from '@/components/ui/Textarea'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useCcSettings } from '@/hooks/useQueries'
 import {
@@ -61,10 +70,6 @@ function FieldRow({
     </div>
   )
 }
-
-const INPUT_CLS =
-  'w-full bg-muted border border-border rounded px-3 py-1.5 text-sm text-foreground focus:border-primary focus:outline-none'
-const SELECT_CLS = `${INPUT_CLS} appearance-none`
 
 function ToggleField({
   checked,
@@ -138,7 +143,7 @@ function KeyValueEditor({
     <div className="space-y-2">
       {rows.map((row) => (
         <div key={row.id} className="flex items-center gap-2">
-          <input
+          <Input
             value={row.key}
             onChange={(e) =>
               update(
@@ -148,9 +153,9 @@ function KeyValueEditor({
               )
             }
             placeholder={keyPlaceholder}
-            className="w-2/5 rounded border border-border bg-muted px-3 py-1.5 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
+            className="w-2/5 font-mono"
           />
-          <input
+          <Input
             value={row.value}
             onChange={(e) =>
               update(
@@ -160,7 +165,7 @@ function KeyValueEditor({
               )
             }
             placeholder={valuePlaceholder}
-            className="flex-1 rounded border border-border bg-muted px-3 py-1.5 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
+            className="flex-1 font-mono"
           />
           <button
             type="button"
@@ -220,7 +225,7 @@ function StringListEditor({
     <div className="space-y-2">
       {rows.map((row) => (
         <div key={row.id} className="flex items-center gap-2">
-          <input
+          <Input
             value={row.value}
             onChange={(e) =>
               update(
@@ -230,7 +235,7 @@ function StringListEditor({
               )
             }
             placeholder={placeholder}
-            className={`flex-1 rounded border border-border bg-muted px-3 py-1.5 font-mono text-sm text-foreground focus:border-primary focus:outline-none`}
+            className="flex-1 font-mono"
           />
           <button
             type="button"
@@ -313,7 +318,7 @@ function HookRulesEditor({
               >
                 Matcher
               </label>
-              <input
+              <Input
                 id={`hook-matcher-${row.id}`}
                 value={row.matcher}
                 onChange={(e) =>
@@ -324,7 +329,7 @@ function HookRulesEditor({
                   )
                 }
                 placeholder="Bash"
-                className="w-full rounded border border-border bg-card px-2 py-1 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
+                className="font-mono"
               />
             </div>
             <div>
@@ -334,7 +339,7 @@ function HookRulesEditor({
               >
                 Command
               </label>
-              <input
+              <Input
                 id={`hook-command-${row.id}`}
                 value={row.command}
                 onChange={(e) =>
@@ -345,7 +350,7 @@ function HookRulesEditor({
                   )
                 }
                 placeholder="echo 'tool used'"
-                className="w-full rounded border border-border bg-card px-2 py-1 font-mono text-sm text-foreground focus:border-primary focus:outline-none"
+                className="font-mono"
               />
             </div>
           </div>
@@ -853,33 +858,37 @@ function ClaudeSettingsPage() {
           label="Model"
           tooltip="The model Claude Code uses unless overridden per-session. Leave blank to use the default."
         >
-          <select
+          <Select
             value={useCustomModel ? '__custom__' : model}
-            onChange={(e) => {
-              if (e.target.value === '__custom__') {
+            onValueChange={(v) => {
+              if (v === '__custom__') {
                 setUseCustomModel(true)
                 setModel('')
               } else {
                 setUseCustomModel(false)
-                setModel(e.target.value)
+                setModel(v)
               }
             }}
-            className={SELECT_CLS}
           >
-            <option value="">— default —</option>
-            {KNOWN_MODELS.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-            <option value="__custom__">Custom model ID…</option>
-          </select>
+            <SelectTrigger>
+              <SelectValue placeholder="— default —" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">— default —</SelectItem>
+              {KNOWN_MODELS.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {m}
+                </SelectItem>
+              ))}
+              <SelectItem value="__custom__">Custom model ID…</SelectItem>
+            </SelectContent>
+          </Select>
           {useCustomModel && (
-            <input
+            <Input
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder="Model ID (e.g. claude-opus-4-7)"
-              className={`${INPUT_CLS} mt-1.5`}
+              className="mt-1.5"
             />
           )}
         </FieldRow>
@@ -888,17 +897,18 @@ function ClaudeSettingsPage() {
           label="Effort level"
           tooltip="Controls thinking budget. 'high' and 'xhigh' use extended thinking and consume more tokens."
         >
-          <select
-            value={effortLevel}
-            onChange={(e) => setEffortLevel(e.target.value)}
-            className={SELECT_CLS}
-          >
-            <option value="">— default —</option>
-            <option value="low">low</option>
-            <option value="medium">medium</option>
-            <option value="high">high</option>
-            <option value="xhigh">xhigh</option>
-          </select>
+          <Select value={effortLevel} onValueChange={setEffortLevel}>
+            <SelectTrigger>
+              <SelectValue placeholder="— default —" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">— default —</SelectItem>
+              <SelectItem value="low">low</SelectItem>
+              <SelectItem value="medium">medium</SelectItem>
+              <SelectItem value="high">high</SelectItem>
+              <SelectItem value="xhigh">xhigh</SelectItem>
+            </SelectContent>
+          </Select>
         </FieldRow>
 
         <FieldRow
@@ -917,7 +927,7 @@ function ClaudeSettingsPage() {
           tooltip="Delete session data older than this many days. Default is 30."
           helpText="Days. Minimum 1."
         >
-          <input
+          <Input
             type="number"
             min={1}
             value={cleanupDays}
@@ -926,7 +936,7 @@ function ClaudeSettingsPage() {
                 e.target.value === '' ? '' : Number(e.target.value),
               )
             }
-            className={`${INPUT_CLS} w-32`}
+            className="w-32"
           />
         </FieldRow>
 
@@ -935,11 +945,10 @@ function ClaudeSettingsPage() {
           tooltip="Ask Claude to respond in a specific language. Leave blank to use the default (English)."
           helpText='e.g. "japanese", "spanish", "french"'
         >
-          <input
+          <Input
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
             placeholder="english"
-            className={INPUT_CLS}
           />
         </FieldRow>
       </SectionCard>
@@ -965,50 +974,59 @@ function ClaudeSettingsPage() {
           label="Editor mode"
           tooltip="Key bindings for the input field. 'vim' enables vi-style editing."
         >
-          <select
+          <Select
             value={editorMode}
-            onChange={(e) => setEditorMode(e.target.value as 'normal' | 'vim')}
-            className={SELECT_CLS}
+            onValueChange={(v) => setEditorMode(v as 'normal' | 'vim')}
           >
-            <option value="normal">normal</option>
-            <option value="vim">vim</option>
-          </select>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="normal">normal</SelectItem>
+              <SelectItem value="vim">vim</SelectItem>
+            </SelectContent>
+          </Select>
         </FieldRow>
 
         <FieldRow
           label="View mode"
           tooltip="Default transcript display. 'verbose' shows all tool details; 'focus' hides them."
         >
-          <select
+          <Select
             value={viewMode}
-            onChange={(e) =>
-              setViewMode(e.target.value as 'default' | 'verbose' | 'focus')
+            onValueChange={(v) =>
+              setViewMode(v as 'default' | 'verbose' | 'focus')
             }
-            className={SELECT_CLS}
           >
-            <option value="default">default</option>
-            <option value="verbose">verbose</option>
-            <option value="focus">focus</option>
-          </select>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default">default</SelectItem>
+              <SelectItem value="verbose">verbose</SelectItem>
+              <SelectItem value="focus">focus</SelectItem>
+            </SelectContent>
+          </Select>
         </FieldRow>
 
         <FieldRow
           label="Notifications"
           tooltip="How Claude Code delivers notifications when it needs your attention or finishes a long task."
         >
-          <select
-            value={notifChannel}
-            onChange={(e) => setNotifChannel(e.target.value)}
-            className={SELECT_CLS}
-          >
-            <option value="auto">auto</option>
-            <option value="terminal_bell">terminal_bell</option>
-            <option value="iterm2">iterm2</option>
-            <option value="iterm2_with_bell">iterm2_with_bell</option>
-            <option value="kitty">kitty</option>
-            <option value="ghostty">ghostty</option>
-            <option value="notifications_disabled">disabled</option>
-          </select>
+          <Select value={notifChannel} onValueChange={setNotifChannel}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">auto</SelectItem>
+              <SelectItem value="terminal_bell">terminal_bell</SelectItem>
+              <SelectItem value="iterm2">iterm2</SelectItem>
+              <SelectItem value="iterm2_with_bell">iterm2_with_bell</SelectItem>
+              <SelectItem value="kitty">kitty</SelectItem>
+              <SelectItem value="ghostty">ghostty</SelectItem>
+              <SelectItem value="notifications_disabled">disabled</SelectItem>
+            </SelectContent>
+          </Select>
         </FieldRow>
 
         <FieldRow
@@ -1095,18 +1113,21 @@ function ClaudeSettingsPage() {
           label="Default mode"
           tooltip="The permission mode applied at the start of each session. 'auto' lets Claude act without confirmation; 'default' asks for risky actions."
         >
-          <select
-            value={defaultMode}
-            onChange={(e) => setDefaultMode(e.target.value)}
-            className={SELECT_CLS}
-          >
-            <option value="">— default —</option>
-            <option value="default">default</option>
-            <option value="acceptEdits">acceptEdits</option>
-            <option value="plan">plan</option>
-            <option value="auto">auto</option>
-            <option value="bypassPermissions">bypassPermissions</option>
-          </select>
+          <Select value={defaultMode} onValueChange={setDefaultMode}>
+            <SelectTrigger>
+              <SelectValue placeholder="— default —" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">— default —</SelectItem>
+              <SelectItem value="default">default</SelectItem>
+              <SelectItem value="acceptEdits">acceptEdits</SelectItem>
+              <SelectItem value="plan">plan</SelectItem>
+              <SelectItem value="auto">auto</SelectItem>
+              <SelectItem value="bypassPermissions">
+                bypassPermissions
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </FieldRow>
 
         <FieldRow
@@ -1216,14 +1237,14 @@ function ClaudeSettingsPage() {
           tooltip="Text appended after the commit message body. Leave blank to use the default co-author line."
           helpText="Default: '🤖 Generated with Claude Code\n\nCo-Authored-By: Claude <noreply@anthropic.com>'"
         >
-          <textarea
+          <Textarea
             value={commitAttrib}
             onChange={(e) => setCommitAttrib(e.target.value)}
             rows={4}
             placeholder={
               '🤖 Generated with Claude Code\n\nCo-Authored-By: Claude <noreply@anthropic.com>'
             }
-            className={`${INPUT_CLS} resize-y font-mono`}
+            className="font-mono"
           />
         </FieldRow>
 
@@ -1231,11 +1252,10 @@ function ClaudeSettingsPage() {
           label="PR footer"
           tooltip="Text added to the PR description. Set to an empty string to suppress the default attribution."
         >
-          <input
+          <Input
             value={prAttrib}
             onChange={(e) => setPrAttrib(e.target.value)}
             placeholder="Generated with Claude Code"
-            className={INPUT_CLS}
           />
         </FieldRow>
       </SectionCard>

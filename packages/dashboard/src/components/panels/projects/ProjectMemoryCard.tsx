@@ -8,9 +8,18 @@ import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select'
 import { Sheet } from '@/components/ui/Sheet'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import { Textarea } from '@/components/ui/Textarea'
 import { useProjectMemory, useProjectMemoryAudit } from '@/hooks/useQueries'
 
 const MEMORY_TYPE_COLORS: Record<
@@ -282,7 +291,7 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
             >
               Name
             </label>
-            <input
+            <Input
               id="memory-name"
               type="text"
               value={editor.name}
@@ -293,7 +302,6 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
                 }))
               }
               placeholder="e.g. Prefer short responses"
-              className="w-full rounded border border-border bg-muted px-3 py-2 text-sm text-foreground placeholder-muted-foreground outline-none focus:border-primary"
             />
           </div>
 
@@ -304,7 +312,7 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
             >
               Description
             </label>
-            <input
+            <Input
               id="memory-description"
               type="text"
               value={editor.description}
@@ -315,7 +323,6 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
                 }))
               }
               placeholder="One-line summary for relevance matching"
-              className="w-full rounded border border-border bg-muted px-3 py-2 text-sm text-foreground placeholder-muted-foreground outline-none focus:border-primary"
             />
           </div>
 
@@ -326,23 +333,26 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
             >
               Type
             </label>
-            <select
-              id="memory-type"
+            <Select
               value={editor.type}
-              onChange={(event) =>
+              onValueChange={(value) =>
                 setEditor((previous) => ({
                   ...previous,
-                  type: event.target.value as MemoryType,
+                  type: value as MemoryType,
                 }))
               }
-              className="w-full rounded border border-border bg-muted px-3 py-2 text-sm text-foreground outline-none focus:border-primary"
             >
-              {MEMORY_TYPES.map((memoryType) => (
-                <option key={memoryType} value={memoryType}>
-                  {memoryType}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id="memory-type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MEMORY_TYPES.map((memoryType) => (
+                  <SelectItem key={memoryType} value={memoryType}>
+                    {memoryType}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-1">
@@ -355,7 +365,7 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
                 Cmd+Enter to save
               </span>
             </label>
-            <textarea
+            <Textarea
               id="memory-body"
               ref={bodyRef}
               value={editor.body}
@@ -367,7 +377,7 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
               }
               rows={10}
               placeholder="Memory content in markdown…"
-              className="w-full rounded border border-border bg-muted px-3 py-2 font-mono text-sm text-foreground placeholder-muted-foreground outline-none focus:border-primary"
+              className="font-mono"
             />
           </div>
 
