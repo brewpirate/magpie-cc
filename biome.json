@@ -65,7 +65,7 @@
         "useNodejsImportProtocol": "off"
       },
       "nursery": {
-        "useSortedClasses": "info"
+        "useSortedClasses": "off"
       }
     }
   },
