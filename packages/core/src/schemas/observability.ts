@@ -173,6 +173,186 @@ export const EditMissesResponseSchema = z.object({
 })
 export type EditMissesResponse = z.infer<typeof EditMissesResponseSchema>
 
+// ---- MCP usage treemap ----
+
+/** Per-server-and-tool call counts + error counts from /otel/mcp-usage. */
+export const McpUsageResponseSchema = z.object({
+  rows: z.array(
+    z.object({
+      server: z.string(),
+      tool: z.string(),
+      calls: z.number(),
+      errors: z.number(),
+    }),
+  ),
+})
+export type McpUsageResponse = z.infer<typeof McpUsageResponseSchema>
+
+// ---- Model stats (radar) ----
+
+/** Per-model aggregated metrics from /usage/model-stats for radar comparison. */
+export const ModelStatsResponseSchema = z.object({
+  models: z.array(
+    z.object({
+      model: z.string(),
+      total_tokens: z.number(),
+      cache_read_tokens: z.number(),
+      cost_usd: z.number(),
+      calls: z.number(),
+      errors: z.number(),
+      avg_latency_ms: z.number().nullable(),
+    }),
+  ),
+})
+export type ModelStatsResponse = z.infer<typeof ModelStatsResponseSchema>
+
+// ---- API error taxonomy ----
+
+/** Daily API error counts by status code from /otel/api-errors-by-code. */
+export const ApiErrorsByCodeResponseSchema = z.object({
+  rows: z.array(
+    z.object({
+      date: z.string(),
+      status_code: z.string(),
+      count: z.number(),
+    }),
+  ),
+})
+export type ApiErrorsByCodeResponse = z.infer<
+  typeof ApiErrorsByCodeResponseSchema
+>
+
+// ---- Event type distribution ----
+
+/** Daily event type breakdown from /otel/event-distribution. */
+export const EventDistributionResponseSchema = z.object({
+  rows: z.array(
+    z.object({
+      date: z.string(),
+      event_name: z.string(),
+      count: z.number(),
+    }),
+  ),
+})
+export type EventDistributionResponse = z.infer<
+  typeof EventDistributionResponseSchema
+>
+
+// ---- Skill health ----
+
+/** Per-skill hook fire counts, failure counts, and avg duration from /tools/skill-health. */
+export const SkillHealthResponseSchema = z.object({
+  skills: z.array(
+    z.object({
+      skill_name: z.string(),
+      fires: z.number(),
+      failures: z.number(),
+      avg_ms: z.number().nullable(),
+    }),
+  ),
+})
+export type SkillHealthResponse = z.infer<typeof SkillHealthResponseSchema>
+
+// ---- Model mix over time ----
+
+/** Daily model cost share from /usage/model-mix. */
+export const ModelMixResponseSchema = z.object({
+  rows: z.array(
+    z.object({
+      date: z.string(),
+      model: z.string(),
+      cost_usd: z.number(),
+    }),
+  ),
+})
+export type ModelMixResponse = z.infer<typeof ModelMixResponseSchema>
+
+// ---- Decision volume ----
+
+/** Daily decision created vs answered volume from /decisions/volume. */
+export const DecisionVolumeResponseSchema = z.object({
+  rows: z.array(
+    z.object({
+      date: z.string(),
+      created: z.number(),
+      answered: z.number(),
+    }),
+  ),
+})
+export type DecisionVolumeResponse = z.infer<
+  typeof DecisionVolumeResponseSchema
+>
+
+// ---- Tool size vs latency scatter ----
+
+/** Tool result size vs duration scatter points from /tools/size-latency. */
+export const ToolSizeLatencyResponseSchema = z.object({
+  points: z.array(
+    z.object({
+      tool_name: z.string(),
+      size_bytes: z.number(),
+      duration_ms: z.number(),
+      success: z.boolean(),
+    }),
+  ),
+})
+export type ToolSizeLatencyResponse = z.infer<
+  typeof ToolSizeLatencyResponseSchema
+>
+
+// ---- Prompt length vs cost scatter ----
+
+/** Per-session prompt length vs cost scatter points from /usage/prompt-cost. */
+export const PromptCostResponseSchema = z.object({
+  points: z.array(
+    z.object({
+      session_id: z.string(),
+      model: z.string(),
+      total_prompt_length: z.number(),
+      total_cost: z.number(),
+    }),
+  ),
+})
+export type PromptCostResponse = z.infer<typeof PromptCostResponseSchema>
+
+// ---- Edit decisions ----
+
+/** Tool decision accept/reject breakdown from /tools/edit-decisions. `accept_rate` is null when no decisions exist. */
+export const EditDecisionsResponseSchema = z.object({
+  total: z.number(),
+  accepted: z.number(),
+  accept_rate: z.number().nullable(),
+  low_sample: z.boolean(),
+  by_tool: z.array(
+    z.object({
+      tool_name: z.string(),
+      decision: z.string(),
+      count: z.number(),
+    }),
+  ),
+})
+export type EditDecisionsResponse = z.infer<typeof EditDecisionsResponseSchema>
+
+// ---- System pressure ----
+
+/** System pressure indicators from /system/pressure — retry exhaustion, context compactions, and recent API errors. */
+export const PressureResponseSchema = z.object({
+  retry_exhaustion_count: z.number(),
+  retry_threshold: z.number(),
+  compaction_count: z.number(),
+  recent_api_errors: z.array(
+    z.object({
+      event_name: z.string(),
+      tool_name: z.string().nullable(),
+      error_message: z.string().nullable(),
+      status_code: z.string().nullable(),
+      attempt_count: z.number().nullable(),
+      timestamp: z.string(),
+    }),
+  ),
+})
+export type PressureResponse = z.infer<typeof PressureResponseSchema>
+
 // ---- Attention ----
 
 /** A single attention issue from the /attention feed. `type` is a machine-readable category; `message` is human-readable. */

@@ -45,7 +45,9 @@ describe('getTokenUsage', () => {
   })
 
   test('aggregates totals across rows in range', () => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = (
+      db.prepare("SELECT DATE('now','localtime') AS d").get() as { d: string }
+    ).d
     seed([
       {
         date: today,
@@ -75,10 +77,14 @@ describe('getTokenUsage', () => {
   })
 
   test('groups daily rows by date, model, and source', () => {
-    const today = new Date()
-    const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000)
-    const todayStr = today.toISOString().slice(0, 10)
-    const yesterdayStr = yesterday.toISOString().slice(0, 10)
+    const todayStr = (
+      db.prepare("SELECT DATE('now','localtime') AS d").get() as { d: string }
+    ).d
+    const yesterdayStr = (
+      db
+        .prepare("SELECT DATE('now','-1 day','localtime') AS d")
+        .get() as { d: string }
+    ).d
     seed([
       {
         date: todayStr,

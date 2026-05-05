@@ -15,6 +15,7 @@ import {
 } from 'recharts'
 import remarkGfm from 'remark-gfm'
 import { SessionTimelineChart } from '@/components/panels/command/SessionTimelineChart'
+import { SessionTreemapPanel } from '@/components/panels/sessions/SessionTreemapPanel'
 import { api, type SessionEvent, type Subagent } from '@/lib/api'
 
 export const Route = createFileRoute('/sessions/$id')({
@@ -183,6 +184,7 @@ function SessionDetailPage() {
         {data && data.events.length > 0 && (
           <>
             <SubagentsSection parentSessionId={id} onOpen={setOpenAgent} />
+            <SessionTreemapPanel sessionId={id} />
             <Timeline
               sessionId={id}
               events={data.events}

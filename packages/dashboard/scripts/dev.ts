@@ -1,6 +1,8 @@
 import { watch } from 'node:fs'
 import { resolve } from 'node:path'
 
+type WsProxyData = { upstreamUrl: string; upstream: WebSocket | null }
+
 const rootDir = resolve(import.meta.dir, '..')
 const distDir = resolve(rootDir, 'dist')
 const DEV_PORT = 5173
@@ -8,7 +10,19 @@ const API_ORIGIN = 'http://127.0.0.1:8765'
 
 let buildVersion = 0
 let buildPending = false
-let lastBuildErrors = ''
+
+const buildSubscribers = new Set<ReadableStreamDefaultController<Uint8Array>>()
+
+function notifyBuildSubscribers(): void {
+  const payload = new TextEncoder().encode(`data: ${buildVersion}\n\n`)
+  for (const controller of buildSubscribers) {
+    try {
+      controller.enqueue(payload)
+    } catch {
+      buildSubscribers.delete(controller)
+    }
+  }
+}
 
 async function runBuild(): Promise<void> {
   if (buildPending) return
@@ -24,11 +38,10 @@ async function runBuild(): Promise<void> {
       proc.exited,
     ])
     if (proc.exitCode === 0) {
-      lastBuildErrors = ''
       buildVersion++
       console.log(`[dev] Built (v${buildVersion})`)
+      notifyBuildSubscribers()
     } else {
-      lastBuildErrors = stderrText
       process.stderr.write(stderrText)
       console.error('[dev] Build failed — check output above')
     }
@@ -78,63 +91,95 @@ watch(resolve(rootDir, 'tailwind.config.ts'), () => debouncedBuild())
 
 const DEV_RELOAD_SCRIPT = `<script>
 !(function(){
-  let buildId=null;
-  const overlay=document.createElement('div');
-  overlay.id='__dev_error_overlay__';
-  Object.assign(overlay.style,{
-    display:'none',position:'fixed',inset:'0',zIndex:'99999',
-    background:'rgba(10,0,0,0.92)',color:'#ff6b6b',
-    fontFamily:'monospace',fontSize:'13px',
-    padding:'24px',overflowY:'auto',whiteSpace:'pre-wrap',
-  });
-  document.body.appendChild(overlay);
-  setInterval(async()=>{
-    try{
-      const[idRes,statusRes]=await Promise.all([
-        fetch('/.build-id',{cache:'no-store'}),
-        fetch('/.build-status',{cache:'no-store'}),
-      ]);
-      const newId=await idRes.text();
-      const status=await statusRes.json();
-      if(status.success){
-        overlay.style.display='none';
-        if(buildId!==null&&buildId!==newId)location.reload();
-      }else{
-        overlay.style.display='block';
-        overlay.textContent='[Build Error]\\n\\n'+status.errors;
-      }
-      buildId=newId;
-    }catch(_){}
-  },500);
+  let knownBuildId=null;
+  function connect(){
+    const es=new EventSource('/.build-updates');
+    es.onmessage=function(e){
+      const buildId=e.data.trim();
+      if(knownBuildId===null){knownBuildId=buildId;return;}
+      if(buildId!==knownBuildId){location.reload();}
+    };
+    es.onerror=function(){
+      es.close();
+      setTimeout(connect,2000);
+    };
+  }
+  connect();
 })();
 </script>`
 
-const server = Bun.serve({
+const server = Bun.serve<WsProxyData>({
   port: DEV_PORT,
+  websocket: {
+    open(ws) {
+      const upstream = new WebSocket(ws.data.upstreamUrl)
+      upstream.binaryType = 'arraybuffer'
+      ws.data.upstream = upstream
+      upstream.onmessage = (event) => {
+        try {
+          ws.send(
+            event.data instanceof ArrayBuffer
+              ? new Uint8Array(event.data)
+              : (event.data as string),
+          )
+        } catch {
+          /* client gone */
+        }
+      }
+      upstream.onclose = (event) => {
+        try {
+          ws.close(event.code, event.reason)
+        } catch {
+          /* ignore */
+        }
+      }
+      upstream.onerror = () => {
+        try {
+          ws.close(1011, 'upstream error')
+        } catch {
+          /* ignore */
+        }
+      }
+    },
+    message(ws, msg) {
+      const upstream = ws.data.upstream
+      if (upstream?.readyState === WebSocket.OPEN) {
+        upstream.send(msg)
+      }
+    },
+    close(ws) {
+      try {
+        ws.data.upstream?.close()
+      } catch {
+        /* ignore */
+      }
+    },
+  },
   async fetch(request) {
     const url = new URL(request.url)
 
-    // Live-reload version check
-    if (url.pathname === '/.build-id') {
-      return new Response(String(buildVersion), {
-        headers: { 'Cache-Control': 'no-store' },
-      })
-    }
-
-    // Build error status for the browser overlay
-    if (url.pathname === '/.build-status') {
-      return new Response(
-        JSON.stringify({
-          success: lastBuildErrors === '',
-          errors: lastBuildErrors,
-        }),
-        {
-          headers: {
-            'Content-Type': 'application/json',
-            'Cache-Control': 'no-store',
-          },
+    // SSE build-reload — pushes one event per successful build, eliminating polling
+    if (url.pathname === '/.build-updates') {
+      let controller!: ReadableStreamDefaultController<Uint8Array>
+      const stream = new ReadableStream<Uint8Array>({
+        start(c) {
+          controller = c
+          buildSubscribers.add(controller)
+          controller.enqueue(
+            new TextEncoder().encode(`data: ${buildVersion}\n\n`),
+          )
         },
-      )
+        cancel() {
+          buildSubscribers.delete(controller)
+        },
+      })
+      return new Response(stream, {
+        headers: {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-cache',
+          Connection: 'keep-alive',
+        },
+      })
     }
 
     // API proxy — body is streamed so SSE endpoints (/api/firehose, session streams) work
@@ -154,6 +199,16 @@ const server = Bun.serve({
         status: upstream.status,
         headers: upstream.headers,
       })
+    }
+
+    // WebSocket proxy — forward /ws/terminal to the backend
+    if (url.pathname === '/ws/terminal') {
+      const upstreamUrl = `ws://127.0.0.1:8765${url.pathname}${url.search}`
+      const upgraded = server.upgrade(request, {
+        data: { upstreamUrl, upstream: null },
+      })
+      if (upgraded) return undefined
+      return new Response('WebSocket upgrade failed', { status: 426 })
     }
 
     // Static files from dist/ (public/ assets were copied there during build)

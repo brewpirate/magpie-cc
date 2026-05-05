@@ -11,6 +11,8 @@ import { CostByOutcomeCard } from '@/components/panels/command/CostByOutcomeCard
 import { DecisionLatencyCard } from '@/components/panels/command/DecisionLatencyCard'
 import { DecisionsCard } from '@/components/panels/command/DecisionsCard'
 import { EditAcceptanceCard } from '@/components/panels/command/EditAcceptanceCard'
+import { DecisionVolumeCard } from '@/components/panels/command/DecisionVolumeCard'
+import { SystemHealthRadarCard } from '@/components/panels/command/SystemHealthRadarCard'
 import { HookActivityCard } from '@/components/panels/command/HookActivityCard'
 import { InboxCard } from '@/components/panels/command/InboxCard'
 import { PressurePanel } from '@/components/panels/command/PressurePanel'
@@ -99,6 +101,7 @@ function CommandPage() {
 
       <CollapsibleSection id="observability" title="Observability">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          <SystemHealthRadarCard range={range} />
           <CacheEfficiencyCard range={range} />
           <SessionOutcomesCard range={range} />
           <CostByOutcomeCard range={range} />
@@ -108,6 +111,7 @@ function CommandPage() {
           <AgentFanoutCard range={range} />
           <EditAcceptanceCard range={range} />
           <ProductivityCard range={range} />
+          <DecisionVolumeCard range={range} />
         </div>
       </CollapsibleSection>
 

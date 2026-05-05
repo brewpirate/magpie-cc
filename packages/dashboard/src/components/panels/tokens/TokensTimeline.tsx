@@ -25,6 +25,21 @@ function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
   return ts.slice(5)
 }
 
+/**
+ * Converts a UTC ISO string to the same local-time bucket key format that
+ * SQLite strftime produces ('YYYY-MM-DD HH:00' for hour, 'YYYY-MM-DD' for day).
+ * Used to synthesise boundary points that anchor the x-axis to the full window.
+ */
+function isoToRawBucketKey(iso: string, bucket: 'hour' | 'day'): string {
+  const date = new Date(iso)
+  const yyyy = date.getFullYear()
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  if (bucket === 'day') return `${yyyy}-${mm}-${dd}`
+  const hh = String(date.getHours()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd} ${hh}:00`
+}
+
 function fmtToks(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
   if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
@@ -44,6 +59,13 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
   if (isError) return <PanelError error={error} label="timeline" />
   if (!data) return null
 
+  const zeroPoint = {
+    input: 0,
+    output: 0,
+    cache_read: 0,
+    cache_create: 0,
+    cost_usd: 0,
+  }
   const chartData = data.points.map((p) => ({
     ts: fmtTs(p.ts, data.bucket),
     input: p.input,
@@ -52,6 +74,23 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
     cache_create: p.cache_create,
     cost_usd: p.cost_usd ?? 0,
   }))
+
+  // Pad with synthetic zero-value points at the window boundaries so the x-axis
+  // spans the full requested range even when data starts or ends mid-window.
+  if (data.from !== null) {
+    const fromRaw = isoToRawBucketKey(data.from, data.bucket)
+    const firstRaw = data.points[0]?.ts ?? ''
+    if (firstRaw > fromRaw) {
+      chartData.unshift({ ts: fmtTs(fromRaw, data.bucket), ...zeroPoint })
+    }
+  }
+  if (data.to !== null) {
+    const toRaw = isoToRawBucketKey(data.to, data.bucket)
+    const lastRaw = data.points[data.points.length - 1]?.ts ?? ''
+    if (!lastRaw || lastRaw < toRaw) {
+      chartData.push({ ts: fmtTs(toRaw, data.bucket), ...zeroPoint })
+    }
+  }
 
   return (
     <Card>

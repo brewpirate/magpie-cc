@@ -239,22 +239,29 @@ function TerminalPage() {
     const clipboard = new ClipboardAddon()
     term.loadAddon(fit)
     term.loadAddon(clipboard)
-    term.open(el)
-    el.classList.add('xterm-host')
-    // Defer by one animation frame so the browser measures the container before
-    // FitAddon reads its dimensions (reading before layout → undefined crash).
-    const rafId = requestAnimationFrame(() => {
-      fit.fit()
-    })
-
-    term.write('\x1b[2;37m── click [Connect] to attach a shell ──\x1b[0m\r\n')
 
     const handleResize = () => fit.fit()
-    window.addEventListener('resize', handleResize)
-    term.focus()
+
+    // Delay term.open() until the container has non-zero dimensions. xterm's
+    // internal ResizeObserver fires synchronously inside open(), crashing
+    // Viewport._innerRefresh when the container is still 0×0.
+    const mountObserver = new ResizeObserver(() => {
+      if (el.clientWidth > 0 && el.clientHeight > 0) {
+        mountObserver.disconnect()
+        term.open(el)
+        el.classList.add('xterm-host')
+        fit.fit()
+        term.write(
+          '\x1b[2;37m── click [Connect] to attach a shell ──\x1b[0m\r\n',
+        )
+        window.addEventListener('resize', handleResize)
+        term.focus()
+      }
+    })
+    mountObserver.observe(el)
 
     return () => {
-      cancelAnimationFrame(rafId)
+      mountObserver.disconnect()
       window.removeEventListener('resize', handleResize)
       termRef.current = null
       term.dispose()

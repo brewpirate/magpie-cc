@@ -31,7 +31,9 @@ describe('getCacheMetrics', () => {
   })
 
   test('computes hit_rate as cache_read / (input + cache_read + cache_create)', () => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = (
+      db.prepare("SELECT DATE('now','localtime') AS d").get() as { d: string }
+    ).d
     seed(today, { input: 1000, cacheRead: 9000, cacheCreate: 0 })
 
     const result = getCacheMetrics(db, 'today')
@@ -41,7 +43,9 @@ describe('getCacheMetrics', () => {
   })
 
   test('flags low_sample when billable tokens are below 10k', () => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = (
+      db.prepare("SELECT DATE('now','localtime') AS d").get() as { d: string }
+    ).d
     seed(today, { input: 100, cacheRead: 200, cacheCreate: 0 })
 
     const result = getCacheMetrics(db, 'today')
@@ -50,10 +54,14 @@ describe('getCacheMetrics', () => {
   })
 
   test('emits a daily series with per-day hit rates', () => {
-    const today = new Date()
-    const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000)
-    const todayStr = today.toISOString().slice(0, 10)
-    const yesterdayStr = yesterday.toISOString().slice(0, 10)
+    const todayStr = (
+      db.prepare("SELECT DATE('now','localtime') AS d").get() as { d: string }
+    ).d
+    const yesterdayStr = (
+      db
+        .prepare("SELECT DATE('now','-1 day','localtime') AS d")
+        .get() as { d: string }
+    ).d
 
     seed(yesterdayStr, { input: 500, cacheRead: 1500, cacheCreate: 0 })
     seed(todayStr, { input: 1000, cacheRead: 3000, cacheCreate: 0 })
@@ -66,7 +74,9 @@ describe('getCacheMetrics', () => {
   })
 
   test('daily entries with zero billable tokens report hit_rate 0', () => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = (
+      db.prepare("SELECT DATE('now','localtime') AS d").get() as { d: string }
+    ).d
     seed(today, { input: 0, cacheRead: 0, cacheCreate: 0 })
 
     const result = getCacheMetrics(db, 'today')

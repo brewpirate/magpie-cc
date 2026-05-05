@@ -49,7 +49,7 @@ const serverProcess = Bun.spawn(
 )
 
 const dashboardProcess = Bun.spawn(
-  [process.execPath, 'scripts/dev.ts'],
+  [process.execPath, '--watch', 'scripts/dev.ts'],
   {
     cwd: resolve(rootDir, 'packages/dashboard'),
     stdout: 'pipe',

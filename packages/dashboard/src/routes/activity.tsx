@@ -1,9 +1,12 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { ApiErrorTaxonomyCard } from '@/components/panels/activity/ApiErrorTaxonomyCard'
 import { ChartsStrip } from '@/components/panels/activity/ChartsStrip'
+import { EventDistributionCard } from '@/components/panels/activity/EventDistributionCard'
 import { HeatmapGrid } from '@/components/panels/activity/HeatmapGrid'
 import { OtelFirehose } from '@/components/panels/activity/OtelFirehose'
 import { SessionsTable } from '@/components/panels/activity/SessionsTable'
 import { ToolSequenceCard } from '@/components/panels/activity/ToolSequenceCard'
+import { ToolSizeLatencyCard } from '@/components/panels/activity/ToolSizeLatencyCard'
 import { UnifiedFailures } from '@/components/panels/activity/UnifiedFailures'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
@@ -48,6 +51,16 @@ function ActivityPage() {
 
       <CollapsibleSection id="activity-sequences" title="Tool Sequences">
         <ToolSequenceCard range={range} />
+      </CollapsibleSection>
+
+      <CollapsibleSection id="activity-otel-insights" title="OTEL Insights">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <EventDistributionCard range={range} />
+          <ApiErrorTaxonomyCard range={range} />
+        </div>
+        <div className="mt-4">
+          <ToolSizeLatencyCard range={range} />
+        </div>
       </CollapsibleSection>
 
       <CollapsibleSection id="activity-otel" title="OTEL Firehose">

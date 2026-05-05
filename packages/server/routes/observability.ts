@@ -1,15 +1,24 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
+  ApiErrorsByCodeResponseSchema,
   AttentionIssueSchema,
   CacheRegressionResponseSchema,
   CacheResponseSchema,
   CompactionCliffResponseSchema,
   CostByOutcomeResponseSchema,
   DecisionLatencyResponseSchema,
+  DecisionVolumeResponseSchema,
   EditMissesResponseSchema,
+  EventDistributionResponseSchema,
+  McpUsageResponseSchema,
+  ModelMixResponseSchema,
+  ModelStatsResponseSchema,
+  PromptCostResponseSchema,
+  SkillHealthResponseSchema,
   ToolLatencySchema,
   ToolSequencesResponseSchema,
+  ToolSizeLatencyResponseSchema,
   TokenUsageResponseSchema,
 } from '@helios/core'
 import { dateFilterFor, parseRange } from '../lib/daybucket'
@@ -319,6 +328,140 @@ const getEditMisses = createRoute({
   responses: {
     200: {
       content: { 'application/json': { schema: EditMissesResponseSchema } },
+      description: 'OK',
+    },
+  },
+})
+
+const getMcpUsage = createRoute({
+  method: 'get',
+  path: '/otel/mcp-usage',
+  tags: ['Observability'],
+  summary: 'Per-server and per-tool MCP call counts and error counts',
+  request: { query: RQ },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: McpUsageResponseSchema } },
+      description: 'OK',
+    },
+  },
+})
+
+const getModelStats = createRoute({
+  method: 'get',
+  path: '/usage/model-stats',
+  tags: ['Observability'],
+  summary: 'Per-model aggregated cost, token, error, and latency metrics',
+  request: { query: RQ },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ModelStatsResponseSchema } },
+      description: 'OK',
+    },
+  },
+})
+
+const getApiErrorsByCode = createRoute({
+  method: 'get',
+  path: '/otel/api-errors-by-code',
+  tags: ['Observability'],
+  summary: 'Daily API error counts grouped by HTTP status code',
+  request: { query: RQ },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: ApiErrorsByCodeResponseSchema },
+      },
+      description: 'OK',
+    },
+  },
+})
+
+const getEventDistribution = createRoute({
+  method: 'get',
+  path: '/otel/event-distribution',
+  tags: ['Observability'],
+  summary: 'Daily OTEL event type breakdown',
+  request: { query: RQ },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: EventDistributionResponseSchema },
+      },
+      description: 'OK',
+    },
+  },
+})
+
+const getSkillHealth = createRoute({
+  method: 'get',
+  path: '/tools/skill-health',
+  tags: ['Observability'],
+  summary: 'Per-skill hook fire counts, failure counts, and avg duration',
+  request: { query: RQ },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: SkillHealthResponseSchema } },
+      description: 'OK',
+    },
+  },
+})
+
+const getModelMix = createRoute({
+  method: 'get',
+  path: '/usage/model-mix',
+  tags: ['Observability'],
+  summary: 'Daily model cost share for trend analysis',
+  request: { query: RQ },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ModelMixResponseSchema } },
+      description: 'OK',
+    },
+  },
+})
+
+const getDecisionVolume = createRoute({
+  method: 'get',
+  path: '/decisions/volume',
+  tags: ['Observability'],
+  summary: 'Daily HITL decision created vs answered volume',
+  request: { query: RQ },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: DecisionVolumeResponseSchema },
+      },
+      description: 'OK',
+    },
+  },
+})
+
+const getToolSizeLatency = createRoute({
+  method: 'get',
+  path: '/tools/size-latency',
+  tags: ['Observability'],
+  summary: 'Tool result size vs duration scatter points',
+  request: { query: RQ },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: ToolSizeLatencyResponseSchema },
+      },
+      description: 'OK',
+    },
+  },
+})
+
+const getPromptCost = createRoute({
+  method: 'get',
+  path: '/usage/prompt-cost',
+  tags: ['Observability'],
+  summary: 'Per-session prompt length vs cost scatter points',
+  request: { query: RQ },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: PromptCostResponseSchema } },
       description: 'OK',
     },
   },
@@ -859,6 +1002,138 @@ export function observabilityRouter(db: Database) {
       },
       200,
     )
+  })
+
+  app.openapi(getMcpUsage, (c) => {
+    const range = parseRange(c.req.valid('query').range)
+    const df = dateFilterFor(range)
+    const rows = db
+      .prepare(
+        `SELECT mcp_server_name AS server, mcp_tool_name AS tool, COUNT(*) AS calls, SUM(CASE WHEN tool_success=0 THEN 1 ELSE 0 END) AS errors FROM otel_events WHERE mcp_server_name IS NOT NULL AND ${df} GROUP BY mcp_server_name, mcp_tool_name ORDER BY calls DESC`,
+      )
+      .all() as Array<{
+      server: string
+      tool: string
+      calls: number
+      errors: number
+    }>
+    return c.json({ rows }, 200)
+  })
+
+  app.openapi(getModelStats, (c) => {
+    const range = parseRange(c.req.valid('query').range)
+    const df = dateFilterFor(range)
+    const models = db
+      .prepare(
+        `SELECT model, SUM(COALESCE(input_tokens,0)+COALESCE(output_tokens,0)) AS total_tokens, SUM(COALESCE(cache_read_tokens,0)) AS cache_read_tokens, SUM(COALESCE(cost_usd,0)) AS cost_usd, COUNT(*) AS calls, SUM(CASE WHEN event_name='api_error' THEN 1 ELSE 0 END) AS errors, AVG(api_duration_ms) AS avg_latency_ms FROM otel_events WHERE model IS NOT NULL AND ${df} GROUP BY model ORDER BY cost_usd DESC`,
+      )
+      .all() as Array<{
+      model: string
+      total_tokens: number
+      cache_read_tokens: number
+      cost_usd: number
+      calls: number
+      errors: number
+      avg_latency_ms: number | null
+    }>
+    return c.json({ models }, 200)
+  })
+
+  app.openapi(getApiErrorsByCode, (c) => {
+    const range = parseRange(c.req.valid('query').range)
+    const df = dateFilterFor(range)
+    const rows = db
+      .prepare(
+        `SELECT DATE(timestamp,'localtime') AS date, COALESCE(status_code,'unknown') AS status_code, COUNT(*) AS count FROM otel_events WHERE event_name='api_error' AND ${df} GROUP BY status_code, date ORDER BY date`,
+      )
+      .all() as Array<{ date: string; status_code: string; count: number }>
+    return c.json({ rows }, 200)
+  })
+
+  app.openapi(getEventDistribution, (c) => {
+    const range = parseRange(c.req.valid('query').range)
+    const df = dateFilterFor(range)
+    const rows = db
+      .prepare(
+        `SELECT DATE(timestamp,'localtime') AS date, event_name, COUNT(*) AS count FROM otel_events WHERE ${df} GROUP BY date, event_name ORDER BY date`,
+      )
+      .all() as Array<{ date: string; event_name: string; count: number }>
+    return c.json({ rows }, 200)
+  })
+
+  app.openapi(getSkillHealth, (c) => {
+    const range = parseRange(c.req.valid('query').range)
+    const df = dateFilterFor(range)
+    const skills = db
+      .prepare(
+        `SELECT skill_name, COUNT(*) AS fires, SUM(CASE WHEN tool_success=0 THEN 1 ELSE 0 END) AS failures, AVG(tool_duration_ms) AS avg_ms FROM otel_events WHERE event_name='hook_execution_start' AND skill_name IS NOT NULL AND ${df} GROUP BY skill_name ORDER BY fires DESC`,
+      )
+      .all() as Array<{
+      skill_name: string
+      fires: number
+      failures: number
+      avg_ms: number | null
+    }>
+    return c.json({ skills }, 200)
+  })
+
+  app.openapi(getModelMix, (c) => {
+    const range = parseRange(c.req.valid('query').range)
+    const df = dateFilterFor(range)
+    const rows = db
+      .prepare(
+        `SELECT DATE(timestamp,'localtime') AS date, model, SUM(COALESCE(cost_usd,0)) AS cost_usd FROM otel_events WHERE model IS NOT NULL AND cost_usd IS NOT NULL AND ${df} GROUP BY date, model ORDER BY date`,
+      )
+      .all() as Array<{ date: string; model: string; cost_usd: number }>
+    return c.json({ rows }, 200)
+  })
+
+  app.openapi(getDecisionVolume, (c) => {
+    const range = parseRange(c.req.valid('query').range)
+    const df = dateFilterFor(range, 'created_at')
+    const rows = db
+      .prepare(
+        `SELECT DATE(created_at,'localtime') AS date, COUNT(*) AS created, SUM(CASE WHEN status='answered' THEN 1 ELSE 0 END) AS answered FROM ops_decisions WHERE ${df} GROUP BY date ORDER BY date`,
+      )
+      .all() as Array<{ date: string; created: number; answered: number }>
+    return c.json({ rows }, 200)
+  })
+
+  app.openapi(getToolSizeLatency, (c) => {
+    const range = parseRange(c.req.valid('query').range)
+    const df = dateFilterFor(range)
+    const points = db
+      .prepare(
+        `SELECT tool_name, tool_result_size_bytes AS size_bytes, tool_duration_ms AS duration_ms, CASE WHEN tool_success=1 THEN 1 ELSE 0 END AS success FROM otel_events WHERE event_name='tool_result' AND tool_result_size_bytes IS NOT NULL AND tool_duration_ms IS NOT NULL AND ${df} LIMIT 500`,
+      )
+      .all() as Array<{
+      tool_name: string
+      size_bytes: number
+      duration_ms: number
+      success: number
+    }>
+    return c.json(
+      {
+        points: points.map((p) => ({ ...p, success: p.success === 1 })),
+      },
+      200,
+    )
+  })
+
+  app.openapi(getPromptCost, (c) => {
+    const range = parseRange(c.req.valid('query').range)
+    const df = dateFilterFor(range)
+    const points = db
+      .prepare(
+        `SELECT session_id, model, SUM(COALESCE(prompt_length,0)) AS total_prompt_length, SUM(COALESCE(cost_usd,0)) AS total_cost FROM otel_events WHERE prompt_length IS NOT NULL AND model IS NOT NULL AND ${df} GROUP BY session_id, model ORDER BY total_cost DESC LIMIT 200`,
+      )
+      .all() as Array<{
+      session_id: string
+      model: string
+      total_prompt_length: number
+      total_cost: number
+    }>
+    return c.json({ points }, 200)
   })
 
   return app

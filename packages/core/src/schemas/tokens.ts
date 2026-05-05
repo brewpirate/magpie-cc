@@ -24,6 +24,8 @@ export type TokensTimelinePoint = z.infer<typeof TokensTimelinePointSchema>
 
 export const TokensTimelineResponseSchema = z.object({
   bucket: z.enum(['hour', 'day']),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
   points: z.array(TokensTimelinePointSchema),
 })
 export type TokensTimelineResponse = z.infer<
@@ -112,6 +114,8 @@ export type TokensByProjectResponse = z.infer<
 /** Cache hit-rate trend and cache_create spike timestamps. */
 export const TokensCacheLeverageResponseSchema = z.object({
   bucket: z.enum(['hour', 'day']),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
   points: z.array(
     z.object({
       ts: z.string(),

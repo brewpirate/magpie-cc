@@ -112,6 +112,51 @@ export const useEditMisses = hookFor({
   queryFn: api.editMisses,
   staleTime: 60_000,
 })
+export const useMcpUsage = hookFor({
+  queryKey: 'mcpUsage',
+  queryFn: api.mcpUsage,
+  staleTime: 60_000,
+})
+export const useModelStats = hookFor({
+  queryKey: 'modelStats',
+  queryFn: api.modelStats,
+  staleTime: 60_000,
+})
+export const useApiErrorsByCode = hookFor({
+  queryKey: 'apiErrorsByCode',
+  queryFn: api.apiErrorsByCode,
+  staleTime: 60_000,
+})
+export const useEventDistribution = hookFor({
+  queryKey: 'eventDistribution',
+  queryFn: api.eventDistribution,
+  staleTime: 60_000,
+})
+export const useSkillHealth = hookFor({
+  queryKey: 'skillHealth',
+  queryFn: api.skillHealth,
+  staleTime: 60_000,
+})
+export const useModelMix = hookFor({
+  queryKey: 'modelMix',
+  queryFn: api.modelMix,
+  staleTime: 60_000,
+})
+export const useDecisionVolume = hookFor({
+  queryKey: 'decisionVolume',
+  queryFn: api.decisionVolume,
+  staleTime: 60_000,
+})
+export const useToolSizeLatency = hookFor({
+  queryKey: 'toolSizeLatency',
+  queryFn: api.toolSizeLatency,
+  staleTime: 60_000,
+})
+export const usePromptCost = hookFor({
+  queryKey: 'promptCost',
+  queryFn: api.promptCost,
+  staleTime: 60_000,
+})
 
 export const useTokensTimeline = hookFor({
   queryKey: 'tokensTimeline',

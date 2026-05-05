@@ -1,6 +1,9 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
 import { EffectiveVsRawPanel } from '@/components/panels/tokens/EffectiveVsRawPanel'
+import { ModelMixCard } from '@/components/panels/tokens/ModelMixCard'
+import { ModelRadarCard } from '@/components/panels/tokens/ModelRadarCard'
+import { PromptCostScatterCard } from '@/components/panels/tokens/PromptCostScatterCard'
 import { PromptDistributionChart } from '@/components/panels/tokens/PromptDistributionChart'
 import { TokensByModel } from '@/components/panels/tokens/TokensByModel'
 import { TokensByProject } from '@/components/panels/tokens/TokensByProject'
@@ -69,8 +72,9 @@ function TokensPage() {
         <h2 className="font-semibold text-lg text-text">Tokens</h2>
         <p className="text-text-dim text-xs">
           Token usage, cost, and burn rate over a tunable window. Sub-day
-          windows source per-prompt OTEL events; longer windows roll up at
-          session end — totals across the boundary won't match exactly.
+          windows source per-prompt OTEL events; daily windows use session
+          totals through end of yesterday — switch to 7d or 24h to see today's
+          in-progress activity.
         </p>
       </div>
 
@@ -106,6 +110,11 @@ function TokensPage() {
       </div>
       <TopSessionsTable query={query} />
       <PromptDistributionChart query={query} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <ModelMixCard range={'range' in query ? query.range : '7d'} />
+        <ModelRadarCard range={'range' in query ? query.range : '7d'} />
+      </div>
+      <PromptCostScatterCard query={query} />
     </div>
   )
 }

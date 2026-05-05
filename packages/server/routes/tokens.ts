@@ -238,6 +238,19 @@ const getSummary = createRoute({
   },
 })
 
+/**
+ * Returns the start of the current local calendar day as an ISO string.
+ * Daily-bucket queries clip their upper bound to this value so only complete
+ * days appear — today's partial bucket would otherwise create a false dip.
+ */
+function computeLocalMidnight(): string {
+  const now = new Date()
+  const offsetMs = now.getTimezoneOffset() * 60_000
+  const localMidnight = new Date(now.getTime() - offsetMs)
+  localMidnight.setUTCHours(0, 0, 0, 0)
+  return new Date(localMidnight.getTime() + offsetMs).toISOString()
+}
+
 // Build the timeline points. Sub-day → otel_events (with optional cwd JOIN);
 // daily → sessions grouped by DATE(started_at). Both produce the same shape.
 function queryTimeline(
@@ -281,9 +294,12 @@ function queryTimeline(
       cost_usd: number | null
     }>
   }
-  // daily branch — sessions
+  // Daily branch uses sessions (rolled up totals). Clip toIso to local midnight
+  // so only complete days appear — today's partial bucket would show a false dip.
+  const localMidnightIso = computeLocalMidnight()
+  const dailyRange: ResolvedRange = { ...w, toIso: localMidnightIso }
   const bx = bucketExpr({ column: 'started_at', bucket: 'day' })
-  const wf = buildDateFilter({ column: 'started_at', range: w })
+  const wf = buildDateFilter({ column: 'started_at', range: dailyRange })
   const cwdClause = cwd ? 'AND cwd = ?' : ''
   const sql = `
     SELECT ${bx} AS ts,
@@ -373,7 +389,8 @@ export function tokensRouter(db: Database) {
     if (err) return c.json({ error: err }, 400)
     const w = parseRangeQuery(q)
     const points = queryTimeline(db, w, q.cwd)
-    return c.json({ bucket: w.bucket, points }, 200)
+    const toIso = w.bucket === 'day' ? computeLocalMidnight() : w.toIso
+    return c.json({ bucket: w.bucket, from: w.fromIso, to: toIso, points }, 200)
   })
 
   app.openapi(getPromptDistribution, (c) => {
@@ -579,6 +596,8 @@ export function tokensRouter(db: Database) {
     return c.json(
       {
         bucket: w.bucket,
+        from: w.fromIso,
+        to: w.toIso,
         points: points.map(({ ts, hit_rate, billable }) => ({
           ts,
           hit_rate,

@@ -24,6 +24,16 @@ function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
   return bucket === 'hour' ? ts.slice(5, 16) : ts.slice(5)
 }
 
+function isoToRawBucketKey(iso: string, bucket: 'hour' | 'day'): string {
+  const date = new Date(iso)
+  const yyyy = date.getFullYear()
+  const mm = String(date.getMonth() + 1).padStart(2, '0')
+  const dd = String(date.getDate()).padStart(2, '0')
+  if (bucket === 'day') return `${yyyy}-${mm}-${dd}`
+  const hh = String(date.getHours()).padStart(2, '0')
+  return `${yyyy}-${mm}-${dd} ${hh}:00`
+}
+
 function fmtToks(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
   if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
@@ -46,6 +56,23 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
       rate: (p.hit_rate as number) * 100,
       billable: p.billable,
     }))
+
+  // Pad with boundary points so the x-axis spans the full requested window.
+  const zeroPoint = { rate: 0, billable: 0 }
+  if (data.from !== null) {
+    const fromRaw = isoToRawBucketKey(data.from, data.bucket)
+    const firstRaw = data.points[0]?.ts ?? ''
+    if (firstRaw > fromRaw) {
+      chartData.unshift({ ts: fmtTs(fromRaw, data.bucket), ...zeroPoint })
+    }
+  }
+  if (data.to !== null) {
+    const toRaw = isoToRawBucketKey(data.to, data.bucket)
+    const lastRaw = data.points[data.points.length - 1]?.ts ?? ''
+    if (!lastRaw || lastRaw < toRaw) {
+      chartData.push({ ts: fmtTs(toRaw, data.bucket), ...zeroPoint })
+    }
+  }
 
   return (
     <Card>

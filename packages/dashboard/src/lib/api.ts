@@ -1,9 +1,20 @@
 import type {
+  ApiErrorsByCodeResponse,
+  DecisionVolumeResponse,
+  EditDecisionsResponse,
+  EventDistributionResponse,
   LiveSession,
   McpServer,
   McpTool,
+  McpUsageResponse,
+  ModelMixResponse,
+  ModelStatsResponse,
+  PressureResponse,
+  PromptCostResponse,
   Session,
   Skill,
+  SkillHealthResponse,
+  ToolSizeLatencyResponse,
 } from '@helios/core'
 import { TokensSummaryResponseSchema } from '@helios/core'
 import type { ZodType } from 'zod'
@@ -279,10 +290,10 @@ export const api = {
   agentFanout: (range: string) =>
     apiFetch(`/api/tools/agent-fanout?range=${range}`),
   editDecisions: (range: string) =>
-    apiFetch(`/api/tools/edit-decisions?range=${range}`),
+    apiFetch<EditDecisionsResponse>(`/api/tools/edit-decisions?range=${range}`),
   productivity: (range: string) =>
     apiFetch(`/api/activity/productivity?range=${range}`),
-  pressure: () => apiFetch(`/api/system/pressure`),
+  pressure: () => apiFetch<PressureResponse>(`/api/system/pressure`),
 
   mcp: (range = '7d') =>
     apiFetch<{ servers: McpServer[] }>(`/api/mcp?range=${range}`),
@@ -319,6 +330,28 @@ export const api = {
     ),
   editMisses: (range: string) =>
     apiFetch<EditMissesResponse>(`/api/tools/edit-misses?range=${range}`),
+  mcpUsage: (range: string) =>
+    apiFetch<McpUsageResponse>(`/api/otel/mcp-usage?range=${range}`),
+  modelStats: (range: string) =>
+    apiFetch<ModelStatsResponse>(`/api/usage/model-stats?range=${range}`),
+  apiErrorsByCode: (range: string) =>
+    apiFetch<ApiErrorsByCodeResponse>(
+      `/api/otel/api-errors-by-code?range=${range}`,
+    ),
+  eventDistribution: (range: string) =>
+    apiFetch<EventDistributionResponse>(
+      `/api/otel/event-distribution?range=${range}`,
+    ),
+  skillHealth: (range: string) =>
+    apiFetch<SkillHealthResponse>(`/api/tools/skill-health?range=${range}`),
+  modelMix: (range: string) =>
+    apiFetch<ModelMixResponse>(`/api/usage/model-mix?range=${range}`),
+  decisionVolume: (range: string) =>
+    apiFetch<DecisionVolumeResponse>(`/api/decisions/volume?range=${range}`),
+  toolSizeLatency: (range: string) =>
+    apiFetch<ToolSizeLatencyResponse>(`/api/tools/size-latency?range=${range}`),
+  promptCost: (range: string) =>
+    apiFetch<PromptCostResponse>(`/api/usage/prompt-cost?range=${range}`),
 
   tokensTimeline: (q: TokensQuery) =>
     apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(q)}`),
