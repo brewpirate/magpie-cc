@@ -9,8 +9,6 @@ import {
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
-
-const logger = createLogger('sessions')
 import type { Dispatcher } from '../lib/dispatcher'
 import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
 import {
@@ -20,6 +18,8 @@ import {
 } from '../lib/queries/session-stats'
 import { readSession, readSubagent } from '../lib/session_reader'
 import { syncSessions } from '../lib/sync_sessions'
+
+const logger = createLogger('sessions')
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
