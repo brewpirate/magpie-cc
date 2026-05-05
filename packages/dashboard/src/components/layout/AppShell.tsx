@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { QuickCaptureModal } from '@/components/diary/QuickCaptureModal'
+import { TooltipProvider } from '@/components/ui/Tooltip'
 import { CommandPalette } from './CommandPalette'
 import { Nav } from './Nav'
 
@@ -50,33 +51,35 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [])
 
   return (
-    <div className="flex min-h-screen flex-col bg-background">
-      <Nav
-        onOpenPalette={() => setPaletteOpen(true)}
-        onOpenCapture={() => setCaptureOpen(true)}
-      />
-      <main className="mx-auto w-full max-w-screen-2xl flex-1 animate-fade-in px-6 py-6">
-        {children}
-      </main>
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-      />
-      <QuickCaptureModal
-        open={captureOpen}
-        onClose={() => setCaptureOpen(false)}
-        onSaved={(result) => {
-          // Refresh diary data so /diary picks up the new entry without manual reload
-          queryClient.invalidateQueries({ queryKey: ['diary-entries'] })
-          queryClient.invalidateQueries({ queryKey: ['diary-entry'] })
-          // Notify /diary (if mounted) so it can jump to today's entry. Listener
-          // lives in routes/diary.tsx; window-level dispatch keeps AppShell
-          // ignorant of who's listening.
-          window.dispatchEvent(
-            new CustomEvent('diary:saved', { detail: result }),
-          )
-        }}
-      />
-    </div>
+    <TooltipProvider>
+      <div className="flex min-h-screen flex-col bg-background">
+        <Nav
+          onOpenPalette={() => setPaletteOpen(true)}
+          onOpenCapture={() => setCaptureOpen(true)}
+        />
+        <main className="mx-auto w-full max-w-screen-2xl flex-1 animate-fade-in px-6 py-6">
+          {children}
+        </main>
+        <CommandPalette
+          open={paletteOpen}
+          onClose={() => setPaletteOpen(false)}
+        />
+        <QuickCaptureModal
+          open={captureOpen}
+          onClose={() => setCaptureOpen(false)}
+          onSaved={(result) => {
+            // Refresh diary data so /diary picks up the new entry without manual reload
+            queryClient.invalidateQueries({ queryKey: ['diary-entries'] })
+            queryClient.invalidateQueries({ queryKey: ['diary-entry'] })
+            // Notify /diary (if mounted) so it can jump to today's entry. Listener
+            // lives in routes/diary.tsx; window-level dispatch keeps AppShell
+            // ignorant of who's listening.
+            window.dispatchEvent(
+              new CustomEvent('diary:saved', { detail: result }),
+            )
+          }}
+        />
+      </div>
+    </TooltipProvider>
   )
 }

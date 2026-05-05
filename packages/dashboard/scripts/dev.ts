@@ -74,7 +74,7 @@ watch(resolve(rootDir, 'src'), { recursive: true }, (_event, filename) => {
   debouncedBuild()
 })
 watch(resolve(rootDir, 'index.html'), () => debouncedBuild())
-watch(resolve(rootDir, 'tailwind.config.ts'), () => debouncedBuild())
+// watch(resolve(rootDir, 'tailwind.config.ts'), () => debouncedBuild())
 
 const DEV_RELOAD_SCRIPT = `<script>
 !(function(){

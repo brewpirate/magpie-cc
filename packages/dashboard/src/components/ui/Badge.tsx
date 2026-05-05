@@ -1,43 +1,36 @@
-import type React from 'react'
+import * as React from 'react'
+import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from './utils'
 
-type BadgeColor =
-  | 'green'
-  | 'amber'
-  | 'red'
-  | 'cyan'
-  | 'purple'
-  | 'neutral'
-  | 'blue'
+const badgeVariants = cva(
+  'inline-flex items-center rounded-full px-2 py-0.5 font-medium text-xs',
+  {
+    variants: {
+      color: {
+        green: 'pill-green',
+        amber: 'pill-amber',
+        red: 'pill-red',
+        cyan: 'pill-cyan',
+        purple: 'pill-primary',
+        blue: 'border border-primary/25 bg-primary/15 text-primary',
+        neutral: 'pill-neutral',
+      },
+    },
+    defaultVariants: {
+      color: 'neutral',
+    },
+  },
+)
 
-export function Badge({
-  color = 'neutral',
-  children,
-  className,
-}: {
-  color?: BadgeColor
-  children: React.ReactNode
-  className?: string
-}) {
-  return (
-    <span
-      className={cn(
-        'inline-flex items-center rounded-full px-2 py-0.5 font-medium text-xs',
-        color === 'green' && 'pill-green',
-        color === 'amber' && 'pill-amber',
-        color === 'red' && 'pill-red',
-        color === 'cyan' && 'pill-cyan',
-        color === 'purple' && 'pill-primary',
-        color === 'blue' &&
-          'border border-primary/25 bg-primary/15 text-primary',
-        color === 'neutral' && 'pill-neutral',
-        className,
-      )}
-    >
-      {children}
-    </span>
-  )
+export interface BadgeProps
+  extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'color'>,
+    VariantProps<typeof badgeVariants> {}
+
+export function Badge({ color, className, ...props }: BadgeProps) {
+  return <span className={cn(badgeVariants({ color }), className)} {...props} />
 }
+
+type BadgeColor = NonNullable<VariantProps<typeof badgeVariants>['color']>
 
 export function StatePill({ state }: { state: string | null }) {
   if (!state) return <Badge color="neutral">idle</Badge>
@@ -49,5 +42,5 @@ export function StatePill({ state }: { state: string | null }) {
     awaiting_approval: 'amber',
     cancelled: 'neutral',
   }
-  return <Badge color={map[state] ?? 'neutral'}>{state}</Badge>
+  return <Badge color={(map[state] ?? 'neutral') as BadgeColor}>{state}</Badge>
 }
