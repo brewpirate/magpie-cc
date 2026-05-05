@@ -7,8 +7,11 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
+import { createLogger } from '@helios/core'
 import { execWrite } from '../db'
 import { processHeartbeatLine } from './heartbeat'
+
+const logger = createLogger('dispatcher')
 
 const KILL_GRACE_PERIOD_MS = 3000
 
@@ -116,6 +119,8 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     const entry: RunningTask = { proc, sessionId: null, fenceDepth: 0 }
     running.set(taskId, entry)
 
+    logger.info({ taskId, pid: proc.pid }, 'task spawned')
+
     execWrite(db, () => {
       db.prepare(
         `UPDATE ops_tasks SET status='running', started_at=? WHERE task_id=?`,
@@ -157,6 +162,10 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
         const event = JSON.parse(line) as { session_id?: string }
         if (event.session_id) {
           entry.sessionId = event.session_id
+          logger.debug(
+            { taskId, sessionId: event.session_id },
+            'session id captured',
+          )
           execWrite(db, () => {
             db.prepare(`UPDATE ops_tasks SET session_id=? WHERE task_id=?`).run(
               event.session_id as string,
@@ -192,6 +201,11 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
       })
 
     const succeeded = code === 0
+    if (succeeded) {
+      logger.info({ taskId, exitCode: code }, 'task completed')
+    } else {
+      logger.warn({ taskId, exitCode: code }, 'task failed')
+    }
     execWrite(db, () => {
       const current = db
         .prepare(`SELECT consecutive_failures FROM ops_tasks WHERE task_id=?`)
@@ -248,6 +262,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     const entry = running.get(taskId)
     if (!entry) return
 
+    logger.warn({ taskId }, 'emergency stop requested')
     entry.proc.kill('SIGTERM')
     setTimeout(() => {
       try {

@@ -274,6 +274,11 @@ export const useTerminalConfig = hookFor({
   queryFn: api.terminalConfig,
   staleTime: 60_000,
 })
+export const useLoggingConfig = hookFor({
+  queryKey: 'loggingConfig',
+  queryFn: api.loggingConfig,
+  staleTime: 60_000,
+})
 export const useCurrentIdentity = hookFor({
   queryKey: 'currentIdentity',
   queryFn: api.currentIdentity,

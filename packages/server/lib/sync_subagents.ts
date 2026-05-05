@@ -23,6 +23,9 @@ import type { Database } from 'bun:sqlite'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { createLogger } from '@helios/core'
+
+const logger = createLogger('sync-subagents')
 
 const DEFAULT_PROJECTS_ROOT = join(homedir(), '.claude', 'projects')
 // Subagent first-event must fall within this window of a parent Task tool_use
@@ -654,13 +657,25 @@ export function syncSubagents(
           nowIso,
         )
         upserted++
-      } catch (_err) {
+      } catch (err) {
         errors++
+        logger.warn(
+          {
+            agentId: r.agent_id,
+            error: err instanceof Error ? err.message : String(err),
+          },
+          'sync-subagents upsert failed',
+        )
       }
     }
   })
 
   writeBatch()
+
+  logger.info(
+    { upserted, skipped: skippedUnchanged, errors },
+    'sync-subagents complete',
+  )
 
   return {
     upserted,

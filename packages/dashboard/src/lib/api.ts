@@ -30,6 +30,7 @@ import type {
   EditMissesResponse,
   HealthResponse,
   ImportAccountBody,
+  LoggingConfig,
   OtelEvent,
   OutcomeDay,
   ProductivityTotals,
@@ -98,6 +99,7 @@ export type {
   HealthResponse,
   ImportAccountBody,
   LiveSession,
+  LoggingConfig,
   McpServer,
   McpTool,
   OtelEvent,
@@ -381,6 +383,15 @@ export const api = {
   terminalConfig: () => apiFetch<TerminalConfig>('/api/config/terminal'),
   saveTerminalConfig: (config: Partial<TerminalConfig>) =>
     apiFetch<{ ok: boolean }>('/api/config/terminal', {
+      init: {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(config),
+      },
+    }),
+  loggingConfig: () => apiFetch<LoggingConfig>('/api/config/logging'),
+  saveLoggingConfig: (config: Partial<LoggingConfig>) =>
+    apiFetch<{ ok: boolean }>('/api/config/logging', {
       init: {
         method: 'PUT',
         headers: { 'content-type': 'application/json' },

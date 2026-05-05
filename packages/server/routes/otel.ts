@@ -1,11 +1,15 @@
 import type { Database } from 'bun:sqlite'
+import { createLogger } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import { readLogDebugEnabled } from '../lib/logging-config'
 import {
   type InsertBatchResult,
   insertLogBatch,
   insertMetricBatch,
   recordLastOtlpIngest,
 } from '../lib/otlp'
+
+const logger = createLogger('otel-route')
 
 // OTLP payloads are complex/untyped — accept any JSON object
 const OtlpBody = z.record(z.string(), z.unknown())
@@ -69,13 +73,21 @@ export function otelRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(postLogs, (c) => {
-    const result = insertLogBatch(db, c.req.valid('json'))
+    const body = c.req.valid('json')
+    if (readLogDebugEnabled(db)) {
+      logger.debug({ payload: body }, 'OTLP raw payload received')
+    }
+    const result = insertLogBatch(db, body)
     persistIngest({ db, kind: 'logs', result })
     return c.json({ ok: true as const }, 200)
   })
 
   app.openapi(postMetrics, (c) => {
-    const result = insertMetricBatch(db, c.req.valid('json'))
+    const body = c.req.valid('json')
+    if (readLogDebugEnabled(db)) {
+      logger.debug({ payload: body }, 'OTLP raw payload received')
+    }
+    const result = insertMetricBatch(db, body)
     persistIngest({ db, kind: 'metrics', result })
     return c.json({ ok: true as const }, 200)
   })

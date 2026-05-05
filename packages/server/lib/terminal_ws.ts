@@ -1,4 +1,7 @@
+import { createLogger } from '@helios/core'
 import type { ServerWebSocket, Subprocess } from 'bun'
+
+const logger = createLogger('terminal')
 
 type ClientMsg =
   | { type: 'input'; data: string }
@@ -47,6 +50,7 @@ function destroySession(s: Session): void {
     /* already dead */
   }
   sessions.delete(s.sid)
+  logger.info({ sessionId: s.sid }, 'terminal session destroyed')
 }
 
 function spawnSession(sid: string): Session {
@@ -99,6 +103,7 @@ function spawnSession(sid: string): Session {
     sessions.delete(sid)
   })
   sessions.set(sid, s)
+  logger.info({ sessionId: sid }, 'terminal session spawned')
   return s
 }
 
@@ -108,6 +113,7 @@ export const terminalWs = {
     let s = sessions.get(sid)
     if (s) {
       // Reattach to existing session
+      logger.debug({ sessionId: sid }, 'terminal client reattached')
       if (s.killTimer) {
         clearTimeout(s.killTimer)
         s.killTimer = null
@@ -166,6 +172,10 @@ export const terminalWs = {
     // Only detach if this was the active ws (not a stale duplicate that got replaced)
     if (s.ws === ws) s.ws = null
     // Keep PTY alive for grace window so reload/back-nav can reattach
+    logger.debug(
+      { sessionId: ws.data.sid },
+      'terminal client disconnected, grace timer started',
+    )
     s.killTimer = setTimeout(() => destroySession(s), DISCONNECT_GRACE_MS)
   },
 
