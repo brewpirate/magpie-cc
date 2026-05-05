@@ -4,6 +4,14 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { PanelError } from '@/components/ui/PanelError'
 import { Sheet } from '@/components/ui/Sheet'
 import { Skeleton } from '@/components/ui/Skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 import { useSessionDetails, useTokensSessions } from '@/hooks/useQueries'
 import type { TokensQuery, TokensSessionRow, TokensSort } from '@/lib/api'
 
@@ -168,20 +176,16 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
 
   const tableData =
     !(isLoading || isError) && data && data.items.length > 0 ? (
-      <div className="overflow-auto">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-border/50 border-b text-muted-foreground">
-              <th className="px-2 py-1.5 text-left font-medium">Title / CWD</th>
-              <th className="hidden px-2 py-1.5 text-left font-medium sm:table-cell">
-                Model
-              </th>
+      <>
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="px-2">Title / CWD</TableHead>
+              <TableHead className="hidden px-2 sm:table-cell">Model</TableHead>
               {COLS.map((col) => (
-                <th
+                <TableHead
                   key={col.key}
-                  className={`text-${col.align} px-2 py-1.5 font-medium ${
-                    sort === col.key ? 'text-foreground' : ''
-                  }`}
+                  className={`px-2 text-${col.align} ${sort === col.key ? 'text-foreground' : ''}`}
                 >
                   <button
                     type="button"
@@ -194,44 +198,44 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                     {col.label}
                     {sort === col.key && <span className="ml-1">↓</span>}
                   </button>
-                </th>
+                </TableHead>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {data.items.map((s) => (
-              <tr
+              <TableRow
                 key={s.session_id}
                 onClick={() => setSelected(s)}
-                className="cursor-pointer border-border/40 border-b hover:bg-muted/50"
+                className="cursor-pointer hover:bg-muted/50"
               >
-                <td className="max-w-xs px-2 py-2">
+                <TableCell className="max-w-xs px-2">
                   <div className="truncate text-foreground">
                     {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
                   </div>
                   <div className="truncate font-mono text-muted-foreground">
                     {shortCwd(s.cwd)}
                   </div>
-                </td>
-                <td className="hidden px-2 py-2 font-mono text-muted-foreground sm:table-cell">
+                </TableCell>
+                <TableCell className="hidden px-2 font-mono text-muted-foreground sm:table-cell">
                   {s.model ?? '—'}
-                </td>
-                <td className="px-2 py-2 text-right font-mono">
+                </TableCell>
+                <TableCell className="px-2 text-right font-mono">
                   {fmtNum(s.effective_tokens)}
-                </td>
-                <td className="px-2 py-2 text-right font-mono text-muted-foreground">
+                </TableCell>
+                <TableCell className="px-2 text-right font-mono text-muted-foreground">
                   {fmtNum(s.total_tokens)}
-                </td>
-                <td className="px-2 py-2 text-right font-mono">
+                </TableCell>
+                <TableCell className="px-2 text-right font-mono">
                   {fmtCost(s.cost_usd)}
-                </td>
-                <td className="px-2 py-2 text-right font-mono text-muted-foreground">
+                </TableCell>
+                <TableCell className="px-2 text-right font-mono text-muted-foreground">
                   {fmtWhen(s.started_at)}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
         {data.total > PAGE_SIZE && (
           <div className="mt-3 flex items-center justify-between text-xs">
             <span className="font-mono text-muted-foreground">
@@ -258,7 +262,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
             </div>
           </div>
         )}
-      </div>
+      </>
     ) : null
 
   const emptyContent =

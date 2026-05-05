@@ -1,8 +1,8 @@
-import { watch } from 'node:fs'
-import { resolve } from 'node:path'
+/// <reference types="bun" />
+import { watch } from 'fs'
 
-const rootDir = resolve(import.meta.dir, '..')
-const distDir = resolve(rootDir, 'dist')
+const rootDir = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
+const distDir = `${rootDir}/dist`
 const DEV_PORT = 5173
 const API_ORIGIN = 'http://127.0.0.1:8765'
 
@@ -68,12 +68,12 @@ const debouncedBuild = debounce(() => {
 }, 200)
 
 // Watch source files — exclude routeTree.gen.ts to avoid a rebuild loop
-watch(resolve(rootDir, 'src'), { recursive: true }, (_event, filename) => {
+watch(`${rootDir}/src`, { recursive: true }, (_event, filename) => {
   if (typeof filename === 'string' && filename.endsWith('routeTree.gen.ts'))
     return
   debouncedBuild()
 })
-watch(resolve(rootDir, 'index.html'), () => debouncedBuild())
+watch(`${rootDir}/index.html`, () => debouncedBuild())
 // watch(resolve(rootDir, 'tailwind.config.ts'), () => debouncedBuild())
 
 const DEV_RELOAD_SCRIPT = `<script>
@@ -158,7 +158,7 @@ const server = Bun.serve({
 
     // Static files from dist/ (public/ assets were copied there during build)
     const pathname = url.pathname === '/' ? '/index.html' : url.pathname
-    const file = Bun.file(resolve(distDir, pathname.slice(1)))
+    const file = Bun.file(`${distDir}/${pathname.slice(1)}`)
     if (await file.exists()) {
       if (pathname === '/index.html') {
         const html = await file.text()
@@ -173,7 +173,7 @@ const server = Bun.serve({
     }
 
     // SPA fallback — let TanStack Router handle client-side routing
-    const indexFile = Bun.file(resolve(distDir, 'index.html'))
+    const indexFile = Bun.file(`${distDir}/index.html`)
     const html = await indexFile.text()
     return new Response(
       html.replace('</body>', `${DEV_RELOAD_SCRIPT}</body>`),

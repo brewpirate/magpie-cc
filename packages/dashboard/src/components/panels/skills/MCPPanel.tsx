@@ -3,6 +3,14 @@ import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 import { useMcp, useMcpTools } from '@/hooks/useQueries'
 import type { McpServer } from '@/lib/api'
 
@@ -30,20 +38,20 @@ function ToolRow({
   if (p95Val >= 10000) p95Color = 'text-status-red'
   else if (p95Val < 500) p95Color = 'text-status-green'
   return (
-    <tr className="border-border/40 border-b hover:bg-muted/50">
-      <td className="py-1.5 pr-4 pl-4 font-mono text-muted-foreground text-xs">
+    <TableRow>
+      <TableCell className="pl-4 font-mono text-muted-foreground">
         {tool.tool}
-      </td>
-      <td className="text-right font-mono text-foreground text-xs">
+      </TableCell>
+      <TableCell className="text-right font-mono text-foreground">
         {fmtMs(tool.p50Ms)}
-      </td>
-      <td className={`text-right font-mono text-xs ${p95Color}`}>
+      </TableCell>
+      <TableCell className={`text-right font-mono ${p95Color}`}>
         {fmtMs(tool.p95Ms)}
-      </td>
-      <td className="text-right font-mono text-muted-foreground text-xs">
+      </TableCell>
+      <TableCell className="text-right font-mono text-muted-foreground">
         {tool.callCount}
-      </td>
-      <td className="pr-2 text-right font-mono text-xs">
+      </TableCell>
+      <TableCell className="pr-2 text-right font-mono">
         {tool.errorRate > 0.1 ? (
           <span className="text-status-red">
             {Math.round(tool.errorRate * 100)}%
@@ -53,8 +61,8 @@ function ToolRow({
             {Math.round(tool.errorRate * 100)}%
           </span>
         )}
-      </td>
-    </tr>
+      </TableCell>
+    </TableRow>
   )
 }
 
@@ -79,22 +87,22 @@ function ServerRow({
       No tool data for range
     </p>
   ) : (
-    <table className="w-full text-xs">
-      <thead>
-        <tr className="text-muted-foreground">
-          <th className="py-1 pl-4 text-left font-mono font-normal">Tool</th>
-          <th className="text-right font-mono font-normal">p50</th>
-          <th className="text-right font-mono font-normal">p95</th>
-          <th className="text-right font-mono font-normal">N</th>
-          <th className="pr-2 text-right font-mono font-normal">err%</th>
-        </tr>
-      </thead>
-      <tbody>
+    <Table>
+      <TableHeader>
+        <TableRow className="hover:bg-transparent">
+          <TableHead className="pl-4">Tool</TableHead>
+          <TableHead className="text-right">p50</TableHead>
+          <TableHead className="text-right">p95</TableHead>
+          <TableHead className="text-right">N</TableHead>
+          <TableHead className="pr-2 text-right">err%</TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
         {data.tools.map((t) => (
           <ToolRow key={t.tool} tool={t} />
         ))}
-      </tbody>
-    </table>
+      </TableBody>
+    </Table>
   )
   const toolContent = isLoading ? (
     <div className="mx-3 h-12 animate-pulse rounded bg-muted" />
