@@ -63,6 +63,10 @@ const createDecision = createRoute({
       },
       description: 'OK',
     },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Conflict row missing (should not occur)',
+    },
   },
 })
 
@@ -172,7 +176,8 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
       .prepare(
         `SELECT decision_id FROM ops_decisions WHERE session_id=? AND prompt=?`,
       )
-      .get(session_id ?? null, prompt) as { decision_id: string }
+      .get(session_id ?? null, prompt) as { decision_id: string } | undefined
+    if (!existing) return c.json({ error: 'not found' }, 404)
     return c.json({ decision_id: existing.decision_id, created: false }, 200)
   })
 
