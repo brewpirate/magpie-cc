@@ -63,6 +63,10 @@ const createDecision = createRoute({
       },
       description: 'OK',
     },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Conflict row missing (should not occur)',
+    },
   },
 })
 
@@ -149,22 +153,32 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
 
   app.openapi(createDecision, async (c) => {
     const { session_id, prompt } = c.req.valid('json')
-    const existing = session_id
-      ? (db
+    const inserted = execWrite(
+      db,
+      () =>
+        db
           .prepare(
-            `SELECT decision_id FROM ops_decisions WHERE session_id=? AND prompt=?`,
+            `INSERT INTO ops_decisions (decision_id, session_id, prompt, status, created_at)
+           VALUES (?, ?, ?, 'pending', ?)
+           ON CONFLICT (session_id, prompt) DO NOTHING
+           RETURNING decision_id`,
           )
-          .get(session_id, prompt) as { decision_id: string } | undefined)
-      : undefined
-    if (existing)
-      return c.json({ decision_id: existing.decision_id, created: false }, 200)
-    const id = randomUUID()
-    execWrite(db, () => {
-      db.prepare(
-        `INSERT OR IGNORE INTO ops_decisions (decision_id, session_id, prompt, status, created_at) VALUES (?,?,?,'pending',?)`,
-      ).run(id, session_id ?? null, prompt, new Date().toISOString())
-    })
-    return c.json({ decision_id: id, created: true }, 200)
+          .get(
+            randomUUID(),
+            session_id ?? null,
+            prompt,
+            new Date().toISOString(),
+          ) as { decision_id: string } | undefined,
+    )
+    if (inserted)
+      return c.json({ decision_id: inserted.decision_id, created: true }, 200)
+    const existing = db
+      .prepare(
+        `SELECT decision_id FROM ops_decisions WHERE session_id=? AND prompt=?`,
+      )
+      .get(session_id ?? null, prompt) as { decision_id: string } | undefined
+    if (!existing) return c.json({ error: 'not found' }, 404)
+    return c.json({ decision_id: existing.decision_id, created: false }, 200)
   })
 
   app.openapi(answerDecision, async (c) => {

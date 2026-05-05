@@ -684,7 +684,7 @@ describe("tokens API — review followup", () => {
       db.prepare(
         `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
          VALUES ('api_request', ?, ?, ?)`,
-      ).run(isoMinutesAgo(i), 100, new Date().toISOString());
+      ).run(isoMinutesAgo(i + 1), 100, new Date().toISOString());
     }
     const app = tokensRouter(db);
     const res = await app.fetch(
