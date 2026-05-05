@@ -11,6 +11,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { usePromptCost } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
+import { shortModel } from '@/lib/model-utils'
 
 const MODEL_COLORS = [
   '#4d7cff',
@@ -46,13 +47,6 @@ function TooltipContent({
       <p className="text-text">${point.total_cost.toFixed(4)}</p>
     </div>
   )
-}
-
-function shortModel(model: string): string {
-  if (model.includes('opus')) return 'Opus'
-  if (model.includes('sonnet')) return 'Sonnet'
-  if (model.includes('haiku')) return 'Haiku'
-  return model.split('-').slice(-2).join('-')
 }
 
 /**
