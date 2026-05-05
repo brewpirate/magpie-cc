@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as TerminalRouteImport } from './routes/terminal'
+import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as ProjectsRouteImport } from './routes/projects'
 import { Route as DiaryRouteImport } from './routes/diary'
@@ -31,6 +32,11 @@ const TokensRoute = TokensRouteImport.update({
 const TerminalRoute = TerminalRouteImport.update({
   id: '/terminal',
   path: '/terminal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TasksRoute = TasksRouteImport.update({
+  id: '/tasks',
+  path: '/tasks',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SkillsRoute = SkillsRouteImport.update({
@@ -97,6 +103,7 @@ export interface FileRoutesByFullPath {
   '/diary': typeof DiaryRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/skills': typeof SkillsRoute
+  '/tasks': typeof TasksRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
   '/projects/$hash': typeof ProjectsHashRoute
@@ -111,6 +118,7 @@ export interface FileRoutesByTo {
   '/config': typeof ConfigRoute
   '/diary': typeof DiaryRoute
   '/skills': typeof SkillsRoute
+  '/tasks': typeof TasksRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
   '/projects/$hash': typeof ProjectsHashRoute
@@ -127,6 +135,7 @@ export interface FileRoutesById {
   '/diary': typeof DiaryRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/skills': typeof SkillsRoute
+  '/tasks': typeof TasksRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
   '/projects/$hash': typeof ProjectsHashRoute
@@ -144,6 +153,7 @@ export interface FileRouteTypes {
     | '/diary'
     | '/projects'
     | '/skills'
+    | '/tasks'
     | '/terminal'
     | '/tokens'
     | '/projects/$hash'
@@ -158,6 +168,7 @@ export interface FileRouteTypes {
     | '/config'
     | '/diary'
     | '/skills'
+    | '/tasks'
     | '/terminal'
     | '/tokens'
     | '/projects/$hash'
@@ -173,6 +184,7 @@ export interface FileRouteTypes {
     | '/diary'
     | '/projects'
     | '/skills'
+    | '/tasks'
     | '/terminal'
     | '/tokens'
     | '/projects/$hash'
@@ -189,6 +201,7 @@ export interface RootRouteChildren {
   DiaryRoute: typeof DiaryRoute
   ProjectsRoute: typeof ProjectsRouteWithChildren
   SkillsRoute: typeof SkillsRoute
+  TasksRoute: typeof TasksRoute
   TerminalRoute: typeof TerminalRoute
   TokensRoute: typeof TokensRoute
   SessionsIdRoute: typeof SessionsIdRoute
@@ -209,6 +222,13 @@ declare module '@tanstack/react-router' {
       path: '/terminal'
       fullPath: '/terminal'
       preLoaderRoute: typeof TerminalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tasks': {
+      id: '/tasks'
+      path: '/tasks'
+      fullPath: '/tasks'
+      preLoaderRoute: typeof TasksRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/skills': {
@@ -313,6 +333,7 @@ const rootRouteChildren: RootRouteChildren = {
   DiaryRoute: DiaryRoute,
   ProjectsRoute: ProjectsRouteWithChildren,
   SkillsRoute: SkillsRoute,
+  TasksRoute: TasksRoute,
   TerminalRoute: TerminalRoute,
   TokensRoute: TokensRoute,
   SessionsIdRoute: SessionsIdRoute,

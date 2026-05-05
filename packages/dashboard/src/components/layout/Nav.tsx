@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import {
   Activity,
   BookOpen,
+  ClipboardList,
   Coins,
   Command,
   FolderOpen,
@@ -18,7 +19,8 @@ import { MOD_KEY } from '@/lib/platform'
 import { SettingsDrawer } from './SettingsDrawer'
 
 const NAV_ITEMS = [
-  { to: '/' as const, label: 'Command', icon: Terminal },
+  { to: '/' as const, label: 'Main', icon: Terminal },
+  { to: '/tasks' as const, label: 'Tasks', icon: ClipboardList },
   { to: '/tokens' as const, label: 'Tokens', icon: Coins },
   { to: '/activity' as const, label: 'Activity', icon: Activity },
   { to: '/sessions' as const, label: 'Sessions', icon: MessagesSquare },
