@@ -25,6 +25,12 @@ const MODEL_COLORS = [
 
 const MAX_LATENCY_MS = 30_000
 const MAX_COST_PER_TOKEN = 0.00005
+const AXES = [
+  'Cost Efficiency',
+  'Cache Affinity',
+  'Reliability',
+  'Speed',
+] as const
 
 interface AxisPoint {
   axis: string
@@ -55,8 +61,6 @@ export function ModelRadarCard({ range = '7d' }: { range?: Range }) {
       </Card>
     )
   }
-
-  const AXES = ['Cost Efficiency', 'Cache Affinity', 'Reliability', 'Speed']
 
   const radarData: AxisPoint[] = AXES.map((axis) => {
     const point: AxisPoint = { axis }
