@@ -39,6 +39,9 @@ Filter log lines by `module` to narrow to a subsystem:
 | `terminal` | `lib/terminal_ws.ts` — terminal PTY lifecycle |
 | `otlp` | `lib/otlp.ts` — OTLP batch insert stats |
 | `otel-route` | `routes/otel.ts` — raw OTLP payload debug capture (debug mode only) |
+| `heartbeat` | `lib/heartbeat.ts` — decision and inbox message creation |
+| `sessions` | `routes/sessions.ts` — live SSE stream connect/disconnect |
+| `server` | `index.ts` — unhandled route errors, sync loop errors, retention counts |
 
 ## Debug Mode
 

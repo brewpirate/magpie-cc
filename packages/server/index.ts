@@ -1,5 +1,5 @@
 import { statSync } from 'node:fs'
-import { PinoAdapter, setDefaultAdapter } from '@helios/core'
+import { PinoAdapter, createLogger, setDefaultAdapter } from '@helios/core'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
 import { serveStatic } from 'hono/bun'
@@ -69,8 +69,18 @@ if (logFilePath) {
   setDefaultAdapter(new PinoAdapter({ destinationFile: resolvedLogPath }))
 }
 
+const serverLogger = createLogger('server')
+
 const dispatcher = createDispatcher({ db })
 const app = new OpenAPIHono()
+
+app.onError((error, c) => {
+  serverLogger.error(
+    { error: error.message, path: c.req.path, method: c.req.method },
+    'Unhandled route error',
+  )
+  return c.json({ error: 'Internal server error' }, 500)
+})
 
 app.use(
   '*',
@@ -273,7 +283,11 @@ setInterval(async () => {
     db.prepare(
       "INSERT INTO activities (event_type, detail, created_at) VALUES ('sync_loop_heartbeat','',?)",
     ).run(new Date().toISOString())
-  } catch (_e) {
+  } catch (error) {
+    serverLogger.warn(
+      { error: error instanceof Error ? error.message : String(error) },
+      'sync loop error',
+    )
   } finally {
     syncRunning = false
   }
@@ -301,6 +315,13 @@ setInterval(
     try {
       const result = runRetention(db)
       if (result.otelDeleted + result.toolCallsDeleted > 0) {
+        serverLogger.info(
+          {
+            otelDeleted: result.otelDeleted,
+            toolCallsDeleted: result.toolCallsDeleted,
+          },
+          'retention deleted records',
+        )
       }
     } catch (_e) {}
   },

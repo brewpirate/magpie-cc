@@ -5,6 +5,7 @@ import {
   SessionSchema,
   SubagentSchema,
   ToolCallSchema,
+  createLogger,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
@@ -17,6 +18,8 @@ import {
 } from '../lib/queries/session-stats'
 import { readSession, readSubagent } from '../lib/session_reader'
 import { syncSessions } from '../lib/sync_sessions'
+
+const logger = createLogger('sessions')
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -539,6 +542,8 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   app.get('/live/:sid/stream', (c) => {
     const sid = c.req.param('sid')
     if (!UUID_RE.test(sid)) return c.json({ error: 'invalid session id' }, 400)
+    const connectedAt = Date.now()
+    logger.debug({ sessionId: sid }, 'live stream connected')
     return streamSSE(c, async (stream) => {
       const deadline = Date.now() + 5 * 60 * 1000
       let lastUpdatedAt: string | null = null
@@ -550,6 +555,13 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
         }
         await stream.sleep(2000)
       }
+      logger.debug(
+        {
+          sessionId: sid,
+          durationSeconds: Math.round((Date.now() - connectedAt) / 1000),
+        },
+        'live stream closed',
+      )
     })
   })
 

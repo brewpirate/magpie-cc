@@ -75,11 +75,22 @@ export function migrateAddColumn(opts: { db: Database; table: string }): void
 
 ## Logging
 
-### Rule: `console.*` is a Biome Warning
+### Rule: Use `createLogger()` from `@helios/core`
 
-Biome enforces `noConsole: warn`. There is no structured logger in this codebase — `console.log` / `console.error` are the logging primitives.
+All structured logging uses `createLogger(moduleName)` from `@helios/core` (pino backend, NDJSON stdout).
 
-**Acceptable uses of `console.*`**:
+```typescript
+import { createLogger } from '@helios/core'
+
+const logger = createLogger('my-module')
+
+// Fields first, message last — always
+logger.info({ sessionId, count }, 'sync complete')
+logger.warn({ error: err.message, file }, 'parse error')
+logger.debug({ taskId, pid }, 'task spawned')
+```
+
+**Acceptable uses of `console.*`** (Biome `noConsole: warn` exemptions):
 - Server startup messages (`index.ts`)
 - Script output (`scripts/doctor.ts`, `scripts/setup_otel.ts`)
 - Dashboard dev server (`scripts/dev.ts`)
