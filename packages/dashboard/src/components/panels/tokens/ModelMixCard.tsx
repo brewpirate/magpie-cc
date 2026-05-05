@@ -10,6 +10,7 @@ import {
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useModelMix } from '@/hooks/useQueries'
+import { shortModel } from '@/lib/model-utils'
 
 const MODEL_COLORS = [
   '#4d7cff',
@@ -22,13 +23,6 @@ const MODEL_COLORS = [
 ]
 
 type Range = 'today' | '24h' | '7d' | '30d'
-
-function shortModel(model: string): string {
-  if (model.includes('opus')) return 'Opus'
-  if (model.includes('sonnet')) return 'Sonnet'
-  if (model.includes('haiku')) return 'Haiku'
-  return model.split('-').slice(-1)[0] ?? model
-}
 
 /**
  * Stacked bar chart of daily model cost share over time.
