@@ -1,12 +1,13 @@
 import { useState } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSkills } from '@/hooks/useQueries'
 import type { Skill } from '@/lib/api'
 import { api } from '@/lib/api'
 
-const AUTONOMY_LEVELS = ['ask', 'auto', 'deny'] as const
-type Autonomy = (typeof AUTONOMY_LEVELS)[number]
+const AUTONOMY_LEVELS = ['auto', 'review', 'manual'] as const
+type Autonomy = Skill['autonomy_level']
 
 function SkillRow({
   skill,
@@ -71,7 +72,8 @@ function SkillRow({
  * Includes a sync button to reload skills from disk.
  */
 export function SkillsRegistry() {
-  const { data, isLoading, refetch } = useSkills()
+  const queryClient = useQueryClient()
+  const { data, isLoading } = useSkills()
   const skills = data?.skills ?? []
 
   if (isLoading) return <SkeletonCard />
@@ -86,7 +88,9 @@ export function SkillsRegistry() {
             onClick={() => {
               api
                 .syncSkills()
-                .then(() => refetch())
+                .then(() =>
+                  queryClient.invalidateQueries({ queryKey: ['skills'] }),
+                )
                 .catch(() => {})
             }}
             className="font-mono text-text-subtle text-xs transition-colors hover:text-text-dim"
@@ -106,7 +110,9 @@ export function SkillsRegistry() {
             <SkillRow
               key={s.name}
               skill={s}
-              onAutonomyChange={() => refetch()}
+              onAutonomyChange={() =>
+                queryClient.invalidateQueries({ queryKey: ['skills'] })
+              }
             />
           ))}
         </div>

@@ -100,7 +100,7 @@ interface TestAccum {
   rateLimitHit: number;
   stopReason: string | null;
   title: string | null;
-  toolUseMap: Map<string, { name: string; ts: string }>;
+  toolUseMap: Map<string, { name: string; ts: string; command: string | null }>;
   tokensByDay: Map<string, { input: number; output: number; cacheRead: number; cacheCreate: number }>;
 }
 

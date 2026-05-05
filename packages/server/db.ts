@@ -115,6 +115,12 @@ export function initSchema(db: Database): void {
     column: 'file_mtime_ms',
     definition: 'REAL NOT NULL DEFAULT 0',
   })
+  migrateAddColumn({
+    db,
+    table: 'tool_calls',
+    column: 'command',
+    definition: 'TEXT',
+  })
   migrateDropResultSummary(db)
 }
 

@@ -9,6 +9,7 @@ import { TokensByModel } from '@/components/panels/tokens/TokensByModel'
 import { TokensByProject } from '@/components/panels/tokens/TokensByProject'
 import { TokensKpiStrip } from '@/components/panels/tokens/TokensKpiStrip'
 import { TokensTimeline } from '@/components/panels/tokens/TokensTimeline'
+import { TokensTreemapCard } from '@/components/panels/tokens/TokensTreemapCard'
 import { TopSessionsTable } from '@/components/panels/tokens/TopSessionsTable'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import type { TokensQuery } from '@/lib/api'
@@ -115,6 +116,7 @@ function TokensPage() {
         <ModelRadarCard range={'range' in query ? query.range : '7d'} />
       </div>
       <PromptCostScatterCard query={query} />
+      <TokensTreemapCard query={query} />
     </div>
   )
 }

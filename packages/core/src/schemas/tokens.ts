@@ -133,6 +133,38 @@ export type TokensCacheLeverageResponse = z.infer<
 
 // ---- /tokens/prompt-distribution ----
 
+// ---- /tokens/treemap ----
+
+/** Grouping dimension for the token treemap. */
+export const TokensTreemapGroupBySchema = z.enum(['project', 'model', 'tool'])
+export type TokensTreemapGroupBy = z.infer<typeof TokensTreemapGroupBySchema>
+
+/**
+ * A single treemap leaf. Field semantics depend on `group_by`:
+ * - project → primary=cwd, secondary=model, tokens=total_tokens
+ * - model   → primary=model, secondary=cwd, tokens=total_tokens
+ * - tool    → primary=tool_name, secondary=cwd, tokens=call_count, error_count=failures, avg_duration_ms=avg latency
+ */
+export const TokensTreemapNodeSchema = z.object({
+  primary: z.string(),
+  secondary: z.string(),
+  tokens: z.number(),
+  cost_usd: z.number().nullable(),
+  session_count: z.number(),
+  error_count: z.number().optional(),
+  avg_duration_ms: z.number().nullable().optional(),
+})
+export type TokensTreemapNode = z.infer<typeof TokensTreemapNodeSchema>
+
+/** Response from /tokens/treemap. */
+export const TokensTreemapResponseSchema = z.object({
+  group_by: TokensTreemapGroupBySchema,
+  nodes: z.array(TokensTreemapNodeSchema),
+})
+export type TokensTreemapResponse = z.infer<typeof TokensTreemapResponseSchema>
+
+// ---- /tokens/prompt-distribution ----
+
 /** Distribution of per-prompt input sizes from otel_events. */
 export const TokensPromptDistributionResponseSchema = z.object({
   n: z.number(),

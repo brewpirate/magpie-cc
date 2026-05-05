@@ -45,9 +45,19 @@ export const SCHEMA_DDL = [
     ts TEXT NOT NULL,
     duration_ms INTEGER,
     error TEXT,
+    command TEXT,
     PRIMARY KEY (session_id, tool_use_id)
   )`,
   `CREATE INDEX IF NOT EXISTS idx_tool_calls_name_ts ON tool_calls(tool_name, ts)`,
+  `CREATE TABLE IF NOT EXISTS turn_usage (
+    session_id TEXT NOT NULL,
+    ts TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_create_tokens INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (session_id, ts)
+  )`,
 
   // ---- OTEL ingest ----
   `CREATE TABLE IF NOT EXISTS otel_events (

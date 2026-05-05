@@ -2,7 +2,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSkills } from '@/hooks/useQueries'
 
-const AUTONOMY_LEVELS = ['ask', 'auto', 'deny'] as const
+const AUTONOMY_LEVELS = ['auto', 'review', 'manual'] as const
 
 /**
  * Summary card showing count of skills at each autonomy level (ask/auto/deny).
@@ -27,9 +27,9 @@ export function SkillCostCard() {
         <div className="mt-2 flex gap-4">
           {AUTONOMY_LEVELS.map((level) => {
             const levelColorMap: Record<string, string> = {
-              deny: 'text-status-red',
+              manual: 'text-status-red',
               auto: 'text-accent',
-              ask: 'text-status-amber',
+              review: 'text-status-amber',
             }
             const levelColor = levelColorMap[level] ?? 'text-text'
             return (

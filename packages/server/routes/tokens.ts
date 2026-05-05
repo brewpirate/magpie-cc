@@ -10,6 +10,8 @@ import {
   TokensSortSchema,
   TokensSummaryResponseSchema,
   TokensTimelineResponseSchema,
+  TokensTreemapGroupBySchema,
+  TokensTreemapResponseSchema,
 } from '@helios/core'
 import {
   bucketExpr,
@@ -234,6 +236,33 @@ const getSummary = createRoute({
     500: {
       content: { 'application/json': { schema: ErrorSchema } },
       description: 'Internal error',
+    },
+  },
+})
+
+const TreemapQ = TokensQ.extend({
+  group_by: TokensTreemapGroupBySchema.optional().default('project'),
+})
+
+const getTreemap = createRoute({
+  method: 'get',
+  path: '/tokens/treemap',
+  tags: ['Tokens'],
+  summary:
+    'Token breakdown as flat primary×secondary nodes for the client to nest into a two-level treemap. group_by controls the primary dimension: project (cwd→model, tokens), model (model→cwd, tokens), or tool (tool_name→model, call count).',
+  request: { query: TreemapQ },
+  responses: {
+    200: {
+      content: {
+        'application/json': {
+          schema: TokensTreemapResponseSchema,
+        },
+      },
+      description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid query parameters',
     },
   },
 })
@@ -646,6 +675,90 @@ export function tokensRouter(db: Database) {
         .get(...itemsBinds) as { n: number }
     ).n
     return c.json({ items, total }, 200)
+  })
+
+  app.openapi(getTreemap, (c) => {
+    const q = c.req.valid('query')
+    const err = validateWindow(q)
+    if (err) return c.json({ error: err }, 400)
+    const w = parseRangeQuery(q)
+    const groupBy = q.group_by
+
+    type TreemapRow = {
+      primary: string
+      secondary: string
+      tokens: number
+      cost_usd: number | null
+      session_count: number
+    }
+
+    let nodes: TreemapRow[]
+
+    if (groupBy === 'tool') {
+      // tool_calls JOIN sessions: primary=tool_name, secondary=cwd, tokens=call_count.
+      // Secondary is cwd so drilling into a tool shows which projects call it most.
+      const wf = buildDateFilter({ column: 's.started_at', range: w })
+      const cwdClause = q.cwd ? 'AND s.cwd = ?' : ''
+      const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+      nodes = db
+        .prepare(
+          `SELECT
+             tc.tool_name AS "primary",
+             COALESCE(s.cwd, '(no project)') AS secondary,
+             COUNT(*) AS tokens,
+             NULL AS cost_usd,
+             COUNT(DISTINCT tc.session_id) AS session_count,
+             SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count,
+             CAST(AVG(tc.duration_ms) AS INTEGER) AS avg_duration_ms
+           FROM tool_calls tc
+           JOIN sessions s USING (session_id)
+           WHERE ${wf.clause} ${cwdClause}
+           GROUP BY tc.tool_name, s.cwd
+           ORDER BY COUNT(*) DESC
+           LIMIT 200`,
+        )
+        .all(...binds) as TreemapRow[]
+    } else if (groupBy === 'model') {
+      const wf = buildDateFilter({ column: 'started_at', range: w })
+      const cwdClause = q.cwd ? 'AND cwd = ?' : ''
+      const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+      nodes = db
+        .prepare(
+          `SELECT
+             COALESCE(model, '(unknown)') AS "primary",
+             COALESCE(cwd, '(no project)') AS secondary,
+             SUM(total_tokens) AS tokens,
+             SUM(cost_usd) AS cost_usd,
+             COUNT(*) AS session_count
+           FROM sessions
+           WHERE ${wf.clause} ${cwdClause}
+           GROUP BY model, cwd
+           ORDER BY tokens DESC
+           LIMIT 200`,
+        )
+        .all(...binds) as TreemapRow[]
+    } else {
+      const wf = buildDateFilter({ column: 'started_at', range: w })
+      const cwdClause = q.cwd ? 'AND cwd = ?' : ''
+      const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+      nodes = db
+        .prepare(
+          `SELECT
+             COALESCE(cwd, '(no project)') AS "primary",
+             COALESCE(model, '(unknown)') AS secondary,
+             SUM(total_tokens) AS tokens,
+             SUM(cost_usd) AS cost_usd,
+             COUNT(*) AS session_count
+           FROM sessions
+           WHERE ${wf.clause} ${cwdClause}
+           GROUP BY cwd, model
+           ORDER BY tokens DESC
+           LIMIT 200`,
+        )
+        .all(...binds) as TreemapRow[]
+    }
+
+    return c.json({ group_by: groupBy, nodes }, 200)
   })
 
   app.openapi(getSummary, (c) => {

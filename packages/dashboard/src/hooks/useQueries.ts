@@ -207,6 +207,11 @@ export const useTokensPromptDistribution = hookFor({
   queryFn: api.tokensPromptDistribution,
   staleTime: 60_000,
 })
+export const useTokensTreemap = hookFor({
+  queryKey: 'tokensTreemap',
+  queryFn: api.tokensTreemap,
+  staleTime: 60_000,
+})
 
 const sessionsQuery = hookFor<
   [Record<string, string> | undefined],

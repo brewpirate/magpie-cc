@@ -118,6 +118,9 @@ export type {
   TokensSummaryResponse,
   TokensTimelinePoint,
   TokensTimelineResponse,
+  TokensTreemapGroupBy,
+  TokensTreemapNode,
+  TokensTreemapResponse,
 } from './schemas/tokens'
 export {
   TokensByModelResponseSchema,
@@ -132,6 +135,9 @@ export {
   TokensSummaryResponseSchema,
   TokensTimelinePointSchema,
   TokensTimelineResponseSchema,
+  TokensTreemapGroupBySchema,
+  TokensTreemapNodeSchema,
+  TokensTreemapResponseSchema,
 } from './schemas/tokens'
 
 // Utils

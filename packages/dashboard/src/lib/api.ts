@@ -15,6 +15,8 @@ import type {
   Skill,
   SkillHealthResponse,
   ToolSizeLatencyResponse,
+  TokensTreemapGroupBy,
+  TokensTreemapResponse,
 } from '@helios/core'
 import { TokensSummaryResponseSchema } from '@helios/core'
 import type { ZodType } from 'zod'
@@ -384,6 +386,10 @@ export const api = {
   tokensPromptDistribution: (q: TokensQuery) =>
     apiFetch<TokensPromptDistributionResponse>(
       `/api/tokens/prompt-distribution?${tokensQs(q)}`,
+    ),
+  tokensTreemap: (q: TokensQuery, groupBy: TokensTreemapGroupBy = 'project') =>
+    apiFetch<TokensTreemapResponse>(
+      `/api/tokens/treemap?${tokensQs(q)}&group_by=${groupBy}`,
     ),
 
   sync: () => apiFetch('/api/sync', { init: { method: 'POST' } }),

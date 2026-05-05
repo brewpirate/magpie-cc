@@ -31,6 +31,7 @@ export type SyncResult = z.infer<typeof SyncResultSchema>
 interface ToolUseStash {
   name: string
   ts: string
+  command: string | null
 }
 
 interface ToolCallRecord {
@@ -40,6 +41,16 @@ interface ToolCallRecord {
   ts: string
   durationMs: number | null
   error: string | null
+  command: string | null
+}
+
+interface TurnUsageRecord {
+  sessionId: string
+  ts: string
+  inputTokens: number
+  outputTokens: number
+  cacheReadTokens: number
+  cacheCreateTokens: number
 }
 
 interface SessionAccum {
@@ -105,6 +116,7 @@ interface AccumulateLinesOpts {
 
 interface AccumulateLinesResult {
   toolCalls: ToolCallRecord[]
+  turnUsage: TurnUsageRecord[]
   parseErrorCount: number
 }
 
@@ -119,6 +131,7 @@ export function accumulateLines(
 ): AccumulateLinesResult {
   const { sessionId, lines, acc } = opts
   const toolCalls: ToolCallRecord[] = []
+  const turnUsage: TurnUsageRecord[] = []
   let parseErrorCount = 0
 
   for (const raw of lines) {
@@ -177,9 +190,19 @@ export function accumulateLines(
         existing.cacheRead += cacheReadTokens
         existing.cacheCreate += cacheCreateTokens
         acc.tokensByDay.set(key, existing)
+
+        // Per-turn token cost — links to tool_calls via (session_id, ts).
+        turnUsage.push({
+          sessionId,
+          ts,
+          inputTokens,
+          outputTokens,
+          cacheReadTokens,
+          cacheCreateTokens,
+        })
       }
 
-      // tool_use blocks inside content
+      // tool_use blocks inside content — capture command for attribution.
       const content = message.content as
         | Array<Record<string, unknown>>
         | undefined
@@ -188,7 +211,10 @@ export function accumulateLines(
           if (block.type === 'tool_use') {
             const id = block.id as string
             const name = block.name as string
-            if (id && name) acc.toolUseMap.set(id, { name, ts })
+            const input = block.input as Record<string, unknown> | undefined
+            const command =
+              typeof input?.command === 'string' ? input.command : null
+            if (id && name) acc.toolUseMap.set(id, { name, ts, command })
           }
         }
       }
@@ -227,6 +253,7 @@ export function accumulateLines(
                 ts: stash.ts,
                 durationMs,
                 error: errorContent,
+                command: stash.command,
               })
 
               if (isError !== 0) acc.errorCount++
@@ -248,7 +275,7 @@ export function accumulateLines(
     }
   }
 
-  return { toolCalls, parseErrorCount }
+  return { toolCalls, turnUsage, parseErrorCount }
 }
 
 /**
@@ -387,7 +414,7 @@ export async function syncSessions(
                 return a
               })()
 
-        const { toolCalls, parseErrorCount } = accumulateLines({
+        const { toolCalls, turnUsage, parseErrorCount } = accumulateLines({
           sessionId,
           lines: newLines,
           acc,
@@ -484,13 +511,12 @@ export async function syncSessions(
             )
           }
 
-          // tool_calls writes (moved out of accumulateLines so they participate
-          // in the same transaction as sessions/token_usage).
+          // tool_calls and turn_usage writes — same transaction as sessions/token_usage.
           for (const tc of toolCalls) {
             db.prepare(`
               INSERT OR REPLACE INTO tool_calls
-                (session_id, tool_use_id, tool_name, ts, duration_ms, error)
-              VALUES (?,?,?,?,?,?)
+                (session_id, tool_use_id, tool_name, ts, duration_ms, error, command)
+              VALUES (?,?,?,?,?,?,?)
             `).run(
               tc.sessionId,
               tc.toolUseId,
@@ -498,6 +524,21 @@ export async function syncSessions(
               tc.ts,
               tc.durationMs,
               tc.error,
+              tc.command,
+            )
+          }
+          for (const tu of turnUsage) {
+            db.prepare(`
+              INSERT OR REPLACE INTO turn_usage
+                (session_id, ts, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens)
+              VALUES (?,?,?,?,?,?)
+            `).run(
+              tu.sessionId,
+              tu.ts,
+              tu.inputTokens,
+              tu.outputTokens,
+              tu.cacheReadTokens,
+              tu.cacheCreateTokens,
             )
           }
 
