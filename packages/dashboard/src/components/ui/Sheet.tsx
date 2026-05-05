@@ -1,4 +1,4 @@
-import * as React from 'react'
+import type * as React from 'react'
 import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from './utils'
