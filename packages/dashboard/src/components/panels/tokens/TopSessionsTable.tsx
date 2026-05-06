@@ -76,6 +76,20 @@ function stopReasonLabel(reason: string | null): string | null {
   return null
 }
 
+const OUTLIER_COST_MULTIPLIER = 3
+
+function computeMedianCost(items: Array<{ cost_usd: number | null }>): number {
+  const costs = items
+    .map((s) => s.cost_usd)
+    .filter((c): c is number => c != null && c > 0)
+    .sort((a, b) => a - b)
+  if (costs.length === 0) return 0
+  const mid = Math.floor(costs.length / 2)
+  return costs.length % 2 === 0
+    ? ((costs[mid - 1] ?? 0) + (costs[mid] ?? 0)) / 2
+    : (costs[mid] ?? 0)
+}
+
 function SessionDrawer({
   session,
   onClose,
@@ -199,6 +213,9 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
   ) : null
   const tableContent = isLoading ? <Skeleton className="h-40" /> : tableError
 
+  const medianCost =
+    data && data.items.length > 0 ? computeMedianCost(data.items) : 0
+
   const tableData =
     !(isLoading || isError) && data && data.items.length > 0 ? (
       <>
@@ -290,7 +307,19 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                   {fmtNum(s.total_tokens)}
                 </TableCell>
                 <TableCell className="px-2 text-right font-mono">
-                  {fmtCost(s.cost_usd)}
+                  <span className="inline-flex items-center gap-1">
+                    {medianCost > 0 &&
+                      s.cost_usd != null &&
+                      s.cost_usd > OUTLIER_COST_MULTIPLIER * medianCost && (
+                        <span
+                          className="text-status-amber"
+                          title="Cost outlier: >3× page median"
+                        >
+                          ⚠
+                        </span>
+                      )}
+                    {fmtCost(s.cost_usd)}
+                  </span>
                 </TableCell>
                 <TableCell className="px-2 text-right font-mono text-muted-foreground">
                   {fmtWhen(s.started_at)}
