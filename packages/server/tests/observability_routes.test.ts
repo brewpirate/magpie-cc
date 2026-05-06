@@ -61,7 +61,7 @@ function seedSession(sessionId: string, errorCount = 0): void {
 
 describe('GET /usage/cache', () => {
   test('returns cache metrics with hit_rate, low_sample, billable_tokens, daily', async () => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = (db.prepare("SELECT DATE('now','localtime') AS d").get() as { d: string }).d
     seedTokenUsage(today, 9000, 1000)
     const res = await observabilityApp.fetch(
       new Request('http://localhost/usage/cache?range=today'),
@@ -82,7 +82,7 @@ describe('GET /usage/cache', () => {
 
 describe('GET /usage/tokens', () => {
   test('returns totals + daily breakdown', async () => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = (db.prepare("SELECT DATE('now','localtime') AS d").get() as { d: string }).d
     seedTokenUsage(today, 30, 100)
     const res = await observabilityApp.fetch(
       new Request('http://localhost/usage/tokens?range=today'),

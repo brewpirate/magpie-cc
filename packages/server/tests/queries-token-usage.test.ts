@@ -37,6 +37,13 @@ function seed(rows: readonly SeedTokenRow[]): void {
   })
 }
 
+function sqliteLocalDate(offset?: string): string {
+  const expr = offset
+    ? `DATE('now','${offset}','localtime')`
+    : `DATE('now','localtime')`
+  return (db.prepare(`SELECT ${expr} AS d`).get() as { d: string }).d
+}
+
 describe('getTokenUsage', () => {
   test('returns empty daily list and null totals when no data', () => {
     const result = getTokenUsage(db, '7d')
@@ -45,7 +52,7 @@ describe('getTokenUsage', () => {
   })
 
   test('aggregates totals across rows in range', () => {
-    const today = new Date().toISOString().slice(0, 10)
+    const today = sqliteLocalDate()
     seed([
       {
         date: today,
@@ -75,10 +82,8 @@ describe('getTokenUsage', () => {
   })
 
   test('groups daily rows by date, model, and source', () => {
-    const today = new Date()
-    const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000)
-    const todayStr = today.toISOString().slice(0, 10)
-    const yesterdayStr = yesterday.toISOString().slice(0, 10)
+    const todayStr = sqliteLocalDate()
+    const yesterdayStr = sqliteLocalDate('-1 day')
     seed([
       {
         date: todayStr,

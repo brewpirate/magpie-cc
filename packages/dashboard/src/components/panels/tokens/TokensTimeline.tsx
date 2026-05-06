@@ -1,16 +1,16 @@
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts'
 import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@/components/ui/Chart'
-import type { ChartConfig } from '@/components/ui/Chart'
-import {
   Card,
   CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/Card'
+import type { ChartConfig } from '@/components/ui/Chart'
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/Chart'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensTimeline } from '@/hooks/useQueries'
