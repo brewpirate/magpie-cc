@@ -603,8 +603,12 @@ export function tokensRouter(db: Database) {
     const itemsBinds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
     const items = db
       .prepare(
-        `SELECT session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at
-         FROM sessions
+        `SELECT session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at,
+                error_count, stop_reason, output_tokens, cache_read_tokens, cache_create_tokens,
+                (SELECT COUNT(*) FROM otel_events oe
+                 WHERE oe.session_id = s.session_id
+                   AND oe.event_name = 'compaction') AS compaction_count
+         FROM sessions s
          WHERE ${wf.clause} ${cwdClause}
          ORDER BY ${orderCol} DESC NULLS LAST
          LIMIT ? OFFSET ?`,
@@ -618,6 +622,12 @@ export function tokensRouter(db: Database) {
       effective_tokens: number
       cost_usd: number | null
       started_at: string | null
+      error_count: number | null
+      stop_reason: string | null
+      output_tokens: number | null
+      cache_read_tokens: number | null
+      cache_create_tokens: number | null
+      compaction_count: number | null
     }>
     const total = (
       db

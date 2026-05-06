@@ -60,6 +60,12 @@ export const TokensSessionRowSchema = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number().nullable(),
   started_at: z.string().nullable(),
+  error_count: z.number().nullable(),
+  stop_reason: z.string().nullable(),
+  output_tokens: z.number().nullable(),
+  cache_read_tokens: z.number().nullable(),
+  cache_create_tokens: z.number().nullable(),
+  compaction_count: z.number().nullable(),
 })
 export type TokensSessionRow = z.infer<typeof TokensSessionRowSchema>
 

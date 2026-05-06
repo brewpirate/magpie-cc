@@ -23,6 +23,8 @@ const COLS: Array<{ key: TokensSort; label: string; align: 'left' | 'right' }> =
     { key: 'started_at', label: 'When', align: 'right' },
   ]
 
+const LOW_OUTPUT_DENSITY_THRESHOLD = 0.05
+
 const PAGE_SIZE = 10
 
 function fmtNum(n: number): string {
@@ -49,6 +51,29 @@ function fmtWhen(ts: string | null): string {
 function shortCwd(c: string | null): string {
   if (!c) return '—'
   return c.replace(/^\/(?:home|Users)\/[^/]+/, '~')
+}
+
+function fmtCacheRoi(
+  cacheRead: number | null,
+  cacheCreate: number | null,
+): string {
+  if (cacheCreate == null || cacheCreate === 0) return '0×'
+  const ratio = (cacheRead ?? 0) / cacheCreate
+  return `${ratio.toFixed(1)}×`
+}
+
+function fmtOutputDensity(
+  outputTokens: number | null,
+  totalTokens: number,
+): string {
+  if (outputTokens == null || totalTokens === 0) return '—'
+  return `${Math.round((outputTokens / totalTokens) * 100)}%`
+}
+
+function stopReasonLabel(reason: string | null): string | null {
+  if (reason === 'max_tokens') return 'truncated'
+  if (reason === 'rate_limit') return 'rate-ltd'
+  return null
 }
 
 function SessionDrawer({
@@ -182,6 +207,12 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
             <TableRow className="hover:bg-transparent">
               <TableHead className="px-2">Title / CWD</TableHead>
               <TableHead className="hidden px-2 sm:table-cell">Model</TableHead>
+              <TableHead className="hidden px-2 text-right lg:table-cell">
+                Cache ROI
+              </TableHead>
+              <TableHead className="hidden px-2 text-right lg:table-cell">
+                Output %
+              </TableHead>
               {COLS.map((col) => (
                 <TableHead
                   key={col.key}
@@ -210,8 +241,25 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                 className="cursor-pointer hover:bg-muted/50"
               >
                 <TableCell className="max-w-xs px-2">
-                  <div className="truncate text-foreground">
-                    {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="truncate text-foreground">
+                      {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
+                    </span>
+                    {(s.error_count ?? 0) > 0 && (
+                      <Badge color="red" className="h-4 px-1 text-xs">
+                        {s.error_count} err
+                      </Badge>
+                    )}
+                    {stopReasonLabel(s.stop_reason) && (
+                      <Badge color="amber" className="h-4 px-1 text-xs">
+                        {stopReasonLabel(s.stop_reason)}
+                      </Badge>
+                    )}
+                    {(s.compaction_count ?? 0) >= 2 && (
+                      <Badge color="amber" className="h-4 px-1 text-xs">
+                        {s.compaction_count}× compact
+                      </Badge>
+                    )}
                   </div>
                   <div className="truncate font-mono text-muted-foreground">
                     {shortCwd(s.cwd)}
@@ -219,6 +267,21 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                 </TableCell>
                 <TableCell className="hidden px-2 font-mono text-muted-foreground sm:table-cell">
                   {s.model ?? '—'}
+                </TableCell>
+                <TableCell className="hidden px-2 text-right font-mono text-muted-foreground lg:table-cell">
+                  {fmtCacheRoi(s.cache_read_tokens, s.cache_create_tokens)}
+                </TableCell>
+                <TableCell
+                  className={`hidden px-2 text-right font-mono lg:table-cell ${
+                    s.output_tokens != null &&
+                    s.total_tokens > 0 &&
+                    s.output_tokens / s.total_tokens <
+                      LOW_OUTPUT_DENSITY_THRESHOLD
+                      ? 'text-status-amber'
+                      : 'text-muted-foreground'
+                  }`}
+                >
+                  {fmtOutputDensity(s.output_tokens, s.total_tokens)}
                 </TableCell>
                 <TableCell className="px-2 text-right font-mono">
                   {fmtNum(s.effective_tokens)}
