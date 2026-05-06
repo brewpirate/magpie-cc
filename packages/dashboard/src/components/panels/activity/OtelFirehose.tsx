@@ -26,10 +26,13 @@ export function OtelFirehose() {
 
     es.onopen = () => setConnected(true)
     es.onerror = () => setConnected(false)
-    es.addEventListener('event', (e) => {
+    es.addEventListener('message', (e) => {
       try {
         const ev = JSON.parse(e.data) as OtelEvent
-        setEvents((prev) => [ev, ...prev].slice(0, 100))
+        setEvents((prev) => {
+          if (prev.some((existing) => existing.id === ev.id)) return prev
+          return [ev, ...prev].slice(0, 100)
+        })
       } catch {
         /* ignore */
       }
@@ -79,8 +82,16 @@ export function OtelFirehose() {
                 {ev.event_name}
               </span>
               {ev.tool_name && (
-                <span className="truncate text-muted-foreground">
-                  {ev.tool_name}
+                <span className="text-muted-foreground">{ev.tool_name}</span>
+              )}
+              {ev.cwd && (
+                <span className="text-muted-foreground/60">
+                  {ev.cwd.split('/').pop()}
+                </span>
+              )}
+              {ev.session_id && (
+                <span className="text-muted-foreground/40">
+                  {ev.session_id.slice(0, 8)}
                 </span>
               )}
               {ev.error_message && (

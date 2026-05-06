@@ -210,6 +210,7 @@ export const OtelEventSchema = z.object({
   mcp_server_name: z.string().nullable(),
   mcp_tool_name: z.string().nullable(),
   error_message: z.string().nullable(),
+  cwd: z.string().nullable().optional(),
 })
 export type OtelEvent = z.infer<typeof OtelEventSchema>
 

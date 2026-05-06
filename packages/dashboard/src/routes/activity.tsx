@@ -5,66 +5,76 @@ import { OtelFirehose } from '@/components/panels/activity/OtelFirehose'
 import { SessionsTable } from '@/components/panels/activity/SessionsTable'
 import { ToolSequenceCard } from '@/components/panels/activity/ToolSequenceCard'
 import { UnifiedFailures } from '@/components/panels/activity/UnifiedFailures'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
-import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
 
 type Range = 'today' | '24h' | '7d' | '30d'
+type Tab = 'session' | 'tools' | 'otel'
 
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
+const VALID_TABS: Tab[] = ['session', 'tools', 'otel']
 
 export const Route = createFileRoute('/activity')({
   validateSearch: (search: Record<string, unknown>) => ({
     range: VALID_RANGES.includes(search.range as Range)
       ? (search.range as Range)
       : ('7d' as const),
+    tab: VALID_TABS.includes(search.tab as Tab)
+      ? (search.tab as Tab)
+      : ('session' as const),
   }),
   component: ActivityPage,
 })
 
 function ActivityPage() {
-  const { range } = Route.useSearch()
+  const { range, tab } = Route.useSearch()
   const navigate = useNavigate({ from: '/activity' })
 
+  const setRange = (next: { range: Range } | { from: string; to: string }) => {
+    if ('range' in next) {
+      navigate({ search: (prev) => ({ ...prev, range: next.range }) }).catch(
+        () => {},
+      )
+    }
+  }
+
+  const setTab = (next: string) => {
+    navigate({ search: (prev) => ({ ...prev, tab: next as Tab }) }).catch(
+      () => {},
+    )
+  }
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <WindowControlBar
         value={{ range }}
-        onChange={(next) => {
-          if ('range' in next) {
-            navigate({ search: { range: next.range } }).catch(() => {})
-          }
-        }}
+        onChange={setRange}
         showCwd={false}
         showCustom={false}
       />
 
-      <CollapsibleSection id="activity-heatmap" title="Token Heatmap">
-        <HeatmapGrid />
-      </CollapsibleSection>
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList>
+          <TabsTrigger value="session">Session</TabsTrigger>
+          <TabsTrigger value="tools">Tools</TabsTrigger>
+          <TabsTrigger value="otel">Otel</TabsTrigger>
+        </TabsList>
 
-      <CollapsibleSection id="activity-charts" title="Session Trends">
-        <ChartsStrip range={range} />
-      </CollapsibleSection>
+        <TabsContent value="session" className="space-y-4">
+          <HeatmapGrid />
+          <ChartsStrip range={range} />
+          <UnifiedFailures />
+          <SessionsTable />
+        </TabsContent>
 
-      <CollapsibleSection id="activity-sequences" title="Tool Sequences">
-        <ToolSequenceCard range={range} />
-      </CollapsibleSection>
+        <TabsContent value="tools" className="space-y-4">
+          <ToolSequenceCard range={range} />
+        </TabsContent>
 
-      <CollapsibleSection id="activity-otel" title="OTEL Firehose">
-        <OtelFirehose />
-      </CollapsibleSection>
-
-      <CollapsibleSection id="activity-failures" title="Error Sessions">
-        <UnifiedFailures />
-      </CollapsibleSection>
-
-      <CollapsibleSection
-        id="activity-sessions"
-        title="Session History"
-        defaultOpen={false}
-      >
-        <SessionsTable />
-      </CollapsibleSection>
+        <TabsContent value="otel" className="space-y-4">
+          <OtelFirehose />
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }

@@ -11,15 +11,17 @@ export function firehoseRouter(db: Database) {
     const filterEvent = c.req.query('event_name')
 
     return streamSSE(c, async (stream) => {
+      const BACKFILL_COUNT = 50
       const lastRow = db
         .prepare('SELECT MAX(id) AS id FROM otel_events')
         .get() as { id: number | null }
-      let lastId = lastRow.id ?? 0
+      const maxId = lastRow.id ?? 0
+      let lastId = Math.max(0, maxId - BACKFILL_COUNT)
       const deadline = Date.now() + 30 * 60 * 1000
 
       while (Date.now() < deadline) {
         let query =
-          'SELECT id, event_name, session_id, tool_name, timestamp, mcp_server_name, mcp_tool_name, error_message FROM otel_events WHERE id > ?'
+          'SELECT e.id, e.event_name, e.session_id, e.tool_name, e.timestamp, e.mcp_server_name, e.mcp_tool_name, e.error_message, s.cwd FROM otel_events e LEFT JOIN sessions s ON s.session_id = e.session_id WHERE e.id > ?'
         const args: (string | number | boolean | null)[] = [lastId]
         if (filterEvent) {
           query += ' AND event_name=?'

@@ -59,7 +59,10 @@ export function CommandPalette({
                 </Command.Item>
                 <Command.Item
                   onSelect={() => {
-                    navigate({ to: '/activity', search: { range: '7d' } })
+                    navigate({
+                      to: '/activity',
+                      search: { range: '7d', tab: 'session' },
+                    })
                     onClose()
                   }}
                   className={ITEM_CLASS}
