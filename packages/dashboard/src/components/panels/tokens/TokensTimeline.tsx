@@ -63,6 +63,13 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
           Input + output + cache_read + cache_create per bucket (raw). The KPI
           strip's "effective" excludes cache_read; here we keep it so spikes in
           cache traffic stay visible.
+          {data.using_sessions_fallback && (
+            <span className="ml-1 text-status-amber">
+              · sessions data (no OTEL events found — enable{' '}
+              <span className="font-mono">CLAUDE_OTEL_ENABLED=1</span> for
+              per-call granularity)
+            </span>
+          )}
         </CardDescription>
       </CardHeader>
       {chartData.length === 0 ? (

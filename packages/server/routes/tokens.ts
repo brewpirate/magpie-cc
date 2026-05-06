@@ -400,8 +400,63 @@ export function tokensRouter(db: Database) {
     const err = validateWindow(q)
     if (err) return c.json({ error: err }, 400)
     const w = parseRangeQuery(q)
-    const points = queryTimeline(db, w, q.cwd)
-    return c.json({ bucket: w.bucket, points }, 200)
+    const otelPoints = queryTimeline(db, w, q.cwd)
+
+    // Sessions fallback: if OTEL has no non-zero buckets in the hourly window,
+    // use sessions grouped by hour instead. Sessions have coarser granularity
+    // (one row per session, not per API call) so this label should be surfaced
+    // in the UI. Only applicable to the hourly branch — the daily branch already
+    // reads sessions.
+    const hasOtelData =
+      w.bucket !== 'hour' || otelPoints.some((p) => p.input + p.output > 0)
+
+    if (hasOtelData) {
+      return c.json(
+        {
+          bucket: w.bucket,
+          points: otelPoints,
+          using_sessions_fallback: false,
+        },
+        200,
+      )
+    }
+
+    // Sessions-based hourly fallback. Uses started_at for bucketing — tokens
+    // are attributed to the session start hour, not the API call hour.
+    const bx = bucketExpr({ column: 'started_at', bucket: 'hour' })
+    const wf = buildDateFilter({ column: 'started_at', range: w })
+    const cwdClause = q.cwd ? 'AND cwd = ?' : ''
+    const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+    const sessionPoints = db
+      .prepare(
+        `SELECT ${bx} AS ts,
+           COALESCE(SUM(input_tokens),0) AS input,
+           COALESCE(SUM(output_tokens),0) AS output,
+           COALESCE(SUM(cache_read_tokens),0) AS cache_read,
+           COALESCE(SUM(cache_create_tokens),0) AS cache_create,
+           SUM(cost_usd) AS cost_usd
+         FROM sessions
+         WHERE ${wf.clause} ${cwdClause}
+         GROUP BY ts
+         ORDER BY ts`,
+      )
+      .all(...binds) as Array<{
+      ts: string
+      input: number
+      output: number
+      cache_read: number
+      cache_create: number
+      cost_usd: number | null
+    }>
+
+    return c.json(
+      {
+        bucket: w.bucket,
+        points: sessionPoints,
+        using_sessions_fallback: true,
+      },
+      200,
+    )
   })
 
   app.openapi(getPromptDistribution, (c) => {
