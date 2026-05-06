@@ -1,5 +1,7 @@
-import { useEffect, useState } from 'react'
-import { Treemap, ResponsiveContainer, Tooltip } from 'recharts'
+import type React from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { Treemap, ResponsiveContainer } from 'recharts'
+import type { TreemapNode } from 'recharts'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
@@ -39,31 +41,6 @@ function shortName(path: string | null | undefined): string {
   return path.split('/').pop() ?? path
 }
 
-interface TooltipPayload {
-  root: TreemapItem
-}
-
-function TreemapTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean
-  payload?: TooltipPayload[]
-}) {
-  if (!(active && payload?.length)) return null
-  const item = payload[0]?.root
-  if (!item) return null
-  return (
-    <div className="rounded-md border border-border bg-card px-3 py-2 text-xs shadow-lg">
-      <p className="font-medium text-foreground">{item.name}</p>
-      {item.sublabel && (
-        <p className="text-muted-foreground">{item.sublabel}</p>
-      )}
-      <p className="text-foreground">{fmtTokens(item.size)}</p>
-    </div>
-  )
-}
-
 interface ProjectData {
   cwd: string
   effective_tokens: number
@@ -94,15 +71,13 @@ function useTreemapData(
   metric: Metric,
   query: TokensQuery,
 ): { data: TreemapItem[] | null; isLoading: boolean; isError: boolean } {
-  const rangeStr = 'range' in query ? query.range : '7d'
-
   const projectResult = useTokensByProject(query)
   const modelResult = useTokensByModel(query)
   const sessionsResult = useTokensSessions(query, {
     limit: 50,
     sort: metric === 'effective' ? 'effective' : 'tokens',
   })
-  const toolsResult = useToolLatency(rangeStr)
+  const toolsResult = useToolLatency(query)
 
   if (groupBy === 'project') {
     if (projectResult.isLoading)
@@ -233,6 +208,15 @@ export function NestedTreemapCard({
   const activeCwd = 'cwd' in query ? query.cwd : undefined
   const [groupBy, setGroupBy] = useState<GroupBy>('project')
   const [metric, setMetric] = useState<Metric>('effective')
+  const [hoveredNode, setHoveredNode] = useState<TreemapNode | null>(null)
+  const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 })
+  const containerRef = useRef<HTMLDivElement>(null)
+
+  function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
+    if (!containerRef.current) return
+    const rect = containerRef.current.getBoundingClientRect()
+    setTooltipPosition({ x: e.clientX - rect.left, y: e.clientY - rect.top })
+  }
 
   // When a cwd filter becomes active, project view is useless — switch to sessions
   useEffect(() => {
@@ -305,9 +289,6 @@ export function NestedTreemapCard({
         </div>
         <p className="text-xs text-muted-foreground">
           Size = {metricLabel}
-          {groupBy === 'tools' &&
-            activeCwd &&
-            ' · unfiltered (tools have no project filter)'}
           {isProjectClickable && ' · click to filter'}
         </p>
       </CardHeader>
@@ -317,20 +298,48 @@ export function NestedTreemapCard({
             No data for this range
           </div>
         ) : (
-          <ResponsiveContainer width="100%" height={280}>
-            <Treemap
-              data={items}
-              dataKey="size"
-              nameKey="name"
-              content={<TreemapCell clickable={isProjectClickable} />}
-              onClick={(node) =>
-                handleCellClick(node as unknown as TreemapItem)
-              }
-              style={isProjectClickable ? { cursor: 'pointer' } : undefined}
-            >
-              <Tooltip content={<TreemapTooltip />} />
-            </Treemap>
-          </ResponsiveContainer>
+          <div
+            ref={containerRef}
+            className="relative"
+            onMouseMove={handleMouseMove}
+          >
+            <ResponsiveContainer width="100%" height={280}>
+              <Treemap
+                data={items}
+                dataKey="size"
+                nameKey="name"
+                content={<TreemapCell clickable={isProjectClickable} />}
+                onClick={(node) =>
+                  handleCellClick(node as unknown as TreemapItem)
+                }
+                onMouseEnter={(node) => setHoveredNode(node)}
+                onMouseLeave={() => setHoveredNode(null)}
+                style={isProjectClickable ? { cursor: 'pointer' } : undefined}
+              />
+            </ResponsiveContainer>
+            {hoveredNode && (
+              <div
+                className="pointer-events-none absolute z-10 rounded-md border border-border bg-card px-3 py-2 text-xs shadow-lg"
+                style={{
+                  left: tooltipPosition.x + 12,
+                  top: tooltipPosition.y - 8,
+                  transform: 'translateY(-100%)',
+                }}
+              >
+                <p className="font-medium text-foreground">
+                  {hoveredNode.name}
+                </p>
+                {hoveredNode.sublabel != null && (
+                  <p className="text-muted-foreground">
+                    {String(hoveredNode.sublabel)}
+                  </p>
+                )}
+                <p className="text-foreground">
+                  {fmtTokens(hoveredNode.value)}
+                </p>
+              </div>
+            )}
+          </div>
         )}
       </CardContent>
     </Card>

@@ -16,7 +16,7 @@ type Range = 'today' | '24h' | '7d' | '30d'
  * Table of p50/p95/max latency and error rates per tool call, sorted by usage.
  */
 export function ToolLatencyCard({ range }: { range: Range }) {
-  const { data, isLoading } = useToolLatency(range)
+  const { data, isLoading } = useToolLatency({ range })
   if (isLoading) return <SkeletonCard />
   const tools = data?.tools ?? []
   return (

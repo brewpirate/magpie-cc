@@ -274,8 +274,12 @@ export const api = {
     apiFetch<TokenUsageResponse>(`/api/usage/tokens?range=${range}`),
   cacheEfficiency: (range: string) =>
     apiFetch<CacheResponse>(`/api/usage/cache?range=${range}`),
-  toolLatency: (range: string) =>
-    apiFetch<{ tools: ToolLatency[] }>(`/api/tools/latency?range=${range}`),
+  toolLatency: (q: TokensQuery) => {
+    const range = 'range' in q ? q.range : '7d'
+    const sp = new URLSearchParams({ range })
+    if (q.cwd) sp.set('cwd', q.cwd)
+    return apiFetch<{ tools: ToolLatency[] }>(`/api/tools/latency?${sp}`)
+  },
   hookActivity: (range: string) =>
     apiFetch(`/api/hooks/activity?range=${range}`),
   agentFanout: (range: string) =>

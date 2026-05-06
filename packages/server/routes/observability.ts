@@ -49,12 +49,15 @@ const getCache = createRoute({
   },
 })
 
+const ToolLatencyQ = RQ.extend({ cwd: z.string().optional() })
+
 const getToolLatency = createRoute({
   method: 'get',
   path: '/tools/latency',
   tags: ['Observability'],
-  summary: 'Per-tool p50/p95/max/error-rate',
-  request: { query: RQ },
+  summary:
+    'Per-tool p50/p95/max/error-rate. Optional ?cwd filters to sessions in that directory.',
+  request: { query: ToolLatencyQ },
   responses: {
     200: {
       content: {
@@ -338,8 +341,8 @@ export function observabilityRouter(db: Database) {
   })
 
   app.openapi(getToolLatency, (c) => {
-    const range = parseRange(c.req.valid('query').range)
-    return c.json(getToolLatencyQuery(db, range), 200)
+    const { range, cwd } = c.req.valid('query')
+    return c.json(getToolLatencyQuery(db, parseRange(range), cwd), 200)
   })
 
   app.openapi(getHookActivity, (c) => {

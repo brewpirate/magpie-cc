@@ -52,24 +52,33 @@ function percentile(
 
 /**
  * Per-tool latency stats (p50, p95, max) plus error rate over `range`.
- * Sorted descending by p95 so callers see the slowest tools first.
+ * When `cwd` is provided, only tool calls from sessions in that directory are
+ * counted. Sorted descending by p95 so callers see the slowest tools first.
  */
-export function getToolLatency(db: Database, range: Range): ToolLatencyResult {
+export function getToolLatency(
+  db: Database,
+  range: Range,
+  cwd?: string,
+): ToolLatencyResult {
   const filterClause = dateFilterFor(range, 'ts')
+  const cwdJoin = cwd ? 'JOIN sessions s USING (session_id)' : ''
+  const cwdClause = cwd ? 'AND s.cwd = ?' : ''
 
   const aggregates = db
     .prepare(
-      `SELECT tool_name, COUNT(*) AS call_count, MAX(duration_ms) AS max_ms, SUM(CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END) AS error_count FROM tool_calls WHERE duration_ms IS NOT NULL AND ${filterClause} GROUP BY tool_name`,
+      `SELECT tc.tool_name, COUNT(*) AS call_count, MAX(tc.duration_ms) AS max_ms, SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count FROM tool_calls tc ${cwdJoin} WHERE tc.duration_ms IS NOT NULL AND ${filterClause} ${cwdClause} GROUP BY tc.tool_name`,
     )
-    .all() as ToolAggregateRow[]
+    .all(...(cwd ? [cwd] : [])) as ToolAggregateRow[]
 
   const tools: ToolLatencyRow[] = aggregates.map((tool) => {
     const durations = (
       db
         .prepare(
-          `SELECT duration_ms FROM tool_calls WHERE tool_name=? AND duration_ms IS NOT NULL AND ${filterClause} ORDER BY duration_ms`,
+          `SELECT tc.duration_ms FROM tool_calls tc ${cwdJoin} WHERE tc.tool_name=? AND tc.duration_ms IS NOT NULL AND ${filterClause} ${cwdClause} ORDER BY tc.duration_ms`,
         )
-        .all(tool.tool_name) as Array<{ duration_ms: number }>
+        .all(...(cwd ? [tool.tool_name, cwd] : [tool.tool_name])) as Array<{
+        duration_ms: number
+      }>
     ).map((r) => r.duration_ms)
 
     return {
