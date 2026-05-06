@@ -753,6 +753,45 @@ export function tokensRouter(db: Database) {
     // cache. The previous "savings_pct" framing was misleading.
     const cacheReadShare = total > 0 ? cacheRead / total : null
     const peak = queryPeakBurn(db, w, q.cwd)
+
+    // Previous period: same width shifted back by windowSeconds. Only computed
+    // for bounded ranges (fromIso/toIso non-null). The 'all' preset returns
+    // null for previous_period since there is no prior equivalent window.
+    let previousPeriod = null
+    if (w.fromIso !== null && w.toIso !== null && w.windowSeconds > 0) {
+      const prevToMs = Date.parse(w.fromIso)
+      const prevFromMs = prevToMs - w.windowSeconds * 1000
+      const prevRange: ResolvedRange = {
+        fromIso: new Date(prevFromMs).toISOString(),
+        toIso: w.fromIso,
+        bucket: w.bucket,
+        windowSeconds: w.windowSeconds,
+      }
+      const prevPoints = queryTimeline(db, prevRange, q.cwd)
+      let prevInput = 0,
+        prevOutput = 0,
+        prevCacheRead = 0,
+        prevCacheCreate = 0,
+        prevCost = 0
+      for (const p of prevPoints) {
+        prevInput += p.input ?? 0
+        prevOutput += p.output ?? 0
+        prevCacheRead += p.cache_read ?? 0
+        prevCacheCreate += p.cache_create ?? 0
+        prevCost += p.cost_usd ?? 0
+      }
+      const prevTotal = prevInput + prevOutput + prevCacheRead + prevCacheCreate
+      const prevEffective = prevInput + prevOutput + prevCacheCreate
+      const prevCacheReadShare =
+        prevTotal > 0 ? prevCacheRead / prevTotal : null
+      previousPeriod = {
+        total_tokens: prevTotal,
+        effective_tokens: prevEffective,
+        cache_read_share: prevCacheReadShare,
+        cost_usd: prevCost,
+      }
+    }
+
     return c.json(
       {
         total_tokens: total,
@@ -760,6 +799,7 @@ export function tokensRouter(db: Database) {
         cache_read_share: cacheReadShare,
         cost_usd: cost,
         peak_burn_rate: peak,
+        previous_period: previousPeriod,
       },
       200,
     )

@@ -45,6 +45,14 @@ export const TokensSummaryResponseSchema = z.object({
       ts: z.string(),
     })
     .nullable(),
+  previous_period: z
+    .object({
+      total_tokens: z.number(),
+      effective_tokens: z.number(),
+      cache_read_share: z.number().nullable(),
+      cost_usd: z.number(),
+    })
+    .nullable(),
 })
 export type TokensSummaryResponse = z.infer<typeof TokensSummaryResponseSchema>
 

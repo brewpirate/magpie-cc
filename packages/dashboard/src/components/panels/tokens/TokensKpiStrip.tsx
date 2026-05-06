@@ -20,6 +20,13 @@ function fmtBurn(n: number): string {
   return `${n} tok/min`
 }
 
+function fmtDelta(current: number, previous: number): string {
+  if (previous === 0) return ''
+  const pct = ((current - previous) / previous) * 100
+  const sign = pct >= 0 ? '↑' : '↓'
+  return `${sign}${Math.abs(pct).toFixed(0)}% vs prior period`
+}
+
 export function TokensKpiStrip({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensSummary(query)
 
@@ -46,15 +53,35 @@ export function TokensKpiStrip({ query }: { query: TokensQuery }) {
     ? `${data.peak_burn_rate.window_minutes}-min avg · ${data.peak_burn_rate.ts}`
     : undefined
 
+  const previous = data.previous_period
+
   return (
     <div className="mb-4 grid grid-cols-4 gap-4">
       <Tile
         label="total tokens"
         value={fmtTokens(data.total_tokens)}
-        sublabel={readShare}
+        sublabel={
+          previous
+            ? fmtDelta(data.total_tokens, previous.total_tokens) || readShare
+            : readShare
+        }
       />
-      <Tile label="effective tokens" value={fmtTokens(data.effective_tokens)} />
-      <Tile label="cost" value={fmtCost(data.cost_usd)} />
+      <Tile
+        label="effective tokens"
+        value={fmtTokens(data.effective_tokens)}
+        sublabel={
+          previous
+            ? fmtDelta(data.effective_tokens, previous.effective_tokens)
+            : undefined
+        }
+      />
+      <Tile
+        label="cost"
+        value={fmtCost(data.cost_usd)}
+        sublabel={
+          previous ? fmtDelta(data.cost_usd, previous.cost_usd) : undefined
+        }
+      />
       <Tile
         label="peak burn"
         value={
