@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
+import { CompactionCliffPanel } from '@/components/panels/tokens/CompactionCliffPanel'
 import { CostByOutcomePanel } from '@/components/panels/tokens/CostByOutcomePanel'
 import { NestedTreemapCard } from '@/components/panels/tokens/NestedTreemapCard'
 import { EffectiveVsRawPanel } from '@/components/panels/tokens/EffectiveVsRawPanel'
@@ -92,6 +93,7 @@ function TokensPage() {
         <CacheLeveragePanel query={query} />
         <EffectiveVsRawPanel query={query} />
       </div>
+      <CompactionCliffPanel query={query} />
       <div
         className={`grid grid-cols-1 ${search.cwd ? '' : 'lg:grid-cols-2'} gap-4`}
       >
