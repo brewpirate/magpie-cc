@@ -2,8 +2,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
 import { Sheet } from '@/components/ui/Sheet'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { Textarea } from '@/components/ui/Textarea'
 import { useSchedules } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { relTime } from '@/lib/format'
@@ -100,12 +102,11 @@ function ScheduleComposerSheet({
           <label htmlFor="sched-title" className="kicker mb-1 block">
             Title
           </label>
-          <input
+          <Input
             id="sched-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Daily standup, weekly review…"
-            className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text placeholder:text-text-subtle focus:border-accent/50 focus:outline-none"
           />
         </div>
         <div>
@@ -114,30 +115,30 @@ function ScheduleComposerSheet({
           </label>
           <div className="mb-3 flex items-end gap-3">
             <div>
-              <span className="mb-1 block text-text-subtle text-xs">
+              <span className="mb-1 block text-muted-foreground text-xs">
                 Hour (0–23)
               </span>
-              <input
+              <Input
                 id="sched-hour"
                 type="number"
                 min={0}
                 max={23}
                 value={hour}
                 onChange={(e) => setHour(e.target.value)}
-                className="w-16 rounded-lg border border-border bg-surface-2 px-2 py-1.5 font-mono text-sm text-text focus:border-accent/50 focus:outline-none"
+                className="w-16 font-mono"
               />
             </div>
             <div>
-              <span className="mb-1 block text-text-subtle text-xs">
+              <span className="mb-1 block text-muted-foreground text-xs">
                 Minute (0–59)
               </span>
-              <input
+              <Input
                 type="number"
                 min={0}
                 max={59}
                 value={minute}
                 onChange={(e) => setMinute(e.target.value)}
-                className="w-16 rounded-lg border border-border bg-surface-2 px-2 py-1.5 font-mono text-sm text-text focus:border-accent/50 focus:outline-none"
+                className="w-16 font-mono"
               />
             </div>
           </div>
@@ -147,19 +148,19 @@ function ScheduleComposerSheet({
                 key={l}
                 type="button"
                 onClick={() => toggleDow(d)}
-                className={`rounded px-2.5 py-1 font-mono text-xs transition-colors ${dows.includes(d) ? 'bg-accent/20 text-accent' : 'bg-surface-2 text-text-subtle hover:text-text-dim'}`}
+                className={`rounded px-2.5 py-1 font-mono text-xs transition-colors ${dows.includes(d) ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground hover:text-muted-foreground'}`}
               >
                 {l}
               </button>
             ))}
           </div>
-          <p className="mt-2 font-mono text-text-subtle text-xs">
-            cron: <span className="text-text">{cron}</span>
+          <p className="mt-2 font-mono text-muted-foreground text-xs">
+            cron: <span className="text-foreground">{cron}</span>
           </p>
           {next3.length > 0 && (
             <div className="mt-1 space-y-0.5">
               {next3.map((d, i) => (
-                <p key={d} className="text-text-subtle text-xs">
+                <p key={d} className="text-muted-foreground text-xs">
                   Next{i > 0 ? ` +${i}` : ''}: {d}
                 </p>
               ))}
@@ -170,32 +171,31 @@ function ScheduleComposerSheet({
           <label htmlFor="sched-prompt" className="kicker mb-1 block">
             Prompt *
           </label>
-          <textarea
+          <Textarea
             id="sched-prompt"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             rows={4}
             required
-            className="w-full resize-none rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text placeholder:text-text-subtle focus:border-accent/50 focus:outline-none"
+            className="resize-none"
           />
         </div>
         <div>
           <label htmlFor="sched-cwd" className="kicker mb-1 block">
             CWD
           </label>
-          <input
+          <Input
             id="sched-cwd"
             value={cwd}
             onChange={(e) => setCwd(e.target.value)}
             placeholder="~/Projects/…"
-            className="w-full rounded-lg border border-border bg-surface-2 px-3 py-2 text-sm text-text placeholder:text-text-subtle focus:border-accent/50 focus:outline-none"
           />
         </div>
         {error && <p className="text-status-red text-xs">{error}</p>}
         <button
           type="submit"
           disabled={saving || !prompt.trim() || dows.length === 0}
-          className="w-full rounded-lg bg-accent/20 py-2 font-mono text-accent text-sm transition-colors hover:bg-accent/30 disabled:opacity-40"
+          className="w-full rounded-lg bg-primary/20 py-2 font-mono text-primary text-sm transition-colors hover:bg-primary/30 disabled:opacity-40"
         >
           {saving ? 'Creating…' : 'Create Schedule'}
         </button>
@@ -234,7 +234,7 @@ export function SchedulesCard() {
             <button
               type="button"
               onClick={() => setComposing(true)}
-              className="font-mono text-accent text-xs transition-colors hover:text-accent/80"
+              className="font-mono text-primary text-xs transition-colors hover:text-primary/80"
             >
               + New Schedule
             </button>
@@ -250,25 +250,25 @@ export function SchedulesCard() {
             {schedules.map((s) => (
               <div
                 key={s.schedule_id}
-                className="flex items-center gap-3 rounded-lg border border-border/50 bg-surface-2 px-3 py-2.5"
+                className="flex items-center gap-3 rounded-lg border border-border/50 bg-muted px-3 py-2.5"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-text">{s.title}</p>
-                  <p className="font-mono text-text-subtle text-xs">
+                  <p className="truncate text-sm text-foreground">{s.title}</p>
+                  <p className="font-mono text-muted-foreground text-xs">
                     {s.cron} · next {relTime(s.next_fire_at)}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => toggleEnabled(s)}
-                  className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${s.enabled ? 'bg-status-green/15 text-status-green' : 'text-text-subtle hover:text-text-dim'}`}
+                  className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${s.enabled ? 'bg-status-green/15 text-status-green' : 'text-muted-foreground hover:text-muted-foreground'}`}
                 >
                   {s.enabled ? 'on' : 'off'}
                 </button>
                 <button
                   type="button"
                   onClick={() => remove(s.schedule_id)}
-                  className="text-text-subtle transition-colors hover:text-status-red"
+                  className="text-muted-foreground transition-colors hover:text-status-red"
                 >
                   <Trash2 size={13} />
                 </button>

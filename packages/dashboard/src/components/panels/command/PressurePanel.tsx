@@ -1,5 +1,13 @@
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 import { useCompactionCliff, usePressure } from '@/hooks/useQueries'
 
 type Range = 'today' | '24h' | '7d' | '30d'
@@ -35,17 +43,17 @@ export function PressurePanel({ range }: { range: Range }) {
         <div>
           <span className="kicker">Retry exhaustion</span>
           <p
-            className={`font-bold font-mono text-2xl ${(d?.retry_exhaustion_count ?? 0) > 0 ? 'text-status-amber' : 'text-text'}`}
+            className={`font-bold font-mono text-2xl ${(d?.retry_exhaustion_count ?? 0) > 0 ? 'text-status-amber' : 'text-foreground'}`}
           >
             {d?.retry_exhaustion_count ?? 0}
-            <span className="ml-1 text-text-subtle text-xs">
+            <span className="ml-1 text-muted-foreground text-xs">
               ≥{d?.retry_threshold ?? 10} attempts
             </span>
           </p>
         </div>
         <div>
           <span className="kicker">Compactions</span>
-          <p className="font-bold font-mono text-2xl text-text">
+          <p className="font-bold font-mono text-2xl text-foreground">
             {d?.compaction_count ?? 0}
           </p>
         </div>
@@ -59,13 +67,13 @@ export function PressurePanel({ range }: { range: Range }) {
                 key={`${e.timestamp}-${e.event_name}`}
                 className="flex items-start gap-2 text-xs"
               >
-                <span className="shrink-0 font-mono text-text-subtle">
+                <span className="shrink-0 font-mono text-muted-foreground">
                   {new Date(e.timestamp).toLocaleTimeString()}
                 </span>
                 <span className="truncate text-status-red">
                   {e.error_message ?? e.event_name}
                 </span>
-                <span className="shrink-0 text-text-subtle">
+                <span className="shrink-0 text-muted-foreground">
                   ×{e.attempt_count}
                 </span>
               </div>
@@ -77,36 +85,36 @@ export function PressurePanel({ range }: { range: Range }) {
         <div>
           <p className="kicker mb-2">Multi-compaction sessions</p>
           <div className="max-h-40 overflow-auto">
-            <table className="w-full text-xs">
-              <thead>
-                <tr className="border-border border-b text-text-subtle">
-                  <th className="pb-1 text-left font-mono">Session</th>
-                  <th className="pb-1 text-right font-mono">×</th>
-                  <th className="pb-1 text-right font-mono">Cost</th>
-                  <th className="pb-1 text-right font-mono">Tokens</th>
-                </tr>
-              </thead>
-              <tbody>
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Session</TableHead>
+                  <TableHead className="text-right">×</TableHead>
+                  <TableHead className="text-right">Cost</TableHead>
+                  <TableHead className="text-right">Tokens</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
                 {cliffSessions.map((s) => (
-                  <tr key={s.session_id} className="border-border/50 border-b">
-                    <td className="max-w-[120px] truncate py-1 font-mono text-text-dim">
+                  <TableRow key={s.session_id}>
+                    <TableCell className="max-w-[120px] truncate font-mono text-muted-foreground">
                       {s.title ?? s.session_id.slice(0, 8)}
-                    </td>
-                    <td className="text-right font-mono text-status-amber">
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-status-amber">
                       {s.compaction_count}
-                    </td>
-                    <td className="text-right font-mono text-text-dim">
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-muted-foreground">
                       {s.cost_usd != null ? `$${s.cost_usd.toFixed(3)}` : '—'}
-                    </td>
-                    <td className="text-right font-mono text-text-subtle">
+                    </TableCell>
+                    <TableCell className="text-right font-mono text-muted-foreground">
                       {s.total_tokens != null
                         ? `${(s.total_tokens / 1000).toFixed(0)}k`
                         : '—'}
-                    </td>
-                  </tr>
+                    </TableCell>
+                  </TableRow>
                 ))}
-              </tbody>
-            </table>
+              </TableBody>
+            </Table>
           </div>
         </div>
       )}

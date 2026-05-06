@@ -34,7 +34,7 @@ export function ProjectSubagentsCard({
         <CardHeader>
           <CardTitle>Subagents</CardTitle>
         </CardHeader>
-        <p className="py-6 text-center text-text-subtle text-xs">
+        <p className="py-6 text-center text-muted-foreground text-xs">
           No subagent sessions in this range
         </p>
       </Card>
@@ -49,7 +49,7 @@ export function ProjectSubagentsCard({
     <Card>
       <CardHeader>
         <CardTitle>Subagents</CardTitle>
-        <span className="text-text-dim text-xs">
+        <span className="text-muted-foreground text-xs">
           {totalCount} total invocations
         </span>
       </CardHeader>
@@ -57,16 +57,16 @@ export function ProjectSubagentsCard({
         {byType.map((row: ProjectSubagentTypeRow) => (
           <div key={row.agent_type} className="space-y-0.5">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-mono text-text truncate max-w-48">
+              <span className="font-mono text-foreground truncate max-w-48">
                 {row.agent_type}
               </span>
-              <span className="text-text-dim shrink-0 pl-2">
+              <span className="text-muted-foreground shrink-0 pl-2">
                 {row.count}× · {formatTokens(row.avg_tokens)} avg
               </span>
             </div>
-            <div className="h-1 rounded-full bg-surface-2 overflow-hidden">
+            <div className="h-1 rounded-full bg-muted overflow-hidden">
               <div
-                className="h-full rounded-full bg-accent-purple"
+                className="h-full rounded-full bg-primary"
                 style={{ width: `${(row.count / maxCount) * 100}%` }}
               />
             </div>

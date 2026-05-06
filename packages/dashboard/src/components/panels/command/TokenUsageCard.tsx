@@ -1,19 +1,19 @@
 import { useState } from 'react'
+import { Bar, BarChart, XAxis } from 'recharts'
 import {
-  Bar,
-  BarChart,
-  ResponsiveContainer,
-  Tooltip as ReTooltip,
-  XAxis,
-} from 'recharts'
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/Chart'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import { TOKEN_CHART_CONFIG } from '@/lib/chartConfigs'
 import { useTokenUsage } from '@/hooks/useQueries'
 
 type Range = 'today' | '7d' | '30d'
 
-function fmtK(n: number) {
-  return n >= 1000 ? `${(n / 1000).toFixed(0)}K` : String(n)
+function formatTokenCount(count: number): string {
+  return count >= 1000 ? `${(count / 1000).toFixed(0)}K` : String(count)
 }
 
 export function TokenUsageCard() {
@@ -22,33 +22,32 @@ export function TokenUsageCard() {
 
   if (isLoading) return <SkeletonCard />
 
-  // Aggregate daily rows by date
   const dayMap = new Map<
     string,
     { input: number; output: number; cacheRead: number; cacheCreate: number }
   >()
   for (const row of data?.daily ?? []) {
-    const e = dayMap.get(row.date) ?? {
+    const entry = dayMap.get(row.date) ?? {
       input: 0,
       output: 0,
       cacheRead: 0,
       cacheCreate: 0,
     }
-    e.input += row.input_tokens
-    e.output += row.output_tokens
-    e.cacheRead += row.cache_read_tokens
-    e.cacheCreate += row.cache_create_tokens
-    dayMap.set(row.date, e)
+    entry.input += row.input_tokens
+    entry.output += row.output_tokens
+    entry.cacheRead += row.cache_read_tokens
+    entry.cacheCreate += row.cache_create_tokens
+    dayMap.set(row.date, entry)
   }
-  const chartData = [...dayMap.entries()].sort().map(([d, v]) => ({
-    date: d.slice(5),
-    input: v.input,
-    output: v.output,
-    cacheRead: v.cacheRead,
-    cacheCreate: v.cacheCreate,
+  const chartData = [...dayMap.entries()].sort().map(([date, values]) => ({
+    date: date.slice(5),
+    input: values.input,
+    output: values.output,
+    cacheRead: values.cacheRead,
+    cacheCreate: values.cacheCreate,
   }))
 
-  const tot = data?.totals
+  const totals = data?.totals
 
   return (
     <Card>
@@ -61,7 +60,7 @@ export function TokenUsageCard() {
                 type="button"
                 key={r}
                 onClick={() => setRange(r)}
-                className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-accent/20 text-accent' : 'text-text-subtle hover:text-text-dim'}`}
+                className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-muted-foreground'}`}
               >
                 {r}
               </button>
@@ -69,44 +68,49 @@ export function TokenUsageCard() {
           </div>
         </div>
         <div className="mt-2 flex gap-4">
-          {[
-            ['Input', tot?.input_tokens],
-            ['Output', tot?.output_tokens],
-            ['Cache Read', tot?.cache_read_tokens],
-            ['Cache Create', tot?.cache_create_tokens],
-          ].map(([l, v]) => (
-            <div key={l as string} className="flex flex-col">
-              <span className="text-text-subtle text-xs">{l}</span>
-              <span className="font-mono text-sm text-text">
-                {fmtK((v as number) ?? 0)}
+          {(
+            [
+              ['Input', totals?.input_tokens],
+              ['Output', totals?.output_tokens],
+              ['Cache Read', totals?.cache_read_tokens],
+              ['Cache Create', totals?.cache_create_tokens],
+            ] as [string, number | undefined][]
+          ).map(([label, value]) => (
+            <div key={label} className="flex flex-col">
+              <span className="text-muted-foreground text-xs">{label}</span>
+              <span className="font-mono text-sm text-foreground">
+                {formatTokenCount(value ?? 0)}
               </span>
             </div>
           ))}
         </div>
       </CardHeader>
       {chartData.length > 0 && (
-        <ResponsiveContainer width="100%" height={120}>
-          <BarChart data={chartData} barSize={8}>
-            <XAxis
-              dataKey="date"
-              tick={{ fontSize: 10, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <ReTooltip
-              contentStyle={{
-                background: '#12121a',
-                border: '1px solid #2a2a3d',
-                borderRadius: 8,
-                fontSize: 11,
-              }}
-            />
-            <Bar dataKey="input" stackId="a" fill="#4d7cff" />
-            <Bar dataKey="output" stackId="a" fill="#8b5cf6" />
-            <Bar dataKey="cacheRead" stackId="a" fill="#06b6d4" />
-            <Bar dataKey="cacheCreate" stackId="a" fill="#10b981" />
-          </BarChart>
-        </ResponsiveContainer>
+        <div style={{ height: 120 }}>
+          <ChartContainer config={TOKEN_CHART_CONFIG} className="h-full w-full">
+            <BarChart data={chartData} barSize={8}>
+              <XAxis
+                dataKey="date"
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <ChartTooltip content={<ChartTooltipContent />} />
+              <Bar dataKey="input" stackId="a" fill="var(--color-input)" />
+              <Bar dataKey="output" stackId="a" fill="var(--color-output)" />
+              <Bar
+                dataKey="cacheRead"
+                stackId="a"
+                fill="var(--color-cacheRead)"
+              />
+              <Bar
+                dataKey="cacheCreate"
+                stackId="a"
+                fill="var(--color-cacheCreate)"
+              />
+            </BarChart>
+          </ChartContainer>
+        </div>
       )}
     </Card>
   )

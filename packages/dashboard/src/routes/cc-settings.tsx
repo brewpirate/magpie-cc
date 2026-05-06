@@ -17,7 +17,16 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { Textarea } from '@/components/ui/Textarea'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useCcSettings } from '@/hooks/useQueries'
 import {
@@ -47,24 +56,20 @@ function FieldRow({
   return (
     <div className="flex items-start gap-4 border-border border-b py-3 last:border-0">
       <div className="flex w-52 shrink-0 items-center gap-1.5 pt-1">
-        <span className="text-sm text-text-dim">{label}</span>
+        <span className="text-sm text-muted-foreground">{label}</span>
         <Tooltip content={tooltip}>
-          <HelpCircle size={12} className="cursor-help text-text-subtle" />
+          <HelpCircle size={12} className="cursor-help text-muted-foreground" />
         </Tooltip>
       </div>
       <div className="min-w-0 flex-1">
         {children}
         {helpText && (
-          <p className="mt-1 text-text-subtle text-xs">{helpText}</p>
+          <p className="mt-1 text-muted-foreground text-xs">{helpText}</p>
         )}
       </div>
     </div>
   )
 }
-
-const INPUT_CLS =
-  'w-full bg-surface-2 border border-border rounded px-3 py-1.5 text-sm text-text focus:border-accent focus:outline-none'
-const SELECT_CLS = `${INPUT_CLS} appearance-none`
 
 function ToggleField({
   checked,
@@ -81,10 +86,10 @@ function ToggleField({
         type="checkbox"
         checked={checked}
         onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 rounded accent-[--color-accent]"
-        style={{ accentColor: 'var(--color-accent, #4d7cff)' }}
+        className="h-4 w-4 rounded accent-[--color-primary]"
+        style={{ accentColor: 'var(--color-primary, #4d7cff)' }}
       />
-      {label && <span className="text-sm text-text-dim">{label}</span>}
+      {label && <span className="text-sm text-muted-foreground">{label}</span>}
     </label>
   )
 }
@@ -138,7 +143,7 @@ function KeyValueEditor({
     <div className="space-y-2">
       {rows.map((row) => (
         <div key={row.id} className="flex items-center gap-2">
-          <input
+          <Input
             value={row.key}
             onChange={(e) =>
               update(
@@ -148,9 +153,9 @@ function KeyValueEditor({
               )
             }
             placeholder={keyPlaceholder}
-            className="w-2/5 rounded border border-border bg-surface-2 px-3 py-1.5 font-mono text-sm text-text focus:border-accent focus:outline-none"
+            className="w-2/5 font-mono"
           />
-          <input
+          <Input
             value={row.value}
             onChange={(e) =>
               update(
@@ -160,12 +165,12 @@ function KeyValueEditor({
               )
             }
             placeholder={valuePlaceholder}
-            className="flex-1 rounded border border-border bg-surface-2 px-3 py-1.5 font-mono text-sm text-text focus:border-accent focus:outline-none"
+            className="flex-1 font-mono"
           />
           <button
             type="button"
             onClick={() => update(rows.filter((r) => r.id !== row.id))}
-            className="shrink-0 p-1 text-text-subtle transition-colors hover:text-status-red"
+            className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove row"
           >
             <Trash2 size={14} />
@@ -177,7 +182,7 @@ function KeyValueEditor({
         onClick={() =>
           update([...rows, { id: String(Date.now()), key: '', value: '' }])
         }
-        className="flex items-center gap-1.5 px-1 py-1 text-text-subtle text-xs transition-colors hover:text-text"
+        className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
       >
         <Plus size={13} />
         Add row
@@ -220,7 +225,7 @@ function StringListEditor({
     <div className="space-y-2">
       {rows.map((row) => (
         <div key={row.id} className="flex items-center gap-2">
-          <input
+          <Input
             value={row.value}
             onChange={(e) =>
               update(
@@ -230,12 +235,12 @@ function StringListEditor({
               )
             }
             placeholder={placeholder}
-            className={`flex-1 rounded border border-border bg-surface-2 px-3 py-1.5 font-mono text-sm text-text focus:border-accent focus:outline-none`}
+            className="flex-1 font-mono"
           />
           <button
             type="button"
             onClick={() => update(rows.filter((r) => r.id !== row.id))}
-            className="shrink-0 p-1 text-text-subtle transition-colors hover:text-status-red"
+            className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove entry"
           >
             <Trash2 size={14} />
@@ -245,7 +250,7 @@ function StringListEditor({
       <button
         type="button"
         onClick={() => update([...rows, { id: String(Date.now()), value: '' }])}
-        className="flex items-center gap-1.5 px-1 py-1 text-text-subtle text-xs transition-colors hover:text-text"
+        className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
       >
         <Plus size={13} />
         Add entry
@@ -303,17 +308,17 @@ function HookRulesEditor({
       {rows.map((row) => (
         <div
           key={row.id}
-          className="flex items-start gap-2 rounded-lg border border-border bg-surface-2 p-3"
+          className="flex items-start gap-2 rounded-lg border border-border bg-muted p-3"
         >
           <div className="grid flex-1 grid-cols-2 gap-2">
             <div>
               <label
                 htmlFor={`hook-matcher-${row.id}`}
-                className="mb-1 block text-text-subtle text-xs"
+                className="mb-1 block text-muted-foreground text-xs"
               >
                 Matcher
               </label>
-              <input
+              <Input
                 id={`hook-matcher-${row.id}`}
                 value={row.matcher}
                 onChange={(e) =>
@@ -324,17 +329,17 @@ function HookRulesEditor({
                   )
                 }
                 placeholder="Bash"
-                className="w-full rounded border border-border bg-surface px-2 py-1 font-mono text-sm text-text focus:border-accent focus:outline-none"
+                className="font-mono"
               />
             </div>
             <div>
               <label
                 htmlFor={`hook-command-${row.id}`}
-                className="mb-1 block text-text-subtle text-xs"
+                className="mb-1 block text-muted-foreground text-xs"
               >
                 Command
               </label>
-              <input
+              <Input
                 id={`hook-command-${row.id}`}
                 value={row.command}
                 onChange={(e) =>
@@ -345,14 +350,14 @@ function HookRulesEditor({
                   )
                 }
                 placeholder="echo 'tool used'"
-                className="w-full rounded border border-border bg-surface px-2 py-1 font-mono text-sm text-text focus:border-accent focus:outline-none"
+                className="font-mono"
               />
             </div>
           </div>
           <button
             type="button"
             onClick={() => update(rows.filter((r) => r.id !== row.id))}
-            className="mt-5 shrink-0 p-1 text-text-subtle transition-colors hover:text-status-red"
+            className="mt-5 shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove rule"
           >
             <Trash2 size={14} />
@@ -367,7 +372,7 @@ function HookRulesEditor({
             { id: String(Date.now()), matcher: '', command: '' },
           ])
         }
-        className="flex items-center gap-1.5 px-1 py-1 text-text-subtle text-xs transition-colors hover:text-text"
+        className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
       >
         <Plus size={13} />
         Add rule
@@ -454,27 +459,27 @@ function HookSubSection({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between bg-surface-2 px-4 py-3 transition-colors hover:bg-surface"
+        className="flex w-full items-center justify-between bg-muted px-4 py-3 transition-colors hover:bg-card"
       >
         <div className="flex items-center gap-3">
           {open ? (
-            <ChevronDown size={13} className="text-text-subtle" />
+            <ChevronDown size={13} className="text-muted-foreground" />
           ) : (
-            <ChevronRight size={13} className="text-text-subtle" />
+            <ChevronRight size={13} className="text-muted-foreground" />
           )}
-          <span className="font-medium text-sm text-text">{type}</span>
+          <span className="font-medium text-sm text-foreground">{type}</span>
           {rules.length > 0 && (
-            <span className="font-mono text-accent text-xs">
+            <span className="font-mono text-primary text-xs">
               {rules.length} rule{rules.length !== 1 ? 's' : ''}
             </span>
           )}
         </div>
-        <span className="text-text-subtle text-xs">
+        <span className="text-muted-foreground text-xs">
           {HOOK_DESCRIPTIONS[type]}
         </span>
       </button>
       {open && (
-        <div className="bg-surface p-4">
+        <div className="bg-card p-4">
           <HookRulesEditor rules={rules} onChange={onChange} />
         </div>
       )}
@@ -580,10 +585,12 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
         </CardDescription>
       </CardHeader>
       <CardContent>
-        {loading && <p className="text-text-dim text-xs">Loading backups…</p>}
+        {loading && (
+          <p className="text-muted-foreground text-xs">Loading backups…</p>
+        )}
         {error && <p className="font-mono text-status-red text-xs">{error}</p>}
         {!loading && backups !== null && backups.length === 0 && (
-          <p className="text-text-dim text-xs">
+          <p className="text-muted-foreground text-xs">
             No backups yet. Save any section to create the first backup.
           </p>
         )}
@@ -595,8 +602,10 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                 className="flex items-center justify-between gap-4 border-border border-b py-2.5 last:border-0"
               >
                 <div className="min-w-0 flex-1">
-                  <span className="text-sm text-text">{formatTs(b.ts)}</span>
-                  <span className="ml-3 font-mono text-text-subtle text-xs">
+                  <span className="text-sm text-foreground">
+                    {formatTs(b.ts)}
+                  </span>
+                  <span className="ml-3 font-mono text-muted-foreground text-xs">
                     {formatSize(b.size_bytes)}
                   </span>
                 </div>
@@ -607,7 +616,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                     disabled={
                       restoring === b.filename || deleting === b.filename
                     }
-                    className="rounded-lg border border-border px-3 py-1 text-text-dim text-xs transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-40"
+                    className="rounded-lg border border-border px-3 py-1 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
                   >
                     {restoring === b.filename ? 'Restoring…' : 'Restore'}
                   </button>
@@ -617,7 +626,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                     disabled={
                       restoring === b.filename || deleting === b.filename
                     }
-                    className="p-1 text-text-subtle transition-colors hover:text-status-red disabled:opacity-40"
+                    className="p-1 text-muted-foreground transition-colors hover:text-status-red disabled:opacity-40"
                     aria-label="Delete backup"
                   >
                     <Trash2 size={14} />
@@ -773,8 +782,8 @@ function ClaudeSettingsPage() {
     return (
       <div className="max-w-3xl space-y-6">
         <div>
-          <div className="mb-2 h-6 w-48 animate-pulse rounded bg-surface-2" />
-          <div className="h-4 w-96 animate-pulse rounded bg-surface-2" />
+          <div className="mb-2 h-6 w-48 animate-pulse rounded bg-muted" />
+          <div className="h-4 w-96 animate-pulse rounded bg-muted" />
         </div>
         {(['general', 'ux', 'env', 'permissions'] as const).map((section) => (
           <Card key={section}>
@@ -806,10 +815,12 @@ function ClaudeSettingsPage() {
     <div className="max-w-3xl space-y-6">
       {/* Page header */}
       <div>
-        <h2 className="font-semibold text-lg text-text">Claude Settings</h2>
-        <p className="mt-1 text-text-dim text-xs">
+        <h2 className="font-semibold text-lg text-foreground">
+          Claude Settings
+        </h2>
+        <p className="mt-1 text-muted-foreground text-xs">
           Manages{' '}
-          <code className="rounded bg-surface-2 px-1 font-mono">
+          <code className="rounded bg-muted px-1 font-mono">
             ~/.claude/settings.json
           </code>
           . Changes take effect in new Claude Code sessions.
@@ -847,33 +858,37 @@ function ClaudeSettingsPage() {
           label="Model"
           tooltip="The model Claude Code uses unless overridden per-session. Leave blank to use the default."
         >
-          <select
+          <Select
             value={useCustomModel ? '__custom__' : model}
-            onChange={(e) => {
-              if (e.target.value === '__custom__') {
+            onValueChange={(v) => {
+              if (v === '__custom__') {
                 setUseCustomModel(true)
                 setModel('')
               } else {
                 setUseCustomModel(false)
-                setModel(e.target.value)
+                setModel(v)
               }
             }}
-            className={SELECT_CLS}
           >
-            <option value="">— default —</option>
-            {KNOWN_MODELS.map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-            <option value="__custom__">Custom model ID…</option>
-          </select>
+            <SelectTrigger>
+              <SelectValue placeholder="— default —" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">— default —</SelectItem>
+              {KNOWN_MODELS.map((m) => (
+                <SelectItem key={m} value={m}>
+                  {m}
+                </SelectItem>
+              ))}
+              <SelectItem value="__custom__">Custom model ID…</SelectItem>
+            </SelectContent>
+          </Select>
           {useCustomModel && (
-            <input
+            <Input
               value={model}
               onChange={(e) => setModel(e.target.value)}
               placeholder="Model ID (e.g. claude-opus-4-7)"
-              className={`${INPUT_CLS} mt-1.5`}
+              className="mt-1.5"
             />
           )}
         </FieldRow>
@@ -882,17 +897,18 @@ function ClaudeSettingsPage() {
           label="Effort level"
           tooltip="Controls thinking budget. 'high' and 'xhigh' use extended thinking and consume more tokens."
         >
-          <select
-            value={effortLevel}
-            onChange={(e) => setEffortLevel(e.target.value)}
-            className={SELECT_CLS}
-          >
-            <option value="">— default —</option>
-            <option value="low">low</option>
-            <option value="medium">medium</option>
-            <option value="high">high</option>
-            <option value="xhigh">xhigh</option>
-          </select>
+          <Select value={effortLevel} onValueChange={setEffortLevel}>
+            <SelectTrigger>
+              <SelectValue placeholder="— default —" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">— default —</SelectItem>
+              <SelectItem value="low">low</SelectItem>
+              <SelectItem value="medium">medium</SelectItem>
+              <SelectItem value="high">high</SelectItem>
+              <SelectItem value="xhigh">xhigh</SelectItem>
+            </SelectContent>
+          </Select>
         </FieldRow>
 
         <FieldRow
@@ -911,7 +927,7 @@ function ClaudeSettingsPage() {
           tooltip="Delete session data older than this many days. Default is 30."
           helpText="Days. Minimum 1."
         >
-          <input
+          <Input
             type="number"
             min={1}
             value={cleanupDays}
@@ -920,7 +936,7 @@ function ClaudeSettingsPage() {
                 e.target.value === '' ? '' : Number(e.target.value),
               )
             }
-            className={`${INPUT_CLS} w-32`}
+            className="w-32"
           />
         </FieldRow>
 
@@ -929,11 +945,10 @@ function ClaudeSettingsPage() {
           tooltip="Ask Claude to respond in a specific language. Leave blank to use the default (English)."
           helpText='e.g. "japanese", "spanish", "french"'
         >
-          <input
+          <Input
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
             placeholder="english"
-            className={INPUT_CLS}
           />
         </FieldRow>
       </SectionCard>
@@ -959,50 +974,59 @@ function ClaudeSettingsPage() {
           label="Editor mode"
           tooltip="Key bindings for the input field. 'vim' enables vi-style editing."
         >
-          <select
+          <Select
             value={editorMode}
-            onChange={(e) => setEditorMode(e.target.value as 'normal' | 'vim')}
-            className={SELECT_CLS}
+            onValueChange={(v) => setEditorMode(v as 'normal' | 'vim')}
           >
-            <option value="normal">normal</option>
-            <option value="vim">vim</option>
-          </select>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="normal">normal</SelectItem>
+              <SelectItem value="vim">vim</SelectItem>
+            </SelectContent>
+          </Select>
         </FieldRow>
 
         <FieldRow
           label="View mode"
           tooltip="Default transcript display. 'verbose' shows all tool details; 'focus' hides them."
         >
-          <select
+          <Select
             value={viewMode}
-            onChange={(e) =>
-              setViewMode(e.target.value as 'default' | 'verbose' | 'focus')
+            onValueChange={(v) =>
+              setViewMode(v as 'default' | 'verbose' | 'focus')
             }
-            className={SELECT_CLS}
           >
-            <option value="default">default</option>
-            <option value="verbose">verbose</option>
-            <option value="focus">focus</option>
-          </select>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="default">default</SelectItem>
+              <SelectItem value="verbose">verbose</SelectItem>
+              <SelectItem value="focus">focus</SelectItem>
+            </SelectContent>
+          </Select>
         </FieldRow>
 
         <FieldRow
           label="Notifications"
           tooltip="How Claude Code delivers notifications when it needs your attention or finishes a long task."
         >
-          <select
-            value={notifChannel}
-            onChange={(e) => setNotifChannel(e.target.value)}
-            className={SELECT_CLS}
-          >
-            <option value="auto">auto</option>
-            <option value="terminal_bell">terminal_bell</option>
-            <option value="iterm2">iterm2</option>
-            <option value="iterm2_with_bell">iterm2_with_bell</option>
-            <option value="kitty">kitty</option>
-            <option value="ghostty">ghostty</option>
-            <option value="notifications_disabled">disabled</option>
-          </select>
+          <Select value={notifChannel} onValueChange={setNotifChannel}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="auto">auto</SelectItem>
+              <SelectItem value="terminal_bell">terminal_bell</SelectItem>
+              <SelectItem value="iterm2">iterm2</SelectItem>
+              <SelectItem value="iterm2_with_bell">iterm2_with_bell</SelectItem>
+              <SelectItem value="kitty">kitty</SelectItem>
+              <SelectItem value="ghostty">ghostty</SelectItem>
+              <SelectItem value="notifications_disabled">disabled</SelectItem>
+            </SelectContent>
+          </Select>
         </FieldRow>
 
         <FieldRow
@@ -1089,18 +1113,21 @@ function ClaudeSettingsPage() {
           label="Default mode"
           tooltip="The permission mode applied at the start of each session. 'auto' lets Claude act without confirmation; 'default' asks for risky actions."
         >
-          <select
-            value={defaultMode}
-            onChange={(e) => setDefaultMode(e.target.value)}
-            className={SELECT_CLS}
-          >
-            <option value="">— default —</option>
-            <option value="default">default</option>
-            <option value="acceptEdits">acceptEdits</option>
-            <option value="plan">plan</option>
-            <option value="auto">auto</option>
-            <option value="bypassPermissions">bypassPermissions</option>
-          </select>
+          <Select value={defaultMode} onValueChange={setDefaultMode}>
+            <SelectTrigger>
+              <SelectValue placeholder="— default —" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">— default —</SelectItem>
+              <SelectItem value="default">default</SelectItem>
+              <SelectItem value="acceptEdits">acceptEdits</SelectItem>
+              <SelectItem value="plan">plan</SelectItem>
+              <SelectItem value="auto">auto</SelectItem>
+              <SelectItem value="bypassPermissions">
+                bypassPermissions
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </FieldRow>
 
         <FieldRow
@@ -1181,12 +1208,12 @@ function ClaudeSettingsPage() {
             />
           ))}
         </div>
-        <p className="mt-3 text-text-subtle text-xs">
+        <p className="mt-3 text-muted-foreground text-xs">
           Matcher examples:{' '}
-          <code className="rounded bg-surface-2 px-1 font-mono">Bash</code>,{' '}
-          <code className="rounded bg-surface-2 px-1 font-mono">*</code>,{' '}
-          <code className="rounded bg-surface-2 px-1 font-mono">Edit</code>.
-          Command runs in your default shell.
+          <code className="rounded bg-muted px-1 font-mono">Bash</code>,{' '}
+          <code className="rounded bg-muted px-1 font-mono">*</code>,{' '}
+          <code className="rounded bg-muted px-1 font-mono">Edit</code>. Command
+          runs in your default shell.
         </p>
       </SectionCard>
 
@@ -1210,14 +1237,14 @@ function ClaudeSettingsPage() {
           tooltip="Text appended after the commit message body. Leave blank to use the default co-author line."
           helpText="Default: '🤖 Generated with Claude Code\n\nCo-Authored-By: Claude <noreply@anthropic.com>'"
         >
-          <textarea
+          <Textarea
             value={commitAttrib}
             onChange={(e) => setCommitAttrib(e.target.value)}
             rows={4}
             placeholder={
               '🤖 Generated with Claude Code\n\nCo-Authored-By: Claude <noreply@anthropic.com>'
             }
-            className={`${INPUT_CLS} resize-y font-mono`}
+            className="font-mono"
           />
         </FieldRow>
 
@@ -1225,11 +1252,10 @@ function ClaudeSettingsPage() {
           label="PR footer"
           tooltip="Text added to the PR description. Set to an empty string to suppress the default attribution."
         >
-          <input
+          <Input
             value={prAttrib}
             onChange={(e) => setPrAttrib(e.target.value)}
             placeholder="Generated with Claude Code"
-            className={INPUT_CLS}
           />
         </FieldRow>
       </SectionCard>

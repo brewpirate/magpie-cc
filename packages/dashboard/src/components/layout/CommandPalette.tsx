@@ -1,15 +1,10 @@
 import { useNavigate } from '@tanstack/react-router'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Activity, Search, Terminal, Wrench, X } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { Command } from 'cmdk'
+import { Activity, Terminal, Wrench } from 'lucide-react'
 
-interface PaletteItem {
-  id: string
-  label: string
-  group: string
-  action: () => void
-  icon: React.ReactNode
-}
+const ITEM_CLASS =
+  'flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm text-muted-foreground aria-selected:bg-muted aria-selected:text-foreground'
 
 export function CommandPalette({
   open,
@@ -18,121 +13,75 @@ export function CommandPalette({
   open: boolean
   onClose: () => void
 }) {
-  const [query, setQuery] = useState('')
-  const inputRef = useRef<HTMLInputElement>(null)
   const navigate = useNavigate()
 
-  const allItems: PaletteItem[] = [
-    {
-      id: 'home',
-      label: 'Command page',
-      group: 'Navigation',
-      icon: <Terminal size={14} />,
-      action: () => {
-        navigate({ to: '/', search: { range: '7d' } })
-        onClose()
-      },
-    },
-    {
-      id: 'activity',
-      label: 'Activity page',
-      group: 'Navigation',
-      icon: <Activity size={14} />,
-      action: () => {
-        navigate({ to: '/activity', search: { range: '7d' } })
-        onClose()
-      },
-    },
-    {
-      id: 'skills',
-      label: 'Skills & MCP page',
-      group: 'Navigation',
-      icon: <Wrench size={14} />,
-      action: () => {
-        navigate({ to: '/skills' })
-        onClose()
-      },
-    },
-  ]
-
-  const filtered = query
-    ? allItems.filter((i) =>
-        i.label.toLowerCase().includes(query.toLowerCase()),
-      )
-    : allItems
-
-  useEffect(() => {
-    if (open) {
-      setTimeout(() => inputRef.current?.focus(), 50)
-      setQuery('')
-    }
-  }, [open])
-
   return (
-    <AnimatePresence>
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex items-start justify-center pt-24"
-          role="dialog"
-          aria-modal="true"
+    <DialogPrimitive.Root
+      open={open}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onClose()
+      }}
+    >
+      <DialogPrimitive.Portal>
+        <DialogPrimitive.Overlay className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <DialogPrimitive.Content
+          className="fixed left-1/2 top-24 z-50 w-full max-w-lg -translate-x-1/2 overflow-hidden rounded-xl border border-border bg-card shadow-2xl data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95"
+          data-testid="command-palette"
+          aria-describedby={undefined}
         >
-          <motion.div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-          />
-          <motion.div
-            className="relative z-10 w-full max-w-lg overflow-hidden rounded-xl border border-border bg-surface shadow-2xl"
-            initial={{ opacity: 0, scale: 0.96, y: -8 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.96, y: -8 }}
-            transition={{ duration: 0.15 }}
-            data-testid="command-palette"
-          >
-            <div className="flex items-center gap-3 border-border border-b px-4 py-3">
-              <Search size={16} className="shrink-0 text-text-dim" />
-              <input
-                ref={inputRef}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
+          <DialogPrimitive.Title className="sr-only">
+            Command palette
+          </DialogPrimitive.Title>
+          <Command className="flex flex-col" loop>
+            <div className="flex items-center border-border border-b px-4">
+              <Command.Input
                 placeholder="Search pages…"
-                className="flex-1 bg-transparent text-sm text-text placeholder-text-subtle outline-none"
+                className="flex-1 bg-transparent py-3 text-sm text-foreground placeholder:text-muted-foreground outline-none"
               />
-              <button
-                type="button"
-                onClick={onClose}
-                className="text-text-dim transition-colors hover:text-text"
-              >
-                <X size={14} />
-              </button>
             </div>
-            <ul className="max-h-80 overflow-y-auto py-2">
-              {filtered.map((item) => (
-                <li key={item.id}>
-                  <button
-                    type="button"
-                    onClick={item.action}
-                    className="flex w-full items-center gap-3 px-4 py-2.5 text-left text-sm text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
-                  >
-                    <span className="text-text-subtle">{item.icon}</span>
-                    <span>{item.label}</span>
-                    <span className="ml-auto text-text-subtle text-xs">
-                      {item.group}
-                    </span>
-                  </button>
-                </li>
-              ))}
-              {filtered.length === 0 && (
-                <li className="px-4 py-6 text-center text-sm text-text-subtle">
-                  No results
-                </li>
-              )}
-            </ul>
-          </motion.div>
-        </div>
-      )}
-    </AnimatePresence>
+            <Command.List className="max-h-80 overflow-y-auto py-2">
+              <Command.Empty className="px-4 py-6 text-center text-sm text-muted-foreground">
+                No results
+              </Command.Empty>
+              <Command.Group
+                heading="Navigation"
+                className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground"
+              >
+                <Command.Item
+                  onSelect={() => {
+                    navigate({ to: '/', search: { range: '7d' } })
+                    onClose()
+                  }}
+                  className={ITEM_CLASS}
+                >
+                  <Terminal size={14} className="shrink-0" />
+                  Main page
+                </Command.Item>
+                <Command.Item
+                  onSelect={() => {
+                    navigate({ to: '/activity', search: { range: '7d' } })
+                    onClose()
+                  }}
+                  className={ITEM_CLASS}
+                >
+                  <Activity size={14} className="shrink-0" />
+                  Activity page
+                </Command.Item>
+                <Command.Item
+                  onSelect={() => {
+                    navigate({ to: '/skills' })
+                    onClose()
+                  }}
+                  className={ITEM_CLASS}
+                >
+                  <Wrench size={14} className="shrink-0" />
+                  Skills &amp; MCP page
+                </Command.Item>
+              </Command.Group>
+            </Command.List>
+          </Command>
+        </DialogPrimitive.Content>
+      </DialogPrimitive.Portal>
+    </DialogPrimitive.Root>
   )
 }

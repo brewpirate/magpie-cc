@@ -36,14 +36,14 @@ export function AgentFanoutCard({ range }: { range: Range }) {
               key={s.session_id}
               className="flex items-center justify-between gap-2"
             >
-              <span className="flex-1 truncate font-mono text-text-dim text-xs">
+              <span className="flex-1 truncate font-mono text-muted-foreground text-xs">
                 {s.title ?? (
-                  <span className="text-text-subtle">
+                  <span className="text-muted-foreground">
                     session:{s.session_id.slice(0, 8)}
                   </span>
                 )}
               </span>
-              <span className="shrink-0 font-mono text-accent text-xs">
+              <span className="shrink-0 font-mono text-primary text-xs">
                 {s.agent_calls} calls
               </span>
             </div>

@@ -31,9 +31,11 @@ function SkillRow({
   return (
     <div className="flex items-start gap-3 border-border/40 border-b py-3 last:border-0">
       <div className="min-w-0 flex-1">
-        <p className="truncate font-mono text-sm text-text">{skill.name}</p>
+        <p className="truncate font-mono text-sm text-foreground">
+          {skill.name}
+        </p>
         {skill.description && (
-          <p className="mt-0.5 line-clamp-2 text-text-subtle text-xs">
+          <p className="mt-0.5 line-clamp-2 text-muted-foreground text-xs">
             {skill.description}
           </p>
         )}
@@ -48,7 +50,7 @@ function SkillRow({
           const activeClass =
             skill.autonomy_level === level
               ? (activeColorMap[level] ?? '')
-              : 'text-text-subtle hover:text-text-dim'
+              : 'text-muted-foreground hover:text-muted-foreground'
           return (
             <button
               type="button"
@@ -89,7 +91,7 @@ export function SkillsRegistry() {
                 .then(() => refetch())
                 .catch(() => {})
             }}
-            className="font-mono text-text-subtle text-xs transition-colors hover:text-text-dim"
+            className="font-mono text-muted-foreground text-xs transition-colors hover:text-muted-foreground"
           >
             sync
           </button>

@@ -46,19 +46,19 @@ export function DecisionLatencyCard() {
       <div className="mb-3 flex gap-6">
         <div>
           <span className="kicker">p50</span>
-          <p className="font-bold font-mono text-2xl text-text">
+          <p className="font-bold font-mono text-2xl text-foreground">
             {fmtMin(data.p50_min)}
           </p>
         </div>
         <div>
           <span className="kicker">p95</span>
-          <p className="font-bold font-mono text-2xl text-text-dim">
+          <p className="font-bold font-mono text-2xl text-muted-foreground">
             {fmtMin(data.p95_min)}
           </p>
         </div>
         <div>
           <span className="kicker">max</span>
-          <p className="font-bold font-mono text-2xl text-text-subtle">
+          <p className="font-bold font-mono text-2xl text-muted-foreground">
             {fmtMin(data.max_min)}
           </p>
         </div>
@@ -68,16 +68,16 @@ export function DecisionLatencyCard() {
           .filter((b) => b.count > 0)
           .map((b) => (
             <div key={b.bucket} className="flex items-center gap-2 text-xs">
-              <span className="w-14 shrink-0 font-mono text-text-subtle">
+              <span className="w-14 shrink-0 font-mono text-muted-foreground">
                 {b.bucket}
               </span>
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                 <div
-                  className="h-full rounded-full bg-accent"
+                  className="h-full rounded-full bg-primary"
                   style={{ width: `${Math.round((b.count / histMax) * 100)}%` }}
                 />
               </div>
-              <span className="w-6 shrink-0 text-right font-mono text-text-subtle">
+              <span className="w-6 shrink-0 text-right font-mono text-muted-foreground">
                 {b.count}
               </span>
             </div>

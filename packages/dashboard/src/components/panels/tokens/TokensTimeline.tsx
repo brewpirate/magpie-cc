@@ -1,12 +1,10 @@
+import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts'
 import {
-  CartesianGrid,
-  Line,
-  LineChart,
-  ResponsiveContainer,
-  Tooltip as ReTooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/Chart'
+import type { ChartConfig } from '@/components/ui/Chart'
 import {
   Card,
   CardDescription,
@@ -19,8 +17,6 @@ import { useTokensTimeline } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 
 function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
-  // ts comes from SQLite local-time strftime — already a human-readable string.
-  // For hour buckets ('YYYY-MM-DD HH:00') show MM-DD HH:00; for day buckets show MM-DD.
   if (bucket === 'hour') return ts.slice(5, 16)
   return ts.slice(5)
 }
@@ -31,12 +27,12 @@ function fmtToks(n: number): string {
   return String(n)
 }
 
-const COLORS = {
-  input: '#4d7cff',
-  output: '#8b5cf6',
-  cache_read: '#06b6d4',
-  cache_create: '#10b981',
-}
+const CHART_CONFIG = {
+  input: { label: 'Input', color: 'var(--primary)' },
+  output: { label: 'Output', color: 'var(--secondary)' },
+  cache_read: { label: 'Cache read', color: 'var(--accent)' },
+  cache_create: { label: 'Cache create', color: 'var(--color-status-green)' },
+} satisfies ChartConfig
 
 export function TokensTimeline({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensTimeline(query)
@@ -58,7 +54,7 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle>Burn timeline</CardTitle>
-          <span className="font-mono text-text-subtle text-xs">
+          <span className="font-mono text-muted-foreground text-xs">
             {data.bucket === 'hour' ? 'hourly' : 'daily'} · {data.points.length}{' '}
             buckets
           </span>
@@ -70,68 +66,67 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
         </CardDescription>
       </CardHeader>
       {chartData.length === 0 ? (
-        <div className="flex h-64 items-center justify-center text-sm text-text-subtle">
+        <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
           No data in this window
         </div>
       ) : (
-        <ResponsiveContainer width="100%" height={280}>
-          <LineChart
-            data={chartData}
-            margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
-          >
-            <CartesianGrid
-              stroke="#2a2a3d"
-              strokeDasharray="3 3"
-              vertical={false}
-            />
-            <XAxis
-              dataKey="ts"
-              tick={{ fontSize: 10, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <YAxis
-              tickFormatter={fmtToks}
-              tick={{ fontSize: 10, fill: '#5a5a70' }}
-              axisLine={false}
-              tickLine={false}
-              width={50}
-            />
-            <ReTooltip
-              contentStyle={{
-                background: '#12121a',
-                border: '1px solid #2a2a3d',
-                borderRadius: 8,
-                fontSize: 11,
-              }}
-              formatter={(v, k) => [fmtToks(typeof v === 'number' ? v : 0), k]}
-            />
-            <Line
-              type="monotone"
-              dataKey="input"
-              stroke={COLORS.input}
-              dot={false}
-            />
-            <Line
-              type="monotone"
-              dataKey="output"
-              stroke={COLORS.output}
-              dot={false}
-            />
-            <Line
-              type="monotone"
-              dataKey="cache_read"
-              stroke={COLORS.cache_read}
-              dot={false}
-            />
-            <Line
-              type="monotone"
-              dataKey="cache_create"
-              stroke={COLORS.cache_create}
-              dot={false}
-            />
-          </LineChart>
-        </ResponsiveContainer>
+        <div style={{ height: 280 }}>
+          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
+            <LineChart
+              data={chartData}
+              margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
+            >
+              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <XAxis
+                dataKey="ts"
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+              />
+              <YAxis
+                tickFormatter={fmtToks}
+                tick={{ fontSize: 10 }}
+                axisLine={false}
+                tickLine={false}
+                width={50}
+              />
+              <ChartTooltip
+                content={
+                  <ChartTooltipContent
+                    formatter={(v, k) => [
+                      fmtToks(typeof v === 'number' ? v : 0),
+                      k,
+                    ]}
+                  />
+                }
+              />
+              <Line
+                type="monotone"
+                dataKey="input"
+                stroke="var(--color-input)"
+                dot={false}
+              />
+              <Line
+                type="monotone"
+                dataKey="output"
+                stroke="var(--color-output)"
+                dot={false}
+              />
+              <Line
+                type="monotone"
+                dataKey="cache_read"
+                stroke="var(--color-cache_read)"
+                dot={false}
+              />
+              <Line
+                type="monotone"
+                dataKey="cache_create"
+                stroke="var(--color-cache_create)"
+                dot={false}
+              />
+            </LineChart>
+          </ChartContainer>
+        </div>
       )}
     </Card>
   )

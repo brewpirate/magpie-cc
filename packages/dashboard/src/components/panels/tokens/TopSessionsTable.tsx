@@ -4,6 +4,14 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { PanelError } from '@/components/ui/PanelError'
 import { Sheet } from '@/components/ui/Sheet'
 import { Skeleton } from '@/components/ui/Skeleton'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/Table'
 import { useSessionDetails, useTokensSessions } from '@/hooks/useQueries'
 import type { TokensQuery, TokensSessionRow, TokensSort } from '@/lib/api'
 
@@ -78,25 +86,25 @@ function SessionDrawer({
         <div className="grid grid-cols-2 gap-2 text-xs">
           <div>
             <span className="kicker">CWD</span>
-            <p className="mt-0.5 truncate font-mono text-text-dim">
+            <p className="mt-0.5 truncate font-mono text-muted-foreground">
               {shortCwd(session.cwd)}
             </p>
           </div>
           <div>
             <span className="kicker">Model</span>
-            <p className="mt-0.5 font-mono text-text-dim">
+            <p className="mt-0.5 font-mono text-muted-foreground">
               {session.model ?? '—'}
             </p>
           </div>
           <div>
             <span className="kicker">Effective tokens</span>
-            <p className="mt-0.5 font-mono text-text">
+            <p className="mt-0.5 font-mono text-foreground">
               {session.effective_tokens.toLocaleString()}
             </p>
           </div>
           <div>
             <span className="kicker">Cost</span>
-            <p className="mt-0.5 font-mono text-text">
+            <p className="mt-0.5 font-mono text-foreground">
               {fmtCost(session.cost_usd)}
             </p>
           </div>
@@ -115,18 +123,18 @@ function SessionDrawer({
                   key={t.tool_use_id}
                   className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
                 >
-                  <span className="shrink-0 font-mono text-text-subtle">
+                  <span className="shrink-0 font-mono text-muted-foreground">
                     {new Date(t.ts).toLocaleTimeString()}
                   </span>
                   <span
                     className={`font-medium font-mono ${
-                      t.error ? 'text-status-red' : 'text-accent'
+                      t.error ? 'text-status-red' : 'text-primary'
                     }`}
                   >
                     {t.tool_name}
                   </span>
                   {t.duration_ms != null && (
-                    <span className="ml-auto text-text-subtle">
+                    <span className="ml-auto text-muted-foreground">
                       {t.duration_ms}ms
                     </span>
                   )}
@@ -138,7 +146,7 @@ function SessionDrawer({
                 </div>
               ))}
               {tools.length === 0 && (
-                <p className="py-2 text-text-subtle text-xs">
+                <p className="py-2 text-muted-foreground text-xs">
                   No tool calls recorded
                 </p>
               )}
@@ -168,20 +176,16 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
 
   const tableData =
     !(isLoading || isError) && data && data.items.length > 0 ? (
-      <div className="overflow-auto">
-        <table className="w-full text-xs">
-          <thead>
-            <tr className="border-border/50 border-b text-text-subtle">
-              <th className="px-2 py-1.5 text-left font-medium">Title / CWD</th>
-              <th className="hidden px-2 py-1.5 text-left font-medium sm:table-cell">
-                Model
-              </th>
+      <>
+        <Table>
+          <TableHeader>
+            <TableRow className="hover:bg-transparent">
+              <TableHead className="px-2">Title / CWD</TableHead>
+              <TableHead className="hidden px-2 sm:table-cell">Model</TableHead>
               {COLS.map((col) => (
-                <th
+                <TableHead
                   key={col.key}
-                  className={`text-${col.align} px-2 py-1.5 font-medium ${
-                    sort === col.key ? 'text-text' : ''
-                  }`}
+                  className={`px-2 text-${col.align} ${sort === col.key ? 'text-foreground' : ''}`}
                 >
                   <button
                     type="button"
@@ -189,52 +193,52 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                       setSort(col.key)
                       setPage(0)
                     }}
-                    className="hover:text-text"
+                    className="hover:text-foreground"
                   >
                     {col.label}
                     {sort === col.key && <span className="ml-1">↓</span>}
                   </button>
-                </th>
+                </TableHead>
               ))}
-            </tr>
-          </thead>
-          <tbody>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {data.items.map((s) => (
-              <tr
+              <TableRow
                 key={s.session_id}
                 onClick={() => setSelected(s)}
-                className="cursor-pointer border-border/40 border-b hover:bg-surface-2/50"
+                className="cursor-pointer hover:bg-muted/50"
               >
-                <td className="max-w-xs px-2 py-2">
-                  <div className="truncate text-text">
+                <TableCell className="max-w-xs px-2">
+                  <div className="truncate text-foreground">
                     {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
                   </div>
-                  <div className="truncate font-mono text-text-subtle">
+                  <div className="truncate font-mono text-muted-foreground">
                     {shortCwd(s.cwd)}
                   </div>
-                </td>
-                <td className="hidden px-2 py-2 font-mono text-text-dim sm:table-cell">
+                </TableCell>
+                <TableCell className="hidden px-2 font-mono text-muted-foreground sm:table-cell">
                   {s.model ?? '—'}
-                </td>
-                <td className="px-2 py-2 text-right font-mono">
+                </TableCell>
+                <TableCell className="px-2 text-right font-mono">
                   {fmtNum(s.effective_tokens)}
-                </td>
-                <td className="px-2 py-2 text-right font-mono text-text-dim">
+                </TableCell>
+                <TableCell className="px-2 text-right font-mono text-muted-foreground">
                   {fmtNum(s.total_tokens)}
-                </td>
-                <td className="px-2 py-2 text-right font-mono">
+                </TableCell>
+                <TableCell className="px-2 text-right font-mono">
                   {fmtCost(s.cost_usd)}
-                </td>
-                <td className="px-2 py-2 text-right font-mono text-text-dim">
+                </TableCell>
+                <TableCell className="px-2 text-right font-mono text-muted-foreground">
                   {fmtWhen(s.started_at)}
-                </td>
-              </tr>
+                </TableCell>
+              </TableRow>
             ))}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
         {data.total > PAGE_SIZE && (
           <div className="mt-3 flex items-center justify-between text-xs">
-            <span className="font-mono text-text-subtle">
+            <span className="font-mono text-muted-foreground">
               {offset + 1}–{Math.min(offset + PAGE_SIZE, data.total)} of{' '}
               {data.total}
             </span>
@@ -243,7 +247,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                 type="button"
                 disabled={page === 0}
                 onClick={() => setPage((p) => Math.max(0, p - 1))}
-                className="rounded px-2 py-1 font-mono text-text-dim hover:text-text disabled:opacity-40 disabled:hover:text-text-dim"
+                className="rounded px-2 py-1 font-mono text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
               >
                 ← prev
               </button>
@@ -251,19 +255,19 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                 type="button"
                 disabled={offset + PAGE_SIZE >= data.total}
                 onClick={() => setPage((p) => p + 1)}
-                className="rounded px-2 py-1 font-mono text-text-dim hover:text-text disabled:opacity-40 disabled:hover:text-text-dim"
+                className="rounded px-2 py-1 font-mono text-muted-foreground hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
               >
                 next →
               </button>
             </div>
           </div>
         )}
-      </div>
+      </>
     ) : null
 
   const emptyContent =
     !(isLoading || isError) && (!data || data.items.length === 0) ? (
-      <p className="py-4 text-text-subtle text-xs">
+      <p className="py-4 text-muted-foreground text-xs">
         No sessions in this window
       </p>
     ) : null
@@ -275,7 +279,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
           <div className="flex items-center justify-between">
             <CardTitle>Top sessions</CardTitle>
             {data && (
-              <span className="font-mono text-text-subtle text-xs">
+              <span className="font-mono text-muted-foreground text-xs">
                 {data.total} total
               </span>
             )}

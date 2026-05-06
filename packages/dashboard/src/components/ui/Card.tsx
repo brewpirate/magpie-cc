@@ -1,81 +1,76 @@
-import type React from 'react'
+import * as React from 'react'
 import { cn } from './utils'
 
-export function Card({
-  className,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn(
-        'animate-fade-in rounded-card border border-border bg-surface p-6',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </div>
-  )
-}
-export function CardHeader({
-  className,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div className={cn('mb-4 flex flex-col gap-1', className)} {...props}>
-      {children}
-    </div>
-  )
-}
-export function CardTitle({
-  className,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLHeadingElement>) {
-  return (
-    <h3 className={cn('font-semibold text-sm text-text', className)} {...props}>
-      {children}
-    </h3>
-  )
-}
-export function CardDescription({
-  className,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLParagraphElement>) {
-  return (
-    <p className={cn('text-text-dim text-xs', className)} {...props}>
-      {children}
-    </p>
-  )
-}
-export function CardContent({
-  className,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div className={cn('', className)} {...props}>
-      {children}
-    </div>
-  )
-}
-export function CardFooter({
-  className,
-  children,
-  ...props
-}: React.HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn(
-        'mt-4 flex items-center border-border border-t pt-4',
-        className,
-      )}
-      {...props}
-    >
-      {children}
-    </div>
-  )
-}
+export const Card = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn(
+      'animate-fade-in rounded-card border border-border bg-card p-6',
+      className,
+    )}
+    {...props}
+  />
+))
+Card.displayName = 'Card'
+
+export const CardHeader = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn('mb-4 flex flex-col gap-1', className)}
+    {...props}
+  />
+))
+CardHeader.displayName = 'CardHeader'
+
+export const CardTitle = React.forwardRef<
+  HTMLHeadingElement,
+  React.HTMLAttributes<HTMLHeadingElement>
+>(({ className, ...props }, ref) => (
+  <h3
+    ref={ref}
+    className={cn('font-semibold text-sm text-foreground', className)}
+    {...props}
+  />
+))
+CardTitle.displayName = 'CardTitle'
+
+export const CardDescription = React.forwardRef<
+  HTMLParagraphElement,
+  React.HTMLAttributes<HTMLParagraphElement>
+>(({ className, ...props }, ref) => (
+  <p
+    ref={ref}
+    className={cn('text-muted-foreground text-xs', className)}
+    {...props}
+  />
+))
+CardDescription.displayName = 'CardDescription'
+
+export const CardContent = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div ref={ref} className={cn('', className)} {...props} />
+))
+CardContent.displayName = 'CardContent'
+
+export const CardFooter = React.forwardRef<
+  HTMLDivElement,
+  React.HTMLAttributes<HTMLDivElement>
+>(({ className, ...props }, ref) => (
+  <div
+    ref={ref}
+    className={cn(
+      'mt-4 flex items-center border-border border-t pt-4',
+      className,
+    )}
+    {...props}
+  />
+))
+CardFooter.displayName = 'CardFooter'

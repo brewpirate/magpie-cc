@@ -37,21 +37,21 @@ export function ProjectBreakdownCard({ range }: { range: Range }) {
             return (
               <div key={p.cwd} className="flex items-center gap-2">
                 <span
-                  className="flex-1 truncate font-mono text-text-dim text-xs"
+                  className="flex-1 truncate font-mono text-muted-foreground text-xs"
                   title={p.cwd}
                 >
                   {name}
                 </span>
-                <span className="font-mono text-text-subtle text-xs">
+                <span className="font-mono text-muted-foreground text-xs">
                   {p.session_count}s
                 </span>
-                <div className="h-1.5 w-16 overflow-hidden rounded-full bg-surface-2">
+                <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full rounded-full bg-accent"
+                    className="h-full rounded-full bg-primary"
                     style={{ width: `${pct}%` }}
                   />
                 </div>
-                <span className="w-7 text-right font-mono text-text-subtle text-xs">
+                <span className="w-7 text-right font-mono text-muted-foreground text-xs">
                   {pct}%
                 </span>
               </div>

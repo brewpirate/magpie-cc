@@ -1,6 +1,7 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import type * as React from 'react'
+import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { cn } from './utils'
 
 interface SheetProps {
   open: boolean
@@ -17,57 +18,37 @@ export function Sheet({
   width = '460px',
   children,
 }: SheetProps) {
-  const firstFocusRef = useRef<HTMLButtonElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', handler)
-    setTimeout(() => firstFocusRef.current?.focus(), 50)
-    return () => window.removeEventListener('keydown', handler)
-  }, [open, onClose])
-
   return (
-    <AnimatePresence>
-      {open && (
-        <div
-          className="fixed inset-0 z-50 flex justify-end"
-          role="dialog"
-          aria-modal="true"
-          aria-label={title}
+    <SheetPrimitive.Root
+      open={open}
+      onOpenChange={(isOpen) => {
+        if (!isOpen) onClose()
+      }}
+    >
+      <SheetPrimitive.Portal>
+        <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <SheetPrimitive.Content
+          style={{ width }}
+          className={cn(
+            'fixed inset-y-0 right-0 z-50 flex h-full flex-col border-border border-l bg-card',
+            'transition ease-in-out',
+            'data-[state=open]:animate-in data-[state=closed]:animate-out',
+            'data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
+            'data-[state=closed]:duration-300 data-[state=open]:duration-500',
+          )}
         >
-          <motion.div
-            className="fixed inset-0 bg-black/50 backdrop-blur-sm"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            onClick={onClose}
-          />
-          <motion.aside
-            style={{ width }}
-            className="relative z-10 flex h-full flex-col overflow-hidden border-border border-l bg-surface"
-            initial={{ x: '100%' }}
-            animate={{ x: 0 }}
-            exit={{ x: '100%' }}
-            transition={{ type: 'spring', damping: 30, stiffness: 300 }}
-          >
-            <div className="flex shrink-0 items-center justify-between border-border border-b px-6 py-4">
-              <h2 className="font-semibold text-sm text-text">{title}</h2>
-              <button
-                type="button"
-                ref={firstFocusRef}
-                onClick={onClose}
-                className="rounded p-1 text-text-dim transition-colors hover:bg-surface-2 hover:text-text"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div className="flex-1 overflow-y-auto px-6 py-4">{children}</div>
-          </motion.aside>
-        </div>
-      )}
-    </AnimatePresence>
+          <div className="flex shrink-0 items-center justify-between border-border border-b px-6 py-4">
+            <SheetPrimitive.Title className="font-semibold text-sm text-foreground">
+              {title}
+            </SheetPrimitive.Title>
+            <SheetPrimitive.Close className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50">
+              <X size={16} />
+              <span className="sr-only">Close</span>
+            </SheetPrimitive.Close>
+          </div>
+          <div className="flex-1 overflow-y-auto px-6 py-4">{children}</div>
+        </SheetPrimitive.Content>
+      </SheetPrimitive.Portal>
+    </SheetPrimitive.Root>
   )
 }

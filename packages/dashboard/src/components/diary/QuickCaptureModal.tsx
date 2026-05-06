@@ -1,5 +1,6 @@
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { Textarea } from '@/components/ui/Textarea'
 import { api } from '@/lib/api'
 import { ENTER_KEY, MOD_KEY } from '@/lib/platform'
 
@@ -98,13 +99,13 @@ export function QuickCaptureModal({
       aria-modal="true"
       aria-labelledby="quick-capture-title"
     >
-      <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-border bg-bg shadow-2xl">
+      <div className="w-full max-w-2xl overflow-hidden rounded-xl border border-border bg-background shadow-2xl">
         <div className="flex items-center justify-between border-border border-b px-4 py-3">
           <div className="flex items-center gap-3">
             <span className="kicker">Quick capture</span>
             <span
               id="quick-capture-title"
-              className="font-mono text-text-subtle text-xs"
+              className="font-mono text-muted-foreground text-xs"
             >
               {fmtNow()}
             </span>
@@ -112,7 +113,7 @@ export function QuickCaptureModal({
           <button
             type="button"
             onClick={onClose}
-            className="text-text-subtle transition-colors hover:text-text"
+            className="text-muted-foreground transition-colors hover:text-foreground"
             aria-label="Close (Esc)"
           >
             <X size={16} />
@@ -120,7 +121,7 @@ export function QuickCaptureModal({
         </div>
 
         <div className="p-4">
-          <textarea
+          <Textarea
             ref={textareaRef}
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -128,7 +129,7 @@ export function QuickCaptureModal({
             placeholder={
               "What's on your mind?\n\nTip: mention @session:abcd123 or @project:command-center to cross-link."
             }
-            className="max-h-[60vh] min-h-[8rem] w-full resize-y rounded-lg border border-border bg-surface px-3 py-2 font-mono text-sm text-text placeholder:text-text-subtle/60 focus:border-accent focus:outline-none"
+            className="max-h-[60vh] min-h-[8rem] bg-card font-mono placeholder:text-muted-foreground/60"
             disabled={saving}
           />
 
@@ -139,13 +140,13 @@ export function QuickCaptureModal({
           )}
 
           <div className="mt-3 flex items-center justify-between">
-            <div className="font-mono text-[11px] text-text-subtle">
-              <kbd className="rounded border border-border bg-surface-2 px-1.5 py-0.5">
+            <div className="font-mono text-[11px] text-muted-foreground">
+              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5">
                 {MOD_KEY}+{ENTER_KEY}
               </kbd>{' '}
               save
               {' · '}
-              <kbd className="rounded border border-border bg-surface-2 px-1.5 py-0.5">
+              <kbd className="rounded border border-border bg-muted px-1.5 py-0.5">
                 Esc
               </kbd>{' '}
               cancel
@@ -155,7 +156,7 @@ export function QuickCaptureModal({
                 type="button"
                 onClick={onClose}
                 disabled={saving}
-                className="rounded-lg border border-border px-3 py-1.5 font-mono text-text-subtle text-xs transition-colors hover:bg-surface-2 hover:text-text disabled:opacity-50"
+                className="rounded-lg border border-border px-3 py-1.5 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -163,7 +164,7 @@ export function QuickCaptureModal({
                 type="button"
                 onClick={handleSave}
                 disabled={saving || !text.trim()}
-                className="rounded-lg border border-accent/40 bg-accent/20 px-3 py-1.5 font-mono text-accent text-xs transition-colors hover:bg-accent/30 disabled:cursor-not-allowed disabled:opacity-50"
+                className="rounded-lg border border-primary/40 bg-primary/20 px-3 py-1.5 font-mono text-primary text-xs transition-colors hover:bg-primary/30 disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {saving ? 'Saving…' : 'Save'}
               </button>

@@ -45,25 +45,25 @@ function SessionDrawer({
         <div className="grid grid-cols-2 gap-2 text-xs">
           <div>
             <span className="kicker">CWD</span>
-            <p className="mt-0.5 truncate font-mono text-text-dim">
+            <p className="mt-0.5 truncate font-mono text-muted-foreground">
               {session.cwd ?? '—'}
             </p>
           </div>
           <div>
             <span className="kicker">Model</span>
-            <p className="mt-0.5 font-mono text-text-dim">
+            <p className="mt-0.5 font-mono text-muted-foreground">
               {session.model ?? '—'}
             </p>
           </div>
           <div>
             <span className="kicker">Tokens</span>
-            <p className="mt-0.5 font-mono text-text">
+            <p className="mt-0.5 font-mono text-foreground">
               {session.total_tokens.toLocaleString()}
             </p>
           </div>
           <div>
             <span className="kicker">Started</span>
-            <p className="mt-0.5 font-mono text-text-dim">
+            <p className="mt-0.5 font-mono text-muted-foreground">
               {relTime(session.started_at)}
             </p>
           </div>
@@ -80,16 +80,16 @@ function SessionDrawer({
                   key={t.tool_use_id}
                   className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
                 >
-                  <span className="shrink-0 font-mono text-text-subtle">
+                  <span className="shrink-0 font-mono text-muted-foreground">
                     {new Date(t.ts).toLocaleTimeString()}
                   </span>
                   <span
-                    className={`font-medium font-mono ${t.error ? 'text-status-red' : 'text-accent'}`}
+                    className={`font-medium font-mono ${t.error ? 'text-status-red' : 'text-primary'}`}
                   >
                     {t.tool_name}
                   </span>
                   {t.duration_ms != null && (
-                    <span className="ml-auto text-text-subtle">
+                    <span className="ml-auto text-muted-foreground">
                       {t.duration_ms}ms
                     </span>
                   )}
@@ -101,7 +101,7 @@ function SessionDrawer({
                 </div>
               ))}
               {!d?.tools.length && (
-                <p className="py-2 text-text-subtle text-xs">
+                <p className="py-2 text-muted-foreground text-xs">
                   No tool calls yet
                 </p>
               )}
@@ -109,7 +109,7 @@ function SessionDrawer({
           )}
         </div>
 
-        <div className="mt-4 rounded-lg border border-border bg-surface-2 p-3 text-text-dim text-xs">
+        <div className="mt-4 rounded-lg border border-border bg-muted p-3 text-muted-foreground text-xs">
           Read-only — this session is interactive. Follow-up messaging via
           dashboard is coming in Phase 2.
         </div>
@@ -136,18 +136,18 @@ export function LiveSessionsCard() {
             <Link
               to="/sessions/$id"
               params={{ id: s.session_id }}
-              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg bg-surface-2 px-3 py-2.5 transition-colors hover:bg-border"
+              className="flex min-w-0 flex-1 items-center gap-3 rounded-lg bg-muted px-3 py-2.5 transition-colors hover:bg-border"
             >
               <div className="min-w-0 flex-1">
-                <p className="truncate text-sm text-text">
+                <p className="truncate text-sm text-foreground">
                   {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
                 </p>
-                <p className="truncate font-mono text-text-subtle text-xs">
+                <p className="truncate font-mono text-muted-foreground text-xs">
                   {s.cwd?.replace(/^\/(?:home|Users)\/[^/]+/, '~') ?? '—'}
                 </p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
-                <span className="font-mono text-text-dim text-xs">
+                <span className="font-mono text-muted-foreground text-xs">
                   {s.total_tokens.toLocaleString()}t
                 </span>
                 {s.current_tool && <Badge color="cyan">{s.current_tool}</Badge>}
@@ -158,7 +158,7 @@ export function LiveSessionsCard() {
               onClick={() => setSelected(s)}
               title="Quick preview"
               aria-label="Quick preview"
-              className="rounded-lg bg-surface-2 px-2 text-text-subtle transition-colors hover:bg-border hover:text-text"
+              className="rounded-lg bg-muted px-2 text-muted-foreground transition-colors hover:bg-border hover:text-foreground"
             >
               <Eye size={14} />
             </button>

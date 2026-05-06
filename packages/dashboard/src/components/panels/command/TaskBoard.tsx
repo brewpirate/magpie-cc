@@ -3,8 +3,17 @@ import { Square, Trash2 } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select'
 import { Sheet } from '@/components/ui/Sheet'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import { Textarea } from '@/components/ui/Textarea'
 import { useTask, useTasks } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { relTime } from '@/lib/format'
@@ -34,11 +43,11 @@ interface Task {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  pending: 'text-text-subtle',
-  running: 'text-accent',
+  pending: 'text-muted-foreground',
+  running: 'text-primary',
   completed: 'text-status-green',
   failed: 'text-status-red',
-  cancelled: 'text-text-subtle',
+  cancelled: 'text-muted-foreground',
 }
 
 const LANES: Array<{ status: string; label: string }> = [
@@ -92,7 +101,7 @@ function TaskDetailDrawer({
   return (
     <Sheet open title={task?.title ?? 'Task'} onClose={onClose}>
       {isLoading || !task ? (
-        <div className="h-32 animate-pulse rounded bg-surface-2" />
+        <div className="h-32 animate-pulse rounded bg-muted" />
       ) : (
         <div className="space-y-4">
           <div className="grid grid-cols-2 gap-2 text-xs">
@@ -104,14 +113,14 @@ function TaskDetailDrawer({
             </div>
             <div>
               <span className="kicker">Started</span>
-              <p className="mt-0.5 font-mono text-text-dim">
+              <p className="mt-0.5 font-mono text-muted-foreground">
                 {relTime(task.started_at)}
               </p>
             </div>
             {task.cwd && (
               <div className="col-span-2">
                 <span className="kicker">CWD</span>
-                <p className="mt-0.5 truncate font-mono text-text-dim">
+                <p className="mt-0.5 truncate font-mono text-muted-foreground">
                   {task.cwd}
                 </p>
               </div>
@@ -128,7 +137,7 @@ function TaskDetailDrawer({
 
           <div>
             <p className="kicker mb-1">Prompt</p>
-            <p className="whitespace-pre-wrap rounded-lg bg-surface-2 p-3 text-text-dim text-xs">
+            <p className="whitespace-pre-wrap rounded-lg bg-muted p-3 text-muted-foreground text-xs">
               {task.prompt}
             </p>
           </div>
@@ -142,16 +151,16 @@ function TaskDetailDrawer({
                     key={`${t.tool_name}-${t.ts}`}
                     className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
                   >
-                    <span className="shrink-0 font-mono text-text-subtle">
+                    <span className="shrink-0 font-mono text-muted-foreground">
                       {new Date(t.ts).toLocaleTimeString()}
                     </span>
                     <span
-                      className={`font-mono ${t.error ? 'text-status-red' : 'text-accent'}`}
+                      className={`font-mono ${t.error ? 'text-status-red' : 'text-primary'}`}
                     >
                       {t.tool_name}
                     </span>
                     {t.duration_ms != null && (
-                      <span className="ml-auto text-text-subtle">
+                      <span className="ml-auto text-muted-foreground">
                         {t.duration_ms}ms
                       </span>
                     )}
@@ -175,7 +184,7 @@ function TaskDetailDrawer({
               <button
                 type="button"
                 onClick={rerun}
-                className="flex items-center gap-1.5 rounded-lg bg-accent/10 px-3 py-1.5 font-mono text-accent text-xs transition-colors hover:bg-accent/20"
+                className="flex items-center gap-1.5 rounded-lg bg-primary/10 px-3 py-1.5 font-mono text-primary text-xs transition-colors hover:bg-primary/20"
               >
                 ↻ Rerun
               </button>
@@ -195,7 +204,7 @@ function TaskDetailDrawer({
               <button
                 type="button"
                 onClick={remove}
-                className="flex items-center gap-1.5 rounded-lg bg-surface-2 px-3 py-1.5 font-mono text-text-subtle text-xs transition-colors hover:bg-border"
+                className="flex items-center gap-1.5 rounded-lg bg-muted px-3 py-1.5 font-mono text-muted-foreground text-xs transition-colors hover:bg-border"
               >
                 <Trash2 size={12} /> Delete
               </button>
@@ -212,19 +221,21 @@ function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
     <button
       type="button"
       onClick={onClick}
-      className="w-full rounded-lg border border-border/50 bg-surface-2 px-3 py-2.5 text-left transition-colors hover:bg-border"
+      className="w-full rounded-lg border border-border/50 bg-muted px-3 py-2.5 text-left transition-colors hover:bg-border"
     >
       <div className="mb-1 flex items-center gap-2">
-        <span className="flex-1 truncate text-text text-xs">{task.title}</span>
+        <span className="flex-1 truncate text-foreground text-xs">
+          {task.title}
+        </span>
         {task.consecutive_failures >= 3 && (
           <Badge color="red">{task.consecutive_failures}×</Badge>
         )}
       </div>
       <div className="flex items-center gap-2">
-        <span className="flex-1 truncate font-mono text-text-subtle text-xs">
+        <span className="flex-1 truncate font-mono text-muted-foreground text-xs">
           {task.cwd?.replace(/^\/(?:home|Users)\/[^/]+/, '~') ?? '—'}
         </span>
-        <span className="text-text-subtle text-xs">
+        <span className="text-muted-foreground text-xs">
           {relTime(task.started_at ?? task.created_at)}
         </span>
       </div>
@@ -282,10 +293,6 @@ function TaskComposerSheet({
     }
   }
 
-  const inputCls =
-    'w-full bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-text placeholder:text-text-subtle focus:outline-none focus:border-accent/50'
-  const selectCls = inputCls
-
   return (
     <Sheet open title="New Task" onClose={onClose}>
       <form onSubmit={submit} className="space-y-4">
@@ -293,26 +300,25 @@ function TaskComposerSheet({
           <label htmlFor="task-title" className="kicker mb-1 block">
             Title
           </label>
-          <input
+          <Input
             id="task-title"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Optional — defaults to first 60 chars of prompt"
-            className={inputCls}
           />
         </div>
         <div>
           <label htmlFor="task-prompt" className="kicker mb-1 block">
             Prompt *
           </label>
-          <textarea
+          <Textarea
             id="task-prompt"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value)}
             rows={5}
             required
             placeholder="What should Claude do?"
-            className={`${inputCls} resize-none`}
+            className="resize-none"
           />
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -320,31 +326,32 @@ function TaskComposerSheet({
             <label htmlFor="task-cwd" className="kicker mb-1 block">
               CWD
             </label>
-            <input
+            <Input
               id="task-cwd"
               value={cwd}
               onChange={(e) => setCwd(e.target.value)}
               placeholder="~/Projects/..."
-              className={inputCls}
             />
           </div>
           <div>
             <label htmlFor="task-model" className="kicker mb-1 block">
               Model
             </label>
-            <select
-              id="task-model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              className={selectCls}
-            >
-              <option value="">Default</option>
-              <option value="claude-opus-4-7">claude-opus-4-7</option>
-              <option value="claude-sonnet-4-6">claude-sonnet-4-6</option>
-              <option value="claude-haiku-4-5-20251001">
-                claude-haiku-4-5
-              </option>
-            </select>
+            <Select value={model} onValueChange={setModel}>
+              <SelectTrigger id="task-model">
+                <SelectValue placeholder="Default" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="">Default</SelectItem>
+                <SelectItem value="claude-opus-4-7">claude-opus-4-7</SelectItem>
+                <SelectItem value="claude-sonnet-4-6">
+                  claude-sonnet-4-6
+                </SelectItem>
+                <SelectItem value="claude-haiku-4-5-20251001">
+                  claude-haiku-4-5
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
         <div className="grid grid-cols-3 gap-3">
@@ -352,91 +359,100 @@ function TaskComposerSheet({
             <label htmlFor="task-priority" className="kicker mb-1 block">
               Priority
             </label>
-            <select
-              id="task-priority"
+            <Select
               value={priority}
-              onChange={(e) =>
-                setPriority(e.target.value as 'high' | 'medium' | 'low')
-              }
-              className={selectCls}
+              onValueChange={(v) => setPriority(v as 'high' | 'medium' | 'low')}
             >
-              <option value="high">High</option>
-              <option value="medium">Medium</option>
-              <option value="low">Low</option>
-            </select>
+              <SelectTrigger id="task-priority">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="high">High</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="low">Low</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div>
             <label htmlFor="task-risk" className="kicker mb-1 block">
               Risk
             </label>
-            <select
-              id="task-risk"
+            <Select
               value={riskLevel}
-              onChange={(e) =>
-                setRiskLevel(e.target.value as 'low' | 'medium' | 'high')
+              onValueChange={(v) =>
+                setRiskLevel(v as 'low' | 'medium' | 'high')
               }
-              className={selectCls}
             >
-              <option value="low">Low</option>
-              <option value="medium">Medium</option>
-              <option value="high">High</option>
-            </select>
+              <SelectTrigger id="task-risk">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="low">Low</SelectItem>
+                <SelectItem value="medium">Medium</SelectItem>
+                <SelectItem value="high">High</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
           <div>
             <label htmlFor="task-mode" className="kicker mb-1 block">
               Mode
             </label>
-            <select
-              id="task-mode"
+            <Select
               value={executionMode}
-              onChange={(e) =>
-                setExecutionMode(e.target.value as 'stream' | 'classic')
-              }
-              className={selectCls}
+              onValueChange={(v) => setExecutionMode(v as 'stream' | 'classic')}
             >
-              <option value="stream">Stream</option>
-              <option value="classic">Classic</option>
-            </select>
+              <SelectTrigger id="task-mode">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="stream">Stream</SelectItem>
+                <SelectItem value="classic">Classic</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
         <div>
           <label htmlFor="task-quadrant" className="kicker mb-1 block">
             Quadrant
           </label>
-          <select
-            id="task-quadrant"
-            value={quadrant}
-            onChange={(e) => setQuadrant(e.target.value)}
-            className={selectCls}
-          >
-            <option value="">None</option>
-            <option value="do">Do (urgent + important)</option>
-            <option value="schedule">Schedule (not urgent + important)</option>
-            <option value="delegate">Delegate (urgent + not important)</option>
-            <option value="archive">
-              Archive (not urgent + not important)
-            </option>
-          </select>
+          <Select value={quadrant} onValueChange={setQuadrant}>
+            <SelectTrigger id="task-quadrant">
+              <SelectValue placeholder="None" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="">None</SelectItem>
+              <SelectItem value="do">Do (urgent + important)</SelectItem>
+              <SelectItem value="schedule">
+                Schedule (not urgent + important)
+              </SelectItem>
+              <SelectItem value="delegate">
+                Delegate (urgent + not important)
+              </SelectItem>
+              <SelectItem value="archive">
+                Archive (not urgent + not important)
+              </SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         <div className="flex gap-6">
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-text">
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
             <input
               type="checkbox"
               checked={requiresApproval}
               onChange={(e) => setRequiresApproval(e.target.checked)}
-              className="rounded border-border bg-surface-2 text-accent"
+              className="rounded border-border bg-muted text-primary"
             />
             <span>Requires approval before running</span>
           </label>
           <label
-            className="flex cursor-pointer items-center gap-2 text-sm text-text"
+            className="flex cursor-pointer items-center gap-2 text-sm text-foreground"
             title="Runs the task but skips any destructive actions"
           >
             <input
               type="checkbox"
               checked={dryRun}
               onChange={(e) => setDryRun(e.target.checked)}
-              className="rounded border-border bg-surface-2 text-accent"
+              className="rounded border-border bg-muted text-primary"
             />
             <span>Dry run</span>
           </label>
@@ -445,7 +461,7 @@ function TaskComposerSheet({
         <button
           type="submit"
           disabled={saving || !prompt.trim()}
-          className="w-full rounded-lg bg-accent/20 py-2 font-mono text-accent text-sm transition-colors hover:bg-accent/30 disabled:opacity-40"
+          className="w-full rounded-lg bg-primary/20 py-2 font-mono text-primary text-sm transition-colors hover:bg-primary/30 disabled:opacity-40"
         >
           {(() => {
             if (saving) return 'Creating…'
@@ -480,7 +496,7 @@ export function TaskBoard() {
             <button
               type="button"
               onClick={() => setComposing(true)}
-              className="font-mono text-accent text-xs transition-colors hover:text-accent/80"
+              className="font-mono text-primary text-xs transition-colors hover:text-primary/80"
             >
               + New Task
             </button>
@@ -492,7 +508,7 @@ export function TaskBoard() {
             return (
               <div key={status}>
                 <div className="mb-2 flex items-center gap-2">
-                  <span className="font-mono text-text-subtle text-xs">
+                  <span className="font-mono text-muted-foreground text-xs">
                     {label}
                   </span>
                   {lane.length > 0 && (
@@ -508,7 +524,7 @@ export function TaskBoard() {
                     />
                   ))}
                   {lane.length === 0 && (
-                    <p className="py-2 text-center text-text-subtle/50 text-xs">
+                    <p className="py-2 text-center text-muted-foreground/50 text-xs">
                       —
                     </p>
                   )}

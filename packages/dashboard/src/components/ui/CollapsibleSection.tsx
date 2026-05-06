@@ -1,6 +1,7 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import * as CollapsiblePrimitive from '@radix-ui/react-collapsible'
 import { ChevronRight } from 'lucide-react'
 import { useState } from 'react'
+import { cn } from './utils'
 
 interface CollapsibleSectionProps {
   id: string
@@ -29,8 +30,7 @@ export function CollapsibleSection({
     }
   })
 
-  const toggle = () => {
-    const next = !open
+  const handleOpenChange = (next: boolean) => {
     setOpen(next)
     try {
       localStorage.setItem(storageKey, String(next))
@@ -38,48 +38,33 @@ export function CollapsibleSection({
   }
 
   return (
-    <section className="mb-6">
-      <button
-        type="button"
-        onClick={toggle}
-        className="group flex w-full items-center gap-3 py-2"
-        aria-expanded={open}
-        aria-controls={`section-content-${id}`}
-      >
-        <motion.span
-          animate={{ rotate: open ? 90 : 0 }}
-          transition={{ duration: 0.22 }}
-        >
-          <ChevronRight
-            size={14}
-            className="text-text-subtle transition-colors group-hover:text-text-dim"
-          />
-        </motion.span>
+    <CollapsiblePrimitive.Root
+      open={open}
+      onOpenChange={handleOpenChange}
+      className="mb-6"
+    >
+      <CollapsiblePrimitive.Trigger className="group flex w-full items-center gap-3 py-2">
+        <ChevronRight
+          size={14}
+          className={cn(
+            'text-muted-foreground transition-transform duration-200',
+            open && 'rotate-90',
+          )}
+        />
         <span className="kicker">{title}</span>
         {subtitle && (
-          <span className="text-text-subtle text-xs">{subtitle}</span>
+          <span className="text-muted-foreground text-xs">{subtitle}</span>
         )}
         {!open && summary && (
-          <span className="ml-auto font-mono text-text-subtle text-xs">
+          <span className="ml-auto font-mono text-muted-foreground text-xs">
             {summary}
           </span>
         )}
         <span className="ml-2 flex-1 border-border border-t" />
-      </button>
-      <AnimatePresence initial={false}>
-        {open && (
-          <motion.div
-            id={`section-content-${id}`}
-            initial={{ height: 0, opacity: 0 }}
-            animate={{ height: 'auto', opacity: 1 }}
-            exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="overflow-hidden"
-          >
-            <div className="pt-2">{children}</div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </section>
+      </CollapsiblePrimitive.Trigger>
+      <CollapsiblePrimitive.Content className="overflow-hidden data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up">
+        <div className="pt-2">{children}</div>
+      </CollapsiblePrimitive.Content>
+    </CollapsiblePrimitive.Root>
   )
 }

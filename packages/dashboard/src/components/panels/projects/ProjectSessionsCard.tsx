@@ -26,7 +26,7 @@ function stopReasonBadge(
     return <span className="text-status-green text-xs">done</span>
   if (reason === 'max_tokens')
     return <span className="text-status-amber text-xs">trunc</span>
-  return <span className="text-text-subtle text-xs">{reason}</span>
+  return <span className="text-muted-foreground text-xs">{reason}</span>
 }
 
 /** Paginated session list for a project, linking to individual session detail pages. */
@@ -51,11 +51,13 @@ export function ProjectSessionsCard({
       <CardHeader>
         <div className="flex items-center justify-between">
           <CardTitle>Sessions</CardTitle>
-          <span className="text-text-subtle text-xs">{total} total</span>
+          <span className="text-muted-foreground text-xs">{total} total</span>
         </div>
       </CardHeader>
       {sessions.length === 0 ? (
-        <p className="py-4 text-center text-text-subtle text-xs">No sessions</p>
+        <p className="py-4 text-center text-muted-foreground text-xs">
+          No sessions
+        </p>
       ) : (
         <>
           <div className="divide-y divide-border">
@@ -64,19 +66,21 @@ export function ProjectSessionsCard({
                 key={session.session_id}
                 to="/sessions/$id"
                 params={{ id: session.session_id }}
-                className="flex items-center justify-between gap-2 py-2 text-xs hover:bg-surface-2/50"
+                className="flex items-center justify-between gap-2 py-2 text-xs hover:bg-muted/50"
               >
                 <div className="min-w-0 flex-1">
-                  <span className="block truncate font-mono text-text-dim text-xs">
+                  <span className="block truncate font-mono text-muted-foreground text-xs">
                     {session.title ?? session.session_id.slice(0, 8)}
                   </span>
                   {session.model && (
-                    <span className="text-text-subtle">{session.model}</span>
+                    <span className="text-muted-foreground">
+                      {session.model}
+                    </span>
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-3">
                   {stopReasonBadge(session.stop_reason, session.error_count)}
-                  <span className="text-text-subtle">
+                  <span className="text-muted-foreground">
                     {relTime(session.started_at)}
                   </span>
                 </div>
@@ -89,18 +93,18 @@ export function ProjectSessionsCard({
                 type="button"
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 disabled={page === 1}
-                className="text-text-dim hover:text-text disabled:opacity-40"
+                className="text-muted-foreground hover:text-foreground disabled:opacity-40"
               >
                 Previous
               </button>
-              <span className="text-text-subtle">
+              <span className="text-muted-foreground">
                 {page} / {totalPages}
               </span>
               <button
                 type="button"
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                 disabled={page === totalPages}
-                className="text-text-dim hover:text-text disabled:opacity-40"
+                className="text-muted-foreground hover:text-foreground disabled:opacity-40"
               >
                 Next
               </button>

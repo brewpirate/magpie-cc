@@ -8,17 +8,26 @@ import { api } from '@/lib/api'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select'
 import { Sheet } from '@/components/ui/Sheet'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import { Textarea } from '@/components/ui/Textarea'
 import { useProjectMemory, useProjectMemoryAudit } from '@/hooks/useQueries'
 
 const MEMORY_TYPE_COLORS: Record<
   string,
-  'cyan' | 'purple' | 'amber' | 'green' | 'neutral'
+  'cyan' | 'primary' | 'amber' | 'green' | 'neutral'
 > = {
   user: 'cyan',
-  project: 'purple',
+  project: 'primary',
   feedback: 'amber',
   reference: 'green',
 }
@@ -205,7 +214,7 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
         )}
 
         {items.length === 0 ? (
-          <p className="py-6 text-center text-text-subtle text-xs">
+          <p className="py-6 text-center text-muted-foreground text-xs">
             No memory entries — Claude will start fresh in each session
           </p>
         ) : (
@@ -227,7 +236,9 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
               <>
                 {activeItems.length > 0 && (
                   <div className="mx-4 border-border border-t pt-2">
-                    <p className="pb-1 text-text-subtle text-xs">Disabled</p>
+                    <p className="pb-1 text-muted-foreground text-xs">
+                      Disabled
+                    </p>
                   </div>
                 )}
                 {backupItems.map((item) => (
@@ -274,10 +285,13 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
           onKeyDown={handleKeyDown}
         >
           <div className="space-y-1">
-            <label htmlFor="memory-name" className="text-text-dim text-xs">
+            <label
+              htmlFor="memory-name"
+              className="text-muted-foreground text-xs"
+            >
               Name
             </label>
-            <input
+            <Input
               id="memory-name"
               type="text"
               value={editor.name}
@@ -288,18 +302,17 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
                 }))
               }
               placeholder="e.g. Prefer short responses"
-              className="w-full rounded border border-border bg-surface-2 px-3 py-2 text-sm text-text placeholder-text-subtle outline-none focus:border-accent"
             />
           </div>
 
           <div className="space-y-1">
             <label
               htmlFor="memory-description"
-              className="text-text-dim text-xs"
+              className="text-muted-foreground text-xs"
             >
               Description
             </label>
-            <input
+            <Input
               id="memory-description"
               type="text"
               value={editor.description}
@@ -310,39 +323,49 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
                 }))
               }
               placeholder="One-line summary for relevance matching"
-              className="w-full rounded border border-border bg-surface-2 px-3 py-2 text-sm text-text placeholder-text-subtle outline-none focus:border-accent"
             />
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="memory-type" className="text-text-dim text-xs">
+            <label
+              htmlFor="memory-type"
+              className="text-muted-foreground text-xs"
+            >
               Type
             </label>
-            <select
-              id="memory-type"
+            <Select
               value={editor.type}
-              onChange={(event) =>
+              onValueChange={(value) =>
                 setEditor((previous) => ({
                   ...previous,
-                  type: event.target.value as MemoryType,
+                  type: value as MemoryType,
                 }))
               }
-              className="w-full rounded border border-border bg-surface-2 px-3 py-2 text-sm text-text outline-none focus:border-accent"
             >
-              {MEMORY_TYPES.map((memoryType) => (
-                <option key={memoryType} value={memoryType}>
-                  {memoryType}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger id="memory-type">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {MEMORY_TYPES.map((memoryType) => (
+                  <SelectItem key={memoryType} value={memoryType}>
+                    {memoryType}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
 
           <div className="space-y-1">
-            <label htmlFor="memory-body" className="text-text-dim text-xs">
+            <label
+              htmlFor="memory-body"
+              className="text-muted-foreground text-xs"
+            >
               Body
-              <span className="ml-2 text-text-subtle">Cmd+Enter to save</span>
+              <span className="ml-2 text-muted-foreground">
+                Cmd+Enter to save
+              </span>
             </label>
-            <textarea
+            <Textarea
               id="memory-body"
               ref={bodyRef}
               value={editor.body}
@@ -354,7 +377,7 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
               }
               rows={10}
               placeholder="Memory content in markdown…"
-              className="w-full rounded border border-border bg-surface-2 px-3 py-2 font-mono text-sm text-text placeholder-text-subtle outline-none focus:border-accent"
+              className="font-mono"
             />
           </div>
 
@@ -392,7 +415,7 @@ function MemoryViewer({
   typeColors,
 }: {
   detail: ProjectMemoryDetail
-  typeColors: Record<string, 'cyan' | 'purple' | 'amber' | 'green' | 'neutral'>
+  typeColors: Record<string, 'cyan' | 'primary' | 'amber' | 'green' | 'neutral'>
 }) {
   const badgeColor = typeColors[detail.type] ?? 'neutral'
 
@@ -401,27 +424,29 @@ function MemoryViewer({
       <div className="flex items-center gap-2">
         <Badge color={badgeColor}>{detail.type || 'unknown'}</Badge>
         {detail.description.length > 0 && (
-          <span className="text-text-subtle text-sm">{detail.description}</span>
+          <span className="text-muted-foreground text-sm">
+            {detail.description}
+          </span>
         )}
       </div>
-      <div className="text-sm text-text leading-relaxed">
+      <div className="text-sm text-foreground leading-relaxed">
         {detail.body.length > 0 ? (
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
               p: ({ children }) => <p className="my-1.5">{children}</p>,
               h1: ({ children }) => (
-                <h1 className="mb-1.5 mt-3 font-semibold text-base text-text">
+                <h1 className="mb-1.5 mt-3 font-semibold text-base text-foreground">
                   {children}
                 </h1>
               ),
               h2: ({ children }) => (
-                <h2 className="mb-1.5 mt-3 font-semibold text-sm text-text">
+                <h2 className="mb-1.5 mt-3 font-semibold text-sm text-foreground">
                   {children}
                 </h2>
               ),
               h3: ({ children }) => (
-                <h3 className="mb-1 mt-2 font-semibold text-sm text-text-dim">
+                <h3 className="mb-1 mt-2 font-semibold text-sm text-muted-foreground">
                   {children}
                 </h3>
               ),
@@ -433,11 +458,13 @@ function MemoryViewer({
                   {children}
                 </ol>
               ),
-              li: ({ children }) => <li className="text-text">{children}</li>,
+              li: ({ children }) => (
+                <li className="text-foreground">{children}</li>
+              ),
               a: ({ children, href }) => (
                 <a
                   href={href}
-                  className="text-accent hover:underline"
+                  className="text-primary hover:underline"
                   target="_blank"
                   rel="noreferrer"
                 >
@@ -445,13 +472,15 @@ function MemoryViewer({
                 </a>
               ),
               strong: ({ children }) => (
-                <strong className="font-semibold text-text">{children}</strong>
+                <strong className="font-semibold text-foreground">
+                  {children}
+                </strong>
               ),
               em: ({ children }) => (
-                <em className="italic text-text-dim">{children}</em>
+                <em className="italic text-muted-foreground">{children}</em>
               ),
               blockquote: ({ children }) => (
-                <blockquote className="my-2 border-border border-l-2 pl-3 italic text-text-dim">
+                <blockquote className="my-2 border-border border-l-2 pl-3 italic text-muted-foreground">
                   {children}
                 </blockquote>
               ),
@@ -467,13 +496,13 @@ function MemoryViewer({
                   )
                 }
                 return (
-                  <code className="rounded bg-bg/60 px-1 py-0.5 font-mono text-[0.85em] text-status-cyan">
+                  <code className="rounded bg-background/60 px-1 py-0.5 font-mono text-[0.85em] text-status-cyan">
                     {children}
                   </code>
                 )
               },
               pre: ({ children }) => (
-                <pre className="my-2 overflow-x-auto rounded border border-border bg-bg/60 p-3 font-mono text-text-dim text-xs">
+                <pre className="my-2 overflow-x-auto rounded border border-border bg-background/60 p-3 font-mono text-muted-foreground text-xs">
                   {children}
                 </pre>
               ),
@@ -484,12 +513,12 @@ function MemoryViewer({
                 </div>
               ),
               th: ({ children }) => (
-                <th className="border border-border px-2 py-1 text-left font-semibold text-text-dim">
+                <th className="border border-border px-2 py-1 text-left font-semibold text-muted-foreground">
                   {children}
                 </th>
               ),
               td: ({ children }) => (
-                <td className="border border-border px-2 py-1 text-text">
+                <td className="border border-border px-2 py-1 text-foreground">
                   {children}
                 </td>
               ),
@@ -498,10 +527,10 @@ function MemoryViewer({
             {detail.body}
           </ReactMarkdown>
         ) : (
-          <p className="italic text-text-subtle">No body content</p>
+          <p className="italic text-muted-foreground">No body content</p>
         )}
       </div>
-      <p className="text-text-dim text-xs">{detail.filename}</p>
+      <p className="text-muted-foreground text-xs">{detail.filename}</p>
     </div>
   )
 }
@@ -533,7 +562,7 @@ function MemoryRow({
 
   return (
     <div
-      className={`flex items-start gap-3 px-4 py-2 transition-opacity hover:bg-surface-2 ${dimmed ? 'opacity-50' : ''}`}
+      className={`flex items-start gap-3 px-4 py-2 transition-opacity hover:bg-muted ${dimmed ? 'opacity-50' : ''}`}
     >
       <Badge color={badgeColor} className="mt-0.5 shrink-0">
         {item.type || 'unknown'}
@@ -543,11 +572,11 @@ function MemoryRow({
         onClick={onView}
         className="min-w-0 flex-1 text-left"
       >
-        <p className="truncate text-sm text-text hover:text-accent">
+        <p className="truncate text-sm text-foreground hover:text-primary">
           {item.name || item.filename}
         </p>
         {item.description.length > 0 && (
-          <p className="truncate text-text-subtle text-xs">
+          <p className="truncate text-muted-foreground text-xs">
             {item.description}
           </p>
         )}
@@ -557,7 +586,7 @@ function MemoryRow({
           type="button"
           onClick={onEdit}
           title="Edit"
-          className="rounded p-1 text-text-dim transition-colors hover:bg-surface hover:text-text"
+          className="rounded p-1 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
         >
           <Pencil size={13} />
         </button>
@@ -567,7 +596,7 @@ function MemoryRow({
             onClick={onDisable}
             disabled={disabling}
             title="Disable (moves to backup)"
-            className="rounded p-1 text-text-dim transition-colors hover:bg-surface hover:text-amber-400 disabled:opacity-40"
+            className="rounded p-1 text-muted-foreground transition-colors hover:bg-card hover:text-amber-400 disabled:opacity-40"
           >
             <EyeOff size={13} />
           </button>
@@ -578,7 +607,7 @@ function MemoryRow({
             onClick={onEnable}
             disabled={enabling}
             title="Re-enable"
-            className="rounded p-1 text-text-dim transition-colors hover:bg-surface hover:text-green-400 disabled:opacity-40"
+            className="rounded p-1 text-muted-foreground transition-colors hover:bg-card hover:text-green-400 disabled:opacity-40"
           >
             <Play size={13} />
           </button>
@@ -588,7 +617,7 @@ function MemoryRow({
           onClick={onDelete}
           disabled={deleting}
           title="Delete permanently"
-          className="rounded p-1 text-text-dim transition-colors hover:bg-surface hover:text-status-red disabled:opacity-40"
+          className="rounded p-1 text-muted-foreground transition-colors hover:bg-card hover:text-status-red disabled:opacity-40"
         >
           <Trash2 size={13} />
         </button>

@@ -26,18 +26,18 @@ function AccountRow({
   switching: string | null
 }) {
   return (
-    <div className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2.5 transition-colors hover:bg-border">
+    <div className="flex items-center justify-between rounded-lg bg-muted px-3 py-2.5 transition-colors hover:bg-border">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-text">
+        <p className="truncate text-sm text-foreground">
           {account.username || account.identifier}
         </p>
         {account.description && (
-          <p className="truncate text-text-dim text-xs">
+          <p className="truncate text-muted-foreground text-xs">
             {account.description}
           </p>
         )}
         {account.lastUsed && (
-          <p className="text-text-subtle text-xs">
+          <p className="text-muted-foreground text-xs">
             {relTime(account.lastUsed)}
           </p>
         )}
@@ -46,7 +46,7 @@ function AccountRow({
         type="button"
         onClick={() => onSwitch(account.id)}
         disabled={!!switching}
-        className="ml-3 shrink-0 rounded-lg border border-accent/40 bg-accent/10 px-3 py-1.5 text-accent text-xs transition-colors hover:bg-accent/20 disabled:opacity-50"
+        className="ml-3 shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20 disabled:opacity-50"
       >
         {switching === account.id ? 'Switching…' : 'Switch'}
       </button>
@@ -114,14 +114,14 @@ export function AccountSwitcherCard() {
       ) : (
         <div className="space-y-4 pb-2">
           {active && (
-            <div className="mx-6 rounded-lg border border-accent/20 bg-accent/10 p-3">
+            <div className="mx-6 rounded-lg border border-primary/20 bg-primary/10 p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate font-medium text-sm text-text">
+                  <p className="truncate font-medium text-sm text-foreground">
                     {active.username || active.identifier}
                   </p>
                   {active.description && (
-                    <p className="mt-0.5 truncate text-text-dim text-xs">
+                    <p className="mt-0.5 truncate text-muted-foreground text-xs">
                       {active.description}
                     </p>
                   )}
@@ -129,12 +129,12 @@ export function AccountSwitcherCard() {
                 <Badge color="green">active</Badge>
               </div>
               {summary && (
-                <div className="mt-2 flex items-center gap-4 border-accent/10 border-t pt-2 text-xs">
-                  <span className="text-text-subtle">Today</span>
-                  <span className="font-mono text-text">
+                <div className="mt-2 flex items-center gap-4 border-primary/10 border-t pt-2 text-xs">
+                  <span className="text-muted-foreground">Today</span>
+                  <span className="font-mono text-foreground">
                     {summary.today_tokens.toLocaleString()} tokens
                   </span>
-                  <span className="font-mono text-text-dim">
+                  <span className="font-mono text-muted-foreground">
                     {summary.today_sessions} sessions
                   </span>
                 </div>

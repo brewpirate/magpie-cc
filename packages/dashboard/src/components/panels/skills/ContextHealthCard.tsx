@@ -29,12 +29,14 @@ export function ContextHealthCard() {
         <div className="mt-2 space-y-3">
           <div>
             <div className="mb-1 flex justify-between text-xs">
-              <span className="text-text-subtle">Description coverage</span>
-              <span className="font-mono text-text">
+              <span className="text-muted-foreground">
+                Description coverage
+              </span>
+              <span className="font-mono text-foreground">
                 {withDesc}/{skills.length}
               </span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-surface-2">
+            <div className="h-1.5 overflow-hidden rounded-full bg-muted">
               <div
                 className={`h-full rounded-full transition-all ${pctBarColor}`}
                 style={{ width: `${pct}%` }}
@@ -42,8 +44,8 @@ export function ContextHealthCard() {
             </div>
           </div>
           <div className="flex justify-between text-xs">
-            <span className="text-text-subtle">Trigger phrases</span>
-            <span className="font-mono text-text">
+            <span className="text-muted-foreground">Trigger phrases</span>
+            <span className="font-mono text-foreground">
               {withTrigger}/{skills.length}
             </span>
           </div>

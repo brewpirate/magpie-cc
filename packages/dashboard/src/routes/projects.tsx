@@ -63,7 +63,7 @@ function ProjectsLayout() {
       />
 
       <div className="flex h-[calc(100vh-12rem)] gap-4 overflow-hidden">
-        <div className="w-80 shrink-0 overflow-hidden rounded-card border border-border bg-surface">
+        <div className="w-80 shrink-0 overflow-hidden rounded-card border border-border bg-card">
           <ProjectMasterList
             selectedHash={selectedHash}
             range={range}
