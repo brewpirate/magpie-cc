@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
+import { CostByOutcomePanel } from '@/components/panels/tokens/CostByOutcomePanel'
 import { NestedTreemapCard } from '@/components/panels/tokens/NestedTreemapCard'
 import { EffectiveVsRawPanel } from '@/components/panels/tokens/EffectiveVsRawPanel'
 import { PromptDistributionChart } from '@/components/panels/tokens/PromptDistributionChart'
@@ -109,6 +110,7 @@ function TokensPage() {
         query={query}
         onSelectCwd={(cwd) => navigate({ search: { ...search, cwd } })}
       />
+      <CostByOutcomePanel query={query} />
       <TopSessionsTable query={query} />
       <PromptDistributionChart query={query} />
     </div>
