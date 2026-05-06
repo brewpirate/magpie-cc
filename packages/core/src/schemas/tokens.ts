@@ -137,6 +137,26 @@ export type TokensCacheLeverageResponse = z.infer<
 // ---- /tokens/prompt-distribution ----
 
 /** Distribution of per-prompt input sizes from otel_events. */
+// ---- /tokens/by-tool ----
+
+/** Per-tool token attribution: call count, total + p50/p95 input tokens. */
+export const TokensByToolRowSchema = z.object({
+  tool_name: z.string(),
+  call_count: z.number(),
+  total_input_tokens: z.number(),
+  avg_input_tokens: z.number().nullable(),
+  p50_input_tokens: z.number().nullable(),
+  p95_input_tokens: z.number().nullable(),
+})
+export type TokensByToolRow = z.infer<typeof TokensByToolRowSchema>
+
+export const TokensByToolResponseSchema = z.object({
+  tools: z.array(TokensByToolRowSchema),
+})
+export type TokensByToolResponse = z.infer<typeof TokensByToolResponseSchema>
+
+// ---- /tokens/prompt-distribution ----
+
 export const TokensPromptDistributionResponseSchema = z.object({
   n: z.number(),
   low_sample: z.boolean(),

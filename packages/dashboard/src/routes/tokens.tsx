@@ -6,6 +6,7 @@ import { NestedTreemapCard } from '@/components/panels/tokens/NestedTreemapCard'
 import { EffectiveVsRawPanel } from '@/components/panels/tokens/EffectiveVsRawPanel'
 import { PromptDistributionChart } from '@/components/panels/tokens/PromptDistributionChart'
 import { TokensByModel } from '@/components/panels/tokens/TokensByModel'
+import { TokensByToolPanel } from '@/components/panels/tokens/TokensByToolPanel'
 import { TokensByProject } from '@/components/panels/tokens/TokensByProject'
 import { TokensKpiStrip } from '@/components/panels/tokens/TokensKpiStrip'
 import { TokensTimeline } from '@/components/panels/tokens/TokensTimeline'
@@ -114,6 +115,7 @@ function TokensPage() {
       />
       <CostByOutcomePanel query={query} />
       <TopSessionsTable query={query} />
+      <TokensByToolPanel query={query} />
       <PromptDistributionChart query={query} />
     </div>
   )

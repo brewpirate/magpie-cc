@@ -152,6 +152,11 @@ export const useTokensByModel = hookFor({
   queryFn: api.tokensByModel,
   staleTime: 60_000,
 })
+export const useTokensByTool = hookFor({
+  queryKey: 'tokensByTool',
+  queryFn: api.tokensByTool,
+  staleTime: 60_000,
+})
 export const useTokensByProject = hookFor({
   queryKey: 'tokensByProject',
   queryFn: api.tokensByProject,

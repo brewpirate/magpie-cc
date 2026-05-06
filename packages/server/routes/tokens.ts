@@ -4,6 +4,7 @@ import {
   ErrorSchema,
   TokensByModelResponseSchema,
   TokensByProjectResponseSchema,
+  TokensByToolResponseSchema,
   TokensCacheLeverageResponseSchema,
   TokensPromptDistributionResponseSchema,
   TokensSessionsResponseSchema,
@@ -136,6 +137,33 @@ const getByProject = createRoute({
       content: {
         'application/json': {
           schema: TokensByProjectResponseSchema,
+        },
+      },
+      description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid query parameters',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Internal error',
+    },
+  },
+})
+
+const getByTool = createRoute({
+  method: 'get',
+  path: '/tokens/by-tool',
+  tags: ['Tokens'],
+  summary:
+    'Per-tool input token attribution over the window. Shows which tools inflate prompts most — call count, total input tokens, p50/p95. Requires OTEL_LOG_TOOL_DETAILS=1. Top 20 tools by total input tokens.',
+  request: { query: TokensQ },
+  responses: {
+    200: {
+      content: {
+        'application/json': {
+          schema: TokensByToolResponseSchema,
         },
       },
       description: 'OK',
@@ -639,6 +667,66 @@ export function tokensRouter(db: Database) {
         .get(...itemsBinds) as { n: number }
     ).n
     return c.json({ items, total }, 200)
+  })
+
+  app.openapi(getByTool, (c) => {
+    const q = c.req.valid('query')
+    const w = parseRangeQuery(q)
+    const wf = buildDateFilter({ column: 'e.timestamp', range: w })
+    const join = q.cwd ? 'JOIN sessions s USING (session_id)' : ''
+    const cwdClause = q.cwd ? 'AND s.cwd = ?' : ''
+    const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+    // Aggregate call count and total input tokens per tool. Rows with NULL
+    // input_tokens are included in call_count but not in the average.
+    const rows = db
+      .prepare(
+        `SELECT tool_name,
+           COUNT(*) AS call_count,
+           COALESCE(SUM(input_tokens), 0) AS total_input_tokens,
+           AVG(input_tokens) AS avg_input_tokens
+         FROM otel_events e
+         ${join}
+         WHERE tool_name IS NOT NULL
+           AND ${wf.clause} ${cwdClause}
+         GROUP BY tool_name
+         ORDER BY total_input_tokens DESC
+         LIMIT 20`,
+      )
+      .all(...binds) as Array<{
+      tool_name: string
+      call_count: number
+      total_input_tokens: number
+      avg_input_tokens: number | null
+    }>
+    // Compute p50/p95 per tool in-process from a sorted values query.
+    // Avoids SQLite's lack of native percentile functions.
+    const tools = rows.map((row) => {
+      const values = (
+        db
+          .prepare(
+            `SELECT input_tokens AS v FROM otel_events e
+             ${join}
+             WHERE tool_name = ? AND input_tokens IS NOT NULL
+               AND ${wf.clause} ${cwdClause}
+             ORDER BY v`,
+          )
+          .all(row.tool_name, ...binds) as Array<{ v: number }>
+      ).map((r) => r.v)
+      const pickPercentile = (percentile: number) => {
+        if (values.length === 0) return null
+        const rank = Math.min(
+          Math.max(Math.ceil(values.length * percentile) - 1, 0),
+          values.length - 1,
+        )
+        return values[rank] ?? null
+      }
+      return {
+        ...row,
+        p50_input_tokens: pickPercentile(0.5),
+        p95_input_tokens: pickPercentile(0.95),
+      }
+    })
+    return c.json({ tools }, 200)
   })
 
   app.openapi(getSummary, (c) => {

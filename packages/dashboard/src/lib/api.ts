@@ -58,6 +58,8 @@ import type {
   TokensByModelRow,
   TokensByProjectResponse,
   TokensByProjectRow,
+  TokensByToolResponse,
+  TokensByToolRow,
   TokensCacheLeverageResponse,
   TokensPromptDistributionResponse,
   TokensQuery,
@@ -131,6 +133,8 @@ export type {
   TokensByModelRow,
   TokensByProjectResponse,
   TokensByProjectRow,
+  TokensByToolResponse,
+  TokensByToolRow,
   TokensCacheLeverageResponse,
   TokensPromptDistributionResponse,
   TokensQuery,
@@ -350,6 +354,8 @@ export const api = {
     ),
   tokensByModel: (q: TokensQuery) =>
     apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(q)}`),
+  tokensByTool: (q: TokensQuery) =>
+    apiFetch<TokensByToolResponse>(`/api/tokens/by-tool?${tokensQs(q)}`),
   tokensByProject: (q: TokensQuery) =>
     apiFetch<TokensByProjectResponse>(
       `/api/tokens/by-project?${tokensQs(q, { omitCwd: true })}`,
