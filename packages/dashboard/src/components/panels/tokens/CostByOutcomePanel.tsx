@@ -1,16 +1,11 @@
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
+import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip } from 'recharts'
 import {
   Card,
   CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/Card'
-import {
-  type ChartConfig,
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@/components/ui/Chart'
+import { type ChartConfig, ChartContainer } from '@/components/ui/Chart'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
@@ -37,6 +32,44 @@ function fmtCost(n: number): string {
   if (n >= 1) return `$${n.toFixed(2)}`
   if (n >= 0.001) return `$${n.toFixed(3)}`
   return '<$0.001'
+}
+
+type TooltipPayloadEntry = {
+  name: string
+  value: number
+  color?: string
+}
+
+function OutcomeTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: TooltipPayloadEntry[]
+  label?: string
+}) {
+  if (!(active && payload?.length)) return null
+  return (
+    <div className="rounded-md border border-border bg-card px-3 py-2 text-xs shadow-md">
+      <p className="mb-1 font-medium text-foreground">{label}</p>
+      {payload.map((entry) => (
+        <div key={entry.name} className="flex items-center gap-2">
+          <span
+            className="inline-block h-2 w-2 rounded-full"
+            style={{ background: entry.color }}
+          />
+          <span className="text-muted-foreground">
+            {OUTCOME_CONFIG[entry.name as keyof typeof OUTCOME_CONFIG]?.label ??
+              entry.name}
+          </span>
+          <span className="font-medium text-foreground">
+            {fmtCost(entry.value)}
+          </span>
+        </div>
+      ))}
+    </div>
+  )
 }
 
 export function CostByOutcomePanel({ query }: { query: TokensQuery }) {
@@ -88,17 +121,7 @@ export function CostByOutcomePanel({ query }: { query: TokensQuery }) {
                 tickLine={false}
                 width={52}
               />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    formatter={(v, k) => [
-                      fmtCost(typeof v === 'number' ? v : 0),
-                      OUTCOME_CONFIG[k as keyof typeof OUTCOME_CONFIG]?.label ??
-                        k,
-                    ]}
-                  />
-                }
-              />
+              <Tooltip content={<OutcomeTooltip />} />
               {OUTCOMES.map((outcome) => (
                 <Bar
                   key={outcome}

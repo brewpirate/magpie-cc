@@ -456,7 +456,8 @@ export function tokensRouter(db: Database) {
         `SELECT COALESCE(model, 'unknown') AS model,
            SUM(total_tokens) AS tokens,
            SUM(effective_tokens) AS effective_tokens,
-           SUM(cost_usd) AS cost_usd
+           SUM(cost_usd) AS cost_usd,
+           AVG(CASE WHEN total_tokens > 0 THEN CAST(output_tokens AS REAL) / total_tokens ELSE NULL END) AS avg_output_density
          FROM sessions
          WHERE ${wf.clause} ${cwdClause}
          GROUP BY model
@@ -467,6 +468,7 @@ export function tokensRouter(db: Database) {
       tokens: number
       effective_tokens: number
       cost_usd: number | null
+      avg_output_density: number | null
     }>
     const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0)
     const models = rows.map((r) => ({

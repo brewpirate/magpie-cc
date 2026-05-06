@@ -1,9 +1,5 @@
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@/components/ui/Chart'
+import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
+import { ChartContainer } from '@/components/ui/Chart'
 import type { ChartConfig } from '@/components/ui/Chart'
 import { Badge } from '@/components/ui/Badge'
 import {
@@ -112,7 +108,17 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
                 tickLine={false}
                 width={30}
               />
-              <ChartTooltip content={<ChartTooltipContent />} />
+              <Tooltip
+                contentStyle={{
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 6,
+                  fontSize: 12,
+                }}
+                labelStyle={{ color: 'var(--foreground)', fontWeight: 500 }}
+                itemStyle={{ color: 'var(--foreground)' }}
+                formatter={(v) => [v, 'Sessions']}
+              />
               <Bar dataKey="count" fill="var(--color-count)" />
             </BarChart>
           </ChartContainer>

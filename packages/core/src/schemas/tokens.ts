@@ -86,6 +86,7 @@ export const TokensByModelRowSchema = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number().nullable(),
   share: z.number(),
+  avg_output_density: z.number().nullable(),
 })
 export type TokensByModelRow = z.infer<typeof TokensByModelRowSchema>
 

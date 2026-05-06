@@ -16,6 +16,20 @@ function fmtCost(n: number | null): string {
   return `$${n.toFixed(2)}`
 }
 
+function fmtCostPerEffectiveToken(
+  costUsd: number | null,
+  effectiveTokens: number,
+): string {
+  if (costUsd == null || effectiveTokens === 0) return '—'
+  const microCost = (costUsd / effectiveTokens) * 1_000_000
+  return `$${microCost.toFixed(2)}/Mtok`
+}
+
+function fmtOutputDensityPct(density: number | null): string {
+  if (density == null) return '—'
+  return `${Math.round(density * 100)}% out`
+}
+
 export function TokensByModel({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensByModel(query)
   if (isLoading) return <SkeletonCard />
@@ -41,7 +55,9 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
             <div className="mb-1 flex justify-between">
               <span className="font-mono text-foreground">{m.model}</span>
               <span className="font-mono text-muted-foreground">
-                {fmtToks(m.effective_tokens)} · {fmtCost(m.cost_usd)}
+                {fmtToks(m.effective_tokens)} · {fmtCost(m.cost_usd)} ·{' '}
+                {fmtCostPerEffectiveToken(m.cost_usd, m.effective_tokens)} ·{' '}
+                {fmtOutputDensityPct(m.avg_output_density)}
               </span>
             </div>
             <div className="h-2 overflow-hidden rounded bg-muted">
