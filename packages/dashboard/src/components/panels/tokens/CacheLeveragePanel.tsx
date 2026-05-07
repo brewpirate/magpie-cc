@@ -16,15 +16,10 @@ import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensCacheLeverage } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
+import { fmtTokens } from '@/lib/format'
 
 function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
   return bucket === 'hour' ? ts.slice(5, 16) : ts.slice(5)
-}
-
-function fmtToks(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
 }
 
 const CHART_CONFIG = {
@@ -93,7 +88,7 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
               <YAxis
                 yAxisId="bill"
                 orientation="right"
-                tickFormatter={fmtToks}
+                tickFormatter={fmtTokens}
                 tick={{ fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}
@@ -106,7 +101,7 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
                       const n = typeof v === 'number' ? v : 0
                       return k === 'rate'
                         ? [`${n.toFixed(1)}%`, 'hit rate']
-                        : [fmtToks(n), 'billable']
+                        : [fmtTokens(n), 'billable']
                     }}
                   />
                 }

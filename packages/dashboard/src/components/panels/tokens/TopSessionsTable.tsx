@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/Table'
 import { useSessionDetails, useTokensSessions } from '@/hooks/useQueries'
 import type { TokensQuery, TokensSessionRow, TokensSort } from '@/lib/api'
+import { fmtCost, fmtTokens } from '@/lib/format'
 
 const COLS: Array<{ key: TokensSort; label: string; align: 'left' | 'right' }> =
   [
@@ -23,19 +24,9 @@ const COLS: Array<{ key: TokensSort; label: string; align: 'left' | 'right' }> =
     { key: 'started_at', label: 'When', align: 'right' },
   ]
 
+const LOW_OUTPUT_DENSITY_THRESHOLD = 0.05
+
 const PAGE_SIZE = 10
-
-function fmtNum(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
-}
-
-function fmtCost(n: number | null): string {
-  if (n == null) return '—'
-  if (n >= 100) return `$${n.toFixed(0)}`
-  return `$${n.toFixed(2)}`
-}
 
 function fmtWhen(ts: string | null): string {
   if (!ts) return '—'
@@ -49,6 +40,43 @@ function fmtWhen(ts: string | null): string {
 function shortCwd(c: string | null): string {
   if (!c) return '—'
   return c.replace(/^\/(?:home|Users)\/[^/]+/, '~')
+}
+
+function fmtCacheRoi(
+  cacheRead: number | null,
+  cacheCreate: number | null,
+): string {
+  if (cacheCreate == null || cacheCreate === 0) return '—'
+  const ratio = (cacheRead ?? 0) / cacheCreate
+  return `${ratio.toFixed(1)}×`
+}
+
+function fmtOutputDensity(
+  outputTokens: number | null,
+  totalTokens: number,
+): string {
+  if (outputTokens == null || totalTokens === 0) return '—'
+  return `${Math.round((outputTokens / totalTokens) * 100)}%`
+}
+
+function stopReasonLabel(reason: string | null): string | null {
+  if (reason === 'max_tokens') return 'truncated'
+  if (reason === 'rate_limit') return 'rate-ltd'
+  return null
+}
+
+const OUTLIER_COST_MULTIPLIER = 3
+
+function computeMedianCost(items: Array<{ cost_usd: number | null }>): number {
+  const costs = items
+    .map((s) => s.cost_usd)
+    .filter((c): c is number => c != null && c > 0)
+    .sort((a, b) => a - b)
+  if (costs.length === 0) return 0
+  const mid = Math.floor(costs.length / 2)
+  return costs.length % 2 === 0
+    ? ((costs[mid - 1] ?? 0) + (costs[mid] ?? 0)) / 2
+    : (costs[mid] ?? 0)
 }
 
 function SessionDrawer({
@@ -174,6 +202,9 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
   ) : null
   const tableContent = isLoading ? <Skeleton className="h-40" /> : tableError
 
+  const medianCost =
+    data && data.items.length > 0 ? computeMedianCost(data.items) : 0
+
   const tableData =
     !(isLoading || isError) && data && data.items.length > 0 ? (
       <>
@@ -182,6 +213,12 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
             <TableRow className="hover:bg-transparent">
               <TableHead className="px-2">Title / CWD</TableHead>
               <TableHead className="hidden px-2 sm:table-cell">Model</TableHead>
+              <TableHead className="hidden px-2 text-right lg:table-cell">
+                Cache ROI
+              </TableHead>
+              <TableHead className="hidden px-2 text-right lg:table-cell">
+                Output %
+              </TableHead>
               {COLS.map((col) => (
                 <TableHead
                   key={col.key}
@@ -210,8 +247,25 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                 className="cursor-pointer hover:bg-muted/50"
               >
                 <TableCell className="max-w-xs px-2">
-                  <div className="truncate text-foreground">
-                    {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="truncate text-foreground">
+                      {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
+                    </span>
+                    {(s.error_count ?? 0) > 0 && (
+                      <Badge color="red" className="h-4 px-1 text-xs">
+                        {s.error_count} err
+                      </Badge>
+                    )}
+                    {stopReasonLabel(s.stop_reason) && (
+                      <Badge color="amber" className="h-4 px-1 text-xs">
+                        {stopReasonLabel(s.stop_reason)}
+                      </Badge>
+                    )}
+                    {(s.compaction_count ?? 0) >= 2 && (
+                      <Badge color="amber" className="h-4 px-1 text-xs">
+                        {s.compaction_count}× compact
+                      </Badge>
+                    )}
                   </div>
                   <div className="truncate font-mono text-muted-foreground">
                     {shortCwd(s.cwd)}
@@ -220,14 +274,41 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                 <TableCell className="hidden px-2 font-mono text-muted-foreground sm:table-cell">
                   {s.model ?? '—'}
                 </TableCell>
+                <TableCell className="hidden px-2 text-right font-mono text-muted-foreground lg:table-cell">
+                  {fmtCacheRoi(s.cache_read_tokens, s.cache_create_tokens)}
+                </TableCell>
+                <TableCell
+                  className={`hidden px-2 text-right font-mono lg:table-cell ${
+                    s.output_tokens != null &&
+                    s.total_tokens > 0 &&
+                    s.output_tokens / s.total_tokens <
+                      LOW_OUTPUT_DENSITY_THRESHOLD
+                      ? 'text-status-amber'
+                      : 'text-muted-foreground'
+                  }`}
+                >
+                  {fmtOutputDensity(s.output_tokens, s.total_tokens)}
+                </TableCell>
                 <TableCell className="px-2 text-right font-mono">
-                  {fmtNum(s.effective_tokens)}
+                  {fmtTokens(s.effective_tokens)}
                 </TableCell>
                 <TableCell className="px-2 text-right font-mono text-muted-foreground">
-                  {fmtNum(s.total_tokens)}
+                  {fmtTokens(s.total_tokens)}
                 </TableCell>
                 <TableCell className="px-2 text-right font-mono">
-                  {fmtCost(s.cost_usd)}
+                  <span className="inline-flex items-center gap-1">
+                    {medianCost > 0 &&
+                      s.cost_usd != null &&
+                      s.cost_usd > OUTLIER_COST_MULTIPLIER * medianCost && (
+                        <span
+                          className="text-status-amber"
+                          title="3× median cost for this page"
+                        >
+                          ⚠
+                        </span>
+                      )}
+                    {fmtCost(s.cost_usd)}
+                  </span>
                 </TableCell>
                 <TableCell className="px-2 text-right font-mono text-muted-foreground">
                   {fmtWhen(s.started_at)}

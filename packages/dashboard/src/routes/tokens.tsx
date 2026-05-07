@@ -1,9 +1,12 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
+import { CompactionCliffPanel } from '@/components/panels/tokens/CompactionCliffPanel'
+import { CostByOutcomePanel } from '@/components/panels/tokens/CostByOutcomePanel'
 import { NestedTreemapCard } from '@/components/panels/tokens/NestedTreemapCard'
 import { EffectiveVsRawPanel } from '@/components/panels/tokens/EffectiveVsRawPanel'
 import { PromptDistributionChart } from '@/components/panels/tokens/PromptDistributionChart'
 import { TokensByModel } from '@/components/panels/tokens/TokensByModel'
+import { TokensByToolPanel } from '@/components/panels/tokens/TokensByToolPanel'
 import { TokensByProject } from '@/components/panels/tokens/TokensByProject'
 import { TokensKpiStrip } from '@/components/panels/tokens/TokensKpiStrip'
 import { TokensTimeline } from '@/components/panels/tokens/TokensTimeline'
@@ -91,6 +94,10 @@ function TokensPage() {
         <CacheLeveragePanel query={query} />
         <EffectiveVsRawPanel query={query} />
       </div>
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <CompactionCliffPanel query={query} />
+        <CostByOutcomePanel query={query} />
+      </div>
       <div
         className={`grid grid-cols-1 ${search.cwd ? '' : 'lg:grid-cols-2'} gap-4`}
       >
@@ -110,6 +117,7 @@ function TokensPage() {
         onSelectCwd={(cwd) => navigate({ search: { ...search, cwd } })}
       />
       <TopSessionsTable query={query} />
+      <TokensByToolPanel query={query} />
       <PromptDistributionChart query={query} />
     </div>
   )

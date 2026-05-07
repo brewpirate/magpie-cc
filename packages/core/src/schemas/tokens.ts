@@ -25,6 +25,7 @@ export type TokensTimelinePoint = z.infer<typeof TokensTimelinePointSchema>
 export const TokensTimelineResponseSchema = z.object({
   bucket: z.enum(['hour', 'day']),
   points: z.array(TokensTimelinePointSchema),
+  source: z.enum(['otel', 'sessions']),
 })
 export type TokensTimelineResponse = z.infer<
   typeof TokensTimelineResponseSchema
@@ -45,6 +46,14 @@ export const TokensSummaryResponseSchema = z.object({
       ts: z.string(),
     })
     .nullable(),
+  previous_period: z
+    .object({
+      total_tokens: z.number(),
+      effective_tokens: z.number(),
+      cache_read_share: z.number().nullable(),
+      cost_usd: z.number(),
+    })
+    .nullable(),
 })
 export type TokensSummaryResponse = z.infer<typeof TokensSummaryResponseSchema>
 
@@ -60,6 +69,12 @@ export const TokensSessionRowSchema = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number().nullable(),
   started_at: z.string().nullable(),
+  error_count: z.number().nullable(),
+  stop_reason: z.string().nullable(),
+  output_tokens: z.number().nullable(),
+  cache_read_tokens: z.number().nullable(),
+  cache_create_tokens: z.number().nullable(),
+  compaction_count: z.number().nullable(),
 })
 export type TokensSessionRow = z.infer<typeof TokensSessionRowSchema>
 
@@ -80,6 +95,7 @@ export const TokensByModelRowSchema = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number().nullable(),
   share: z.number(),
+  avg_output_density: z.number().nullable(),
 })
 export type TokensByModelRow = z.infer<typeof TokensByModelRowSchema>
 
@@ -130,6 +146,26 @@ export type TokensCacheLeverageResponse = z.infer<
 // ---- /tokens/prompt-distribution ----
 
 /** Distribution of per-prompt input sizes from otel_events. */
+// ---- /tokens/by-tool ----
+
+/** Per-tool token attribution: call count, total + p50/p95 input tokens. */
+export const TokensByToolRowSchema = z.object({
+  tool_name: z.string(),
+  call_count: z.number(),
+  total_input_tokens: z.number(),
+  avg_input_tokens: z.number().nullable(),
+  p50_input_tokens: z.number().nullable(),
+  p95_input_tokens: z.number().nullable(),
+})
+export type TokensByToolRow = z.infer<typeof TokensByToolRowSchema>
+
+export const TokensByToolResponseSchema = z.object({
+  tools: z.array(TokensByToolRowSchema),
+})
+export type TokensByToolResponse = z.infer<typeof TokensByToolResponseSchema>
+
+// ---- /tokens/prompt-distribution ----
+
 export const TokensPromptDistributionResponseSchema = z.object({
   n: z.number(),
   low_sample: z.boolean(),

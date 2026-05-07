@@ -1,3 +1,5 @@
+import type React from 'react'
+
 export function Tile({
   label,
   value,
@@ -7,7 +9,7 @@ export function Tile({
   label: string
   value: string
   danger?: boolean
-  sublabel?: string
+  sublabel?: React.ReactNode
 }) {
   return (
     <div className="flex animate-fade-in flex-col gap-1 rounded-card border border-border bg-card p-5">
@@ -17,7 +19,7 @@ export function Tile({
       >
         {value}
       </span>
-      {sublabel && (
+      {sublabel != null && (
         <span className="text-muted-foreground text-xs">{sublabel}</span>
       )}
     </div>

@@ -19,6 +19,7 @@ import {
   useToolLatency,
 } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
+import { fmtTokens } from '@/lib/format'
 
 type GroupBy = 'project' | 'model' | 'sessions' | 'tools'
 type Metric = 'effective' | 'total'
@@ -28,12 +29,6 @@ interface TreemapItem {
   size: number
   sublabel?: string
   [key: string]: unknown
-}
-
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
 }
 
 function shortName(path: string | null | undefined): string {
@@ -212,10 +207,15 @@ export function NestedTreemapCard({
   const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 })
   const containerRef = useRef<HTMLDivElement>(null)
 
-  function handleMouseMove(e: React.MouseEvent<HTMLDivElement>) {
-    if (!containerRef.current) return
-    const rect = containerRef.current.getBoundingClientRect()
-    setTooltipPosition({ x: e.clientX - rect.left, y: e.clientY - rect.top })
+  function handleTreemapMouseEnter(
+    node: TreemapNode,
+    e: React.MouseEvent<SVGGraphicsElement>,
+  ) {
+    if (containerRef.current) {
+      const rect = containerRef.current.getBoundingClientRect()
+      setTooltipPosition({ x: e.clientX - rect.left, y: e.clientY - rect.top })
+    }
+    setHoveredNode(node)
   }
 
   // When a cwd filter becomes active, project view is useless — switch to sessions
@@ -298,11 +298,7 @@ export function NestedTreemapCard({
             No data for this range
           </div>
         ) : (
-          <div
-            ref={containerRef}
-            className="relative"
-            onMouseMove={handleMouseMove}
-          >
+          <div ref={containerRef} className="relative">
             <ResponsiveContainer width="100%" height={280}>
               <Treemap
                 data={items}
@@ -312,7 +308,7 @@ export function NestedTreemapCard({
                 onClick={(node) =>
                   handleCellClick(node as unknown as TreemapItem)
                 }
-                onMouseEnter={(node) => setHoveredNode(node)}
+                onMouseEnter={handleTreemapMouseEnter}
                 onMouseLeave={() => setHoveredNode(null)}
                 style={isProjectClickable ? { cursor: 'pointer' } : undefined}
               />

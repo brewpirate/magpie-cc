@@ -3,17 +3,20 @@ import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensByModel } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
+import { fmtCost, fmtTokens } from '@/lib/format'
 
-function fmtToks(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
+function fmtCostPerEffectiveToken(
+  costUsd: number | null,
+  effectiveTokens: number,
+): string {
+  if (costUsd == null || effectiveTokens === 0) return '—'
+  const microCost = (costUsd / effectiveTokens) * 1_000_000
+  return `$${microCost.toFixed(2)}/Mtok`
 }
 
-function fmtCost(n: number | null): string {
-  if (n == null) return '—'
-  if (n >= 100) return `$${n.toFixed(0)}`
-  return `$${n.toFixed(2)}`
+function fmtOutputDensityPct(density: number | null): string {
+  if (density == null) return '—'
+  return `${Math.round(density * 100)}% out`
 }
 
 export function TokensByModel({ query }: { query: TokensQuery }) {
@@ -41,7 +44,9 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
             <div className="mb-1 flex justify-between">
               <span className="font-mono text-foreground">{m.model}</span>
               <span className="font-mono text-muted-foreground">
-                {fmtToks(m.effective_tokens)} · {fmtCost(m.cost_usd)}
+                {fmtTokens(m.effective_tokens)} · {fmtCost(m.cost_usd)} ·{' '}
+                {fmtCostPerEffectiveToken(m.cost_usd, m.effective_tokens)} ·{' '}
+                {fmtOutputDensityPct(m.avg_output_density)}
               </span>
             </div>
             <div className="h-2 overflow-hidden rounded bg-muted">

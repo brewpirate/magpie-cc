@@ -4,6 +4,7 @@ import {
   ErrorSchema,
   TokensByModelResponseSchema,
   TokensByProjectResponseSchema,
+  TokensByToolResponseSchema,
   TokensCacheLeverageResponseSchema,
   TokensPromptDistributionResponseSchema,
   TokensSessionsResponseSchema,
@@ -136,6 +137,33 @@ const getByProject = createRoute({
       content: {
         'application/json': {
           schema: TokensByProjectResponseSchema,
+        },
+      },
+      description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid query parameters',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Internal error',
+    },
+  },
+})
+
+const getByTool = createRoute({
+  method: 'get',
+  path: '/tokens/by-tool',
+  tags: ['Tokens'],
+  summary:
+    'Per-tool input token attribution over the window. Shows which tools inflate prompts most — call count, total input tokens, p50/p95. Requires OTEL_LOG_TOOL_DETAILS=1. Top 20 tools by total input tokens.',
+  request: { query: TokensQ },
+  responses: {
+    200: {
+      content: {
+        'application/json': {
+          schema: TokensByToolResponseSchema,
         },
       },
       description: 'OK',
@@ -372,12 +400,69 @@ export function tokensRouter(db: Database) {
     const err = validateWindow(q)
     if (err) return c.json({ error: err }, 400)
     const w = parseRangeQuery(q)
-    const points = queryTimeline(db, w, q.cwd)
-    return c.json({ bucket: w.bucket, points }, 200)
+    const otelPoints = queryTimeline(db, w, q.cwd)
+
+    // Sessions fallback: if OTEL has no non-zero buckets in the hourly window,
+    // use sessions grouped by hour instead. Sessions have coarser granularity
+    // (one row per session, not per API call) so this label should be surfaced
+    // in the UI. Only applicable to the hourly branch — the daily branch already
+    // reads sessions.
+    const hasOtelData =
+      w.bucket !== 'hour' || otelPoints.some((p) => p.input + p.output > 0)
+
+    if (hasOtelData) {
+      return c.json(
+        {
+          bucket: w.bucket,
+          points: otelPoints,
+          source: 'otel' as const,
+        },
+        200,
+      )
+    }
+
+    // Sessions-based hourly fallback. Uses started_at for bucketing — tokens
+    // are attributed to the session start hour, not the API call hour.
+    const bx = bucketExpr({ column: 'started_at', bucket: 'hour' })
+    const wf = buildDateFilter({ column: 'started_at', range: w })
+    const cwdClause = q.cwd ? 'AND cwd = ?' : ''
+    const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+    const sessionPoints = db
+      .prepare(
+        `SELECT ${bx} AS ts,
+           COALESCE(SUM(input_tokens),0) AS input,
+           COALESCE(SUM(output_tokens),0) AS output,
+           COALESCE(SUM(cache_read_tokens),0) AS cache_read,
+           COALESCE(SUM(cache_create_tokens),0) AS cache_create,
+           SUM(cost_usd) AS cost_usd
+         FROM sessions
+         WHERE ${wf.clause} ${cwdClause}
+         GROUP BY ts
+         ORDER BY ts`,
+      )
+      .all(...binds) as Array<{
+      ts: string
+      input: number
+      output: number
+      cache_read: number
+      cache_create: number
+      cost_usd: number | null
+    }>
+
+    return c.json(
+      {
+        bucket: w.bucket,
+        points: sessionPoints,
+        source: 'sessions' as const,
+      },
+      200,
+    )
   })
 
   app.openapi(getPromptDistribution, (c) => {
     const q = c.req.valid('query')
+    const err = validateWindow(q)
+    if (err) return c.json({ error: err }, 400)
     const w = parseRangeQuery(q)
     const wf = buildDateFilter({ column: 'e.timestamp', range: w })
     const join = q.cwd ? 'JOIN sessions s USING (session_id)' : ''
@@ -456,7 +541,8 @@ export function tokensRouter(db: Database) {
         `SELECT COALESCE(model, 'unknown') AS model,
            SUM(total_tokens) AS tokens,
            SUM(effective_tokens) AS effective_tokens,
-           SUM(cost_usd) AS cost_usd
+           SUM(cost_usd) AS cost_usd,
+           AVG(CASE WHEN total_tokens > 0 THEN CAST(output_tokens AS REAL) / total_tokens ELSE NULL END) AS avg_output_density
          FROM sessions
          WHERE ${wf.clause} ${cwdClause}
          GROUP BY model
@@ -467,6 +553,7 @@ export function tokensRouter(db: Database) {
       tokens: number
       effective_tokens: number
       cost_usd: number | null
+      avg_output_density: number | null
     }>
     const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0)
     const models = rows.map((r) => ({
@@ -603,8 +690,12 @@ export function tokensRouter(db: Database) {
     const itemsBinds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
     const items = db
       .prepare(
-        `SELECT session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at
-         FROM sessions
+        `SELECT session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at,
+                error_count, stop_reason, output_tokens, cache_read_tokens, cache_create_tokens,
+                (SELECT COUNT(*) FROM otel_events oe
+                 WHERE oe.session_id = s.session_id
+                   AND oe.event_name = 'compaction') AS compaction_count
+         FROM sessions s
          WHERE ${wf.clause} ${cwdClause}
          ORDER BY ${orderCol} DESC NULLS LAST
          LIMIT ? OFFSET ?`,
@@ -618,6 +709,12 @@ export function tokensRouter(db: Database) {
       effective_tokens: number
       cost_usd: number | null
       started_at: string | null
+      error_count: number | null
+      stop_reason: string | null
+      output_tokens: number | null
+      cache_read_tokens: number | null
+      cache_create_tokens: number | null
+      compaction_count: number | null
     }>
     const total = (
       db
@@ -627,6 +724,87 @@ export function tokensRouter(db: Database) {
         .get(...itemsBinds) as { n: number }
     ).n
     return c.json({ items, total }, 200)
+  })
+
+  app.openapi(getByTool, (c) => {
+    const q = c.req.valid('query')
+    const err = validateWindow(q)
+    if (err) return c.json({ error: err }, 400)
+    const w = parseRangeQuery(q)
+    const wf = buildDateFilter({ column: 'e.timestamp', range: w })
+    const join = q.cwd ? 'JOIN sessions s USING (session_id)' : ''
+    const cwdClause = q.cwd ? 'AND s.cwd = ?' : ''
+    const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+    // Aggregate call count and total input tokens per tool. Rows with NULL
+    // input_tokens are included in call_count but not in the average.
+    const rows = db
+      .prepare(
+        `SELECT e.tool_name,
+           COUNT(*) AS call_count,
+           COALESCE(SUM(e.input_tokens), 0) AS total_input_tokens,
+           AVG(e.input_tokens) AS avg_input_tokens
+         FROM otel_events e
+         ${join}
+         WHERE e.tool_name IS NOT NULL
+           AND ${wf.clause} ${cwdClause}
+         GROUP BY e.tool_name
+         ORDER BY total_input_tokens DESC
+         LIMIT 20`,
+      )
+      .all(...binds) as Array<{
+      tool_name: string
+      call_count: number
+      total_input_tokens: number
+      avg_input_tokens: number | null
+    }>
+    if (rows.length === 0) return c.json({ tools: [] }, 200)
+
+    // Single query for all tool percentile values — one round-trip instead of
+    // one per tool. Results arrive pre-sorted (tool_name, v) so grouping in JS
+    // is a linear scan with no extra sort.
+    const allValues = db
+      .prepare(
+        `SELECT e.tool_name, e.input_tokens AS v
+         FROM otel_events e
+         ${join}
+         WHERE e.tool_name IN (${rows.map(() => '?').join(',')})
+           AND e.input_tokens IS NOT NULL
+           AND ${wf.clause} ${cwdClause}
+         ORDER BY e.tool_name, v`,
+      )
+      .all(...rows.map((r) => r.tool_name), ...binds) as Array<{
+      tool_name: string
+      v: number
+    }>
+
+    const valuesByTool = new Map<string, number[]>()
+    for (const { tool_name, v } of allValues) {
+      const existing = valuesByTool.get(tool_name)
+      if (existing) {
+        existing.push(v)
+      } else {
+        valuesByTool.set(tool_name, [v])
+      }
+    }
+
+    const pickPercentile = (values: number[], percentile: number) => {
+      if (values.length === 0) return null
+      const rank = Math.min(
+        Math.max(Math.ceil(values.length * percentile) - 1, 0),
+        values.length - 1,
+      )
+      return values[rank] ?? null
+    }
+
+    const tools = rows.map((row) => {
+      const values = valuesByTool.get(row.tool_name) ?? []
+      return {
+        ...row,
+        p50_input_tokens: pickPercentile(values, 0.5),
+        p95_input_tokens: pickPercentile(values, 0.95),
+      }
+    })
+    return c.json({ tools }, 200)
   })
 
   app.openapi(getSummary, (c) => {
@@ -653,6 +831,45 @@ export function tokensRouter(db: Database) {
     // cache. The previous "savings_pct" framing was misleading.
     const cacheReadShare = total > 0 ? cacheRead / total : null
     const peak = queryPeakBurn(db, w, q.cwd)
+
+    // Previous period: same width shifted back by windowSeconds. Only computed
+    // for bounded ranges (fromIso/toIso non-null). The 'all' preset returns
+    // null for previous_period since there is no prior equivalent window.
+    let previousPeriod = null
+    if (w.fromIso !== null && w.toIso !== null && w.windowSeconds > 0) {
+      const prevToMs = Date.parse(w.fromIso)
+      const prevFromMs = prevToMs - w.windowSeconds * 1000
+      const prevRange: ResolvedRange = {
+        fromIso: new Date(prevFromMs).toISOString(),
+        toIso: w.fromIso,
+        bucket: w.bucket,
+        windowSeconds: w.windowSeconds,
+      }
+      const prevPoints = queryTimeline(db, prevRange, q.cwd)
+      let prevInput = 0,
+        prevOutput = 0,
+        prevCacheRead = 0,
+        prevCacheCreate = 0,
+        prevCost = 0
+      for (const p of prevPoints) {
+        prevInput += p.input ?? 0
+        prevOutput += p.output ?? 0
+        prevCacheRead += p.cache_read ?? 0
+        prevCacheCreate += p.cache_create ?? 0
+        prevCost += p.cost_usd ?? 0
+      }
+      const prevTotal = prevInput + prevOutput + prevCacheRead + prevCacheCreate
+      const prevEffective = prevInput + prevOutput + prevCacheCreate
+      const prevCacheReadShare =
+        prevTotal > 0 ? prevCacheRead / prevTotal : null
+      previousPeriod = {
+        total_tokens: prevTotal,
+        effective_tokens: prevEffective,
+        cache_read_share: prevCacheReadShare,
+        cost_usd: prevCost,
+      }
+    }
+
     return c.json(
       {
         total_tokens: total,
@@ -660,6 +877,7 @@ export function tokensRouter(db: Database) {
         cache_read_share: cacheReadShare,
         cost_usd: cost,
         peak_burn_rate: peak,
+        previous_period: previousPeriod,
       },
       200,
     )

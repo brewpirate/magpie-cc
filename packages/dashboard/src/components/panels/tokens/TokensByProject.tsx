@@ -8,18 +8,7 @@ import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensByProject } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-
-function fmtToks(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
-}
-
-function fmtCost(n: number | null): string {
-  if (n == null) return '—'
-  if (n >= 100) return `$${n.toFixed(0)}`
-  return `$${n.toFixed(2)}`
-}
+import { fmtCost, fmtTokens } from '@/lib/format'
 
 function shortCwd(c: string): string {
   return c.replace(/^\/(?:home|Users)\/[^/]+/, '~')
@@ -74,7 +63,7 @@ export function TokensByProject({
                   {isOther ? 'other' : shortCwd(p.cwd)}
                 </span>
                 <span className="shrink-0 font-mono text-muted-foreground">
-                  {fmtToks(p.effective_tokens)} · {fmtCost(p.cost_usd)}
+                  {fmtTokens(p.effective_tokens)} · {fmtCost(p.cost_usd)}
                 </span>
               </div>
               <div className="h-1.5 overflow-hidden rounded bg-muted">

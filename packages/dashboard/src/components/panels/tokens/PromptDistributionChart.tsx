@@ -1,9 +1,5 @@
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from 'recharts'
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@/components/ui/Chart'
+import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
+import { ChartContainer } from '@/components/ui/Chart'
 import type { ChartConfig } from '@/components/ui/Chart'
 import { Badge } from '@/components/ui/Badge'
 import {
@@ -16,16 +12,11 @@ import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensPromptDistribution } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-
-function fmtToks(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
-}
+import { fmtTokens } from '@/lib/format'
 
 function fmtBin(lo: number, hi: number): string {
-  if (hi < 0) return `${fmtToks(lo)}+`
-  return `${fmtToks(lo)}–${fmtToks(hi)}`
+  if (hi < 0) return `${fmtTokens(lo)}+`
+  return `${fmtTokens(lo)}–${fmtTokens(hi)}`
 }
 
 const CHART_CONFIG = {
@@ -71,19 +62,19 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
         <div className="rounded bg-muted p-2">
           <span className="kicker">p50</span>
           <p className="mt-0.5 font-mono text-foreground">
-            {data.p50 != null ? fmtToks(data.p50) : '—'}
+            {data.p50 != null ? fmtTokens(data.p50) : '—'}
           </p>
         </div>
         <div className="rounded bg-muted p-2">
           <span className="kicker">p95</span>
           <p className="mt-0.5 font-mono text-foreground">
-            {data.p95 != null ? fmtToks(data.p95) : '—'}
+            {data.p95 != null ? fmtTokens(data.p95) : '—'}
           </p>
         </div>
         <div className="rounded bg-muted p-2">
           <span className="kicker">max</span>
           <p className="mt-0.5 font-mono text-foreground">
-            {data.max != null ? fmtToks(data.max) : '—'}
+            {data.max != null ? fmtTokens(data.max) : '—'}
           </p>
         </div>
       </div>
@@ -112,7 +103,17 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
                 tickLine={false}
                 width={30}
               />
-              <ChartTooltip content={<ChartTooltipContent />} />
+              <Tooltip
+                contentStyle={{
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 6,
+                  fontSize: 12,
+                }}
+                labelStyle={{ color: 'var(--foreground)', fontWeight: 500 }}
+                itemStyle={{ color: 'var(--foreground)' }}
+                formatter={(v) => [v, 'Sessions']}
+              />
               <Bar dataKey="count" fill="var(--color-count)" />
             </BarChart>
           </ChartContainer>

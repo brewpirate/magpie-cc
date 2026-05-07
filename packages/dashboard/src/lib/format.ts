@@ -28,3 +28,29 @@ export function fmtK(n: number): string {
   if (n >= 1000) return `${(n / 1000).toFixed(0)}K`
   return String(n)
 }
+
+/**
+ * Formats a token count with K/M suffixes. Returns '—' for null/undefined.
+ *
+ * @param n - Token count or null/undefined
+ * @returns Formatted string like "1.2M", "500K", "42", or "—"
+ */
+export function fmtTokens(n: number | null | undefined): string {
+  if (n == null) return '—'
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
+  return String(n)
+}
+
+/**
+ * Formats a USD cost value. Returns '—' for null/undefined.
+ * Omits cents for amounts ≥$100 to keep the display compact.
+ *
+ * @param n - Cost in USD or null/undefined
+ * @returns Formatted string like "$1,234", "$12.34", or "—"
+ */
+export function fmtCost(n: number | null | undefined): string {
+  if (n == null) return '—'
+  if (n >= 100) return `$${n.toFixed(0)}`
+  return `$${n.toFixed(2)}`
+}
