@@ -25,7 +25,7 @@ export type TokensTimelinePoint = z.infer<typeof TokensTimelinePointSchema>
 export const TokensTimelineResponseSchema = z.object({
   bucket: z.enum(['hour', 'day']),
   points: z.array(TokensTimelinePointSchema),
-  using_sessions_fallback: z.boolean(),
+  source: z.enum(['otel', 'sessions']),
 })
 export type TokensTimelineResponse = z.infer<
   typeof TokensTimelineResponseSchema

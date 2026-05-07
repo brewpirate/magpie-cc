@@ -75,6 +75,7 @@ function OutcomeTooltip({
 export function CostByOutcomePanel({ query }: { query: TokensQuery }) {
   const range = 'range' in query ? query.range : '7d'
   const { data, isLoading, isError, error } = useCostByOutcome(range)
+  if (!('range' in query)) return null
 
   if (isLoading) return <SkeletonCard />
   if (isError) return <PanelError error={error} label="cost by outcome" />

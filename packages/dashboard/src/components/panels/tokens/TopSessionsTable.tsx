@@ -57,7 +57,7 @@ function fmtCacheRoi(
   cacheRead: number | null,
   cacheCreate: number | null,
 ): string {
-  if (cacheCreate == null || cacheCreate === 0) return '0×'
+  if (cacheCreate == null || cacheCreate === 0) return '—'
   const ratio = (cacheRead ?? 0) / cacheCreate
   return `${ratio.toFixed(1)}×`
 }
@@ -313,7 +313,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                       s.cost_usd > OUTLIER_COST_MULTIPLIER * medianCost && (
                         <span
                           className="text-status-amber"
-                          title="Cost outlier: >3× page median"
+                          title="3× median cost for this page"
                         >
                           ⚠
                         </span>

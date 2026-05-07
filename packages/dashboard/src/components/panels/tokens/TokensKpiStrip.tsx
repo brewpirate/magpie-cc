@@ -1,3 +1,4 @@
+import type React from 'react'
 import { PanelError } from '@/components/ui/PanelError'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Tile } from '@/components/ui/Tile'
@@ -20,11 +21,19 @@ function fmtBurn(n: number): string {
   return `${n} tok/min`
 }
 
-function fmtDelta(current: number, previous: number): string {
-  if (previous === 0) return ''
+function deltaBadge(
+  current: number,
+  previous: number,
+): React.ReactNode | undefined {
+  if (previous === 0) return undefined
   const pct = ((current - previous) / previous) * 100
-  const sign = pct >= 0 ? '↑' : '↓'
-  return `${sign}${Math.abs(pct).toFixed(0)}% vs prior period`
+  const isPositive = pct >= 0
+  return (
+    <span className={isPositive ? 'text-status-green' : 'text-status-red'}>
+      {isPositive ? '↑' : '↓'}
+      {Math.abs(pct).toFixed(0)}% vs prior period
+    </span>
+  )
 }
 
 export function TokensKpiStrip({ query }: { query: TokensQuery }) {
@@ -62,7 +71,8 @@ export function TokensKpiStrip({ query }: { query: TokensQuery }) {
         value={fmtTokens(data.total_tokens)}
         sublabel={
           previous
-            ? fmtDelta(data.total_tokens, previous.total_tokens) || readShare
+            ? (deltaBadge(data.total_tokens, previous.total_tokens) ??
+              readShare)
             : readShare
         }
       />
@@ -71,7 +81,7 @@ export function TokensKpiStrip({ query }: { query: TokensQuery }) {
         value={fmtTokens(data.effective_tokens)}
         sublabel={
           previous
-            ? fmtDelta(data.effective_tokens, previous.effective_tokens)
+            ? deltaBadge(data.effective_tokens, previous.effective_tokens)
             : undefined
         }
       />
@@ -79,7 +89,7 @@ export function TokensKpiStrip({ query }: { query: TokensQuery }) {
         label="cost"
         value={fmtCost(data.cost_usd)}
         sublabel={
-          previous ? fmtDelta(data.cost_usd, previous.cost_usd) : undefined
+          previous ? deltaBadge(data.cost_usd, previous.cost_usd) : undefined
         }
       />
       <Tile

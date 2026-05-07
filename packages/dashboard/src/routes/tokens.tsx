@@ -94,7 +94,10 @@ function TokensPage() {
         <CacheLeveragePanel query={query} />
         <EffectiveVsRawPanel query={query} />
       </div>
-      <CompactionCliffPanel query={query} />
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <CompactionCliffPanel query={query} />
+        <CostByOutcomePanel query={query} />
+      </div>
       <div
         className={`grid grid-cols-1 ${search.cwd ? '' : 'lg:grid-cols-2'} gap-4`}
       >
@@ -113,7 +116,6 @@ function TokensPage() {
         query={query}
         onSelectCwd={(cwd) => navigate({ search: { ...search, cwd } })}
       />
-      <CostByOutcomePanel query={query} />
       <TopSessionsTable query={query} />
       <TokensByToolPanel query={query} />
       <PromptDistributionChart query={query} />

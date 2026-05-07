@@ -415,7 +415,7 @@ export function tokensRouter(db: Database) {
         {
           bucket: w.bucket,
           points: otelPoints,
-          using_sessions_fallback: false,
+          source: 'otel' as const,
         },
         200,
       )
@@ -453,7 +453,7 @@ export function tokensRouter(db: Database) {
       {
         bucket: w.bucket,
         points: sessionPoints,
-        using_sessions_fallback: true,
+        source: 'sessions' as const,
       },
       200,
     )
@@ -461,6 +461,8 @@ export function tokensRouter(db: Database) {
 
   app.openapi(getPromptDistribution, (c) => {
     const q = c.req.valid('query')
+    const err = validateWindow(q)
+    if (err) return c.json({ error: err }, 400)
     const w = parseRangeQuery(q)
     const wf = buildDateFilter({ column: 'e.timestamp', range: w })
     const join = q.cwd ? 'JOIN sessions s USING (session_id)' : ''
@@ -753,32 +755,51 @@ export function tokensRouter(db: Database) {
       total_input_tokens: number
       avg_input_tokens: number | null
     }>
-    // Compute p50/p95 per tool in-process from a sorted values query.
-    // Avoids SQLite's lack of native percentile functions.
-    const tools = rows.map((row) => {
-      const values = (
-        db
-          .prepare(
-            `SELECT input_tokens AS v FROM otel_events e
-             ${join}
-             WHERE tool_name = ? AND input_tokens IS NOT NULL
-               AND ${wf.clause} ${cwdClause}
-             ORDER BY v`,
-          )
-          .all(row.tool_name, ...binds) as Array<{ v: number }>
-      ).map((r) => r.v)
-      const pickPercentile = (percentile: number) => {
-        if (values.length === 0) return null
-        const rank = Math.min(
-          Math.max(Math.ceil(values.length * percentile) - 1, 0),
-          values.length - 1,
-        )
-        return values[rank] ?? null
+    if (rows.length === 0) return c.json({ tools: [] }, 200)
+
+    // Single query for all tool percentile values — one round-trip instead of
+    // one per tool. Results arrive pre-sorted (tool_name, v) so grouping in JS
+    // is a linear scan with no extra sort.
+    const allValues = db
+      .prepare(
+        `SELECT tool_name, input_tokens AS v
+         FROM otel_events e
+         ${join}
+         WHERE tool_name IN (${rows.map(() => '?').join(',')})
+           AND input_tokens IS NOT NULL
+           AND ${wf.clause} ${cwdClause}
+         ORDER BY tool_name, v`,
+      )
+      .all(...rows.map((r) => r.tool_name), ...binds) as Array<{
+      tool_name: string
+      v: number
+    }>
+
+    const valuesByTool = new Map<string, number[]>()
+    for (const { tool_name, v } of allValues) {
+      const existing = valuesByTool.get(tool_name)
+      if (existing) {
+        existing.push(v)
+      } else {
+        valuesByTool.set(tool_name, [v])
       }
+    }
+
+    const pickPercentile = (values: number[], percentile: number) => {
+      if (values.length === 0) return null
+      const rank = Math.min(
+        Math.max(Math.ceil(values.length * percentile) - 1, 0),
+        values.length - 1,
+      )
+      return values[rank] ?? null
+    }
+
+    const tools = rows.map((row) => {
+      const values = valuesByTool.get(row.tool_name) ?? []
       return {
         ...row,
-        p50_input_tokens: pickPercentile(0.5),
-        p95_input_tokens: pickPercentile(0.95),
+        p50_input_tokens: pickPercentile(values, 0.5),
+        p95_input_tokens: pickPercentile(values, 0.95),
       }
     })
     return c.json({ tools }, 200)

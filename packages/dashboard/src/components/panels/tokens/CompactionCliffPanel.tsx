@@ -4,6 +4,7 @@ import {
   CardTitle,
   CardDescription,
 } from '@/components/ui/Card'
+import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import {
   Table,
@@ -33,9 +34,11 @@ function fmtCost(n: number | null | undefined): string {
 
 export function CompactionCliffPanel({ query }: { query: TokensQuery }) {
   const range = 'range' in query ? query.range : '7d'
-  const { data, isLoading } = useCompactionCliff(range)
+  const { data, isLoading, isError, error } = useCompactionCliff(range)
+  if (!('range' in query)) return null
 
   if (isLoading) return <SkeletonCard />
+  if (isError) return <PanelError error={error} label="compaction cliff" />
   if (!data || data.sessions.length === 0) return null
 
   return (

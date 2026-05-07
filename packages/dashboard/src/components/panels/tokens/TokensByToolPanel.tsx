@@ -12,7 +12,11 @@ import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensByTool } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 
-function fmtToks(n: number): string {
+const CHART_TOP_TOOLS_COUNT = 15
+const TABLE_TOP_TOOLS_COUNT = 10
+const CHART_HEIGHT_PX = 240
+
+function fmtTokens(n: number): string {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
   if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
   return String(n)
@@ -31,7 +35,7 @@ export function TokensByToolPanel({ query }: { query: TokensQuery }) {
   if (isError) return <PanelError error={error} label="by tool" />
   if (!data || data.tools.length === 0) return null
 
-  const chartData = data.tools.slice(0, 15).map((tool) => ({
+  const chartData = data.tools.slice(0, CHART_TOP_TOOLS_COUNT).map((tool) => ({
     name: tool.tool_name,
     total_input_tokens: tool.total_input_tokens,
   }))
@@ -47,7 +51,7 @@ export function TokensByToolPanel({ query }: { query: TokensQuery }) {
         </CardDescription>
       </CardHeader>
 
-      <div style={{ height: 240 }}>
+      <div style={{ height: CHART_HEIGHT_PX }}>
         <ChartContainer config={CHART_CONFIG} className="h-full w-full">
           <BarChart
             data={chartData}
@@ -57,7 +61,7 @@ export function TokensByToolPanel({ query }: { query: TokensQuery }) {
             <CartesianGrid strokeDasharray="3 3" horizontal={false} />
             <XAxis
               type="number"
-              tickFormatter={fmtToks}
+              tickFormatter={fmtTokens}
               tick={{ fontSize: 10 }}
               axisLine={false}
               tickLine={false}
@@ -80,7 +84,7 @@ export function TokensByToolPanel({ query }: { query: TokensQuery }) {
               labelStyle={{ color: 'var(--foreground)', fontWeight: 500 }}
               itemStyle={{ color: 'var(--foreground)' }}
               formatter={(value) => [
-                typeof value === 'number' ? fmtToks(value) : String(value),
+                typeof value === 'number' ? fmtTokens(value) : String(value),
                 'Input tokens',
               ]}
             />
@@ -93,7 +97,7 @@ export function TokensByToolPanel({ query }: { query: TokensQuery }) {
       </div>
 
       <div className="mt-2 space-y-1 px-6 pb-4 text-xs">
-        {data.tools.slice(0, 10).map((tool) => (
+        {data.tools.slice(0, TABLE_TOP_TOOLS_COUNT).map((tool) => (
           <div
             key={tool.tool_name}
             className="flex items-center justify-between"
@@ -102,11 +106,11 @@ export function TokensByToolPanel({ query }: { query: TokensQuery }) {
             <span className="text-muted-foreground">
               {tool.call_count}× calls ·{' '}
               {tool.p50_input_tokens != null
-                ? fmtToks(tool.p50_input_tokens)
+                ? fmtTokens(tool.p50_input_tokens)
                 : '—'}{' '}
               p50 ·{' '}
               {tool.p95_input_tokens != null
-                ? fmtToks(tool.p95_input_tokens)
+                ? fmtTokens(tool.p95_input_tokens)
                 : '—'}{' '}
               p95
             </span>
