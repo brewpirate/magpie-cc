@@ -739,15 +739,15 @@ export function tokensRouter(db: Database) {
     // input_tokens are included in call_count but not in the average.
     const rows = db
       .prepare(
-        `SELECT tool_name,
+        `SELECT e.tool_name,
            COUNT(*) AS call_count,
-           COALESCE(SUM(input_tokens), 0) AS total_input_tokens,
-           AVG(input_tokens) AS avg_input_tokens
+           COALESCE(SUM(e.input_tokens), 0) AS total_input_tokens,
+           AVG(e.input_tokens) AS avg_input_tokens
          FROM otel_events e
          ${join}
-         WHERE tool_name IS NOT NULL
+         WHERE e.tool_name IS NOT NULL
            AND ${wf.clause} ${cwdClause}
-         GROUP BY tool_name
+         GROUP BY e.tool_name
          ORDER BY total_input_tokens DESC
          LIMIT 20`,
       )
@@ -764,13 +764,13 @@ export function tokensRouter(db: Database) {
     // is a linear scan with no extra sort.
     const allValues = db
       .prepare(
-        `SELECT tool_name, input_tokens AS v
+        `SELECT e.tool_name, e.input_tokens AS v
          FROM otel_events e
          ${join}
-         WHERE tool_name IN (${rows.map(() => '?').join(',')})
-           AND input_tokens IS NOT NULL
+         WHERE e.tool_name IN (${rows.map(() => '?').join(',')})
+           AND e.input_tokens IS NOT NULL
            AND ${wf.clause} ${cwdClause}
-         ORDER BY tool_name, v`,
+         ORDER BY e.tool_name, v`,
       )
       .all(...rows.map((r) => r.tool_name), ...binds) as Array<{
       tool_name: string

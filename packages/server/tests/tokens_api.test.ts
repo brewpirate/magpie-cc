@@ -800,6 +800,131 @@ describe("tokens API — review followup", () => {
   });
 });
 
+// Seed a tool-call otel_event with tool_name and input_tokens.
+function seedToolEvent(
+  db: Database,
+  args: {
+    session_id?: string;
+    timestamp: string;
+    tool_name: string;
+    input_tokens?: number | null;
+  },
+) {
+  db.prepare(
+    `INSERT INTO otel_events (event_name, session_id, timestamp, tool_name, input_tokens, received_at)
+     VALUES ('tool_result', ?, ?, ?, ?, ?)`,
+  ).run(
+    args.session_id ?? null,
+    args.timestamp,
+    args.tool_name,
+    args.input_tokens ?? null,
+    new Date().toISOString(),
+  );
+}
+
+describe("tokens API — /by-tool", () => {
+  test("returns tools ranked by total input tokens", async () => {
+    const db = newMemoryDb();
+    // Bash: 3 calls with 100, 200, 300 input tokens (total 600)
+    seedToolEvent(db, { timestamp: isoMinutesAgo(5), tool_name: "Bash", input_tokens: 100 });
+    seedToolEvent(db, { timestamp: isoMinutesAgo(4), tool_name: "Bash", input_tokens: 200 });
+    seedToolEvent(db, { timestamp: isoMinutesAgo(3), tool_name: "Bash", input_tokens: 300 });
+    // Read: 1 call with 50 input tokens
+    seedToolEvent(db, { timestamp: isoMinutesAgo(2), tool_name: "Read", input_tokens: 50 });
+    const app = tokensRouter(db);
+    const res = await app.fetch(makeRequest("/tokens/by-tool?range=24h"));
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      tools: Array<{ tool_name: string; call_count: number; total_input_tokens: number }>;
+    };
+    expect(data.tools.length).toBe(2);
+    expect(data.tools[0]?.tool_name).toBe("Bash");
+    expect(data.tools[0]?.call_count).toBe(3);
+    expect(data.tools[0]?.total_input_tokens).toBe(600);
+    expect(data.tools[1]?.tool_name).toBe("Read");
+    expect(data.tools[1]?.total_input_tokens).toBe(50);
+  });
+
+  test("computes p50 and p95 correctly", async () => {
+    const db = newMemoryDb();
+    // 10 values: 10, 20, 30, 40, 50, 60, 70, 80, 90, 100
+    // p50 (nearest rank: ceil(10*0.5)-1 = 4) → values[4] = 50
+    // p95 (nearest rank: ceil(10*0.95)-1 = 9) → values[9] = 100
+    for (let i = 1; i <= 10; i++) {
+      seedToolEvent(db, {
+        timestamp: isoMinutesAgo(i + 1),
+        tool_name: "WebFetch",
+        input_tokens: i * 10,
+      });
+    }
+    const app = tokensRouter(db);
+    const res = await app.fetch(makeRequest("/tokens/by-tool?range=24h"));
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      tools: Array<{ tool_name: string; p50_input_tokens: number; p95_input_tokens: number }>;
+    };
+    const tool = data.tools[0];
+    expect(tool?.tool_name).toBe("WebFetch");
+    expect(tool?.p50_input_tokens).toBe(50);
+    expect(tool?.p95_input_tokens).toBe(100);
+  });
+
+  test("returns empty array when no tool events exist", async () => {
+    const db = newMemoryDb();
+    // Only non-tool events
+    seedEvent(db, { timestamp: isoMinutesAgo(1), input: 100 });
+    const app = tokensRouter(db);
+    const res = await app.fetch(makeRequest("/tokens/by-tool?range=24h"));
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as { tools: unknown[] };
+    expect(data.tools).toEqual([]);
+  });
+
+  test("excludes events without input_tokens from p50/p95 but includes in call_count", async () => {
+    const db = newMemoryDb();
+    seedToolEvent(db, { timestamp: isoMinutesAgo(3), tool_name: "Edit", input_tokens: 100 });
+    seedToolEvent(db, { timestamp: isoMinutesAgo(2), tool_name: "Edit", input_tokens: null });
+    const app = tokensRouter(db);
+    const res = await app.fetch(makeRequest("/tokens/by-tool?range=24h"));
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      tools: Array<{
+        tool_name: string;
+        call_count: number;
+        p50_input_tokens: number | null;
+      }>;
+    };
+    const tool = data.tools[0];
+    expect(tool?.call_count).toBe(2);
+    expect(tool?.p50_input_tokens).toBe(100);
+  });
+
+  test("cwd filter excludes events from other sessions", async () => {
+    const db = newMemoryDb();
+    seedSession(db, { session_id: "s-target", cwd: "/home/user/proj-a", started_at: isoMinutesAgo(10) });
+    seedSession(db, { session_id: "s-other", cwd: "/home/user/proj-b", started_at: isoMinutesAgo(10) });
+    seedToolEvent(db, { timestamp: isoMinutesAgo(5), tool_name: "Bash", input_tokens: 500, session_id: "s-target" });
+    seedToolEvent(db, { timestamp: isoMinutesAgo(4), tool_name: "Bash", input_tokens: 999, session_id: "s-other" });
+    const app = tokensRouter(db);
+    const res = await app.fetch(
+      makeRequest("/tokens/by-tool?range=24h&cwd=/home/user/proj-a"),
+    );
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      tools: Array<{ tool_name: string; total_input_tokens: number }>;
+    };
+    expect(data.tools.length).toBe(1);
+    expect(data.tools[0]?.total_input_tokens).toBe(500);
+  });
+
+  test("rejects from-without-to with 400", async () => {
+    const db = newMemoryDb();
+    const app = tokensRouter(db);
+    const res = await app.fetch(makeRequest("/tokens/by-tool?from=2025-01-01T00:00:00Z"));
+    expect(res.status).toBe(400);
+  });
+});
+
 const TOKENS_ROUTES = [
   "/tokens/timeline",
   "/tokens/summary",
