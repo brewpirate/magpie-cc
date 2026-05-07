@@ -19,6 +19,8 @@ const OUTCOME_CONFIG = {
   unfinished: { label: 'Unfinished', color: 'var(--color-muted-foreground)' },
 } satisfies ChartConfig
 
+const CHART_HEIGHT_PX = 180
+
 const OUTCOMES = [
   'ok',
   'errored',
@@ -72,6 +74,11 @@ function OutcomeTooltip({
   )
 }
 
+/**
+ * Bar chart showing daily cost split by session outcome (ok / errored /
+ * rate-limited / truncated). Hidden for custom date ranges and when no spend
+ * data exists. Answers "how much did errors cost me this week?"
+ */
 export function CostByOutcomePanel({ query }: { query: TokensQuery }) {
   const range = 'range' in query ? query.range : '7d'
   const { data, isLoading, isError, error } = useCostByOutcome(range)
@@ -101,7 +108,7 @@ export function CostByOutcomePanel({ query }: { query: TokensQuery }) {
       </CardHeader>
 
       {data.daily.length > 0 && (
-        <div style={{ height: 180 }}>
+        <div style={{ height: CHART_HEIGHT_PX }}>
           <ChartContainer config={OUTCOME_CONFIG} className="h-full w-full">
             <BarChart
               data={data.daily}

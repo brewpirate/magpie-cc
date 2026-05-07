@@ -12,16 +12,11 @@ import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensPromptDistribution } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-
-function fmtToks(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
-}
+import { fmtTokens } from '@/lib/format'
 
 function fmtBin(lo: number, hi: number): string {
-  if (hi < 0) return `${fmtToks(lo)}+`
-  return `${fmtToks(lo)}–${fmtToks(hi)}`
+  if (hi < 0) return `${fmtTokens(lo)}+`
+  return `${fmtTokens(lo)}–${fmtTokens(hi)}`
 }
 
 const CHART_CONFIG = {
@@ -67,19 +62,19 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
         <div className="rounded bg-muted p-2">
           <span className="kicker">p50</span>
           <p className="mt-0.5 font-mono text-foreground">
-            {data.p50 != null ? fmtToks(data.p50) : '—'}
+            {data.p50 != null ? fmtTokens(data.p50) : '—'}
           </p>
         </div>
         <div className="rounded bg-muted p-2">
           <span className="kicker">p95</span>
           <p className="mt-0.5 font-mono text-foreground">
-            {data.p95 != null ? fmtToks(data.p95) : '—'}
+            {data.p95 != null ? fmtTokens(data.p95) : '—'}
           </p>
         </div>
         <div className="rounded bg-muted p-2">
           <span className="kicker">max</span>
           <p className="mt-0.5 font-mono text-foreground">
-            {data.max != null ? fmtToks(data.max) : '—'}
+            {data.max != null ? fmtTokens(data.max) : '—'}
           </p>
         </div>
       </div>

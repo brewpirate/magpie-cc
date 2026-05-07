@@ -728,6 +728,8 @@ export function tokensRouter(db: Database) {
 
   app.openapi(getByTool, (c) => {
     const q = c.req.valid('query')
+    const err = validateWindow(q)
+    if (err) return c.json({ error: err }, 400)
     const w = parseRangeQuery(q)
     const wf = buildDateFilter({ column: 'e.timestamp', range: w })
     const join = q.cwd ? 'JOIN sessions s USING (session_id)' : ''

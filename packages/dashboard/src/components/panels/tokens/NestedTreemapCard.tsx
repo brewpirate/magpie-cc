@@ -19,6 +19,7 @@ import {
   useToolLatency,
 } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
+import { fmtTokens } from '@/lib/format'
 
 type GroupBy = 'project' | 'model' | 'sessions' | 'tools'
 type Metric = 'effective' | 'total'
@@ -28,12 +29,6 @@ interface TreemapItem {
   size: number
   sublabel?: string
   [key: string]: unknown
-}
-
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
 }
 
 function shortName(path: string | null | undefined): string {

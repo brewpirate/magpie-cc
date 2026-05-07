@@ -16,13 +16,7 @@ import {
 } from '@/components/ui/Table'
 import { useCompactionCliff } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-
-function fmtTokens(n: number | null | undefined): string {
-  if (n == null) return '—'
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
-}
+import { fmtTokens } from '@/lib/format'
 
 function fmtCost(n: number | null | undefined): string {
   if (n == null) return '—'
@@ -32,6 +26,11 @@ function fmtCost(n: number | null | undefined): string {
   return '<$0.001'
 }
 
+/**
+ * Lists sessions that compacted 2+ times, signalling runaway context growth.
+ * Hidden when the active window is a custom date range (the endpoint only
+ * accepts named ranges) or when no qualifying sessions exist.
+ */
 export function CompactionCliffPanel({ query }: { query: TokensQuery }) {
   const range = 'range' in query ? query.range : '7d'
   const { data, isLoading, isError, error } = useCompactionCliff(range)

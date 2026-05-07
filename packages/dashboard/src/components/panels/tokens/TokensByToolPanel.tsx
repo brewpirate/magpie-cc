@@ -11,16 +11,11 @@ import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensByTool } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
+import { fmtTokens } from '@/lib/format'
 
 const CHART_TOP_TOOLS_COUNT = 15
 const TABLE_TOP_TOOLS_COUNT = 10
 const CHART_HEIGHT_PX = 240
-
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
-}
 
 const CHART_CONFIG = {
   total_input_tokens: {
@@ -29,6 +24,11 @@ const CHART_CONFIG = {
   },
 } satisfies ChartConfig
 
+/**
+ * Horizontal bar chart ranking tools by total input tokens injected.
+ * Requires OTEL_LOG_TOOL_DETAILS=1 to populate data. Shows p50/p95 per-call
+ * token counts to surface tools that occasionally inject outsized context.
+ */
 export function TokensByToolPanel({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensByTool(query)
   if (isLoading) return <SkeletonCard />

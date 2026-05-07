@@ -15,16 +15,11 @@ import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensTimeline } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
+import { fmtTokens } from '@/lib/format'
 
 function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
   if (bucket === 'hour') return ts.slice(5, 16)
   return ts.slice(5)
-}
-
-function fmtToks(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
 }
 
 const CHART_CONFIG = {
@@ -91,7 +86,7 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
                 tickLine={false}
               />
               <YAxis
-                tickFormatter={fmtToks}
+                tickFormatter={fmtTokens}
                 tick={{ fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}
@@ -101,7 +96,7 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
                 content={
                   <ChartTooltipContent
                     formatter={(v, k) => [
-                      fmtToks(typeof v === 'number' ? v : 0),
+                      fmtTokens(typeof v === 'number' ? v : 0),
                       k,
                     ]}
                   />

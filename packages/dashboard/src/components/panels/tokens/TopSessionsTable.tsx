@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/Table'
 import { useSessionDetails, useTokensSessions } from '@/hooks/useQueries'
 import type { TokensQuery, TokensSessionRow, TokensSort } from '@/lib/api'
+import { fmtCost, fmtTokens } from '@/lib/format'
 
 const COLS: Array<{ key: TokensSort; label: string; align: 'left' | 'right' }> =
   [
@@ -26,18 +27,6 @@ const COLS: Array<{ key: TokensSort; label: string; align: 'left' | 'right' }> =
 const LOW_OUTPUT_DENSITY_THRESHOLD = 0.05
 
 const PAGE_SIZE = 10
-
-function fmtNum(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
-}
-
-function fmtCost(n: number | null): string {
-  if (n == null) return '—'
-  if (n >= 100) return `$${n.toFixed(0)}`
-  return `$${n.toFixed(2)}`
-}
 
 function fmtWhen(ts: string | null): string {
   if (!ts) return '—'
@@ -301,10 +290,10 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                   {fmtOutputDensity(s.output_tokens, s.total_tokens)}
                 </TableCell>
                 <TableCell className="px-2 text-right font-mono">
-                  {fmtNum(s.effective_tokens)}
+                  {fmtTokens(s.effective_tokens)}
                 </TableCell>
                 <TableCell className="px-2 text-right font-mono text-muted-foreground">
-                  {fmtNum(s.total_tokens)}
+                  {fmtTokens(s.total_tokens)}
                 </TableCell>
                 <TableCell className="px-2 text-right font-mono">
                   <span className="inline-flex items-center gap-1">

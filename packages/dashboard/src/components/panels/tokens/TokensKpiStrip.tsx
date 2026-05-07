@@ -4,17 +4,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { Tile } from '@/components/ui/Tile'
 import { useTokensSummary } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
-  return String(n)
-}
-
-function fmtCost(n: number): string {
-  if (n >= 100) return `$${n.toFixed(0)}`
-  return `$${n.toFixed(2)}`
-}
+import { fmtCost, fmtTokens } from '@/lib/format'
 
 function fmtBurn(n: number): string {
   if (n >= 1000) return `${(n / 1000).toFixed(1)}K tok/min`
