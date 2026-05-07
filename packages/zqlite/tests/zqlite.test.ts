@@ -1,0 +1,670 @@
+import { Database } from 'bun:sqlite'
+import { beforeEach, describe, expect, test } from 'bun:test'
+import { z } from 'zod'
+import {
+  createInsertSchema,
+  createSelectSchema,
+  createUpdateSchema,
+  defineQuery,
+  execWrite,
+  migrate,
+  migrateAddColumn,
+  zodToSqliteDDL,
+  zJsonArray,
+  zJsonSchema,
+} from '../src/index'
+import { serializeRow, serializeValue } from '../src/serialize'
+
+let db: Database
+
+beforeEach(() => {
+  db = new Database(':memory:')
+})
+
+// ---------------------------------------------------------------------------
+// serializeValue
+// ---------------------------------------------------------------------------
+
+describe('serializeValue', () => {
+  test('passes strings through unchanged', () => {
+    expect(serializeValue('hello')).toBe('hello')
+  })
+
+  test('passes numbers through unchanged', () => {
+    expect(serializeValue(42)).toBe(42)
+    expect(serializeValue(3.14)).toBe(3.14)
+  })
+
+  test('converts true to 1', () => {
+    expect(serializeValue(true)).toBe(1)
+  })
+
+  test('converts false to 0', () => {
+    expect(serializeValue(false)).toBe(0)
+  })
+
+  test('converts Date to ISO string', () => {
+    const date = new Date('2026-01-15T12:00:00.000Z')
+    expect(serializeValue(date)).toBe('2026-01-15T12:00:00.000Z')
+  })
+
+  test('converts null to null', () => {
+    expect(serializeValue(null)).toBeNull()
+  })
+
+  test('converts undefined to null', () => {
+    expect(serializeValue(undefined)).toBeNull()
+  })
+
+  test('JSON-stringifies plain objects', () => {
+    expect(serializeValue({ a: 1 })).toBe('{"a":1}')
+  })
+
+  test('JSON-stringifies arrays', () => {
+    expect(serializeValue([1, 2, 3])).toBe('[1,2,3]')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// serializeRow
+// ---------------------------------------------------------------------------
+
+describe('serializeRow', () => {
+  test('serializes each value in the record', () => {
+    const result = serializeRow({
+      name: 'alice',
+      active: true,
+      score: 9.5,
+      data: null,
+    })
+    expect(result).toEqual({ name: 'alice', active: 1, score: 9.5, data: null })
+  })
+})
+
+// ---------------------------------------------------------------------------
+// zodToSqliteDDL
+// ---------------------------------------------------------------------------
+
+describe('zodToSqliteDDL', () => {
+  test('emits TEXT NOT NULL for z.string()', () => {
+    const schema = z.object({ name: z.string() })
+    const ddl = zodToSqliteDDL('items', schema)
+    expect(ddl).toContain('name TEXT NOT NULL')
+  })
+
+  test('emits INTEGER NOT NULL for z.number().int()', () => {
+    const schema = z.object({ count: z.number().int() })
+    const ddl = zodToSqliteDDL('items', schema)
+    expect(ddl).toContain('count INTEGER NOT NULL')
+  })
+
+  test('emits REAL NOT NULL for z.number() without int()', () => {
+    const schema = z.object({ score: z.number() })
+    const ddl = zodToSqliteDDL('items', schema)
+    expect(ddl).toContain('score REAL NOT NULL')
+  })
+
+  test('emits INTEGER NOT NULL for z.boolean()', () => {
+    const schema = z.object({ active: z.boolean() })
+    const ddl = zodToSqliteDDL('items', schema)
+    expect(ddl).toContain('active INTEGER NOT NULL')
+  })
+
+  test('emits TEXT NOT NULL for z.date()', () => {
+    const schema = z.object({ created_at: z.date() })
+    const ddl = zodToSqliteDDL('items', schema)
+    expect(ddl).toContain('created_at TEXT NOT NULL')
+  })
+
+  test('omits NOT NULL for optional fields', () => {
+    const schema = z.object({ nickname: z.string().optional() })
+    const ddl = zodToSqliteDDL('items', schema)
+    expect(ddl).toContain('nickname TEXT')
+    expect(ddl).not.toContain('NOT NULL')
+  })
+
+  test('omits NOT NULL for nullable fields', () => {
+    const schema = z.object({ bio: z.string().nullable() })
+    const ddl = zodToSqliteDDL('items', schema)
+    expect(ddl).toContain('bio TEXT')
+    expect(ddl).not.toContain('NOT NULL')
+  })
+
+  test('emits CHECK constraint for z.enum()', () => {
+    const schema = z.object({ role: z.enum(['admin', 'user']) })
+    const ddl = zodToSqliteDDL('items', schema)
+    expect(ddl).toContain("CHECK(role IN ('admin', 'user'))")
+  })
+
+  test('emits CHECK constraint for z.literal()', () => {
+    const schema = z.object({ kind: z.literal('widget') })
+    const ddl = zodToSqliteDDL('items', schema)
+    expect(ddl).toContain("CHECK(kind = 'widget')")
+  })
+
+  test('emits TEXT for zJsonSchema columns', () => {
+    const schema = z.object({ metadata: zJsonSchema(z.object({ v: z.number() })) })
+    const ddl = zodToSqliteDDL('items', schema)
+    expect(ddl).toContain('metadata TEXT')
+  })
+
+  test('emits inline PRIMARY KEY for single-column key', () => {
+    const schema = z.object({ id: z.string(), name: z.string() })
+    const ddl = zodToSqliteDDL('items', schema, { primaryKey: ['id'] })
+    expect(ddl).toContain('id TEXT PRIMARY KEY')
+    expect(ddl).not.toContain('PRIMARY KEY (')
+  })
+
+  test('emits table-level PRIMARY KEY for composite key', () => {
+    const schema = z.object({ a: z.string(), b: z.string() })
+    const ddl = zodToSqliteDDL('items', schema, { primaryKey: ['a', 'b'] })
+    expect(ddl).toContain('PRIMARY KEY (a, b)')
+  })
+
+  test('throws on invalid table name', () => {
+    const schema = z.object({ id: z.string() })
+    expect(() => zodToSqliteDDL('bad-name', schema)).toThrow('Invalid table name')
+  })
+
+  test('throws on z.object() column without zJsonSchema', () => {
+    const schema = z.object({ nested: z.object({ x: z.number() }) })
+    expect(() => zodToSqliteDDL('items', schema)).toThrow('Use zJsonSchema()')
+  })
+
+  test('integer column affinity is correct end-to-end via PRAGMA', () => {
+    const schema = z.object({ id: z.string(), count: z.number().int(), score: z.number() })
+    db.run(zodToSqliteDDL('things', schema, { primaryKey: ['id'] }))
+    const columns = db
+      .query<{ name: string; type: string }, []>('PRAGMA table_info(things)')
+      .all()
+    const columnTypes = Object.fromEntries(columns.map((col) => [col.name, col.type]))
+    expect(columnTypes['count']).toBe('INTEGER')
+    expect(columnTypes['score']).toBe('REAL')
+  })
+
+  test('generates valid DDL that SQLite accepts', () => {
+    const schema = z.object({
+      id: z.string(),
+      count: z.number().int(),
+      active: z.boolean(),
+      created_at: z.date(),
+      label: z.string().nullable(),
+    })
+    const ddl = zodToSqliteDDL('things', schema, { primaryKey: ['id'] })
+    expect(() => db.run(ddl)).not.toThrow()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// defineQuery
+// ---------------------------------------------------------------------------
+
+const NoteSchema = z.object({
+  id: z.number().int(),
+  title: z.string(),
+  done: z.boolean(),
+  created_at: z.date(),
+})
+
+function seedNotes() {
+  db.run(`CREATE TABLE notes (
+    id INTEGER PRIMARY KEY,
+    title TEXT NOT NULL,
+    done INTEGER NOT NULL,
+    created_at TEXT NOT NULL
+  )`)
+  db.run(`INSERT INTO notes VALUES (1, 'Buy milk', 0, '2026-01-01T00:00:00.000Z')`)
+  db.run(`INSERT INTO notes VALUES (2, 'Write tests', 1, '2026-01-02T00:00:00.000Z')`)
+}
+
+describe('defineQuery — .one()', () => {
+  test('returns the matching row', () => {
+    seedNotes()
+    const findNote = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: NoteSchema,
+      sql: 'SELECT * FROM notes WHERE id = $id',
+    })
+    const note = findNote.one({ id: 1 })
+    expect(note?.title).toBe('Buy milk')
+  })
+
+  test('returns null when no row matches', () => {
+    seedNotes()
+    const findNote = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: NoteSchema,
+      sql: 'SELECT * FROM notes WHERE id = $id',
+    })
+    expect(findNote.one({ id: 99 })).toBeNull()
+  })
+
+  test('coerces 0/1 INTEGER to boolean', () => {
+    seedNotes()
+    const findNote = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: NoteSchema,
+      sql: 'SELECT * FROM notes WHERE id = $id',
+    })
+    expect(findNote.one({ id: 1 })?.done).toBe(false)
+    expect(findNote.one({ id: 2 })?.done).toBe(true)
+  })
+
+  test('coerces ISO string to Date', () => {
+    seedNotes()
+    const findNote = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: NoteSchema,
+      sql: 'SELECT * FROM notes WHERE id = $id',
+    })
+    const note = findNote.one({ id: 1 })
+    expect(note?.created_at).toBeInstanceOf(Date)
+    expect(note?.created_at.toISOString()).toBe('2026-01-01T00:00:00.000Z')
+  })
+})
+
+describe('defineQuery — .all()', () => {
+  test('returns all matching rows', () => {
+    seedNotes()
+    const listNotes = defineQuery({
+      db,
+      params: z.object({}),
+      result: NoteSchema,
+      sql: 'SELECT * FROM notes ORDER BY id',
+    })
+    const notes = listNotes.all({})
+    expect(notes).toHaveLength(2)
+    expect(notes[0]?.title).toBe('Buy milk')
+    expect(notes[1]?.title).toBe('Write tests')
+  })
+
+  test('returns empty array when nothing matches', () => {
+    seedNotes()
+    const listDone = defineQuery({
+      db,
+      params: z.object({ done: z.number().int() }),
+      result: NoteSchema,
+      sql: 'SELECT * FROM notes WHERE done = $done AND id > 99',
+    })
+    expect(listDone.all({ done: 1 })).toHaveLength(0)
+  })
+})
+
+describe('defineQuery — validation', () => {
+  test('throws when params fail schema validation', () => {
+    seedNotes()
+    const findNote = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: NoteSchema,
+      sql: 'SELECT * FROM notes WHERE id = $id',
+    })
+    // @ts-expect-error — intentionally testing invalid input
+    expect(() => findNote.one({ id: 'not-a-number' })).toThrow()
+  })
+
+  test('throws when result row fails schema validation', () => {
+    const StatusSchema = z.object({
+      id: z.number().int(),
+      status: z.enum(['active', 'inactive']),
+    })
+    db.run('CREATE TABLE things (id INTEGER PRIMARY KEY, status TEXT NOT NULL)')
+    db.run("INSERT INTO things VALUES (1, 'deleted')")
+
+    const findThing = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: StatusSchema,
+      sql: 'SELECT * FROM things WHERE id = $id',
+    })
+    expect(() => findThing.one({ id: 1 })).toThrow('Query result validation failed')
+  })
+})
+
+describe('defineQuery — .run()', () => {
+  test('inserts a row and it is retrievable', () => {
+    seedNotes()
+    const insertNote = defineQuery({
+      db,
+      params: z.object({ id: z.number().int(), title: z.string(), done: z.boolean(), created_at: z.date() }),
+      result: z.object({}),
+      sql: 'INSERT INTO notes VALUES ($id, $title, $done, $created_at)',
+    })
+    insertNote.run({ id: 3, title: 'Third note', done: false, created_at: new Date('2026-01-03T00:00:00.000Z') })
+    const row = db.query('SELECT * FROM notes WHERE id = 3').get() as { title: string }
+    expect(row.title).toBe('Third note')
+  })
+
+  test('serializes boolean param to 0/1', () => {
+    seedNotes()
+    const insertNote = defineQuery({
+      db,
+      params: z.object({ id: z.number().int(), title: z.string(), done: z.boolean(), created_at: z.date() }),
+      result: z.object({}),
+      sql: 'INSERT INTO notes VALUES ($id, $title, $done, $created_at)',
+    })
+    insertNote.run({ id: 4, title: 'Done note', done: true, created_at: new Date() })
+    const row = db.query('SELECT done FROM notes WHERE id = 4').get() as { done: number }
+    expect(row.done).toBe(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// zJsonSchema / zJsonArray
+// ---------------------------------------------------------------------------
+
+describe('zJsonSchema', () => {
+  test('round-trips a JSON object column through defineQuery', () => {
+    const MetaSchema = z.object({ version: z.number(), tags: z.array(z.string()) })
+    const RowSchema = z.object({
+      id: z.number().int(),
+      meta: zJsonSchema(MetaSchema),
+    })
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, meta TEXT NOT NULL)')
+
+    const insert = defineQuery({
+      db,
+      params: createInsertSchema(RowSchema),
+      result: RowSchema,
+      sql: 'INSERT INTO items VALUES ($id, $meta)',
+    })
+    const select = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: RowSchema,
+      sql: 'SELECT * FROM items WHERE id = $id',
+    })
+
+    insert.run({ id: 1, meta: { version: 2, tags: ['a', 'b'] } })
+    const row = select.one({ id: 1 })
+    expect(row?.meta).toEqual({ version: 2, tags: ['a', 'b'] })
+  })
+
+  test('throws when stored JSON does not match inner schema', () => {
+    const RowSchema = z.object({
+      id: z.number().int(),
+      meta: zJsonSchema(z.object({ version: z.number() })),
+    })
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, meta TEXT NOT NULL)')
+    db.run(`INSERT INTO items VALUES (1, '{"version":"not-a-number"}')`)
+
+    const select = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: RowSchema,
+      sql: 'SELECT * FROM items WHERE id = $id',
+    })
+    expect(() => select.one({ id: 1 })).toThrow('Query result validation failed')
+  })
+
+  test('returns defaultValue when stored value is empty string', () => {
+    const defaultMeta = { version: 0 }
+    const RowSchema = z.object({
+      id: z.number().int(),
+      meta: zJsonSchema(z.object({ version: z.number() }), defaultMeta),
+    })
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, meta TEXT NOT NULL)')
+    db.run(`INSERT INTO items VALUES (1, '')`)
+
+    const select = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: RowSchema,
+      sql: 'SELECT * FROM items WHERE id = $id',
+    })
+    expect(select.one({ id: 1 })?.meta).toEqual(defaultMeta)
+  })
+})
+
+describe('zJsonArray', () => {
+  test('round-trips a JSON array column through defineQuery', () => {
+    const RowSchema = z.object({
+      id: z.number().int(),
+      tags: zJsonArray<string>(),
+    })
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, tags TEXT NOT NULL)')
+
+    const insert = defineQuery({
+      db,
+      params: createInsertSchema(RowSchema),
+      result: RowSchema,
+      sql: 'INSERT INTO items VALUES ($id, $tags)',
+    })
+    const select = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: RowSchema,
+      sql: 'SELECT * FROM items WHERE id = $id',
+    })
+
+    insert.run({ id: 1, tags: ['x', 'y', 'z'] })
+    const row = select.one({ id: 1 })
+    expect(row?.tags).toEqual(['x', 'y', 'z'])
+  })
+
+  test('returns default empty array for empty string stored value', () => {
+    const RowSchema = z.object({ id: z.number().int(), tags: zJsonArray<string>() })
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, tags TEXT NOT NULL)')
+    db.run(`INSERT INTO items VALUES (1, '')`)
+
+    const select = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: RowSchema,
+      sql: 'SELECT * FROM items WHERE id = $id',
+    })
+    expect(select.one({ id: 1 })?.tags).toEqual([])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// createSelectSchema / createInsertSchema / createUpdateSchema
+// ---------------------------------------------------------------------------
+
+const BaseSchema = z.object({
+  id: z.string(),
+  label: z.string(),
+  score: z.number().nullable(),
+  active: z.boolean().default(true),
+})
+
+describe('createSelectSchema', () => {
+  test('preserves the base shape unchanged', () => {
+    const schema = createSelectSchema(BaseSchema)
+    expect(schema.parse({ id: 'a', label: 'foo', score: null, active: true })).toEqual({
+      id: 'a',
+      label: 'foo',
+      score: null,
+      active: true,
+    })
+  })
+})
+
+describe('createInsertSchema', () => {
+  test('makes nullable fields optional (can be omitted)', () => {
+    const schema = createInsertSchema(BaseSchema)
+    const result = schema.parse({ id: 'a', label: 'foo', active: true })
+    expect(result.score).toBeUndefined()
+  })
+
+  test('makes defaulted fields optional (can be omitted)', () => {
+    const schema = createInsertSchema(BaseSchema)
+    const result = schema.parse({ id: 'a', label: 'foo', score: null })
+    expect(result.active).toBeUndefined()
+  })
+
+  test('still requires non-nullable non-defaulted fields', () => {
+    const schema = createInsertSchema(BaseSchema)
+    expect(() => schema.parse({ id: 'a', score: null })).toThrow()
+  })
+
+  test('applies a per-field refinement', () => {
+    const schema = createInsertSchema(BaseSchema, {
+      label: z.string().min(1),
+    })
+    expect(() => schema.parse({ id: 'a', label: '', score: null })).toThrow()
+    expect(() => schema.parse({ id: 'a', label: 'x', score: null })).not.toThrow()
+  })
+})
+
+describe('createUpdateSchema', () => {
+  test('makes every field optional', () => {
+    const schema = createUpdateSchema(BaseSchema)
+    expect(() => schema.parse({})).not.toThrow()
+  })
+
+  test('still validates provided fields', () => {
+    const schema = createUpdateSchema(BaseSchema)
+    expect(() => schema.parse({ score: 'not-a-number' })).toThrow()
+  })
+})
+
+// ---------------------------------------------------------------------------
+// migrate
+// ---------------------------------------------------------------------------
+
+describe('migrate', () => {
+  test('creates schema_version table on first run', () => {
+    migrate(db, [])
+    const tables = db
+      .query<{ name: string }, []>(`SELECT name FROM sqlite_master WHERE type='table'`)
+      .all()
+      .map((row) => row.name)
+    expect(tables).toContain('schema_version')
+  })
+
+  test('applies migrations in version order', () => {
+    migrate(db, [
+      { version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' },
+      { version: 2, up: 'CREATE TABLE b (id INTEGER PRIMARY KEY)' },
+    ])
+    const tables = db
+      .query<{ name: string }, []>(`SELECT name FROM sqlite_master WHERE type='table' AND name IN ('a','b')`)
+      .all()
+      .map((row) => row.name)
+    expect(tables).toContain('a')
+    expect(tables).toContain('b')
+  })
+
+  test('skips already-applied migrations on subsequent calls', () => {
+    const migrations = [{ version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' }]
+    migrate(db, migrations)
+    expect(() => migrate(db, migrations)).not.toThrow()
+  })
+
+  test('records applied version in schema_version', () => {
+    migrate(db, [{ version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' }])
+    const row = db.query<{ v: number }, []>('SELECT MAX(version) as v FROM schema_version').get()
+    expect(row?.v).toBe(1)
+  })
+
+  test('applies migrations in version order regardless of array order', () => {
+    migrate(db, [
+      { version: 2, up: 'CREATE TABLE b (id INTEGER PRIMARY KEY)' },
+      { version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' },
+    ])
+    const tables = db
+      .query<{ name: string }, []>(`SELECT name FROM sqlite_master WHERE type='table' AND name IN ('a','b')`)
+      .all()
+      .map((row) => row.name)
+    expect(tables).toContain('a')
+    expect(tables).toContain('b')
+  })
+
+  test('throws on duplicate migration versions', () => {
+    expect(() =>
+      migrate(db, [
+        { version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' },
+        { version: 1, up: 'CREATE TABLE b (id INTEGER PRIMARY KEY)' },
+      ])
+    ).toThrow('Duplicate migration version: 1')
+  })
+
+  test('rolls back if a migration fails, leaving version unchanged', () => {
+    migrate(db, [{ version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' }])
+    expect(() =>
+      migrate(db, [{ version: 2, up: 'NOT VALID SQL !!!' }])
+    ).toThrow()
+    const row = db.query<{ v: number }, []>('SELECT MAX(version) as v FROM schema_version').get()
+    expect(row?.v).toBe(1)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// migrateAddColumn
+// ---------------------------------------------------------------------------
+
+describe('migrateAddColumn', () => {
+  test('adds a column that does not exist', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    migrateAddColumn({ db, table: 'items', column: 'label', definition: 'TEXT' })
+    const columns = db.query<{ name: string }, []>('PRAGMA table_info(items)').all().map((c) => c.name)
+    expect(columns).toContain('label')
+  })
+
+  test('is a no-op if the column already exists', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)')
+    expect(() =>
+      migrateAddColumn({ db, table: 'items', column: 'label', definition: 'TEXT' })
+    ).not.toThrow()
+  })
+
+  test('is a no-op if the table does not exist yet', () => {
+    expect(() =>
+      migrateAddColumn({ db, table: 'nonexistent', column: 'label', definition: 'TEXT' })
+    ).not.toThrow()
+  })
+
+  test('throws on invalid table name', () => {
+    expect(() =>
+      migrateAddColumn({ db, table: 'bad-name', column: 'label', definition: 'TEXT' })
+    ).toThrow('Invalid table name')
+  })
+
+  test('throws on invalid column name', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    expect(() =>
+      migrateAddColumn({ db, table: 'items', column: 'bad-col!', definition: 'TEXT' })
+    ).toThrow('Invalid column name')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// execWrite
+// ---------------------------------------------------------------------------
+
+describe('execWrite', () => {
+  test('commits changes when fn succeeds', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    execWrite(db, () => {
+      db.run('INSERT INTO items VALUES (1)')
+    })
+    const row = db.query<{ id: number }, []>('SELECT id FROM items').get()
+    expect(row?.id).toBe(1)
+  })
+
+  test('rolls back changes when fn throws', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    expect(() =>
+      execWrite(db, () => {
+        db.run('INSERT INTO items VALUES (1)')
+        throw new Error('oops')
+      })
+    ).toThrow('oops')
+    const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
+    expect(count?.n).toBe(0)
+  })
+
+  test('returns the value from fn', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    const result = execWrite(db, () => {
+      db.run('INSERT INTO items VALUES (1)')
+      return 42
+    })
+    expect(result).toBe(42)
+  })
+})

@@ -1,0 +1,166 @@
+import { z } from 'zod'
+import { isJsonColumn } from './json'
+
+const VALID_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/
+
+/**
+ * Options for {@link zodToSqliteDDL}.
+ */
+export interface DDLOptions {
+  /**
+   * Column name(s) that form the primary key. A single name emits an inline
+   * `PRIMARY KEY` constraint; two or more emit a table-level `PRIMARY KEY`
+   * clause for composite keys.
+   */
+  primaryKey?: string[]
+}
+
+/** Internal column-generation options threaded from {@link zodToSqliteDDL}. */
+interface ColumnOptions {
+  isPrimaryKey: boolean
+}
+
+/** Shorthand for Zod 4's base type — the common ground of all schema shapes. */
+type AnyZodType = z.core.$ZodType
+
+/**
+ * Generates a `CREATE TABLE IF NOT EXISTS` DDL statement from a Zod object
+ * schema. The schema is the single source of truth: field types, nullability,
+ * enum constraints, and primary key are all derived from it.
+ *
+ * Supported Zod → SQLite mappings:
+ * - `z.string()` → `TEXT`
+ * - `z.number()` → `REAL`; `z.number().int()` → `INTEGER`
+ * - `z.boolean()` → `INTEGER` (0/1)
+ * - `z.date()` → `TEXT` (ISO 8601)
+ * - `z.enum([...])` → `TEXT CHECK(col IN (...))`
+ * - `z.literal(...)` → `TEXT`/`INTEGER` + `CHECK`
+ * - {@link zJsonSchema} / {@link zJsonArray} → `TEXT`
+ * - `z.object()` / `z.array()` → throws; use {@link zJsonSchema} instead
+ *
+ * @param table - Table name; validated against `[a-zA-Z_][a-zA-Z0-9_]*`
+ * @param schema - Zod object schema describing the table columns
+ * @param options.primaryKey - Column(s) to designate as the primary key
+ *
+ * @returns A `CREATE TABLE IF NOT EXISTS` statement ready to pass to `db.run()`
+ */
+export function zodToSqliteDDL(
+  table: string,
+  schema: z.ZodObject<z.ZodRawShape>,
+  options: DDLOptions = {},
+): string {
+  if (!VALID_IDENTIFIER.test(table)) {
+    throw new Error(`Invalid table name: "${table}"`)
+  }
+
+  const { primaryKey = [] } = options
+  const isCompositePrimaryKey = primaryKey.length > 1
+  const cols: string[] = []
+
+  for (const [key, fieldType] of Object.entries(schema.shape)) {
+    const isSinglePrimaryKey = !isCompositePrimaryKey && primaryKey[0] === key
+    cols.push(
+      zodFieldToColumn(key, fieldType, { isPrimaryKey: isSinglePrimaryKey }),
+    )
+  }
+
+  if (isCompositePrimaryKey) {
+    cols.push(`PRIMARY KEY (${primaryKey.join(', ')})`)
+  }
+
+  return `CREATE TABLE IF NOT EXISTS ${table} (\n  ${cols.join(',\n  ')}\n)`
+}
+
+/**
+ * Generates a single column definition string (e.g. `"name TEXT NOT NULL"`)
+ * from a field name and its Zod type.
+ */
+function zodFieldToColumn(
+  name: string,
+  fieldType: AnyZodType,
+  options: ColumnOptions,
+): string {
+  const isNullable =
+    fieldType instanceof z.ZodOptional || fieldType instanceof z.ZodNullable
+  const inner = unwrap(fieldType)
+
+  const sqlType = resolveColumnType(name, inner)
+  const notNull = isNullable || options.isPrimaryKey ? '' : ' NOT NULL'
+  const primaryKey = options.isPrimaryKey ? ' PRIMARY KEY' : ''
+  const check = resolveCheckConstraint(name, inner)
+
+  return `${name} ${sqlType}${notNull}${primaryKey}${check}`
+}
+
+/**
+ * Maps an unwrapped Zod type to a SQLite column type string. Detects integer
+ * vs real number by probing `safeParse(0.5)` — if the schema rejects a
+ * fractional value, it has an int constraint. Throws on `ZodObject`/`ZodArray` to force explicit
+ * {@link zJsonSchema} annotation rather than silently emitting TEXT.
+ */
+function resolveColumnType(name: string, inner: AnyZodType): string {
+  if (isJsonColumn(inner)) return 'TEXT'
+  if (inner instanceof z.ZodString) return 'TEXT'
+  if (inner instanceof z.ZodNumber) {
+    return inner.safeParse(0.5).success === false ? 'INTEGER' : 'REAL'
+  }
+  if (inner instanceof z.ZodBoolean) return 'INTEGER'
+  if (inner instanceof z.ZodDate) return 'TEXT'
+  if (inner instanceof z.ZodEnum) return 'TEXT'
+  if (inner instanceof z.ZodLiteral) {
+    const firstValue = (inner.def.values as unknown[])[0]
+    return typeof firstValue === 'number' ? 'INTEGER' : 'TEXT'
+  }
+  if (inner instanceof z.ZodObject || inner instanceof z.ZodArray) {
+    throw new Error(
+      `Column "${name}" is a nested type. Use zJsonSchema() or zJsonArray() to declare it as a JSON TEXT column.`,
+    )
+  }
+  throw new Error(
+    `Unsupported Zod type for column "${name}": ${inner.constructor.name}`,
+  )
+}
+
+/**
+ * Returns an inline `CHECK` constraint string for enum and literal types, or
+ * an empty string for types with no value constraint. Handles multi-value
+ * literals (`z.literal(['a', 'b'])`) as `IN (...)` constraints.
+ */
+function resolveCheckConstraint(name: string, inner: AnyZodType): string {
+  if (inner instanceof z.ZodEnum) {
+    const values = Object.values(inner.def.entries as Record<string, string>)
+      .map((value) => `'${value}'`)
+      .join(', ')
+    return ` CHECK(${name} IN (${values}))`
+  }
+  if (inner instanceof z.ZodLiteral) {
+    const values = inner.def.values as unknown[]
+    if (values.length === 1) {
+      const formatted =
+        typeof values[0] === 'string' ? `'${values[0]}'` : String(values[0])
+      return ` CHECK(${name} = ${formatted})`
+    }
+    const formatted = values
+      .map((value) =>
+        typeof value === 'string' ? `'${value}'` : String(value),
+      )
+      .join(', ')
+    return ` CHECK(${name} IN (${formatted}))`
+  }
+  return ''
+}
+
+/**
+ * Recursively strips `ZodOptional`, `ZodNullable`, and `ZodDefault` wrappers
+ * to reach the concrete inner type used for SQLite type mapping.
+ */
+function unwrap(type: AnyZodType): AnyZodType {
+  if (
+    type instanceof z.ZodOptional ||
+    type instanceof z.ZodNullable ||
+    type instanceof z.ZodDefault
+  ) {
+    return unwrap(type.def.innerType as AnyZodType)
+  }
+  return type
+}

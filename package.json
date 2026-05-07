@@ -6,12 +6,13 @@
   "workspaces": [
     "packages/core",
     "packages/server",
-    "packages/dashboard"
+    "packages/dashboard",
+    "packages/zqlite"
   ],
   "scripts": {
     "dev": "bun scripts/dev.ts",
     "start": "bun run packages/server/index.ts",
-    "test": "bun test ./packages/server/tests/ ./packages/dashboard/tests/",
+    "test": "bun test ./packages/server/tests/ ./packages/dashboard/tests/ ./packages/zqlite/tests/",
     "test:e2e": "cd packages/dashboard && playwright test",
     "sync": "bun run packages/server/lib/sync_sessions.ts --once",
     "doctor": "bun run packages/server/scripts/doctor.ts",
@@ -24,7 +25,7 @@
     "lint": "bun x @biomejs/biome lint",
     "lint:fix": "bun x @biomejs/biome lint --fix",
     "fix": "bun run format:fix && bun run lint:fix",
-    "check": "tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.test.json",
+    "check": "tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.test.json && tsc --noEmit -p packages/zqlite/tsconfig.json",
     "tailwind-fix": "cd packages/dashboard && bun x @tailwindcss/upgrade --force src/app.css src/routes/terminal.css"
   },
   "devDependencies": {
