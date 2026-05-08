@@ -13,12 +13,46 @@ import {
   zJsonArray,
   zJsonSchema,
 } from '../src/index'
+import { VALID_IDENTIFIER } from '../src/identifiers'
 import { serializeRow, serializeValue } from '../src/serialize'
 
 let db: Database
 
 beforeEach(() => {
   db = new Database(':memory:')
+})
+
+// ---------------------------------------------------------------------------
+// VALID_IDENTIFIER
+// ---------------------------------------------------------------------------
+
+describe('VALID_IDENTIFIER', () => {
+  test('accepts ASCII letters, digits, and underscores starting with a letter or underscore', () => {
+    expect(VALID_IDENTIFIER.test('items')).toBe(true)
+    expect(VALID_IDENTIFIER.test('Items_2')).toBe(true)
+    expect(VALID_IDENTIFIER.test('_private')).toBe(true)
+    expect(VALID_IDENTIFIER.test('a')).toBe(true)
+  })
+
+  test('rejects identifiers starting with a digit', () => {
+    expect(VALID_IDENTIFIER.test('1items')).toBe(false)
+  })
+
+  test('rejects identifiers containing dashes, spaces, or punctuation', () => {
+    expect(VALID_IDENTIFIER.test('bad-name')).toBe(false)
+    expect(VALID_IDENTIFIER.test('bad name')).toBe(false)
+    expect(VALID_IDENTIFIER.test('bad-col!')).toBe(false)
+    expect(VALID_IDENTIFIER.test('items;DROP')).toBe(false)
+  })
+
+  test('rejects the empty string', () => {
+    expect(VALID_IDENTIFIER.test('')).toBe(false)
+  })
+
+  test('is anchored — rejects strings with a valid prefix but invalid trailing characters', () => {
+    expect(VALID_IDENTIFIER.test('items\nDROP')).toBe(false)
+    expect(VALID_IDENTIFIER.test('items DROP')).toBe(false)
+  })
 })
 
 // ---------------------------------------------------------------------------
