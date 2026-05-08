@@ -22,7 +22,9 @@ export function execWrite<T>(db: SqliteAdapter, fn: () => T): T {
   } catch (error) {
     try {
       db.prepare('ROLLBACK').run()
-    } catch {}
+    } catch (_rollbackError) {
+      // ROLLBACK failed — the connection is likely broken; re-throw the original error
+    }
     throw error
   }
 }
