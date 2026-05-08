@@ -40,7 +40,9 @@ const SessionUpdateSchema = createUpdateSchema(SessionSchema).extend({
 
 // ── DDL ───────────────────────────────────────────────────────────────────────
 
-const CREATE_SESSIONS = zodToSqliteDDL('sessions', SessionSchema, {
+const CREATE_SESSIONS = zodToSqliteDDL({
+  table: 'sessions',
+  schema: SessionSchema,
   primaryKey: ['session_id'],
 })
 
@@ -101,6 +103,15 @@ execWrite(db, () => {
 
 const session = findSession.one({ session_id: 'sess_001' })
 console.log('Found:', session)
+
+const updated = execWrite(db, () =>
+  updateSession.one({
+    session_id: 'sess_001',
+    is_active: false,
+    model: 'claude-opus-4-7',
+  }),
+)
+console.log('Updated:', updated)
 
 const all = listSessions.all({})
 console.log('All sessions:', all.length)

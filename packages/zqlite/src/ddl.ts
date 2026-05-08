@@ -1,11 +1,20 @@
 import { z } from 'zod'
+import {
+  InvalidIdentifierError,
+  NestedTypeError,
+  UnsupportedZodTypeError,
+} from './errors'
 import { VALID_IDENTIFIER } from './identifiers'
 import { isJsonColumn } from './json'
 
 /**
  * Options for {@link zodToSqliteDDL}.
  */
-export interface DDLOptions {
+export interface ZodToSqliteDDLOpts {
+  /** Table name; validated against `[a-zA-Z_][a-zA-Z0-9_]*`. */
+  table: string
+  /** Zod object schema describing the table columns. */
+  schema: z.ZodObject<z.ZodRawShape>
   /**
    * Column name(s) that form the primary key. A single name emits an inline
    * `PRIMARY KEY` constraint; two or more emit a table-level `PRIMARY KEY`
@@ -35,24 +44,25 @@ type AnyZodType = z.core.$ZodType
  * - `z.enum([...])` → `TEXT CHECK(col IN (...))`
  * - `z.literal(...)` → `TEXT`/`INTEGER` + `CHECK`
  * - {@link zJsonSchema} / {@link zJsonArray} → `TEXT`
- * - `z.object()` / `z.array()` → throws; use {@link zJsonSchema} instead
+ * - `z.object()` / `z.array()` → throws {@link NestedTypeError}; use {@link zJsonSchema} instead
  *
- * @param table - Table name; validated against `[a-zA-Z_][a-zA-Z0-9_]*`
- * @param schema - Zod object schema describing the table columns
- * @param options.primaryKey - Column(s) to designate as the primary key
+ * @param opts.table - Table name; validated against `[a-zA-Z_][a-zA-Z0-9_]*`
+ * @param opts.schema - Zod object schema describing the table columns
+ * @param opts.primaryKey - Column(s) to designate as the primary key
  *
  * @returns A `CREATE TABLE IF NOT EXISTS` statement ready to pass to `db.run()`
+ *
+ * @throws {@link InvalidIdentifierError} when `table` fails identifier validation
+ * @throws {@link NestedTypeError} when a column is a bare `ZodObject`/`ZodArray`
+ * @throws {@link UnsupportedZodTypeError} when a column has no SQLite mapping
  */
-export function zodToSqliteDDL(
-  table: string,
-  schema: z.ZodObject<z.ZodRawShape>,
-  options: DDLOptions = {},
-): string {
+export function zodToSqliteDDL(opts: ZodToSqliteDDLOpts): string {
+  const { table, schema, primaryKey = [] } = opts
+
   if (!VALID_IDENTIFIER.test(table)) {
-    throw new Error(`Invalid table name: "${table}"`)
+    throw new InvalidIdentifierError('table', table)
   }
 
-  const { primaryKey = [] } = options
   const isCompositePrimaryKey = primaryKey.length > 1
   const cols: string[] = []
 
@@ -94,8 +104,9 @@ function zodFieldToColumn(
 /**
  * Maps an unwrapped Zod type to a SQLite column type string. Detects integer
  * vs real number by probing `safeParse(0.5)` — if the schema rejects a
- * fractional value, it has an int constraint. Throws on `ZodObject`/`ZodArray` to force explicit
- * {@link zJsonSchema} annotation rather than silently emitting TEXT.
+ * fractional value, it has an int constraint. Throws {@link NestedTypeError}
+ * on `ZodObject`/`ZodArray` to force explicit {@link zJsonSchema} annotation
+ * rather than silently emitting TEXT.
  */
 function resolveColumnType(name: string, inner: AnyZodType): string {
   if (isJsonColumn(inner)) return 'TEXT'
@@ -111,24 +122,23 @@ function resolveColumnType(name: string, inner: AnyZodType): string {
     return typeof firstValue === 'number' ? 'INTEGER' : 'TEXT'
   }
   if (inner instanceof z.ZodObject || inner instanceof z.ZodArray) {
-    throw new Error(
-      `Column "${name}" is a nested type. Use zJsonSchema() or zJsonArray() to declare it as a JSON TEXT column.`,
-    )
+    throw new NestedTypeError(name)
   }
-  throw new Error(
-    `Unsupported Zod type for column "${name}": ${inner.constructor.name}`,
-  )
+  throw new UnsupportedZodTypeError(name, inner.constructor.name)
 }
 
 /**
  * Returns an inline `CHECK` constraint string for enum and literal types, or
  * an empty string for types with no value constraint. Handles multi-value
  * literals (`z.literal(['a', 'b'])`) as `IN (...)` constraints.
+ *
+ * Single quotes inside string values are escaped per SQLite's doubled-quote
+ * rule so `z.enum(["it's"])` produces a syntactically valid CHECK constraint.
  */
 function resolveCheckConstraint(name: string, inner: AnyZodType): string {
   if (inner instanceof z.ZodEnum) {
     const values = Object.values(inner.def.entries as Record<string, string>)
-      .map((value) => `'${value}'`)
+      .map((value) => quoteSqlString(value))
       .join(', ')
     return ` CHECK(${name} IN (${values}))`
   }
@@ -136,17 +146,28 @@ function resolveCheckConstraint(name: string, inner: AnyZodType): string {
     const values = inner.def.values as unknown[]
     if (values.length === 1) {
       const formatted =
-        typeof values[0] === 'string' ? `'${values[0]}'` : String(values[0])
+        typeof values[0] === 'string'
+          ? quoteSqlString(values[0])
+          : String(values[0])
       return ` CHECK(${name} = ${formatted})`
     }
     const formatted = values
       .map((value) =>
-        typeof value === 'string' ? `'${value}'` : String(value),
+        typeof value === 'string' ? quoteSqlString(value) : String(value),
       )
       .join(', ')
     return ` CHECK(${name} IN (${formatted}))`
   }
   return ''
+}
+
+/**
+ * Wraps a string in single quotes and escapes any embedded single quotes by
+ * doubling them — SQLite's standard string-literal escape. Without this, a
+ * value like `it's` would close the literal early and emit invalid SQL.
+ */
+function quoteSqlString(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`
 }
 
 /**

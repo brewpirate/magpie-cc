@@ -1,5 +1,17 @@
-export type { DDLOptions } from './ddl'
+export type { ZodToSqliteDDLOpts } from './ddl'
 export { zodToSqliteDDL } from './ddl'
+export {
+  ColumnTypeMismatchError,
+  DuplicateMigrationVersionError,
+  InvalidColumnDefinitionError,
+  InvalidIdentifierError,
+  MissingTableError,
+  NestedTypeError,
+  QueryValidationError,
+  TransactionRollbackError,
+  UnsupportedZodTypeError,
+  ZqliteError,
+} from './errors'
 export {
   getJsonColumnSchema,
   isJsonColumn,

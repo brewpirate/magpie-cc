@@ -31,6 +31,14 @@ export type Refine<TShape extends z.ZodRawShape> = {
  * - Nullable → wrapped in `ZodOptional` (can be omitted, stored as NULL)
  * - Has a default → inner type wrapped in `ZodOptional` (DB supplies value)
  * - Required → unchanged (must be provided)
+ *
+ * Branch order is load-bearing. Zod 4's wrappers can nest in either order
+ * (`ZodOptional<ZodNullable<T>>` and `ZodNullable<ZodOptional<T>>` both
+ * appear in user schemas), so `ZodOptional` is checked first to short-circuit
+ * any optional-shaped field; only then is `ZodNullable` considered. `ZodDefault`
+ * is checked last because a defaulted field is conceptually neither
+ * optional nor nullable but still needs to become optional at the insert
+ * boundary so callers can rely on the DB value.
  */
 export type InsertField<T extends AnyZodType> =
   T extends z.ZodOptional<AnyZodType>
@@ -120,6 +128,14 @@ export function createInsertSchema<T extends z.ZodObject<z.ZodRawShape>>(
  *
  * Because all fields are optional, callers typically `.extend()` the result
  * to re-add any required WHERE-clause keys (e.g. `session_id`).
+ *
+ * @remarks
+ * The returned schema validates `{}` successfully — an empty SET clause or,
+ * worse, an UPDATE with no WHERE binding can update every row in the table.
+ * The convention is therefore to **always** `.extend({ id: ... })` (or the
+ * equivalent primary key) on the result before passing to {@link defineQuery},
+ * so the WHERE column is required at the type level. This is enforced by
+ * convention, not by the type system — review every call site.
  *
  * @param schema - The canonical base schema
  * @param refine - Optional per-field replacements or transform functions

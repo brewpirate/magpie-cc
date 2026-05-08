@@ -14,7 +14,11 @@ const SessionSchema = z.object({
 })
 
 // DDL from schema
-const ddl = zodToSqliteDDL('sessions', SessionSchema, { primaryKey: ['session_id'] })
+const ddl = zodToSqliteDDL({
+  table: 'sessions',
+  schema: SessionSchema,
+  primaryKey: ['session_id'],
+})
 
 // Type-safe queries — params validated in, results coerced and validated out
 const findSession = defineQuery({
@@ -143,7 +147,9 @@ type Product = z.infer<typeof ProductSchema>
 ```ts
 import { zodToSqliteDDL } from 'zqlite'
 
-const ddl = zodToSqliteDDL('products', ProductSchema, {
+const ddl = zodToSqliteDDL({
+  table: 'products',
+  schema: ProductSchema,
   primaryKey: ['product_id'],
 })
 
@@ -180,7 +186,9 @@ db.prepare(ddl).run()
 #### Composite primary keys
 
 ```ts
-zodToSqliteDDL('tool_calls', ToolCallSchema, {
+zodToSqliteDDL({
+  table: 'tool_calls',
+  schema: ToolCallSchema,
   primaryKey: ['session_id', 'tool_use_id'],
 })
 // Adds: PRIMARY KEY (session_id, tool_use_id)
@@ -295,9 +303,23 @@ Refinements are applied after the optionality transform, so they target the alre
 import { migrate, zodToSqliteDDL } from 'zqlite'
 
 migrate(db, [
-  { version: 1, up: zodToSqliteDDL('products', ProductSchemaV1, { primaryKey: ['product_id'] }) },
+  {
+    version: 1,
+    up: zodToSqliteDDL({
+      table: 'products',
+      schema: ProductSchemaV1,
+      primaryKey: ['product_id'],
+    }),
+  },
   { version: 2, up: 'ALTER TABLE products ADD COLUMN sku TEXT' },
-  { version: 3, up: zodToSqliteDDL('categories', CategorySchema, { primaryKey: ['category_id'] }) },
+  {
+    version: 3,
+    up: zodToSqliteDDL({
+      table: 'categories',
+      schema: CategorySchema,
+      primaryKey: ['category_id'],
+    }),
+  },
 ])
 ```
 
@@ -305,7 +327,7 @@ Each migration runs in its own transaction. A failure rolls back that step and l
 
 #### Additive column migrations (for live databases)
 
-`migrateAddColumn` checks `PRAGMA table_info` before altering — no-op if the column already exists or if the table doesn't exist.
+`migrateAddColumn` checks `PRAGMA table_info` before altering — no-op if the column already exists. Throws `MissingTableError` if the table does not exist (so a typo in the table name fails immediately rather than silently at query time).
 
 ```ts
 import { migrateAddColumn } from 'zqlite'
@@ -340,7 +362,7 @@ Compiles a SQL statement and returns a query object.
 | Option | Type | Description |
 |---|---|---|
 | `db` | `SqliteAdapter` | SQLite database connection |
-| `params` | `z.ZodType` | Schema for named parameters |
+| `params` | `z.ZodObject` | Schema for named parameters (must be an object) |
 | `result` | `z.ZodType` | Schema for result rows |
 | `sql` | `string` | SQL with `$name` placeholders |
 
@@ -349,15 +371,19 @@ Returns `{ one, all, run }`:
 - `.all(params)` → `Result[]`
 - `.run(params)` → `void`
 
-### `zodToSqliteDDL(table, schema, options?)`
+Throws `QueryValidationError` when result-row validation fails. For `.all()` the error includes the offending row's index.
+
+### `zodToSqliteDDL(opts)`
 
 Generates a `CREATE TABLE IF NOT EXISTS` statement.
 
 | Option | Type | Description |
 |---|---|---|
+| `table` | `string` | Validated against `[a-zA-Z_][a-zA-Z0-9_]*` |
+| `schema` | `z.ZodObject` | Column schema |
 | `primaryKey` | `string[]` | Primary key column(s) |
 
-Throws if `table` contains characters outside `[a-zA-Z_][a-zA-Z0-9_]*`, if an unsupported Zod type is encountered, or if a `ZodObject`/`ZodArray` field is found without `zJsonSchema`.
+Throws `InvalidIdentifierError` for a bad table name, `NestedTypeError` for a `ZodObject`/`ZodArray` field without `zJsonSchema`, or `UnsupportedZodTypeError` for any other unmapped Zod type.
 
 ### `createSelectSchema(schema, refine?)`
 
@@ -385,7 +411,7 @@ Applies pending migrations in version order. Creates `schema_version` table on f
 
 ### `migrateAddColumn(opts)`
 
-Idempotent `ALTER TABLE ADD COLUMN`. No-op if the column exists or if the table doesn't exist.
+Idempotent `ALTER TABLE ADD COLUMN`. No-op if the column already exists; throws `MissingTableError` if the table does not exist.
 
 | Option | Type | Description |
 |---|---|---|
@@ -396,7 +422,38 @@ Idempotent `ALTER TABLE ADD COLUMN`. No-op if the column exists or if the table 
 
 ### `execWrite(db, fn)`
 
-Wraps `fn` in `BEGIN IMMEDIATE` / `COMMIT`. Rolls back and re-throws on error.
+Wraps `fn` in `BEGIN IMMEDIATE` / `COMMIT`. Rolls back and re-throws on error. If the rollback itself fails, throws `TransactionRollbackError` carrying both the original error and the rollback failure.
+
+## Errors
+
+All errors thrown by zqlite extend `ZqliteError`, so callers can catch every package-origin failure with one `instanceof` check and narrow with the concrete subtype if they need to.
+
+```ts
+import { ZqliteError, MissingTableError, QueryValidationError } from 'zqlite'
+
+try {
+  // …zqlite work…
+} catch (error) {
+  if (error instanceof MissingTableError) { /* … */ }
+  else if (error instanceof QueryValidationError) {
+    // error.sql, error.rowIndex, error.cause (the underlying ZodError)
+  }
+  else if (error instanceof ZqliteError) { /* generic zqlite failure */ }
+  else throw error
+}
+```
+
+| Error | Source | Notes |
+|---|---|---|
+| `InvalidIdentifierError` | DDL, migrations | Table or column name failed identifier validation |
+| `InvalidColumnDefinitionError` | `migrateAddColumn` | `definition` contained `;` |
+| `UnsupportedZodTypeError` | `zodToSqliteDDL` | Field has no SQLite mapping |
+| `NestedTypeError` | `zodToSqliteDDL` | Bare `ZodObject` / `ZodArray` field — use `zJsonSchema` |
+| `MissingTableError` | `migrateAddColumn` | Target table does not exist |
+| `ColumnTypeMismatchError` | `migrateAddColumn` | Column already exists with a different declared type than the new `definition` |
+| `DuplicateMigrationVersionError` | `migrate` | Two migrations share the same version number |
+| `QueryValidationError` | `defineQuery` | Result row failed Zod validation; carries `sql`, `rowIndex`, `cause` |
+| `TransactionRollbackError` | `execWrite` | Both the callback and `ROLLBACK` failed; database may be in an indeterminate state |
 
 ### `SqliteAdapter` / `SqliteStatement`
 
