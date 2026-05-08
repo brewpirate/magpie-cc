@@ -8,7 +8,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { createLogger } from '@helios/core'
-import { execWrite } from '../db'
+import { execWrite } from 'zqlite'
 import { processHeartbeatLine } from './heartbeat'
 
 const logger = createLogger('dispatcher')
@@ -127,25 +127,49 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
       ).run(new Date().toISOString(), taskId)
     })
 
-    // Stdout reader — extracts session_id and feeds heartbeat parsing
+    // Stdout reader — extracts session_id and feeds heartbeat parsing.
+    // Wrapped in a try/catch because processStdoutLine can throw (e.g.
+    // TransactionRollbackError from execWrite) and an unhandled rejection
+    // here would crash the dispatcher's per-task pump silently.
     ;(async () => {
-      const decoder = new TextDecoder()
-      let buf = ''
-      for await (const chunk of proc.stdout as AsyncIterable<Uint8Array>) {
-        buf += decoder.decode(chunk, { stream: true })
-        const lines = buf.split('\n')
-        buf = lines.pop() ?? ''
-        for (const line of lines) {
-          processStdoutLine(taskId, entry, line)
+      try {
+        const decoder = new TextDecoder()
+        let buf = ''
+        for await (const chunk of proc.stdout as AsyncIterable<Uint8Array>) {
+          buf += decoder.decode(chunk, { stream: true })
+          const lines = buf.split('\n')
+          buf = lines.pop() ?? ''
+          for (const line of lines) {
+            processStdoutLine(taskId, entry, line)
+          }
         }
+        if (buf) processStdoutLine(taskId, entry, buf)
+      } catch (error) {
+        logger.error(
+          {
+            taskId,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'stdout reader failed',
+        )
       }
-      if (buf) processStdoutLine(taskId, entry, buf)
     })()
 
-    // Wait for exit — onTaskExit drains the queue
-    proc.exited.then((code) => {
-      onTaskExit(taskId, code)
-    })
+    // Wait for exit — onTaskExit drains the queue. Catch errors so a failing
+    // execWrite inside onTaskExit doesn't surface as an unhandled rejection.
+    proc.exited
+      .then((code) => {
+        onTaskExit(taskId, code)
+      })
+      .catch((error) => {
+        logger.error(
+          {
+            taskId,
+            error: error instanceof Error ? error.message : String(error),
+          },
+          'task exit handler failed',
+        )
+      })
   }
 
   function processStdoutLine(
@@ -158,23 +182,24 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     }
 
     if (!entry.sessionId) {
+      let event: { session_id?: string } | null = null
       try {
-        const event = JSON.parse(line) as { session_id?: string }
-        if (event.session_id) {
-          entry.sessionId = event.session_id
-          logger.debug(
-            { taskId, sessionId: event.session_id },
-            'session id captured',
-          )
-          execWrite(db, () => {
-            db.prepare(`UPDATE ops_tasks SET session_id=? WHERE task_id=?`).run(
-              event.session_id as string,
-              taskId,
-            )
-          })
-        }
+        event = JSON.parse(line) as { session_id?: string }
       } catch {
-        /* non-JSON line */
+        /* non-JSON line — Claude Code emits prose stdout interleaved with JSONL events */
+      }
+      if (event?.session_id) {
+        entry.sessionId = event.session_id
+        logger.debug(
+          { taskId, sessionId: event.session_id },
+          'session id captured',
+        )
+        execWrite(db, () => {
+          db.prepare(`UPDATE ops_tasks SET session_id=? WHERE task_id=?`).run(
+            event.session_id as string,
+            taskId,
+          )
+        })
       }
     }
 

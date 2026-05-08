@@ -4,7 +4,8 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createLogger } from '@helios/core'
 import { z } from 'zod'
-import { execWrite, getDb } from '../db'
+import { execWrite } from 'zqlite'
+import { getDb } from '../db'
 
 const logger = createLogger('sync-sessions')
 

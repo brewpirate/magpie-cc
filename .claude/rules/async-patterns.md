@@ -71,10 +71,10 @@ await proc.exited
 
 ## SQLite Write Serialisation
 
-Wrap concurrent writes in `execWrite()` from `../db` to prevent `SQLITE_BUSY` under load:
+Wrap concurrent writes in `execWrite()` from `zqlite` to prevent `SQLITE_BUSY` under load:
 
 ```typescript
-import { execWrite } from '../db'
+import { execWrite } from 'zqlite'
 
 execWrite(db, () => {
   db.prepare('INSERT INTO ...').run(...)
@@ -82,7 +82,7 @@ execWrite(db, () => {
 })
 ```
 
-`execWrite` uses `BEGIN IMMEDIATE` so concurrent writers queue on the reserved lock rather than racing.
+`execWrite` uses `BEGIN IMMEDIATE` so concurrent writers queue on the reserved lock rather than racing. If the callback throws AND `ROLLBACK` itself also fails, `execWrite` throws `TransactionRollbackError` (from `zqlite`) preserving both errors — never silently swallow this in a `catch` block; log it and surface it.
 
 ## Background Intervals
 

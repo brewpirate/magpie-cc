@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { execWrite } from '../db'
+import { execWrite } from 'zqlite'
 import { buildOlderThanFilter } from './date-range-filter'
 
 export function runRetention(db: Database): {

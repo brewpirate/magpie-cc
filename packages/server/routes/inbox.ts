@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { ErrorSchema, InboxMessageSchema, OkSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
-import { execWrite } from '../db'
+import { execWrite } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 
 const MsgIdParam = z.object({ id: z.string() })

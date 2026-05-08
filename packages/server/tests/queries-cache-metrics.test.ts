@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { execWrite, newMemoryDb } from '../db'
+import { execWrite } from 'zqlite'
+import { newMemoryDb } from '../db'
 import { getCacheMetrics } from '../lib/queries/cache-metrics'
 
 let db: Database
