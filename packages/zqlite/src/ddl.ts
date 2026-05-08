@@ -2,6 +2,7 @@ import { z } from 'zod'
 import {
   InvalidIdentifierError,
   NestedTypeError,
+  UnsupportedDefaultError,
   UnsupportedZodTypeError,
 } from './errors'
 import { VALID_IDENTIFIER } from './identifiers'
@@ -89,28 +90,44 @@ function zodFieldToColumn(
   fieldType: AnyZodType,
   options: ColumnOptions,
 ): string {
-  const isNullable =
-    fieldType instanceof z.ZodOptional || fieldType instanceof z.ZodNullable
+  const isNullable = isNullableType(fieldType)
   const inner = unwrap(fieldType)
 
   const sqlType = resolveColumnType(name, inner)
   const notNull = isNullable || options.isPrimaryKey ? '' : ' NOT NULL'
   const primaryKey = options.isPrimaryKey ? ' PRIMARY KEY' : ''
-  const defaultClause = resolveDefaultClause(fieldType)
+  const defaultClause = resolveDefaultClause(name, fieldType)
   const check = resolveCheckConstraint(name, inner)
 
   return `${name} ${sqlType}${notNull}${primaryKey}${defaultClause}${check}`
 }
 
 /**
- * Extracts a `ZodDefault` wrapper anywhere in the field's wrapping chain and
- * renders the wrapped default value as a SQL DEFAULT clause. Supports
- * primitives (number / string / boolean) — non-primitive defaults (objects,
- * Dates, function-evaluated computed values) are skipped silently because
- * they're meaningful at the Zod parse layer but don't translate to a static
- * SQL literal. Returns an empty string when no default is present.
+ * Returns true when the field permits SQL `NULL`. Peeks through any
+ * `ZodDefault` wrapper because users can chain in either order
+ * (`.default(x).nullable()` puts `ZodNullable` outermost; `.nullable().default(x)`
+ * puts `ZodDefault` outermost). Without the peek, the latter form would emit
+ * `NOT NULL DEFAULT x` instead of `DEFAULT x` — silent and undetectable until
+ * a `NULL` write hit the column.
  */
-function resolveDefaultClause(type: AnyZodType): string {
+function isNullableType(type: AnyZodType): boolean {
+  let cursor: AnyZodType = type
+  while (cursor instanceof z.ZodDefault) {
+    cursor = cursor.def.innerType as AnyZodType
+  }
+  return cursor instanceof z.ZodOptional || cursor instanceof z.ZodNullable
+}
+
+/**
+ * Extracts a `ZodDefault` wrapper anywhere in the field's wrapping chain and
+ * renders the wrapped default value as a SQL `DEFAULT` clause. Supports finite
+ * numbers, strings, and booleans. Throws {@link UnsupportedDefaultError} for
+ * anything else (Date, object, array, NaN, Infinity, function-evaluated values
+ * of those types) rather than silently omitting the clause — silent omission
+ * causes the Zod parse layer and SQLite to diverge: Zod inserts the default,
+ * SQLite stores `NULL`. Returns `''` when no default is present.
+ */
+function resolveDefaultClause(name: string, type: AnyZodType): string {
   let cursor: AnyZodType = type
   while (cursor instanceof z.ZodOptional || cursor instanceof z.ZodNullable) {
     cursor = cursor.def.innerType as AnyZodType
@@ -121,24 +138,41 @@ function resolveDefaultClause(type: AnyZodType): string {
   if (typeof value === 'function') {
     value = (value as () => unknown)()
   }
-  if (typeof value === 'number') return ` DEFAULT ${value}`
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) {
+      throw new UnsupportedDefaultError(
+        name,
+        `non-finite number (${String(value)})`,
+      )
+    }
+    return ` DEFAULT ${value}`
+  }
   if (typeof value === 'string') return ` DEFAULT ${quoteSqlString(value)}`
   if (typeof value === 'boolean') return ` DEFAULT ${value ? 1 : 0}`
-  return ''
+  throw new UnsupportedDefaultError(name, describeUnsupportedDefault(value))
+}
+
+function describeUnsupportedDefault(value: unknown): string {
+  if (value === null) return 'null'
+  if (value instanceof Date) return 'Date'
+  if (Array.isArray(value)) return 'array'
+  return typeof value
 }
 
 /**
  * Maps an unwrapped Zod type to a SQLite column type string. Detects integer
- * vs real number by probing `safeParse(0.5)` — if the schema rejects a
- * fractional value, it has an int constraint. Throws {@link NestedTypeError}
- * on `ZodObject`/`ZodArray` to force explicit {@link zJsonSchema} annotation
+ * vs real number by inspecting the schema's `number_format` checks for an int
+ * format (`safeint`, `int32`, `uint32`, etc.) — `safeParse(0.5)` would also
+ * misfire on `z.number().positive()` or `z.number().min(1)`, both of which
+ * reject `0.5` despite being REAL columns. Throws {@link NestedTypeError} on
+ * `ZodObject`/`ZodArray` to force explicit {@link zJsonSchema} annotation
  * rather than silently emitting TEXT.
  */
 function resolveColumnType(name: string, inner: AnyZodType): string {
   if (isJsonColumn(inner)) return 'TEXT'
   if (inner instanceof z.ZodString) return 'TEXT'
   if (inner instanceof z.ZodNumber) {
-    return inner.safeParse(0.5).success === false ? 'INTEGER' : 'REAL'
+    return isIntegerNumber(inner) ? 'INTEGER' : 'REAL'
   }
   if (inner instanceof z.ZodBoolean) return 'INTEGER'
   if (inner instanceof z.ZodDate) return 'TEXT'
@@ -185,6 +219,39 @@ function resolveCheckConstraint(name: string, inner: AnyZodType): string {
     return ` CHECK(${name} IN (${formatted}))`
   }
   return ''
+}
+
+/**
+ * SQLite-storable integer formats used by Zod 4's `number_format` checks.
+ * `safeint` is what `.int()` emits; the size-bound variants come from helpers
+ * like `z.int32()` / `z.uint32()`. Anything outside this set means the column
+ * stores fractional values and maps to `REAL`.
+ */
+const INTEGER_NUMBER_FORMATS = new Set([
+  'safeint',
+  'int32',
+  'uint32',
+  'int',
+  'uint',
+])
+
+/**
+ * True iff the {@link z.ZodNumber} schema has an explicit integer constraint
+ * (`.int()` or any of the int-format helpers). Examines the schema's checks
+ * directly rather than probing with a fractional value, because constraints
+ * like `.positive()` or `.min(1)` reject `0.5` despite being valid `REAL`
+ * columns — see comment on {@link resolveColumnType}.
+ */
+function isIntegerNumber(inner: z.ZodNumber): boolean {
+  const checks = (inner.def.checks ?? []) as Array<{
+    def?: { check?: string; format?: string }
+  }>
+  return checks.some(
+    (check) =>
+      check.def?.check === 'number_format' &&
+      typeof check.def.format === 'string' &&
+      INTEGER_NUMBER_FORMATS.has(check.def.format),
+  )
 }
 
 /**

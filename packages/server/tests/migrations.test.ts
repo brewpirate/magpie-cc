@@ -36,4 +36,18 @@ describe("schema init", () => {
       .get() as { n: number };
     expect(row.n).toBe(1);
   });
+
+  test("ops_tasks DDL has expected columns and types", () => {
+    // Sanity check on a representative table — guards against a row schema
+    // accidentally being dropped from the baseline migration array, or a
+    // column being renamed/omitted in core's row-schema export.
+    const cols = db
+      .prepare("PRAGMA table_info(ops_tasks)")
+      .all() as Array<{ name: string; type: string; notnull: number; pk: number }>;
+    const byName = Object.fromEntries(cols.map((c) => [c.name, c]));
+    expect(byName["task_id"]).toMatchObject({ type: "TEXT", pk: 1 });
+    expect(byName["status"]).toMatchObject({ type: "TEXT", notnull: 1 });
+    expect(byName["consecutive_failures"]).toMatchObject({ type: "INTEGER", notnull: 1 });
+    expect(byName["duration_ms"]).toMatchObject({ type: "INTEGER", notnull: 0 });
+  });
 });

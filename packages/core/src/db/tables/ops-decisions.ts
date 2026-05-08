@@ -9,7 +9,7 @@ export const OpsDecisionRowSchema = z.object({
   decision_id: z.string(),
   session_id: z.string(),
   prompt: z.string(),
-  status: z.string().default('pending'),
+  status: z.enum(['pending', 'answered', 'dismissed']).default('pending'),
   answer: z.string().nullable(),
   created_at: z.string(),
   answered_at: z.string().nullable(),

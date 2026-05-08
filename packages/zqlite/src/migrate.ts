@@ -23,6 +23,10 @@ import type { SqliteAdapter } from './types'
  *   that need conditional logic, intermediate `PRAGMA table_info` checks,
  *   or programmatic SQL generation. Throws inside the callback roll the
  *   surrounding transaction back; `schema_version` is not bumped.
+ *
+ *   Do not call `db.transaction()` inside the callback — the body is already
+ *   running inside an open transaction. bun:sqlite would emulate the nested
+ *   call with a savepoint, which works but obscures the rollback semantics.
  */
 export interface Migration {
   version: number

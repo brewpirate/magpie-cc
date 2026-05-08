@@ -9,6 +9,7 @@ export {
   NestedTypeError,
   QueryValidationError,
   TransactionRollbackError,
+  UnsupportedDefaultError,
   UnsupportedZodTypeError,
   ZqliteError,
 } from './errors'

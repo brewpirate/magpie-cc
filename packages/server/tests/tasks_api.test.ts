@@ -103,12 +103,16 @@ describe("tasks API", () => {
     const db = newMemoryDb();
     const app = tasksRouter(db, noopDispatcher());
     const id = randomUUID();
-    // Seed a row whose status is not in the TaskSchema enum. This bypasses the
-    // route's validators (mirrors a stale row left over from a renamed enum).
+    // Seed a row whose status is not in the TaskSchema enum. Mirrors a stale
+    // row left over from a renamed enum — would normally hit the new CHECK
+    // constraint at the SQL layer, so we suspend CHECK enforcement for this
+    // single insert to simulate an existing pre-constraint deployment.
+    db.prepare("PRAGMA ignore_check_constraints = 1").run();
     db.prepare(`
       INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
       VALUES (?, 'Bad', 'x', 'totally_not_a_real_status', ?)
     `).run(id, new Date().toISOString());
+    db.prepare("PRAGMA ignore_check_constraints = 0").run();
 
     const res = await app.fetch(makeRequest("GET", "/"));
     expect(res.status).toBe(500);
@@ -120,10 +124,12 @@ describe("tasks API", () => {
     const db = newMemoryDb();
     const app = tasksRouter(db, noopDispatcher());
     const id = randomUUID();
+    db.prepare("PRAGMA ignore_check_constraints = 1").run();
     db.prepare(`
       INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
       VALUES (?, 'Bad', 'x', 'totally_not_a_real_status', ?)
     `).run(id, new Date().toISOString());
+    db.prepare("PRAGMA ignore_check_constraints = 0").run();
 
     const res = await app.fetch(makeRequest("GET", `/${id}`));
     expect(res.status).toBe(500);
