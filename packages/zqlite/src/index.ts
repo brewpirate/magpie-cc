@@ -1,6 +1,7 @@
 export type { ZodToSqliteDDLOpts } from './ddl'
 export { zodToSqliteDDL } from './ddl'
 export {
+  ColumnTypeMismatchError,
   DuplicateMigrationVersionError,
   InvalidColumnDefinitionError,
   InvalidIdentifierError,

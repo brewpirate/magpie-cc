@@ -1,4 +1,5 @@
 import {
+  ColumnTypeMismatchError,
   DuplicateMigrationVersionError,
   InvalidColumnDefinitionError,
   InvalidIdentifierError,
@@ -77,6 +78,10 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
  * @throws {@link MissingTableError} when the target table does not exist —
  *   surfaces typo'd table names immediately rather than silently no-op'ing
  *   and failing later at query time
+ * @throws {@link ColumnTypeMismatchError} when the column already exists but
+ *   its declared SQLite type differs from the leading type token of the new
+ *   `definition`. Only the leading type is compared; constraint differences
+ *   (NOT NULL, DEFAULT, COLLATE) are not detected.
  */
 export function migrateAddColumn(opts: {
   db: SqliteAdapter
@@ -95,11 +100,36 @@ export function migrateAddColumn(opts: {
 
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as {
     name: string
+    type: string
   }[]
   if (columns.length === 0) {
     throw new MissingTableError(table, 'add column')
   }
-  if (columns.some((col) => col.name === column)) return
+
+  const existing = columns.find((col) => col.name === column)
+  if (existing) {
+    const expectedType = leadingType(definition)
+    const actualType = leadingType(existing.type)
+    if (
+      expectedType !== '' &&
+      actualType !== '' &&
+      expectedType !== actualType
+    ) {
+      throw new ColumnTypeMismatchError(table, column, expectedType, actualType)
+    }
+    return
+  }
 
   db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run()
+}
+
+/**
+ * Extracts the leading type token from a SQL column declaration, normalised
+ * to upper case. Used by {@link migrateAddColumn} to detect type drift when
+ * the column already exists. Constraint-bearing tokens (`NOT`, `DEFAULT`,
+ * etc.) never appear first in a valid declaration, so taking the first
+ * whitespace-separated token is sufficient.
+ */
+function leadingType(declaration: string): string {
+  return declaration.trim().split(/\s+/)[0]?.toUpperCase() ?? ''
 }

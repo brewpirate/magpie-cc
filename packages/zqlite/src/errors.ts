@@ -81,6 +81,29 @@ export class DuplicateMigrationVersionError extends ZqliteError {
 }
 
 /**
+ * `migrateAddColumn` found the column already exists but the existing column's
+ * SQLite type differs from the leading type in the new `definition`. Catches
+ * the most common drift case where a developer changes a column type in code
+ * without realising production already has a different declared type. Only
+ * the leading type token is compared — additional constraints (NOT NULL,
+ * DEFAULT, COLLATE) are not checked.
+ */
+export class ColumnTypeMismatchError extends ZqliteError {
+  override name = 'ColumnTypeMismatchError'
+
+  constructor(
+    public readonly table: string,
+    public readonly column: string,
+    public readonly expectedType: string,
+    public readonly actualType: string,
+  ) {
+    super(
+      `Column "${column}" on "${table}" already exists with type ${actualType}; definition declares ${expectedType}`,
+    )
+  }
+}
+
+/**
  * `migrateAddColumn` was asked to alter a table that does not exist. Closing
  * the prior silent-no-op behaviour means typo'd table names surface
  * immediately instead of failing at query time.

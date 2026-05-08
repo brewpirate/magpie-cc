@@ -131,11 +131,14 @@ function resolveColumnType(name: string, inner: AnyZodType): string {
  * Returns an inline `CHECK` constraint string for enum and literal types, or
  * an empty string for types with no value constraint. Handles multi-value
  * literals (`z.literal(['a', 'b'])`) as `IN (...)` constraints.
+ *
+ * Single quotes inside string values are escaped per SQLite's doubled-quote
+ * rule so `z.enum(["it's"])` produces a syntactically valid CHECK constraint.
  */
 function resolveCheckConstraint(name: string, inner: AnyZodType): string {
   if (inner instanceof z.ZodEnum) {
     const values = Object.values(inner.def.entries as Record<string, string>)
-      .map((value) => `'${value}'`)
+      .map((value) => quoteSqlString(value))
       .join(', ')
     return ` CHECK(${name} IN (${values}))`
   }
@@ -143,17 +146,28 @@ function resolveCheckConstraint(name: string, inner: AnyZodType): string {
     const values = inner.def.values as unknown[]
     if (values.length === 1) {
       const formatted =
-        typeof values[0] === 'string' ? `'${values[0]}'` : String(values[0])
+        typeof values[0] === 'string'
+          ? quoteSqlString(values[0])
+          : String(values[0])
       return ` CHECK(${name} = ${formatted})`
     }
     const formatted = values
       .map((value) =>
-        typeof value === 'string' ? `'${value}'` : String(value),
+        typeof value === 'string' ? quoteSqlString(value) : String(value),
       )
       .join(', ')
     return ` CHECK(${name} IN (${formatted}))`
   }
   return ''
+}
+
+/**
+ * Wraps a string in single quotes and escapes any embedded single quotes by
+ * doubling them — SQLite's standard string-literal escape. Without this, a
+ * value like `it's` would close the literal early and emit invalid SQL.
+ */
+function quoteSqlString(value: string): string {
+  return `'${value.replace(/'/g, "''")}'`
 }
 
 /**

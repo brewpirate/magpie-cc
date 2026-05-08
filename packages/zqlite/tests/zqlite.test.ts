@@ -2,12 +2,15 @@ import { Database } from 'bun:sqlite'
 import { beforeEach, describe, expect, test } from 'bun:test'
 import { z } from 'zod'
 import {
+  ColumnTypeMismatchError,
   createInsertSchema,
   createSelectSchema,
   createUpdateSchema,
   defineQuery,
   DuplicateMigrationVersionError,
   execWrite,
+  InvalidColumnDefinitionError,
+  InvalidIdentifierError,
   MissingTableError,
   migrate,
   migrateAddColumn,
@@ -26,6 +29,26 @@ let db: Database
 beforeEach(() => {
   db = new Database(':memory:')
 })
+
+/**
+ * Compile-time fixtures — never executed. Their job is to fail `tsc` if the
+ * `DefineQueryOptions<P>` type bound regresses to accept scalar params
+ * schemas. Each `// @ts-expect-error` flips into a build error if the
+ * suppressed line ever stops erroring.
+ */
+function _typeBoundChecksNeverCalled(): void {
+  // @ts-expect-error — params must be ZodObject<ZodRawShape>, not a scalar string schema
+  defineQuery({ db, params: z.string(), result: z.object({}), sql: 'SELECT 1' })
+  // @ts-expect-error — params must be ZodObject<ZodRawShape>, not z.number()
+  defineQuery({ db, params: z.number(), result: z.object({}), sql: 'SELECT 1' })
+  // @ts-expect-error — params must be ZodObject, not a discriminated union of objects
+  defineQuery({
+    db,
+    params: z.union([z.object({ a: z.string() }), z.object({ b: z.number() })]),
+    result: z.object({}),
+    sql: 'SELECT 1',
+  })
+}
 
 // ---------------------------------------------------------------------------
 // VALID_IDENTIFIER
@@ -179,6 +202,21 @@ describe('zodToSqliteDDL', () => {
     const schema = z.object({ kind: z.literal('widget') })
     const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain("CHECK(kind = 'widget')")
+  })
+
+  test("escapes embedded single quotes in z.enum() values per SQLite's doubled-quote rule", () => {
+    const schema = z.object({ phrase: z.enum(["it's", "ok"]) })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain("CHECK(phrase IN ('it''s', 'ok'))")
+    // And the result is valid SQL — SQLite accepts the table.
+    expect(() => db.run(ddl)).not.toThrow()
+  })
+
+  test('escapes embedded single quotes in z.literal() string values', () => {
+    const schema = z.object({ kind: z.literal("it's") })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain("CHECK(kind = 'it''s')")
+    expect(() => db.run(ddl)).not.toThrow()
   })
 
   test('emits TEXT for zJsonSchema columns', () => {
@@ -709,12 +747,17 @@ describe('migrate', () => {
   })
 
   test('throws DuplicateMigrationVersionError on duplicate versions', () => {
-    expect(() =>
+    let caught: unknown
+    try {
       migrate(db, [
         { version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' },
         { version: 1, up: 'CREATE TABLE b (id INTEGER PRIMARY KEY)' },
       ])
-    ).toThrow(DuplicateMigrationVersionError)
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(DuplicateMigrationVersionError)
+    expect((caught as DuplicateMigrationVersionError).version).toBe(1)
   })
 
   test('rolls back if a migration fails, leaving version unchanged', () => {
@@ -747,37 +790,91 @@ describe('migrateAddColumn', () => {
   })
 
   test('throws MissingTableError when the target table does not exist', () => {
-    expect(() =>
+    let caught: unknown
+    try {
       migrateAddColumn({ db, table: 'nonexistent', column: 'label', definition: 'TEXT' })
-    ).toThrow(MissingTableError)
-    expect(() =>
-      migrateAddColumn({ db, table: 'nonexistent', column: 'label', definition: 'TEXT' })
-    ).toThrow('table "nonexistent" does not exist')
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(MissingTableError)
+    const wrapped = caught as MissingTableError
+    expect(wrapped.table).toBe('nonexistent')
+    expect(wrapped.operation).toBe('add column')
+    expect(wrapped.message).toContain('table "nonexistent" does not exist')
   })
 
-  test('throws on invalid table name', () => {
+  test('throws ColumnTypeMismatchError when the column exists with a different type', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label INTEGER NOT NULL)')
+    let caught: unknown
+    try {
+      migrateAddColumn({ db, table: 'items', column: 'label', definition: 'TEXT NOT NULL' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(ColumnTypeMismatchError)
+    const wrapped = caught as ColumnTypeMismatchError
+    expect(wrapped.table).toBe('items')
+    expect(wrapped.column).toBe('label')
+    expect(wrapped.actualType).toBe('INTEGER')
+    expect(wrapped.expectedType).toBe('TEXT')
+  })
+
+  test('still no-ops when the column exists with the same type (constraints differ)', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)')
     expect(() =>
+      migrateAddColumn({
+        db,
+        table: 'items',
+        column: 'label',
+        definition: "TEXT NOT NULL DEFAULT 'x'",
+      }),
+    ).not.toThrow()
+  })
+
+  test('throws InvalidIdentifierError with kind=table on invalid table name', () => {
+    let caught: unknown
+    try {
       migrateAddColumn({ db, table: 'bad-name', column: 'label', definition: 'TEXT' })
-    ).toThrow('Invalid table name')
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(InvalidIdentifierError)
+    const wrapped = caught as InvalidIdentifierError
+    expect(wrapped.kind).toBe('table')
+    expect(wrapped.value).toBe('bad-name')
   })
 
-  test('throws on invalid column name', () => {
+  test('throws InvalidIdentifierError with kind=column on invalid column name', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
-    expect(() =>
+    let caught: unknown
+    try {
       migrateAddColumn({ db, table: 'items', column: 'bad-col!', definition: 'TEXT' })
-    ).toThrow('Invalid column name')
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(InvalidIdentifierError)
+    const wrapped = caught as InvalidIdentifierError
+    expect(wrapped.kind).toBe('column')
+    expect(wrapped.value).toBe('bad-col!')
   })
 
-  test('throws when definition contains a semicolon (SQL-injection guard)', () => {
+  test('throws InvalidColumnDefinitionError when definition contains a semicolon', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
-    expect(() =>
+    let caught: unknown
+    try {
       migrateAddColumn({
         db,
         table: 'items',
         column: 'label',
         definition: "TEXT; DROP TABLE items; --",
       })
-    ).toThrow('Invalid column definition')
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(InvalidColumnDefinitionError)
+    expect((caught as InvalidColumnDefinitionError).definition).toBe(
+      "TEXT; DROP TABLE items; --",
+    )
     const tables = db
       .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table'")
       .all()
