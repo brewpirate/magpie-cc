@@ -8,7 +8,7 @@ export {
 } from './json'
 export type { Migration } from './migrate'
 export { migrate, migrateAddColumn } from './migrate'
-export type { DefineQueryOptions } from './query'
+export type { DefineQueryOptions, QueryHandle } from './query'
 export { defineQuery } from './query'
 export type {
   InsertField,

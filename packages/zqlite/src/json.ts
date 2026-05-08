@@ -52,7 +52,10 @@ export function getJsonColumnSchema(
  * @param schema - The Zod schema that the parsed JSON must satisfy
  * @param defaultValue - Returned when the stored value is an empty string
  */
-export function zJsonSchema<T>(schema: z.ZodType<T>, defaultValue?: T) {
+export function zJsonSchema<T>(
+  schema: z.ZodType<T>,
+  defaultValue?: T,
+): z.ZodPipe<z.ZodString, z.ZodTransform<T, string>> {
   const pipe = z.string().transform((value, context): T => {
     if (value === '' && defaultValue !== undefined) return defaultValue
     try {
@@ -77,7 +80,9 @@ export function zJsonSchema<T>(schema: z.ZodType<T>, defaultValue?: T) {
  * @param defaultValue - Returned when the stored value is an empty string;
  * defaults to `[]`
  */
-export function zJsonArray<T>(defaultValue?: T[]) {
+export function zJsonArray<T>(
+  defaultValue?: T[],
+): z.ZodPipe<z.ZodString, z.ZodTransform<T[], string>> {
   const pipe = z.string().transform((value, context): T[] => {
     if (value === '') return defaultValue ?? []
     try {

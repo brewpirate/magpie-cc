@@ -1,7 +1,6 @@
 import { z } from 'zod'
+import { VALID_IDENTIFIER } from './identifiers'
 import { isJsonColumn } from './json'
-
-const VALID_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 
 /**
  * Options for {@link zodToSqliteDDL}.

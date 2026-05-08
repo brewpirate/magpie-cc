@@ -17,6 +17,20 @@ export interface DefineQueryOptions<P extends z.ZodType, R extends z.ZodType> {
   sql: string
 }
 
+/**
+ * The handle returned by {@link defineQuery}. Each method validates and
+ * serializes params before binding, then coerces and validates results
+ * after fetching.
+ */
+export interface QueryHandle<P extends z.ZodType, R extends z.ZodType> {
+  /** Fetches a single row, or `null` if no row matches. */
+  one(params: z.infer<P>): z.infer<R> | null
+  /** Fetches all matching rows. Returns an empty array if none match. */
+  all(params: z.infer<P>): z.infer<R>[]
+  /** Executes a write statement (INSERT, UPDATE, DELETE). */
+  run(params: z.infer<P>): void
+}
+
 /** Internal: tracks which field key maps to which coercion function. */
 type FieldCoercer = { key: string; coerce: (value: unknown) => unknown }
 
@@ -120,7 +134,7 @@ function buildRowCoercer(
  */
 export function defineQuery<P extends z.ZodType, R extends z.ZodType>(
   options: DefineQueryOptions<P, R>,
-) {
+): QueryHandle<P, R> {
   const { db, params: paramSchema, result: resultSchema, sql } = options
   const statement = db.prepare(sql)
   const coerceRow = buildRowCoercer(resultSchema)

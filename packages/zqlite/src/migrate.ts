@@ -1,6 +1,5 @@
+import { VALID_IDENTIFIER } from './identifiers'
 import type { SqliteAdapter } from './types'
-
-const VALID_IDENTIFIER = /^[a-zA-Z_][a-zA-Z0-9_]*$/
 
 /**
  * A single versioned migration step. `up` is any SQL statement — typically
