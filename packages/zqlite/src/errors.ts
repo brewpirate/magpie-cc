@@ -87,19 +87,35 @@ export class DuplicateMigrationVersionError extends ZqliteError {
  * without realising production already has a different declared type. Only
  * the leading type token is compared — additional constraints (NOT NULL,
  * DEFAULT, COLLATE) are not checked.
+ *
+ * **Type comparison is a raw uppercased token match — SQLite's type-affinity
+ * normalisation is not applied.** `VARCHAR(255)` and `TEXT` both have TEXT
+ * affinity at runtime but compare unequal here. zqlite's own `zodToSqliteDDL`
+ * only emits `INTEGER` / `REAL` / `TEXT` / `BLOB`, so internally-consistent
+ * users won't trip this — but external callers migrating from a hand-written
+ * schema with affinity-flexible types should be aware.
  */
 export class ColumnTypeMismatchError extends ZqliteError {
   override name = 'ColumnTypeMismatchError'
 
-  constructor(
-    public readonly table: string,
-    public readonly column: string,
-    public readonly expectedType: string,
-    public readonly actualType: string,
-  ) {
+  readonly table: string
+  readonly column: string
+  readonly expectedType: string
+  readonly actualType: string
+
+  constructor(opts: {
+    table: string
+    column: string
+    expectedType: string
+    actualType: string
+  }) {
     super(
-      `Column "${column}" on "${table}" already exists with type ${actualType}; definition declares ${expectedType}`,
+      `Column "${opts.column}" on "${opts.table}" already exists with type ${opts.actualType}; definition declares ${opts.expectedType}`,
     )
+    this.table = opts.table
+    this.column = opts.column
+    this.expectedType = opts.expectedType
+    this.actualType = opts.actualType
   }
 }
 

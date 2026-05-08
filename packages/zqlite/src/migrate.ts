@@ -80,8 +80,9 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
  *   and failing later at query time
  * @throws {@link ColumnTypeMismatchError} when the column already exists but
  *   its declared SQLite type differs from the leading type token of the new
- *   `definition`. Only the leading type is compared; constraint differences
- *   (NOT NULL, DEFAULT, COLLATE) are not detected.
+ *   `definition`. Only the leading type is compared as a raw uppercased
+ *   token; constraint differences (NOT NULL, DEFAULT, COLLATE) and SQLite
+ *   type-affinity equivalence (e.g. `VARCHAR(255)` vs `TEXT`) are not detected.
  */
 export function migrateAddColumn(opts: {
   db: SqliteAdapter
@@ -115,7 +116,12 @@ export function migrateAddColumn(opts: {
       actualType !== '' &&
       expectedType !== actualType
     ) {
-      throw new ColumnTypeMismatchError(table, column, expectedType, actualType)
+      throw new ColumnTypeMismatchError({
+        table,
+        column,
+        expectedType,
+        actualType,
+      })
     }
     return
   }
