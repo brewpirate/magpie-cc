@@ -107,7 +107,10 @@ export function migrateAddColumn(opts: {
     throw new MissingTableError(table, 'add column')
   }
 
-  const existing = columns.find((col) => col.name === column)
+  const columnLower = column.toLowerCase()
+  const existing = columns.find(
+    (columnInfo) => columnInfo.name.toLowerCase() === columnLower,
+  )
   if (existing) {
     const expectedType = leadingType(definition)
     const actualType = leadingType(existing.type)
@@ -138,4 +141,91 @@ export function migrateAddColumn(opts: {
  */
 function leadingType(declaration: string): string {
   return declaration.trim().split(/\s+/)[0]?.toUpperCase() ?? ''
+}
+
+/**
+ * Idempotent column drop with optional backfill. Companion to
+ * {@link migrateAddColumn} (cross-referenced for navigation; the two helpers
+ * have different error surfaces and aren't strict inverses). When a
+ * `backfill` SQL is provided it runs before the drop, typically to copy the
+ * column being dropped into a replacement column.
+ *
+ * Order matters and is load-bearing for idempotency:
+ * 1. Verify the table exists (throws {@link MissingTableError} otherwise).
+ * 2. If the column is already gone, return — both backfill and drop are
+ *    skipped. The backfill is meaningless without its source column, so
+ *    re-running this helper after a successful drop is a clean no-op.
+ * 3. Run `backfill` (if provided), then `ALTER TABLE … DROP COLUMN`.
+ *
+ * Column lookup is case-insensitive — SQLite identifiers are case-insensitive,
+ * so `column: 'Label'` matches a declared `label TEXT` column.
+ *
+ * Atomicity: this helper does **not** wrap the backfill+drop in a transaction.
+ * Callers that need atomicity should wrap the call in {@link execWrite}.
+ *
+ * Retry safety: the column-presence check on step 2 makes a *second* call to
+ * this helper a no-op once the column is gone. Whether a retry after a
+ * partial failure is safe depends on the backfill: only **idempotent
+ * backfills** (e.g. guarded with `WHERE new_col IS NULL`) are safe to
+ * re-execute. A backfill without a guard re-applies on retry against rows
+ * whose source column still exists, double-applying the update.
+ *
+ * No `;` guard is applied to `backfill` — it is the full SQL statement, not a
+ * fragment interpolated into DDL. Pass a single statement; multi-statement
+ * input behaviour is driver-dependent (`bun:sqlite` typically rejects or
+ * silently drops the trailing statements).
+ *
+ * Requires SQLite 3.35.0+ (March 2021) for `ALTER TABLE DROP COLUMN`. Bun's
+ * bundled SQLite satisfies this; `better-sqlite3` users should verify their
+ * system SQLite version.
+ *
+ * @param opts.db - The SQLite database connection
+ * @param opts.table - Table to alter; validated against `[a-zA-Z_][a-zA-Z0-9_]*`
+ * @param opts.column - Column to drop; validated against the same pattern
+ * @param opts.backfill - Optional SQL run before the drop, typically an
+ *   `UPDATE … WHERE new_col IS NULL` that copies this column into a
+ *   replacement. **Must be a single statement.** **Must be a
+ *   developer-controlled literal** — interpolated directly with no escaping.
+ *   Idempotent backfills (with `WHERE` guards against double-application)
+ *   make the whole helper safe to retry; non-guarded backfills are not
+ *   retry-safe.
+ *
+ * @throws {@link InvalidIdentifierError} when `table` or `column` fails identifier validation
+ * @throws {@link MissingTableError} when the target table does not exist
+ * @throws SQLite errors from `backfill` execution (syntax errors, constraint
+ *   violations, references to non-existent columns) — propagated unwrapped.
+ *   The drop does not run if the backfill throws.
+ * @throws SQLite errors from the drop itself — most commonly when the column
+ *   is referenced by an index, unique constraint, or CHECK constraint.
+ *   Drop the dependent objects first.
+ */
+export function migrateDropColumn(opts: {
+  db: SqliteAdapter
+  table: string
+  column: string
+  backfill?: string
+}): void {
+  const { db, table, column, backfill } = opts
+
+  if (!VALID_IDENTIFIER.test(table))
+    throw new InvalidIdentifierError('table', table)
+  if (!VALID_IDENTIFIER.test(column))
+    throw new InvalidIdentifierError('column', column)
+
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as {
+    name: string
+  }[]
+  if (columns.length === 0) {
+    throw new MissingTableError(table, 'drop column')
+  }
+  const columnLower = column.toLowerCase()
+  if (
+    !columns.some((columnInfo) => columnInfo.name.toLowerCase() === columnLower)
+  )
+    return
+
+  if (backfill !== undefined) {
+    db.prepare(backfill).run()
+  }
+  db.prepare(`ALTER TABLE ${table} DROP COLUMN ${column}`).run()
 }

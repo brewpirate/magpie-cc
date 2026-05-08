@@ -14,6 +14,7 @@ import {
   MissingTableError,
   migrate,
   migrateAddColumn,
+  migrateDropColumn,
   NestedTypeError,
   QueryValidationError,
   TransactionRollbackError,
@@ -261,7 +262,7 @@ describe('zodToSqliteDDL', () => {
     const columns = db
       .query<{ name: string; type: string }, []>('PRAGMA table_info(things)')
       .all()
-    const columnTypes = Object.fromEntries(columns.map((col) => [col.name, col.type]))
+    const columnTypes = Object.fromEntries(columns.map((columnInfo) => [columnInfo.name, columnInfo.type]))
     expect(columnTypes['count']).toBe('INTEGER')
     expect(columnTypes['score']).toBe('REAL')
   })
@@ -778,7 +779,7 @@ describe('migrateAddColumn', () => {
   test('adds a column that does not exist', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
     migrateAddColumn({ db, table: 'items', column: 'label', definition: 'TEXT' })
-    const columns = db.query<{ name: string }, []>('PRAGMA table_info(items)').all().map((c) => c.name)
+    const columns = db.query<{ name: string }, []>('PRAGMA table_info(items)').all().map((columnInfo) => columnInfo.name)
     expect(columns).toContain('label')
   })
 
@@ -827,6 +828,21 @@ describe('migrateAddColumn', () => {
         table: 'items',
         column: 'label',
         definition: "TEXT NOT NULL DEFAULT 'x'",
+      }),
+    ).not.toThrow()
+  })
+
+  test('matches column names case-insensitively (SQLite identifier semantics)', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)')
+    // Caller passes `Label`; column was declared `label`. The membership
+    // check must match — otherwise a second migration call would attempt to
+    // ADD an existing column and SQLite would throw "duplicate column name".
+    expect(() =>
+      migrateAddColumn({
+        db,
+        table: 'items',
+        column: 'Label',
+        definition: 'TEXT',
       }),
     ).not.toThrow()
   })
@@ -880,6 +896,169 @@ describe('migrateAddColumn', () => {
       .all()
       .map((row) => row.name)
     expect(tables).toContain('items')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// migrateDropColumn
+// ---------------------------------------------------------------------------
+
+describe('migrateDropColumn', () => {
+  test('drops a column that exists', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)')
+    migrateDropColumn({ db, table: 'items', column: 'label' })
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((columnInfo) => columnInfo.name)
+    expect(columns).not.toContain('label')
+    expect(columns).toContain('id')
+  })
+
+  test('is a no-op if the column is already gone', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    expect(() =>
+      migrateDropColumn({ db, table: 'items', column: 'never_existed' }),
+    ).not.toThrow()
+  })
+
+  test('throws MissingTableError when the target table does not exist', () => {
+    let caught: unknown
+    try {
+      migrateDropColumn({ db, table: 'nonexistent', column: 'label' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(MissingTableError)
+    const wrapped = caught as MissingTableError
+    expect(wrapped.table).toBe('nonexistent')
+    expect(wrapped.operation).toBe('drop column')
+    expect(wrapped.message).toContain('table "nonexistent" does not exist')
+  })
+
+  test('matches column names case-insensitively (SQLite identifier semantics)', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)')
+    // Caller passes `Label`; column was declared `label`. SQLite would treat
+    // these as the same identifier in any query; this helper must too.
+    migrateDropColumn({ db, table: 'items', column: 'Label' })
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((column) => column.name)
+    expect(columns).not.toContain('label')
+  })
+
+  test('propagates SQLite error when the column is referenced by an index', () => {
+    // SQLite blocks DROP COLUMN when an index references the column. The
+    // error must propagate unwrapped, and the column must remain so the
+    // caller can drop the index and retry.
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)')
+    db.run('CREATE INDEX idx_label ON items (label)')
+    expect(() =>
+      migrateDropColumn({ db, table: 'items', column: 'label' }),
+    ).toThrow()
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((column) => column.name)
+    expect(columns).toContain('label')
+  })
+
+  test('throws InvalidIdentifierError with kind=table on invalid table name', () => {
+    let caught: unknown
+    try {
+      migrateDropColumn({ db, table: 'bad-name', column: 'label' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(InvalidIdentifierError)
+    const wrapped = caught as InvalidIdentifierError
+    expect(wrapped.kind).toBe('table')
+    expect(wrapped.value).toBe('bad-name')
+  })
+
+  test('throws InvalidIdentifierError with kind=column on invalid column name', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    let caught: unknown
+    try {
+      migrateDropColumn({ db, table: 'items', column: 'bad-col!' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(InvalidIdentifierError)
+    const wrapped = caught as InvalidIdentifierError
+    expect(wrapped.kind).toBe('column')
+    expect(wrapped.value).toBe('bad-col!')
+  })
+
+  test('runs the backfill SQL before the drop', () => {
+    db.run(
+      'CREATE TABLE items (id INTEGER PRIMARY KEY, old_name TEXT, new_name TEXT)',
+    )
+    db.run("INSERT INTO items VALUES (1, 'alpha', NULL)")
+    db.run("INSERT INTO items VALUES (2, 'beta', 'already-set')")
+
+    migrateDropColumn({
+      db,
+      table: 'items',
+      column: 'old_name',
+      backfill:
+        'UPDATE items SET new_name = old_name WHERE new_name IS NULL AND old_name IS NOT NULL',
+    })
+
+    const rows = db
+      .query<{ id: number; new_name: string }, []>(
+        'SELECT id, new_name FROM items ORDER BY id',
+      )
+      .all()
+    expect(rows).toEqual([
+      { id: 1, new_name: 'alpha' },
+      { id: 2, new_name: 'already-set' },
+    ])
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((columnInfo) => columnInfo.name)
+    expect(columns).not.toContain('old_name')
+  })
+
+  test('skips the backfill when the column is already gone (idempotent retry)', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, new_name TEXT)')
+    db.run("INSERT INTO items VALUES (1, 'preserved')")
+    // Backfill references `old_name`, which no longer exists. If the helper
+    // ran the backfill before checking column presence it would throw — the
+    // idempotency check must short-circuit before touching the SQL.
+    expect(() =>
+      migrateDropColumn({
+        db,
+        table: 'items',
+        column: 'old_name',
+        backfill: 'UPDATE items SET new_name = old_name',
+      }),
+    ).not.toThrow()
+    const row = db
+      .query<{ new_name: string }, []>('SELECT new_name FROM items WHERE id = 1')
+      .get()
+    expect(row?.new_name).toBe('preserved')
+  })
+
+  test('does not run the drop if the backfill throws', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, old_name TEXT)')
+    db.run("INSERT INTO items VALUES (1, 'data')")
+    expect(() =>
+      migrateDropColumn({
+        db,
+        table: 'items',
+        column: 'old_name',
+        backfill: 'NOT VALID SQL !!!',
+      }),
+    ).toThrow()
+    // Drop must not have happened — the column is still there for retry.
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((columnInfo) => columnInfo.name)
+    expect(columns).toContain('old_name')
   })
 })
 

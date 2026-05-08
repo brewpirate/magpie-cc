@@ -338,6 +338,30 @@ migrateAddColumn({ db, table: 'products', column: 'weight_g', definition: 'INTEG
 
 Useful when you cannot afford downtime or are supplementing an existing version-less migration system.
 
+The inverse — `migrateDropColumn` — drops a column with optional backfill. Idempotent: no-op if the column is already gone. Throws `MissingTableError` for a typo'd table name.
+
+```ts
+import { migrateDropColumn } from 'zqlite'
+
+// Plain drop
+migrateDropColumn({ db, table: 'products', column: 'legacy_status' })
+
+// Drop with backfill into a replacement column. The backfill SQL runs
+// before the drop. The WHERE guard makes the migration safe to retry —
+// once `legacy_status` is gone, the helper short-circuits and the
+// backfill is skipped.
+migrateDropColumn({
+  db,
+  table: 'products',
+  column: 'legacy_status',
+  backfill: `UPDATE products
+             SET status = legacy_status
+             WHERE status IS NULL AND legacy_status IS NOT NULL`,
+})
+```
+
+Requires SQLite 3.35.0+ (Bun's bundled SQLite is fine; verify your system SQLite if using `better-sqlite3`).
+
 ### Write transactions
 
 Most drivers use SQLite's DEFERRED isolation by default for transactions. Under write concurrency — multiple async paths hitting the same WAL database — this can produce `SQLITE_BUSY` errors mid-statement. `execWrite` uses `BEGIN IMMEDIATE` to acquire the write lock upfront, serializing writers at the reserved lock rather than racing at the write lock.
@@ -411,7 +435,7 @@ Applies pending migrations in version order. Creates `schema_version` table on f
 
 ### `migrateAddColumn(opts)`
 
-Idempotent `ALTER TABLE ADD COLUMN`. No-op if the column already exists; throws `MissingTableError` if the table does not exist.
+Idempotent `ALTER TABLE ADD COLUMN`. No-op if the column already exists; throws `MissingTableError` if the table does not exist; throws `ColumnTypeMismatchError` when the existing column's leading SQL type differs from the new `definition`.
 
 | Option | Type | Description |
 |---|---|---|
@@ -419,6 +443,19 @@ Idempotent `ALTER TABLE ADD COLUMN`. No-op if the column already exists; throws 
 | `table` | `string` | Validated against identifier regex |
 | `column` | `string` | Validated against identifier regex |
 | `definition` | `string` | e.g. `"TEXT NOT NULL DEFAULT 'x'"` |
+
+### `migrateDropColumn(opts)`
+
+Idempotent `ALTER TABLE DROP COLUMN` with optional backfill. No-op if the column is already gone; throws `MissingTableError` if the table does not exist. The optional `backfill` SQL runs before the drop and is itself skipped when the column is already gone, so the helper is safe to retry.
+
+| Option | Type | Description |
+|---|---|---|
+| `db` | `SqliteAdapter` | SQLite database connection |
+| `table` | `string` | Validated against identifier regex |
+| `column` | `string` | Validated against identifier regex |
+| `backfill` | `string?` | Optional SQL run before the drop, typically a guarded `UPDATE` |
+
+Requires SQLite 3.35.0+. Does not wrap the backfill+drop in a transaction — wrap the call in `execWrite` if atomicity is required.
 
 ### `execWrite(db, fn)`
 
@@ -449,7 +486,7 @@ try {
 | `InvalidColumnDefinitionError` | `migrateAddColumn` | `definition` contained `;` |
 | `UnsupportedZodTypeError` | `zodToSqliteDDL` | Field has no SQLite mapping |
 | `NestedTypeError` | `zodToSqliteDDL` | Bare `ZodObject` / `ZodArray` field — use `zJsonSchema` |
-| `MissingTableError` | `migrateAddColumn` | Target table does not exist |
+| `MissingTableError` | `migrateAddColumn`, `migrateDropColumn` | Target table does not exist |
 | `ColumnTypeMismatchError` | `migrateAddColumn` | Column already exists with a different declared type than the new `definition` |
 | `DuplicateMigrationVersionError` | `migrate` | Two migrations share the same version number |
 | `QueryValidationError` | `defineQuery` | Result row failed Zod validation; carries `sql`, `rowIndex`, `cause` |
