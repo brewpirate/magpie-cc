@@ -667,4 +667,28 @@ describe('execWrite', () => {
     })
     expect(result).toBe(42)
   })
+
+  test('rethrows the original error even when ROLLBACK itself fails', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    const adapter = {
+      prepare: (sql: string) => {
+        if (sql === 'ROLLBACK') {
+          return {
+            get: () => null,
+            all: () => [],
+            run: () => {
+              throw new Error('rollback failed')
+            },
+          }
+        }
+        return db.prepare(sql)
+      },
+      transaction: <T>(fn: () => T) => db.transaction(fn),
+    }
+    expect(() =>
+      execWrite(adapter, () => {
+        throw new Error('original')
+      })
+    ).toThrow('original')
+  })
 })
