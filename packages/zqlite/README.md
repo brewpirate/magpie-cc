@@ -486,7 +486,7 @@ try {
 | `InvalidColumnDefinitionError` | `migrateAddColumn` | `definition` contained `;` |
 | `UnsupportedZodTypeError` | `zodToSqliteDDL` | Field has no SQLite mapping |
 | `NestedTypeError` | `zodToSqliteDDL` | Bare `ZodObject` / `ZodArray` field — use `zJsonSchema` |
-| `MissingTableError` | `migrateAddColumn` | Target table does not exist |
+| `MissingTableError` | `migrateAddColumn`, `migrateDropColumn` | Target table does not exist |
 | `ColumnTypeMismatchError` | `migrateAddColumn` | Column already exists with a different declared type than the new `definition` |
 | `DuplicateMigrationVersionError` | `migrate` | Two migrations share the same version number |
 | `QueryValidationError` | `defineQuery` | Result row failed Zod validation; carries `sql`, `rowIndex`, `cause` |

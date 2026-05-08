@@ -832,6 +832,21 @@ describe('migrateAddColumn', () => {
     ).not.toThrow()
   })
 
+  test('matches column names case-insensitively (SQLite identifier semantics)', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)')
+    // Caller passes `Label`; column was declared `label`. The membership
+    // check must match — otherwise a second migration call would attempt to
+    // ADD an existing column and SQLite would throw "duplicate column name".
+    expect(() =>
+      migrateAddColumn({
+        db,
+        table: 'items',
+        column: 'Label',
+        definition: 'TEXT',
+      }),
+    ).not.toThrow()
+  })
+
   test('throws InvalidIdentifierError with kind=table on invalid table name', () => {
     let caught: unknown
     try {
@@ -918,6 +933,35 @@ describe('migrateDropColumn', () => {
     const wrapped = caught as MissingTableError
     expect(wrapped.table).toBe('nonexistent')
     expect(wrapped.operation).toBe('drop column')
+    expect(wrapped.message).toContain('table "nonexistent" does not exist')
+  })
+
+  test('matches column names case-insensitively (SQLite identifier semantics)', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)')
+    // Caller passes `Label`; column was declared `label`. SQLite would treat
+    // these as the same identifier in any query; this helper must too.
+    migrateDropColumn({ db, table: 'items', column: 'Label' })
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((column) => column.name)
+    expect(columns).not.toContain('label')
+  })
+
+  test('propagates SQLite error when the column is referenced by an index', () => {
+    // SQLite blocks DROP COLUMN when an index references the column. The
+    // error must propagate unwrapped, and the column must remain so the
+    // caller can drop the index and retry.
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)')
+    db.run('CREATE INDEX idx_label ON items (label)')
+    expect(() =>
+      migrateDropColumn({ db, table: 'items', column: 'label' }),
+    ).toThrow()
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((column) => column.name)
+    expect(columns).toContain('label')
   })
 
   test('throws InvalidIdentifierError with kind=table on invalid table name', () => {
