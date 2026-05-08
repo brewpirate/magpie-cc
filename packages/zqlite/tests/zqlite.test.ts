@@ -262,7 +262,7 @@ describe('zodToSqliteDDL', () => {
     const columns = db
       .query<{ name: string; type: string }, []>('PRAGMA table_info(things)')
       .all()
-    const columnTypes = Object.fromEntries(columns.map((col) => [col.name, col.type]))
+    const columnTypes = Object.fromEntries(columns.map((columnInfo) => [columnInfo.name, columnInfo.type]))
     expect(columnTypes['count']).toBe('INTEGER')
     expect(columnTypes['score']).toBe('REAL')
   })
@@ -779,7 +779,7 @@ describe('migrateAddColumn', () => {
   test('adds a column that does not exist', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
     migrateAddColumn({ db, table: 'items', column: 'label', definition: 'TEXT' })
-    const columns = db.query<{ name: string }, []>('PRAGMA table_info(items)').all().map((c) => c.name)
+    const columns = db.query<{ name: string }, []>('PRAGMA table_info(items)').all().map((columnInfo) => columnInfo.name)
     expect(columns).toContain('label')
   })
 
@@ -910,7 +910,7 @@ describe('migrateDropColumn', () => {
     const columns = db
       .query<{ name: string }, []>('PRAGMA table_info(items)')
       .all()
-      .map((col) => col.name)
+      .map((columnInfo) => columnInfo.name)
     expect(columns).not.toContain('label')
     expect(columns).toContain('id')
   })
@@ -1018,7 +1018,7 @@ describe('migrateDropColumn', () => {
     const columns = db
       .query<{ name: string }, []>('PRAGMA table_info(items)')
       .all()
-      .map((col) => col.name)
+      .map((columnInfo) => columnInfo.name)
     expect(columns).not.toContain('old_name')
   })
 
@@ -1057,7 +1057,7 @@ describe('migrateDropColumn', () => {
     const columns = db
       .query<{ name: string }, []>('PRAGMA table_info(items)')
       .all()
-      .map((col) => col.name)
+      .map((columnInfo) => columnInfo.name)
     expect(columns).toContain('old_name')
   })
 })
