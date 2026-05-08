@@ -96,9 +96,35 @@ function zodFieldToColumn(
   const sqlType = resolveColumnType(name, inner)
   const notNull = isNullable || options.isPrimaryKey ? '' : ' NOT NULL'
   const primaryKey = options.isPrimaryKey ? ' PRIMARY KEY' : ''
+  const defaultClause = resolveDefaultClause(fieldType)
   const check = resolveCheckConstraint(name, inner)
 
-  return `${name} ${sqlType}${notNull}${primaryKey}${check}`
+  return `${name} ${sqlType}${notNull}${primaryKey}${defaultClause}${check}`
+}
+
+/**
+ * Extracts a `ZodDefault` wrapper anywhere in the field's wrapping chain and
+ * renders the wrapped default value as a SQL DEFAULT clause. Supports
+ * primitives (number / string / boolean) — non-primitive defaults (objects,
+ * Dates, function-evaluated computed values) are skipped silently because
+ * they're meaningful at the Zod parse layer but don't translate to a static
+ * SQL literal. Returns an empty string when no default is present.
+ */
+function resolveDefaultClause(type: AnyZodType): string {
+  let cursor: AnyZodType = type
+  while (cursor instanceof z.ZodOptional || cursor instanceof z.ZodNullable) {
+    cursor = cursor.def.innerType as AnyZodType
+  }
+  if (!(cursor instanceof z.ZodDefault)) return ''
+  const def = cursor.def as { defaultValue?: unknown }
+  let value = def.defaultValue
+  if (typeof value === 'function') {
+    value = (value as () => unknown)()
+  }
+  if (typeof value === 'number') return ` DEFAULT ${value}`
+  if (typeof value === 'string') return ` DEFAULT ${quoteSqlString(value)}`
+  if (typeof value === 'boolean') return ` DEFAULT ${value ? 1 : 0}`
+  return ''
 }
 
 /**

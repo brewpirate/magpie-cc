@@ -325,6 +325,16 @@ migrate(db, [
 
 Each migration runs in its own transaction. A failure rolls back that step and leaves earlier versions committed.
 
+`up` accepts three forms:
+
+```ts
+{ version: 1, up: 'CREATE TABLE …' }                          // single statement
+{ version: 2, up: ['CREATE TABLE a …', 'CREATE INDEX …'] }    // ordered list
+{ version: 3, up: (db) => { /* arbitrary code */ } }          // callback
+```
+
+The array form is the right shape for a baseline that needs many CREATE statements (since `db.prepare()` is single-statement only). The callback form gives you intermediate `PRAGMA table_info` checks, conditional logic, and programmatic SQL generation; throwing inside the callback rolls the transaction back and leaves `schema_version` untouched.
+
 #### Additive column migrations (for live databases)
 
 `migrateAddColumn` checks `PRAGMA table_info` before altering — no-op if the column already exists. Throws `MissingTableError` if the table does not exist (so a typo in the table name fails immediately rather than silently at query time).

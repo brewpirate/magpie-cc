@@ -118,3 +118,154 @@ export {
 
 // Utils
 export { nextFireAt, parseCron } from './utils/cron'
+
+// DB row schemas — storage shape, per-table. Source of truth for CREATE TABLE
+// DDL (via `zqlite.zodToSqliteDDL`) and for `defineQuery` result typing in
+// server code. API-shape domain schemas (e.g. `SessionSchema`, `TaskSchema`)
+// derive from these — see #101.
+
+// MCP
+export type { McpSchemaRow, McpStatRow } from './db/tables/mcp'
+export {
+  CREATE_MCP_SCHEMAS_DDL,
+  CREATE_MCP_STATS_DDL,
+  McpSchemaRowInsertSchema,
+  McpSchemaRowSchema,
+  McpSchemaRowUpdateSchema,
+  McpStatRowInsertSchema,
+  McpStatRowSchema,
+  McpStatRowUpdateSchema,
+} from './db/tables/mcp'
+
+// ops_decisions
+export type { OpsDecisionRow } from './db/tables/ops-decisions'
+export {
+  CREATE_OPS_DECISIONS_DDL,
+  OPS_DECISIONS_INDEX_DDL,
+  OpsDecisionRowInsertSchema,
+  OpsDecisionRowSchema,
+  OpsDecisionRowUpdateSchema,
+} from './db/tables/ops-decisions'
+
+// ops_inbox
+export type { OpsInboxRow } from './db/tables/ops-inbox'
+export {
+  CREATE_OPS_INBOX_DDL,
+  OPS_INBOX_INDEX_DDL,
+  OpsInboxRowInsertSchema,
+  OpsInboxRowSchema,
+  OpsInboxRowUpdateSchema,
+} from './db/tables/ops-inbox'
+
+// ops_schedules
+export type { OpsScheduleRow } from './db/tables/ops-schedules'
+export {
+  CREATE_OPS_SCHEDULES_DDL,
+  OpsScheduleRowInsertSchema,
+  OpsScheduleRowSchema,
+  OpsScheduleRowUpdateSchema,
+} from './db/tables/ops-schedules'
+
+// ops_tasks
+export type { OpsTaskRow } from './db/tables/ops-tasks'
+export {
+  CREATE_OPS_TASKS_DDL,
+  OPS_TASKS_INDEX_DDL,
+  OpsTaskRowInsertSchema,
+  OpsTaskRowSchema,
+  OpsTaskRowUpdateSchema,
+} from './db/tables/ops-tasks'
+
+// otel
+export type { OtelEventRow, OtelMetricRow } from './db/tables/otel'
+export {
+  CREATE_OTEL_EVENTS_DDL,
+  CREATE_OTEL_METRICS_DDL,
+  OTEL_EVENTS_INDEX_DDL,
+  OTEL_METRICS_INDEX_DDL,
+  OtelEventRowInsertSchema,
+  OtelEventRowSchema,
+  OtelMetricRowInsertSchema,
+  OtelMetricRowSchema,
+} from './db/tables/otel'
+
+// sessions
+export type { SessionRow } from './db/tables/sessions'
+export {
+  CREATE_SESSIONS_DDL,
+  SESSIONS_INDEX_DDL,
+  SessionRowInsertSchema,
+  SessionRowSchema,
+  SessionRowUpdateSchema,
+} from './db/tables/sessions'
+
+// skills
+export type { SkillRow } from './db/tables/skills'
+export {
+  CREATE_SKILLS_DDL,
+  SkillRowInsertSchema,
+  SkillRowSchema,
+  SkillRowUpdateSchema,
+} from './db/tables/skills'
+
+// subagent_sessions
+export type { SubagentSessionRow } from './db/tables/subagent-sessions'
+export {
+  CREATE_SUBAGENT_SESSIONS_DDL,
+  SUBAGENT_SESSIONS_INDEX_DDL,
+  SubagentSessionRowInsertSchema,
+  SubagentSessionRowSchema,
+  SubagentSessionRowUpdateSchema,
+} from './db/tables/subagent-sessions'
+
+// system, live_session_state, jsonl_offsets, activities
+export type {
+  ActivityRow,
+  JsonlOffsetRow,
+  LiveSessionStateRow,
+  SystemStateRow,
+} from './db/tables/system'
+export {
+  ACTIVITIES_INDEX_DDL,
+  ActivityRowInsertSchema,
+  ActivityRowSchema,
+  CREATE_ACTIVITIES_DDL,
+  CREATE_JSONL_OFFSETS_DDL,
+  CREATE_LIVE_SESSION_STATE_DDL,
+  CREATE_SYSTEM_STATE_DDL,
+  JsonlOffsetRowInsertSchema,
+  JsonlOffsetRowSchema,
+  JsonlOffsetRowUpdateSchema,
+  LiveSessionStateRowInsertSchema,
+  LiveSessionStateRowSchema,
+  LiveSessionStateRowUpdateSchema,
+  SystemStateRowInsertSchema,
+  SystemStateRowSchema,
+  SystemStateRowUpdateSchema,
+} from './db/tables/system'
+
+// token_usage
+export type { TokenUsageRow } from './db/tables/token-usage'
+export {
+  CREATE_TOKEN_USAGE_DDL,
+  TokenUsageRowInsertSchema,
+  TokenUsageRowSchema,
+} from './db/tables/token-usage'
+
+// tool_calls
+export type { ToolCallRow } from './db/tables/tool-calls'
+export {
+  CREATE_TOOL_CALLS_DDL,
+  TOOL_CALLS_INDEX_DDL,
+  ToolCallRowInsertSchema,
+  ToolCallRowSchema,
+} from './db/tables/tool-calls'
+
+// totp_sessions
+export type { TotpSessionRow } from './db/tables/totp'
+export {
+  CREATE_TOTP_SESSIONS_DDL,
+  TOTP_SESSIONS_INDEX_DDL,
+  TotpSessionRowInsertSchema,
+  TotpSessionRowSchema,
+} from './db/tables/totp'
