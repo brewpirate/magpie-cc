@@ -44,12 +44,16 @@ Server code (`packages/server/`) uses **relative imports** for all intra-package
 ```typescript
 // CORRECT — relative within packages/server/
 import { getDb } from '../db'
-import { execWrite } from '../db'
+import { execWrite } from 'zqlite'
 import { ErrorSchema, TaskSchema } from '@helios/core'
 import type { Database } from 'bun:sqlite'
 
 // WRONG — @/ alias does not exist in server
 import { getDb } from '@/db'
+
+// WRONG — execWrite, migrateAddColumn, migrateDropColumn live in zqlite,
+// not in ../db (the duplicate ../db copies were removed in #98).
+import { execWrite } from '../db'
 ```
 
 ## Dashboard Package: `@/` Alias

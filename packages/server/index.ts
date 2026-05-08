@@ -1,10 +1,11 @@
 import { statSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { PinoAdapter, createLogger, setDefaultAdapter } from '@helios/core'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
 import { serveStatic } from 'hono/bun'
 import { cors } from 'hono/cors'
-import { getDb } from './db'
+import { DEFAULT_DB_PATH, getDb } from './db'
 import { createDispatcher } from './lib/dispatcher'
 import { readLogFilePath } from './lib/logging-config'
 import { runRetention } from './lib/retention'
@@ -52,6 +53,14 @@ const PORT = parseInt(process.env.PORT ?? '8765', 10)
 const HOST = process.env.HOST ?? '127.0.0.1'
 const SYNC_INTERVAL = parseInt(process.env.CC_SYNC_INTERVAL ?? '120', 10) * 1000
 
+// Create logger before opening the DB so any throw out of initSchema (e.g.
+// MissingTableError, ColumnTypeMismatchError, TransactionRollbackError from
+// the zqlite migration helpers) is logged with structured context against
+// the resolved path. The proxy logger picks up the file adapter once the
+// DB is open and we read the configured destination.
+const serverLogger = createLogger('server')
+const dbPath = resolve(process.env.CC_DB_PATH ?? DEFAULT_DB_PATH)
+serverLogger.info({ dbPath }, 'opening database')
 const db = getDb()
 
 // Configure log destination before any request handler runs. The proxy
@@ -68,8 +77,6 @@ if (logFilePath) {
   }
   setDefaultAdapter(new PinoAdapter({ destinationFile: resolvedLogPath }))
 }
-
-const serverLogger = createLogger('server')
 
 const dispatcher = createDispatcher({ db })
 const app = new OpenAPIHono()
@@ -293,11 +300,18 @@ setInterval(async () => {
   }
 }, SYNC_INTERVAL)
 
-// Schedule materializer — runs every 60s
+// Schedule materializer — runs every 60s. Errors (incl. zqlite's
+// TransactionRollbackError signalling DB indeterminate state) are logged but
+// don't crash the loop.
 setInterval(() => {
   try {
     materializeSchedules(db)
-  } catch (_e) {}
+  } catch (error) {
+    serverLogger.warn(
+      { error: error instanceof Error ? error.message : String(error) },
+      'schedule materialization failed',
+    )
+  }
 }, 60_000)
 
 // TOTP session cleanup — runs every 5 minutes
@@ -306,7 +320,12 @@ cleanExpiredTotpSessions(db)
 setInterval(() => {
   try {
     cleanExpiredTotpSessions(db)
-  } catch (_e) {}
+  } catch (error) {
+    serverLogger.warn(
+      { error: error instanceof Error ? error.message : String(error) },
+      'totp session cleanup failed',
+    )
+  }
 }, TOTP_SESSION_CLEANUP_INTERVAL)
 
 // Nightly retention check (every 4h, only deletes if CC_RETENTION_*_DAYS > 0)
@@ -323,7 +342,12 @@ setInterval(
           'retention deleted records',
         )
       }
-    } catch (_e) {}
+    } catch (error) {
+      serverLogger.warn(
+        { error: error instanceof Error ? error.message : String(error) },
+        'retention check failed',
+      )
+    }
   },
   4 * 60 * 60 * 1000,
 )

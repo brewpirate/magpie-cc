@@ -1,5 +1,5 @@
 import { describe, test, expect, beforeEach } from "bun:test";
-import { Database } from "bun:sqlite";
+import type { Database } from "bun:sqlite";
 import { newMemoryDb, initSchema } from "../db";
 
 let db: Database;
@@ -70,5 +70,25 @@ describe("legacy result_summary backfill", () => {
       .prepare("SELECT output_summary FROM ops_tasks WHERE task_id = 't1'")
       .get() as { output_summary: string };
     expect(row.output_summary).toBe("new-value");
+    // Drop must still happen even when the WHERE guard skips every row.
+    const cols = (
+      legacyDb.query("PRAGMA table_info(ops_tasks)").all() as Array<{ name: string }>
+    ).map((c) => c.name);
+    expect(cols).not.toContain("result_summary");
+  });
+
+  test("leaves output_summary NULL when result_summary is NULL", () => {
+    const legacyDb = makeLegacyDb();
+    legacyDb.exec(
+      `INSERT INTO ops_tasks (task_id, title, prompt, status, created_at, output_summary, result_summary)
+       VALUES ('t1', 'Title', 'Prompt', 'completed', '2026-01-01T00:00:00Z', NULL, NULL)`
+    );
+
+    initSchema(legacyDb);
+
+    const row = legacyDb
+      .prepare("SELECT output_summary FROM ops_tasks WHERE task_id = 't1'")
+      .get() as { output_summary: string | null };
+    expect(row.output_summary).toBeNull();
   });
 });

@@ -1,10 +1,15 @@
 import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { migrateAddColumn, migrateDropColumn } from 'zqlite'
+import { execWrite, migrateAddColumn, migrateDropColumn } from 'zqlite'
 import { SCHEMA_DDL } from './schema'
 
-const DEFAULT_DB_PATH = './data/command-centre.db'
+/**
+ * Default on-disk path for the SQLite database. Overridable via the
+ * `CC_DB_PATH` environment variable. Resolved (to absolute) inside
+ * {@link getDb}.
+ */
+export const DEFAULT_DB_PATH = './data/command-centre.db'
 
 let _db: Database | null = null
 
@@ -12,6 +17,10 @@ let _db: Database | null = null
  * Returns the process-wide SQLite singleton, creating and configuring it on
  * first call. Sets WAL mode, normal sync, busy timeout, and foreign keys, then
  * applies the full schema DDL so callers never need to think about init order.
+ *
+ * Path: `CC_DB_PATH` env var if set, otherwise {@link DEFAULT_DB_PATH}. The
+ * value is resolved to absolute and the parent directory is created if
+ * missing — operators can drop the DB anywhere without having to mkdir first.
  */
 export function getDb(): Database {
   if (_db) return _db
@@ -28,9 +37,11 @@ export function getDb(): Database {
 }
 
 /**
- * Applies the full DDL from {@link SCHEMA_DDL} and runs all additive column
- * migrations. Safe to call on an existing database — every statement is
- * idempotent (`CREATE TABLE IF NOT EXISTS`, existence-checked `ALTER TABLE`).
+ * Applies the full DDL from {@link SCHEMA_DDL} and runs all column migrations
+ * — additive adds and the one-time drop of the legacy `result_summary`
+ * column. Safe to call on an existing database: every statement is idempotent
+ * (`CREATE TABLE IF NOT EXISTS`, existence-checked `ALTER TABLE`, guarded
+ * backfill).
  */
 export function initSchema(db: Database): void {
   for (const ddl of SCHEMA_DDL) {
@@ -115,21 +126,30 @@ export function initSchema(db: Database): void {
     column: 'file_mtime_ms',
     definition: 'REAL NOT NULL DEFAULT 0',
   })
-  // Backfill output_summary from legacy result_summary, then drop the legacy
-  // column. The WHERE guard makes the backfill idempotent so the helper is
-  // safe to retry; once result_summary is gone migrateDropColumn no-ops.
-  migrateDropColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'result_summary',
-    backfill: `UPDATE ops_tasks SET output_summary = result_summary
-               WHERE output_summary IS NULL AND result_summary IS NOT NULL`,
+  // The WHERE guard makes the backfill idempotent; once result_summary is
+  // dropped migrateDropColumn no-ops. Wrapped in execWrite so concurrent WAL
+  // readers don't observe the intermediate "backfill committed, drop pending"
+  // state — at startup the concern is theoretical, but the cost is one
+  // BEGIN IMMEDIATE pair.
+  execWrite(db, () => {
+    migrateDropColumn({
+      db,
+      table: 'ops_tasks',
+      column: 'result_summary',
+      backfill: `UPDATE ops_tasks SET output_summary = result_summary
+                 WHERE output_summary IS NULL AND result_summary IS NOT NULL`,
+    })
   })
 }
 
 /**
  * Creates an in-memory SQLite database with the full schema applied.
  * Use in tests to avoid touching the filesystem.
+ *
+ * Note: `foreign_keys` is **not** enabled here, unlike {@link getDb}. Most
+ * tests don't exercise FK behaviour and the looser default keeps fixture
+ * setup terse. If a test needs FK enforcement, run
+ * `db.exec('PRAGMA foreign_keys = ON')` after the call.
  */
 export function newMemoryDb(): Database {
   const db = new Database(':memory:')
