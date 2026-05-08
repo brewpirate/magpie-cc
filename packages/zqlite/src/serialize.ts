@@ -1,6 +1,11 @@
 /**
  * The set of types Bun's SQLite driver accepts as bound parameter values.
  * Everything else must be serialized to one of these before binding.
+ *
+ * Driver note: `bigint` is bindable directly under `bun:sqlite`. Under
+ * `better-sqlite3` it requires `safeIntegers: true` on the database; without
+ * that flag the driver throws on bind. The union stays driver-agnostic — the
+ * caveat lives here so consumers swapping drivers know to flip the flag.
  */
 export type SqliteBindable =
   | string

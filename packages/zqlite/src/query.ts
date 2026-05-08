@@ -1,12 +1,21 @@
 import { z } from 'zod'
+import { QueryValidationError } from './errors'
 import { type SqliteBindable, serializeRow } from './serialize'
 import type { SqliteAdapter } from './types'
 
 /**
  * Options for {@link defineQuery}. Binds the database connection and schemas
  * at definition time so the SQL is compiled once and reused across calls.
+ *
+ * `P` is constrained to `z.ZodObject` so params keys map cleanly onto named
+ * SQL placeholders. A scalar params schema (`z.string()`, `z.number()`, …)
+ * compiled here would silently bind every `$param` to NULL at runtime — the
+ * type bound rules that out at the type level.
  */
-export interface DefineQueryOptions<P extends z.ZodType, R extends z.ZodType> {
+export interface DefineQueryOptions<
+  P extends z.ZodObject<z.ZodRawShape>,
+  R extends z.ZodType,
+> {
   /** The SQLite database connection to prepare the statement against. */
   db: SqliteAdapter
   /** Zod schema for query parameters — validated before binding. */
@@ -22,7 +31,10 @@ export interface DefineQueryOptions<P extends z.ZodType, R extends z.ZodType> {
  * serializes params before binding, then coerces and validates results
  * after fetching.
  */
-export interface QueryHandle<P extends z.ZodType, R extends z.ZodType> {
+export interface QueryHandle<
+  P extends z.ZodObject<z.ZodRawShape>,
+  R extends z.ZodType,
+> {
   /** Fetches a single row, or `null` if no row matches. */
   one(params: z.infer<P>): z.infer<R> | null
   /** Fetches all matching rows. Returns an empty array if none match. */
@@ -132,22 +144,21 @@ function buildRowCoercer(
  * @returns An object with `.one()`, `.all()`, and `.run()` methods bound to
  * the prepared statement. Pass `db` to this function, not to the methods.
  */
-export function defineQuery<P extends z.ZodType, R extends z.ZodType>(
-  options: DefineQueryOptions<P, R>,
-): QueryHandle<P, R> {
+export function defineQuery<
+  P extends z.ZodObject<z.ZodRawShape>,
+  R extends z.ZodType,
+>(options: DefineQueryOptions<P, R>): QueryHandle<P, R> {
   const { db, params: paramSchema, result: resultSchema, sql } = options
   const statement = db.prepare(sql)
   const coerceRow = buildRowCoercer(resultSchema)
   const paramPrefix = db.paramPrefix ?? '$'
 
-  function parseResult(row: unknown): z.infer<R> {
+  function parseResult(row: unknown, rowIndex?: number): z.infer<R> {
     const coerced = coerceRow(row as Record<string, unknown>)
     try {
       return resultSchema.parse(coerced)
-    } catch (error) {
-      throw new Error(`Query result validation failed for: ${sql}`, {
-        cause: error,
-      })
+    } catch (cause) {
+      throw new QueryValidationError({ sql, rowIndex, cause })
     }
   }
 
@@ -164,7 +175,7 @@ export function defineQuery<P extends z.ZodType, R extends z.ZodType>(
       const parsed = paramSchema.parse(params) as Record<string, unknown>
       const serialized = prefixParamKeys(serializeRow(parsed), paramPrefix)
       const rows = statement.all(serialized)
-      return rows.map(parseResult)
+      return rows.map((row, rowIndex) => parseResult(row, rowIndex))
     },
     /** Executes a write statement (INSERT, UPDATE, DELETE). */
     run: (params: z.infer<P>): void => {

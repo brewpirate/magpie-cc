@@ -6,9 +6,14 @@ import {
   createSelectSchema,
   createUpdateSchema,
   defineQuery,
+  DuplicateMigrationVersionError,
   execWrite,
+  MissingTableError,
   migrate,
   migrateAddColumn,
+  NestedTypeError,
+  QueryValidationError,
+  TransactionRollbackError,
   zodToSqliteDDL,
   zJsonArray,
   zJsonSchema,
@@ -122,92 +127,99 @@ describe('serializeRow', () => {
 describe('zodToSqliteDDL', () => {
   test('emits TEXT NOT NULL for z.string()', () => {
     const schema = z.object({ name: z.string() })
-    const ddl = zodToSqliteDDL('items', schema)
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain('name TEXT NOT NULL')
   })
 
   test('emits INTEGER NOT NULL for z.number().int()', () => {
     const schema = z.object({ count: z.number().int() })
-    const ddl = zodToSqliteDDL('items', schema)
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain('count INTEGER NOT NULL')
   })
 
   test('emits REAL NOT NULL for z.number() without int()', () => {
     const schema = z.object({ score: z.number() })
-    const ddl = zodToSqliteDDL('items', schema)
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain('score REAL NOT NULL')
   })
 
   test('emits INTEGER NOT NULL for z.boolean()', () => {
     const schema = z.object({ active: z.boolean() })
-    const ddl = zodToSqliteDDL('items', schema)
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain('active INTEGER NOT NULL')
   })
 
   test('emits TEXT NOT NULL for z.date()', () => {
     const schema = z.object({ created_at: z.date() })
-    const ddl = zodToSqliteDDL('items', schema)
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain('created_at TEXT NOT NULL')
   })
 
   test('omits NOT NULL for optional fields', () => {
     const schema = z.object({ nickname: z.string().optional() })
-    const ddl = zodToSqliteDDL('items', schema)
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain('nickname TEXT')
     expect(ddl).not.toContain('NOT NULL')
   })
 
   test('omits NOT NULL for nullable fields', () => {
     const schema = z.object({ bio: z.string().nullable() })
-    const ddl = zodToSqliteDDL('items', schema)
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain('bio TEXT')
     expect(ddl).not.toContain('NOT NULL')
   })
 
   test('emits CHECK constraint for z.enum()', () => {
     const schema = z.object({ role: z.enum(['admin', 'user']) })
-    const ddl = zodToSqliteDDL('items', schema)
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain("CHECK(role IN ('admin', 'user'))")
   })
 
   test('emits CHECK constraint for z.literal()', () => {
     const schema = z.object({ kind: z.literal('widget') })
-    const ddl = zodToSqliteDDL('items', schema)
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain("CHECK(kind = 'widget')")
   })
 
   test('emits TEXT for zJsonSchema columns', () => {
     const schema = z.object({ metadata: zJsonSchema(z.object({ v: z.number() })) })
-    const ddl = zodToSqliteDDL('items', schema)
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain('metadata TEXT')
   })
 
   test('emits inline PRIMARY KEY for single-column key', () => {
     const schema = z.object({ id: z.string(), name: z.string() })
-    const ddl = zodToSqliteDDL('items', schema, { primaryKey: ['id'] })
+    const ddl = zodToSqliteDDL({ table: 'items', schema, primaryKey: ['id'] })
     expect(ddl).toContain('id TEXT PRIMARY KEY')
     expect(ddl).not.toContain('PRIMARY KEY (')
   })
 
   test('emits table-level PRIMARY KEY for composite key', () => {
     const schema = z.object({ a: z.string(), b: z.string() })
-    const ddl = zodToSqliteDDL('items', schema, { primaryKey: ['a', 'b'] })
+    const ddl = zodToSqliteDDL({ table: 'items', schema, primaryKey: ['a', 'b'] })
     expect(ddl).toContain('PRIMARY KEY (a, b)')
   })
 
   test('throws on invalid table name', () => {
     const schema = z.object({ id: z.string() })
-    expect(() => zodToSqliteDDL('bad-name', schema)).toThrow('Invalid table name')
+    expect(() => zodToSqliteDDL({ table: 'bad-name', schema })).toThrow('Invalid table name')
   })
 
-  test('throws on z.object() column without zJsonSchema', () => {
+  test('throws NestedTypeError on z.object() column without zJsonSchema', () => {
     const schema = z.object({ nested: z.object({ x: z.number() }) })
-    expect(() => zodToSqliteDDL('items', schema)).toThrow('Use zJsonSchema()')
+    expect(() => zodToSqliteDDL({ table: 'items', schema })).toThrow(NestedTypeError)
+    expect(() => zodToSqliteDDL({ table: 'items', schema })).toThrow('Use zJsonSchema()')
+  })
+
+  test('throws NestedTypeError on bare z.array() column', () => {
+    const schema = z.object({ tags: z.array(z.string()) })
+    expect(() => zodToSqliteDDL({ table: 'items', schema })).toThrow(NestedTypeError)
+    expect(() => zodToSqliteDDL({ table: 'items', schema })).toThrow('"tags"')
   })
 
   test('integer column affinity is correct end-to-end via PRAGMA', () => {
     const schema = z.object({ id: z.string(), count: z.number().int(), score: z.number() })
-    db.run(zodToSqliteDDL('things', schema, { primaryKey: ['id'] }))
+    db.run(zodToSqliteDDL({ table: 'things', schema, primaryKey: ['id'] }))
     const columns = db
       .query<{ name: string; type: string }, []>('PRAGMA table_info(things)')
       .all()
@@ -224,7 +236,7 @@ describe('zodToSqliteDDL', () => {
       created_at: z.date(),
       label: z.string().nullable(),
     })
-    const ddl = zodToSqliteDDL('things', schema, { primaryKey: ['id'] })
+    const ddl = zodToSqliteDDL({ table: 'things', schema, primaryKey: ['id'] })
     expect(() => db.run(ddl)).not.toThrow()
   })
 })
@@ -355,7 +367,61 @@ describe('defineQuery — validation', () => {
       result: StatusSchema,
       sql: 'SELECT * FROM things WHERE id = $id',
     })
-    expect(() => findThing.one({ id: 1 })).toThrow('Query result validation failed')
+    expect(() => findThing.one({ id: 1 })).toThrow(QueryValidationError)
+  })
+
+  test('.all() validation error reports the offending row index', () => {
+    // Two rows are valid; the third has a status the schema rejects. The
+    // thrown QueryValidationError should carry rowIndex=2 so a user
+    // debugging the failure can locate the bad row immediately.
+    const StatusSchema = z.object({
+      id: z.number().int(),
+      status: z.enum(['active', 'inactive']),
+    })
+    db.run('CREATE TABLE things (id INTEGER PRIMARY KEY, status TEXT NOT NULL)')
+    db.run("INSERT INTO things VALUES (1, 'active')")
+    db.run("INSERT INTO things VALUES (2, 'inactive')")
+    db.run("INSERT INTO things VALUES (3, 'deleted')")
+
+    const listThings = defineQuery({
+      db,
+      params: z.object({}),
+      result: StatusSchema,
+      sql: 'SELECT * FROM things ORDER BY id',
+    })
+    let caught: unknown
+    try {
+      listThings.all({})
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(QueryValidationError)
+    expect((caught as QueryValidationError).rowIndex).toBe(2)
+    expect((caught as Error).message).toContain('(row 2)')
+  })
+
+  test('.one() validation error has no rowIndex', () => {
+    const StatusSchema = z.object({
+      id: z.number().int(),
+      status: z.enum(['active', 'inactive']),
+    })
+    db.run('CREATE TABLE things (id INTEGER PRIMARY KEY, status TEXT NOT NULL)')
+    db.run("INSERT INTO things VALUES (1, 'deleted')")
+
+    const findThing = defineQuery({
+      db,
+      params: z.object({ id: z.number().int() }),
+      result: StatusSchema,
+      sql: 'SELECT * FROM things WHERE id = $id',
+    })
+    let caught: unknown
+    try {
+      findThing.one({ id: 1 })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(QueryValidationError)
+    expect((caught as QueryValidationError).rowIndex).toBeUndefined()
   })
 })
 
@@ -516,6 +582,14 @@ describe('createSelectSchema', () => {
       active: true,
     })
   })
+
+  test('applies a per-field refinement', () => {
+    const schema = createSelectSchema(BaseSchema, {
+      label: (field) => field.transform((value) => value.toUpperCase()),
+    })
+    const parsed = schema.parse({ id: 'a', label: 'foo', score: null, active: true })
+    expect(parsed.label).toBe('FOO')
+  })
 })
 
 describe('createInsertSchema', () => {
@@ -542,6 +616,31 @@ describe('createInsertSchema', () => {
     })
     expect(() => schema.parse({ id: 'a', label: '', score: null })).toThrow()
     expect(() => schema.parse({ id: 'a', label: 'x', score: null })).not.toThrow()
+  })
+
+  test('replaces a zJsonSchema field with its inner schema for write-side validation', () => {
+    // Confirms `resolveJsonColumn` swaps the JSON pipe for the inner object
+    // schema. Without this the insert schema would expect a JSON string and
+    // accept any string at validation time — including invalid payloads.
+    const InnerSchema = z.object({ version: z.number(), tags: z.array(z.string()) })
+    const RowSchema = z.object({
+      id: z.string(),
+      meta: zJsonSchema(InnerSchema),
+    })
+    const schema = createInsertSchema(RowSchema)
+    // Valid object passes
+    expect(() =>
+      schema.parse({ id: 'a', meta: { version: 1, tags: ['x'] } }),
+    ).not.toThrow()
+    // Invalid object structure fails — proves the inner schema is enforced,
+    // not just "any string".
+    expect(() =>
+      schema.parse({ id: 'a', meta: { version: 'wrong', tags: ['x'] } }),
+    ).toThrow()
+    // Pre-stringified JSON is now rejected (the type expects an object).
+    expect(() =>
+      schema.parse({ id: 'a', meta: '{"version":1,"tags":[]}' }),
+    ).toThrow()
   })
 })
 
@@ -609,13 +708,13 @@ describe('migrate', () => {
     expect(tables).toContain('b')
   })
 
-  test('throws on duplicate migration versions', () => {
+  test('throws DuplicateMigrationVersionError on duplicate versions', () => {
     expect(() =>
       migrate(db, [
         { version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' },
         { version: 1, up: 'CREATE TABLE b (id INTEGER PRIMARY KEY)' },
       ])
-    ).toThrow('Duplicate migration version: 1')
+    ).toThrow(DuplicateMigrationVersionError)
   })
 
   test('rolls back if a migration fails, leaving version unchanged', () => {
@@ -647,10 +746,13 @@ describe('migrateAddColumn', () => {
     ).not.toThrow()
   })
 
-  test('is a no-op if the table does not exist yet', () => {
+  test('throws MissingTableError when the target table does not exist', () => {
     expect(() =>
       migrateAddColumn({ db, table: 'nonexistent', column: 'label', definition: 'TEXT' })
-    ).not.toThrow()
+    ).toThrow(MissingTableError)
+    expect(() =>
+      migrateAddColumn({ db, table: 'nonexistent', column: 'label', definition: 'TEXT' })
+    ).toThrow('table "nonexistent" does not exist')
   })
 
   test('throws on invalid table name', () => {
@@ -719,7 +821,7 @@ describe('execWrite', () => {
     expect(result).toBe(42)
   })
 
-  test('rethrows the original error even when ROLLBACK itself fails', () => {
+  test('throws TransactionRollbackError when ROLLBACK itself fails, preserving the original error', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
     const adapter = {
       prepare: (sql: string) => {
@@ -736,10 +838,36 @@ describe('execWrite', () => {
       },
       transaction: <T>(fn: () => T) => db.transaction(fn),
     }
-    expect(() =>
+    let caught: unknown
+    try {
       execWrite(adapter, () => {
         throw new Error('original')
       })
-    ).toThrow('original')
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(TransactionRollbackError)
+    const wrapped = caught as TransactionRollbackError
+    expect((wrapped.originalError as Error).message).toBe('original')
+    expect((wrapped.rollbackError as Error).message).toBe('rollback failed')
+  })
+
+  test('rolls back a real SQLite constraint violation (UNIQUE) and reverts both writes', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT NOT NULL UNIQUE)')
+    db.run("INSERT INTO items VALUES (1, 'existing')")
+    expect(() =>
+      execWrite(db, () => {
+        // First insert succeeds; second hits the UNIQUE constraint and the
+        // driver throws SqliteError mid-transaction. The whole block must
+        // roll back so neither write persists.
+        db.run("INSERT INTO items VALUES (2, 'new')")
+        db.run("INSERT INTO items VALUES (3, 'existing')")
+      }),
+    ).toThrow()
+    const ids = db
+      .query<{ id: number }, []>('SELECT id FROM items ORDER BY id')
+      .all()
+      .map((row) => row.id)
+    expect(ids).toEqual([1])
   })
 })

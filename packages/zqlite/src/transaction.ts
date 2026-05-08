@@ -1,3 +1,4 @@
+import { TransactionRollbackError } from './errors'
 import type { SqliteAdapter } from './types'
 
 /**
@@ -9,9 +10,17 @@ import type { SqliteAdapter } from './types'
  * driver's `.transaction()` helper so the IMMEDIATE isolation level is
  * guaranteed regardless of driver defaults.
  *
+ * On failure: catches the callback's error, attempts `ROLLBACK`, then
+ * re-throws the original error. If `ROLLBACK` itself fails the database may
+ * be in an indeterminate state — a {@link TransactionRollbackError} is
+ * thrown carrying both the trigger and the rollback failure.
+ *
  * @param db - The SQLite database connection
  * @param fn - Synchronous write operations to execute atomically
  * @returns The return value of `fn`
+ *
+ * @throws {@link TransactionRollbackError} when both the callback and
+ *   `ROLLBACK` fail. Otherwise re-throws the callback's original error.
  */
 export function execWrite<T>(db: SqliteAdapter, fn: () => T): T {
   db.prepare('BEGIN IMMEDIATE').run()
@@ -19,12 +28,12 @@ export function execWrite<T>(db: SqliteAdapter, fn: () => T): T {
     const result = fn()
     db.prepare('COMMIT').run()
     return result
-  } catch (error) {
+  } catch (originalError) {
     try {
       db.prepare('ROLLBACK').run()
-    } catch (_rollbackError) {
-      // ROLLBACK failed — fall through; the original error is re-thrown below
+    } catch (rollbackError) {
+      throw new TransactionRollbackError(originalError, rollbackError)
     }
-    throw error
+    throw originalError
   }
 }

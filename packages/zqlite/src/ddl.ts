@@ -1,11 +1,20 @@
 import { z } from 'zod'
+import {
+  InvalidIdentifierError,
+  NestedTypeError,
+  UnsupportedZodTypeError,
+} from './errors'
 import { VALID_IDENTIFIER } from './identifiers'
 import { isJsonColumn } from './json'
 
 /**
  * Options for {@link zodToSqliteDDL}.
  */
-export interface DDLOptions {
+export interface ZodToSqliteDDLOpts {
+  /** Table name; validated against `[a-zA-Z_][a-zA-Z0-9_]*`. */
+  table: string
+  /** Zod object schema describing the table columns. */
+  schema: z.ZodObject<z.ZodRawShape>
   /**
    * Column name(s) that form the primary key. A single name emits an inline
    * `PRIMARY KEY` constraint; two or more emit a table-level `PRIMARY KEY`
@@ -35,24 +44,25 @@ type AnyZodType = z.core.$ZodType
  * - `z.enum([...])` → `TEXT CHECK(col IN (...))`
  * - `z.literal(...)` → `TEXT`/`INTEGER` + `CHECK`
  * - {@link zJsonSchema} / {@link zJsonArray} → `TEXT`
- * - `z.object()` / `z.array()` → throws; use {@link zJsonSchema} instead
+ * - `z.object()` / `z.array()` → throws {@link NestedTypeError}; use {@link zJsonSchema} instead
  *
- * @param table - Table name; validated against `[a-zA-Z_][a-zA-Z0-9_]*`
- * @param schema - Zod object schema describing the table columns
- * @param options.primaryKey - Column(s) to designate as the primary key
+ * @param opts.table - Table name; validated against `[a-zA-Z_][a-zA-Z0-9_]*`
+ * @param opts.schema - Zod object schema describing the table columns
+ * @param opts.primaryKey - Column(s) to designate as the primary key
  *
  * @returns A `CREATE TABLE IF NOT EXISTS` statement ready to pass to `db.run()`
+ *
+ * @throws {@link InvalidIdentifierError} when `table` fails identifier validation
+ * @throws {@link NestedTypeError} when a column is a bare `ZodObject`/`ZodArray`
+ * @throws {@link UnsupportedZodTypeError} when a column has no SQLite mapping
  */
-export function zodToSqliteDDL(
-  table: string,
-  schema: z.ZodObject<z.ZodRawShape>,
-  options: DDLOptions = {},
-): string {
+export function zodToSqliteDDL(opts: ZodToSqliteDDLOpts): string {
+  const { table, schema, primaryKey = [] } = opts
+
   if (!VALID_IDENTIFIER.test(table)) {
-    throw new Error(`Invalid table name: "${table}"`)
+    throw new InvalidIdentifierError('table', table)
   }
 
-  const { primaryKey = [] } = options
   const isCompositePrimaryKey = primaryKey.length > 1
   const cols: string[] = []
 
@@ -94,8 +104,9 @@ function zodFieldToColumn(
 /**
  * Maps an unwrapped Zod type to a SQLite column type string. Detects integer
  * vs real number by probing `safeParse(0.5)` — if the schema rejects a
- * fractional value, it has an int constraint. Throws on `ZodObject`/`ZodArray` to force explicit
- * {@link zJsonSchema} annotation rather than silently emitting TEXT.
+ * fractional value, it has an int constraint. Throws {@link NestedTypeError}
+ * on `ZodObject`/`ZodArray` to force explicit {@link zJsonSchema} annotation
+ * rather than silently emitting TEXT.
  */
 function resolveColumnType(name: string, inner: AnyZodType): string {
   if (isJsonColumn(inner)) return 'TEXT'
@@ -111,13 +122,9 @@ function resolveColumnType(name: string, inner: AnyZodType): string {
     return typeof firstValue === 'number' ? 'INTEGER' : 'TEXT'
   }
   if (inner instanceof z.ZodObject || inner instanceof z.ZodArray) {
-    throw new Error(
-      `Column "${name}" is a nested type. Use zJsonSchema() or zJsonArray() to declare it as a JSON TEXT column.`,
-    )
+    throw new NestedTypeError(name)
   }
-  throw new Error(
-    `Unsupported Zod type for column "${name}": ${inner.constructor.name}`,
-  )
+  throw new UnsupportedZodTypeError(name, inner.constructor.name)
 }
 
 /**

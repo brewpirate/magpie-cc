@@ -1,3 +1,9 @@
+import {
+  DuplicateMigrationVersionError,
+  InvalidColumnDefinitionError,
+  InvalidIdentifierError,
+  MissingTableError,
+} from './errors'
 import { VALID_IDENTIFIER } from './identifiers'
 import type { SqliteAdapter } from './types'
 
@@ -35,7 +41,7 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
   const sorted = [...migrations].sort((a, b) => a.version - b.version)
   for (let index = 1; index < sorted.length; index++) {
     if (sorted[index]!.version === sorted[index - 1]!.version) {
-      throw new Error(`Duplicate migration version: ${sorted[index]!.version}`)
+      throw new DuplicateMigrationVersionError(sorted[index]!.version)
     }
   }
 
@@ -52,7 +58,7 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
 
 /**
  * Idempotent column add. Checks `PRAGMA table_info` before altering — harmless
- * if the column already exists, harmless if the table does not exist yet.
+ * to call repeatedly if the column already exists.
  *
  * Use for additive migrations on existing live databases where {@link migrate}
  * version tracking is not in place, or as a supplement to it.
@@ -65,6 +71,12 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
  *   the value is interpolated directly into DDL SQL without further escaping.
  *   Strings containing `;` are rejected to block the most obvious injection vector,
  *   but that guard is a backstop — not a substitute for keeping this argument trusted.
+ *
+ * @throws {@link InvalidIdentifierError} when `table` or `column` fails identifier validation
+ * @throws {@link InvalidColumnDefinitionError} when `definition` contains `;`
+ * @throws {@link MissingTableError} when the target table does not exist —
+ *   surfaces typo'd table names immediately rather than silently no-op'ing
+ *   and failing later at query time
  */
 export function migrateAddColumn(opts: {
   db: SqliteAdapter
@@ -75,16 +87,18 @@ export function migrateAddColumn(opts: {
   const { db, table, column, definition } = opts
 
   if (!VALID_IDENTIFIER.test(table))
-    throw new Error(`Invalid table name: "${table}"`)
+    throw new InvalidIdentifierError('table', table)
   if (!VALID_IDENTIFIER.test(column))
-    throw new Error(`Invalid column name: "${column}"`)
+    throw new InvalidIdentifierError('column', column)
   if (definition.includes(';'))
-    throw new Error(`Invalid column definition: "${definition}"`)
+    throw new InvalidColumnDefinitionError(definition)
 
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as {
     name: string
   }[]
-  if (columns.length === 0) return
+  if (columns.length === 0) {
+    throw new MissingTableError(table, 'add column')
+  }
   if (columns.some((col) => col.name === column)) return
 
   db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run()

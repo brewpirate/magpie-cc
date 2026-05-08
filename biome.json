@@ -71,7 +71,11 @@
   },
   "overrides": [
     {
-      "includes": ["**/scripts/*.ts", "packages/server/index.ts"],
+      "includes": [
+        "**/scripts/*.ts",
+        "packages/server/index.ts",
+        "packages/*/examples/*.ts"
+      ],
       "linter": {
         "rules": {
           "suspicious": {
