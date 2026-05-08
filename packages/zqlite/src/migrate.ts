@@ -60,7 +60,11 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
  * @param opts.db - The SQLite database connection
  * @param opts.table - Table to alter; validated against `[a-zA-Z_][a-zA-Z0-9_]*`
  * @param opts.column - Column name to add; validated against the same pattern
- * @param opts.definition - Full SQL column definition, e.g. `"TEXT NOT NULL DEFAULT 'x'"`
+ * @param opts.definition - Full SQL column definition, e.g. `"TEXT NOT NULL DEFAULT 'x'"`.
+ *   **Must be a developer-controlled literal.** Never pass user-supplied input here;
+ *   the value is interpolated directly into DDL SQL without further escaping.
+ *   Strings containing `;` are rejected to block the most obvious injection vector,
+ *   but that guard is a backstop — not a substitute for keeping this argument trusted.
  */
 export function migrateAddColumn(opts: {
   db: SqliteAdapter
@@ -74,6 +78,8 @@ export function migrateAddColumn(opts: {
     throw new Error(`Invalid table name: "${table}"`)
   if (!VALID_IDENTIFIER.test(column))
     throw new Error(`Invalid column name: "${column}"`)
+  if (definition.includes(';'))
+    throw new Error(`Invalid column definition: "${definition}"`)
 
   const columns = db.prepare(`PRAGMA table_info(${table})`).all() as {
     name: string

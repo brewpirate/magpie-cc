@@ -665,6 +665,23 @@ describe('migrateAddColumn', () => {
       migrateAddColumn({ db, table: 'items', column: 'bad-col!', definition: 'TEXT' })
     ).toThrow('Invalid column name')
   })
+
+  test('throws when definition contains a semicolon (SQL-injection guard)', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    expect(() =>
+      migrateAddColumn({
+        db,
+        table: 'items',
+        column: 'label',
+        definition: "TEXT; DROP TABLE items; --",
+      })
+    ).toThrow('Invalid column definition')
+    const tables = db
+      .query<{ name: string }, []>("SELECT name FROM sqlite_master WHERE type='table'")
+      .all()
+      .map((row) => row.name)
+    expect(tables).toContain('items')
+  })
 })
 
 // ---------------------------------------------------------------------------
