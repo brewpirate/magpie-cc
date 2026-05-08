@@ -1,0 +1,91 @@
+import { VALID_IDENTIFIER } from './identifiers'
+import type { SqliteAdapter } from './types'
+
+/**
+ * A single versioned migration step. `up` is any SQL statement — typically
+ * a DDL string produced by {@link zodToSqliteDDL} or a hand-written
+ * `ALTER TABLE`.
+ */
+export interface Migration {
+  version: number
+  up: string
+}
+
+/**
+ * Applies pending migrations in version order, each wrapped in a transaction.
+ * Creates a `schema_version` table on first run to track applied versions.
+ * Safe to call on every startup — already-applied versions are skipped.
+ *
+ * Prefer this for greenfield tables. Use {@link migrateAddColumn} for additive
+ * changes to existing live tables where you cannot afford downtime.
+ *
+ * @param db - The SQLite database connection
+ * @param migrations - Ordered list of migration steps; gaps in version numbers
+ * are allowed but versions must be monotonically increasing
+ */
+export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
+  db.prepare(
+    'CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY)',
+  ).run()
+  const versionResult = db
+    .prepare('SELECT MAX(version) as v FROM schema_version')
+    .get() as { v: number | null } | null
+  const current = versionResult?.v ?? 0
+
+  const sorted = [...migrations].sort((a, b) => a.version - b.version)
+  for (let index = 1; index < sorted.length; index++) {
+    if (sorted[index]!.version === sorted[index - 1]!.version) {
+      throw new Error(`Duplicate migration version: ${sorted[index]!.version}`)
+    }
+  }
+
+  for (const migration of sorted) {
+    if (migration.version <= current) continue
+    db.transaction(() => {
+      db.prepare(migration.up).run()
+      db.prepare('INSERT INTO schema_version (version) VALUES ($v)').run({
+        $v: migration.version,
+      })
+    })()
+  }
+}
+
+/**
+ * Idempotent column add. Checks `PRAGMA table_info` before altering — harmless
+ * if the column already exists, harmless if the table does not exist yet.
+ *
+ * Use for additive migrations on existing live databases where {@link migrate}
+ * version tracking is not in place, or as a supplement to it.
+ *
+ * @param opts.db - The SQLite database connection
+ * @param opts.table - Table to alter; validated against `[a-zA-Z_][a-zA-Z0-9_]*`
+ * @param opts.column - Column name to add; validated against the same pattern
+ * @param opts.definition - Full SQL column definition, e.g. `"TEXT NOT NULL DEFAULT 'x'"`.
+ *   **Must be a developer-controlled literal.** Never pass user-supplied input here;
+ *   the value is interpolated directly into DDL SQL without further escaping.
+ *   Strings containing `;` are rejected to block the most obvious injection vector,
+ *   but that guard is a backstop — not a substitute for keeping this argument trusted.
+ */
+export function migrateAddColumn(opts: {
+  db: SqliteAdapter
+  table: string
+  column: string
+  definition: string
+}): void {
+  const { db, table, column, definition } = opts
+
+  if (!VALID_IDENTIFIER.test(table))
+    throw new Error(`Invalid table name: "${table}"`)
+  if (!VALID_IDENTIFIER.test(column))
+    throw new Error(`Invalid column name: "${column}"`)
+  if (definition.includes(';'))
+    throw new Error(`Invalid column definition: "${definition}"`)
+
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as {
+    name: string
+  }[]
+  if (columns.length === 0) return
+  if (columns.some((col) => col.name === column)) return
+
+  db.prepare(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`).run()
+}
