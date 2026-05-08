@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { createLogger, nextFireAt } from '@helios/core'
 import { randomUUID } from 'crypto'
-import { execWrite } from '../db'
+import { execWrite } from 'zqlite'
 
 const logger = createLogger('scheduler')
 

@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { execWrite, newMemoryDb } from '../db'
+import { execWrite } from 'zqlite'
+import { newMemoryDb } from '../db'
 import { getTokenUsage } from '../lib/queries/token-usage'
 
 let db: Database

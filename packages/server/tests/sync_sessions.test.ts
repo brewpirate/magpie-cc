@@ -2,7 +2,8 @@ import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { newMemoryDb, execWrite } from "../db";
+import { execWrite } from "zqlite";
+import { newMemoryDb } from "../db";
 import { accumulateLines, syncSessions } from "../lib/sync_sessions";
 import type { Database } from "bun:sqlite";
 

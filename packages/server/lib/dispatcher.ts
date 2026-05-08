@@ -8,7 +8,7 @@ import {
 } from 'node:fs'
 import { join } from 'node:path'
 import { createLogger } from '@helios/core'
-import { execWrite } from '../db'
+import { execWrite } from 'zqlite'
 import { processHeartbeatLine } from './heartbeat'
 
 const logger = createLogger('dispatcher')

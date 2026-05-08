@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { execWrite } from '../db'
+import { execWrite } from 'zqlite'
 import { getMcpServers, getMcpToolStats } from '../lib/mcp_analyzer'
 import { McpServerSchema, McpToolSchema } from '@helios/core'
 

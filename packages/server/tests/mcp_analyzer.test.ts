@@ -1,5 +1,6 @@
 import { describe, test, expect, beforeEach } from "bun:test";
-import { newMemoryDb, execWrite } from "../db";
+import { execWrite } from "zqlite";
+import { newMemoryDb } from "../db";
 import { getMcpServers, getMcpToolStats } from "../lib/mcp_analyzer";
 import type { Database } from "bun:sqlite";
 

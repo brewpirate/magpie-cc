@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { createLogger } from '@helios/core'
 import { z } from 'zod'
-import { execWrite } from '../db'
+import { execWrite } from 'zqlite'
 
 const logger = createLogger('otlp')
 

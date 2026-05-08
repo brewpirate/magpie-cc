@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
-import { execWrite } from '../db'
+import { execWrite } from 'zqlite'
 import {
   CreateScheduleBody,
   ErrorSchema,

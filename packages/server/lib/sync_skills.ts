@@ -2,7 +2,8 @@ import type { Database } from 'bun:sqlite'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
-import { execWrite, getDb } from '../db'
+import { execWrite } from 'zqlite'
+import { getDb } from '../db'
 
 interface SkillEntry {
   name: string

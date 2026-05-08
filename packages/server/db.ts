@@ -1,6 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
+import { migrateAddColumn, migrateDropColumn } from 'zqlite'
 import { SCHEMA_DDL } from './schema'
 
 const DEFAULT_DB_PATH = './data/command-centre.db'
@@ -96,7 +97,6 @@ export function initSchema(db: Database): void {
     column: 'output_summary',
     definition: 'TEXT',
   })
-  // subagent_sessions late-add columns (only run if the table already exists)
   migrateAddColumn({
     db,
     table: 'subagent_sessions',
@@ -115,66 +115,16 @@ export function initSchema(db: Database): void {
     column: 'file_mtime_ms',
     definition: 'REAL NOT NULL DEFAULT 0',
   })
-  migrateDropResultSummary(db)
-}
-
-/**
- * Backfill `output_summary` from the legacy `result_summary` column on
- * existing DBs, then drop `result_summary`. Idempotent — no-op once dropped.
- */
-function migrateDropResultSummary(db: Database): void {
-  const cols = db.query(`PRAGMA table_info(ops_tasks)`).all() as Array<{
-    name: string
-  }>
-  if (!cols.some((c) => c.name === 'result_summary')) return
-  db.exec(
-    `UPDATE ops_tasks SET output_summary = result_summary
-     WHERE output_summary IS NULL AND result_summary IS NOT NULL`,
-  )
-  db.exec(`ALTER TABLE ops_tasks DROP COLUMN result_summary`)
-}
-
-/**
- * Idempotent column add. Harmless if the column already exists.
- *
- * @param opts.db - The SQLite database connection
- * @param opts.table - Table to alter
- * @param opts.column - Column name to add
- * @param opts.definition - Full SQL column definition (type + constraints)
- */
-export function migrateAddColumn(opts: {
-  db: Database
-  table: string
-  column: string
-  definition: string
-}): void {
-  const { db, table, column, definition } = opts
-  const cols = db.query(`PRAGMA table_info(${table})`).all() as Array<{
-    name: string
-  }>
-  if (cols.some((col) => col.name === column)) return
-  db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`)
-}
-
-/**
- * Wrap a write in BEGIN IMMEDIATE so concurrent writers serialize on the
- * reserved-lock instead of failing with SQLITE_BUSY mid-statement.
- *
- * Why: sync loop, OTEL ingest, and (Phase 2) dispatcher all write. Without
- * this, "database is locked" surfaces under load even with WAL.
- */
-export function execWrite<T>(db: Database, fn: () => T): T {
-  db.exec('BEGIN IMMEDIATE')
-  try {
-    const result = fn()
-    db.exec('COMMIT')
-    return result
-  } catch (err) {
-    try {
-      db.exec('ROLLBACK')
-    } catch {}
-    throw err
-  }
+  // Backfill output_summary from legacy result_summary, then drop the legacy
+  // column. The WHERE guard makes the backfill idempotent so the helper is
+  // safe to retry; once result_summary is gone migrateDropColumn no-ops.
+  migrateDropColumn({
+    db,
+    table: 'ops_tasks',
+    column: 'result_summary',
+    backfill: `UPDATE ops_tasks SET output_summary = result_summary
+               WHERE output_summary IS NULL AND result_summary IS NOT NULL`,
+  })
 }
 
 /**
