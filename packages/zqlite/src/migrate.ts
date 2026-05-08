@@ -139,3 +139,65 @@ export function migrateAddColumn(opts: {
 function leadingType(declaration: string): string {
   return declaration.trim().split(/\s+/)[0]?.toUpperCase() ?? ''
 }
+
+/**
+ * Idempotent column drop with optional backfill. Mirrors {@link migrateAddColumn}
+ * for the inverse operation. When a `backfill` SQL is provided it runs before
+ * the drop, typically to copy the column being dropped into a replacement
+ * column.
+ *
+ * Order matters and is load-bearing for idempotency:
+ * 1. Verify the table exists (throws {@link MissingTableError} otherwise).
+ * 2. If the column is already gone, return — both backfill and drop are
+ *    skipped. The backfill is meaningless without its source column, so
+ *    re-running this helper after a successful drop is a clean no-op.
+ * 3. Run `backfill` (if provided), then `ALTER TABLE … DROP COLUMN`.
+ *
+ * Atomicity: this helper does **not** wrap the backfill+drop in a transaction.
+ * Callers that need atomicity should wrap the call in {@link execWrite}. If the
+ * drop fails after a successful backfill, the data is already in its new
+ * location and a retry is safe — the column-presence check on step 2 makes
+ * the second attempt idempotent.
+ *
+ * Requires SQLite 3.35.0+ (March 2021) for `ALTER TABLE DROP COLUMN`. Bun's
+ * bundled SQLite satisfies this; `better-sqlite3` users should verify their
+ * system SQLite version.
+ *
+ * @param opts.db - The SQLite database connection
+ * @param opts.table - Table to alter; validated against `[a-zA-Z_][a-zA-Z0-9_]*`
+ * @param opts.column - Column to drop; validated against the same pattern
+ * @param opts.backfill - Optional SQL run before the drop, typically an
+ *   `UPDATE … WHERE new_col IS NULL` that copies this column into a
+ *   replacement. Must be a developer-controlled literal — interpolated
+ *   directly with no escaping. Idempotent backfills (with `WHERE` guards
+ *   against double-application) make the whole helper safe to retry.
+ *
+ * @throws {@link InvalidIdentifierError} when `table` or `column` fails identifier validation
+ * @throws {@link MissingTableError} when the target table does not exist
+ */
+export function migrateDropColumn(opts: {
+  db: SqliteAdapter
+  table: string
+  column: string
+  backfill?: string
+}): void {
+  const { db, table, column, backfill } = opts
+
+  if (!VALID_IDENTIFIER.test(table))
+    throw new InvalidIdentifierError('table', table)
+  if (!VALID_IDENTIFIER.test(column))
+    throw new InvalidIdentifierError('column', column)
+
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as {
+    name: string
+  }[]
+  if (columns.length === 0) {
+    throw new MissingTableError(table, 'drop column')
+  }
+  if (!columns.some((col) => col.name === column)) return
+
+  if (backfill !== undefined) {
+    db.prepare(backfill).run()
+  }
+  db.prepare(`ALTER TABLE ${table} DROP COLUMN ${column}`).run()
+}
