@@ -11,6 +11,7 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
 import { defineQuery } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
+import { createFindRunningTaskForSession } from '../lib/queries/common'
 
 const ProjectRowSchema = z.object({
   cwd: z.string(),
@@ -527,12 +528,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     sql: 'SELECT started_at, ended_at FROM sessions WHERE session_id = $session_id LIMIT 1',
   })
 
-  const findRunningTaskForSession = defineQuery({
-    db,
-    params: z.object({ session_id: z.string() }),
-    result: z.object({ task_id: z.string() }),
-    sql: "SELECT task_id FROM ops_tasks WHERE session_id = $session_id AND status='running' LIMIT 1",
-  })
+  const findRunningTaskForSession = createFindRunningTaskForSession(db)
   const app = new OpenAPIHono()
 
   app.openapi(getSessions, (c) => {

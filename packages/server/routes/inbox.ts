@@ -4,6 +4,10 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
 import { defineQuery, execWrite } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
+import {
+  CountRowSchema,
+  createFindRunningTaskForSession,
+} from '../lib/queries/common'
 
 const MsgIdParam = z.object({ id: z.string() })
 
@@ -137,7 +141,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
   const countUnread = defineQuery({
     db,
     params: z.object({}),
-    result: z.object({ n: z.number().int() }),
+    result: CountRowSchema,
     sql: 'SELECT COUNT(*) AS n FROM ops_inbox WHERE read=0',
   })
 
@@ -155,12 +159,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
     sql: 'SELECT session_id FROM ops_inbox WHERE message_id = $id',
   })
 
-  const findRunningTaskForSession = defineQuery({
-    db,
-    params: z.object({ session_id: z.string() }),
-    result: z.object({ task_id: z.string() }),
-    sql: "SELECT task_id FROM ops_tasks WHERE session_id = $session_id AND status='running' LIMIT 1",
-  })
+  const findRunningTaskForSession = createFindRunningTaskForSession(db)
 
   app.openapi(getInbox, (c) => {
     const { unread } = c.req.valid('query')

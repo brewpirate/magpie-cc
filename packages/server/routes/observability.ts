@@ -14,6 +14,7 @@ import {
 } from '@helios/core'
 import { dateFilterFor, parseRange } from '../lib/daybucket'
 import { getCacheMetrics } from '../lib/queries/cache-metrics'
+import { CountRowSchema } from '../lib/queries/common'
 import { getTokenUsage } from '../lib/queries/token-usage'
 import { getToolLatency as getToolLatencyQuery } from '../lib/queries/tool-latency'
 
@@ -366,8 +367,6 @@ const MetricDailyRowSchema = z.object({
   total: z.number().nullable(),
 })
 
-const ObsCountRowSchema = z.object({ n: z.number().int() })
-
 const ApiErrorRowSchema = z.object({
   event_name: z.string().nullable(),
   tool_name: z.string().nullable(),
@@ -569,14 +568,14 @@ export function observabilityRouter(db: Database) {
   app.openapi(getPressure, (c) => {
     const maxRetries =
       parseInt(process.env.CLAUDE_CODE_MAX_RETRIES ?? '10', 10) || 10
-    const exhausted = ObsCountRowSchema.parse(
+    const exhausted = CountRowSchema.parse(
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM otel_events WHERE event_name='api_request' AND attempt_count >= ? AND DATE(timestamp,'localtime') >= DATE('now','-7 days','localtime')`,
         )
         .get(maxRetries),
     ).n
-    const compactions = ObsCountRowSchema.parse(
+    const compactions = CountRowSchema.parse(
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM otel_events WHERE event_name='compaction' AND DATE(timestamp,'localtime') >= DATE('now','-7 days','localtime')`,
@@ -619,7 +618,7 @@ export function observabilityRouter(db: Database) {
         type: 'stuck_session',
         message: `Session ${s.session_id.slice(0, 8)} running since ${s.started_at}`,
       })
-    const errorCount = ObsCountRowSchema.parse(
+    const errorCount = CountRowSchema.parse(
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM otel_events WHERE event_name='api_error' AND timestamp > DATETIME('now','-5 minutes')`,

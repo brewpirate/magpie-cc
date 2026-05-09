@@ -38,11 +38,7 @@ export interface CacheMetricsResult {
   daily: CacheMetricsDailyRow[]
 }
 
-interface RawCacheRow {
-  input: number | null
-  cache_read: number | null
-  cache_create: number | null
-}
+type RawCacheRow = z.infer<typeof RawCacheRowSchema>
 
 function billableTokens(row: RawCacheRow): number {
   return (row.input ?? 0) + (row.cache_read ?? 0) + (row.cache_create ?? 0)

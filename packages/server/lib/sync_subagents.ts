@@ -26,6 +26,11 @@ import { join } from 'node:path'
 import { createLogger } from '@helios/core'
 import { z } from 'zod'
 
+const ExistingMtimeRowSchema = z.object({
+  agent_id: z.string(),
+  file_mtime_ms: z.number(),
+})
+
 const logger = createLogger('sync-subagents')
 
 const DEFAULT_PROJECTS_ROOT = join(homedir(), '.claude', 'projects')
@@ -431,10 +436,6 @@ export function syncSubagents(
   }
 
   // Existing rows' mtimes — used to skip files that haven't changed
-  const ExistingMtimeRowSchema = z.object({
-    agent_id: z.string(),
-    file_mtime_ms: z.number(),
-  })
   const existingMtimes = new Map<string, number>()
   const existingRows = z
     .array(ExistingMtimeRowSchema)

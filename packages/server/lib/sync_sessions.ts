@@ -6,6 +6,7 @@ import { createLogger, SessionRowSchema } from '@helios/core'
 import { z } from 'zod'
 import { execWrite } from 'zqlite'
 import { getDb } from '../db'
+import { CountRowSchema } from './queries/common'
 
 const OffsetRowSchema = z.object({
   offset: z.number().int(),
@@ -15,8 +16,6 @@ const OffsetRowSchema = z.object({
 const SessionEndedAtRowSchema = z.object({
   ended_at: z.string().nullable(),
 })
-
-const CountRowSchema = z.object({ n: z.number().int() })
 
 const logger = createLogger('sync-sessions')
 

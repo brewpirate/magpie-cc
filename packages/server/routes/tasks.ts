@@ -4,6 +4,7 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
 import { defineQuery, execWrite } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
+import { CountRowSchema } from '../lib/queries/common'
 
 const TaskStatusRowSchema = z.object({ status: z.string() })
 
@@ -14,8 +15,6 @@ const ToolTimelineRowSchema = z.object({
   duration_ms: z.number().nullable(),
   error: z.string().nullable(),
 })
-
-const TaskCountRowSchema = z.object({ n: z.number().int() })
 
 const TaskIdParam = z.object({ id: z.string() })
 const TaskListQuery = z.object({
@@ -221,7 +220,7 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
       where += ' AND status=?'
       args.push(status)
     }
-    const total = TaskCountRowSchema.parse(
+    const total = CountRowSchema.parse(
       db.prepare(`SELECT COUNT(*) AS n FROM ops_tasks ${where}`).get(...args),
     ).n
     let tasks: z.infer<typeof TaskSchema>[]

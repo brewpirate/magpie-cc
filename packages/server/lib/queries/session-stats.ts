@@ -1,10 +1,9 @@
 import type { Database } from 'bun:sqlite'
 import { z } from 'zod'
 import { dateFilterFor, type Range } from '../daybucket'
+import { CountRowSchema } from './common'
 
 const TOP_PROJECTS_LIMIT = 20
-
-const CountRowSchema = z.object({ n: z.number().int() })
 const OutcomeDailyRowSchema = z.object({
   date: z.string(),
   errored: z.number().int(),

@@ -10,6 +10,7 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
 import { defineQuery, execWrite } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
+import { createFindRunningTaskForSession } from '../lib/queries/common'
 
 const DecisionIdParam = z.object({ id: z.string() })
 
@@ -174,12 +175,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
     sql: 'SELECT status FROM ops_decisions WHERE decision_id = $decision_id',
   })
 
-  const findRunningTaskForSession = defineQuery({
-    db,
-    params: z.object({ session_id: z.string() }),
-    result: z.object({ task_id: z.string() }),
-    sql: "SELECT task_id FROM ops_tasks WHERE session_id = $session_id AND status='running' LIMIT 1",
-  })
+  const findRunningTaskForSession = createFindRunningTaskForSession(db)
 
   app.openapi(getDecisions, (c) => {
     const { status } = c.req.valid('query')

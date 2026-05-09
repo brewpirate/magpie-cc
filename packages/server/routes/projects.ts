@@ -12,6 +12,7 @@ import { join, resolve, sep } from 'node:path'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { z } from 'zod'
 import { dateFilterFor, type Range } from '../lib/daybucket'
+import { CountRowSchema } from '../lib/queries/common'
 
 // ---- Memory file helpers ----
 
@@ -321,7 +322,6 @@ const SubagentTypeRowSchema = z.object({
   avg_tokens: z.number().int(),
   total_tokens: z.number().int(),
 })
-const ProjectCountRowSchema = z.object({ n: z.number().int() })
 const CwdRowSchema = z.object({ cwd: z.string() })
 
 /**
@@ -631,7 +631,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const dateFilter = sessionDateFilter(range)
     const offset = (page - 1) * limit
 
-    const total = ProjectCountRowSchema.parse(
+    const total = CountRowSchema.parse(
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM sessions WHERE ${cwdClause} AND ${dateFilter}`,

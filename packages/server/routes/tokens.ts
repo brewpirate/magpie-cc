@@ -18,6 +18,7 @@ import {
   parseRangeQuery,
   type ResolvedRange,
 } from '../lib/date-range-filter'
+import { CountRowSchema } from '../lib/queries/common'
 
 // Row schemas for the dynamic-SQL query results. Each query in this router
 // builds SQL conditionally (cwd join, range filter, sort column) so they
@@ -74,8 +75,6 @@ const SessionsItemRowSchema = z.object({
   cache_create_tokens: z.number().nullable(),
   compaction_count: z.number().nullable(),
 })
-
-const CountRowSchema = z.object({ n: z.number().int() })
 
 const ByToolRowSchema = z.object({
   tool_name: z.string(),
