@@ -1,43 +1,19 @@
 import { z } from 'zod'
+import { OpsDecisionRowSchema } from '../db/tables/ops-decisions'
+import { OpsInboxRowSchema } from '../db/tables/ops-inbox'
+import { OpsScheduleRowSchema } from '../db/tables/ops-schedules'
+import { OpsTaskRowSchema } from '../db/tables/ops-tasks'
 
 /**
- * A Mission Control ops task as stored in the `ops_tasks` table.
- * `consecutive_failures` resets to 0 on success and increments on each
- * failure; the dispatcher uses it to apply exponential back-off.
+ * A Mission Control ops task as exposed by the API. Derived from
+ * {@link OpsTaskRowSchema}, with `title` overridden to nullable to preserve
+ * the historical API contract — the DDL declares `title NOT NULL` but the
+ * route's `title ?? null` insert would fail at SQLITE_CONSTRAINT time.
+ * Tightening the contract here is intentionally deferred to a follow-up
+ * cleanup PR; this PR is pure-refactor.
  */
-export const TaskSchema = z.object({
-  task_id: z.string(),
+export const TaskSchema = OpsTaskRowSchema.extend({
   title: z.string().nullable(),
-  prompt: z.string(),
-  cwd: z.string().nullable(),
-  model: z.string().nullable(),
-  schedule_id: z.string().nullable(),
-  // Mirror the OpsTaskRowSchema CHECK constraint and the values written by
-  // dispatcher/route handlers. `'done'` was a stale entry that never matched
-  // production data — see PR #102 critical #5.
-  status: z.enum([
-    'pending',
-    'awaiting_approval',
-    'running',
-    'completed',
-    'failed',
-    'cancelled',
-  ]),
-  session_id: z.string().nullable(),
-  consecutive_failures: z.number(),
-  created_at: z.string(),
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
-  priority: z.enum(['high', 'medium', 'low']),
-  quadrant: z.string().nullable(),
-  requires_approval: z.number(),
-  risk_level: z.enum(['low', 'medium', 'high']),
-  dry_run: z.number(),
-  execution_mode: z.enum(['stream', 'classic']),
-  assigned_skill: z.string().nullable(),
-  approved_at: z.string().nullable(),
-  duration_ms: z.number().nullable(),
-  output_summary: z.string().nullable(),
 })
 export type Task = z.infer<typeof TaskSchema>
 
@@ -58,21 +34,11 @@ export const CreateTaskBody = z.object({
 export type CreateTask = z.infer<typeof CreateTaskBody>
 
 /**
- * A recurring schedule that fires ops tasks on a cron expression. The
- * `enabled` field is stored as an integer (0/1) in SQLite.
+ * A recurring schedule that fires ops tasks on a cron expression. Derived
+ * directly from {@link OpsScheduleRowSchema} — the response surface is the
+ * full row. The `enabled` field is stored as an integer (0/1) in SQLite.
  */
-export const ScheduleSchema = z.object({
-  schedule_id: z.string(),
-  title: z.string(),
-  cron: z.string(),
-  prompt: z.string(),
-  cwd: z.string().nullable(),
-  model: z.string().nullable(),
-  enabled: z.number(),
-  next_fire_at: z.string().nullable(),
-  last_fire_at: z.string().nullable(),
-  created_at: z.string(),
-})
+export const ScheduleSchema = OpsScheduleRowSchema
 export type Schedule = z.infer<typeof ScheduleSchema>
 
 /** Request body for creating a new cron schedule. */
@@ -98,16 +64,14 @@ export type PatchSchedule = z.infer<typeof PatchScheduleBody>
 
 /**
  * A decision record awaiting human approval for a running Claude session.
- * Once answered the session unblocks; dismissed decisions are discarded.
+ * Derived from {@link OpsDecisionRowSchema} by adding a synthesised
+ * `session_title` (LEFT JOIN against `sessions`) and overriding `session_id`
+ * to nullable to preserve the historical contract — the row schema requires
+ * it (DDL `NOT NULL`) but downstream consumers may rely on the null
+ * possibility. Tightening is deferred to the cleanup PR.
  */
-export const DecisionSchema = z.object({
-  decision_id: z.string(),
+export const DecisionSchema = OpsDecisionRowSchema.extend({
   session_id: z.string().nullable(),
-  prompt: z.string(),
-  status: z.enum(['pending', 'answered', 'dismissed']),
-  answer: z.string().nullable(),
-  created_at: z.string(),
-  answered_at: z.string().nullable(),
   session_title: z.string().nullable(),
 })
 export type Decision = z.infer<typeof DecisionSchema>
@@ -117,15 +81,12 @@ export const AnswerBody = z.object({ answer: z.string().min(1) })
 export type Answer = z.infer<typeof AnswerBody>
 
 /**
- * An inbox message sent by a running Claude session to the operator.
- * `read` is stored as 0/1 in SQLite.
+ * An inbox message sent by a running Claude session to the operator. Derived
+ * from {@link OpsInboxRowSchema} with synthesised `session_title` and
+ * preserved-nullable `session_id`. `read` is stored as 0/1 in SQLite.
  */
-export const InboxMessageSchema = z.object({
-  message_id: z.string(),
+export const InboxMessageSchema = OpsInboxRowSchema.extend({
   session_id: z.string().nullable(),
-  body: z.string(),
-  read: z.number(),
-  created_at: z.string(),
   session_title: z.string().nullable(),
 })
 export type InboxMessage = z.infer<typeof InboxMessageSchema>

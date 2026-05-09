@@ -9,8 +9,10 @@ export const SkillRowSchema = z.object({
   name: z.string(),
   environment: z.string(),
   description: z.string().nullable(),
-  path: z.string().nullable(),
-  autonomy_level: z.string().default('review'),
+  // path is non-null in production (every skill on disk has its directory
+  // path captured); the previous z.string().nullable() was over-permissive.
+  path: z.string(),
+  autonomy_level: z.enum(['auto', 'review', 'manual']).default('review'),
   user_invocable: z.number().int().default(0),
   script_count: z.number().int().default(0),
   last_modified: z.string().nullable(),
