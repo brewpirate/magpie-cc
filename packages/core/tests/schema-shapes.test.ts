@@ -213,14 +213,15 @@ type _checkInboxMessage = Expect<
 // One round-trip parse per schema closes those gaps cheaply.
 
 describe('domain schema parse semantics', () => {
-  test('SessionSchema accepts a row missing the `source` field by inheriting the row default', () => {
+  test('SessionSchema accepts a NULL source (legacy JSONL backward-compat)', () => {
     // SessionRowSchema declares source: z.string().default('ide'). The
-    // domain SessionSchema overrides to nullable, but the default still
-    // applies to the override-base — undefined input should resolve to 'ide'
-    // for a parsed Session.
+    // domain SessionSchema overrides to nullable, which removes that default
+    // — a missing `source` field would now throw. The override exists so a
+    // legacy row with source = NULL parses cleanly; this fixture pins that
+    // behaviour against future drift if someone reverts the override.
     const parsed = SessionSchema.parse({
       session_id: 's1',
-      source: 'ide',
+      source: null,
       cwd: null,
       git_branch: null,
       model: null,
@@ -233,7 +234,7 @@ describe('domain schema parse semantics', () => {
       stop_reason: null,
       title: null,
     })
-    expect(parsed.source).toBe('ide')
+    expect(parsed.source).toBeNull()
     expect(parsed.title).toBeNull()
   })
 
