@@ -462,13 +462,17 @@ export function recordLastOtlpIngest(
  * yet or when the stored JSON fails validation (e.g. shape drift across
  * versions).
  */
+const LastOtlpValueRowSchema = z.object({ value: z.string().nullable() })
+
 export function readLastOtlpIngest(db: Database): LastOtlpIngest | null {
-  const row = db
+  const raw = db
     .prepare(`SELECT value FROM system_state WHERE key=?`)
-    .get(LAST_OTLP_INGEST_KEY) as { value: string } | undefined
-  if (!row) return null
+    .get(LAST_OTLP_INGEST_KEY)
+  if (!raw) return null
+  const { value } = LastOtlpValueRowSchema.parse(raw)
+  if (!value) return null
   try {
-    const parsed = LastOtlpIngestSchema.safeParse(JSON.parse(row.value))
+    const parsed = LastOtlpIngestSchema.safeParse(JSON.parse(value))
     return parsed.success ? parsed.data : null
   } catch {
     return null

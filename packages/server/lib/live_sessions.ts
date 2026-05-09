@@ -1,6 +1,13 @@
 import type { Database } from 'bun:sqlite'
+import { LiveSessionStateRowSchema } from '@helios/core'
 
 const LIVE_WINDOW_MS = 5 * 60 * 1000
+
+const LiveSessionStateProjectionSchema = LiveSessionStateRowSchema.pick({
+  state: true,
+  current_tool: true,
+  updated_at: true,
+})
 
 /**
  * Returns the rows that match the live-session window. Rows are returned as
@@ -34,11 +41,13 @@ export function getLiveSessionState(
 ): {
   state: string | null
   current_tool: string | null
-  updated_at: string | null
+  updated_at: string
 } | null {
-  return db
+  const raw = db
     .prepare(
       'SELECT state, current_tool, updated_at FROM live_session_state WHERE session_id = ?',
     )
-    .get(sessionId) as ReturnType<typeof getLiveSessionState>
+    .get(sessionId)
+  if (!raw) return null
+  return LiveSessionStateProjectionSchema.parse(raw)
 }

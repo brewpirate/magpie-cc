@@ -1,5 +1,23 @@
 import type { Database } from 'bun:sqlite'
+import { z } from 'zod'
 import { tokenUsageDateClause, type Range } from '../daybucket'
+
+const TokenUsageDailyRowSchema = z.object({
+  date: z.string(),
+  model: z.string(),
+  source: z.string(),
+  input_tokens: z.number().nullable(),
+  output_tokens: z.number().nullable(),
+  cache_read_tokens: z.number().nullable(),
+  cache_create_tokens: z.number().nullable(),
+})
+
+const TokenUsageTotalsSchema = z.object({
+  input_tokens: z.number().nullable(),
+  output_tokens: z.number().nullable(),
+  cache_read_tokens: z.number().nullable(),
+  cache_create_tokens: z.number().nullable(),
+})
 
 /**
  * One row of the daily token-usage breakdown. The grain is `(date, model,
@@ -40,17 +58,34 @@ export interface TokenUsageResult {
 export function getTokenUsage(db: Database, range: Range): TokenUsageResult {
   const dateClause = tokenUsageDateClause(range)
 
-  const daily = db
-    .prepare(
-      `SELECT date, model, source, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_create_tokens) AS cache_create_tokens FROM token_usage WHERE ${dateClause} GROUP BY date, model, source ORDER BY date DESC, model`,
+  const dailyRaw = z
+    .array(TokenUsageDailyRowSchema)
+    .parse(
+      db
+        .prepare(
+          `SELECT date, model, source, SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_create_tokens) AS cache_create_tokens FROM token_usage WHERE ${dateClause} GROUP BY date, model, source ORDER BY date DESC, model`,
+        )
+        .all(),
     )
-    .all() as TokenUsageDailyRow[]
+  // GROUP BY guarantees every group has rows so the SUMs are non-null in
+  // practice — coerce to match the exported TokenUsageDailyRow contract.
+  const daily: TokenUsageDailyRow[] = dailyRaw.map((row) => ({
+    date: row.date,
+    model: row.model,
+    source: row.source,
+    input_tokens: row.input_tokens ?? 0,
+    output_tokens: row.output_tokens ?? 0,
+    cache_read_tokens: row.cache_read_tokens ?? 0,
+    cache_create_tokens: row.cache_create_tokens ?? 0,
+  }))
 
-  const totals = db
-    .prepare(
-      `SELECT SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_create_tokens) AS cache_create_tokens FROM token_usage WHERE ${dateClause}`,
-    )
-    .get() as TokenUsageTotals
+  const totals: TokenUsageTotals = TokenUsageTotalsSchema.parse(
+    db
+      .prepare(
+        `SELECT SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens, SUM(cache_read_tokens) AS cache_read_tokens, SUM(cache_create_tokens) AS cache_create_tokens FROM token_usage WHERE ${dateClause}`,
+      )
+      .get(),
+  )
 
   return { totals, daily }
 }

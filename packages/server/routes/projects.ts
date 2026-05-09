@@ -12,6 +12,7 @@ import { join, resolve, sep } from 'node:path'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { z } from 'zod'
 import { dateFilterFor, type Range } from '../lib/daybucket'
+import { CountRowSchema } from '../lib/queries/common'
 
 // ---- Memory file helpers ----
 
@@ -221,9 +222,13 @@ interface ResolveResult {
 function resolveCwdByHash(db: Database, hash: string): ResolveResult {
   const NO_CWD_SENTINEL = '(no cwd)'
   if (cwdHash(NO_CWD_SENTINEL) === hash) return { cwd: null, found: true }
-  const rows = db
-    .prepare('SELECT DISTINCT cwd FROM sessions WHERE cwd IS NOT NULL')
-    .all() as Array<{ cwd: string }>
+  const rows = z
+    .array(CwdRowSchema)
+    .parse(
+      db
+        .prepare('SELECT DISTINCT cwd FROM sessions WHERE cwd IS NOT NULL')
+        .all(),
+    )
   for (const row of rows) {
     if (cwdHash(row.cwd) === hash) return { cwd: row.cwd, found: true }
   }
@@ -242,49 +247,82 @@ function buildCwdClause(cwd: string | null): {
   return { clause: 'cwd = ?', bindings: [cwd] }
 }
 
-// ---- Row types (used only within this module) ----
+// ---- Row schemas (used only within this module) ----
 
-interface ProjectListRow {
-  display_cwd: string
-  raw_cwd: string | null
-  session_count: number
-  effective_tokens: number
-  cost_usd: number
-  error_count: number
-  last_active_at: string | null
-  is_active: number
-}
+const ProjectListRowSchema = z.object({
+  display_cwd: z.string(),
+  raw_cwd: z.string().nullable(),
+  session_count: z.number().int(),
+  effective_tokens: z.number(),
+  cost_usd: z.number(),
+  error_count: z.number(),
+  last_active_at: z.string().nullable(),
+  is_active: z.number().int(),
+})
 
-interface DailyOutcomeRow {
-  date: string
-  errored: number
-  rate_limited: number
-  truncated: number
-  unfinished: number
-  ok: number
-  total: number
-}
+const DailyOutcomeRowSchema = z.object({
+  date: z.string(),
+  errored: z.number().int(),
+  rate_limited: z.number().int(),
+  truncated: z.number().int(),
+  unfinished: z.number().int(),
+  ok: z.number().int(),
+  total: z.number().int(),
+})
 
-interface ToolAggregateRow {
-  tool_name: string
-  call_count: number
-  max_ms: number
-  error_count: number
-}
+const ToolAggregateRowSchema = z.object({
+  tool_name: z.string(),
+  call_count: z.number().int(),
+  max_ms: z.number().nullable(),
+  error_count: z.number().int(),
+})
 
-interface ModelRow {
-  model: string
-  session_count: number
-  effective_tokens: number
-  cost_usd: number
-}
+const ModelRowSchema = z.object({
+  model: z.string(),
+  session_count: z.number().int(),
+  effective_tokens: z.number(),
+  cost_usd: z.number(),
+})
 
-interface CacheDayRow {
-  date: string
-  cache_read: number
-  input_tokens: number
-  cache_create: number
-}
+const CacheDayRowSchema = z.object({
+  date: z.string(),
+  cache_read: z.number().nullable(),
+  input_tokens: z.number().nullable(),
+  cache_create: z.number().nullable(),
+})
+
+const KpiRowSchema = z.object({
+  session_count: z.number().int(),
+  effective_tokens: z.number(),
+  cost_usd: z.number(),
+  error_count: z.number(),
+  last_active_at: z.string().nullable(),
+})
+
+const DurationRowSchema = z.object({ duration_ms: z.number() })
+const ToolDurationRowSchema = z.object({
+  tool_name: z.string(),
+  duration_ms: z.number(),
+})
+const TokenTrendRowSchema = z.object({
+  day: z.string(),
+  session_count: z.number().int(),
+  avg_tokens: z.number().int(),
+  max_tokens: z.number().int(),
+})
+const ToolErrorRowSchema = z.object({
+  tool_name: z.string(),
+  total_calls: z.number().int(),
+  error_count: z.number().int(),
+  error_rate: z.number(),
+})
+const SubagentTypeRowSchema = z.object({
+  agent_type: z.string(),
+  count: z.number().int(),
+  avg_tokens: z.number().int(),
+  total_tokens: z.number().int(),
+})
+const CwdRowSchema = z.object({ cwd: z.string() })
 
 /**
  * All project endpoints. Mounted at `/api/projects` in `index.ts`.
@@ -316,9 +354,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
         GROUP BY COALESCE(s.cwd, '(no cwd)')
         ORDER BY ${sortColumn} DESC`,
       )
-      .all() as ProjectListRow[]
+      .all()
+    const projectRows = z.array(ProjectListRowSchema).parse(rows)
 
-    const projects = rows.map((row) => ({
+    const projects = projectRows.map((row) => ({
       hash: cwdHash(row.display_cwd),
       display_cwd: row.display_cwd,
       raw_cwd: row.raw_cwd,
@@ -344,9 +383,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
     const dateFilter = sessionDateFilter(range)
 
-    const kpis = db
-      .prepare(
-        `SELECT
+    const kpis = KpiRowSchema.parse(
+      db
+        .prepare(
+          `SELECT
           COUNT(*) AS session_count,
           COALESCE(SUM(effective_tokens), 0) AS effective_tokens,
           COALESCE(SUM(cost_usd), 0.0) AS cost_usd,
@@ -354,26 +394,24 @@ export function projectsRouter(db: Database): OpenAPIHono {
           MAX(started_at) AS last_active_at
         FROM sessions
         WHERE ${cwdClause} AND ${dateFilter}`,
-      )
-      .get(...cwdBindings) as {
-      session_count: number
-      effective_tokens: number
-      cost_usd: number
-      error_count: number
-      last_active_at: string | null
-    }
+        )
+        .get(...cwdBindings),
+    )
 
     // P95 tool latency across all tool_calls for sessions in this project
-    const durations = (
-      db
-        .prepare(
-          `SELECT tc.duration_ms FROM tool_calls tc
+    const durations = z
+      .array(DurationRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT tc.duration_ms FROM tool_calls tc
            JOIN sessions s ON s.session_id = tc.session_id
            WHERE s.${cwdClause} AND tc.duration_ms IS NOT NULL AND ${dateFilter.replace('started_at', 's.started_at')}
            ORDER BY tc.duration_ms`,
-        )
-        .all(...cwdBindings) as Array<{ duration_ms: number }>
-    ).map((row) => row.duration_ms)
+          )
+          .all(...cwdBindings),
+      )
+      .map((row) => row.duration_ms)
 
     const displayCwd = cwd === null ? '(no cwd)' : cwd
 
@@ -397,9 +435,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
     const dateFilter = sessionDateFilter(range)
 
-    const daily = db
-      .prepare(
-        `SELECT
+    const daily = z.array(DailyOutcomeRowSchema).parse(
+      db
+        .prepare(
+          `SELECT
           DATE(started_at, 'localtime') AS date,
           SUM(CASE WHEN error_count > 0 THEN 1 ELSE 0 END) AS errored,
           SUM(CASE WHEN rate_limit_hit=1 AND error_count=0 THEN 1 ELSE 0 END) AS rate_limited,
@@ -410,8 +449,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
         FROM sessions
         WHERE ${cwdClause} AND ${dateFilter}
         GROUP BY date ORDER BY date`,
-      )
-      .all(...cwdBindings) as DailyOutcomeRow[]
+        )
+        .all(...cwdBindings),
+    )
 
     return c.json({ daily })
   })
@@ -433,9 +473,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
         ? '1=1'
         : dateFilter.replace('started_at', 's.started_at')
 
-    const aggregates = db
-      .prepare(
-        `SELECT tc.tool_name,
+    const aggregates = z.array(ToolAggregateRowSchema).parse(
+      db
+        .prepare(
+          `SELECT tc.tool_name,
           COUNT(*) AS call_count,
           MAX(tc.duration_ms) AS max_ms,
           SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count
@@ -445,18 +486,21 @@ export function projectsRouter(db: Database): OpenAPIHono {
         GROUP BY tc.tool_name
         ORDER BY call_count DESC
         LIMIT 20`,
-      )
-      .all(...cwdBindings) as ToolAggregateRow[]
+        )
+        .all(...cwdBindings),
+    )
 
-    const allDurations = db
-      .prepare(
-        `SELECT tc.tool_name, tc.duration_ms
+    const allDurations = z.array(ToolDurationRowSchema).parse(
+      db
+        .prepare(
+          `SELECT tc.tool_name, tc.duration_ms
          FROM tool_calls tc
          JOIN sessions s ON s.session_id = tc.session_id
          WHERE s.${cwdClause} AND tc.duration_ms IS NOT NULL AND ${sessionFilter}
          ORDER BY tc.tool_name, tc.duration_ms`,
-      )
-      .all(...cwdBindings) as Array<{ tool_name: string; duration_ms: number }>
+        )
+        .all(...cwdBindings),
+    )
 
     const durationsByTool = new Map<string, number[]>()
     for (const row of allDurations) {
@@ -489,9 +533,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
     const dateFilter = sessionDateFilter(range)
 
-    const models = db
-      .prepare(
-        `SELECT
+    const models = z.array(ModelRowSchema).parse(
+      db
+        .prepare(
+          `SELECT
           COALESCE(model, 'unknown') AS model,
           COUNT(*) AS session_count,
           COALESCE(SUM(effective_tokens), 0) AS effective_tokens,
@@ -500,8 +545,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
         WHERE ${cwdClause} AND ${dateFilter}
         GROUP BY model
         ORDER BY effective_tokens DESC`,
-      )
-      .all(...cwdBindings) as ModelRow[]
+        )
+        .all(...cwdBindings),
+    )
 
     return c.json({ models })
   })
@@ -517,9 +563,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
     const dateFilter = sessionDateFilter(range)
 
-    const rows = db
-      .prepare(
-        `SELECT
+    const rows = z.array(CacheDayRowSchema).parse(
+      db
+        .prepare(
+          `SELECT
           DATE(started_at, 'localtime') AS date,
           SUM(cache_read_tokens) AS cache_read,
           SUM(input_tokens) AS input_tokens,
@@ -527,23 +574,34 @@ export function projectsRouter(db: Database): OpenAPIHono {
         FROM sessions
         WHERE ${cwdClause} AND ${dateFilter}
         GROUP BY date ORDER BY date`,
-      )
-      .all(...cwdBindings) as CacheDayRow[]
+        )
+        .all(...cwdBindings),
+    )
 
     const daily = rows.map((row) => {
-      const totalBillable = row.input_tokens + row.cache_create + row.cache_read
-      const hitRate = totalBillable > 0 ? row.cache_read / totalBillable : 0
+      const cacheRead = row.cache_read ?? 0
+      const inputTokens = row.input_tokens ?? 0
+      const cacheCreate = row.cache_create ?? 0
+      const totalBillable = inputTokens + cacheCreate + cacheRead
+      const hitRate = totalBillable > 0 ? cacheRead / totalBillable : 0
       return {
         date: row.date,
         hit_rate: hitRate,
-        cache_read: row.cache_read,
+        cache_read: cacheRead,
         total_input: totalBillable,
       }
     })
 
-    const overallCacheRead = rows.reduce((sum, row) => sum + row.cache_read, 0)
+    const overallCacheRead = rows.reduce(
+      (sum, row) => sum + (row.cache_read ?? 0),
+      0,
+    )
     const overallTotal = rows.reduce(
-      (sum, row) => sum + row.input_tokens + row.cache_create + row.cache_read,
+      (sum, row) =>
+        sum +
+        (row.input_tokens ?? 0) +
+        (row.cache_create ?? 0) +
+        (row.cache_read ?? 0),
       0,
     )
     const overallHitRate =
@@ -573,12 +631,12 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const dateFilter = sessionDateFilter(range)
     const offset = (page - 1) * limit
 
-    const total = (
+    const total = CountRowSchema.parse(
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM sessions WHERE ${cwdClause} AND ${dateFilter}`,
         )
-        .get(...cwdBindings) as { n: number }
+        .get(...cwdBindings),
     ).n
 
     const sessions = db
@@ -607,9 +665,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
     const dateFilter = sessionDateFilter(range)
 
-    const daily = db
-      .prepare(
-        `SELECT date(started_at) AS day,
+    const daily = z.array(TokenTrendRowSchema).parse(
+      db
+        .prepare(
+          `SELECT date(started_at) AS day,
           COUNT(*) AS session_count,
           CAST(AVG(effective_tokens) AS INTEGER) AS avg_tokens,
           CAST(MAX(effective_tokens) AS INTEGER) AS max_tokens
@@ -617,13 +676,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
         WHERE ${cwdClause} AND ${dateFilter} AND effective_tokens > 0
         GROUP BY day
         ORDER BY day ASC`,
-      )
-      .all(...cwdBindings) as Array<{
-      day: string
-      session_count: number
-      avg_tokens: number
-      max_tokens: number
-    }>
+        )
+        .all(...cwdBindings),
+    )
 
     const totalSessionCount = daily.reduce(
       (sum, row) => sum + row.session_count,
@@ -663,9 +718,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
         ? '1=1'
         : dateFilter.replace('started_at', 's.started_at')
 
-    const tools = db
-      .prepare(
-        `SELECT tc.tool_name,
+    const tools = z.array(ToolErrorRowSchema).parse(
+      db
+        .prepare(
+          `SELECT tc.tool_name,
           COUNT(*) AS total_calls,
           SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count,
           CAST(SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS REAL) / COUNT(*) AS error_rate
@@ -676,13 +732,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
         HAVING error_count > 0
         ORDER BY error_count DESC
         LIMIT 20`,
-      )
-      .all(...cwdBindings) as Array<{
-      tool_name: string
-      total_calls: number
-      error_count: number
-      error_rate: number
-    }>
+        )
+        .all(...cwdBindings),
+    )
 
     return c.json({ tools })
   })
@@ -704,9 +756,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
         ? '1=1'
         : dateFilter.replace('started_at', 's.started_at')
 
-    const byType = db
-      .prepare(
-        `SELECT COALESCE(ss.agent_type, 'unnamed') AS agent_type,
+    const byType = z.array(SubagentTypeRowSchema).parse(
+      db
+        .prepare(
+          `SELECT COALESCE(ss.agent_type, 'unnamed') AS agent_type,
           COUNT(*) AS count,
           CAST(AVG(ss.total_tokens) AS INTEGER) AS avg_tokens,
           CAST(SUM(ss.total_tokens) AS INTEGER) AS total_tokens
@@ -716,13 +769,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
         GROUP BY agent_type
         ORDER BY count DESC
         LIMIT 30`,
-      )
-      .all(...cwdBindings) as Array<{
-      agent_type: string
-      count: number
-      avg_tokens: number
-      total_tokens: number
-    }>
+        )
+        .all(...cwdBindings),
+    )
 
     const totalCount = byType.reduce((sum, row) => sum + row.count, 0)
     const totalTokens = byType.reduce((sum, row) => sum + row.total_tokens, 0)

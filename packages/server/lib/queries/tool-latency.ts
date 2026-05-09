@@ -1,5 +1,15 @@
 import type { Database } from 'bun:sqlite'
+import { z } from 'zod'
 import { dateFilterFor, type Range } from '../daybucket'
+
+const ToolAggregateRowSchema = z.object({
+  tool_name: z.string(),
+  call_count: z.number().int(),
+  max_ms: z.number().nullable(),
+  error_count: z.number().int(),
+})
+
+const DurationRowSchema = z.object({ duration_ms: z.number() })
 
 const P50 = 0.5
 const P95 = 0.95
@@ -25,13 +35,6 @@ export interface ToolLatencyRow {
  */
 export interface ToolLatencyResult {
   tools: ToolLatencyRow[]
-}
-
-interface ToolAggregateRow {
-  tool_name: string
-  call_count: number
-  max_ms: number
-  error_count: number
 }
 
 /**
@@ -64,22 +67,27 @@ export function getToolLatency(
   const cwdJoin = cwd ? 'JOIN sessions s USING (session_id)' : ''
   const cwdClause = cwd ? 'AND s.cwd = ?' : ''
 
-  const aggregates = db
-    .prepare(
-      `SELECT tc.tool_name, COUNT(*) AS call_count, MAX(tc.duration_ms) AS max_ms, SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count FROM tool_calls tc ${cwdJoin} WHERE tc.duration_ms IS NOT NULL AND ${filterClause} ${cwdClause} GROUP BY tc.tool_name`,
-    )
-    .all(...(cwd ? [cwd] : [])) as ToolAggregateRow[]
-
-  const tools: ToolLatencyRow[] = aggregates.map((tool) => {
-    const durations = (
+  const aggregates = z
+    .array(ToolAggregateRowSchema)
+    .parse(
       db
         .prepare(
-          `SELECT tc.duration_ms FROM tool_calls tc ${cwdJoin} WHERE tc.tool_name=? AND tc.duration_ms IS NOT NULL AND ${filterClause} ${cwdClause} ORDER BY tc.duration_ms`,
+          `SELECT tc.tool_name, COUNT(*) AS call_count, MAX(tc.duration_ms) AS max_ms, SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count FROM tool_calls tc ${cwdJoin} WHERE tc.duration_ms IS NOT NULL AND ${filterClause} ${cwdClause} GROUP BY tc.tool_name`,
         )
-        .all(...(cwd ? [tool.tool_name, cwd] : [tool.tool_name])) as Array<{
-        duration_ms: number
-      }>
-    ).map((r) => r.duration_ms)
+        .all(...(cwd ? [cwd] : [])),
+    )
+
+  const tools: ToolLatencyRow[] = aggregates.map((tool) => {
+    const durations = z
+      .array(DurationRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT tc.duration_ms FROM tool_calls tc ${cwdJoin} WHERE tc.tool_name=? AND tc.duration_ms IS NOT NULL AND ${filterClause} ${cwdClause} ORDER BY tc.duration_ms`,
+          )
+          .all(...(cwd ? [tool.tool_name, cwd] : [tool.tool_name])),
+      )
+      .map((r) => r.duration_ms)
 
     return {
       tool_name: tool.tool_name,

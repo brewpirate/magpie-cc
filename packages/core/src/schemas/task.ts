@@ -12,13 +12,16 @@ export const TaskSchema = z.object({
   cwd: z.string().nullable(),
   model: z.string().nullable(),
   schedule_id: z.string().nullable(),
+  // Mirror the OpsTaskRowSchema CHECK constraint and the values written by
+  // dispatcher/route handlers. `'done'` was a stale entry that never matched
+  // production data — see PR #102 critical #5.
   status: z.enum([
     'pending',
+    'awaiting_approval',
     'running',
-    'done',
+    'completed',
     'failed',
     'cancelled',
-    'awaiting_approval',
   ]),
   session_id: z.string().nullable(),
   consecutive_failures: z.number(),

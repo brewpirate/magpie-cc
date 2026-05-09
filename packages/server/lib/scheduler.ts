@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
-import { createLogger, nextFireAt } from '@helios/core'
+import { createLogger, nextFireAt, OpsScheduleRowSchema } from '@helios/core'
 import { randomUUID } from 'crypto'
+import { z } from 'zod'
 import { execWrite } from 'zqlite'
 
 const logger = createLogger('scheduler')
@@ -9,20 +10,15 @@ export function materializeSchedules(db: Database): void {
   const now = new Date()
   const nowIso = now.toISOString()
 
-  const due = db
-    .prepare(`
+  const due = z.array(OpsScheduleRowSchema).parse(
+    db
+      .prepare(`
     SELECT * FROM ops_schedules
     WHERE enabled = 1
       AND (next_fire_at IS NULL OR next_fire_at <= ?)
   `)
-    .all(nowIso) as Array<{
-    schedule_id: string
-    title: string
-    cron: string
-    prompt: string
-    cwd: string | null
-    model: string | null
-  }>
+      .all(nowIso),
+  )
 
   for (const sched of due) {
     const taskId = randomUUID()

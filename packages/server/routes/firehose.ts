@@ -1,21 +1,38 @@
 import type { Database } from 'bun:sqlite'
-import { OpenAPIHono } from '@hono/zod-openapi'
+import { OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
+import { defineQuery } from 'zqlite'
+
+const FirehoseRowSchema = z.object({
+  id: z.number().int(),
+  event_name: z.string().nullable(),
+  session_id: z.string().nullable(),
+  tool_name: z.string().nullable(),
+  timestamp: z.string().nullable(),
+  mcp_server_name: z.string().nullable(),
+  mcp_tool_name: z.string().nullable(),
+  error_message: z.string().nullable(),
+  cwd: z.string().nullable(),
+})
 
 // SSE endpoint — registered as plain app.get() since streamSSE isn't compatible
 // with the openapi() handler return type. Documented manually below.
 export function firehoseRouter(db: Database) {
   const app = new OpenAPIHono()
 
+  const findMaxOtelId = defineQuery({
+    db,
+    params: z.object({}),
+    result: z.object({ id: z.number().int().nullable() }),
+    sql: 'SELECT MAX(id) AS id FROM otel_events',
+  })
+
   app.get('/', (c) => {
     const filterEvent = c.req.query('event_name')
 
     return streamSSE(c, async (stream) => {
       const BACKFILL_COUNT = 50
-      const lastRow = db
-        .prepare('SELECT MAX(id) AS id FROM otel_events')
-        .get() as { id: number | null }
-      const maxId = lastRow.id ?? 0
+      const maxId = findMaxOtelId.one({})?.id ?? 0
       let lastId = Math.max(0, maxId - BACKFILL_COUNT)
       const deadline = Date.now() + 30 * 60 * 1000
 
@@ -29,10 +46,9 @@ export function firehoseRouter(db: Database) {
         }
         query += ' ORDER BY id ASC LIMIT 50'
 
-        const rows = db.prepare(query).all(...args) as Array<{
-          id: number
-          [k: string]: unknown
-        }>
+        const rows = z
+          .array(FirehoseRowSchema)
+          .parse(db.prepare(query).all(...args))
         for (const row of rows) {
           await stream.writeSSE({
             data: JSON.stringify(row),

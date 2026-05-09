@@ -1,5 +1,16 @@
 import type { Database } from 'bun:sqlite'
+import { z } from 'zod'
 import { tokenUsageDateClause, type Range } from '../daybucket'
+
+const RawCacheRowSchema = z.object({
+  input: z.number().nullable(),
+  cache_read: z.number().nullable(),
+  cache_create: z.number().nullable(),
+})
+
+const RawDailyCacheRowSchema = RawCacheRowSchema.extend({
+  date: z.string(),
+})
 
 const LOW_SAMPLE_BILLABLE_THRESHOLD = 10_000
 
@@ -27,15 +38,7 @@ export interface CacheMetricsResult {
   daily: CacheMetricsDailyRow[]
 }
 
-interface RawCacheRow {
-  input: number | null
-  cache_read: number | null
-  cache_create: number | null
-}
-
-interface RawDailyCacheRow extends RawCacheRow {
-  date: string
-}
+type RawCacheRow = z.infer<typeof RawCacheRowSchema>
 
 function billableTokens(row: RawCacheRow): number {
   return (row.input ?? 0) + (row.cache_read ?? 0) + (row.cache_create ?? 0)
@@ -56,18 +59,24 @@ export function getCacheMetrics(
 ): CacheMetricsResult {
   const dateClause = tokenUsageDateClause(range)
 
-  const totals = db
-    .prepare(
-      `SELECT SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${dateClause}`,
-    )
-    .get() as RawCacheRow
+  const totals = RawCacheRowSchema.parse(
+    db
+      .prepare(
+        `SELECT SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${dateClause}`,
+      )
+      .get(),
+  )
   const billable = billableTokens(totals)
 
-  const dailyRows = db
-    .prepare(
-      `SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${dateClause} GROUP BY date ORDER BY date`,
+  const dailyRows = z
+    .array(RawDailyCacheRowSchema)
+    .parse(
+      db
+        .prepare(
+          `SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${dateClause} GROUP BY date ORDER BY date`,
+        )
+        .all(),
     )
-    .all() as RawDailyCacheRow[]
 
   const daily: CacheMetricsDailyRow[] = dailyRows.map((d) => {
     const dailyBillable = billableTokens(d)

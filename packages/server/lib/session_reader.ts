@@ -14,6 +14,10 @@ import type { Database } from 'bun:sqlite'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { z } from 'zod'
+
+const PathRowSchema = z.object({ path: z.string() })
+const JsonlPathRowSchema = z.object({ jsonl_path: z.string() })
 
 export interface ParsedEvent {
   /** Stable identifier from the JSONL line */
@@ -83,10 +87,13 @@ export function findSessionFile(
   db: Database,
   sessionId: string,
 ): string | null {
-  const row = db
+  const raw = db
     .prepare(`SELECT path FROM jsonl_offsets WHERE session_id = ? LIMIT 1`)
-    .get(sessionId) as { path: string } | undefined
-  if (row?.path) return row.path
+    .get(sessionId)
+  if (raw) {
+    const { path } = PathRowSchema.parse(raw)
+    if (path) return path
+  }
 
   // Fallback: scan ~/.claude/projects/*/<session>.jsonl
   const root = join(homedir(), '.claude', 'projects')
@@ -290,13 +297,14 @@ export function readSubagent(
   agentId: string,
   options: ReadOptions = {},
 ): { events: ParsedEvent[]; total: number; filepath: string } | null {
-  const row = db
+  const raw = db
     .prepare(
       `SELECT jsonl_path FROM subagent_sessions WHERE agent_id = ? LIMIT 1`,
     )
-    .get(agentId) as { jsonl_path: string } | undefined
-  if (!row) return null
-  return readByFilepath(row.jsonl_path, options)
+    .get(agentId)
+  if (!raw) return null
+  const { jsonl_path } = JsonlPathRowSchema.parse(raw)
+  return readByFilepath(jsonl_path, options)
 }
 
 /** For tests / diagnostics. */

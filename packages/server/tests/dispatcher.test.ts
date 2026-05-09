@@ -4,9 +4,12 @@ import { mkdtempSync, readFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Database } from 'bun:sqlite'
+import { z } from 'zod'
 
 import { newMemoryDb } from '../db'
 import { createDispatcher } from '../lib/dispatcher'
+
+const TaskStatusRowSchema = z.object({ status: z.string() })
 
 interface FakeProcRecord {
   pid: number
@@ -97,9 +100,11 @@ describe('createDispatcher', () => {
       'hello world',
     ])
 
-    const row = db
-      .prepare('SELECT status FROM ops_tasks WHERE task_id=?')
-      .get(taskId) as { status: string }
+    const row = TaskStatusRowSchema.parse(
+      db
+        .prepare('SELECT status FROM ops_tasks WHERE task_id=?')
+        .get(taskId),
+    )
     expect(row.status).toBe('running')
     expect(dispatcher.runningCount()).toBe(1)
     expect(dispatcher.runningTaskIds()).toEqual([taskId])
@@ -141,9 +146,9 @@ describe('createDispatcher', () => {
     expect(dispatcher.runningCount()).toBe(0)
 
     for (const id of ids) {
-      const row = db
-        .prepare('SELECT status FROM ops_tasks WHERE task_id=?')
-        .get(id) as { status: string }
+      const row = TaskStatusRowSchema.parse(
+        db.prepare('SELECT status FROM ops_tasks WHERE task_id=?').get(id),
+      )
       expect(row.status).toBe('completed')
     }
   })
@@ -245,9 +250,9 @@ describe('createDispatcher', () => {
 
     dispatcher.emergencyStop(taskId)
     expect(dispatcher.runningCount()).toBe(0)
-    const afterStop = db
-      .prepare('SELECT status FROM ops_tasks WHERE task_id=?')
-      .get(taskId) as { status: string }
+    const afterStop = TaskStatusRowSchema.parse(
+      db.prepare('SELECT status FROM ops_tasks WHERE task_id=?').get(taskId),
+    )
     expect(afterStop.status).toBe('cancelled')
 
     // The killed proc finally exits — onTaskExit runs, but must NOT clobber
@@ -255,9 +260,9 @@ describe('createDispatcher', () => {
     fake.procs[0]!.finish(143) // 128 + SIGTERM
     await tick()
 
-    const afterExit = db
-      .prepare('SELECT status FROM ops_tasks WHERE task_id=?')
-      .get(taskId) as { status: string }
+    const afterExit = TaskStatusRowSchema.parse(
+      db.prepare('SELECT status FROM ops_tasks WHERE task_id=?').get(taskId),
+    )
     expect(afterExit.status).toBe('cancelled')
   })
 })

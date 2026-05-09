@@ -1,12 +1,13 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
-import { execWrite } from 'zqlite'
+import { defineQuery, execWrite } from 'zqlite'
 import {
   CreateScheduleBody,
   ErrorSchema,
   nextFireAt,
   OkSchema,
+  OpsScheduleRowSchema,
   parseCron,
   PatchScheduleBody,
   ScheduleSchema,
@@ -180,6 +181,20 @@ const parseNl = createRoute({
 export function schedulesRouter(db: Database) {
   const app = new OpenAPIHono()
 
+  const findScheduleById = defineQuery({
+    db,
+    params: z.object({ id: z.string() }),
+    result: OpsScheduleRowSchema,
+    sql: 'SELECT * FROM ops_schedules WHERE schedule_id = $id',
+  })
+
+  const scheduleExists = defineQuery({
+    db,
+    params: z.object({ id: z.string() }),
+    result: z.object({ schedule_id: z.string() }),
+    sql: 'SELECT schedule_id FROM ops_schedules WHERE schedule_id = $id',
+  })
+
   app.openapi(getSchedules, (c) => {
     let schedules: z.infer<typeof ScheduleSchema>[]
     try {
@@ -242,24 +257,22 @@ export function schedulesRouter(db: Database) {
 
   app.openapi(patchSchedule, async (c) => {
     const { id } = c.req.valid('param')
-    const existing = db
-      .prepare(`SELECT * FROM ops_schedules WHERE schedule_id=?`)
-      .get(id) as Record<string, unknown> | undefined
+    const existing = findScheduleById.one({ id })
     if (!existing) return c.json({ error: 'not found' }, 404)
     const { title, cron, prompt, cwd, model, enabled } = c.req.valid('json')
     if (cron && !parseCron(cron))
       return c.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
-    const newCron = cron ?? (existing.cron as string)
+    const newCron = cron ?? existing.cron
     execWrite(db, () => {
       db.prepare(
         `UPDATE ops_schedules SET title=?,cron=?,prompt=?,cwd=?,model=?,enabled=?,next_fire_at=? WHERE schedule_id=?`,
       ).run(
-        title ?? (existing.title as string),
+        title ?? existing.title,
         newCron,
-        prompt ?? (existing.prompt as string),
-        cwd !== undefined ? cwd : (existing.cwd as string | null),
-        model !== undefined ? model : (existing.model as string | null),
-        enabled !== undefined ? Number(enabled) : (existing.enabled as number),
+        prompt ?? existing.prompt,
+        cwd !== undefined ? cwd : existing.cwd,
+        model !== undefined ? model : existing.model,
+        enabled !== undefined ? Number(enabled) : existing.enabled,
         nextFireAt(newCron)?.toISOString() ?? null,
         id,
       )
@@ -282,8 +295,7 @@ export function schedulesRouter(db: Database) {
 
   app.openapi(deleteSchedule, (c) => {
     const { id } = c.req.valid('param')
-    if (!db.prepare(`SELECT 1 FROM ops_schedules WHERE schedule_id=?`).get(id))
-      return c.json({ error: 'not found' }, 404)
+    if (!scheduleExists.one({ id })) return c.json({ error: 'not found' }, 404)
     execWrite(db, () => {
       db.prepare(
         `UPDATE ops_tasks SET status='cancelled', ended_at=? WHERE schedule_id=? AND status='pending'`,
@@ -296,8 +308,7 @@ export function schedulesRouter(db: Database) {
   app.openapi(getScheduleRuns, (c) => {
     const { id } = c.req.valid('param')
     const { limit } = c.req.valid('query')
-    if (!db.prepare(`SELECT 1 FROM ops_schedules WHERE schedule_id=?`).get(id))
-      return c.json({ error: 'not found' }, 404)
+    if (!scheduleExists.one({ id })) return c.json({ error: 'not found' }, 404)
     let tasks: z.infer<typeof TaskSchema>[]
     try {
       tasks = z

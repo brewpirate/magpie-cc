@@ -95,13 +95,13 @@ export interface TriageInternalErrorsOpts {
   topStems: number
 }
 
-interface RawErrorRow {
-  error_message: string
-  session_id: string | null
-  tool_name: string | null
-  mcp_server_name: string | null
-  timestamp: string
-}
+const RawErrorRowSchema = z.object({
+  error_message: z.string(),
+  session_id: z.string().nullable(),
+  tool_name: z.string().nullable(),
+  mcp_server_name: z.string().nullable(),
+  timestamp: z.string(),
+})
 
 interface StemBucket {
   stem: string
@@ -138,12 +138,14 @@ export function triageInternalErrors(
     ).toISOString()
     params.push(cutoffIso)
   }
-  const rows = db
-    .prepare(
-      `SELECT error_message, session_id, tool_name, mcp_server_name, timestamp
+  const rows = z.array(RawErrorRowSchema).parse(
+    db
+      .prepare(
+        `SELECT error_message, session_id, tool_name, mcp_server_name, timestamp
        FROM otel_events WHERE ${where} ORDER BY timestamp ASC`,
-    )
-    .all(...params) as RawErrorRow[]
+      )
+      .all(...params),
+  )
 
   const buckets = new Map<string, StemBucket>()
   for (const row of rows) {

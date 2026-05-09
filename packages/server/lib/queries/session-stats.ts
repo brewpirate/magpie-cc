@@ -1,7 +1,23 @@
 import type { Database } from 'bun:sqlite'
+import { z } from 'zod'
 import { dateFilterFor, type Range } from '../daybucket'
+import { CountRowSchema } from './common'
 
 const TOP_PROJECTS_LIMIT = 20
+const OutcomeDailyRowSchema = z.object({
+  date: z.string(),
+  errored: z.number().int(),
+  rate_limited: z.number().int(),
+  truncated: z.number().int(),
+  unfinished: z.number().int(),
+  ok: z.number().int(),
+  total: z.number().int(),
+})
+const StatsByProjectRowSchema = z.object({
+  cwd: z.string(),
+  session_count: z.number().int(),
+  effective_tokens: z.number().nullable(),
+})
 
 /**
  * Argument bag for {@link listSessions}. Uses an options object because the
@@ -93,10 +109,8 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
   }
   const where = `WHERE ${conditions.join(' AND ')}`
 
-  const total = (
-    db.prepare(`SELECT COUNT(*) AS n FROM sessions ${where}`).get(...args) as {
-      n: number
-    }
+  const total = CountRowSchema.parse(
+    db.prepare(`SELECT COUNT(*) AS n FROM sessions ${where}`).get(...args),
   ).n
 
   const sessions = db
@@ -128,9 +142,9 @@ export function getSessionOutcomes(db: Database, range: Range): OutcomesResult {
       FROM sessions WHERE ${filterClause}
       GROUP BY date ORDER BY date`,
     )
-    .all() as OutcomeDailyRow[]
+    .all()
 
-  return { daily }
+  return { daily: z.array(OutcomeDailyRowSchema).parse(daily) }
 }
 
 /**
@@ -149,7 +163,7 @@ export function getSessionsByProject(
        FROM sessions WHERE cwd IS NOT NULL AND ${filterClause}
        GROUP BY cwd ORDER BY effective_tokens DESC LIMIT ${TOP_PROJECTS_LIMIT}`,
     )
-    .all() as ByProjectRow[]
+    .all()
 
-  return { projects }
+  return { projects: z.array(StatsByProjectRowSchema).parse(projects) }
 }

@@ -2,8 +2,19 @@ import type { Database } from 'bun:sqlite'
 import { CreateTaskBody, ErrorSchema, OkSchema, TaskSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
-import { execWrite } from 'zqlite'
+import { defineQuery, execWrite } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
+import { CountRowSchema } from '../lib/queries/common'
+
+const TaskStatusRowSchema = z.object({ status: z.string() })
+
+const ToolTimelineRowSchema = z.object({
+  tool_use_id: z.string().nullable(),
+  tool_name: z.string().nullable(),
+  ts: z.string().nullable(),
+  duration_ms: z.number().nullable(),
+  error: z.string().nullable(),
+})
 
 const TaskIdParam = z.object({ id: z.string() })
 const TaskListQuery = z.object({
@@ -187,6 +198,20 @@ const deleteTask = createRoute({
 export function tasksRouter(db: Database, dispatcher: Dispatcher) {
   const app = new OpenAPIHono()
 
+  const findTaskStatus = defineQuery({
+    db,
+    params: z.object({ id: z.string() }),
+    result: TaskStatusRowSchema,
+    sql: 'SELECT status FROM ops_tasks WHERE task_id = $id',
+  })
+
+  const findToolTimeline = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: ToolTimelineRowSchema,
+    sql: 'SELECT tool_use_id, tool_name, ts, duration_ms, error FROM tool_calls WHERE session_id = $session_id ORDER BY ts DESC LIMIT 50',
+  })
+
   app.openapi(getTasks, (c) => {
     const { status, limit, offset } = c.req.valid('query')
     let where = 'WHERE 1=1'
@@ -195,10 +220,8 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
       where += ' AND status=?'
       args.push(status)
     }
-    const total = (
-      db
-        .prepare(`SELECT COUNT(*) AS n FROM ops_tasks ${where}`)
-        .get(...args) as { n: number }
+    const total = CountRowSchema.parse(
+      db.prepare(`SELECT COUNT(*) AS n FROM ops_tasks ${where}`).get(...args),
     ).n
     let tasks: z.infer<typeof TaskSchema>[]
     try {
@@ -297,23 +320,15 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
         500,
       )
     }
-    const tools = (
-      task.session_id
-        ? db
-            .prepare(
-              `SELECT tool_use_id, tool_name, ts, duration_ms, error FROM tool_calls WHERE session_id=? ORDER BY ts DESC LIMIT 50`,
-            )
-            .all(task.session_id)
-        : []
-    ) as Record<string, unknown>[]
+    const tools: Record<string, unknown>[] = task.session_id
+      ? findToolTimeline.all({ session_id: task.session_id })
+      : []
     return c.json({ task, tools }, 200)
   })
 
   app.openapi(cancelTask, (c) => {
     const { id } = c.req.valid('param')
-    const task = db
-      .prepare(`SELECT status FROM ops_tasks WHERE task_id=?`)
-      .get(id) as { status: string } | undefined
+    const task = findTaskStatus.one({ id })
     if (!task) return c.json({ error: 'not found' }, 404)
     if (!['pending', 'running'].includes(task.status))
       return c.json(
@@ -334,9 +349,7 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
 
   app.openapi(approveTask, (c) => {
     const { id } = c.req.valid('param')
-    const task = db
-      .prepare(`SELECT status FROM ops_tasks WHERE task_id=?`)
-      .get(id) as { status: string } | undefined
+    const task = findTaskStatus.one({ id })
     if (!task) return c.json({ error: 'not found' }, 404)
     if (task.status !== 'awaiting_approval')
       return c.json(
@@ -354,9 +367,7 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
 
   app.openapi(rerunTask, (c) => {
     const { id } = c.req.valid('param')
-    const task = db
-      .prepare(`SELECT status FROM ops_tasks WHERE task_id=?`)
-      .get(id) as { status: string } | undefined
+    const task = findTaskStatus.one({ id })
     if (!task) return c.json({ error: 'not found' }, 404)
     if (task.status !== 'failed')
       return c.json(
@@ -375,9 +386,7 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
 
   app.openapi(deleteTask, (c) => {
     const { id } = c.req.valid('param')
-    const task = db
-      .prepare(`SELECT status FROM ops_tasks WHERE task_id=?`)
-      .get(id) as { status: string } | undefined
+    const task = findTaskStatus.one({ id })
     if (!task) return c.json({ error: 'not found' }, 404)
     if (['pending', 'running'].includes(task.status))
       return c.json({ error: 'cancel task before deleting' }, 400)

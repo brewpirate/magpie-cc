@@ -1,9 +1,16 @@
 import type { Database } from 'bun:sqlite'
-import { AnswerBody, DecisionSchema, ErrorSchema, OkSchema } from '@helios/core'
+import {
+  AnswerBody,
+  DecisionSchema,
+  ErrorSchema,
+  OkSchema,
+  OpsDecisionRowSchema,
+} from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
-import { execWrite } from 'zqlite'
+import { defineQuery, execWrite } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
+import { createFindRunningTaskForSession } from '../lib/queries/common'
 
 const DecisionIdParam = z.object({ id: z.string() })
 
@@ -46,7 +53,10 @@ const createDecision = createRoute({
       content: {
         'application/json': {
           schema: z.object({
-            session_id: z.string().nullable().optional(),
+            // ops_decisions.session_id is NOT NULL at the DB layer — match
+            // the constraint at the request boundary instead of letting an
+            // INSERT fail at SQLITE_CONSTRAINT time.
+            session_id: z.string(),
             prompt: z.string().min(1),
           }),
         },
@@ -127,6 +137,49 @@ const dismissDecision = createRoute({
 export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
   const app = new OpenAPIHono()
 
+  const DecisionIdRowSchema = z.object({ decision_id: z.string() })
+
+  const findExistingDecision = defineQuery({
+    db,
+    params: z.object({
+      session_id: z.string(),
+      prompt: z.string(),
+    }),
+    result: DecisionIdRowSchema,
+    sql: 'SELECT decision_id FROM ops_decisions WHERE session_id = $session_id AND prompt = $prompt',
+  })
+
+  const insertDecision = defineQuery({
+    db,
+    params: z.object({
+      decision_id: z.string(),
+      session_id: z.string(),
+      prompt: z.string(),
+      created_at: z.string(),
+    }),
+    result: DecisionIdRowSchema,
+    sql: `INSERT INTO ops_decisions (decision_id, session_id, prompt, status, created_at)
+          VALUES ($decision_id, $session_id, $prompt, 'pending', $created_at)
+          ON CONFLICT (session_id, prompt) DO NOTHING
+          RETURNING decision_id`,
+  })
+
+  const findDecisionById = defineQuery({
+    db,
+    params: z.object({ decision_id: z.string() }),
+    result: OpsDecisionRowSchema,
+    sql: 'SELECT * FROM ops_decisions WHERE decision_id = $decision_id',
+  })
+
+  const findDecisionStatusById = defineQuery({
+    db,
+    params: z.object({ decision_id: z.string() }),
+    result: z.object({ status: z.string() }),
+    sql: 'SELECT status FROM ops_decisions WHERE decision_id = $decision_id',
+  })
+
+  const findRunningTaskForSession = createFindRunningTaskForSession(db)
+
   app.openapi(getDecisions, (c) => {
     const { status } = c.req.valid('query')
     let decisions: z.infer<typeof DecisionSchema>[]
@@ -153,50 +206,34 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
 
   app.openapi(createDecision, async (c) => {
     const { session_id, prompt } = c.req.valid('json')
-    const inserted = execWrite(
-      db,
-      () =>
-        db
-          .prepare(
-            `INSERT INTO ops_decisions (decision_id, session_id, prompt, status, created_at)
-           VALUES (?, ?, ?, 'pending', ?)
-           ON CONFLICT (session_id, prompt) DO NOTHING
-           RETURNING decision_id`,
-          )
-          .get(
-            randomUUID(),
-            session_id ?? null,
-            prompt,
-            new Date().toISOString(),
-          ) as { decision_id: string } | undefined,
+    const inserted = execWrite(db, () =>
+      insertDecision.one({
+        decision_id: randomUUID(),
+        session_id,
+        prompt,
+        created_at: new Date().toISOString(),
+      }),
     )
     if (inserted)
       return c.json({ decision_id: inserted.decision_id, created: true }, 200)
-    const existing = db
-      .prepare(
-        `SELECT decision_id FROM ops_decisions WHERE session_id=? AND prompt=?`,
-      )
-      .get(session_id ?? null, prompt) as { decision_id: string } | undefined
+    const existing = findExistingDecision.one({
+      session_id,
+      prompt,
+    })
     if (!existing) return c.json({ error: 'not found' }, 404)
     return c.json({ decision_id: existing.decision_id, created: false }, 200)
   })
 
   app.openapi(answerDecision, async (c) => {
     const { id } = c.req.valid('param')
-    const dec = db
-      .prepare(`SELECT * FROM ops_decisions WHERE decision_id=?`)
-      .get(id) as { status: string; session_id: string } | undefined
+    const dec = findDecisionById.one({ decision_id: id })
     if (!dec) return c.json({ error: 'not found' }, 404)
     if (dec.status !== 'pending')
       return c.json({ error: 'already resolved' }, 400)
     const { answer } = c.req.valid('json')
     const task = dec.session_id
-      ? (db
-          .prepare(
-            `SELECT task_id FROM ops_tasks WHERE session_id=? AND status='running' LIMIT 1`,
-          )
-          .get(dec.session_id) as { task_id: string } | undefined)
-      : undefined
+      ? findRunningTaskForSession.one({ session_id: dec.session_id })
+      : null
     if (task) dispatcher.injectMessage(task.task_id, answer)
     execWrite(db, () => {
       db.prepare(
@@ -208,9 +245,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
 
   app.openapi(dismissDecision, (c) => {
     const { id } = c.req.valid('param')
-    const dec = db
-      .prepare(`SELECT status FROM ops_decisions WHERE decision_id=?`)
-      .get(id) as { status: string } | undefined
+    const dec = findDecisionStatusById.one({ decision_id: id })
     if (!dec) return c.json({ error: 'not found' }, 404)
     if (dec.status !== 'pending')
       return c.json({ error: 'already resolved' }, 400)

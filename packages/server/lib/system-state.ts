@@ -1,15 +1,17 @@
 import type { Database } from 'bun:sqlite'
+import { z } from 'zod'
+
+const SystemStateValueRowSchema = z.object({ value: z.string().nullable() })
 
 /**
  * Reads a value from the `system_state` KV table.
  * Returns `null` when the key is absent or stored as an empty string.
  */
 export function readSystemStateValue(db: Database, key: string): string | null {
-  const row = db
-    .prepare(`SELECT value FROM system_state WHERE key=?`)
-    .get(key) as { value: string } | undefined
-  const raw = row?.value ?? null
-  return raw === '' ? null : raw
+  const raw = db.prepare(`SELECT value FROM system_state WHERE key=?`).get(key)
+  if (!raw) return null
+  const value = SystemStateValueRowSchema.parse(raw).value
+  return value === '' || value === null ? null : value
 }
 
 /**
