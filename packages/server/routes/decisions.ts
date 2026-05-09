@@ -53,7 +53,10 @@ const createDecision = createRoute({
       content: {
         'application/json': {
           schema: z.object({
-            session_id: z.string().nullable().optional(),
+            // ops_decisions.session_id is NOT NULL at the DB layer — match
+            // the constraint at the request boundary instead of letting an
+            // INSERT fail at SQLITE_CONSTRAINT time.
+            session_id: z.string(),
             prompt: z.string().min(1),
           }),
         },
@@ -139,7 +142,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
   const findExistingDecision = defineQuery({
     db,
     params: z.object({
-      session_id: z.string().nullable(),
+      session_id: z.string(),
       prompt: z.string(),
     }),
     result: DecisionIdRowSchema,
@@ -150,7 +153,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
     db,
     params: z.object({
       decision_id: z.string(),
-      session_id: z.string().nullable(),
+      session_id: z.string(),
       prompt: z.string(),
       created_at: z.string(),
     }),
@@ -206,7 +209,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
     const inserted = execWrite(db, () =>
       insertDecision.one({
         decision_id: randomUUID(),
-        session_id: session_id ?? null,
+        session_id,
         prompt,
         created_at: new Date().toISOString(),
       }),
@@ -214,7 +217,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
     if (inserted)
       return c.json({ decision_id: inserted.decision_id, created: true }, 200)
     const existing = findExistingDecision.one({
-      session_id: session_id ?? null,
+      session_id,
       prompt,
     })
     if (!existing) return c.json({ error: 'not found' }, 404)

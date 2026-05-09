@@ -1,14 +1,20 @@
 import { describe, test, expect } from "bun:test";
+import { z } from "zod";
+import { OpsDecisionRowSchema, OpsInboxRowSchema } from "@helios/core";
 import { newMemoryDb } from "../db";
 import { processHeartbeatLine } from "../lib/heartbeat";
 import { randomUUID } from "crypto";
+
+import { CountRowSchema } from "../lib/queries/common";
 
 describe("processHeartbeatLine", () => {
   test("inserts DECISION into ops_decisions", () => {
     const db = newMemoryDb();
     const sid = randomUUID();
     processHeartbeatLine(db, sid, "DECISION: Should I refactor the auth module?");
-    const rows = db.prepare(`SELECT * FROM ops_decisions WHERE session_id=?`).all(sid) as Array<{ prompt: string; status: string }>;
+    const rows = z.array(OpsDecisionRowSchema).parse(
+      db.prepare(`SELECT * FROM ops_decisions WHERE session_id=?`).all(sid),
+    );
     expect(rows.length).toBe(1);
     expect(rows[0]!.prompt).toBe("Should I refactor the auth module?");
     expect(rows[0]!.status).toBe("pending");
@@ -18,7 +24,9 @@ describe("processHeartbeatLine", () => {
     const db = newMemoryDb();
     const sid = randomUUID();
     processHeartbeatLine(db, sid, "INBOX: Build complete, 3 tests failed");
-    const rows = db.prepare(`SELECT * FROM ops_inbox WHERE session_id=?`).all(sid) as Array<{ body: string; read: number }>;
+    const rows = z.array(OpsInboxRowSchema).parse(
+      db.prepare(`SELECT * FROM ops_inbox WHERE session_id=?`).all(sid),
+    );
     expect(rows.length).toBe(1);
     expect(rows[0]!.body).toBe("Build complete, 3 tests failed");
     expect(rows[0]!.read).toBe(0);
@@ -47,7 +55,9 @@ describe("processHeartbeatLine", () => {
     const sid = randomUUID();
     processHeartbeatLine(db, sid, "some random output line");
     processHeartbeatLine(db, sid, "  DECISION without colon");
-    const decisions = db.prepare(`SELECT COUNT(*) AS n FROM ops_decisions WHERE session_id=?`).get(sid) as { n: number };
+    const decisions = CountRowSchema.parse(
+      db.prepare(`SELECT COUNT(*) AS n FROM ops_decisions WHERE session_id=?`).get(sid),
+    );
     expect(decisions.n).toBe(0);
   });
 
@@ -55,7 +65,9 @@ describe("processHeartbeatLine", () => {
     const db = newMemoryDb();
     const sid = randomUUID();
     processHeartbeatLine(db, sid, "DECISION:   lots of spaces   ");
-    const row = db.prepare(`SELECT prompt FROM ops_decisions WHERE session_id=?`).get(sid) as { prompt: string };
+    const row = z.object({ prompt: z.string() }).parse(
+      db.prepare(`SELECT prompt FROM ops_decisions WHERE session_id=?`).get(sid),
+    );
     expect(row.prompt).toBe("lots of spaces");
   });
 });

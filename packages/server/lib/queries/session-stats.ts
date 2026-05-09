@@ -13,7 +13,7 @@ const OutcomeDailyRowSchema = z.object({
   ok: z.number().int(),
   total: z.number().int(),
 })
-const ByProjectRowSchema = z.object({
+const StatsByProjectRowSchema = z.object({
   cwd: z.string(),
   session_count: z.number().int(),
   effective_tokens: z.number().nullable(),
@@ -165,5 +165,5 @@ export function getSessionsByProject(
     )
     .all()
 
-  return { projects: z.array(ByProjectRowSchema).parse(projects) }
+  return { projects: z.array(StatsByProjectRowSchema).parse(projects) }
 }

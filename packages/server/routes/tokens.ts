@@ -52,7 +52,7 @@ const ByModelRowSchema = z.object({
   avg_output_density: z.number().nullable(),
 })
 
-const ByProjectRowSchema = z.object({
+const TokensByProjectRowSchema = z.object({
   cwd: z.string(),
   tokens: z.number(),
   effective_tokens: z.number(),
@@ -619,7 +619,7 @@ export function tokensRouter(db: Database) {
     // by-project ignores its own cwd filter (would always return one row).
     // The page's cwd filter is for cross-panel filtering, not for narrowing
     // this panel.
-    const rows = z.array(ByProjectRowSchema).parse(
+    const rows = z.array(TokensByProjectRowSchema).parse(
       db
         .prepare(
           `SELECT COALESCE(cwd, '(no cwd)') AS cwd,

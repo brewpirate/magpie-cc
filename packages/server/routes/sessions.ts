@@ -578,15 +578,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     if (!UUID_RE.test(sid)) return c.json({ error: 'invalid session id' }, 400)
     const state = getLiveSessionState(db, sid)
     if (!state) return c.json({ error: 'not found' }, 404)
-    return c.json(
-      state as {
-        session_id: string
-        state: string | null
-        current_tool: string | null
-        updated_at: string
-      },
-      200,
-    )
+    return c.json({ session_id: sid, ...state }, 200)
   })
 
   // SSE — not compatible with openapi() handler signature; registered as plain get

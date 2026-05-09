@@ -41,7 +41,7 @@ export function getLiveSessionState(
 ): {
   state: string | null
   current_tool: string | null
-  updated_at: string | null
+  updated_at: string
 } | null {
   const raw = db
     .prepare(

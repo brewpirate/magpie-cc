@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { ErrorSchema, SkillRowSchema, SkillSchema } from '@helios/core'
+import { ErrorSchema, SkillSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, execWrite } from 'zqlite'
 import { syncSkills } from '../lib/sync_skills'
@@ -116,9 +116,10 @@ export function skillsRouter(db: Database) {
         `SELECT ${SKILLS_LIST_COLUMNS} FROM skills ${where} ORDER BY name`,
       )
       .all(...args)
-    const skills = z.array(SkillRowSchema).parse(rows) as z.infer<
-      typeof SkillSchema
-    >[]
+    // Parse against the API contract (SkillSchema), not the lax row schema —
+    // surfaces an autonomy_level outside the enum or a NULL path as a 500
+    // rather than silently shipping a contract violation.
+    const skills = z.array(SkillSchema).parse(rows)
     return c.json({ skills }, 200)
   })
 
