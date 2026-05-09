@@ -19,6 +19,76 @@ import {
   type ResolvedRange,
 } from '../lib/date-range-filter'
 
+// Row schemas for the dynamic-SQL query results. Each query in this router
+// builds SQL conditionally (cwd join, range filter, sort column) so they
+// can't be expressed as static defineQuery handles — we keep raw SQL and
+// validate the shape at the boundary via Zod parse.
+const TimelinePointRowSchema = z.object({
+  ts: z.string(),
+  input: z.number(),
+  output: z.number(),
+  cache_read: z.number(),
+  cache_create: z.number(),
+  cost_usd: z.number().nullable(),
+})
+
+const PeakBurnRowSchema = z.object({
+  bucket: z.string(),
+  toks: z.number(),
+})
+
+const PromptLengthRowSchema = z.object({ n: z.number() })
+
+// SUM over NOT NULL token columns within a GROUP that has rows is non-null;
+// the by-* queries have GROUP BY clauses that exclude empty groups, so we can
+// type these as non-null at the boundary even though SQLite's SUM returns
+// null on truly-empty inputs.
+const ByModelRowSchema = z.object({
+  model: z.string(),
+  tokens: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number().nullable(),
+  avg_output_density: z.number().nullable(),
+})
+
+const ByProjectRowSchema = z.object({
+  cwd: z.string(),
+  tokens: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number().nullable(),
+})
+
+const SessionsItemRowSchema = z.object({
+  session_id: z.string(),
+  title: z.string().nullable(),
+  cwd: z.string().nullable(),
+  model: z.string().nullable(),
+  total_tokens: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number().nullable(),
+  started_at: z.string().nullable(),
+  error_count: z.number().nullable(),
+  stop_reason: z.string().nullable(),
+  output_tokens: z.number().nullable(),
+  cache_read_tokens: z.number().nullable(),
+  cache_create_tokens: z.number().nullable(),
+  compaction_count: z.number().nullable(),
+})
+
+const CountRowSchema = z.object({ n: z.number().int() })
+
+const ByToolRowSchema = z.object({
+  tool_name: z.string(),
+  call_count: z.number().int(),
+  total_input_tokens: z.number(),
+  avg_input_tokens: z.number().nullable(),
+})
+
+const ToolValueRowSchema = z.object({
+  tool_name: z.string(),
+  v: z.number(),
+})
+
 // Common query schema shared by every endpoint on this router.
 // Flat object (not ZodIntersection) so hono/zod-openapi accepts it as RouteParameter.
 const TokensQ = z.object({
@@ -300,14 +370,7 @@ function queryTimeline(
       ORDER BY ts
     `
     const binds = cwd ? [...wf.bindings, cwd] : wf.bindings
-    return db.prepare(sql).all(...binds) as Array<{
-      ts: string
-      input: number
-      output: number
-      cache_read: number
-      cache_create: number
-      cost_usd: number | null
-    }>
+    return z.array(TimelinePointRowSchema).parse(db.prepare(sql).all(...binds))
   }
   // daily branch — sessions
   const bx = bucketExpr({ column: 'started_at', bucket: 'day' })
@@ -327,14 +390,7 @@ function queryTimeline(
     ORDER BY ts
   `
   const binds = cwd ? [...wf.bindings, cwd] : wf.bindings
-  return db.prepare(sql).all(...binds) as Array<{
-    ts: string
-    input: number
-    output: number
-    cache_read: number
-    cache_create: number
-    cost_usd: number | null
-  }>
+  return z.array(TimelinePointRowSchema).parse(db.prepare(sql).all(...binds))
 }
 
 const PEAK_BURN_WINDOW_MIN = 5
@@ -381,10 +437,10 @@ function queryPeakBurn(
     LIMIT 1
   `
   const binds = cwd ? [...wf.bindings, cwd] : wf.bindings
-  const row = db.prepare(sql).get(...binds) as
-    | { bucket: string; toks: number }
-    | undefined
-  if (!row || row.toks === 0) return null
+  const raw = db.prepare(sql).get(...binds)
+  if (!raw) return null
+  const row = PeakBurnRowSchema.parse(raw)
+  if (row.toks === 0) return null
   return {
     tok_per_min: Math.round(row.toks / PEAK_BURN_WINDOW_MIN),
     window_minutes: PEAK_BURN_WINDOW_MIN,
@@ -427,9 +483,10 @@ export function tokensRouter(db: Database) {
     const wf = buildDateFilter({ column: 'started_at', range: w })
     const cwdClause = q.cwd ? 'AND cwd = ?' : ''
     const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
-    const sessionPoints = db
-      .prepare(
-        `SELECT ${bx} AS ts,
+    const sessionPoints = z.array(TimelinePointRowSchema).parse(
+      db
+        .prepare(
+          `SELECT ${bx} AS ts,
            COALESCE(SUM(input_tokens),0) AS input,
            COALESCE(SUM(output_tokens),0) AS output,
            COALESCE(SUM(cache_read_tokens),0) AS cache_read,
@@ -439,15 +496,9 @@ export function tokensRouter(db: Database) {
          WHERE ${wf.clause} ${cwdClause}
          GROUP BY ts
          ORDER BY ts`,
-      )
-      .all(...binds) as Array<{
-      ts: string
-      input: number
-      output: number
-      cache_read: number
-      cache_create: number
-      cost_usd: number | null
-    }>
+        )
+        .all(...binds),
+    )
 
     return c.json(
       {
@@ -468,17 +519,20 @@ export function tokensRouter(db: Database) {
     const join = q.cwd ? 'JOIN sessions s USING (session_id)' : ''
     const cwdClause = q.cwd ? 'AND s.cwd = ?' : ''
     const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
-    const lengths = (
-      db
-        .prepare(
-          `SELECT prompt_length AS n FROM otel_events e
+    const lengths = z
+      .array(PromptLengthRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT prompt_length AS n FROM otel_events e
            ${join}
            WHERE prompt_length IS NOT NULL AND prompt_length > 0
              AND ${wf.clause} ${cwdClause}
            ORDER BY prompt_length`,
-        )
-        .all(...binds) as Array<{ n: number }>
-    ).map((r) => r.n)
+          )
+          .all(...binds),
+      )
+      .map((r) => r.n)
     const n = lengths.length
     // Nearest-rank percentile: index = ceil(p*n) - 1 for p in (0, 1]. Matches
     // the textbook definition — p=0.5 of [10, 20] returns 10, p=1.0 returns
@@ -536,9 +590,10 @@ export function tokensRouter(db: Database) {
     const wf = buildDateFilter({ column: 'started_at', range: w })
     const cwdClause = q.cwd ? 'AND cwd = ?' : ''
     const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
-    const rows = db
-      .prepare(
-        `SELECT COALESCE(model, 'unknown') AS model,
+    const rows = z.array(ByModelRowSchema).parse(
+      db
+        .prepare(
+          `SELECT COALESCE(model, 'unknown') AS model,
            SUM(total_tokens) AS tokens,
            SUM(effective_tokens) AS effective_tokens,
            SUM(cost_usd) AS cost_usd,
@@ -547,14 +602,9 @@ export function tokensRouter(db: Database) {
          WHERE ${wf.clause} ${cwdClause}
          GROUP BY model
          ORDER BY effective_tokens DESC NULLS LAST`,
-      )
-      .all(...binds) as Array<{
-      model: string
-      tokens: number
-      effective_tokens: number
-      cost_usd: number | null
-      avg_output_density: number | null
-    }>
+        )
+        .all(...binds),
+    )
     const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0)
     const models = rows.map((r) => ({
       ...r,
@@ -570,9 +620,10 @@ export function tokensRouter(db: Database) {
     // by-project ignores its own cwd filter (would always return one row).
     // The page's cwd filter is for cross-panel filtering, not for narrowing
     // this panel.
-    const rows = db
-      .prepare(
-        `SELECT COALESCE(cwd, '(no cwd)') AS cwd,
+    const rows = z.array(ByProjectRowSchema).parse(
+      db
+        .prepare(
+          `SELECT COALESCE(cwd, '(no cwd)') AS cwd,
            SUM(total_tokens) AS tokens,
            SUM(effective_tokens) AS effective_tokens,
            SUM(cost_usd) AS cost_usd
@@ -580,13 +631,9 @@ export function tokensRouter(db: Database) {
          WHERE ${wf.clause}
          GROUP BY cwd
          ORDER BY effective_tokens DESC NULLS LAST`,
-      )
-      .all(...wf.bindings) as Array<{
-      cwd: string
-      tokens: number
-      effective_tokens: number
-      cost_usd: number | null
-    }>
+        )
+        .all(...wf.bindings),
+    )
     const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0)
     // Cap at TOP_N_PROJECTS so a long tail of single-touch cwds doesn't
     // overflow the chart. Surplus rows are summed into "other" below.
@@ -688,9 +735,10 @@ export function tokensRouter(db: Database) {
     else if (q.sort === 'started_at') orderCol = 'started_at'
     else orderCol = 'effective_tokens'
     const itemsBinds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
-    const items = db
-      .prepare(
-        `SELECT session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at,
+    const items = z.array(SessionsItemRowSchema).parse(
+      db
+        .prepare(
+          `SELECT session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at,
                 error_count, stop_reason, output_tokens, cache_read_tokens, cache_create_tokens,
                 (SELECT COUNT(*) FROM otel_events oe
                  WHERE oe.session_id = s.session_id
@@ -699,29 +747,15 @@ export function tokensRouter(db: Database) {
          WHERE ${wf.clause} ${cwdClause}
          ORDER BY ${orderCol} DESC NULLS LAST
          LIMIT ? OFFSET ?`,
-      )
-      .all(...itemsBinds, q.limit, q.offset) as Array<{
-      session_id: string
-      title: string | null
-      cwd: string | null
-      model: string | null
-      total_tokens: number
-      effective_tokens: number
-      cost_usd: number | null
-      started_at: string | null
-      error_count: number | null
-      stop_reason: string | null
-      output_tokens: number | null
-      cache_read_tokens: number | null
-      cache_create_tokens: number | null
-      compaction_count: number | null
-    }>
-    const total = (
+        )
+        .all(...itemsBinds, q.limit, q.offset),
+    )
+    const total = CountRowSchema.parse(
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM sessions WHERE ${wf.clause} ${cwdClause}`,
         )
-        .get(...itemsBinds) as { n: number }
+        .get(...itemsBinds),
     ).n
     return c.json({ items, total }, 200)
   })
@@ -737,9 +771,10 @@ export function tokensRouter(db: Database) {
     const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
     // Aggregate call count and total input tokens per tool. Rows with NULL
     // input_tokens are included in call_count but not in the average.
-    const rows = db
-      .prepare(
-        `SELECT e.tool_name,
+    const rows = z.array(ByToolRowSchema).parse(
+      db
+        .prepare(
+          `SELECT e.tool_name,
            COUNT(*) AS call_count,
            COALESCE(SUM(e.input_tokens), 0) AS total_input_tokens,
            AVG(e.input_tokens) AS avg_input_tokens
@@ -750,32 +785,27 @@ export function tokensRouter(db: Database) {
          GROUP BY e.tool_name
          ORDER BY total_input_tokens DESC
          LIMIT 20`,
-      )
-      .all(...binds) as Array<{
-      tool_name: string
-      call_count: number
-      total_input_tokens: number
-      avg_input_tokens: number | null
-    }>
+        )
+        .all(...binds),
+    )
     if (rows.length === 0) return c.json({ tools: [] }, 200)
 
     // Single query for all tool percentile values — one round-trip instead of
     // one per tool. Results arrive pre-sorted (tool_name, v) so grouping in JS
     // is a linear scan with no extra sort.
-    const allValues = db
-      .prepare(
-        `SELECT e.tool_name, e.input_tokens AS v
+    const allValues = z.array(ToolValueRowSchema).parse(
+      db
+        .prepare(
+          `SELECT e.tool_name, e.input_tokens AS v
          FROM otel_events e
          ${join}
          WHERE e.tool_name IN (${rows.map(() => '?').join(',')})
            AND e.input_tokens IS NOT NULL
            AND ${wf.clause} ${cwdClause}
          ORDER BY e.tool_name, v`,
-      )
-      .all(...rows.map((r) => r.tool_name), ...binds) as Array<{
-      tool_name: string
-      v: number
-    }>
+        )
+        .all(...rows.map((r) => r.tool_name), ...binds),
+    )
 
     const valuesByTool = new Map<string, number[]>()
     for (const { tool_name, v } of allValues) {

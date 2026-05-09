@@ -9,7 +9,21 @@ import {
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
+import { defineQuery } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
+
+const ProjectRowSchema = z.object({
+  cwd: z.string(),
+  session_count: z.number().int(),
+  last_active: z.string().nullable(),
+})
+
+const CwdRowSchema = z.object({ cwd: z.string().nullable() })
+
+const SessionTimelineWindowRowSchema = z.object({
+  started_at: z.string().nullable(),
+  ended_at: z.string().nullable(),
+})
 import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
 import {
   getSessionOutcomes,
@@ -478,6 +492,47 @@ const postSync = createRoute({
 })
 
 export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
+  const listProjects = defineQuery({
+    db,
+    params: z.object({}),
+    result: ProjectRowSchema,
+    sql: `SELECT cwd, COUNT(*) AS session_count, MAX(started_at) AS last_active
+          FROM sessions
+          WHERE cwd IS NOT NULL AND TRIM(cwd) != ''
+          GROUP BY cwd
+          ORDER BY last_active DESC`,
+  })
+
+  const findSessionCwd = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: CwdRowSchema,
+    sql: 'SELECT cwd FROM sessions WHERE session_id = $session_id LIMIT 1',
+  })
+
+  const findSubagentCwdInSession = defineQuery({
+    db,
+    params: z.object({
+      agent_id: z.string(),
+      parent_session_id: z.string(),
+    }),
+    result: CwdRowSchema,
+    sql: 'SELECT cwd FROM subagent_sessions WHERE agent_id = $agent_id AND parent_session_id = $parent_session_id LIMIT 1',
+  })
+
+  const findSessionWindow = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: SessionTimelineWindowRowSchema,
+    sql: 'SELECT started_at, ended_at FROM sessions WHERE session_id = $session_id LIMIT 1',
+  })
+
+  const findRunningTaskForSession = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: z.object({ task_id: z.string() }),
+    sql: "SELECT task_id FROM ops_tasks WHERE session_id = $session_id AND status='running' LIMIT 1",
+  })
   const app = new OpenAPIHono()
 
   app.openapi(getSessions, (c) => {
@@ -620,21 +675,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   })
 
   app.openapi(getProjectList, (c) => {
-    const projects = db
-      .prepare(`
-      SELECT cwd,
-             COUNT(*) AS session_count,
-             MAX(started_at) AS last_active
-      FROM sessions
-      WHERE cwd IS NOT NULL AND TRIM(cwd) != ''
-      GROUP BY cwd
-      ORDER BY last_active DESC
-    `)
-      .all() as {
-      cwd: string
-      session_count: number
-      last_active: string | null
-    }[]
+    const projects = listProjects.all({})
     return c.json({ projects }, 200)
   })
 
@@ -646,17 +687,20 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   app.openapi(getSessionDetail, (c) => {
     const { id } = c.req.valid('param')
     if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
-    const session = db
+    const sessionRaw = db
       .prepare('SELECT * FROM sessions WHERE session_id=?')
       .get(id)
-    if (!session) return c.json({ error: 'not found' }, 404)
-    const tools = db
-      .prepare(`
+    if (!sessionRaw) return c.json({ error: 'not found' }, 404)
+    const session = z.record(z.string(), z.unknown()).parse(sessionRaw)
+    const tools = z.array(z.record(z.string(), z.unknown())).parse(
+      db
+        .prepare(`
       SELECT tool_use_id, tool_name, ts, duration_ms, error
       FROM tool_calls WHERE session_id=? ORDER BY ts ASC
     `)
-      .all(id) as Record<string, unknown>[]
-    return c.json({ session: session as Record<string, unknown>, tools }, 200)
+        .all(id),
+    )
+    return c.json({ session, tools }, 200)
   })
 
   app.openapi(getSessionSubagents, (c) => {
@@ -696,11 +740,10 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     const { from, to, limit, offset } = c.req.valid('query')
     // Verify the agent belongs to this session before reading its JSONL.
     // Pull cwd from the same row so we can return it instead of leaking the JSONL filepath.
-    const row = db
-      .prepare(
-        `SELECT cwd FROM subagent_sessions WHERE agent_id = ? AND parent_session_id = ? LIMIT 1`,
-      )
-      .get(agent_id, id) as { cwd: string | null } | undefined
+    const row = findSubagentCwdInSession.one({
+      agent_id,
+      parent_session_id: id,
+    })
     if (!row) return c.json({ error: 'subagent not found' }, 404)
     const result = readSubagent(db, agent_id, {
       from_ms: from ? Date.parse(from) : undefined,
@@ -731,9 +774,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       offset,
     })
     if (!result) return c.json({ error: 'session JSONL not found' }, 404)
-    const cwdRow = db
-      .prepare(`SELECT cwd FROM sessions WHERE session_id = ? LIMIT 1`)
-      .get(id) as { cwd: string | null } | undefined
+    const cwdRow = findSessionCwd.one({ session_id: id })
     return c.json(
       {
         session_id: id,
@@ -750,13 +791,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
 
     try {
-      const session = db
-        .prepare(
-          `SELECT started_at, ended_at FROM sessions WHERE session_id = ? LIMIT 1`,
-        )
-        .get(id) as
-        | { started_at: string | null; ended_at: string | null }
-        | undefined
+      const session = findSessionWindow.one({ session_id: id })
       if (!session) return c.json({ error: 'session not found' }, 404)
 
       // Date.parse returns NaN on null/empty/malformed strings. Refuse to
@@ -918,11 +953,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     const { sid } = c.req.valid('param')
     if (!UUID_RE.test(sid)) return c.json({ error: 'invalid session id' }, 400)
     const { text } = c.req.valid('json')
-    const task = db
-      .prepare(
-        `SELECT task_id FROM ops_tasks WHERE session_id=? AND status='running' LIMIT 1`,
-      )
-      .get(sid) as { task_id: string } | undefined
+    const task = findRunningTaskForSession.one({ session_id: sid })
     if (!task) return c.json({ error: 'no running task for this session' }, 404)
     const ok = dispatcher.injectMessage(task.task_id, text)
     return c.json({ ok }, 200)

@@ -2,10 +2,21 @@ import type { Database } from 'bun:sqlite'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { createLogger } from '@helios/core'
+import { createLogger, SessionRowSchema } from '@helios/core'
 import { z } from 'zod'
 import { execWrite } from 'zqlite'
 import { getDb } from '../db'
+
+const OffsetRowSchema = z.object({
+  offset: z.number().int(),
+  mtime: z.number(),
+})
+
+const SessionEndedAtRowSchema = z.object({
+  ended_at: z.string().nullable(),
+})
+
+const CountRowSchema = z.object({ n: z.number().int() })
 
 const logger = createLogger('sync-sessions')
 
@@ -317,14 +328,18 @@ export async function syncSessions(
         }
 
         // Check offset record
-        const offsetRow = db
+        const offsetRaw = db
           .prepare('SELECT offset, mtime FROM jsonl_offsets WHERE path = ?')
-          .get(fullPath) as { offset: number; mtime: number } | null
+          .get(fullPath)
+        const offsetRow = offsetRaw ? OffsetRowSchema.parse(offsetRaw) : null
 
         // Session row — need re-parse if ended_at IS NULL (active session) or mtime changed
-        const sessionRow = db
+        const sessionRaw = db
           .prepare('SELECT ended_at FROM sessions WHERE session_id = ?')
-          .get(sessionId) as { ended_at: string | null } | null
+          .get(sessionId)
+        const sessionRow = sessionRaw
+          ? SessionEndedAtRowSchema.parse(sessionRaw)
+          : null
 
         const mtimeChanged =
           !offsetRow || Math.abs(offsetRow.mtime - stat.mtimeMs) > 100
@@ -370,26 +385,27 @@ export async function syncSessions(
             ? emptyAccum(sessionId)
             : (() => {
                 // Reconstruct from existing session row for incremental updates
-                const row = db
+                const raw = db
                   .prepare('SELECT * FROM sessions WHERE session_id = ?')
-                  .get(sessionId) as Record<string, unknown> | null
-                if (!row) return emptyAccum(sessionId)
+                  .get(sessionId)
+                if (!raw) return emptyAccum(sessionId)
+                const row = SessionRowSchema.parse(raw)
                 const a = emptyAccum(sessionId)
-                a.cwd = row.cwd as string | null
-                a.gitBranch = row.git_branch as string | null
-                a.model = row.model as string | null
-                a.startedAt = row.started_at as string | null
-                a.endedAt = row.ended_at as string | null
-                a.inputTokens = (row.input_tokens as number) ?? 0
-                a.outputTokens = (row.output_tokens as number) ?? 0
-                a.cacheReadTokens = (row.cache_read_tokens as number) ?? 0
-                a.cacheCreateTokens = (row.cache_create_tokens as number) ?? 0
-                a.costUsd = row.cost_usd as number | null
-                a.durationMs = row.duration_ms as number | null
-                a.errorCount = (row.error_count as number) ?? 0
-                a.rateLimitHit = (row.rate_limit_hit as number) ?? 0
-                a.stopReason = row.stop_reason as string | null
-                a.title = row.title as string | null
+                a.cwd = row.cwd
+                a.gitBranch = row.git_branch
+                a.model = row.model
+                a.startedAt = row.started_at
+                a.endedAt = row.ended_at
+                a.inputTokens = row.input_tokens
+                a.outputTokens = row.output_tokens
+                a.cacheReadTokens = row.cache_read_tokens
+                a.cacheCreateTokens = row.cache_create_tokens
+                a.costUsd = row.cost_usd
+                a.durationMs = row.duration_ms
+                a.errorCount = row.error_count
+                a.rateLimitHit = row.rate_limit_hit
+                a.stopReason = row.stop_reason
+                a.title = row.title
                 return a
               })()
 
@@ -547,8 +563,8 @@ if (import.meta.main) {
   const db = getDb()
 
   await syncSessions(db, true)
-  const _count = (
-    db.prepare('SELECT COUNT(*) as n FROM sessions').get() as { n: number }
+  const _count = CountRowSchema.parse(
+    db.prepare('SELECT COUNT(*) as n FROM sessions').get(),
   ).n
 
   process.exit(0)

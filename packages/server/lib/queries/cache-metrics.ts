@@ -44,10 +44,6 @@ interface RawCacheRow {
   cache_create: number | null
 }
 
-interface RawDailyCacheRow extends RawCacheRow {
-  date: string
-}
-
 function billableTokens(row: RawCacheRow): number {
   return (row.input ?? 0) + (row.cache_read ?? 0) + (row.cache_create ?? 0)
 }

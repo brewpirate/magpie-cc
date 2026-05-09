@@ -24,6 +24,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { createLogger } from '@helios/core'
+import { z } from 'zod'
 
 const logger = createLogger('sync-subagents')
 
@@ -430,10 +431,17 @@ export function syncSubagents(
   }
 
   // Existing rows' mtimes — used to skip files that haven't changed
+  const ExistingMtimeRowSchema = z.object({
+    agent_id: z.string(),
+    file_mtime_ms: z.number(),
+  })
   const existingMtimes = new Map<string, number>()
-  for (const row of db
-    .query(`SELECT agent_id, file_mtime_ms FROM subagent_sessions`)
-    .all() as Array<{ agent_id: string; file_mtime_ms: number }>) {
+  const existingRows = z
+    .array(ExistingMtimeRowSchema)
+    .parse(
+      db.query(`SELECT agent_id, file_mtime_ms FROM subagent_sessions`).all(),
+    )
+  for (const row of existingRows) {
     existingMtimes.set(row.agent_id, row.file_mtime_ms)
   }
 

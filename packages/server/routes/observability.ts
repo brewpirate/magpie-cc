@@ -327,6 +327,117 @@ const getEditMisses = createRoute({
   },
 })
 
+// All these queries build SQL conditionally (date filter, cwd join, etc) so
+// they keep raw SQL and parse results through Zod row schemas. Not a fit for
+// defineQuery's static-SQL constraint.
+const FiresRowSchema = z.object({
+  hook_name: z.string().nullable(),
+  date: z.string(),
+  fires: z.number().int(),
+})
+
+const ObsByProjectRowSchema = z.object({
+  cwd: z.string(),
+  session_count: z.number().int(),
+  effective_tokens: z.number().nullable(),
+  tool_count: z.number().nullable(),
+})
+
+// session_id from tool_calls JOIN with sessions on session_id is non-null by
+// construction — the JOIN drops orphan rows. Tighten to match the route's
+// response contract.
+const AgentFanoutRowSchema = z.object({
+  session_id: z.string(),
+  title: z.string().nullable(),
+  agent_calls: z.number().int(),
+})
+
+const EditDecisionRowSchema = z.object({
+  tool_name: z.string().nullable(),
+  decision: z.string().nullable(),
+  count: z.number().int(),
+})
+
+const MetricSumRowSchema = z.object({ total: z.number().nullable() })
+
+const MetricDailyRowSchema = z.object({
+  date: z.string(),
+  metric_name: z.string(),
+  total: z.number().nullable(),
+})
+
+const ObsCountRowSchema = z.object({ n: z.number().int() })
+
+const ApiErrorRowSchema = z.object({
+  event_name: z.string().nullable(),
+  tool_name: z.string().nullable(),
+  error_message: z.string().nullable(),
+  status_code: z.string().nullable(),
+  attempt_count: z.number().nullable(),
+  timestamp: z.string().nullable(),
+})
+
+const StaleSessionRowSchema = z.object({
+  session_id: z.string(),
+  started_at: z.string(),
+})
+
+const CacheTrendRowSchema = z.object({
+  date: z.string(),
+  input: z.number().nullable(),
+  cache_read: z.number().nullable(),
+  cache_create: z.number().nullable(),
+})
+
+const ToolSeqRowSchema = z.object({
+  session_id: z.string().nullable(),
+  tool_name: z.string().nullable(),
+})
+
+const OutcomeBucketRowSchema = z.object({
+  session_count: z.number().int(),
+  total_cost: z.number(),
+})
+
+const CostUsdRowSchema = z.object({ cost_usd: z.number() })
+
+const CostByOutcomeDailyRowSchema = z.object({
+  date: z.string(),
+  errored: z.number(),
+  rate_limited: z.number(),
+  truncated: z.number(),
+  unfinished: z.number(),
+  ok: z.number(),
+})
+
+const LatencyRowSchema = z.object({ lat_min: z.number() })
+const PendingCountRowSchema = z.object({ cnt: z.number().int() })
+
+const CompactionCliffRowSchema = z.object({
+  session_id: z.string().nullable(),
+  title: z.string().nullable(),
+  compaction_count: z.number().int(),
+  cost_usd: z.number().nullable(),
+  total_tokens: z.number().nullable(),
+  tool_count: z.number().int(),
+})
+
+const EditMissesTotalsRowSchema = z.object({
+  total_edits: z.number().int().nullable(),
+  failure_count: z.number().int().nullable(),
+})
+
+const EditMissesDailyRowSchema = z.object({
+  date: z.string(),
+  total_edits: z.number().int(),
+  failure_count: z.number().int(),
+})
+
+const EditMissesSessionRowSchema = z.object({
+  session_id: z.string(),
+  failure_count: z.number().int(),
+})
+
 export function observabilityRouter(db: Database) {
   const app = new OpenAPIHono()
 
@@ -348,17 +459,18 @@ export function observabilityRouter(db: Database) {
   app.openapi(getHookActivity, (c) => {
     const range = parseRange(c.req.valid('query').range)
     const df = dateFilterFor(range)
-    const daily = db
-      .prepare(
-        `SELECT tool_name AS hook_name, DATE(timestamp,'localtime') AS date, COUNT(*) AS fires FROM otel_events WHERE event_name='hook_execution_start' AND ${df} GROUP BY hook_name, date`,
+    const daily = z
+      .array(FiresRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT tool_name AS hook_name, DATE(timestamp,'localtime') AS date, COUNT(*) AS fires FROM otel_events WHERE event_name='hook_execution_start' AND ${df} GROUP BY hook_name, date`,
+          )
+          .all(),
       )
-      .all() as Record<string, unknown>[]
     return c.json(
       {
-        totalFires: daily.reduce(
-          (a, r) => a + ((r as { fires: number }).fires ?? 0),
-          0,
-        ),
+        totalFires: daily.reduce((a, r) => a + r.fires, 0),
         daily,
       },
       200,
@@ -368,42 +480,45 @@ export function observabilityRouter(db: Database) {
   app.openapi(getByProject, (c) => {
     const range = parseRange(c.req.valid('query').range)
     const df = dateFilterFor(range, 'started_at')
-    const projects = db
-      .prepare(
-        `SELECT cwd, COUNT(*) AS session_count, SUM(effective_tokens) AS effective_tokens, SUM((SELECT COUNT(*) FROM tool_calls tc WHERE tc.session_id = s.session_id)) AS tool_count FROM sessions s WHERE cwd IS NOT NULL AND ${df} GROUP BY cwd ORDER BY effective_tokens DESC LIMIT 20`,
+    const projects = z
+      .array(ObsByProjectRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT cwd, COUNT(*) AS session_count, SUM(effective_tokens) AS effective_tokens, SUM((SELECT COUNT(*) FROM tool_calls tc WHERE tc.session_id = s.session_id)) AS tool_count FROM sessions s WHERE cwd IS NOT NULL AND ${df} GROUP BY cwd ORDER BY effective_tokens DESC LIMIT 20`,
+          )
+          .all(),
       )
-      .all() as {
-      cwd: string
-      session_count: number
-      effective_tokens: number | null
-      tool_count: number | null
-    }[]
     return c.json({ projects }, 200)
   })
 
   app.openapi(getAgentFanout, (c) => {
     const range = parseRange(c.req.valid('query').range)
     const df = dateFilterFor(range, 'ts')
-    const sessions = db
-      .prepare(
-        `SELECT tc.session_id, s.title, COUNT(*) AS agent_calls FROM tool_calls tc JOIN sessions s ON s.session_id = tc.session_id WHERE tc.tool_name='Agent' AND ${df} GROUP BY tc.session_id ORDER BY agent_calls DESC LIMIT 20`,
+    const sessions = z
+      .array(AgentFanoutRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT tc.session_id, s.title, COUNT(*) AS agent_calls FROM tool_calls tc JOIN sessions s ON s.session_id = tc.session_id WHERE tc.tool_name='Agent' AND ${df} GROUP BY tc.session_id ORDER BY agent_calls DESC LIMIT 20`,
+          )
+          .all(),
       )
-      .all() as {
-      session_id: string
-      title: string | null
-      agent_calls: number
-    }[]
     return c.json({ sessions }, 200)
   })
 
   app.openapi(getEditDecisions, (c) => {
     const range = parseRange(c.req.valid('query').range)
     const df = dateFilterFor(range)
-    const by_tool = db
-      .prepare(
-        `SELECT tool_name, decision, COUNT(*) AS count FROM otel_events WHERE event_name='tool_decision' AND tool_name IN ('Edit','MultiEdit','Write','NotebookEdit') AND ${df} GROUP BY tool_name, decision`,
+    const by_tool = z
+      .array(EditDecisionRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT tool_name, decision, COUNT(*) AS count FROM otel_events WHERE event_name='tool_decision' AND tool_name IN ('Edit','MultiEdit','Write','NotebookEdit') AND ${df} GROUP BY tool_name, decision`,
+          )
+          .all(),
       )
-      .all() as Array<{ tool_name: string; decision: string; count: number }>
     const total = by_tool.reduce((a, r) => a + r.count, 0)
     const accepted = by_tool
       .filter((r) => r.decision === 'accept')
@@ -414,7 +529,7 @@ export function observabilityRouter(db: Database) {
         accepted,
         accept_rate: total > 0 ? accepted / total : null,
         low_sample: total < 10,
-        by_tool: by_tool as Record<string, unknown>[],
+        by_tool,
       },
       200,
     )
@@ -430,43 +545,53 @@ export function observabilityRouter(db: Database) {
     ]
     const totals: Record<string, number> = {}
     for (const m of metrics) {
-      const row = db
-        .prepare(
-          `SELECT SUM(value) AS total FROM otel_metrics WHERE metric_name=? AND ${df}`,
-        )
-        .get(m) as { total: number | null }
+      const row = MetricSumRowSchema.parse(
+        db
+          .prepare(
+            `SELECT SUM(value) AS total FROM otel_metrics WHERE metric_name=? AND ${df}`,
+          )
+          .get(m),
+      )
       totals[m] = row.total ?? 0
     }
-    const daily = db
-      .prepare(
-        `SELECT DATE(timestamp,'localtime') AS date, metric_name, SUM(value) AS total FROM otel_metrics WHERE metric_name IN ('claude_code.commit.count','claude_code.pull_request.count','claude_code.lines_of_code.count') AND ${df} GROUP BY date, metric_name ORDER BY date`,
+    const daily = z
+      .array(MetricDailyRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT DATE(timestamp,'localtime') AS date, metric_name, SUM(value) AS total FROM otel_metrics WHERE metric_name IN ('claude_code.commit.count','claude_code.pull_request.count','claude_code.lines_of_code.count') AND ${df} GROUP BY date, metric_name ORDER BY date`,
+          )
+          .all(),
       )
-      .all() as Record<string, unknown>[]
     return c.json({ totals, daily }, 200)
   })
 
   app.openapi(getPressure, (c) => {
     const maxRetries =
       parseInt(process.env.CLAUDE_CODE_MAX_RETRIES ?? '10', 10) || 10
-    const exhausted = (
+    const exhausted = ObsCountRowSchema.parse(
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM otel_events WHERE event_name='api_request' AND attempt_count >= ? AND DATE(timestamp,'localtime') >= DATE('now','-7 days','localtime')`,
         )
-        .get(maxRetries) as { n: number }
+        .get(maxRetries),
     ).n
-    const compactions = (
+    const compactions = ObsCountRowSchema.parse(
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM otel_events WHERE event_name='compaction' AND DATE(timestamp,'localtime') >= DATE('now','-7 days','localtime')`,
         )
-        .get() as { n: number }
+        .get(),
     ).n
-    const recent_api_errors = db
-      .prepare(
-        `SELECT event_name, tool_name, error_message, status_code, attempt_count, timestamp FROM otel_events WHERE event_name='api_error' AND DATE(timestamp,'localtime') >= DATE('now','-7 days','localtime') ORDER BY timestamp DESC LIMIT 10`,
+    const recent_api_errors = z
+      .array(ApiErrorRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT event_name, tool_name, error_message, status_code, attempt_count, timestamp FROM otel_events WHERE event_name='api_error' AND DATE(timestamp,'localtime') >= DATE('now','-7 days','localtime') ORDER BY timestamp DESC LIMIT 10`,
+          )
+          .all(),
       )
-      .all() as Record<string, unknown>[]
     return c.json(
       {
         retry_exhaustion_count: exhausted,
@@ -480,22 +605,26 @@ export function observabilityRouter(db: Database) {
 
   app.openapi(getAttention, (c) => {
     const issues: Array<{ type: string; message: string }> = []
-    const stale = db
-      .prepare(
-        `SELECT session_id, started_at FROM sessions WHERE ended_at IS NULL AND started_at < DATETIME('now','-15 minutes') LIMIT 5`,
+    const stale = z
+      .array(StaleSessionRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT session_id, started_at FROM sessions WHERE ended_at IS NULL AND started_at < DATETIME('now','-15 minutes') LIMIT 5`,
+          )
+          .all(),
       )
-      .all() as Array<{ session_id: string; started_at: string }>
     for (const s of stale)
       issues.push({
         type: 'stuck_session',
         message: `Session ${s.session_id.slice(0, 8)} running since ${s.started_at}`,
       })
-    const errorCount = (
+    const errorCount = ObsCountRowSchema.parse(
       db
         .prepare(
           `SELECT COUNT(*) AS n FROM otel_events WHERE event_name='api_error' AND timestamp > DATETIME('now','-5 minutes')`,
         )
-        .get() as { n: number }
+        .get(),
     ).n
     if (errorCount >= 3)
       issues.push({
@@ -504,16 +633,15 @@ export function observabilityRouter(db: Database) {
       })
     // P2: cache regression alert
     try {
-      const cd = db
-        .prepare(
-          `SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE date >= DATE('now','-7 days','localtime') GROUP BY date ORDER BY date`,
+      const cd = z
+        .array(CacheTrendRowSchema)
+        .parse(
+          db
+            .prepare(
+              `SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE date >= DATE('now','-7 days','localtime') GROUP BY date ORDER BY date`,
+            )
+            .all(),
         )
-        .all() as Array<{
-        date: string
-        input: number
-        cache_read: number
-        cache_create: number
-      }>
       const cr = cd.map((d) => {
         const b = (d.input ?? 0) + (d.cache_read ?? 0) + (d.cache_create ?? 0)
         return { rate: b > 0 ? (d.cache_read ?? 0) / b : 0, billable: b }
@@ -549,14 +677,19 @@ export function observabilityRouter(db: Database) {
   app.openapi(getToolSequences, (c) => {
     const range = parseRange(c.req.valid('query').range)
     const df = dateFilterFor(range, 'ts')
-    const rows = db
-      .prepare(
-        `SELECT session_id, tool_name FROM tool_calls WHERE ${df} ORDER BY session_id, ts`,
+    const rows = z
+      .array(ToolSeqRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT session_id, tool_name FROM tool_calls WHERE ${df} ORDER BY session_id, ts`,
+          )
+          .all(),
       )
-      .all() as Array<{ session_id: string; tool_name: string }>
 
     const sessionTools = new Map<string, string[]>()
     for (const row of rows) {
+      if (row.session_id == null || row.tool_name == null) continue
       const arr = sessionTools.get(row.session_id)
       if (arr) arr.push(row.tool_name)
       else sessionTools.set(row.session_id, [row.tool_name])
@@ -623,16 +756,15 @@ export function observabilityRouter(db: Database) {
     if (win === '30d') days = 30
     else if (win === '14d') days = 14
     else days = 7
-    const cd = db
-      .prepare(
-        `SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE date >= DATE('now','-${days} days','localtime') GROUP BY date ORDER BY date`,
+    const cd = z
+      .array(CacheTrendRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE date >= DATE('now','-${days} days','localtime') GROUP BY date ORDER BY date`,
+          )
+          .all(),
       )
-      .all() as Array<{
-      date: string
-      input: number
-      cache_read: number
-      cache_create: number
-    }>
     const rates = cd.map((d) => {
       const b = (d.input ?? 0) + (d.cache_read ?? 0) + (d.cache_create ?? 0)
       return {
@@ -701,18 +833,23 @@ export function observabilityRouter(db: Database) {
       ],
     ]
     const by_outcome = buckets.map(([outcome, where]) => {
-      const row = db
-        .prepare(
-          `SELECT COUNT(*) AS session_count, COALESCE(SUM(cost_usd),0) AS total_cost FROM sessions WHERE ${where} AND ${df}`,
-        )
-        .get() as { session_count: number; total_cost: number }
-      const costs = (
+      const row = OutcomeBucketRowSchema.parse(
         db
           .prepare(
-            `SELECT cost_usd FROM sessions WHERE ${where} AND ${df} AND cost_usd IS NOT NULL ORDER BY cost_usd`,
+            `SELECT COUNT(*) AS session_count, COALESCE(SUM(cost_usd),0) AS total_cost FROM sessions WHERE ${where} AND ${df}`,
           )
-          .all() as Array<{ cost_usd: number }>
-      ).map((r) => r.cost_usd)
+          .get(),
+      )
+      const costs = z
+        .array(CostUsdRowSchema)
+        .parse(
+          db
+            .prepare(
+              `SELECT cost_usd FROM sessions WHERE ${where} AND ${df} AND cost_usd IS NOT NULL ORDER BY cost_usd`,
+            )
+            .all(),
+        )
+        .map((r) => r.cost_usd)
       return {
         outcome,
         session_count: row.session_count,
@@ -723,8 +860,9 @@ export function observabilityRouter(db: Database) {
             : null,
       }
     })
-    const daily = db
-      .prepare(`
+    const daily = z.array(CostByOutcomeDailyRowSchema).parse(
+      db
+        .prepare(`
       SELECT DATE(started_at,'localtime') AS date,
         SUM(CASE WHEN error_count > 0 THEN COALESCE(cost_usd,0) ELSE 0 END) AS errored,
         SUM(CASE WHEN error_count=0 AND rate_limit_hit=1 THEN COALESCE(cost_usd,0) ELSE 0 END) AS rate_limited,
@@ -733,27 +871,24 @@ export function observabilityRouter(db: Database) {
         SUM(CASE WHEN error_count=0 AND rate_limit_hit=0 AND ended_at IS NOT NULL AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN COALESCE(cost_usd,0) ELSE 0 END) AS ok
       FROM sessions WHERE ${df} GROUP BY date ORDER BY date
     `)
-      .all() as Array<{
-      date: string
-      errored: number
-      rate_limited: number
-      truncated: number
-      unfinished: number
-      ok: number
-    }>
+        .all(),
+    )
     return c.json({ by_outcome, daily }, 200)
   })
 
   app.openapi(getDecisionLatency, (c) => {
     const range = parseRange(c.req.valid('query').range)
     const df = dateFilterFor(range, 'created_at')
-    const latencies = (
-      db
-        .prepare(
-          `SELECT (JULIANDAY(answered_at) - JULIANDAY(created_at)) * 1440.0 AS lat_min FROM ops_decisions WHERE status='answered' AND answered_at IS NOT NULL AND ${df} ORDER BY lat_min`,
-        )
-        .all() as Array<{ lat_min: number }>
-    ).map((r) => r.lat_min)
+    const latencies = z
+      .array(LatencyRowSchema)
+      .parse(
+        db
+          .prepare(
+            `SELECT (JULIANDAY(answered_at) - JULIANDAY(created_at)) * 1440.0 AS lat_min FROM ops_decisions WHERE status='answered' AND answered_at IS NOT NULL AND ${df} ORDER BY lat_min`,
+          )
+          .all(),
+      )
+      .map((r) => r.lat_min)
     const n = latencies.length
     const p50_min = n > 0 ? (latencies[Math.floor(n * 0.5)] ?? null) : null
     const p95_min =
@@ -761,12 +896,12 @@ export function observabilityRouter(db: Database) {
     const max_min = n > 0 ? (latencies[n - 1] ?? null) : null
     const pending_past_p95 =
       p95_min != null
-        ? (
+        ? PendingCountRowSchema.parse(
             db
               .prepare(
                 `SELECT COUNT(*) AS cnt FROM ops_decisions WHERE status='pending' AND (JULIANDAY('now') - JULIANDAY(created_at)) * 1440.0 > ?`,
               )
-              .get(p95_min) as { cnt: number }
+              .get(p95_min),
           ).cnt
         : 0
     const BUCKETS: Array<[string, number, number]> = [
@@ -801,8 +936,9 @@ export function observabilityRouter(db: Database) {
     const range = parseRange(c.req.valid('query').range)
     const df = dateFilterFor(range)
     const tcDf = dateFilterFor(range, 'tc.ts')
-    const result = db
-      .prepare(`
+    const result = z.array(CompactionCliffRowSchema).parse(
+      db
+        .prepare(`
       SELECT oe.session_id, s.title, COUNT(*) AS compaction_count, s.cost_usd, s.total_tokens,
         (SELECT COUNT(*) FROM tool_calls tc WHERE tc.session_id = oe.session_id AND ${tcDf}) AS tool_count
       FROM otel_events oe LEFT JOIN sessions s ON s.session_id = oe.session_id
@@ -810,47 +946,48 @@ export function observabilityRouter(db: Database) {
       GROUP BY oe.session_id HAVING compaction_count >= 2
       ORDER BY compaction_count DESC LIMIT 20
     `)
-      .all() as Array<{
-      session_id: string
-      title: string | null
-      compaction_count: number
-      cost_usd: number | null
-      total_tokens: number | null
-      tool_count: number
-    }>
-    return c.json({ sessions: result, low_sample: result.length === 0 }, 200)
+        .all(),
+    )
+    const sessions = result
+      .filter(
+        (r): r is typeof r & { session_id: string } => r.session_id !== null,
+      )
+      .map((r) => r)
+    return c.json({ sessions, low_sample: sessions.length === 0 }, 200)
   })
 
   app.openapi(getEditMisses, (c) => {
     const range = parseRange(c.req.valid('query').range)
     const df = dateFilterFor(range)
-    const totals = db
-      .prepare(
-        `SELECT COUNT(*) AS total_edits, SUM(CASE WHEN tool_success=0 THEN 1 ELSE 0 END) AS failure_count FROM otel_events WHERE event_name='tool_result' AND tool_name IN ('Edit','MultiEdit') AND ${df}`,
-      )
-      .get() as { total_edits: number; failure_count: number }
+    const totals = EditMissesTotalsRowSchema.parse(
+      db
+        .prepare(
+          `SELECT COUNT(*) AS total_edits, SUM(CASE WHEN tool_success=0 THEN 1 ELSE 0 END) AS failure_count FROM otel_events WHERE event_name='tool_result' AND tool_name IN ('Edit','MultiEdit') AND ${df}`,
+        )
+        .get(),
+    )
     const total_edits = totals.total_edits ?? 0
     const failure_count = totals.failure_count ?? 0
-    const daily = db
-      .prepare(`
+    const daily = z.array(EditMissesDailyRowSchema).parse(
+      db
+        .prepare(`
       SELECT DATE(timestamp,'localtime') AS date,
         COUNT(*) AS total_edits,
         SUM(CASE WHEN tool_success=0 THEN 1 ELSE 0 END) AS failure_count
       FROM otel_events WHERE event_name='tool_result' AND tool_name IN ('Edit','MultiEdit') AND ${df}
       GROUP BY date ORDER BY date
     `)
-      .all() as Array<{
-      date: string
-      total_edits: number
-      failure_count: number
-    }>
-    const top_sessions = db
-      .prepare(`
+        .all(),
+    )
+    const top_sessions = z.array(EditMissesSessionRowSchema).parse(
+      db
+        .prepare(`
       SELECT session_id, COUNT(*) AS failure_count FROM otel_events
       WHERE event_name='tool_result' AND tool_name IN ('Edit','MultiEdit') AND tool_success=0 AND ${df} AND session_id IS NOT NULL
       GROUP BY session_id ORDER BY failure_count DESC LIMIT 10
     `)
-      .all() as Array<{ session_id: string; failure_count: number }>
+        .all(),
+    )
     return c.json(
       {
         failure_count,

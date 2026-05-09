@@ -102,7 +102,6 @@ const RawErrorRowSchema = z.object({
   mcp_server_name: z.string().nullable(),
   timestamp: z.string(),
 })
-type RawErrorRow = z.infer<typeof RawErrorRowSchema>
 
 interface StemBucket {
   stem: string

@@ -109,7 +109,6 @@ const SessionRowSchema = z.object({
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
 })
-type SessionRow = z.infer<typeof SessionRowSchema>
 
 const SessionRowWithEffectiveEndSchema = SessionRowSchema.extend({
   effective_end: z.string().nullable(),
