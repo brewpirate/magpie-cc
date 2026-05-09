@@ -137,9 +137,13 @@ export function syncSkills(db: Database): number {
 
   execWrite(db, () => {
     db.exec('DELETE FROM skills')
+    // autonomy_level is omitted — the column DEFAULT 'review' (from
+    // SkillRowSchema's z.enum(...).default('review')) takes over. Hard-coding
+    // the literal here would silently drift if the row-schema default ever
+    // changes.
     const stmt = db.prepare(`
-      INSERT INTO skills (name, environment, description, path, autonomy_level, user_invocable, script_count, last_modified)
-      VALUES (?,?,?,?,'review',?,?,?)
+      INSERT INTO skills (name, environment, description, path, user_invocable, script_count, last_modified)
+      VALUES (?,?,?,?,?,?,?)
     `)
     for (const s of all) {
       stmt.run(

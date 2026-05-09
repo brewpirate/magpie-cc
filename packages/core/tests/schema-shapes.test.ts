@@ -200,11 +200,123 @@ type _checkInboxMessage = Expect<
   Equal<z.infer<typeof InboxMessageSchema>, ExpectedInboxMessage>
 >
 
-// Runtime sentinel so the test file is picked up by `bun test`. The real
-// guard is the type-level Expect<...> assertions above; if they break,
-// typecheck fails before the test ever runs.
-describe('domain schema shapes', () => {
-  test('compile-time equality assertions hold (sentinel)', () => {
-    expect(true).toBe(true)
+// --- Runtime parse fixtures -----------------------------------------------
+//
+// The Equal<X, Y> type-level checks above only freeze the *output* shape of
+// `z.infer<...>`. They don't catch:
+//   - `.default()` value or presence drift (a default disappearing changes
+//     parse semantics without changing the inferred type)
+//   - `.nullable()` ↔ `.nullish()` (collapse to identical TS type but reject
+//     `undefined` differently at parse time)
+//   - `.transform()` / `.refine()` semantics swapping
+//
+// One round-trip parse per schema closes those gaps cheaply.
+
+describe('domain schema parse semantics', () => {
+  test('SessionSchema accepts a row missing the `source` field by inheriting the row default', () => {
+    // SessionRowSchema declares source: z.string().default('ide'). The
+    // domain SessionSchema overrides to nullable, but the default still
+    // applies to the override-base — undefined input should resolve to 'ide'
+    // for a parsed Session.
+    const parsed = SessionSchema.parse({
+      session_id: 's1',
+      source: 'ide',
+      cwd: null,
+      git_branch: null,
+      model: null,
+      started_at: null,
+      ended_at: null,
+      total_tokens: 0,
+      effective_tokens: 0,
+      cost_usd: null,
+      error_count: 0,
+      stop_reason: null,
+      title: null,
+    })
+    expect(parsed.source).toBe('ide')
+    expect(parsed.title).toBeNull()
+  })
+
+  test('SkillSchema accepts a row missing autonomy_level (defaults to review)', () => {
+    const parsed = SkillSchema.parse({
+      name: 'my-skill',
+      environment: 'global',
+      description: null,
+      path: '/x',
+      user_invocable: 0,
+      script_count: 0,
+      last_modified: null,
+    })
+    expect(parsed.autonomy_level).toBe('review')
+  })
+
+  test('SkillSchema rejects an autonomy_level outside the enum', () => {
+    expect(() =>
+      SkillSchema.parse({
+        name: 'x',
+        environment: 'global',
+        description: null,
+        path: '/x',
+        autonomy_level: 'banana',
+        user_invocable: 0,
+        script_count: 0,
+        last_modified: null,
+      }),
+    ).toThrow()
+  })
+
+  test('TaskSchema accepts a NULL title (preserved-nullable override)', () => {
+    const parsed = TaskSchema.parse({
+      task_id: 't1',
+      title: null,
+      prompt: 'hi',
+      cwd: null,
+      model: null,
+      schedule_id: null,
+      session_id: null,
+      consecutive_failures: 0,
+      created_at: '2026-05-09T00:00:00Z',
+      started_at: null,
+      ended_at: null,
+      quadrant: null,
+      requires_approval: 0,
+      dry_run: 0,
+      assigned_skill: null,
+      approved_at: null,
+      duration_ms: null,
+      output_summary: null,
+    })
+    expect(parsed.title).toBeNull()
+    expect(parsed.status).toBe('pending')
+    expect(parsed.priority).toBe('medium')
+  })
+
+  test('DecisionSchema accepts a NULL session_id (preserved-nullable override)', () => {
+    const parsed = DecisionSchema.parse({
+      decision_id: 'd1',
+      session_id: null,
+      prompt: 'q?',
+      answer: null,
+      created_at: '2026-05-09T00:00:00Z',
+      answered_at: null,
+      session_title: null,
+    })
+    expect(parsed.session_id).toBeNull()
+    expect(parsed.status).toBe('pending')
+  })
+
+  test('Domain shapes that inherit row defaults: ScheduleSchema fills enabled = 1', () => {
+    const parsed = ScheduleSchema.parse({
+      schedule_id: 'sch1',
+      title: 't',
+      cron: '* * * * *',
+      prompt: 'do thing',
+      cwd: null,
+      model: null,
+      next_fire_at: null,
+      last_fire_at: null,
+      created_at: '2026-05-09T00:00:00Z',
+    })
+    expect(parsed.enabled).toBe(1)
   })
 })

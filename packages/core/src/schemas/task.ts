@@ -9,8 +9,8 @@ import { OpsTaskRowSchema } from '../db/tables/ops-tasks'
  * {@link OpsTaskRowSchema}, with `title` overridden to nullable to preserve
  * the historical API contract — the DDL declares `title NOT NULL` but the
  * route's `title ?? null` insert would fail at SQLITE_CONSTRAINT time.
- * Tightening the contract here is intentionally deferred to a follow-up
- * cleanup PR; this PR is pure-refactor.
+ * Tightening the contract here (drop the override + tighten the route body
+ * + audit dashboard consumers) is tracked in {@link https://github.com/brewpirate/helios/issues/105 #105}.
  */
 export const TaskSchema = OpsTaskRowSchema.extend({
   title: z.string().nullable(),
@@ -68,7 +68,7 @@ export type PatchSchedule = z.infer<typeof PatchScheduleBody>
  * `session_title` (LEFT JOIN against `sessions`) and overriding `session_id`
  * to nullable to preserve the historical contract — the row schema requires
  * it (DDL `NOT NULL`) but downstream consumers may rely on the null
- * possibility. Tightening is deferred to the cleanup PR.
+ * possibility. Tightening tracked in {@link https://github.com/brewpirate/helios/issues/105 #105}.
  */
 export const DecisionSchema = OpsDecisionRowSchema.extend({
   session_id: z.string().nullable(),

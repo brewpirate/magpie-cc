@@ -12,6 +12,9 @@ export const SkillRowSchema = z.object({
   // path is non-null in production (every skill on disk has its directory
   // path captured); the previous z.string().nullable() was over-permissive.
   path: z.string(),
+  // Enum constraint matches the SkillSchema API contract and the values
+  // sync_skills.ts can ever assign — the previous z.string().default('review')
+  // would have silently accepted a stale value if a future writer drifted.
   autonomy_level: z.enum(['auto', 'review', 'manual']).default('review'),
   user_invocable: z.number().int().default(0),
   script_count: z.number().int().default(0),
