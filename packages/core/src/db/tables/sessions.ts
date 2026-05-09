@@ -1,0 +1,49 @@
+import { z } from 'zod'
+import { createInsertSchema, createUpdateSchema, zodToSqliteDDL } from 'zqlite'
+
+/**
+ * Row schema for the `sessions` table. Populated by JSONL ingest from the
+ * Claude Code session files on disk. One row per top-level session.
+ */
+export const SessionRowSchema = z.object({
+  session_id: z.string(),
+  source: z.string().default('ide'),
+  cwd: z.string().nullable(),
+  git_branch: z.string().nullable(),
+  model: z.string().nullable(),
+  started_at: z.string().nullable(),
+  ended_at: z.string().nullable(),
+  input_tokens: z.number().int().default(0),
+  output_tokens: z.number().int().default(0),
+  cache_read_tokens: z.number().int().default(0),
+  cache_create_tokens: z.number().int().default(0),
+  total_tokens: z.number().int().default(0),
+  effective_tokens: z.number().int().default(0),
+  cost_usd: z.number().nullable(),
+  duration_ms: z.number().int().nullable(),
+  error_count: z.number().int().default(0),
+  rate_limit_hit: z.number().int().default(0),
+  stop_reason: z.string().nullable(),
+  title: z.string().nullable(),
+  synced_at: z.string(),
+})
+
+export type SessionRow = z.infer<typeof SessionRowSchema>
+
+export const SessionRowInsertSchema = createInsertSchema(SessionRowSchema)
+export const SessionRowUpdateSchema = createUpdateSchema(
+  SessionRowSchema,
+).extend({
+  session_id: z.string(),
+})
+
+export const CREATE_SESSIONS_DDL = zodToSqliteDDL({
+  table: 'sessions',
+  schema: SessionRowSchema,
+  primaryKey: ['session_id'],
+})
+
+export const SESSIONS_INDEX_DDL = [
+  'CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at DESC)',
+  'CREATE INDEX IF NOT EXISTS idx_sessions_cwd ON sessions(cwd)',
+]

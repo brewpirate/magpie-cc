@@ -161,6 +161,21 @@ describe('zodToSqliteDDL', () => {
     expect(ddl).toContain('count INTEGER NOT NULL')
   })
 
+  test('emits REAL NOT NULL for z.number().positive() (constrained but not int)', () => {
+    // Regression: previous safeParse(0.5) heuristic flipped this to INTEGER
+    // because .positive() rejects 0.5 not because it's fractional but because
+    // it's <= 0. Constrained reals must stay REAL.
+    const schema = z.object({ score: z.number().positive() })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('score REAL NOT NULL')
+  })
+
+  test('emits REAL NOT NULL for z.number().min(1) (constrained but not int)', () => {
+    const schema = z.object({ score: z.number().min(1) })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('score REAL NOT NULL')
+  })
+
   test('emits REAL NOT NULL for z.number() without int()', () => {
     const schema = z.object({ score: z.number() })
     const ddl = zodToSqliteDDL({ table: 'items', schema })
@@ -203,6 +218,105 @@ describe('zodToSqliteDDL', () => {
     const schema = z.object({ kind: z.literal('widget') })
     const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain("CHECK(kind = 'widget')")
+  })
+
+  test('emits DEFAULT for numeric .default()', () => {
+    const schema = z.object({ count: z.number().int().default(0) })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('count INTEGER NOT NULL DEFAULT 0')
+  })
+
+  test('emits DEFAULT for string .default(), with single-quote escaping', () => {
+    const schema = z.object({ status: z.string().default("it's-on") })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain("status TEXT NOT NULL DEFAULT 'it''s-on'")
+  })
+
+  test('emits DEFAULT for boolean .default()', () => {
+    const schema = z.object({ active: z.boolean().default(true) })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('active INTEGER NOT NULL DEFAULT 1')
+  })
+
+  test('omits DEFAULT for JSON columns (no ZodDefault wrapper)', () => {
+    // zJsonArray() is a ZodPipe rather than a ZodDefault, so resolveDefaultClause
+    // returns '' and the column has no DEFAULT — runtime defaulting still
+    // happens at the Zod parse layer when inserting an empty string.
+    const schema = z.object({
+      tags: zJsonArray<string>([]),
+    })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('tags TEXT NOT NULL')
+    expect(ddl).not.toContain('DEFAULT')
+  })
+
+  test('throws UnsupportedDefaultError for Date default', () => {
+    const schema = z.object({
+      created_at: z.date().default(() => new Date('2020-01-01')),
+    })
+    expect(() => zodToSqliteDDL({ table: 'items', schema })).toThrow(
+      /Unsupported default for column "created_at"/,
+    )
+  })
+
+  test('throws UnsupportedDefaultError for object default', () => {
+    // Cast the default through unknown — Zod accepts a callable that returns
+    // any shape; the SQL DDL layer is the gatekeeper for SQL-literal viability.
+    const schema = z.object({
+      meta: z.string().default((() => ({ k: 1 })) as unknown as () => string),
+    })
+    expect(() => zodToSqliteDDL({ table: 'items', schema })).toThrow(
+      /Unsupported default/,
+    )
+  })
+
+  test('throws UnsupportedDefaultError for NaN numeric default', () => {
+    const schema = z.object({ ratio: z.number().default(Number.NaN) })
+    expect(() => zodToSqliteDDL({ table: 'items', schema })).toThrow(
+      /non-finite number/,
+    )
+  })
+
+  test('throws UnsupportedDefaultError for Infinity numeric default', () => {
+    const schema = z.object({ ratio: z.number().default(Number.POSITIVE_INFINITY) })
+    expect(() => zodToSqliteDDL({ table: 'items', schema })).toThrow(
+      /non-finite number/,
+    )
+  })
+
+  test('emits DEFAULT alongside CHECK constraint for z.enum().default()', () => {
+    const schema = z.object({
+      role: z.enum(['admin', 'user']).default('user'),
+    })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain(
+      "role TEXT NOT NULL DEFAULT 'user' CHECK(role IN ('admin', 'user'))",
+    )
+  })
+
+  test('emits DEFAULT without NOT NULL for .default(x).nullable() (ZodNullable outermost)', () => {
+    const schema = z.object({ count: z.number().int().default(0).nullable() })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('count INTEGER DEFAULT 0')
+    expect(ddl).not.toMatch(/count INTEGER NOT NULL/)
+  })
+
+  test('emits DEFAULT without NOT NULL for .nullable().default(x) (ZodDefault outermost)', () => {
+    // Regression: isNullable previously only inspected the outermost wrapper,
+    // missing the ZodNullable buried under ZodDefault → wrong NOT NULL DEFAULT x.
+    const schema = z.object({ count: z.number().int().nullable().default(0) })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('count INTEGER DEFAULT 0')
+    expect(ddl).not.toMatch(/count INTEGER NOT NULL/)
+  })
+
+  test('emits DEFAULT for .optional().default(x) wrapper chain', () => {
+    // Exercises the while-loop in resolveDefaultClause that peels Optional
+    // before locating ZodDefault.
+    const schema = z.object({ name: z.string().optional().default('anon') })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain("name TEXT DEFAULT 'anon'")
+    expect(ddl).not.toMatch(/name TEXT NOT NULL/)
   })
 
   test("escapes embedded single quotes in z.enum() values per SQLite's doubled-quote rule", () => {
@@ -768,6 +882,111 @@ describe('migrate', () => {
     ).toThrow()
     const row = db.query<{ v: number }, []>('SELECT MAX(version) as v FROM schema_version').get()
     expect(row?.v).toBe(1)
+  })
+
+  test('array up form applies every statement in order', () => {
+    migrate(db, [
+      {
+        version: 1,
+        up: [
+          'CREATE TABLE a (id INTEGER PRIMARY KEY)',
+          'CREATE TABLE b (id INTEGER PRIMARY KEY)',
+          'CREATE INDEX idx_a ON a(id)',
+        ],
+      },
+    ])
+    const tables = db
+      .query<{ name: string }, []>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('a','b')",
+      )
+      .all()
+      .map((row) => row.name)
+    expect(tables).toContain('a')
+    expect(tables).toContain('b')
+    const indexes = db
+      .query<{ name: string }, []>(
+        "SELECT name FROM sqlite_master WHERE type='index' AND name='idx_a'",
+      )
+      .all()
+      .map((row) => row.name)
+    expect(indexes).toContain('idx_a')
+  })
+
+  test('array up form rolls back on a mid-sequence failure', () => {
+    expect(() =>
+      migrate(db, [
+        {
+          version: 1,
+          up: [
+            'CREATE TABLE a (id INTEGER PRIMARY KEY)',
+            'NOT VALID SQL !!!',
+            'CREATE TABLE b (id INTEGER PRIMARY KEY)',
+          ],
+        },
+      ]),
+    ).toThrow()
+    const tables = db
+      .query<{ name: string }, []>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('a','b')",
+      )
+      .all()
+    expect(tables).toHaveLength(0)
+    const row = db
+      .query<{ v: number | null }, []>(
+        'SELECT MAX(version) as v FROM schema_version',
+      )
+      .get()
+    expect(row?.v).toBeNull()
+  })
+
+  test('function up form receives the live db and writes commit via the surrounding transaction', () => {
+    migrate(db, [
+      {
+        version: 1,
+        up: (database) => {
+          database.prepare('CREATE TABLE a (id INTEGER PRIMARY KEY, n INTEGER NOT NULL)').run()
+          database.prepare('INSERT INTO a VALUES (1, 100)').run()
+          database.prepare('INSERT INTO a VALUES (2, 200)').run()
+        },
+      },
+    ])
+    const rows = db
+      .query<{ id: number; n: number }, []>('SELECT id, n FROM a ORDER BY id')
+      .all()
+    expect(rows).toEqual([
+      { id: 1, n: 100 },
+      { id: 2, n: 200 },
+    ])
+    const versionRow = db
+      .query<{ v: number }, []>('SELECT MAX(version) as v FROM schema_version')
+      .get()
+    expect(versionRow?.v).toBe(1)
+  })
+
+  test('function up form throwing rolls back and schema_version stays unchanged', () => {
+    expect(() =>
+      migrate(db, [
+        {
+          version: 1,
+          up: (database) => {
+            database.prepare('CREATE TABLE a (id INTEGER PRIMARY KEY)').run()
+            throw new Error('oops')
+          },
+        },
+      ]),
+    ).toThrow('oops')
+    const tables = db
+      .query<{ name: string }, []>(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='a'",
+      )
+      .all()
+    expect(tables).toHaveLength(0)
+    const row = db
+      .query<{ v: number | null }, []>(
+        'SELECT MAX(version) as v FROM schema_version',
+      )
+      .get()
+    expect(row?.v).toBeNull()
   })
 })
 

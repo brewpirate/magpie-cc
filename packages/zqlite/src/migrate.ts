@@ -9,13 +9,28 @@ import { VALID_IDENTIFIER } from './identifiers'
 import type { SqliteAdapter } from './types'
 
 /**
- * A single versioned migration step. `up` is any SQL statement — typically
- * a DDL string produced by {@link zodToSqliteDDL} or a hand-written
- * `ALTER TABLE`.
+ * A single versioned migration step.
+ *
+ * `up` accepts three forms — pick whichever fits the migration:
+ *
+ * - `string` — a single SQL statement. The original form; stays the obvious
+ *   choice for one-off DDL changes.
+ * - `string[]` — a list of single SQL statements applied in order inside the
+ *   migration's transaction. Use this for baselines that span many CREATE
+ *   TABLE / CREATE INDEX statements, since `db.prepare()` is single-statement
+ *   only and a multi-statement string would error at parse time.
+ * - `(db: SqliteAdapter) => void` — full callback access. Use for migrations
+ *   that need conditional logic, intermediate `PRAGMA table_info` checks,
+ *   or programmatic SQL generation. Throws inside the callback roll the
+ *   surrounding transaction back; `schema_version` is not bumped.
+ *
+ *   Do not call `db.transaction()` inside the callback — the body is already
+ *   running inside an open transaction. bun:sqlite would emulate the nested
+ *   call with a savepoint, which works but obscures the rollback semantics.
  */
 export interface Migration {
   version: number
-  up: string
+  up: string | string[] | ((db: SqliteAdapter) => void)
 }
 
 /**
@@ -49,12 +64,34 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
   for (const migration of sorted) {
     if (migration.version <= current) continue
     db.transaction(() => {
-      db.prepare(migration.up).run()
+      applyMigrationBody(db, migration.up)
       db.prepare('INSERT INTO schema_version (version) VALUES ($v)').run({
         $v: migration.version,
       })
     })()
   }
+}
+
+/**
+ * Dispatches a {@link Migration.up} body to the matching execution path.
+ * Kept as a separate function so the inner switch is testable in isolation
+ * and the surrounding transaction wrapper stays simple.
+ */
+function applyMigrationBody(
+  db: SqliteAdapter,
+  up: string | string[] | ((db: SqliteAdapter) => void),
+): void {
+  if (typeof up === 'function') {
+    up(db)
+    return
+  }
+  if (Array.isArray(up)) {
+    for (const sql of up) {
+      db.prepare(sql).run()
+    }
+    return
+  }
+  db.prepare(up).run()
 }
 
 /**

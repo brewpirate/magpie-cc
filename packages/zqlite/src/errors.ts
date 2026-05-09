@@ -53,6 +53,26 @@ export class UnsupportedZodTypeError extends ZqliteError {
 }
 
 /**
+ * A `ZodDefault` field has a default value that cannot be rendered as a SQL
+ * literal — Date, object, array, NaN, Infinity, or a function-evaluated value
+ * of one of those types. Thrown rather than silently omitting the DEFAULT
+ * clause, since omission causes the Zod parse layer and the SQL layer to
+ * silently diverge: Zod inserts the default; SQLite stores `NULL`.
+ */
+export class UnsupportedDefaultError extends ZqliteError {
+  override name = 'UnsupportedDefaultError'
+
+  constructor(
+    public readonly column: string,
+    public readonly reason: string,
+  ) {
+    super(
+      `Unsupported default for column "${column}": ${reason}. Only finite numbers, strings, and booleans translate to SQL DEFAULT literals.`,
+    )
+  }
+}
+
+/**
  * A schema field used a bare `z.object()` or `z.array()` where {@link
  * zJsonSchema} or {@link zJsonArray} is required. Thrown rather than silently
  * emitting `TEXT` so JSON columns are always opt-in.

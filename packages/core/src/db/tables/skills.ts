@@ -1,0 +1,30 @@
+import { z } from 'zod'
+import { createInsertSchema, createUpdateSchema, zodToSqliteDDL } from 'zqlite'
+
+/**
+ * Row schema for the `skills` table. One row per Claude Code skill discovered
+ * on disk. `user_invocable` is stored as 0/1 INTEGER in SQLite.
+ */
+export const SkillRowSchema = z.object({
+  name: z.string(),
+  environment: z.string(),
+  description: z.string().nullable(),
+  path: z.string().nullable(),
+  autonomy_level: z.string().default('review'),
+  user_invocable: z.number().int().default(0),
+  script_count: z.number().int().default(0),
+  last_modified: z.string().nullable(),
+})
+
+export type SkillRow = z.infer<typeof SkillRowSchema>
+
+export const SkillRowInsertSchema = createInsertSchema(SkillRowSchema)
+export const SkillRowUpdateSchema = createUpdateSchema(SkillRowSchema).extend({
+  name: z.string(),
+})
+
+export const CREATE_SKILLS_DDL = zodToSqliteDDL({
+  table: 'skills',
+  schema: SkillRowSchema,
+  primaryKey: ['name'],
+})

@@ -38,11 +38,15 @@ describe('schedules API — DB row validation', () => {
       VALUES (?, 'S', '* * * * *', 'p', ?)
     `).run(scheduleId, new Date().toISOString())
 
-    // Stale enum value not in the TaskSchema status enum.
+    // Stale enum value not in the TaskSchema status enum. Suspend CHECK
+    // enforcement so the test mirrors a pre-constraint deployment with a stale
+    // row that the route's Zod parse must still reject.
+    db.prepare('PRAGMA ignore_check_constraints = 1').run()
     db.prepare(`
       INSERT INTO ops_tasks (task_id, title, prompt, status, schedule_id, created_at)
       VALUES (?, 'Bad', 'x', 'totally_not_a_real_status', ?, ?)
     `).run(randomUUID(), scheduleId, new Date().toISOString())
+    db.prepare('PRAGMA ignore_check_constraints = 0').run()
 
     const app = schedulesRouter(db)
     const res = await app.fetch(makeRequest('GET', `/${scheduleId}/runs`))

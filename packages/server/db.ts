@@ -1,8 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import { execWrite, migrateAddColumn, migrateDropColumn } from 'zqlite'
-import { SCHEMA_DDL } from './schema'
+import { migrate } from 'zqlite'
+import { baseline } from './migrations/001_baseline'
 
 /**
  * Default on-disk path for the SQLite database. Overridable via the
@@ -11,12 +11,20 @@ import { SCHEMA_DDL } from './schema'
  */
 export const DEFAULT_DB_PATH = './data/command-centre.db'
 
+/**
+ * Versioned migrations applied in order on every {@link initSchema} call.
+ * `zqlite.migrate` tracks applied versions in `schema_version` and skips
+ * anything already at or below the current version. Append new migrations
+ * here as `00N_<name>.ts` modules.
+ */
+const migrations = [baseline]
+
 let _db: Database | null = null
 
 /**
  * Returns the process-wide SQLite singleton, creating and configuring it on
  * first call. Sets WAL mode, normal sync, busy timeout, and foreign keys, then
- * applies the full schema DDL so callers never need to think about init order.
+ * applies pending migrations so callers never need to think about init order.
  *
  * Path: `CC_DB_PATH` env var if set, otherwise {@link DEFAULT_DB_PATH}. The
  * value is resolved to absolute and the parent directory is created if
@@ -37,109 +45,14 @@ export function getDb(): Database {
 }
 
 /**
- * Applies the full DDL from {@link SCHEMA_DDL} and runs all column migrations
- * — additive adds and the one-time drop of the legacy `result_summary`
- * column. Safe to call on an existing database: every statement is idempotent
- * (`CREATE TABLE IF NOT EXISTS`, existence-checked `ALTER TABLE`, guarded
- * backfill).
+ * Runs every pending versioned migration via `zqlite.migrate`. The baseline
+ * migration captures the schema as a list of idempotent `CREATE TABLE/INDEX
+ * IF NOT EXISTS` statements, so existing DBs apply it as a no-op and fresh
+ * DBs get the full schema in one shot. `schema_version` tracks what's
+ * applied; subsequent calls skip anything already at the recorded version.
  */
 export function initSchema(db: Database): void {
-  for (const ddl of SCHEMA_DDL) {
-    db.exec(ddl)
-  }
-  // Additive migrations for existing databases
-  migrateAddColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'priority',
-    definition: "TEXT NOT NULL DEFAULT 'medium'",
-  })
-  migrateAddColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'quadrant',
-    definition: 'TEXT',
-  })
-  migrateAddColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'requires_approval',
-    definition: 'INTEGER NOT NULL DEFAULT 0',
-  })
-  migrateAddColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'risk_level',
-    definition: "TEXT NOT NULL DEFAULT 'low'",
-  })
-  migrateAddColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'dry_run',
-    definition: 'INTEGER NOT NULL DEFAULT 0',
-  })
-  migrateAddColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'execution_mode',
-    definition: "TEXT NOT NULL DEFAULT 'stream'",
-  })
-  migrateAddColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'assigned_skill',
-    definition: 'TEXT',
-  })
-  migrateAddColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'approved_at',
-    definition: 'TEXT',
-  })
-  migrateAddColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'duration_ms',
-    definition: 'INTEGER',
-  })
-  migrateAddColumn({
-    db,
-    table: 'ops_tasks',
-    column: 'output_summary',
-    definition: 'TEXT',
-  })
-  migrateAddColumn({
-    db,
-    table: 'subagent_sessions',
-    column: 'model',
-    definition: 'TEXT',
-  })
-  migrateAddColumn({
-    db,
-    table: 'subagent_sessions',
-    column: 'cost_usd',
-    definition: 'REAL',
-  })
-  migrateAddColumn({
-    db,
-    table: 'subagent_sessions',
-    column: 'file_mtime_ms',
-    definition: 'REAL NOT NULL DEFAULT 0',
-  })
-  // The WHERE guard makes the backfill idempotent; once result_summary is
-  // dropped migrateDropColumn no-ops. Wrapped in execWrite so concurrent WAL
-  // readers don't observe the intermediate "backfill committed, drop pending"
-  // state — at startup the concern is theoretical, but the cost is one
-  // BEGIN IMMEDIATE pair.
-  execWrite(db, () => {
-    migrateDropColumn({
-      db,
-      table: 'ops_tasks',
-      column: 'result_summary',
-      backfill: `UPDATE ops_tasks SET output_summary = result_summary
-                 WHERE output_summary IS NULL AND result_summary IS NOT NULL`,
-    })
-  })
+  migrate(db, migrations)
 }
 
 /**
