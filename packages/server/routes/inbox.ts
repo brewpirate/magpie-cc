@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { ErrorSchema, InboxMessageSchema, OkSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
-import { execWrite } from 'zqlite'
+import { defineQuery, execWrite } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 
 const MsgIdParam = z.object({ id: z.string() })
@@ -129,6 +129,39 @@ const deleteMessage = createRoute({
 export function inboxRouter(db: Database, dispatcher: Dispatcher) {
   const app = new OpenAPIHono()
 
+  // The inbox list query has two shapes (with/without unread filter) and a
+  // synthetic `session_title` column from a LEFT JOIN — the InboxMessageSchema
+  // domain schema is the right boundary check, so we keep raw SQL and parse
+  // through that schema. Two static defineQuery handles instead would mean
+  // duplicating the JOIN.
+  const countUnread = defineQuery({
+    db,
+    params: z.object({}),
+    result: z.object({ n: z.number().int() }),
+    sql: 'SELECT COUNT(*) AS n FROM ops_inbox WHERE read=0',
+  })
+
+  const inboxExists = defineQuery({
+    db,
+    params: z.object({ id: z.string() }),
+    result: z.object({ message_id: z.string() }),
+    sql: 'SELECT message_id FROM ops_inbox WHERE message_id = $id',
+  })
+
+  const findInboxSession = defineQuery({
+    db,
+    params: z.object({ id: z.string() }),
+    result: z.object({ session_id: z.string().nullable() }),
+    sql: 'SELECT session_id FROM ops_inbox WHERE message_id = $id',
+  })
+
+  const findRunningTaskForSession = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: z.object({ task_id: z.string() }),
+    sql: "SELECT task_id FROM ops_tasks WHERE session_id = $session_id AND status='running' LIMIT 1",
+  })
+
   app.openapi(getInbox, (c) => {
     const { unread } = c.req.valid('query')
     let messages: z.infer<typeof InboxMessageSchema>[]
@@ -151,11 +184,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
         500,
       )
     }
-    const unread_count = (
-      db.prepare(`SELECT COUNT(*) AS n FROM ops_inbox WHERE read=0`).get() as {
-        n: number
-      }
-    ).n
+    const unread_count = countUnread.one({})?.n ?? 0
     return c.json({ messages, unread_count }, 200)
   })
 
@@ -172,8 +201,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
 
   app.openapi(markRead, (c) => {
     const { id } = c.req.valid('param')
-    if (!db.prepare(`SELECT 1 FROM ops_inbox WHERE message_id=?`).get(id))
-      return c.json({ error: 'not found' }, 404)
+    if (!inboxExists.one({ id })) return c.json({ error: 'not found' }, 404)
     execWrite(db, () => {
       db.prepare(`UPDATE ops_inbox SET read=1 WHERE message_id=?`).run(id)
     })
@@ -182,18 +210,14 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
 
   app.openapi(replyMessage, async (c) => {
     const { id } = c.req.valid('param')
-    const msg = db
-      .prepare(`SELECT session_id FROM ops_inbox WHERE message_id=?`)
-      .get(id) as { session_id: string | null } | undefined
+    const msg = findInboxSession.one({ id })
     if (!msg) return c.json({ error: 'not found' }, 404)
     const { text } = c.req.valid('json')
     let replied = false
     if (msg.session_id) {
-      const task = db
-        .prepare(
-          `SELECT task_id FROM ops_tasks WHERE session_id=? AND status='running' LIMIT 1`,
-        )
-        .get(msg.session_id) as { task_id: string } | undefined
+      const task = findRunningTaskForSession.one({
+        session_id: msg.session_id,
+      })
       if (task) {
         dispatcher.injectMessage(task.task_id, text)
         replied = true
@@ -204,8 +228,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
 
   app.openapi(deleteMessage, (c) => {
     const { id } = c.req.valid('param')
-    if (!db.prepare(`SELECT 1 FROM ops_inbox WHERE message_id=?`).get(id))
-      return c.json({ error: 'not found' }, 404)
+    if (!inboxExists.one({ id })) return c.json({ error: 'not found' }, 404)
     execWrite(db, () => {
       db.prepare(`DELETE FROM ops_inbox WHERE message_id=?`).run(id)
     })

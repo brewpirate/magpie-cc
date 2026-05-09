@@ -1,6 +1,9 @@
 import type { Database } from 'bun:sqlite'
+import { z } from 'zod'
 
 const DEFAULT_DURATION_MINUTES = 60
+
+const TotpSessionTokenRowSchema = z.object({ token: z.string() })
 
 /**
  * Issues a new opaque session token after successful TOTP verification.
@@ -26,10 +29,12 @@ export function createTotpSession(
  * Returns true if the token exists in the DB and has not yet expired.
  */
 export function validateTotpSession(db: Database, token: string): boolean {
-  const row = db
+  const raw = db
     .prepare(`SELECT token FROM totp_sessions WHERE token=? AND expires_at > ?`)
-    .get(token, new Date().toISOString()) as { token: string } | undefined
-  return row !== undefined
+    .get(token, new Date().toISOString())
+  if (!raw) return false
+  TotpSessionTokenRowSchema.parse(raw)
+  return true
 }
 
 /**

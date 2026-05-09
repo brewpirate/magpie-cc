@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
+import { ErrorSchema, SkillRowSchema, SkillSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { execWrite } from 'zqlite'
-import { ErrorSchema, SkillSchema } from '@helios/core'
+import { defineQuery, execWrite } from 'zqlite'
 import { syncSkills } from '../lib/sync_skills'
 
 const getSkills = createRoute({
@@ -77,6 +77,29 @@ const patchSkillAutonomy = createRoute({
 export function skillsRouter(db: Database) {
   const app = new OpenAPIHono()
 
+  // The skills list filter is dynamic (two optional predicates compose into
+  // four shapes), so we keep raw SQL and validate the row shape via
+  // SkillRowSchema rather than juggling four defineQuery handles.
+  const SKILLS_LIST_COLUMNS =
+    'name, environment, description, path, autonomy_level, user_invocable, script_count, last_modified'
+
+  const skillExists = defineQuery({
+    db,
+    params: z.object({ name: z.string() }),
+    result: z.object({ name: z.string() }),
+    sql: 'SELECT name FROM skills WHERE name = $name',
+  })
+
+  const updateSkillAutonomy = defineQuery({
+    db,
+    params: z.object({
+      name: z.string(),
+      autonomy_level: z.enum(['auto', 'review', 'manual']),
+    }),
+    result: z.object({}),
+    sql: 'UPDATE skills SET autonomy_level = $autonomy_level WHERE name = $name',
+  })
+
   app.openapi(getSkills, (c) => {
     const { environment, user_invocable } = c.req.valid('query')
     let where = 'WHERE 1=1'
@@ -88,11 +111,14 @@ export function skillsRouter(db: Database) {
     if (user_invocable === '1') {
       where += ' AND user_invocable=1'
     }
-    const skills = db
+    const rows = db
       .prepare(
-        `SELECT name, environment, description, path, autonomy_level, user_invocable, script_count, last_modified FROM skills ${where} ORDER BY name`,
+        `SELECT ${SKILLS_LIST_COLUMNS} FROM skills ${where} ORDER BY name`,
       )
-      .all(...args) as z.infer<typeof SkillSchema>[]
+      .all(...args)
+    const skills = z.array(SkillRowSchema).parse(rows) as z.infer<
+      typeof SkillSchema
+    >[]
     return c.json({ skills }, 200)
   })
 
@@ -101,13 +127,9 @@ export function skillsRouter(db: Database) {
   app.openapi(patchSkillAutonomy, async (c) => {
     const { name } = c.req.valid('param')
     const { autonomy_level } = c.req.valid('json')
-    if (!db.prepare('SELECT name FROM skills WHERE name=?').get(name))
-      return c.json({ error: 'not found' }, 404)
+    if (!skillExists.one({ name })) return c.json({ error: 'not found' }, 404)
     execWrite(db, () => {
-      db.prepare('UPDATE skills SET autonomy_level=? WHERE name=?').run(
-        autonomy_level,
-        name,
-      )
+      updateSkillAutonomy.run({ name, autonomy_level })
     })
     return c.json({ updated: true }, 200)
   })

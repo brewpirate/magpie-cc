@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { ErrorSchema } from '@helios/core'
+import { defineQuery } from 'zqlite'
 import { LastOtlpIngestSchema, readLastOtlpIngest } from '../lib/otlp'
 import { SyncResultSchema } from '../lib/sync_sessions'
 
@@ -105,19 +106,48 @@ const postEmergencyResume = createRoute({
 export function healthRouter(db: Database) {
   const app = new OpenAPIHono()
 
+  const TimestampRowSchema = z.object({ ts: z.string().nullable() })
+  const KeyValueRowSchema = z.object({
+    key: z.string(),
+    value: z.string().nullable(),
+  })
+  const ValueRowSchema = z.object({ value: z.string().nullable() })
+
+  const findLastOtelEventAt = defineQuery({
+    db,
+    params: z.object({}),
+    result: TimestampRowSchema,
+    sql: 'SELECT MAX(received_at) AS ts FROM otel_events',
+  })
+
+  const findLastSyncHeartbeatAt = defineQuery({
+    db,
+    params: z.object({}),
+    result: TimestampRowSchema,
+    sql: "SELECT MAX(created_at) AS ts FROM activities WHERE event_type='sync_loop_heartbeat'",
+  })
+
+  const listAllSystemState = defineQuery({
+    db,
+    params: z.object({}),
+    result: KeyValueRowSchema,
+    sql: 'SELECT key, value FROM system_state',
+  })
+
+  const findSystemStateByKey = defineQuery({
+    db,
+    params: z.object({ key: z.string() }),
+    result: ValueRowSchema,
+    sql: 'SELECT value FROM system_state WHERE key = $key',
+  })
+
   app.openapi(getHealth, (c) =>
     c.json({ ok: true as const, ts: new Date().toISOString() }, 200),
   )
 
   app.openapi(getSystemHealth, (c) => {
-    const lastOtel = db
-      .prepare('SELECT MAX(received_at) AS ts FROM otel_events')
-      .get() as { ts: string | null }
-    const lastSync = db
-      .prepare(
-        "SELECT MAX(created_at) AS ts FROM activities WHERE event_type='sync_loop_heartbeat'",
-      )
-      .get() as { ts: string | null }
+    const lastOtel = findLastOtelEventAt.one({})
+    const lastSync = findLastSyncHeartbeatAt.one({})
     const mem = process.memoryUsage()
     const lastIngest = readLastOtlpIngest(db)
     return c.json(
@@ -125,8 +155,8 @@ export function healthRouter(db: Database) {
         ok: true as const,
         uptime_ms: Date.now() - SERVER_STARTED,
         memory_rss_mb: Math.round(mem.rss / 1024 / 1024),
-        otel_last_event_at: lastOtel.ts,
-        sync_last_at: lastSync.ts,
+        otel_last_event_at: lastOtel?.ts ?? null,
+        sync_last_at: lastSync?.ts ?? null,
         otel_drops_total: lastIngest?.dropped_count ?? 0,
         tzname: Intl.DateTimeFormat().resolvedOptions().timeZone,
       },
@@ -135,20 +165,18 @@ export function healthRouter(db: Database) {
   })
 
   app.openapi(getSystemState, (c) => {
-    const rows = db
-      .prepare('SELECT key, value FROM system_state')
-      .all() as Array<{ key: string; value: string }>
+    const rows = listAllSystemState.all({})
     const state: Record<string, string> = {}
-    for (const r of rows) state[r.key] = r.value
+    for (const r of rows) {
+      if (r.value !== null) state[r.key] = r.value
+    }
     return c.json(state, 200)
   })
 
   app.openapi(getSyncStatus, (c) => {
-    const row = db
-      .prepare(`SELECT value FROM system_state WHERE key='last_sync_result'`)
-      .get() as { value: string } | undefined
+    const row = findSystemStateByKey.one({ key: 'last_sync_result' })
     let sync: z.infer<typeof SyncResultSchema> | null = null
-    if (row) {
+    if (row?.value) {
       try {
         const parsed = SyncResultSchema.safeParse(JSON.parse(row.value))
         if (parsed.success) sync = parsed.data
@@ -160,9 +188,7 @@ export function healthRouter(db: Database) {
   })
 
   app.openapi(postEmergencyResume, (c) => {
-    const row = db
-      .prepare(`SELECT value FROM system_state WHERE key='emergency_stop'`)
-      .get() as { value: string } | null
+    const row = findSystemStateByKey.one({ key: 'emergency_stop' })
     if (!row || row.value !== '1')
       return c.json({ error: 'not in emergency stop' }, 400)
     db.prepare(

@@ -7,8 +7,9 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { createLogger } from '@helios/core'
-import { execWrite } from 'zqlite'
+import { createLogger, OpsTaskRowSchema } from '@helios/core'
+import { z } from 'zod'
+import { defineQuery, execWrite } from 'zqlite'
 import { processHeartbeatLine } from './heartbeat'
 
 const logger = createLogger('dispatcher')
@@ -82,6 +83,20 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
   const running = new Map<string, RunningTask>() // taskId → RunningTask
   const queue: string[] = [] // pending taskIds waiting for a slot
 
+  const findTaskById = defineQuery({
+    db,
+    params: z.object({ task_id: z.string() }),
+    result: OpsTaskRowSchema,
+    sql: 'SELECT * FROM ops_tasks WHERE task_id = $task_id',
+  })
+
+  const findTaskFailureCount = defineQuery({
+    db,
+    params: z.object({ task_id: z.string() }),
+    result: z.object({ consecutive_failures: z.number().int() }),
+    sql: 'SELECT consecutive_failures FROM ops_tasks WHERE task_id = $task_id',
+  })
+
   const pidFile = (taskId: string): string => join(pidsDir, `${taskId}.pid`)
   const logFile = (taskId: string): string =>
     join(logsDir, `${taskId}.stderr.log`)
@@ -91,17 +106,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     join(queueDir, `${sessionId}.injected`)
 
   function spawnTask(taskId: string): void {
-    const task = db
-      .prepare(`SELECT * FROM ops_tasks WHERE task_id = ?`)
-      .get(taskId) as
-      | {
-          task_id: string
-          prompt: string
-          cwd: string | null
-          model: string | null
-        }
-      | undefined
-
+    const task = findTaskById.one({ task_id: taskId })
     if (!task) return
 
     const args = ['claude', '--dangerously-skip-permissions', '-p', task.prompt]
@@ -232,9 +237,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
       logger.warn({ taskId, exitCode: code }, 'task failed')
     }
     execWrite(db, () => {
-      const current = db
-        .prepare(`SELECT consecutive_failures FROM ops_tasks WHERE task_id=?`)
-        .get(taskId) as { consecutive_failures: number } | undefined
+      const current = findTaskFailureCount.one({ task_id: taskId })
       const failures = succeeded ? 0 : (current?.consecutive_failures ?? 0) + 1
       db.prepare(`
         UPDATE ops_tasks

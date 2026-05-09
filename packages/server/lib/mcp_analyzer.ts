@@ -1,9 +1,26 @@
 import type { Database } from 'bun:sqlite'
+import { z } from 'zod'
 import {
   buildDateFilter,
   coerceRangeInput,
   parseRangeQuery,
 } from './date-range-filter'
+
+const ServerAggregateRowSchema = z.object({
+  server: z.string().nullable(),
+  total_calls: z.number().int(),
+  error_count: z.number().nullable(),
+  avg_ms: z.number().nullable(),
+  last_seen: z.string().nullable(),
+})
+
+const ToolAggregateRowSchema = z.object({
+  tool: z.string().nullable(),
+  call_count: z.number().int(),
+  avg_ms: z.number().nullable(),
+  max_ms: z.number().nullable(),
+  errors: z.number().nullable(),
+})
 
 export interface McpServerStats {
   server: string
@@ -35,8 +52,9 @@ export function getMcpServers(db: Database, range: string): McpServerStats[] {
   const tcDf = buildDateFilter({ column: 'ts', range: resolved })
 
   // Source 1: OTEL events
-  const otelRows = db
-    .prepare(`
+  const otelRows = z.array(ServerAggregateRowSchema).parse(
+    db
+      .prepare(`
     SELECT mcp_server_name AS server,
            COUNT(*) AS total_calls,
            SUM(CASE WHEN tool_success = 0 THEN 1 ELSE 0 END) AS error_count,
@@ -49,17 +67,13 @@ export function getMcpServers(db: Database, range: string): McpServerStats[] {
       ${otelDf.clause ? `AND ${otelDf.clause}` : ''}
     GROUP BY mcp_server_name
   `)
-    .all(...otelDf.bindings) as Array<{
-    server: string
-    total_calls: number
-    error_count: number
-    avg_ms: number | null
-    last_seen: string | null
-  }>
+      .all(...otelDf.bindings),
+  )
 
   // Source 2: tool_calls JSONL pairing
-  const jsonlRows = db
-    .prepare(`
+  const jsonlRows = z.array(ServerAggregateRowSchema).parse(
+    db
+      .prepare(`
     SELECT
       substr(tool_name, 6, instr(substr(tool_name, 6), '__') - 1) AS server,
       COUNT(*) AS total_calls,
@@ -72,13 +86,8 @@ export function getMcpServers(db: Database, range: string): McpServerStats[] {
     GROUP BY server
     HAVING server IS NOT NULL AND server != ''
   `)
-    .all(...tcDf.bindings) as Array<{
-    server: string
-    total_calls: number
-    error_count: number
-    avg_ms: number | null
-    last_seen: string | null
-  }>
+      .all(...tcDf.bindings),
+  )
 
   // Merge: OTEL takes precedence over JSONL for same server
   const merged = new Map<string, McpServerStats>()
@@ -96,6 +105,7 @@ export function getMcpServers(db: Database, range: string): McpServerStats[] {
   }
 
   for (const row of otelRows) {
+    if (!row.server) continue
     merged.set(row.server, {
       server: row.server,
       totalCalls: row.total_calls,
@@ -121,8 +131,9 @@ export function getMcpToolStats(
   const tcDf = buildDateFilter({ column: 'ts', range: resolved })
 
   // Source 1: OTEL events
-  const otelRows = db
-    .prepare(`
+  const otelRows = z.array(ToolAggregateRowSchema).parse(
+    db
+      .prepare(`
     SELECT mcp_tool_name AS tool,
            COUNT(*) AS call_count,
            AVG(tool_duration_ms) AS avg_ms,
@@ -135,29 +146,25 @@ export function getMcpToolStats(
       ${otelDf.clause ? `AND ${otelDf.clause}` : ''}
     GROUP BY mcp_tool_name
   `)
-    .all(server, ...otelDf.bindings) as Array<{
-    tool: string
-    call_count: number
-    avg_ms: number | null
-    max_ms: number | null
-    errors: number
-  }>
+      .all(server, ...otelDf.bindings),
+  )
 
   if (otelRows.length > 0) {
     return otelRows.map((r) => ({
-      tool: r.tool,
+      tool: r.tool ?? '',
       callCount: r.call_count,
       p50Ms: r.avg_ms, // approximation when percentile data isn't available
       p95Ms: null,
       maxMs: r.max_ms,
-      errorRate: r.call_count > 0 ? r.errors / r.call_count : 0,
+      errorRate: r.call_count > 0 ? (r.errors ?? 0) / r.call_count : 0,
     }))
   }
 
   // Source 2: tool_calls
   const prefix = `mcp__${server}__`
-  const jsonlRows = db
-    .prepare(`
+  const jsonlRows = z.array(ToolAggregateRowSchema).parse(
+    db
+      .prepare(`
     SELECT
       substr(tool_name, ?) AS tool,
       COUNT(*) AS call_count,
@@ -169,14 +176,15 @@ export function getMcpToolStats(
       ${tcDf.clause ? `AND ${tcDf.clause}` : ''}
     GROUP BY tool
   `)
-    .all(prefix.length + 1, `${prefix}%`, ...tcDf.bindings) as typeof otelRows
+      .all(prefix.length + 1, `${prefix}%`, ...tcDf.bindings),
+  )
 
   return jsonlRows.map((r) => ({
-    tool: r.tool,
+    tool: r.tool ?? '',
     callCount: r.call_count,
     p50Ms: r.avg_ms,
     p95Ms: null,
     maxMs: r.max_ms,
-    errorRate: r.call_count > 0 ? r.errors / r.call_count : 0,
+    errorRate: r.call_count > 0 ? (r.errors ?? 0) / r.call_count : 0,
   }))
 }

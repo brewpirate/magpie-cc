@@ -1,15 +1,19 @@
 import type { Database } from 'bun:sqlite'
 import { generateSecret as gen, generateURI, verifySync } from 'otplib'
+import { z } from 'zod'
 
 const SECRET_KEY = 'terminal_totp_secret'
 // One step (30s) of tolerance on each side to absorb device clock drift
 const EPOCH_TOLERANCE_SEC = 30
 
+const TotpSecretRowSchema = z.object({ value: z.string().nullable() })
+
 export function getTotpSecret(db: Database): string | null {
-  const row = db
+  const raw = db
     .prepare(`SELECT value FROM system_state WHERE key=?`)
-    .get(SECRET_KEY) as { value: string } | undefined
-  return row?.value ?? null
+    .get(SECRET_KEY)
+  if (!raw) return null
+  return TotpSecretRowSchema.parse(raw).value
 }
 
 export function setTotpSecret(db: Database, secret: string): void {
