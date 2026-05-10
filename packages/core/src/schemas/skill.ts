@@ -1,18 +1,11 @@
-import { z } from 'zod'
+import type { z } from 'zod'
+import { SkillRowSchema } from '../db/tables/skills'
 
 /**
- * A Claude Code skill registered in the skills directory. `autonomy_level`
- * controls whether Claude runs the skill automatically, asks for review, or
- * requires manual invocation.
+ * A Claude Code skill registered in the skills directory. Derived directly
+ * from {@link SkillRowSchema} — once the row schema's `path` was tightened
+ * to non-null and `autonomy_level` to the enum form, row and domain shapes
+ * became identical, so no `.omit()` / `.extend()` is needed.
  */
-export const SkillSchema = z.object({
-  name: z.string(),
-  environment: z.string(),
-  description: z.string().nullable(),
-  path: z.string(),
-  autonomy_level: z.enum(['auto', 'review', 'manual']),
-  user_invocable: z.number(),
-  script_count: z.number(),
-  last_modified: z.string().nullable(),
-})
+export const SkillSchema = SkillRowSchema
 export type Skill = z.infer<typeof SkillSchema>
