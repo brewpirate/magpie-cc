@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { createInsertSchema, createUpdateSchema, zodToSqliteDDL } from 'zqlite'
+import {
+  createInsertSchema,
+  createUpdateSchema,
+  zodToSqliteDDL,
+  zSqliteBool,
+} from 'zqlite'
 
 /**
  * Row schema for the `ops_schedules` table. Cron-driven task schedules —
@@ -12,7 +17,7 @@ export const OpsScheduleRowSchema = z.object({
   prompt: z.string(),
   cwd: z.string().nullable(),
   model: z.string().nullable(),
-  enabled: z.number().int().default(1),
+  enabled: zSqliteBool(1),
   next_fire_at: z.string().nullable(),
   last_fire_at: z.string().nullable(),
   created_at: z.string(),

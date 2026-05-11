@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { createInsertSchema, createUpdateSchema, zodToSqliteDDL } from 'zqlite'
+import {
+  createInsertSchema,
+  createUpdateSchema,
+  zodToSqliteDDL,
+  zSqliteBool,
+} from 'zqlite'
 
 /**
  * Row schema for the `sessions` table. Populated by JSONL ingest from the
@@ -22,7 +27,7 @@ export const SessionRowSchema = z.object({
   cost_usd: z.number().nullable(),
   duration_ms: z.number().int().nullable(),
   error_count: z.number().int().default(0),
-  rate_limit_hit: z.number().int().default(0),
+  rate_limit_hit: zSqliteBool(0),
   stop_reason: z.string().nullable(),
   title: z.string().nullable(),
   synced_at: z.string(),

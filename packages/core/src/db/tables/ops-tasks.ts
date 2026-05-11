@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { createInsertSchema, createUpdateSchema, zodToSqliteDDL } from 'zqlite'
+import {
+  createInsertSchema,
+  createUpdateSchema,
+  zodToSqliteDDL,
+  zSqliteBool,
+} from 'zqlite'
 
 /**
  * Row schema for the `ops_tasks` table. Mission Control task queue — each row
@@ -30,9 +35,9 @@ export const OpsTaskRowSchema = z.object({
   ended_at: z.string().nullable(),
   priority: z.enum(['low', 'medium', 'high']).default('medium'),
   quadrant: z.string().nullable(),
-  requires_approval: z.number().int().default(0),
+  requires_approval: zSqliteBool(0),
   risk_level: z.enum(['low', 'medium', 'high']).default('low'),
-  dry_run: z.number().int().default(0),
+  dry_run: zSqliteBool(0),
   execution_mode: z.enum(['stream', 'classic']).default('stream'),
   assigned_skill: z.string().nullable(),
   approved_at: z.string().nullable(),

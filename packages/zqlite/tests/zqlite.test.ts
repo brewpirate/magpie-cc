@@ -21,6 +21,7 @@ import {
   zodToSqliteDDL,
   zJsonArray,
   zJsonSchema,
+  zSqliteBool,
 } from '../src/index'
 import { VALID_IDENTIFIER } from '../src/identifiers'
 import { serializeRow, serializeValue } from '../src/serialize'
@@ -724,6 +725,88 @@ const BaseSchema = z.object({
   score: z.number().nullable(),
   active: z.boolean().default(true),
 })
+
+describe('zSqliteBool', () => {
+  test('emits INTEGER NOT NULL CHECK(col IN (0, 1)) without a default', () => {
+    const schema = z.object({ active: zSqliteBool() })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('active INTEGER NOT NULL CHECK(active IN (0, 1))')
+    expect(ddl).not.toContain('DEFAULT')
+    // SQLite accepts the table — the CHECK clause is well-formed.
+    expect(() => db.run(ddl)).not.toThrow()
+  })
+
+  test('emits DEFAULT 0 alongside the CHECK constraint', () => {
+    const schema = z.object({ active: zSqliteBool(0) })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain(
+      'active INTEGER NOT NULL DEFAULT 0 CHECK(active IN (0, 1))',
+    )
+    expect(() => db.run(ddl)).not.toThrow()
+  })
+
+  test('emits DEFAULT 1 alongside the CHECK constraint', () => {
+    const schema = z.object({ active: zSqliteBool(1) })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain(
+      'active INTEGER NOT NULL DEFAULT 1 CHECK(active IN (0, 1))',
+    )
+    expect(() => db.run(ddl)).not.toThrow()
+  })
+
+  test('parses 0 and 1; rejects 2, true, string, null, undefined (no default)', () => {
+    const bool = zSqliteBool()
+    expect(bool.safeParse(0).success).toBe(true)
+    expect(bool.safeParse(1).success).toBe(true)
+    expect(bool.safeParse(2).success).toBe(false)
+    expect(bool.safeParse(true).success).toBe(false)
+    expect(bool.safeParse('1').success).toBe(false)
+    expect(bool.safeParse(null).success).toBe(false)
+    expect(bool.safeParse(undefined).success).toBe(false)
+  })
+
+  test('undefined input resolves to the configured default', () => {
+    expect(zSqliteBool(0).parse(undefined)).toBe(0)
+    expect(zSqliteBool(1).parse(undefined)).toBe(1)
+    // Explicit 0 or 1 still wins over the default.
+    expect(zSqliteBool(1).parse(0)).toBe(0)
+    expect(zSqliteBool(0).parse(1)).toBe(1)
+    // Invalid input is still rejected even with a default available.
+    expect(zSqliteBool(0).safeParse(2).success).toBe(false)
+  })
+
+  test('CHECK constraint is enforced by SQLite at INSERT time', () => {
+    const schema = z.object({ id: z.string(), active: zSqliteBool(0) })
+    const ddl = zodToSqliteDDL({
+      table: 'items',
+      schema,
+      primaryKey: ['id'],
+    })
+    db.run(ddl)
+    expect(() =>
+      db.prepare('INSERT INTO items (id, active) VALUES (?, ?)').run('a', 2),
+    ).toThrow(/CHECK constraint failed/)
+    expect(() =>
+      db.prepare('INSERT INTO items (id, active) VALUES (?, ?)').run('b', 1),
+    ).not.toThrow()
+  })
+})
+
+// Compile-time fixture: ensures `zSqliteBool()` infers to `0 | 1`, not
+// `number`. If a future change widens the inferred type, this stops type-
+// checking at the assignment.
+function _zSqliteBoolTypeCheckNeverCalled(): void {
+  const x = zSqliteBool().parse(0)
+  const _a: 0 | 1 = x
+  const y = zSqliteBool(1).parse(undefined)
+  const _b: 0 | 1 = y
+  // @ts-expect-error — must not widen to `number`
+  const _c: 2 = x
+  // Silence unused-var warnings under strict TS.
+  void _a
+  void _b
+  void _c
+}
 
 describe('createSelectSchema', () => {
   test('preserves the base shape unchanged', () => {

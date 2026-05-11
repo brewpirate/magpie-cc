@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { createInsertSchema, createUpdateSchema, zodToSqliteDDL } from 'zqlite'
+import {
+  createInsertSchema,
+  createUpdateSchema,
+  zodToSqliteDDL,
+  zSqliteBool,
+} from 'zqlite'
 
 /**
  * Row schema for the `ops_inbox` table. Messages sent by tasks to the operator
@@ -10,7 +15,7 @@ export const OpsInboxRowSchema = z.object({
   message_id: z.string(),
   session_id: z.string(),
   body: z.string(),
-  read: z.number().int().default(0),
+  read: zSqliteBool(0),
   created_at: z.string(),
 })
 
