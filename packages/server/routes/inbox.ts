@@ -48,7 +48,10 @@ const createMessage = createRoute({
       content: {
         'application/json': {
           schema: z.object({
-            session_id: z.string().nullable().optional(),
+            // ops_inbox.session_id is NOT NULL at the DB layer — match
+            // the constraint at the request boundary instead of letting an
+            // INSERT fail at SQLITE_CONSTRAINT time.
+            session_id: z.string(),
             body: z.string().min(1),
           }),
         },
@@ -155,7 +158,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
   const findInboxSession = defineQuery({
     db,
     params: z.object({ id: z.string() }),
-    result: z.object({ session_id: z.string().nullable() }),
+    result: z.object({ session_id: z.string() }),
     sql: 'SELECT session_id FROM ops_inbox WHERE message_id = $id',
   })
 
@@ -193,7 +196,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
     execWrite(db, () => {
       db.prepare(
         `INSERT INTO ops_inbox (message_id, session_id, body, read, created_at) VALUES (?,?,?,0,?)`,
-      ).run(messageId, session_id ?? null, body, new Date().toISOString())
+      ).run(messageId, session_id, body, new Date().toISOString())
     })
     return c.json({ message_id: messageId }, 201)
   })

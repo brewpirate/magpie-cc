@@ -271,7 +271,7 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
       `).run(
         taskId,
-        title ?? null,
+        title,
         prompt,
         cwd ?? null,
         model ?? null,

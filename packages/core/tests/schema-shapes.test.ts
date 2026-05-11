@@ -105,7 +105,7 @@ type ExpectedSkill = {
 
 type ExpectedTask = {
   task_id: string
-  title: string | null
+  title: string
   prompt: string
   cwd: string | null
   model: string | null
@@ -149,11 +149,7 @@ type ExpectedSchedule = {
 
 type ExpectedDecision = {
   decision_id: string
-  // Current contract: domain DecisionSchema permits null session_id even
-  // though OpsDecisionRowSchema requires it (PR #104 I1). Preserved here —
-  // tightening to non-null is a downstream change for callers, out of scope
-  // for this pure-refactor PR.
-  session_id: string | null
+  session_id: string
   prompt: string
   status: 'pending' | 'answered' | 'dismissed'
   answer: string | null
@@ -164,8 +160,7 @@ type ExpectedDecision = {
 
 type ExpectedInboxMessage = {
   message_id: string
-  // Current contract — see ExpectedDecision note.
-  session_id: string | null
+  session_id: string
   body: string
   read: 0 | 1
   created_at: string
@@ -266,10 +261,13 @@ describe('domain schema parse semantics', () => {
     ).toThrow()
   })
 
-  test('TaskSchema accepts a NULL title (preserved-nullable override)', () => {
+  test('TaskSchema requires a non-null title (matches DDL NOT NULL)', () => {
+    // Contract trio tightening: the previous .extend({ title: nullable })
+    // override was dropped because the dashboard always supplies a derived
+    // title and the DDL is NOT NULL. A row missing title must throw.
     const parsed = TaskSchema.parse({
       task_id: 't1',
-      title: null,
+      title: 'my task',
       prompt: 'hi',
       cwd: null,
       model: null,
@@ -287,23 +285,59 @@ describe('domain schema parse semantics', () => {
       duration_ms: null,
       output_summary: null,
     })
-    expect(parsed.title).toBeNull()
+    expect(parsed.title).toBe('my task')
     expect(parsed.status).toBe('pending')
     expect(parsed.priority).toBe('medium')
+    expect(() =>
+      TaskSchema.parse({
+        task_id: 't2',
+        title: null,
+        prompt: 'hi',
+        cwd: null,
+        model: null,
+        schedule_id: null,
+        session_id: null,
+        consecutive_failures: 0,
+        created_at: '2026-05-09T00:00:00Z',
+        started_at: null,
+        ended_at: null,
+        quadrant: null,
+        requires_approval: 0,
+        dry_run: 0,
+        assigned_skill: null,
+        approved_at: null,
+        duration_ms: null,
+        output_summary: null,
+      }),
+    ).toThrow()
   })
 
-  test('DecisionSchema accepts a NULL session_id (preserved-nullable override)', () => {
+  test('DecisionSchema requires a non-null session_id (matches DDL NOT NULL)', () => {
+    // Contract trio tightening: every decision is raised by a running
+    // session, so session_id is always populated. The previous override
+    // was a stale historical contract.
     const parsed = DecisionSchema.parse({
       decision_id: 'd1',
-      session_id: null,
+      session_id: 's1',
       prompt: 'q?',
       answer: null,
       created_at: '2026-05-09T00:00:00Z',
       answered_at: null,
       session_title: null,
     })
-    expect(parsed.session_id).toBeNull()
+    expect(parsed.session_id).toBe('s1')
     expect(parsed.status).toBe('pending')
+    expect(() =>
+      DecisionSchema.parse({
+        decision_id: 'd2',
+        session_id: null,
+        prompt: 'q?',
+        answer: null,
+        created_at: '2026-05-09T00:00:00Z',
+        answered_at: null,
+        session_title: null,
+      }),
+    ).toThrow()
   })
 
   test('Domain shapes that inherit row defaults: ScheduleSchema fills enabled = 1', () => {
