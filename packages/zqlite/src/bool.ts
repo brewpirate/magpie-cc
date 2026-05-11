@@ -1,5 +1,9 @@
 import { z } from 'zod'
 
+export function zSqliteBool(): z.ZodLiteral<0 | 1>
+export function zSqliteBool(
+  defaultValue: 0 | 1,
+): z.ZodDefault<z.ZodLiteral<0 | 1>>
 /**
  * Zod schema for SQLite columns that store booleans as `0`/`1` INTEGER.
  *
@@ -17,10 +21,6 @@ import { z } from 'zod'
  * @param defaultValue - Optional `0` or `1` default. When provided, the
  * column emits `DEFAULT N` and parsing accepts `undefined` as that value.
  */
-export function zSqliteBool(): z.ZodLiteral<0 | 1>
-export function zSqliteBool(
-  defaultValue: 0 | 1,
-): z.ZodDefault<z.ZodLiteral<0 | 1>>
 export function zSqliteBool(defaultValue?: 0 | 1) {
   const literal = z.literal([0, 1])
   return defaultValue !== undefined ? literal.default(defaultValue) : literal
