@@ -9,8 +9,12 @@ describe('schedules API — DB row validation', () => {
     const db = newMemoryDb()
     const id = randomUUID()
     // enabled is INTEGER affinity; non-numeric text gets stored as TEXT and
-    // bun:sqlite returns a string, which ScheduleSchema.enabled (z.number())
-    // rejects.
+    // bun:sqlite returns a string, which ScheduleSchema.enabled (zSqliteBool
+    // → 0 | 1) rejects. The new CHECK(enabled IN (0, 1)) constraint blocks
+    // this insert path on fresh DBs; suspend it to simulate a pre-constraint
+    // deployment with a stale row that the route's Zod parse must still
+    // reject.
+    db.prepare('PRAGMA ignore_check_constraints = 1').run()
     db.prepare(`
       INSERT INTO ops_schedules (schedule_id, title, cron, prompt, enabled, created_at)
       VALUES (?, ?, ?, ?, ?, ?)
@@ -22,6 +26,7 @@ describe('schedules API — DB row validation', () => {
       'not_a_number' as unknown as number,
       new Date().toISOString(),
     )
+    db.prepare('PRAGMA ignore_check_constraints = 0').run()
 
     const app = schedulesRouter(db)
     const res = await app.fetch(makeRequest('GET', '/'))

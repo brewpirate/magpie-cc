@@ -124,9 +124,9 @@ type ExpectedTask = {
   ended_at: string | null
   priority: 'low' | 'medium' | 'high'
   quadrant: string | null
-  requires_approval: number
+  requires_approval: 0 | 1
   risk_level: 'low' | 'medium' | 'high'
-  dry_run: number
+  dry_run: 0 | 1
   execution_mode: 'stream' | 'classic'
   assigned_skill: string | null
   approved_at: string | null
@@ -141,7 +141,7 @@ type ExpectedSchedule = {
   prompt: string
   cwd: string | null
   model: string | null
-  enabled: number
+  enabled: 0 | 1
   next_fire_at: string | null
   last_fire_at: string | null
   created_at: string
@@ -167,7 +167,7 @@ type ExpectedInboxMessage = {
   // Current contract — see ExpectedDecision note.
   session_id: string | null
   body: string
-  read: number
+  read: 0 | 1
   created_at: string
   session_title: string | null
 }

@@ -1,3 +1,4 @@
+export { zSqliteBool } from './bool'
 export type { ZodToSqliteDDLOpts } from './ddl'
 export { zodToSqliteDDL } from './ddl'
 export {
