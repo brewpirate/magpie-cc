@@ -340,6 +340,32 @@ describe('domain schema parse semantics', () => {
     ).toThrow()
   })
 
+  test('InboxMessageSchema requires a non-null session_id (matches DDL NOT NULL)', () => {
+    // Contract trio tightening: ops_inbox messages are always written by a
+    // running session, so session_id is always populated. The previous
+    // override was a stale historical contract.
+    const parsed = InboxMessageSchema.parse({
+      message_id: 'm1',
+      session_id: 's1',
+      body: 'hello',
+      read: 0,
+      created_at: '2026-05-11T00:00:00Z',
+      session_title: null,
+    })
+    expect(parsed.session_id).toBe('s1')
+    expect(parsed.read).toBe(0)
+    expect(() =>
+      InboxMessageSchema.parse({
+        message_id: 'm2',
+        session_id: null,
+        body: 'hello',
+        read: 0,
+        created_at: '2026-05-11T00:00:00Z',
+        session_title: null,
+      }),
+    ).toThrow()
+  })
+
   test('Domain shapes that inherit row defaults: ScheduleSchema fills enabled = 1', () => {
     const parsed = ScheduleSchema.parse({
       schedule_id: 'sch1',

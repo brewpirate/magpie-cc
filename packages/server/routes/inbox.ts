@@ -48,9 +48,7 @@ const createMessage = createRoute({
       content: {
         'application/json': {
           schema: z.object({
-            // ops_inbox.session_id is NOT NULL at the DB layer — match
-            // the constraint at the request boundary instead of letting an
-            // INSERT fail at SQLITE_CONSTRAINT time.
+            // Required: ops_inbox.session_id is NOT NULL at the DB layer.
             session_id: z.string(),
             body: z.string().min(1),
           }),
@@ -215,15 +213,11 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
     const msg = findInboxSession.one({ id })
     if (!msg) return c.json({ error: 'not found' }, 404)
     const { text } = c.req.valid('json')
+    const task = findRunningTaskForSession.one({ session_id: msg.session_id })
     let replied = false
-    if (msg.session_id) {
-      const task = findRunningTaskForSession.one({
-        session_id: msg.session_id,
-      })
-      if (task) {
-        dispatcher.injectMessage(task.task_id, text)
-        replied = true
-      }
+    if (task) {
+      dispatcher.injectMessage(task.task_id, text)
+      replied = true
     }
     return c.json({ replied }, 200)
   })
