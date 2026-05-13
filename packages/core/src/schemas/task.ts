@@ -5,21 +5,22 @@ import { OpsScheduleRowSchema } from '../db/tables/ops-schedules'
 import { OpsTaskRowSchema } from '../db/tables/ops-tasks'
 
 /**
- * A Mission Control ops task as exposed by the API. Derived from
- * {@link OpsTaskRowSchema}, with `title` overridden to nullable to preserve
- * the historical API contract — the DDL declares `title NOT NULL` but the
- * route's `title ?? null` insert would fail at SQLITE_CONSTRAINT time.
- * Tightening the contract here (drop the override + tighten the route body
- * + audit dashboard consumers) is tracked in {@link https://github.com/brewpirate/helios/issues/105 #105}.
+ * A Mission Control ops task as exposed by the API. Derived directly from
+ * {@link OpsTaskRowSchema} — the response shape is the full row.
+ *
+ * `consecutive_failures` resets to 0 on success and increments on each
+ * failure; the dispatcher uses it to apply exponential back-off.
  */
-export const TaskSchema = OpsTaskRowSchema.extend({
-  title: z.string().nullable(),
-})
+export const TaskSchema = OpsTaskRowSchema
 export type Task = z.infer<typeof TaskSchema>
 
-/** Request body for creating a new ops task. All scheduling fields optional. */
+/**
+ * Request body for creating a new ops task. `title` is required to match the
+ * `ops_tasks.title NOT NULL` DDL constraint — a missing title would have
+ * failed at SQLITE_CONSTRAINT time downstream.
+ */
 export const CreateTaskBody = z.object({
-  title: z.string().min(1).optional(),
+  title: z.string().min(1),
   prompt: z.string().min(1),
   cwd: z.string().optional(),
   model: z.string().optional(),
@@ -65,13 +66,10 @@ export type PatchSchedule = z.infer<typeof PatchScheduleBody>
 /**
  * A decision record awaiting human approval for a running Claude session.
  * Derived from {@link OpsDecisionRowSchema} by adding a synthesised
- * `session_title` (LEFT JOIN against `sessions`) and overriding `session_id`
- * to nullable to preserve the historical contract — the row schema requires
- * it (DDL `NOT NULL`) but downstream consumers may rely on the null
- * possibility. Tightening tracked in {@link https://github.com/brewpirate/helios/issues/105 #105}.
+ * `session_title` (LEFT JOIN against `sessions`). `session_id` is non-null
+ * per the DDL — every decision is raised by a running session.
  */
 export const DecisionSchema = OpsDecisionRowSchema.extend({
-  session_id: z.string().nullable(),
   session_title: z.string().nullable(),
 })
 export type Decision = z.infer<typeof DecisionSchema>
@@ -82,11 +80,12 @@ export type Answer = z.infer<typeof AnswerBody>
 
 /**
  * An inbox message sent by a running Claude session to the operator. Derived
- * from {@link OpsInboxRowSchema} with synthesised `session_title` and
- * preserved-nullable `session_id`. `read` is stored as 0/1 in SQLite.
+ * from {@link OpsInboxRowSchema} with synthesised `session_title` from a
+ * LEFT JOIN against `sessions`. `session_id` is non-null per the DDL —
+ * messages always carry a session attribution. `read` is stored as 0/1 in
+ * SQLite.
  */
 export const InboxMessageSchema = OpsInboxRowSchema.extend({
-  session_id: z.string().nullable(),
   session_title: z.string().nullable(),
 })
 export type InboxMessage = z.infer<typeof InboxMessageSchema>

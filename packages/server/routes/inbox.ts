@@ -48,7 +48,8 @@ const createMessage = createRoute({
       content: {
         'application/json': {
           schema: z.object({
-            session_id: z.string().nullable().optional(),
+            // Required: ops_inbox.session_id is NOT NULL at the DB layer.
+            session_id: z.string(),
             body: z.string().min(1),
           }),
         },
@@ -155,7 +156,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
   const findInboxSession = defineQuery({
     db,
     params: z.object({ id: z.string() }),
-    result: z.object({ session_id: z.string().nullable() }),
+    result: z.object({ session_id: z.string() }),
     sql: 'SELECT session_id FROM ops_inbox WHERE message_id = $id',
   })
 
@@ -193,7 +194,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
     execWrite(db, () => {
       db.prepare(
         `INSERT INTO ops_inbox (message_id, session_id, body, read, created_at) VALUES (?,?,?,0,?)`,
-      ).run(messageId, session_id ?? null, body, new Date().toISOString())
+      ).run(messageId, session_id, body, new Date().toISOString())
     })
     return c.json({ message_id: messageId }, 201)
   })
@@ -212,15 +213,11 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
     const msg = findInboxSession.one({ id })
     if (!msg) return c.json({ error: 'not found' }, 404)
     const { text } = c.req.valid('json')
+    const task = findRunningTaskForSession.one({ session_id: msg.session_id })
     let replied = false
-    if (msg.session_id) {
-      const task = findRunningTaskForSession.one({
-        session_id: msg.session_id,
-      })
-      if (task) {
-        dispatcher.injectMessage(task.task_id, text)
-        replied = true
-      }
+    if (task) {
+      dispatcher.injectMessage(task.task_id, text)
+      replied = true
     }
     return c.json({ replied }, 200)
   })
