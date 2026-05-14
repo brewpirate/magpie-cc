@@ -64,10 +64,10 @@ export const STRUGGLE_WEIGHTS: Record<StruggleSignalKind, number> = {
 }
 
 /** Minimum consecutive low-output turns before S5 fires. */
-const OUTPUT_COLLAPSE_MIN_RUN = 3
+export const OUTPUT_COLLAPSE_MIN_RUN = 3
 
 /** Per-turn output_tokens threshold below which a turn counts as "low". */
-const OUTPUT_COLLAPSE_TOKEN_THRESHOLD = 50
+export const OUTPUT_COLLAPSE_TOKEN_THRESHOLD = 50
 
 /** Maximum bytes of a tool-result content snippet kept for evidence display. */
 const TOOL_ERROR_SNIPPET_MAX_LENGTH = 120
@@ -133,6 +133,14 @@ function toolCallKey(toolName: string, input: unknown): string {
   return `${toolName}|${JSON.stringify(input ?? null)}`
 }
 
+/**
+ * v1 simplification: whole-session dedup, not a rolling window. A
+ * `(name, input)` pair repeated at minute 1 and minute 60 counts the same
+ * as a tight retry loop. The plan calls for a rolling 5-turn window with
+ * suppress-until-exit semantics; we ship the simpler version first and
+ * upgrade once we've seen what kinds of duplicates actually appear in real
+ * sessions. Recorded in docs/plans/struggle-detection-v1.md.
+ */
 function detectDuplicateTools(
   events: readonly SessionEvent[],
 ): StruggleSignalEvent[] {

@@ -3,6 +3,7 @@ import type { SessionEvent } from '@/lib/api'
 import { shortenToolName } from '@/lib/format'
 import {
   computeStruggleScore,
+  OUTPUT_COLLAPSE_TOKEN_THRESHOLD,
   type StruggleSignalEvent,
   type StruggleSignalKind,
 } from '@/lib/struggle'
@@ -32,29 +33,16 @@ const SCORE_RED_THRESHOLD = 8
 const EVIDENCE_DISPLAY_LIMIT = 3
 
 function scoreTone(total: number): {
-  bar: string
   text: string
   label: string
 } {
   if (total >= SCORE_RED_THRESHOLD) {
-    return {
-      bar: 'bg-status-red',
-      text: 'text-status-red',
-      label: 'high',
-    }
+    return { text: 'text-status-red', label: 'high' }
   }
   if (total >= SCORE_AMBER_THRESHOLD) {
-    return {
-      bar: 'bg-status-amber',
-      text: 'text-status-amber',
-      label: 'elevated',
-    }
+    return { text: 'text-status-amber', label: 'elevated' }
   }
-  return {
-    bar: 'bg-status-green',
-    text: 'text-status-green',
-    label: 'quiet',
-  }
+  return { text: 'text-status-green', label: 'quiet' }
 }
 
 function summarizeEvidence(signal: StruggleSignalEvent): string {
@@ -66,7 +54,7 @@ function summarizeEvidence(signal: StruggleSignalEvent): string {
       ? signal.evidence.snippet
       : 'tool_result error'
   }
-  return `${signal.evidence.consecutiveTurns} turns < 50 tokens`
+  return `${signal.evidence.consecutiveTurns} turns < ${OUTPUT_COLLAPSE_TOKEN_THRESHOLD} tokens`
 }
 
 export function StruggleCard({ events }: StruggleCardProps) {
