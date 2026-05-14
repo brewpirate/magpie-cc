@@ -16,6 +16,7 @@ import {
 } from '@/components/panels/sessions/SessionIdentity'
 import { SessionVerticalTimeline } from '@/components/panels/sessions/SessionVerticalTimeline'
 import { SkillsCard } from '@/components/panels/sessions/SkillsCard'
+import { StruggleCard } from '@/components/panels/sessions/StruggleCard'
 import { TasksCard } from '@/components/panels/sessions/TasksCard'
 import { TokenBreakdownCard } from '@/components/panels/sessions/TokenBreakdownCard'
 import { ToolsCard } from '@/components/panels/sessions/ToolsCard'
@@ -213,13 +214,14 @@ function SessionDetailPage() {
               <SkillsCard sessionId={id} events={data.events} />
               <ToolsCard events={data.events} />
             </div>
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:grid-cols-4">
               <SubagentsSection parentSessionId={id} onOpen={setOpenAgent} />
               <TasksCard events={data.events} />
               <GitStatsCard
                 events={data.events}
                 branch={sessionMeta?.git_branch ?? null}
               />
+              <StruggleCard events={data.events} />
             </div>
             <SessionVerticalTimeline
               sessionId={id}
