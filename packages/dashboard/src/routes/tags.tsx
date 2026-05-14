@@ -11,16 +11,17 @@ import {
   useTags,
 } from '@/hooks/useQueries'
 import type { Tag } from '@/lib/api'
+import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
 
-function renderTagList(isLoading: boolean, tags: Tag[]) {
+function TagList({ isLoading, tags }: { isLoading: boolean; tags: Tag[] }) {
   if (isLoading) return <EmptyState message="Loading…" />
   if (tags.length === 0) {
     return <EmptyState message="No tags yet. Create one above." />
   }
   return (
     <ul className="divide-y divide-border">
-      {tags.map((t) => (
-        <TagRow key={t.tag_id} tag={t} />
+      {tags.map((tag) => (
+        <TagRow key={tag.tag_id} tag={tag} />
       ))}
     </ul>
   )
@@ -58,7 +59,7 @@ function TagsPage() {
         <h1 className="font-mono text-foreground text-lg">Tags</h1>
         <Link
           to="/sessions"
-          search={{ range: '7d', tag: '' }}
+          search={{ range: DEFAULT_SESSION_RANGE, tag: '' }}
           className="font-mono text-muted-foreground text-xs hover:text-foreground"
         >
           ← back to sessions
@@ -105,7 +106,7 @@ function TagsPage() {
             All tags ({tags.length.toLocaleString()})
           </CardTitle>
         </CardHeader>
-        {renderTagList(isLoading, tags)}
+        <TagList isLoading={isLoading} tags={tags} />
       </Card>
     </div>
   )
@@ -197,7 +198,7 @@ function TagRow({ tag }: { tag: Tag }) {
         <>
           <Link
             to="/sessions"
-            search={{ range: '7d', tag: tag.slug }}
+            search={{ range: DEFAULT_SESSION_RANGE, tag: tag.slug }}
             className="flex-1 font-mono text-foreground text-sm hover:text-primary"
           >
             {tag.name}

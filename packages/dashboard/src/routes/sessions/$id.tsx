@@ -22,6 +22,7 @@ import {
   useTags,
 } from '@/hooks/useQueries'
 import { api, type SessionEvent, type Subagent, type Tag } from '@/lib/api'
+import { SessionDetailResponseSchema } from '@/lib/schemas'
 
 export const Route = createFileRoute('/sessions/$id')({
   component: SessionDetailPage,
@@ -31,16 +32,6 @@ interface ProjectListItem {
   cwd: string
   session_count: number
   last_active: string | null
-}
-
-// Subset of the session row returned by GET /sessions/:id. Issue #113
-// extends the server response with user_title and tags via LEFT JOIN +
-// attachTagsToSessions, so both fields are present after Phase 1 ships.
-interface SessionMeta {
-  session_id: string
-  title: string | null
-  user_title: string | null
-  tags: Tag[]
 }
 
 function shortenCwd(cwd: string | null): string {
@@ -155,8 +146,10 @@ function SessionDetailPage() {
   // query above so the header surfaces fresh tag/title state independent of
   // the event stream's load cycle.
   const { data: detailEnvelope } = useSessionDetails(id)
-  const sessionMeta = (detailEnvelope as { session?: SessionMeta } | undefined)
-    ?.session
+  const detailParsed = SessionDetailResponseSchema.safeParse(detailEnvelope)
+  const sessionMeta = detailParsed.success
+    ? detailParsed.data.session
+    : undefined
 
   return (
     <div className="min-h-screen bg-background text-foreground">
@@ -657,7 +650,7 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
   }, [])
 
   const allTags = tagsData?.tags ?? []
-  const attachedSlugs = new Set(tags.map((t) => t.slug))
+  const attachedSlugs = new Set(tags.map((tag) => tag.slug))
 
   const attach = (tagId: string) => attachMutation.mutate({ sessionId, tagId })
   const detach = (tagId: string) => detachMutation.mutate({ sessionId, tagId })
@@ -677,15 +670,15 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
 
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1">
-      {tags.map((t) => (
+      {tags.map((tag) => (
         <button
           type="button"
-          key={t.tag_id}
-          onClick={() => detach(t.tag_id)}
+          key={tag.tag_id}
+          onClick={() => detach(tag.tag_id)}
           className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-mono text-primary text-xs transition-colors hover:bg-status-red/10 hover:text-status-red"
-          title={`Detach "${t.name}"`}
+          title={`Detach "${tag.name}"`}
         >
-          {t.name}
+          {tag.name}
           <X size={10} />
         </button>
       ))}
@@ -724,14 +717,14 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
               No tags yet — create one above.
             </div>
           ) : (
-            allTags.map((t) => {
-              const attached = attachedSlugs.has(t.slug)
+            allTags.map((tag) => {
+              const attached = attachedSlugs.has(tag.slug)
               return (
                 <button
                   type="button"
-                  key={t.tag_id}
+                  key={tag.tag_id}
                   onClick={() =>
-                    attached ? detach(t.tag_id) : attach(t.tag_id)
+                    attached ? detach(tag.tag_id) : attach(tag.tag_id)
                   }
                   className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors hover:bg-muted ${attached ? 'text-primary' : 'text-muted-foreground'}`}
                 >
@@ -742,7 +735,7 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
                       <span className="h-1.5 w-1.5 rounded-sm bg-primary" />
                     )}
                   </span>
-                  <span className="truncate">{t.name}</span>
+                  <span className="truncate">{tag.name}</span>
                 </button>
               )
             })

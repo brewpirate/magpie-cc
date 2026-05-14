@@ -22,6 +22,7 @@ import { useState } from 'react'
 import { useTags } from '@/hooks/useQueries'
 import { useTheme } from '@/hooks/useTheme'
 import { MOD_KEY } from '@/lib/platform'
+import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
 import { SettingsDrawer } from './SettingsDrawer'
 
 const NAV_ITEMS = [
@@ -52,7 +53,7 @@ function TagsNavSection() {
       <div className="flex items-center">
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={() => setOpen((isOpen) => !isOpen)}
           className="flex items-center gap-1 rounded px-1 py-2 text-sidebar-foreground/50 transition-colors hover:text-sidebar-accent-foreground"
           aria-label={open ? 'Collapse tags' : 'Expand tags'}
         >
@@ -77,14 +78,14 @@ function TagsNavSection() {
       </div>
       {open && tags.length > 0 && (
         <ul className="ml-5 flex flex-col gap-0.5 border-sidebar-border border-l pl-2">
-          {tags.map((t) => (
-            <li key={t.tag_id}>
+          {tags.map((tag) => (
+            <li key={tag.tag_id}>
               <Link
                 to="/sessions"
-                search={{ range: '7d', tag: t.slug }}
+                search={{ range: DEFAULT_SESSION_RANGE, tag: tag.slug }}
                 className="block truncate rounded px-2 py-1 font-mono text-sidebar-foreground/60 text-xs transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               >
-                {t.name}
+                {tag.name}
               </Link>
             </li>
           ))}

@@ -65,6 +65,19 @@ export const SessionsResponseSchema = z.object({
 })
 export type SessionsResponse = z.infer<typeof SessionsResponseSchema>
 
+/**
+ * Envelope returned by `GET /api/sessions/:id`. The server wraps the session
+ * row (with `user_title` + `tags` from the Phase 1 LEFT JOIN) alongside its
+ * tool-call list. The detail page only consumes `.session`; `tools` is kept as
+ * `unknown[]` since no UI surface reads it yet — validating it would couple
+ * this schema to a server shape nothing depends on. Issue #113 Phase 2.
+ */
+export const SessionDetailResponseSchema = z.object({
+  session: SessionSchema,
+  tools: z.array(z.unknown()),
+})
+export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>
+
 export const OutcomeDaySchema = z.object({
   date: z.string(),
   errored: z.number(),

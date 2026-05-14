@@ -22,11 +22,18 @@ type Range = 'today' | '24h' | '7d' | '30d'
 
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
 
+/**
+ * Default time window for the `/sessions` route. Exported so tag links in the
+ * sidebar and `/tags` page can navigate here with a valid `range` search
+ * param without each call site hardcoding the literal.
+ */
+export const DEFAULT_SESSION_RANGE = '7d' as const
+
 export const Route = createFileRoute('/sessions/')({
   validateSearch: (search: Record<string, unknown>) => ({
     range: VALID_RANGES.includes(search.range as Range)
       ? (search.range as Range)
-      : ('7d' as const),
+      : DEFAULT_SESSION_RANGE,
     // Comma-separated tag slugs. Multiple selected slugs use AND semantics
     // server-side (issue #113); kept as a single string in the URL so it
     // round-trips cleanly through TanStack Router's search serialiser.
@@ -56,8 +63,12 @@ function stopReasonColor(r: string | null) {
   return 'text-muted-foreground'
 }
 
-function resolvedTitle(s: Session): string {
-  return s.user_title ?? s.title ?? `session:${s.session_id.slice(0, 8)}`
+function resolvedTitle(session: Session): string {
+  return (
+    session.user_title ??
+    session.title ??
+    `session:${session.session_id.slice(0, 8)}`
+  )
 }
 
 function SessionsListPage() {
@@ -72,8 +83,8 @@ function SessionsListPage() {
     () =>
       tag
         .split(',')
-        .map((s) => s.trim())
-        .filter((s) => s.length > 0),
+        .map((slug) => slug.trim())
+        .filter((slug) => slug.length > 0),
     [tag],
   )
   const { data: tagsData } = useTags()
@@ -106,11 +117,11 @@ function SessionsListPage() {
     if (!search.trim()) return sessions
     const q = search.trim().toLowerCase()
     return sessions.filter(
-      (s) =>
-        resolvedTitle(s).toLowerCase().includes(q) ||
-        (s.cwd ?? '').toLowerCase().includes(q) ||
-        s.session_id.toLowerCase().includes(q) ||
-        s.tags.some((t) => t.slug.includes(q)),
+      (session) =>
+        resolvedTitle(session).toLowerCase().includes(q) ||
+        (session.cwd ?? '').toLowerCase().includes(q) ||
+        session.session_id.toLowerCase().includes(q) ||
+        session.tags.some((tag) => tag.slug.includes(q)),
     )
   }, [sessions, search])
 
@@ -123,7 +134,7 @@ function SessionsListPage() {
   }
   const toggleTag = (slug: string) => {
     if (activeTagSlugs.includes(slug)) {
-      setTagFilter(activeTagSlugs.filter((s) => s !== slug))
+      setTagFilter(activeTagSlugs.filter((activeSlug) => activeSlug !== slug))
     } else {
       setTagFilter([...activeTagSlugs, slug])
     }
@@ -150,48 +161,51 @@ function SessionsListPage() {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {filtered.map((s: Session) => (
-            <TableRow key={s.session_id} className="group hover:bg-muted/40">
+          {filtered.map((session: Session) => (
+            <TableRow
+              key={session.session_id}
+              className="group hover:bg-muted/40"
+            >
               <TableCell className="max-w-xl py-2 pr-4">
                 <Link
                   to="/sessions/$id"
-                  params={{ id: s.session_id }}
+                  params={{ id: session.session_id }}
                   className="block transition-colors hover:text-primary"
                 >
                   <p className="truncate text-foreground group-hover:text-primary">
-                    {resolvedTitle(s)}
+                    {resolvedTitle(session)}
                   </p>
-                  {s.cwd && (
+                  {session.cwd && (
                     <p className="truncate font-mono text-muted-foreground">
-                      {s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
+                      {session.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
                     </p>
                   )}
                 </Link>
-                {s.tags.length > 0 && (
+                {session.tags.length > 0 && (
                   <div className="mt-1 flex flex-wrap gap-1">
-                    {s.tags.map((t) => (
-                      <Badge key={t.tag_id} color="primary">
-                        {t.name}
+                    {session.tags.map((tag) => (
+                      <Badge key={tag.tag_id} color="primary">
+                        {tag.name}
                       </Badge>
                     ))}
                   </div>
                 )}
               </TableCell>
               <TableCell className="text-right font-mono text-foreground tabular-nums">
-                {fmtK(s.total_tokens)}
+                {fmtK(session.total_tokens)}
               </TableCell>
               <TableCell className="hidden text-right font-mono text-muted-foreground sm:table-cell">
-                {s.model?.replace('claude-', '') ?? '—'}
+                {session.model?.replace('claude-', '') ?? '—'}
               </TableCell>
               <TableCell
-                className={`text-right font-mono ${stopReasonColor(s.stop_reason)}`}
+                className={`text-right font-mono ${stopReasonColor(session.stop_reason)}`}
               >
-                {s.error_count > 0
-                  ? `${s.error_count} err`
-                  : (s.stop_reason ?? '—')}
+                {session.error_count > 0
+                  ? `${session.error_count} err`
+                  : (session.stop_reason ?? '—')}
               </TableCell>
               <TableCell className="text-right font-mono text-muted-foreground">
-                {relTime(s.started_at)}
+                {relTime(session.started_at)}
               </TableCell>
             </TableRow>
           ))}
@@ -242,13 +256,13 @@ function SessionsListPage() {
                 )}
               </summary>
               <div className="absolute z-10 mt-1 max-h-64 w-56 overflow-y-auto rounded-lg border border-border bg-popover p-2 shadow-lg">
-                {allTags.map((t) => {
-                  const active = activeTagSlugs.includes(t.slug)
+                {allTags.map((tag) => {
+                  const active = activeTagSlugs.includes(tag.slug)
                   return (
                     <button
                       type="button"
-                      key={t.tag_id}
-                      onClick={() => toggleTag(t.slug)}
+                      key={tag.tag_id}
+                      onClick={() => toggleTag(tag.slug)}
                       className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors hover:bg-muted ${active ? 'text-primary' : 'text-muted-foreground'}`}
                     >
                       <span
@@ -258,7 +272,7 @@ function SessionsListPage() {
                           <span className="h-1.5 w-1.5 rounded-sm bg-primary" />
                         )}
                       </span>
-                      <span className="truncate">{t.name}</span>
+                      <span className="truncate">{tag.name}</span>
                     </button>
                   )
                 })}
@@ -268,7 +282,7 @@ function SessionsListPage() {
           {activeTagSlugs.length > 0 && (
             <div className="flex items-center gap-1">
               {activeTagSlugs.map((slug) => {
-                const tagInfo = allTags.find((t) => t.slug === slug)
+                const tagInfo = allTags.find((tag) => tag.slug === slug)
                 return (
                   <button
                     type="button"
