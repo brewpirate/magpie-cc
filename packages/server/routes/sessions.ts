@@ -58,13 +58,22 @@ const getSessions = createRoute({
     query: z.object({
       page: z.coerce.number().min(1).optional().default(1),
       limit: z.coerce.number().min(1).max(200).optional().default(50),
-      range: z.enum(['today', '24h', '7d', '30d']).optional().default('30d'),
+      range: z
+        .enum(['today', '24h', '7d', '30d', 'all'])
+        .optional()
+        .default('30d'),
       source: z.string().optional(),
       model: z.string().optional(),
       has_errors: z.enum(['true', 'false']).optional(),
       // Comma-separated tag slugs; AND semantics (every slug must match).
       // Example: `?tag=bug-fix,project-x`. Issue #113.
       tag: z.string().optional(),
+      // Whitelisted sort orders — see SessionSort in session-stats.ts.
+      // Default is `recent` (started_at DESC).
+      sort: z
+        .enum(['recent', 'duration_desc', 'tokens_desc'])
+        .optional()
+        .default('recent'),
     }),
   },
   responses: {

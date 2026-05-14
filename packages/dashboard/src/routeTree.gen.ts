@@ -24,6 +24,7 @@ import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as SessionsIdRouteImport } from './routes/sessions/$id'
 import { Route as ProjectsHashRouteImport } from './routes/projects/$hash'
+import { Route as SessionsIdEventsRouteImport } from './routes/sessions/$id_.events'
 
 const TokensRoute = TokensRouteImport.update({
   id: '/tokens',
@@ -100,6 +101,11 @@ const ProjectsHashRoute = ProjectsHashRouteImport.update({
   path: '/$hash',
   getParentRoute: () => ProjectsRoute,
 } as any)
+const SessionsIdEventsRoute = SessionsIdEventsRouteImport.update({
+  id: '/sessions/$id_/events',
+  path: '/sessions/$id/events',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -117,6 +123,7 @@ export interface FileRoutesByFullPath {
   '/sessions/$id': typeof SessionsIdRoute
   '/projects/': typeof ProjectsIndexRoute
   '/sessions/': typeof SessionsIndexRoute
+  '/sessions/$id/events': typeof SessionsIdEventsRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -133,6 +140,7 @@ export interface FileRoutesByTo {
   '/sessions/$id': typeof SessionsIdRoute
   '/projects': typeof ProjectsIndexRoute
   '/sessions': typeof SessionsIndexRoute
+  '/sessions/$id/events': typeof SessionsIdEventsRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -151,6 +159,7 @@ export interface FileRoutesById {
   '/sessions/$id': typeof SessionsIdRoute
   '/projects/': typeof ProjectsIndexRoute
   '/sessions/': typeof SessionsIndexRoute
+  '/sessions/$id_/events': typeof SessionsIdEventsRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -170,6 +179,7 @@ export interface FileRouteTypes {
     | '/sessions/$id'
     | '/projects/'
     | '/sessions/'
+    | '/sessions/$id/events'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -186,6 +196,7 @@ export interface FileRouteTypes {
     | '/sessions/$id'
     | '/projects'
     | '/sessions'
+    | '/sessions/$id/events'
   id:
     | '__root__'
     | '/'
@@ -203,6 +214,7 @@ export interface FileRouteTypes {
     | '/sessions/$id'
     | '/projects/'
     | '/sessions/'
+    | '/sessions/$id_/events'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -219,6 +231,7 @@ export interface RootRouteChildren {
   TokensRoute: typeof TokensRoute
   SessionsIdRoute: typeof SessionsIdRoute
   SessionsIndexRoute: typeof SessionsIndexRoute
+  SessionsIdEventsRoute: typeof SessionsIdEventsRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -328,6 +341,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsHashRouteImport
       parentRoute: typeof ProjectsRoute
     }
+    '/sessions/$id_/events': {
+      id: '/sessions/$id_/events'
+      path: '/sessions/$id/events'
+      fullPath: '/sessions/$id/events'
+      preLoaderRoute: typeof SessionsIdEventsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -359,6 +379,7 @@ const rootRouteChildren: RootRouteChildren = {
   TokensRoute: TokensRoute,
   SessionsIdRoute: SessionsIdRoute,
   SessionsIndexRoute: SessionsIndexRoute,
+  SessionsIdEventsRoute: SessionsIdEventsRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

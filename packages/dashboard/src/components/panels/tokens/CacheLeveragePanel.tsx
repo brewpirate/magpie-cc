@@ -16,6 +16,7 @@ import { cn } from '@/components/ui/utils'
 import { useTokensCacheLeverage } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
+import { ratioTone } from '@/lib/tone'
 
 function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
   return bucket === 'hour' ? ts.slice(5, 16) : ts.slice(5)
@@ -30,11 +31,9 @@ interface ChartPoint {
   is_spike: boolean
 }
 
+// `rate` here is on a 0–100 scale; {@link ratioTone} expects 0–1.
 function hitRateTone(rate: number): string {
-  if (rate >= 90) return 'text-status-green'
-  if (rate >= 70) return 'text-foreground'
-  if (rate >= 50) return 'text-status-amber'
-  return 'text-status-red'
+  return ratioTone(rate / 100)
 }
 
 function CustomTooltip({

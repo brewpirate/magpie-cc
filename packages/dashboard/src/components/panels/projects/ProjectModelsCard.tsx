@@ -1,18 +1,87 @@
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useProjectModels } from '@/hooks/useQueries'
+import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
 
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1000) return `${(n / 1000).toFixed(0)}K`
-  return String(n)
+interface ModelRow {
+  model: string
+  session_count: number
+  effective_tokens: number
+  cost_usd: number
 }
 
-function fmtCost(n: number): string {
-  return `$${n.toFixed(3)}`
+const MODEL_COLOR_HINT: Array<{ match: RegExp; color: string }> = [
+  { match: /opus/i, color: 'var(--primary)' },
+  { match: /sonnet/i, color: 'var(--color-status-green)' },
+  { match: /haiku/i, color: 'var(--color-status-amber)' },
+  { match: /unknown|null/i, color: 'var(--muted-foreground)' },
+]
+
+const FALLBACK_PALETTE = [
+  'var(--accent)',
+  'var(--color-status-cyan)',
+  'var(--color-status-orange)',
+  'var(--secondary)',
+]
+
+function modelColor(name: string, fallbackIndex: number): string {
+  const hint = MODEL_COLOR_HINT.find((h) => h.match.test(name))
+  return hint
+    ? hint.color
+    : FALLBACK_PALETTE[fallbackIndex % FALLBACK_PALETTE.length]
 }
 
-/** Model breakdown for a project: token share and cost per model. */
+function PieTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean
+  payload?: Array<{ payload?: ModelRow & { color: string; share: number } }>
+}) {
+  if (!(active && payload) || payload.length === 0) return null
+  const row = payload[0]?.payload
+  if (!row) return null
+  return (
+    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+      <div className="mb-1 flex items-center gap-2">
+        <span className="size-2 rounded-sm" style={{ background: row.color }} />
+        <span className="font-mono text-foreground">
+          {shortModel(row.model)}
+        </span>
+      </div>
+      <div className="space-y-0.5 font-mono text-[10px]">
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Effective</span>
+          <span className="text-foreground">
+            {fmtTokens(row.effective_tokens)}
+          </span>
+        </div>
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Sessions</span>
+          <span className="text-foreground">{row.session_count}</span>
+        </div>
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Share</span>
+          <span className="text-foreground">
+            {(row.share * 100).toFixed(1)}%
+          </span>
+        </div>
+        {row.cost_usd > 0 && (
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Cost</span>
+            <span className="text-foreground">{fmtCost(row.cost_usd)}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Model breakdown for a project as a donut + legend — mirrors the tokens
+ * page `TokensByModel` card so the two read as one system.
+ */
 export function ProjectModelsCard({
   hash,
   range,
@@ -21,49 +90,122 @@ export function ProjectModelsCard({
   range: string
 }) {
   const { data, isLoading } = useProjectModels(hash, range)
-
   if (isLoading) return <SkeletonCard />
 
-  const models = data?.models ?? []
+  const models = (data?.models ?? []) as ModelRow[]
   const totalTokens = models.reduce((sum, m) => sum + m.effective_tokens, 0)
+  const visible = models
+    .filter((m) => m.effective_tokens > 0)
+    .map((m, index) => ({
+      ...m,
+      color: modelColor(m.model, index),
+      share: totalTokens > 0 ? m.effective_tokens / totalTokens : 0,
+    }))
+    .sort((a, b) => b.effective_tokens - a.effective_tokens)
+  const dominant = visible[0]
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Models</CardTitle>
-      </CardHeader>
-      {models.length === 0 ? (
-        <p className="py-4 text-center text-muted-foreground text-xs">
-          No data
-        </p>
-      ) : (
-        <div className="space-y-3">
-          {models.map((model) => {
-            const sharePct =
-              totalTokens > 0
-                ? ((model.effective_tokens / totalTokens) * 100).toFixed(0)
-                : '0'
-            return (
-              <div key={model.model} className="space-y-1">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono text-foreground">
-                    {model.model}
+    <Card className="flex h-full flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle>Models</CardTitle>
+            <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
+              {visible.length} model{visible.length === 1 ? '' : 's'}
+              {dominant && (
+                <>
+                  {' '}
+                  · top:{' '}
+                  <span className="text-foreground">
+                    {shortModel(dominant.model)}
                   </span>
-                  <div className="flex gap-2 text-muted-foreground">
-                    <span>{fmtTokens(model.effective_tokens)} tok</span>
-                    <span>{fmtCost(model.cost_usd)}</span>
-                    <span className="text-primary">{sharePct}%</span>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+              {fmtTokens(totalTokens)}
+            </p>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              effective tokens
+            </p>
+          </div>
+        </div>
+      </CardHeader>
+
+      {visible.length === 0 ? (
+        <EmptyState message="No model data" />
+      ) : (
+        <div className="flex flex-1 flex-col gap-3">
+          <div className="relative h-[140px] w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <PieChart>
+                <Pie
+                  data={visible}
+                  dataKey="effective_tokens"
+                  nameKey="model"
+                  innerRadius={42}
+                  outerRadius={62}
+                  paddingAngle={2}
+                  stroke="var(--card)"
+                  strokeWidth={2}
+                  isAnimationActive={false}
+                >
+                  {visible.map((row) => (
+                    <Cell key={row.model} fill={row.color} />
+                  ))}
+                </Pie>
+                <Tooltip content={<PieTooltip />} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+              <span className="font-bold font-mono text-base text-foreground leading-none tabular-nums">
+                {visible.length}
+              </span>
+              <span className="font-mono text-[9px] text-muted-foreground uppercase tracking-wider">
+                models
+              </span>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            {visible.map((row) => (
+              <div key={row.model} className="space-y-1">
+                <div className="flex items-baseline justify-between gap-2 font-mono text-xs">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 rounded-sm"
+                      style={{ background: row.color }}
+                    />
+                    <span
+                      className="truncate text-foreground"
+                      title={row.model}
+                    >
+                      {shortModel(row.model)}
+                    </span>
                   </div>
+                  <span className="shrink-0 text-foreground tabular-nums">
+                    {(row.share * 100).toFixed(0)}%
+                  </span>
                 </div>
-                <div className="h-1 overflow-hidden rounded-full bg-muted">
+                <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
                   <div
-                    className="h-full rounded-full bg-primary/60"
-                    style={{ width: `${sharePct}%` }}
+                    className="h-full rounded-full"
+                    style={{
+                      width: `${(row.share * 100).toFixed(1)}%`,
+                      background: row.color,
+                    }}
                   />
                 </div>
+                <div className="flex gap-x-3 font-mono text-[10px] text-muted-foreground">
+                  <span>{fmtTokens(row.effective_tokens)} eff</span>
+                  <span>{row.session_count} sessions</span>
+                  {row.cost_usd > 0 && <span>{fmtCost(row.cost_usd)}</span>}
+                </div>
               </div>
-            )
-          })}
+            ))}
+          </div>
         </div>
       )}
     </Card>

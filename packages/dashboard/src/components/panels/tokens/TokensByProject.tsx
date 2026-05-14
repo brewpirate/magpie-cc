@@ -5,7 +5,7 @@ import { SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useTokensByProject } from '@/hooks/useQueries'
 import type { TokensByProjectRow, TokensQuery } from '@/lib/api'
-import { fmtCost, fmtTokens } from '@/lib/format'
+import { fmtCost, fmtTokens, splitCwd } from '@/lib/format'
 
 const PROJECT_PALETTE = [
   'var(--primary)',
@@ -32,20 +32,6 @@ function hashColor(seed: string): string {
 function colorSeed(cwd: string): string {
   const lastSlash = cwd.lastIndexOf('/')
   return lastSlash === -1 ? cwd : cwd.slice(lastSlash + 1)
-}
-
-function shortCwd(c: string): string {
-  return c.replace(/^\/(?:home|Users)\/[^/]+/, '~')
-}
-
-function splitCwd(c: string): { parent: string; name: string } {
-  const short = shortCwd(c)
-  const lastSlash = short.lastIndexOf('/')
-  if (lastSlash === -1) return { parent: '', name: short }
-  return {
-    parent: `${short.slice(0, lastSlash)}/`,
-    name: short.slice(lastSlash + 1),
-  }
 }
 
 function cacheLeverage(raw: number, effective: number): number | null {

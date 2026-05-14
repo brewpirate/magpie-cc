@@ -10,6 +10,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useSessionOutcomes } from '@/hooks/useQueries'
+import { ratioTone } from '@/lib/tone'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/formatters'
 import type { OutcomeDay } from '@/lib/schemas'
@@ -30,13 +31,6 @@ const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   truncated: 'Truncated',
   rate_limited: 'Rate limited',
   errored: 'Errored',
-}
-
-function successTone(rate: number): string {
-  if (rate >= 0.9) return 'text-status-green'
-  if (rate >= 0.7) return 'text-foreground'
-  if (rate >= 0.5) return 'text-status-amber'
-  return 'text-status-red'
 }
 
 function ChartTooltipContent({
@@ -119,7 +113,7 @@ export function SessionOutcomesCard({ range }: { range: Range }) {
               <p
                 className={cn(
                   'font-bold font-mono text-3xl leading-none tabular-nums',
-                  successTone(successRate),
+                  ratioTone(successRate),
                 )}
               >
                 {Math.round(successRate * 100)}

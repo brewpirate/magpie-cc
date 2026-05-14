@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { AccountSwitcherCard } from '@/components/panels/command/AccountSwitcherCard'
 import { AgentFanoutCard } from '@/components/panels/command/AgentFanoutCard'
 import { AttentionBar } from '@/components/panels/command/AttentionBar'
@@ -8,6 +9,7 @@ import { EditAcceptanceCard } from '@/components/panels/command/EditAcceptanceCa
 import { HookActivityCard } from '@/components/panels/command/HookActivityCard'
 import { KpiRow } from '@/components/panels/command/KpiRow'
 import { LiveSessionsCard } from '@/components/panels/command/LiveSessionsCard'
+import { LongestSessionTile } from '@/components/panels/main/LongestSessionTile'
 import { PressurePanel } from '@/components/panels/command/PressurePanel'
 import { ProductivityCard } from '@/components/panels/command/ProductivityCard'
 import { ProjectBreakdownCard } from '@/components/panels/command/ProjectBreakdownCard'
@@ -16,6 +18,8 @@ import { SystemHealthStrip } from '@/components/panels/command/SystemHealthStrip
 import { ToolLatencyCard } from '@/components/panels/command/ToolLatencyCard'
 import { TokensTimeline } from '@/components/panels/tokens/TokensTimeline'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
+import { SectionLabel } from '@/components/ui/SectionLabel'
+import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import type { TokensQuery } from '@/lib/schemas'
 
 type Range = 'today' | '24h' | '7d' | '30d'
@@ -26,27 +30,19 @@ export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>) => ({
     range: VALID_RANGES.includes(search.range as Range)
       ? (search.range as Range)
-      : ('7d' as const),
+      : (getPersistedRange(VALID_RANGES) ?? ('7d' as const)),
   }),
   component: CommandPage,
 })
 
-function SectionLabel({ label, hint }: { label: string; hint?: string }) {
-  return (
-    <div className="flex items-center gap-3 pb-3">
-      <span aria-hidden className="size-1.5 rounded-full bg-primary" />
-      <span className="kicker">{label}</span>
-      {hint && (
-        <span className="font-mono text-muted-foreground text-xs">{hint}</span>
-      )}
-      <span className="ml-1 flex-1 border-border border-t" />
-    </div>
-  )
-}
-
 function CommandPage() {
   const { range } = Route.useSearch()
   const navigate = useNavigate({ from: '/' })
+
+  // Persist the active range so other pages open in the same window.
+  useEffect(() => {
+    setPersistedRange(range)
+  }, [range])
 
   const onRangeChange = (next: TokensQuery) => {
     if ('range' in next) {
@@ -79,6 +75,15 @@ function CommandPage() {
           </div>
           <div className="col-span-12 lg:col-span-7">
             <LiveSessionsCard />
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <SectionLabel label="Highlights" hint="all time" />
+        <div className="grid grid-cols-12 gap-4">
+          <div className="col-span-12 sm:col-span-6 xl:col-span-4">
+            <LongestSessionTile range="all" />
           </div>
         </div>
       </section>

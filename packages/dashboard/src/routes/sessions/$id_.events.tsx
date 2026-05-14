@@ -1,0 +1,231 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { createFileRoute, Link } from '@tanstack/react-router'
+import { ArrowLeft } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ConversationPane } from '@/components/panels/sessions/ConversationPane'
+import {
+  Timeline,
+  type TimelineMode,
+} from '@/components/panels/sessions/Timeline'
+import { cn } from '@/components/ui/utils'
+import { api, type SessionEvent } from '@/lib/api'
+
+type LiveState = 'connecting' | 'live' | 'idle' | 'off'
+
+const SESSION_CONVERSATION_LIMIT = 5_000
+
+export const Route = createFileRoute('/sessions/$id_/events')({
+  component: SessionEventsPage,
+})
+
+/**
+ * Full per-event firehose for a session, split out from the session overview
+ * page so it can be opened on demand. Same query key as the overview's data
+ * fetch, so navigating between the two doesn't refetch — React Query reuses
+ * the cached events. The SSE connection only opens while this page is mounted.
+ */
+function SessionEventsPage() {
+  const { id } = Route.useParams()
+  const queryClient = useQueryClient()
+  const [liveState, setLiveState] = useState<LiveState>('off')
+  // Brushing scopes the firehose to a slice of the timeline. Lives as page-
+  // local state — URL persistence would let users share a brushed link, but
+  // is out of scope for the initial split.
+  const [brushRange, setBrushRange] = useState<{
+    start: number
+    end: number
+  } | null>(null)
+  const [timelineMode, setTimelineMode] = useState<TimelineMode>('counts')
+
+  const queryKey = useMemo(() => ['session-conversation', id], [id])
+  const { data, isLoading, error } = useQuery({
+    queryKey,
+    queryFn: () =>
+      api.sessionConversation(id, { limit: SESSION_CONVERSATION_LIMIT }),
+    staleTime: 30_000,
+  })
+
+  useEffect(() => {
+    if (!data) return
+    const since = data.events.length
+    const url = `/api/sessions/${id}/conversation/stream?since_index=${since}`
+    const eventSource = new EventSource(url)
+    setLiveState('connecting')
+
+    eventSource.addEventListener('ready', () => setLiveState('live'))
+
+    eventSource.addEventListener('event', (event) => {
+      try {
+        const parsed = JSON.parse((event as MessageEvent).data) as SessionEvent
+        queryClient.setQueryData<typeof data>(queryKey, (prev) => {
+          if (!prev) return prev
+          if (
+            prev.events.some((row) => row.event_index === parsed.event_index)
+          ) {
+            return prev
+          }
+          return {
+            ...prev,
+            total: prev.total + 1,
+            events: [...prev.events, parsed],
+          }
+        })
+      } catch {
+        /* malformed message — ignore */
+      }
+    })
+
+    eventSource.addEventListener('idle', () => {
+      setLiveState('idle')
+      eventSource.close()
+    })
+
+    eventSource.addEventListener('end', () => {
+      setLiveState('off')
+      eventSource.close()
+    })
+
+    eventSource.addEventListener('error', () => {
+      if (eventSource.readyState === EventSource.CLOSED) setLiveState('off')
+    })
+
+    return () => {
+      eventSource.close()
+      setLiveState('off')
+    }
+  }, [id, data, data?.events.length, queryClient, queryKey])
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <div className="mx-auto max-w-screen-2xl space-y-3 px-6 py-6">
+        <div className="flex items-center justify-between">
+          <Link
+            to="/sessions/$id"
+            params={{ id }}
+            className="inline-flex items-center gap-1.5 font-mono text-muted-foreground text-xs hover:text-foreground"
+          >
+            <ArrowLeft size={12} aria-hidden />
+            back to overview
+          </Link>
+          <div className="flex items-center gap-2 font-mono text-xs">
+            <LiveIndicator state={liveState} />
+            {data && (
+              <span className="text-muted-foreground">
+                {data.total.toLocaleString()} events
+              </span>
+            )}
+          </div>
+        </div>
+
+        {isLoading && (
+          <div className="font-mono text-muted-foreground text-sm">
+            Loading conversation…
+          </div>
+        )}
+        {error && (
+          <div className="font-mono text-status-red text-sm">
+            Failed to load:{' '}
+            {error instanceof Error ? error.message : String(error)}
+          </div>
+        )}
+        {data && data.events.length === 0 && (
+          <div className="font-mono text-muted-foreground text-sm">
+            No events in this session.
+          </div>
+        )}
+        {data && data.events.length > 0 && (
+          <EventsBody
+            sessionId={id}
+            events={data.events}
+            brushRange={brushRange}
+            onBrushChange={setBrushRange}
+            mode={timelineMode}
+            onModeChange={setTimelineMode}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+interface EventsBodyProps {
+  sessionId: string
+  events: readonly SessionEvent[]
+  brushRange: { start: number; end: number } | null
+  onBrushChange: (range: { start: number; end: number } | null) => void
+  mode: TimelineMode
+  onModeChange: (mode: TimelineMode) => void
+}
+
+/**
+ * Timeline + brush-aware firehose. Brushing the chart narrows the
+ * `ConversationPane` to a contiguous event-index slice. The pane key is
+ * the slice bounds so brushing forces a fresh virtualiser pass — without
+ * this, the auto-follow logic gets confused when the underlying array
+ * changes shape mid-scroll.
+ */
+function EventsBody({
+  sessionId,
+  events,
+  brushRange,
+  onBrushChange,
+  mode,
+  onModeChange,
+}: EventsBodyProps) {
+  const visibleEvents = useMemo(() => {
+    if (!brushRange) return events
+    return events.slice(brushRange.start, brushRange.end + 1)
+  }, [events, brushRange])
+
+  return (
+    <>
+      <Timeline
+        sessionId={sessionId}
+        events={events}
+        brushRange={brushRange}
+        onBrushChange={onBrushChange}
+        mode={mode}
+        onModeChange={onModeChange}
+        onOpenAgent={() => {
+          /* lanes-mode click is a no-op on this page — the overview owns
+             the subagent drawer */
+        }}
+      />
+      {brushRange && (
+        <div className="flex items-center justify-between rounded-lg border border-primary/30 bg-primary/5 px-3 py-1.5 font-mono text-primary text-xs">
+          <span>
+            scoped to {visibleEvents.length.toLocaleString()} of{' '}
+            {events.length.toLocaleString()} events
+          </span>
+          <button
+            type="button"
+            onClick={() => onBrushChange(null)}
+            className="text-primary/80 transition-colors hover:text-primary"
+          >
+            reset
+          </button>
+        </div>
+      )}
+      <ConversationPane
+        key={brushRange ? `${brushRange.start}-${brushRange.end}` : 'full'}
+        events={visibleEvents}
+      />
+    </>
+  )
+}
+
+function LiveIndicator({ state }: { state: LiveState }) {
+  if (state === 'off') return null
+  let label = 'idle'
+  if (state === 'connecting') label = 'connecting'
+  else if (state === 'live') label = 'live'
+  let dotClass = 'bg-muted-foreground/60'
+  if (state === 'live') dotClass = 'bg-status-green animate-pulse'
+  else if (state === 'connecting') dotClass = 'bg-status-amber animate-pulse'
+  return (
+    <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+      <span className={cn('size-1.5 rounded-full', dotClass)} />
+      {label}
+    </span>
+  )
+}

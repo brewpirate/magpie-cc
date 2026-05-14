@@ -1,0 +1,513 @@
+import { useMemo } from 'react'
+import {
+  Area,
+  AreaChart,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import type { SessionEvent } from '@/lib/api'
+import { fmtTokens } from '@/lib/format'
+
+interface ContextSlice {
+  key: 'system' | 'messages' | 'buffer' | 'free'
+  label: string
+  tokens: number
+  color: string
+}
+
+function ContextPieTooltip({
+  active,
+  payload,
+  windowTokens,
+}: {
+  active?: boolean
+  payload?: Array<{ payload?: ContextSlice }>
+  windowTokens: number
+}) {
+  if (!(active && payload) || payload.length === 0) return null
+  const slice = payload[0]?.payload
+  if (!slice) return null
+  const share = windowTokens > 0 ? (slice.tokens / windowTokens) * 100 : 0
+  return (
+    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+      <div className="mb-1 flex items-center gap-2">
+        <span
+          className="size-2 rounded-sm"
+          style={{ background: slice.color }}
+          aria-hidden
+        />
+        <span className="font-mono text-foreground">{slice.label}</span>
+      </div>
+      <div className="space-y-0.5 font-mono">
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Tokens</span>
+          <span className="text-foreground">{fmtTokens(slice.tokens)}</span>
+        </div>
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Of window</span>
+          <span className="text-foreground">{share.toFixed(1)}%</span>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Standard Claude context window. Sonnet/Opus 4 default to 200K; the 1M
+ * variants (e.g. `claude-opus-4-7[1m]`) get 5× that. We pick which one
+ * applies to *this* session via {@link detectContextWindow} below — model
+ * id alone is unreliable because dashes drop the bracket suffix, so peak
+ * observed usage is the tiebreaker.
+ */
+const CONTEXT_WINDOW_DEFAULT = 200_000
+const CONTEXT_WINDOW_LARGE = 1_000_000
+
+/**
+ * Autocompact reserves space at the top of the context window so Claude has
+ * room to write its summary before the prior turn is truncated. ~33K is the
+ * observed empirical buffer for the 200K window; we keep the same absolute
+ * size in 1M mode (the reservation is about summary length, not a fraction).
+ */
+const AUTOCOMPACT_BUFFER_TOKENS = 33_000
+
+/**
+ * Why we settled on a particular context window — surfaced to the operator
+ * so they can sanity-check the detection. Ordered roughly from strongest
+ * to weakest signal.
+ */
+export type ContextDetectionReason =
+  | 'observed-overflow' // a single turn carried > 200K → must be 1M mode
+  | 'observed-autocompact-1m' // saw a big drop near the 1M ceiling
+  | 'observed-autocompact-200k' // saw a big drop near the 200K ceiling
+  | 'model-1m' // the model id carries a 1m marker
+  | 'default' // no evidence — 200K is the safer assumption
+
+interface AutocompactDrop {
+  peakBefore: number
+}
+
+/** Minimum absolute drop (tokens) between two consecutive events to register as a compaction. */
+const AUTOCOMPACT_MIN_DROP_TOKENS = 50_000
+
+/** Minimum proportional drop (0-1) to register — guards against routine context churn. */
+const AUTOCOMPACT_MIN_DROP_FRACTION = 0.4
+
+/** Peak threshold above which an autocompact event proves 1M-mode (no other window holds that much). */
+const LARGE_WINDOW_AUTOCOMPACT_FLOOR = 800_000
+
+/** Peak threshold above which an autocompact event is consistent with the 200K ceiling. */
+const SMALL_WINDOW_AUTOCOMPACT_FLOOR = 150_000
+
+export function findAutocompactDrops(
+  series: ReadonlyArray<{ idx: number; total: number }>,
+): AutocompactDrop[] {
+  const drops: AutocompactDrop[] = []
+  for (let i = 1; i < series.length; i++) {
+    const prev = series[i - 1].total
+    const curr = series[i].total
+    const dropAmount = prev - curr
+    if (
+      dropAmount >= AUTOCOMPACT_MIN_DROP_TOKENS &&
+      dropAmount >= prev * AUTOCOMPACT_MIN_DROP_FRACTION
+    ) {
+      drops.push({ peakBefore: prev })
+    }
+  }
+  return drops
+}
+
+function modelIdSuggests1m(modelIds: readonly string[]): boolean {
+  for (const id of modelIds) {
+    if (/1m\b|\[1m\]|-1m/iu.test(id)) return true
+  }
+  return false
+}
+
+/**
+ * Pick a context window for this session, layering the signals from strongest
+ * to weakest:
+ *
+ *   1. A single turn observed above 200K → conclusively 1M mode.
+ *   2. An autocompact-style drop near the 1M ceiling (peak ≥ 800K) → 1M.
+ *   3. An autocompact-style drop near the 200K ceiling (150K ≤ peak ≤ 200K) → 200K.
+ *   4. Any model id carrying a `1m` marker → 1M.
+ *   5. Default to 200K — the conservative choice when peak < 150K and no
+ *      compaction has fired.
+ *
+ * The `reason` returned lets the UI explain its conclusion so the operator
+ * can challenge it when something looks wrong.
+ */
+export function detectContextWindow(opts: {
+  modelIds: readonly string[]
+  growthSeries: ReadonlyArray<{ idx: number; total: number }>
+  peakUsedTokens: number
+}): { window: number; reason: ContextDetectionReason } {
+  if (opts.peakUsedTokens > CONTEXT_WINDOW_DEFAULT) {
+    return { window: CONTEXT_WINDOW_LARGE, reason: 'observed-overflow' }
+  }
+
+  const drops = findAutocompactDrops(opts.growthSeries)
+  let maxAutocompactPeak = 0
+  for (const drop of drops) {
+    if (drop.peakBefore > maxAutocompactPeak)
+      maxAutocompactPeak = drop.peakBefore
+  }
+  if (maxAutocompactPeak >= LARGE_WINDOW_AUTOCOMPACT_FLOOR) {
+    return { window: CONTEXT_WINDOW_LARGE, reason: 'observed-autocompact-1m' }
+  }
+  if (maxAutocompactPeak >= SMALL_WINDOW_AUTOCOMPACT_FLOOR) {
+    return {
+      window: CONTEXT_WINDOW_DEFAULT,
+      reason: 'observed-autocompact-200k',
+    }
+  }
+
+  if (modelIdSuggests1m(opts.modelIds)) {
+    return { window: CONTEXT_WINDOW_LARGE, reason: 'model-1m' }
+  }
+
+  return { window: CONTEXT_WINDOW_DEFAULT, reason: 'default' }
+}
+
+const DETECTION_REASON_LABEL: Record<ContextDetectionReason, string> = {
+  'observed-overflow': 'inferred from peak > 200K',
+  'observed-autocompact-1m': 'inferred from autocompact near 1M',
+  'observed-autocompact-200k': 'inferred from autocompact near 200K',
+  'model-1m': 'inferred from model id',
+  default: 'assumed default',
+}
+
+interface ContextStats {
+  systemOverheadTokens: number
+  peakMessagesTokens: number
+  autocompactBufferTokens: number
+  freeSpaceTokens: number
+  /** Highest single-turn context observed across the session. */
+  peakUsedTokens: number
+  /** Where the peak landed as a fraction of {@link contextWindowTokens}. */
+  peakUsedPct: number
+  /** Per-event running context size for the growth chart. */
+  growthSeries: Array<{ idx: number; total: number }>
+  /** Active window size we settled on (200K or 1M) — surfaced in the UI. */
+  contextWindowTokens: number
+  /** Why we picked that window size — surfaced as a hint below the headline. */
+  detectionReason: ContextDetectionReason
+}
+
+function computeContextStats(
+  events: readonly SessionEvent[],
+  sessionModelId: string | null,
+): ContextStats | null {
+  if (events.length === 0) return null
+
+  // System overhead = the static base (system prompt + tool schemas) that's
+  // always loaded. With prompt caching, this is what shows up as
+  // `cache_read_input_tokens` on every turn after the first; the minimum
+  // non-zero value approximates the floor. Falling back to the first event's
+  // input_tokens caught one specific case (no caching) but mis-fired on
+  // sessions where the first event was a tiny assistant continuation.
+  let systemOverheadTokens = 0
+  for (const event of events) {
+    const usage = event.message?.usage
+    if (!usage) continue
+    const cacheRead = usage.cache_read_input_tokens ?? 0
+    if (cacheRead === 0) continue
+    if (systemOverheadTokens === 0 || cacheRead < systemOverheadTokens) {
+      systemOverheadTokens = cacheRead
+    }
+  }
+  // No caching at all — fall back to the smallest non-zero `input_tokens`,
+  // which still gives a lower bound on the static load.
+  if (systemOverheadTokens === 0) {
+    for (const event of events) {
+      const input = event.message?.usage?.input_tokens ?? 0
+      if (input === 0) continue
+      if (systemOverheadTokens === 0 || input < systemOverheadTokens) {
+        systemOverheadTokens = input
+      }
+    }
+  }
+
+  // Per-turn context = input + cache_read + cache_create. Track the peak
+  // across the session because autocompact resets and we want to surface the
+  // worst-case pressure the operator hit. Collect every distinct model id we
+  // observe per turn — server-stored model strings sometimes drop the
+  // bracketed `[1m]` suffix that's still present on the wire-level value,
+  // and either source is fair game for the detector.
+  let peakUsedTokens = 0
+  const growthSeries: Array<{ idx: number; total: number }> = []
+  const observedModelIds = new Set<string>()
+  if (sessionModelId != null && sessionModelId.length > 0) {
+    observedModelIds.add(sessionModelId)
+  }
+  let idx = 0
+  for (const event of events) {
+    const eventModel = (event.message as { model?: string } | undefined)?.model
+    if (typeof eventModel === 'string' && eventModel.length > 0) {
+      observedModelIds.add(eventModel)
+    }
+    const usage = event.message?.usage
+    if (!usage) continue
+    const total =
+      (usage.input_tokens ?? 0) +
+      (usage.cache_read_input_tokens ?? 0) +
+      (usage.cache_creation_input_tokens ?? 0)
+    if (total > peakUsedTokens) peakUsedTokens = total
+    growthSeries.push({ idx, total })
+    idx++
+  }
+
+  const { window: contextWindowTokens, reason: detectionReason } =
+    detectContextWindow({
+      modelIds: [...observedModelIds],
+      growthSeries,
+      peakUsedTokens,
+    })
+  const peakMessagesTokens = Math.max(0, peakUsedTokens - systemOverheadTokens)
+  const freeSpaceTokens = Math.max(
+    0,
+    contextWindowTokens -
+      systemOverheadTokens -
+      peakMessagesTokens -
+      AUTOCOMPACT_BUFFER_TOKENS,
+  )
+  const peakUsedPct = (peakUsedTokens / contextWindowTokens) * 100
+
+  return {
+    systemOverheadTokens,
+    peakMessagesTokens,
+    autocompactBufferTokens: AUTOCOMPACT_BUFFER_TOKENS,
+    freeSpaceTokens,
+    peakUsedTokens,
+    peakUsedPct,
+    growthSeries,
+    contextWindowTokens,
+    detectionReason,
+  }
+}
+
+export interface ContextWindowCardProps {
+  events: readonly SessionEvent[]
+  /**
+   * Model id from the session row — used to detect 1M-context variants
+   * before we have observed evidence (e.g. early in a long-running session).
+   */
+  modelId: string | null
+}
+
+/**
+ * Context-window pressure card — mirrors the reference dashboard's "Context
+ * Window" hero, scoped to the data we have on hand (per-event `usage`
+ * blocks from the conversation fetch). Surfaces the worst-case pressure the
+ * session hit so the operator can see when an autocompact was inevitable
+ * vs. when it was the agent's own fault.
+ */
+export function ContextWindowCard({ events, modelId }: ContextWindowCardProps) {
+  const stats = useMemo(
+    () => computeContextStats(events, modelId),
+    [events, modelId],
+  )
+
+  if (!stats) {
+    return (
+      <div
+        id="card-context-window"
+        className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
+      >
+        <CardKicker>Context window</CardKicker>
+        <p className="mt-2 font-mono text-muted-foreground text-xs">
+          No usage data yet.
+        </p>
+      </div>
+    )
+  }
+
+  const isOverThreshold = stats.peakUsedTokens > stats.contextWindowTokens
+
+  const slices: ContextSlice[] = (
+    [
+      {
+        key: 'system',
+        label: 'System overhead',
+        tokens: stats.systemOverheadTokens,
+        color: 'var(--primary)',
+      },
+      {
+        key: 'messages',
+        label: 'Messages (peak)',
+        tokens: stats.peakMessagesTokens,
+        color: 'var(--color-status-green)',
+      },
+      {
+        key: 'buffer',
+        label: 'Autocompact buffer',
+        tokens: stats.autocompactBufferTokens,
+        color: 'var(--color-status-amber)',
+      },
+      {
+        key: 'free',
+        label: 'Free space',
+        tokens: stats.freeSpaceTokens,
+        color: 'var(--muted-foreground)',
+      },
+    ] satisfies ContextSlice[]
+  ).filter((slice) => slice.tokens > 0)
+
+  return (
+    <div
+      id="card-context-window"
+      className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
+    >
+      <div className="flex items-baseline justify-between">
+        <CardKicker>Context window</CardKicker>
+        <span className="font-mono text-[10px] text-muted-foreground/70">
+          peak observed · {DETECTION_REASON_LABEL[stats.detectionReason]}
+        </span>
+      </div>
+
+      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
+        <div className="relative mx-auto h-[180px] w-[180px] md:mx-0">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={slices}
+                dataKey="tokens"
+                nameKey="label"
+                innerRadius={55}
+                outerRadius={80}
+                paddingAngle={2}
+                stroke="var(--card)"
+                strokeWidth={2}
+                isAnimationActive={false}
+              >
+                {slices.map((slice) => (
+                  <Cell key={slice.key} fill={slice.color} />
+                ))}
+              </Pie>
+              <Tooltip
+                content={
+                  <ContextPieTooltip windowTokens={stats.contextWindowTokens} />
+                }
+                cursor={false}
+              />
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+            <span
+              className={`font-bold font-mono text-2xl leading-none tabular-nums ${
+                isOverThreshold ? 'text-status-red' : 'text-foreground'
+              }`}
+            >
+              {Math.round(stats.peakUsedPct)}%
+            </span>
+            <span className="mt-0.5 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+              of {fmtTokens(stats.contextWindowTokens)}
+            </span>
+          </div>
+        </div>
+
+        <dl className="flex flex-col justify-center space-y-2 font-mono text-xs">
+          <BreakdownRow
+            color="bg-primary"
+            label="System overhead"
+            tokens={stats.systemOverheadTokens}
+          />
+          <BreakdownRow
+            color="bg-status-green"
+            label="Messages (peak)"
+            tokens={stats.peakMessagesTokens}
+          />
+          <BreakdownRow
+            color="bg-status-amber"
+            label="Autocompact buffer"
+            tokens={stats.autocompactBufferTokens}
+          />
+          <BreakdownRow
+            color="bg-muted-foreground"
+            label="Free space"
+            tokens={stats.freeSpaceTokens}
+          />
+        </dl>
+      </div>
+
+      {stats.growthSeries.length > 1 && (
+        <div className="mt-4">
+          <p className="mb-1 font-mono text-[11px] text-muted-foreground/70 uppercase tracking-wider">
+            Context growth
+          </p>
+          <div className="h-20 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={stats.growthSeries}
+                margin={{ top: 2, right: 2, left: 2, bottom: 2 }}
+              >
+                <defs>
+                  <linearGradient
+                    id="context-growth-fill"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop
+                      offset="0%"
+                      stopColor="var(--primary)"
+                      stopOpacity={0.4}
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor="var(--primary)"
+                      stopOpacity={0.05}
+                    />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="idx" hide />
+                <YAxis hide domain={[0, stats.contextWindowTokens]} />
+                <Area
+                  type="monotone"
+                  dataKey="total"
+                  stroke="var(--primary)"
+                  strokeWidth={1.5}
+                  fill="url(#context-growth-fill)"
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function CardKicker({ children }: { children: React.ReactNode }) {
+  return (
+    <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+      {children}
+    </span>
+  )
+}
+
+function BreakdownRow({
+  color,
+  label,
+  tokens,
+}: {
+  color: string
+  label: string
+  tokens: number
+}) {
+  return (
+    <div className="flex items-center justify-between text-muted-foreground">
+      <span className="flex items-center gap-2">
+        <span className={`size-2 rounded-sm ${color}`} aria-hidden />
+        {label}
+      </span>
+      <span className="text-foreground">{fmtTokens(tokens)}</span>
+    </div>
+  )
+}

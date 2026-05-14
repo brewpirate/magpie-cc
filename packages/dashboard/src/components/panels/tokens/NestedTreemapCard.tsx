@@ -19,7 +19,7 @@ import {
   useToolLatency,
 } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-import { fmtTokens } from '@/lib/format'
+import { fmtTokens, shortenToolName, shortModel } from '@/lib/format'
 
 type GroupBy = 'project' | 'model' | 'sessions' | 'tools'
 type Metric = 'effective' | 'total'
@@ -102,7 +102,7 @@ function useTreemapData(
     const models = (modelResult.data?.models ?? []) as ModelData[]
     return {
       data: models.map((m) => ({
-        name: m.model.replace(/^claude-/, '').replace(/-\d{8}$/, ''),
+        name: shortModel(m.model),
         size:
           metric === 'effective' ? (m.effective_tokens ?? 0) : (m.tokens ?? 0),
       })),
@@ -135,7 +135,7 @@ function useTreemapData(
   const tools = (toolsResult.data?.tools ?? []) as ToolData[]
   return {
     data: tools.map((t) => ({
-      name: t.tool_name.replace(/^mcp__/, 'mcp/'),
+      name: shortenToolName(t.tool_name),
       size: t.call_count,
     })),
     isLoading: false,

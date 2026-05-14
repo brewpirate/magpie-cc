@@ -1,0 +1,318 @@
+import { GitBranch, GitCommit, GitMerge, Upload } from 'lucide-react'
+import { useMemo } from 'react'
+import type { SessionEvent } from '@/lib/api'
+
+interface GitStats {
+  commits: number
+  pushes: number
+  pulls: number
+  merges: number
+  /** Per-file Edit/MultiEdit op counts. Drives the top-files mini-list. */
+  filesEdited: Map<string, number>
+  /** Files first surfaced via Write — net-new to the repo. */
+  filesWritten: Set<string>
+  editOps: number
+  writeOps: number
+}
+
+interface ToolUseBlock {
+  type: 'tool_use'
+  name?: string
+  input?: Record<string, unknown>
+}
+
+function isToolUseBlock(block: unknown): block is ToolUseBlock {
+  return (
+    typeof block === 'object' &&
+    block !== null &&
+    (block as { type?: unknown }).type === 'tool_use'
+  )
+}
+
+/**
+ * Walks the conversation's tool_use blocks and tallies the git/file
+ * activity that happened during this session. Bash commands are matched on
+ * leading-token heuristics — `git commit -m …` counts; piped or quoted
+ * mentions of "git commit" inside a larger script don't. File counts go
+ * through `Set` so the same file edited five times in a row still surfaces
+ * as one touched file alongside the higher op count.
+ */
+function aggregateGit(events: readonly SessionEvent[]): GitStats {
+  const stats: GitStats = {
+    commits: 0,
+    pushes: 0,
+    pulls: 0,
+    merges: 0,
+    filesEdited: new Map(),
+    filesWritten: new Set(),
+    editOps: 0,
+    writeOps: 0,
+  }
+
+  const commitPattern = /^\s*git\s+commit\b/u
+  const pushPattern = /^\s*git\s+push\b/u
+  const pullPattern = /^\s*git\s+pull\b/u
+  const mergePattern = /^\s*git\s+merge\b/u
+
+  for (const event of events) {
+    const content = event.message?.content
+    if (!Array.isArray(content)) continue
+    for (const block of content) {
+      if (!isToolUseBlock(block)) continue
+      const name = block.name
+      const input = block.input ?? {}
+
+      if (name === 'Bash') {
+        const command = typeof input.command === 'string' ? input.command : ''
+        // A single Bash invocation can chain commits with &&; count each
+        // leading-position match so a HEREDOC chain like
+        // `git add … && git commit -m …` still scores one commit.
+        for (const segment of command.split(/&&|;|\n/u)) {
+          if (commitPattern.test(segment)) stats.commits++
+          if (pushPattern.test(segment)) stats.pushes++
+          if (pullPattern.test(segment)) stats.pulls++
+          if (mergePattern.test(segment)) stats.merges++
+        }
+      } else if (name === 'Edit' || name === 'MultiEdit') {
+        stats.editOps++
+        const path =
+          typeof input.file_path === 'string' ? input.file_path : null
+        if (path != null) {
+          stats.filesEdited.set(path, (stats.filesEdited.get(path) ?? 0) + 1)
+        }
+      } else if (name === 'Write') {
+        stats.writeOps++
+        const path =
+          typeof input.file_path === 'string' ? input.file_path : null
+        if (path != null) {
+          stats.filesWritten.add(path)
+          // Count a Write as an "edit op" against the file too, so the
+          // top-files list reflects total touches — a new file edited 3
+          // times after creation ranks above one edited once.
+          stats.filesEdited.set(path, (stats.filesEdited.get(path) ?? 0) + 1)
+        }
+      }
+    }
+  }
+
+  return stats
+}
+
+export interface GitStatsCardProps {
+  events: readonly SessionEvent[]
+  branch: string | null
+}
+
+/**
+ * Git / file-system activity for the session, derived from Bash + Edit +
+ * Write tool calls. Sits alongside the agent / skill / task cards so the
+ * operator can see "what did this session actually *change* in the repo"
+ * without scrolling the event log. Counts are conservative — a commit
+ * inside a heredoc body or quoted string would be missed.
+ */
+const TOP_FILES_LIMIT = 5
+
+function shortenPath(path: string): string {
+  // Collapse common home prefixes to `~` so paths fit the narrow card.
+  return path.replace(/^\/(?:home|Users)\/[^/]+/u, '~')
+}
+
+function basename(path: string): string {
+  const slash = path.lastIndexOf('/')
+  return slash === -1 ? path : path.slice(slash + 1)
+}
+
+export function GitStatsCard({ events, branch }: GitStatsCardProps) {
+  const stats = useMemo(() => aggregateGit(events), [events])
+
+  const filesTouched = useMemo(() => {
+    const set = new Set<string>()
+    for (const path of stats.filesEdited.keys()) set.add(path)
+    for (const path of stats.filesWritten) set.add(path)
+    return set.size
+  }, [stats])
+
+  const topFiles = useMemo(() => {
+    const rows: Array<{ path: string; count: number; isNew: boolean }> = []
+    for (const [path, count] of stats.filesEdited) {
+      rows.push({ path, count, isNew: stats.filesWritten.has(path) })
+    }
+    rows.sort((a, b) => b.count - a.count || a.path.localeCompare(b.path))
+    return rows.slice(0, TOP_FILES_LIMIT)
+  }, [stats])
+
+  const maxFileCount = topFiles[0]?.count ?? 0
+
+  const repoActions = stats.commits + stats.pushes + stats.pulls + stats.merges
+  const fileActivity = stats.editOps + stats.writeOps
+  const hasAnyActivity = repoActions + fileActivity > 0
+
+  return (
+    <div className="rounded-xl border border-border bg-card p-5">
+      <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+        Git activity
+      </span>
+
+      {branch != null && (
+        <div className="mt-2 flex items-center gap-1.5 font-mono text-xs">
+          <GitBranch
+            size={12}
+            className="text-muted-foreground/60"
+            aria-hidden
+          />
+          <span className="truncate text-primary">{branch}</span>
+        </div>
+      )}
+
+      {!hasAnyActivity ? (
+        <p className="mt-3 font-mono text-muted-foreground text-xs">
+          No git or file activity recorded.
+        </p>
+      ) : (
+        <>
+          {fileActivity > 0 && (
+            <div className="mt-4 space-y-1">
+              <div className="font-semibold text-2xl text-foreground tabular-nums">
+                {stats.editOps.toLocaleString()}
+                <span className="ml-1.5 font-normal font-mono text-muted-foreground text-xs">
+                  edits
+                </span>
+              </div>
+              <p className="font-mono text-muted-foreground text-xs">
+                across{' '}
+                <span className="text-foreground tabular-nums">
+                  {filesTouched.toLocaleString()}
+                </span>{' '}
+                {filesTouched === 1 ? 'file' : 'files'}
+                {stats.filesWritten.size > 0 && (
+                  <>
+                    {' · '}
+                    <span className="text-status-cyan tabular-nums">
+                      {stats.filesWritten.size}
+                    </span>{' '}
+                    new
+                  </>
+                )}
+              </p>
+            </div>
+          )}
+
+          {repoActions > 0 && (
+            <div className="mt-4 flex flex-wrap gap-x-3 gap-y-1.5 font-mono text-xs">
+              {stats.commits > 0 && (
+                <RepoChip
+                  icon={GitCommit}
+                  label="commit"
+                  count={stats.commits}
+                  tone="green"
+                />
+              )}
+              {stats.pushes > 0 && (
+                <RepoChip
+                  icon={Upload}
+                  label="push"
+                  count={stats.pushes}
+                  tone="cyan"
+                />
+              )}
+              {stats.pulls > 0 && (
+                <RepoChip
+                  icon={GitMerge}
+                  label="pull"
+                  count={stats.pulls}
+                  tone="neutral"
+                />
+              )}
+              {stats.merges > 0 && (
+                <RepoChip
+                  icon={GitMerge}
+                  label="merge"
+                  count={stats.merges}
+                  tone="neutral"
+                />
+              )}
+            </div>
+          )}
+
+          {repoActions === 0 && fileActivity > 0 && (
+            <p className="mt-3 font-mono text-[11px] text-muted-foreground/70 italic">
+              no commits yet
+            </p>
+          )}
+
+          {topFiles.length > 0 && (
+            <div className="mt-4 border-border border-t pt-3">
+              <p className="mb-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+                Top files
+              </p>
+              <ul className="space-y-1.5 font-mono text-[11px]">
+                {topFiles.map((row) => (
+                  <li
+                    key={row.path}
+                    title={shortenPath(row.path)}
+                    className="space-y-1"
+                  >
+                    <div className="flex min-w-0 items-baseline gap-1.5">
+                      <span className="min-w-0 flex-1 truncate text-foreground">
+                        {basename(row.path)}
+                      </span>
+                      {row.isNew && (
+                        <span className="shrink-0 rounded-full bg-status-cyan/10 px-1.5 py-0 text-[9px] text-status-cyan uppercase tracking-wider">
+                          new
+                        </span>
+                      )}
+                      <span className="shrink-0 text-muted-foreground tabular-nums">
+                        {row.count}
+                      </span>
+                    </div>
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className={`h-full rounded-full ${
+                          row.isNew
+                            ? 'bg-status-cyan/60'
+                            : 'bg-muted-foreground/40'
+                        }`}
+                        style={{
+                          width: `${Math.max(8, (row.count / maxFileCount) * 100)}%`,
+                        }}
+                        aria-hidden
+                      />
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </>
+      )}
+    </div>
+  )
+}
+
+const REPO_CHIP_TONE: Record<'green' | 'cyan' | 'neutral', string> = {
+  green: 'border-status-green/40 bg-status-green/10 text-status-green',
+  cyan: 'border-status-cyan/40 bg-status-cyan/10 text-status-cyan',
+  neutral: 'border-border bg-muted text-muted-foreground',
+}
+
+interface RepoChipProps {
+  icon: React.ComponentType<{ size?: number; className?: string }>
+  label: string
+  count: number
+  tone: 'green' | 'cyan' | 'neutral'
+}
+
+function RepoChip({ icon: Icon, label, count, tone }: RepoChipProps) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${REPO_CHIP_TONE[tone]}`}
+    >
+      <Icon size={11} aria-hidden />
+      <span className="tabular-nums">{count}</span>
+      <span>
+        {label}
+        {count === 1 ? '' : 's'}
+      </span>
+    </span>
+  )
+}

@@ -1,38 +1,46 @@
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
 import { useProjectDetail } from '@/hooks/useQueries'
+import { fmtCost, fmtDuration, fmtTokens, relTime } from '@/lib/format'
+import { effectiveTokensTone, latencyTone } from '@/lib/tone'
 
-function Tile({ label, value }: { label: string; value: string }) {
+// Count-based tone for the error tile — a raw count, not a rate, so it has
+// its own tiny ladder rather than reusing `errorRateTone`.
+function errorCountTone(count: number): string {
+  if (count >= 10) return 'text-status-red'
+  if (count >= 1) return 'text-status-amber'
+  return 'text-muted-foreground'
+}
+
+function StatTile({
+  label,
+  value,
+  tone,
+}: {
+  label: string
+  value: string
+  tone?: string
+}) {
   return (
-    <div className="flex flex-col gap-1 rounded-lg border border-border bg-card px-4 py-3">
-      <span className="text-muted-foreground text-xs">{label}</span>
-      <span className="font-mono font-semibold text-sm text-foreground">
+    <div className="rounded-card border border-border bg-muted/30 px-3 py-2">
+      <span className="kicker">{label}</span>
+      <p
+        className={cn(
+          'mt-0.5 font-bold font-mono text-lg leading-none tabular-nums',
+          tone ?? 'text-foreground',
+        )}
+      >
         {value}
-      </span>
+      </p>
     </div>
   )
 }
 
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
-  return String(n)
-}
-
-function fmtCost(n: number): string {
-  if (n >= 1) return `$${n.toFixed(2)}`
-  return `$${n.toFixed(4)}`
-}
-
-function fmtMs(ms: number | null): string {
-  if (ms === null) return '—'
-  if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`
-  return `${Math.round(ms)}ms`
-}
-
 /**
- * Five KPI tiles showing aggregate stats for a single project over the
- * selected range. Uses the project detail endpoint which includes p95 tool
- * latency derived from tool_calls for sessions in this project.
+ * Project overview card: a hero effective-token count with supporting
+ * stat tiles (sessions, cost, errors, p95 tool latency). Replaces the old
+ * flat five-tile strip with the headline pattern used across the dashboard.
  */
 export function ProjectKpiStrip({
   hash,
@@ -46,13 +54,54 @@ export function ProjectKpiStrip({
   if (isLoading) return <SkeletonCard />
   if (!data) return null
 
+  const hasCost = data.cost_usd > 0
+
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-      <Tile label="Sessions" value={String(data.session_count)} />
-      <Tile label="Tokens" value={fmtTokens(data.effective_tokens)} />
-      <Tile label="Cost" value={fmtCost(data.cost_usd)} />
-      <Tile label="Errors" value={String(data.error_count)} />
-      <Tile label="P95 Tool" value={fmtMs(data.p95_tool_ms)} />
-    </div>
+    <Card className="flex flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle>Project overview</CardTitle>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              {data.session_count} session
+              {data.session_count === 1 ? '' : 's'} · last active{' '}
+              {relTime(data.last_active_at)}
+            </p>
+          </div>
+          <div className="text-right">
+            <p
+              className={cn(
+                'font-bold font-mono text-3xl leading-none tabular-nums',
+                effectiveTokensTone(data.effective_tokens),
+              )}
+            >
+              {fmtTokens(data.effective_tokens)}
+            </p>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              effective tokens
+            </p>
+          </div>
+        </div>
+      </CardHeader>
+
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <StatTile label="Sessions" value={String(data.session_count)} />
+        <StatTile
+          label="Cost"
+          value={hasCost ? fmtCost(data.cost_usd) : '—'}
+          tone={hasCost ? 'text-foreground' : 'text-muted-foreground'}
+        />
+        <StatTile
+          label="Errors"
+          value={String(data.error_count)}
+          tone={errorCountTone(data.error_count)}
+        />
+        <StatTile
+          label="P95 Tool"
+          value={fmtDuration(data.p95_tool_ms)}
+          tone={latencyTone(data.p95_tool_ms)}
+        />
+      </div>
+    </Card>
   )
 }

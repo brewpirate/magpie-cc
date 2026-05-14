@@ -5,17 +5,9 @@ import { SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useTokensByTool } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-import { fmtTokens } from '@/lib/format'
+import { fmtTokens, shortenToolName } from '@/lib/format'
 
 const TOP_TOOLS_COUNT = 12
-
-function shortenToolName(name: string): string {
-  if (!name.startsWith('mcp__')) return name
-  const parts = name.slice('mcp__'.length).split('__')
-  if (parts.length < 2) return name
-  const [server, ...rest] = parts
-  return `mcp/${server}/${rest.join('__')}`
-}
 
 export function TokensByToolPanel({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensByTool(query)

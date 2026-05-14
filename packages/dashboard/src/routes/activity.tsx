@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { useEffect } from 'react'
 import { ChartsStrip } from '@/components/panels/activity/ChartsStrip'
 import { HeatmapGrid } from '@/components/panels/activity/HeatmapGrid'
 import { OtelFirehose } from '@/components/panels/activity/OtelFirehose'
@@ -7,6 +8,7 @@ import { ToolSequenceCard } from '@/components/panels/activity/ToolSequenceCard'
 import { UnifiedFailures } from '@/components/panels/activity/UnifiedFailures'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
+import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 type Tab = 'session' | 'tools' | 'otel'
@@ -18,7 +20,7 @@ export const Route = createFileRoute('/activity')({
   validateSearch: (search: Record<string, unknown>) => ({
     range: VALID_RANGES.includes(search.range as Range)
       ? (search.range as Range)
-      : ('7d' as const),
+      : (getPersistedRange(VALID_RANGES) ?? ('7d' as const)),
     tab: VALID_TABS.includes(search.tab as Tab)
       ? (search.tab as Tab)
       : ('session' as const),
@@ -29,6 +31,10 @@ export const Route = createFileRoute('/activity')({
 function ActivityPage() {
   const { range, tab } = Route.useSearch()
   const navigate = useNavigate({ from: '/activity' })
+
+  useEffect(() => {
+    setPersistedRange(range)
+  }, [range])
 
   const setRange = (next: { range: Range } | { from: string; to: string }) => {
     if ('range' in next) {
