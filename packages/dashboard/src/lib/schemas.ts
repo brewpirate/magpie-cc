@@ -3,17 +3,18 @@ import { z } from 'zod'
 
 export type {
   AttentionIssue,
-  CacheResponse,
   CacheRegressionResponse,
+  CacheResponse,
   CompactionCliffResponse,
   CostByOutcomeResponse,
   DecisionLatencyResponse,
   EditMissesResponse,
   Subagent,
-  ToolLatency,
-  ToolSequencesResponse,
+  Tag,
   TokenUsageDay,
   TokenUsageResponse,
+  ToolLatency,
+  ToolSequencesResponse,
 } from '@helios/core'
 export {
   AttentionIssueSchema,
@@ -24,10 +25,11 @@ export {
   DecisionLatencyResponseSchema,
   EditMissesResponseSchema,
   SubagentSchema,
-  ToolLatencySchema,
-  ToolSequencesResponseSchema,
+  TagSchema,
   TokenUsageDaySchema,
   TokenUsageResponseSchema,
+  ToolLatencySchema,
+  ToolSequencesResponseSchema,
 } from '@helios/core'
 
 export const HealthResponseSchema = z.object({
@@ -62,6 +64,19 @@ export const SessionsResponseSchema = z.object({
   sessions: z.array(SessionSchema),
 })
 export type SessionsResponse = z.infer<typeof SessionsResponseSchema>
+
+/**
+ * Envelope returned by `GET /api/sessions/:id`. The server wraps the session
+ * row (with `user_title` + `tags` from the Phase 1 LEFT JOIN) alongside its
+ * tool-call list. The detail page only consumes `.session`; `tools` is kept as
+ * `unknown[]` since no UI surface reads it yet — validating it would couple
+ * this schema to a server shape nothing depends on. Issue #113 Phase 2.
+ */
+export const SessionDetailResponseSchema = z.object({
+  session: SessionSchema,
+  tools: z.array(z.unknown()),
+})
+export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>
 
 export const OutcomeDaySchema = z.object({
   date: z.string(),
@@ -435,13 +450,13 @@ export const TokensQuerySchema = z.union([
 export type TokensQuery = z.infer<typeof TokensQuerySchema>
 
 export type {
-  TokensCacheLeverageResponse,
   TokensByModelResponse,
   TokensByModelRow,
   TokensByProjectResponse,
   TokensByProjectRow,
   TokensByToolResponse,
   TokensByToolRow,
+  TokensCacheLeverageResponse,
   TokensPromptDistributionResponse,
   TokensSessionRow,
   TokensSessionsResponse,

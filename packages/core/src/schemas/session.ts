@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { SessionRowSchema } from '../db/tables/sessions'
 import { SubagentSessionRowSchema } from '../db/tables/subagent-sessions'
 import { ToolCallRowSchema } from '../db/tables/tool-calls'
+import { TagSchema } from './tag'
 
 /**
  * Core session record returned by the sessions API. Derived from
@@ -23,8 +24,28 @@ export const SessionSchema = SessionRowSchema.omit({
   synced_at: true,
 }).extend({
   source: z.string().nullable(),
+  /**
+   * User-supplied title from `ops_session_overrides`. Independent of
+   * `title` (which is sourced from JSONL `ai-title` events and re-written
+   * by sync). The display rule is `user_title ?? title ?? fallback`; both
+   * fields stay explicit so the UI can show "renamed from <ai-title>" if
+   * it ever wants to. Issue #113.
+   */
+  user_title: z.string().nullable(),
+  /** Tags attached to this session via `ops_session_tags`. Issue #113. */
+  tags: z.array(TagSchema),
 })
 export type Session = z.infer<typeof SessionSchema>
+
+/**
+ * Request body for `PATCH /sessions/:id/title`. `user_title: null` is the
+ * "clear the override" path — accepted, not rejected, since the user can
+ * undo a rename. Issue #113.
+ */
+export const RenameSessionBody = z.object({
+  user_title: z.string().min(1).nullable(),
+})
+export type RenameSession = z.infer<typeof RenameSessionBody>
 
 /**
  * Session that is currently active in Claude Code. Extends {@link SessionSchema}

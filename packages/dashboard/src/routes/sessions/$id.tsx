@@ -1,21 +1,28 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useWindowVirtualizer } from '@tanstack/react-virtual'
-import { ChevronDown, ExternalLink, X } from 'lucide-react'
+import { Check, ChevronDown, ExternalLink, Pencil, Plus, X } from 'lucide-react'
 import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import {
-  Bar,
-  BarChart,
-  Brush,
-  ResponsiveContainer,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { Bar, BarChart, Brush, XAxis, YAxis } from 'recharts'
 import remarkGfm from 'remark-gfm'
-import { ChartTooltip, ChartTooltipContent } from '@/components/ui/Chart'
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+} from '@/components/ui/Chart'
 import { SessionTimelineChart } from '@/components/panels/command/SessionTimelineChart'
-import { api, type SessionEvent, type Subagent } from '@/lib/api'
+import { SESSION_TIMELINE_CHART_CONFIG } from '@/lib/chartConfigs'
+import {
+  useAttachTag,
+  useCreateTag,
+  useDetachTag,
+  useRenameSession,
+  useSessionDetails,
+  useTags,
+} from '@/hooks/useQueries'
+import { api, type SessionEvent, type Subagent, type Tag } from '@/lib/api'
+import { SessionDetailResponseSchema } from '@/lib/schemas'
 
 export const Route = createFileRoute('/sessions/$id')({
   component: SessionDetailPage,
@@ -134,6 +141,16 @@ function SessionDetailPage() {
     staleTime: 60_000,
   })
 
+  // Session metadata (title / user_title / tags) — drives the inline rename
+  // and tag picker in SessionHeader. Kept separate from the conversation
+  // query above so the header surfaces fresh tag/title state independent of
+  // the event stream's load cycle.
+  const { data: detailEnvelope } = useSessionDetails(id)
+  const detailParsed = SessionDetailResponseSchema.safeParse(detailEnvelope)
+  const sessionMeta = detailParsed.success
+    ? detailParsed.data.session
+    : undefined
+
   return (
     <div className="min-h-screen bg-background text-foreground">
       <div className="mx-auto max-w-screen-2xl px-6 py-6">
@@ -162,6 +179,9 @@ function SessionDetailPage() {
             setPickerOpen(false)
             navigate({ to: '/sessions/$id', params: { id: sid } })
           }}
+          title={sessionMeta?.title ?? null}
+          userTitle={sessionMeta?.user_title ?? null}
+          tags={sessionMeta?.tags ?? []}
         />
 
         {isLoading && (
@@ -482,6 +502,250 @@ function LiveIndicator({
   )
 }
 
+// ─── Title rename + tag picker (issue #113 Phase 2) ────────────────────────
+
+function EditableTitle({
+  sessionId,
+  title,
+  userTitle,
+}: {
+  sessionId: string
+  title: string | null
+  userTitle: string | null
+}) {
+  const resolved = userTitle ?? title ?? `session:${sessionId.slice(0, 8)}`
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(userTitle ?? title ?? '')
+  const renameMutation = useRenameSession()
+
+  // Auto-open the editor when the command palette navigates here with
+  // `#rename`. Watches the hash directly because TanStack Router's hash
+  // changes don't always trigger a route remount.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const checkHash = () => {
+      if (window.location.hash === '#rename') {
+        setEditing(true)
+        history.replaceState(null, '', window.location.pathname)
+      }
+    }
+    checkHash()
+    window.addEventListener('hashchange', checkHash)
+    return () => window.removeEventListener('hashchange', checkHash)
+  }, [])
+
+  // Re-seed the draft when the underlying title changes (e.g. the live
+  // stream updates `title` from JSONL). Otherwise opening the editor would
+  // show a stale value.
+  const initialRef = useRef(`${userTitle ?? ''}|${title ?? ''}`)
+  if (!editing) {
+    const next = `${userTitle ?? ''}|${title ?? ''}`
+    if (initialRef.current !== next) {
+      initialRef.current = next
+      setDraft(userTitle ?? title ?? '')
+    }
+  }
+
+  const commit = (value: string | null) => {
+    renameMutation.mutate(
+      { sessionId, userTitle: value },
+      { onSettled: () => setEditing(false) },
+    )
+  }
+
+  // Focus the input on entering edit mode without using autoFocus (a11y rule
+  // — autoFocus can disorient screen readers when applied unconditionally).
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  useEffect(() => {
+    if (editing && inputRef.current) inputRef.current.focus()
+  }, [editing])
+
+  if (!editing) {
+    return (
+      <div className="group flex items-center gap-2">
+        <h1
+          className="truncate font-semibold text-foreground text-lg"
+          title={resolved}
+        >
+          {resolved}
+        </h1>
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
+          title="Rename session"
+        >
+          <Pencil size={12} />
+        </button>
+        {userTitle && (
+          <button
+            type="button"
+            onClick={() => commit(null)}
+            className="rounded px-2 py-0.5 font-mono text-muted-foreground text-xs opacity-0 transition-opacity hover:text-status-red group-hover:opacity-100"
+            title="Revert to the auto-generated title"
+          >
+            revert
+          </button>
+        )}
+      </div>
+    )
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      <input
+        ref={inputRef}
+        type="text"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit(draft.trim() || null)
+          else if (e.key === 'Escape') setEditing(false)
+        }}
+        className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-foreground text-lg outline-none focus:border-primary"
+        placeholder={title ?? 'Title'}
+      />
+      <button
+        type="button"
+        onClick={() => commit(draft.trim() || null)}
+        disabled={renameMutation.isPending}
+        className="rounded p-1 text-status-green hover:bg-status-green/10 disabled:opacity-50"
+        title="Save"
+      >
+        <Check size={14} />
+      </button>
+      <button
+        type="button"
+        onClick={() => setEditing(false)}
+        className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+        title="Cancel"
+      >
+        <X size={14} />
+      </button>
+    </div>
+  )
+}
+
+function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const { data: tagsData } = useTags()
+  const detachMutation = useDetachTag()
+  const attachMutation = useAttachTag()
+  const createMutation = useCreateTag()
+  const [newName, setNewName] = useState('')
+
+  // Mirror of EditableTitle's hash handling — `#tags` from the command
+  // palette pops the picker open.
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const checkHash = () => {
+      if (window.location.hash === '#tags') {
+        setPickerOpen(true)
+        history.replaceState(null, '', window.location.pathname)
+      }
+    }
+    checkHash()
+    window.addEventListener('hashchange', checkHash)
+    return () => window.removeEventListener('hashchange', checkHash)
+  }, [])
+
+  const allTags = tagsData?.tags ?? []
+  const attachedSlugs = new Set(tags.map((tag) => tag.slug))
+
+  const attach = (tagId: string) => attachMutation.mutate({ sessionId, tagId })
+  const detach = (tagId: string) => detachMutation.mutate({ sessionId, tagId })
+
+  const createAndAttach = () => {
+    const name = newName.trim()
+    if (!name) return
+    createMutation.mutate(name, {
+      onSuccess: (tag) => {
+        setNewName('')
+        // POST returns the existing tag on slug collision (idempotent), so
+        // attaching here is correct even when the create was a no-op.
+        attachMutation.mutate({ sessionId, tagId: tag.tag_id })
+      },
+    })
+  }
+
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-1">
+      {tags.map((tag) => (
+        <button
+          type="button"
+          key={tag.tag_id}
+          onClick={() => detach(tag.tag_id)}
+          className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-mono text-primary text-xs transition-colors hover:bg-status-red/10 hover:text-status-red"
+          title={`Detach "${tag.name}"`}
+        >
+          {tag.name}
+          <X size={10} />
+        </button>
+      ))}
+      <details
+        className="relative"
+        open={pickerOpen}
+        onToggle={(e) => setPickerOpen((e.target as HTMLDetailsElement).open)}
+      >
+        <summary className="flex cursor-pointer list-none items-center gap-1 rounded-full border border-border border-dashed px-2 py-0.5 font-mono text-muted-foreground text-xs hover:border-primary hover:text-foreground">
+          <Plus size={10} />
+          Add tag
+        </summary>
+        <div className="absolute z-10 mt-1 max-h-72 w-64 overflow-y-auto rounded-lg border border-border bg-popover p-2 shadow-lg">
+          <div className="mb-2 flex items-center gap-1">
+            <input
+              type="text"
+              value={newName}
+              onChange={(e) => setNewName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') createAndAttach()
+              }}
+              placeholder="New tag…"
+              className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-foreground text-xs outline-none focus:border-primary"
+            />
+            <button
+              type="button"
+              onClick={createAndAttach}
+              disabled={!newName.trim() || createMutation.isPending}
+              className="rounded bg-primary px-2 py-1 font-mono text-primary-foreground text-xs disabled:opacity-50"
+            >
+              Add
+            </button>
+          </div>
+          {allTags.length === 0 ? (
+            <div className="px-2 py-1 text-muted-foreground text-xs">
+              No tags yet — create one above.
+            </div>
+          ) : (
+            allTags.map((tag) => {
+              const attached = attachedSlugs.has(tag.slug)
+              return (
+                <button
+                  type="button"
+                  key={tag.tag_id}
+                  onClick={() =>
+                    attached ? detach(tag.tag_id) : attach(tag.tag_id)
+                  }
+                  className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors hover:bg-muted ${attached ? 'text-primary' : 'text-muted-foreground'}`}
+                >
+                  <span
+                    className={`flex h-3 w-3 shrink-0 items-center justify-center rounded border ${attached ? 'border-primary bg-primary/20' : 'border-border'}`}
+                  >
+                    {attached && (
+                      <span className="h-1.5 w-1.5 rounded-sm bg-primary" />
+                    )}
+                  </span>
+                  <span className="truncate">{tag.name}</span>
+                </button>
+              )
+            })
+          )}
+        </div>
+      </details>
+    </div>
+  )
+}
+
 function SessionHeader({
   sessionId,
   cwd,
@@ -493,6 +757,9 @@ function SessionHeader({
   pickerOpen,
   recentSessions,
   onPick,
+  title,
+  userTitle,
+  tags,
 }: {
   sessionId: string
   cwd: string | null
@@ -509,11 +776,14 @@ function SessionHeader({
     total_tokens: number
   }>
   onPick: (sid: string) => void
+  title: string | null
+  userTitle: string | null
+  tags: Tag[]
 }) {
   return (
     <div className="rounded-xl border border-border bg-card p-4">
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <div className="mb-1 flex items-center gap-2 font-mono text-muted-foreground text-xs">
             <span className="kicker">Session</span>
             <button
@@ -532,8 +802,13 @@ function SessionHeader({
               />
             </button>
           </div>
+          <EditableTitle
+            sessionId={sessionId}
+            title={title}
+            userTitle={userTitle}
+          />
           <div
-            className="truncate font-mono text-sm text-muted-foreground"
+            className="mt-1 truncate font-mono text-muted-foreground text-xs"
             title={cwd ?? ''}
           >
             {cwd ? (
@@ -542,6 +817,7 @@ function SessionHeader({
               <span className="text-muted-foreground">cwd unknown</span>
             )}
           </div>
+          <TagRow sessionId={sessionId} tags={tags} />
         </div>
         <div className="flex shrink-0 items-center gap-4 font-mono text-muted-foreground text-xs">
           <LiveIndicator state={liveState} />
@@ -827,7 +1103,10 @@ function Timeline({
         />
       ) : (
         <div style={{ width: '100%', height: 200 }}>
-          <ResponsiveContainer width="100%" height="100%">
+          <ChartContainer
+            config={SESSION_TIMELINE_CHART_CONFIG}
+            className="h-full w-full"
+          >
             <BarChart
               data={rows}
               margin={{ top: 4, right: 8, left: 0, bottom: 0 }}
@@ -891,7 +1170,7 @@ function Timeline({
                 tickFormatter={() => ''}
               />
             </BarChart>
-          </ResponsiveContainer>
+          </ChartContainer>
         </div>
       )}
       {mode !== 'lanes' && (

@@ -68,6 +68,7 @@ import type {
   Subagent,
   Summary,
   SystemHealth,
+  Tag,
   TerminalConfig,
   TokensByModelResponse,
   TokensByModelRow,
@@ -143,6 +144,7 @@ export type {
   Subagent,
   Summary,
   SystemHealth,
+  Tag,
   TerminalConfig,
   TokensByModelResponse,
   TokensByModelRow,
@@ -192,6 +194,11 @@ async function apiFetch<T>(
     }
     throw new Error(msg)
   }
+  // 204 No Content has no body — return null so callers that opted in to
+  // `<null>` get the expected value without `res.json()` throwing.
+  if (res.status === 204) {
+    return null as T
+  }
   const data = (await res.json()) as T
   if (opts?.schema !== undefined) {
     const result = opts.schema.safeParse(data)
@@ -234,6 +241,41 @@ export const api = {
   sessions: (params?: Record<string, string>) =>
     apiFetch<SessionsResponse>(`/api/sessions?${new URLSearchParams(params)}`),
   sessionDetails: (id: string) => apiFetch(`/api/sessions/${id}`),
+
+  // Session rename + tag bridge (issue #113 Phase 2).
+  renameSession: (id: string, userTitle: string | null) =>
+    apiFetch<Session>(`/api/sessions/${id}/title`, {
+      init: {
+        method: 'PATCH',
+        body: JSON.stringify({ user_title: userTitle }),
+      },
+    }),
+  attachTag: (sessionId: string, tagId: string) =>
+    apiFetch<null>(`/api/sessions/${sessionId}/tags/${tagId}`, {
+      init: { method: 'POST' },
+    }),
+  detachTag: (sessionId: string, tagId: string) =>
+    apiFetch<null>(`/api/sessions/${sessionId}/tags/${tagId}`, {
+      init: { method: 'DELETE' },
+    }),
+
+  // Tag CRUD (issue #113 Phase 2). createTag is idempotent — POST with a
+  // duplicate slug returns the existing tag rather than erroring, so callers
+  // (e.g. the "quick tag" command-palette flow) don't need to check first.
+  tags: () => apiFetch<{ tags: Tag[] }>('/api/tags'),
+  createTag: (name: string) =>
+    apiFetch<Tag>('/api/tags', {
+      init: { method: 'POST', body: JSON.stringify({ name }) },
+    }),
+  patchTag: (id: string, name: string) =>
+    apiFetch<Tag>(`/api/tags/${id}`, {
+      init: { method: 'PATCH', body: JSON.stringify({ name }) },
+    }),
+  deleteTag: (id: string) =>
+    apiFetch<{ ok: true }>(`/api/tags/${id}`, {
+      init: { method: 'DELETE' },
+    }),
+
   sessionConversation: (
     id: string,
     params?: { from?: string; to?: string; limit?: number; offset?: number },

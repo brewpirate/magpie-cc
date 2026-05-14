@@ -1,6 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { z } from 'zod'
 import { dateFilterFor, type Range } from '../daybucket'
+import { attachTagsToSessions } from './session-tags'
 import { CountRowSchema } from './common'
 
 const TOP_PROJECTS_LIMIT = 20
@@ -32,6 +33,11 @@ export interface ListSessionsOpts {
   source?: string
   model?: string
   hasErrors?: boolean
+  /**
+   * Tag slugs the session must possess (AND semantics — every slug must
+   * match). Empty/undefined disables tag filtering. Issue #113.
+   */
+  tagSlugs?: string[]
 }
 
 /**
@@ -90,9 +96,14 @@ export interface ByProjectResult {
  * pagination without a follow-up request.
  */
 export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
-  const { db, range, page, limit, source, model, hasErrors } = opts
+  const { db, range, page, limit, source, model, hasErrors, tagSlugs } = opts
   const offset = (page - 1) * limit
 
+  // Note: every column SELECTed here must end up on a row that satisfies
+  // SessionSchema at the route boundary. user_title comes from the LEFT
+  // JOIN; tags are stitched in by `attachTagsToSessions` below.
+  // All filter columns live on `sessions`, so bare names are unambiguous
+  // even after the LEFT JOIN to ops_session_overrides below.
   const conditions: string[] = [dateFilterFor(range, 'started_at')]
   const args: (string | number)[] = []
 
@@ -107,18 +118,44 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
   if (hasErrors === true) {
     conditions.push('error_count > 0')
   }
+  if (tagSlugs && tagSlugs.length > 0) {
+    // AND semantics — every requested slug must match a tag the session
+    // possesses. `s.session_id` is qualified because the SELECT below
+    // LEFT-joins ops_session_overrides, which also has a `session_id`
+    // column; the COUNT query qualifies too for consistency even though it
+    // doesn't strictly need to.
+    const placeholders = tagSlugs.map(() => '?').join(',')
+    conditions.push(
+      `s.session_id IN (
+         SELECT st.session_id FROM ops_session_tags st
+         JOIN ops_tags t ON t.tag_id = st.tag_id
+         WHERE t.slug IN (${placeholders})
+         GROUP BY st.session_id HAVING COUNT(DISTINCT t.slug) = ?
+       )`,
+    )
+    args.push(...tagSlugs, tagSlugs.length)
+  }
   const where = `WHERE ${conditions.join(' AND ')}`
 
   const total = CountRowSchema.parse(
-    db.prepare(`SELECT COUNT(*) AS n FROM sessions ${where}`).get(...args),
+    db.prepare(`SELECT COUNT(*) AS n FROM sessions s ${where}`).get(...args),
   ).n
 
-  const sessions = db
+  const rawSessions = db
     .prepare(
-      `SELECT session_id, source, cwd, git_branch, model, started_at, ended_at, total_tokens, effective_tokens, cost_usd, error_count, stop_reason, title FROM sessions ${where} ORDER BY started_at DESC LIMIT ? OFFSET ?`,
+      `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
+              s.started_at, s.ended_at, s.total_tokens, s.effective_tokens,
+              s.cost_usd, s.error_count, s.stop_reason, s.title,
+              o.user_title AS user_title
+       FROM sessions s
+       LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
+       ${where}
+       ORDER BY s.started_at DESC
+       LIMIT ? OFFSET ?`,
     )
-    .all(...args, limit, offset)
+    .all(...args, limit, offset) as Array<{ session_id: string }>
 
+  const sessions = attachTagsToSessions(db, rawSessions)
   return { total, page, limit, sessions }
 }
 

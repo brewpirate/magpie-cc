@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
-import { hookFor } from './use-query-factory'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type TokensQuery, type TokensSort } from '@/lib/api'
+import { hookFor } from './use-query-factory'
 
 export const useHealth = hookFor({
   queryKey: 'health',
@@ -350,3 +350,122 @@ export const useProjectMemoryAudit = hookFor({
   queryFn: api.projectMemoryAudit,
   staleTime: 30_000,
 })
+
+// ── Sessions: rename + tags (issue #113 Phase 2) ─────────────────────────
+//
+// The mutations all invalidate the relevant query keys so list rows, the
+// detail page, and the sidebar's tag list refresh together. Tag-attachment
+// mutations also invalidate `sessions` because the per-row `tags` array is
+// derived server-side.
+
+export const useTags = hookFor({
+  queryKey: 'tags',
+  queryFn: api.tags,
+  staleTime: 30_000,
+})
+
+/**
+ * Renames a session via `PATCH /sessions/:id/title`. Invalidates the
+ * per-session `session` key so the detail page picks up the new
+ * `user_title`, plus the `sessions` and `liveSessions` list keys because the
+ * resolved title (`user_title ?? title`) is rendered in every list row.
+ */
+export function useRenameSession() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { sessionId: string; userTitle: string | null }) =>
+      api.renameSession(args.sessionId, args.userTitle),
+    onSuccess: (_data, { sessionId }) => {
+      qc.invalidateQueries({ queryKey: ['session', sessionId] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+      qc.invalidateQueries({ queryKey: ['liveSessions'] })
+    },
+  })
+}
+
+/**
+ * Attaches a tag to a session. Invalidates the per-session `session` key and
+ * both list keys (`sessions`, `liveSessions`) because each row carries its own
+ * server-derived `tags` array — a list refetch is the only way the new chip
+ * appears without a full reload.
+ */
+export function useAttachTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { sessionId: string; tagId: string }) =>
+      api.attachTag(args.sessionId, args.tagId),
+    onSuccess: (_data, { sessionId }) => {
+      qc.invalidateQueries({ queryKey: ['session', sessionId] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+      qc.invalidateQueries({ queryKey: ['liveSessions'] })
+    },
+  })
+}
+
+/**
+ * Detaches a tag from a session. Mirror of {@link useAttachTag} — invalidates
+ * the per-session key and both list keys so the removed chip disappears from
+ * the detail page and every list row's `tags` array.
+ */
+export function useDetachTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { sessionId: string; tagId: string }) =>
+      api.detachTag(args.sessionId, args.tagId),
+    onSuccess: (_data, { sessionId }) => {
+      qc.invalidateQueries({ queryKey: ['session', sessionId] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+      qc.invalidateQueries({ queryKey: ['liveSessions'] })
+    },
+  })
+}
+
+/**
+ * Creates a tag via `POST /tags` (idempotent — a duplicate slug returns the
+ * existing tag). Only invalidates `tags`: a brand-new tag is attached to no
+ * sessions, so the session list keys cannot have changed.
+ */
+export function useCreateTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => api.createTag(name),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tags'] })
+    },
+  })
+}
+
+/**
+ * Renames a tag via `PATCH /tags/:id`. Invalidates `tags` for the tag list and
+ * sidebar, plus `sessions` and `liveSessions` because the renamed tag's `name`
+ * is denormalised into every session row's `tags` array.
+ */
+export function usePatchTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { id: string; name: string }) =>
+      api.patchTag(args.id, args.name),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tags'] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+      qc.invalidateQueries({ queryKey: ['liveSessions'] })
+    },
+  })
+}
+
+/**
+ * Deletes a tag via `DELETE /tags/:id`. The server cascades the delete to
+ * every `ops_session_tags` bridge row, so this invalidates `sessions` and
+ * `liveSessions` alongside `tags` to drop the now-removed chip from every row.
+ */
+export function useDeleteTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.deleteTag(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tags'] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+      qc.invalidateQueries({ queryKey: ['liveSessions'] })
+    },
+  })
+}

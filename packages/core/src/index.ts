@@ -46,6 +46,7 @@ export {
 } from './schemas/observability'
 export type {
   LiveSession,
+  RenameSession,
   Session,
   Subagent,
   ToolCall,
@@ -53,10 +54,14 @@ export type {
 // Schemas — session
 export {
   LiveSessionSchema,
+  RenameSessionBody,
   SessionSchema,
   SubagentSchema,
   ToolCallSchema,
 } from './schemas/session'
+export type { CreateTag, PatchTag, Tag } from './schemas/tag'
+// Schemas — tag
+export { CreateTagBody, PatchTagBody, TagSchema } from './schemas/tag'
 export type { Skill } from './schemas/skill'
 // Schemas — skill
 export { SkillSchema } from './schemas/skill'
@@ -156,6 +161,34 @@ export {
   OpsInboxRowSchema,
   OpsInboxRowUpdateSchema,
 } from './db/tables/ops-inbox'
+
+// ops_session_overrides
+export type { OpsSessionOverrideRow } from './db/tables/ops-session-overrides'
+export {
+  CREATE_OPS_SESSION_OVERRIDES_DDL,
+  OpsSessionOverrideRowInsertSchema,
+  OpsSessionOverrideRowSchema,
+  OpsSessionOverrideRowUpdateSchema,
+} from './db/tables/ops-session-overrides'
+
+// ops_session_tags
+export type { OpsSessionTagRow } from './db/tables/ops-session-tags'
+export {
+  CREATE_OPS_SESSION_TAGS_DDL,
+  OPS_SESSION_TAGS_INDEX_DDL,
+  OpsSessionTagRowInsertSchema,
+  OpsSessionTagRowSchema,
+} from './db/tables/ops-session-tags'
+
+// ops_tags
+export type { OpsTagRow } from './db/tables/ops-tags'
+export {
+  CREATE_OPS_TAGS_DDL,
+  OPS_TAGS_INDEX_DDL,
+  OpsTagRowInsertSchema,
+  OpsTagRowSchema,
+  OpsTagRowUpdateSchema,
+} from './db/tables/ops-tags'
 
 // ops_schedules
 export type { OpsScheduleRow } from './db/tables/ops-schedules'
