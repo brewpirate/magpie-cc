@@ -10,6 +10,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
+import { formatShortDate } from '@/lib/formatters'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -27,11 +28,6 @@ const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   truncated: 'Truncated',
   rate_limited: 'Rate limited',
   errored: 'Errored',
-}
-
-function formatShortDate(iso: string): string {
-  const date = new Date(`${iso}T00:00:00`)
-  return date.toLocaleDateString(undefined, { month: 'short', day: '2-digit' })
 }
 
 function formatCost(value: number, precision = 3): string {
@@ -55,9 +51,7 @@ function ChartTooltipContent({
   const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
   return (
     <div className="rounded-md border border-border bg-popover px-2 py-1.5 text-xs shadow-md">
-      <p className="mb-1 font-mono text-[10px] text-muted-foreground">
-        {label}
-      </p>
+      <p className="mb-1 font-mono text-xs text-muted-foreground">{label}</p>
       <div className="space-y-0.5">
         {payload
           .filter((p) => (p.value ?? 0) > 0)
@@ -116,7 +110,7 @@ export function CostByOutcomeCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Cost by Outcome</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {hasSessions
                 ? `${totalSessions} sessions${hasCost ? '' : ' · no cost recorded'}`
                 : 'no sessions in range'}
@@ -126,7 +120,7 @@ export function CostByOutcomeCard({ range }: { range: Range }) {
             <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
               {formatCost(totalCost, 2)}
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {hasCost ? 'spent' : 'recorded'}
             </p>
           </div>
@@ -146,7 +140,7 @@ export function CostByOutcomeCard({ range }: { range: Range }) {
       )}
       {hasSessions && hasCost && (
         <>
-          <div className="min-h-[140px] flex-1">
+          <div className="min-h-36 flex-1">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={daily}
@@ -194,7 +188,7 @@ export function CostByOutcomeCard({ range }: { range: Range }) {
                 return (
                   <div
                     key={bucket.outcome}
-                    className="flex items-center gap-2 font-mono text-[10px]"
+                    className="flex items-center gap-2 font-mono text-xs"
                   >
                     <span
                       aria-hidden

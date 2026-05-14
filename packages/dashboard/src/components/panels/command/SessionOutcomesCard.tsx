@@ -11,6 +11,7 @@ import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useSessionOutcomes } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
+import { formatShortDate } from '@/lib/formatters'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -45,11 +46,6 @@ function successTone(rate: number): string {
   if (rate >= 0.7) return 'text-foreground'
   if (rate >= 0.5) return 'text-status-amber'
   return 'text-status-red'
-}
-
-function formatShortDate(iso: string): string {
-  const date = new Date(`${iso}T00:00:00`)
-  return date.toLocaleDateString(undefined, { month: 'short', day: '2-digit' })
 }
 
 function ChartTooltipContent({

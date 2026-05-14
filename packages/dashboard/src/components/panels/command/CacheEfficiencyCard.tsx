@@ -9,30 +9,14 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useCacheEfficiency, useCacheRegression } from '@/hooks/useQueries'
+import { formatShortDate } from '@/lib/formatters'
+import type { CacheRegressionResponse, CacheResponse } from '@/lib/schemas'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
-interface CacheDailyRow {
-  date: string
-  hit_rate: number
-  billable_tokens: number
-}
-
-interface CacheResponse {
-  hit_rate: number
-  low_sample: boolean
-  billable_tokens: number
-  daily: CacheDailyRow[]
-}
-
-interface CacheRegressionResponse {
-  today_rate: number
-  trailing_median: number
-  delta_pct: number
-  regression_start_date: string | null
-  severity: 'ok' | 'warn' | 'alert'
-  low_sample: boolean
-}
+// Row type for the spark tooltip — picked off `CacheResponse['daily']`
+// element so any schema drift surfaces at compile time.
+type CacheDailyRow = CacheResponse['daily'][number]
 
 const TARGET_HIT_RATE = 0.7
 
@@ -56,11 +40,6 @@ function formatBigInt(value: number): string {
   return value.toLocaleString()
 }
 
-function formatShortDate(iso: string): string {
-  const date = new Date(`${iso}T00:00:00`)
-  return date.toLocaleDateString(undefined, { month: 'short', day: '2-digit' })
-}
-
 function SparkTooltip({
   active,
   payload,
@@ -73,14 +52,14 @@ function SparkTooltip({
   if (!row) return null
   return (
     <div className="rounded-md border border-border bg-popover px-2 py-1.5 text-xs shadow-md">
-      <p className="font-mono text-[10px] text-muted-foreground">
+      <p className="font-mono text-xs text-muted-foreground">
         {formatShortDate(row.date)}
       </p>
       <div className="mt-1 flex items-baseline gap-2 font-mono">
         <span className={hitRateTone(row.hit_rate)}>
           {(row.hit_rate * 100).toFixed(1)}%
         </span>
-        <span className="text-[10px] text-muted-foreground">
+        <span className="text-xs text-muted-foreground">
           {formatBigInt(row.billable_tokens)} tokens
         </span>
       </div>
@@ -89,11 +68,9 @@ function SparkTooltip({
 }
 
 export function CacheEfficiencyCard({ range }: { range: Range }) {
-  const { data, isLoading } = useCacheEfficiency(range)
-  const { data: regressionRaw } = useCacheRegression()
+  const { data: cache, isLoading } = useCacheEfficiency(range)
+  const { data: regression } = useCacheRegression()
   if (isLoading) return <SkeletonCard />
-  const cache = data as CacheResponse | undefined
-  const regression = regressionRaw as CacheRegressionResponse | undefined
   if (!cache || cache.daily.length === 0) {
     return (
       <Card className="flex h-full flex-col">
@@ -127,7 +104,7 @@ export function CacheEfficiencyCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <CardTitle>Cache Efficiency</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {formatBigInt(billable)} billable tokens
               {cache.low_sample && (
                 <span className="ml-1 text-status-amber">· low sample</span>
@@ -144,14 +121,14 @@ export function CacheEfficiencyCard({ range }: { range: Range }) {
               {hitPct}
               <span className="text-muted-foreground text-xl">%</span>
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               hit rate
             </p>
           </div>
         </div>
       </CardHeader>
 
-      <div className="min-h-[80px] flex-1">
+      <div className="min-h-20 flex-1">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
             data={cache.daily}
@@ -193,7 +170,7 @@ export function CacheEfficiencyCard({ range }: { range: Range }) {
         </ResponsiveContainer>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px]">
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-xs">
         <div className="flex items-baseline justify-between">
           <span className="text-muted-foreground uppercase tracking-wider">
             Best
@@ -219,7 +196,7 @@ export function CacheEfficiencyCard({ range }: { range: Range }) {
       </div>
 
       {showRegression && (
-        <div className="mt-2 flex items-baseline justify-between border-border border-t pt-2 font-mono text-[10px]">
+        <div className="mt-2 flex items-baseline justify-between border-border border-t pt-2 font-mono text-xs">
           <span className="text-muted-foreground uppercase tracking-wider">
             vs trailing median
           </span>

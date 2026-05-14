@@ -3,30 +3,9 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useEditDecisions, useEditMisses } from '@/hooks/useQueries'
+import type { EditDecisionsByToolRow, EditMissesResponse } from '@/lib/schemas'
 
 type Range = 'today' | '24h' | '7d' | '30d'
-
-interface ByToolRow {
-  tool_name: string
-  decision: 'accept' | 'reject'
-  count: number
-}
-
-interface DecisionsResponse {
-  total: number
-  accepted: number
-  accept_rate: number | null
-  low_sample: boolean
-  by_tool: ByToolRow[]
-}
-
-interface MissesResponse {
-  failure_count: number
-  total_edits: number
-  failure_rate: number | null
-  low_sample: boolean
-  daily: Array<{ date: string; total_edits: number; failure_count: number }>
-}
 
 const RANGE_DAYS: Record<Range, number> = {
   today: 1,
@@ -56,7 +35,7 @@ function isoDay(date: Date): string {
 }
 
 function densifyMissesSeries(
-  daily: MissesResponse['daily'],
+  daily: EditMissesResponse['daily'],
   days: number,
 ): Array<{ date: string; value: number }> {
   const byDate = new Map<string, number>()
@@ -80,7 +59,7 @@ interface PerToolSummary {
   rate: number
 }
 
-function summariseByTool(rows: ByToolRow[]): PerToolSummary[] {
+function summariseByTool(rows: EditDecisionsByToolRow[]): PerToolSummary[] {
   const map = new Map<string, PerToolSummary>()
   for (const row of rows) {
     const entry = map.get(row.tool_name) ?? {
@@ -100,12 +79,10 @@ function summariseByTool(rows: ByToolRow[]): PerToolSummary[] {
 }
 
 export function EditAcceptanceCard({ range }: { range: Range }) {
-  const { data: decisionsData, isLoading: decisionsLoading } =
+  const { data: decisions, isLoading: decisionsLoading } =
     useEditDecisions(range)
-  const { data: missesData } = useEditMisses(range)
+  const { data: misses } = useEditMisses(range)
   if (decisionsLoading) return <SkeletonCard />
-  const decisions = decisionsData as DecisionsResponse | undefined
-  const misses = missesData as MissesResponse | undefined
   const acceptRate = decisions?.accept_rate
   const total = decisions?.total ?? 0
   const accepted = decisions?.accepted ?? 0
@@ -154,7 +131,7 @@ export function EditAcceptanceCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Edit Acceptance</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {accepted.toLocaleString()} of {total.toLocaleString()} accepted
             </p>
           </div>
@@ -168,7 +145,7 @@ export function EditAcceptanceCard({ range }: { range: Range }) {
               {acceptPct}
               <span className="text-muted-foreground text-xl">%</span>
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               accept rate
             </p>
           </div>
@@ -187,7 +164,7 @@ export function EditAcceptanceCard({ range }: { range: Range }) {
                   <span className={acceptTone(row.rate)}>
                     {Math.round(row.rate * 100)}%
                   </span>
-                  <span className="ml-2 text-[10px]">
+                  <span className="ml-2 text-xs">
                     {row.accepted}/{row.total}
                   </span>
                 </span>
@@ -237,7 +214,7 @@ export function EditAcceptanceCard({ range }: { range: Range }) {
             </div>
           )}
           {showFailures && failurePct != null && (
-            <div className="flex items-baseline justify-between border-border border-t pt-2 font-mono text-[10px]">
+            <div className="flex items-baseline justify-between border-border border-t pt-2 font-mono text-xs">
               <span className="text-muted-foreground uppercase tracking-wider">
                 Edit failures
               </span>

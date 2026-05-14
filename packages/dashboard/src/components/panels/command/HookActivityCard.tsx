@@ -4,19 +4,6 @@ import { useHookActivity } from '@/hooks/useQueries'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
-interface HookActivityRow {
-  hook_name: string | null
-  plugin_name: string | null
-  date: string
-  fires: number
-}
-
-interface HookActivityResponse {
-  totalFires: number
-  uniqueSessions?: number
-  daily: HookActivityRow[]
-}
-
 const HOOK_EVENT_LABEL: Record<string, string> = {
   registered: 'Registered',
   execution_start: 'Started',
@@ -36,9 +23,8 @@ const HOOK_EVENT_TONE: Record<string, string> = {
  * across the date dimension to show a meaningful totals view.
  */
 export function HookActivityCard({ range }: { range: Range }) {
-  const { data, isLoading } = useHookActivity(range)
+  const { data: response, isLoading } = useHookActivity(range)
   if (isLoading) return <SkeletonCard />
-  const response = data as HookActivityResponse | undefined
   const rows = response?.daily ?? []
   const totalFires = response?.totalFires ?? 0
   const uniqueSessions = response?.uniqueSessions ?? 0
@@ -86,7 +72,7 @@ export function HookActivityCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Hook Activity</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {uniqueSessions > 0
                 ? `${uniqueSessions} session${uniqueSessions === 1 ? '' : 's'}`
                 : 'aggregated'}
@@ -96,7 +82,7 @@ export function HookActivityCard({ range }: { range: Range }) {
             <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
               {totalFires.toLocaleString()}
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               fires
             </p>
           </div>
@@ -115,7 +101,7 @@ export function HookActivityCard({ range }: { range: Range }) {
                 <span className="text-foreground">{label}</span>
                 <span className="text-muted-foreground">
                   <span className="text-foreground">{fires}</span>
-                  <span className="ml-2 text-[10px]">{share.toFixed(0)}%</span>
+                  <span className="ml-2 text-xs">{share.toFixed(0)}%</span>
                 </span>
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -136,7 +122,7 @@ export function HookActivityCard({ range }: { range: Range }) {
             {sortedPlugins.map(([name, fires]) => (
               <div
                 key={name}
-                className="flex items-baseline justify-between font-mono text-[10px]"
+                className="flex items-baseline justify-between font-mono text-xs"
               >
                 <span className="truncate text-muted-foreground" title={name}>
                   {name}

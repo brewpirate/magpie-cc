@@ -2,6 +2,7 @@ import { Line, LineChart, ResponsiveContainer } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useProductivity } from '@/hooks/useQueries'
+import type { ProductivityDailyRow } from '@/lib/schemas'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -9,17 +10,6 @@ type MetricKey =
   | 'claude_code.commit.count'
   | 'claude_code.pull_request.count'
   | 'claude_code.lines_of_code.count'
-
-interface DailyRow {
-  date: string
-  metric_name: string
-  total: number
-}
-
-interface ProductivityResponse {
-  totals: Record<string, number>
-  daily: DailyRow[]
-}
 
 const METRIC_LABEL: Record<MetricKey, string> = {
   'claude_code.commit.count': 'Commits',
@@ -65,7 +55,7 @@ function isoDay(date: Date): string {
 }
 
 function densifySeries(
-  rows: DailyRow[],
+  rows: ProductivityDailyRow[],
   metric: MetricKey,
   days: number,
 ): Array<{ date: string; value: number }> {
@@ -85,9 +75,8 @@ function densifySeries(
 }
 
 export function ProductivityCard({ range }: { range: Range }) {
-  const { data, isLoading } = useProductivity(range)
+  const { data: response, isLoading } = useProductivity(range)
   if (isLoading) return <SkeletonCard />
-  const response = data as ProductivityResponse | undefined
   const totals = response?.totals ?? {}
   const rows = response?.daily ?? []
   const commits = totals['claude_code.commit.count'] ?? 0
@@ -115,7 +104,7 @@ export function ProductivityCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Productivity</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {commits} commits · {prs} PRs
             </p>
           </div>
@@ -123,7 +112,7 @@ export function ProductivityCard({ range }: { range: Range }) {
             <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
               {formatNumber(lines)}
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               lines of code
             </p>
           </div>
@@ -171,7 +160,7 @@ export function ProductivityCard({ range }: { range: Range }) {
       </div>
       {linesPerCommit != null && (
         <div className="mt-auto border-border border-t pt-3">
-          <div className="flex items-baseline justify-between font-mono text-[10px]">
+          <div className="flex items-baseline justify-between font-mono text-xs">
             <span className="text-muted-foreground uppercase tracking-wider">
               avg lines / commit
             </span>

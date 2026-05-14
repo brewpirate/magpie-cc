@@ -9,27 +9,9 @@ import {
   TableRow,
 } from '@/components/ui/Table'
 import { useCompactionCliff, usePressure } from '@/hooks/useQueries'
+import type { ApiErrorRow } from '@/lib/schemas'
 
 type Range = 'today' | '24h' | '7d' | '30d'
-
-interface ApiErrorRow {
-  event_name: string
-  error_message: string | null
-  timestamp: string
-  attempt_count: number | null
-  tool_name: string | null
-  status_code: string | null
-  model: string | null
-  speed: string | null
-  session_id: string | null
-}
-
-interface PressureData {
-  retry_exhaustion_count: number
-  retry_threshold: number
-  compaction_count: number
-  recent_api_errors: ApiErrorRow[]
-}
 
 const MS_IN_MINUTE = 60_000
 const MS_IN_HOUR = 3_600_000
@@ -131,7 +113,7 @@ function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
         <span className="font-mono text-foreground text-xs">
           {relativeTime(row.timestamp)}
         </span>
-        <span className="font-mono text-[10px] text-muted-foreground">
+        <span className="font-mono text-xs text-muted-foreground">
           {formatClock(row.timestamp)}
         </span>
       </div>
@@ -142,7 +124,7 @@ function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
         >
           {label}
         </span>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0 font-mono text-[10px] text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0 font-mono text-xs text-muted-foreground">
           {row.tool_name && <span>tool: {row.tool_name}</span>}
           {model && <span>{model}</span>}
           {row.speed && row.speed !== 'normal' && <span>{row.speed}</span>}
@@ -153,7 +135,7 @@ function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
         <div className="flex flex-wrap items-center justify-end gap-1">
           {row.status_code && (
             <span
-              className={`rounded-md border px-1.5 py-0.5 font-mono text-[10px] ${statusTone(row.status_code)}`}
+              className={`rounded-md border px-1.5 py-0.5 font-mono text-xs ${statusTone(row.status_code)}`}
               title={statusMeaning ?? undefined}
             >
               {row.status_code}
@@ -162,7 +144,7 @@ function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
           )}
           {row.attempt_count != null && (
             <span
-              className="rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground"
+              className="rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-xs text-muted-foreground"
               title="retry attempts"
             >
               ×{row.attempt_count}
@@ -171,7 +153,7 @@ function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
         </div>
         {!hasMeta && (
           <span
-            className="font-mono text-[10px] text-muted-foreground"
+            className="font-mono text-xs text-muted-foreground"
             title="OTEL emitter did not include status_code, attempt_count, or tool_name for this event"
           >
             no detail
@@ -220,10 +202,9 @@ function StatTile({
  * and sessions that hit the compaction cliff multiple times.
  */
 export function PressurePanel({ range }: { range: Range }) {
-  const { data, isLoading } = usePressure()
+  const { data: pressure, isLoading } = usePressure()
   const { data: cliffData } = useCompactionCliff(range)
   if (isLoading) return <SkeletonCard />
-  const pressure = data as PressureData | undefined
   const cliffSessions = cliffData?.sessions ?? []
   const retryCount = pressure?.retry_exhaustion_count ?? 0
   const compactionCount = pressure?.compaction_count ?? 0
@@ -265,7 +246,7 @@ export function PressurePanel({ range }: { range: Range }) {
             <div className="rounded-card border border-border bg-muted/20 p-3">
               <div className="mb-2 flex items-baseline justify-between">
                 <p className="kicker">Recent API errors</p>
-                <p className="font-mono text-[10px] text-muted-foreground">
+                <p className="font-mono text-xs text-muted-foreground">
                   showing {errors.length} most recent
                 </p>
               </div>
@@ -297,7 +278,7 @@ export function PressurePanel({ range }: { range: Range }) {
                   <TableBody>
                     {cliffSessions.map((s) => (
                       <TableRow key={s.session_id}>
-                        <TableCell className="max-w-[140px] truncate font-mono text-muted-foreground">
+                        <TableCell className="max-w-36 truncate font-mono text-muted-foreground">
                           {s.title ?? s.session_id.slice(0, 8)}
                         </TableCell>
                         <TableCell className="text-right font-mono text-status-amber">
