@@ -12,18 +12,9 @@ import { cn } from '@/components/ui/utils'
 import { useSessionOutcomes } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/formatters'
+import type { OutcomeDay } from '@/lib/schemas'
 
 type Range = 'today' | '24h' | '7d' | '30d'
-
-interface DailyRow {
-  date: string
-  ok: number
-  unfinished: number
-  truncated: number
-  rate_limited: number
-  errored: number
-  total?: number
-}
 
 const OUTCOME_ORDER = [
   'ok',
@@ -31,7 +22,7 @@ const OUTCOME_ORDER = [
   'truncated',
   'rate_limited',
   'errored',
-] as const satisfies ReadonlyArray<keyof Omit<DailyRow, 'date' | 'total'>>
+] as const satisfies ReadonlyArray<keyof Omit<OutcomeDay, 'date' | 'total'>>
 
 const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   ok: 'OK',
@@ -100,7 +91,7 @@ function ChartTooltipContent({
 export function SessionOutcomesCard({ range }: { range: Range }) {
   const { data, isLoading } = useSessionOutcomes(range)
   if (isLoading) return <SkeletonCard />
-  const daily = (data?.daily ?? []) as DailyRow[]
+  const daily = data?.daily ?? []
   const totals = OUTCOME_ORDER.reduce(
     (acc, key) => {
       acc[key] = daily.reduce((sum, row) => sum + (row[key] ?? 0), 0)

@@ -9,15 +9,6 @@ import { fmtTokens } from '@/lib/format'
 
 const TOP_TOOLS_COUNT = 12
 
-interface ToolRow {
-  tool_name: string
-  call_count: number
-  total_input_tokens: number
-  avg_input_tokens: number | null
-  p50_input_tokens: number | null
-  p95_input_tokens: number | null
-}
-
 function shortenToolName(name: string): string {
   if (!name.startsWith('mcp__')) return name
   const parts = name.slice('mcp__'.length).split('__')
@@ -32,7 +23,7 @@ export function TokensByToolPanel({ query }: { query: TokensQuery }) {
   if (isError) return <PanelError error={error} label="by tool" />
   if (!data || data.tools.length === 0) return null
 
-  const tools = data.tools as ToolRow[]
+  const tools = data.tools
   const totalInput = tools.reduce(
     (sum, tool) => sum + tool.total_input_tokens,
     0,

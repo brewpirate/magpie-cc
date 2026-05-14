@@ -13,14 +13,12 @@ import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { PanelError } from '@/components/ui/PanelError'
 import { cn } from '@/components/ui/utils'
 import { useTokensPromptDistribution } from '@/hooks/useQueries'
-import type { TokensQuery } from '@/lib/api'
+import type { TokensPromptDistributionResponse, TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 
-interface HistogramRow {
-  bucket_lo: number
-  bucket_hi: number
-  count: number
-}
+// One histogram bin from the prompt-distribution response. Picked off the
+// response schema so any drift surfaces at compile time.
+type HistogramRow = TokensPromptDistributionResponse['histogram'][number]
 
 interface ChartBucket {
   label: string
@@ -120,7 +118,7 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
   if (isError) return <PanelError error={error} label="prompt distribution" />
   if (!data) return null
 
-  const histogram = data.histogram as HistogramRow[]
+  const histogram = data.histogram
   const chartData: ChartBucket[] = histogram.map((row) => ({
     label: fmtBin(row.bucket_lo, row.bucket_hi),
     count: row.count,

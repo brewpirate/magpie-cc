@@ -482,7 +482,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                     onClick={() => setPage((p) => Math.max(0, p - 1))}
                     className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
                   >
-                    <ChevronUp size={10} className="rotate-[-90deg]" /> prev
+                    <ChevronUp size={10} className="-rotate-90" /> prev
                   </button>
                   <button
                     type="button"
@@ -490,7 +490,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                     onClick={() => setPage((p) => p + 1)}
                     className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
                   >
-                    next <ChevronDown size={10} className="rotate-[-90deg]" />
+                    next <ChevronDown size={10} className="-rotate-90" />
                   </button>
                 </div>
               )}

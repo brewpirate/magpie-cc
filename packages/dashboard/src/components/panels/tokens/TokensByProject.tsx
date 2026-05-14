@@ -4,16 +4,8 @@ import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useTokensByProject } from '@/hooks/useQueries'
-import type { TokensQuery } from '@/lib/api'
+import type { TokensByProjectRow, TokensQuery } from '@/lib/api'
 import { fmtCost, fmtTokens } from '@/lib/format'
-
-interface ProjectRow {
-  cwd: string
-  tokens: number
-  effective_tokens: number
-  cost_usd: number | null
-  share: number
-}
 
 const PROJECT_PALETTE = [
   'var(--primary)',
@@ -66,7 +58,7 @@ function ProjectPieTooltip({
   payload,
 }: {
   active?: boolean
-  payload?: Array<{ payload?: ProjectRow & { color: string } }>
+  payload?: Array<{ payload?: TokensByProjectRow & { color: string } }>
 }) {
   if (!(active && payload) || payload.length === 0) return null
   const row = payload[0]?.payload
@@ -136,7 +128,7 @@ export function TokensByProject({
       </Card>
     )
   }
-  const projects = data.projects as ProjectRow[]
+  const projects = data.projects
   const totalEffective = projects.reduce(
     (sum, row) => sum + row.effective_tokens,
     0,

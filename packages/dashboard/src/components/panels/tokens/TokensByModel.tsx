@@ -3,17 +3,8 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensByModel } from '@/hooks/useQueries'
-import type { TokensQuery } from '@/lib/api'
+import type { TokensByModelRow, TokensQuery } from '@/lib/api'
 import { fmtCost, fmtTokens } from '@/lib/format'
-
-interface ModelRow {
-  model: string
-  tokens: number
-  effective_tokens: number
-  cost_usd: number | null
-  avg_output_density: number | null
-  share: number
-}
 
 const MODEL_COLOR_HINT: Array<{ match: RegExp; color: string }> = [
   { match: /opus/i, color: 'var(--primary)' },
@@ -58,7 +49,7 @@ function PieTooltip({
   payload,
 }: {
   active?: boolean
-  payload?: Array<{ payload?: ModelRow & { color: string } }>
+  payload?: Array<{ payload?: TokensByModelRow & { color: string } }>
 }) {
   if (!(active && payload) || payload.length === 0) return null
   const row = payload[0]?.payload
@@ -121,7 +112,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
       </Card>
     )
   }
-  const visible: Array<ModelRow & { color: string }> = data.models
+  const visible: Array<TokensByModelRow & { color: string }> = data.models
     .filter((row) => row.effective_tokens > 0 || row.share > 0)
     .map((row, index) => ({ ...row, color: modelColor(row.model, index) }))
   const totalEffective = visible.reduce(
