@@ -14,7 +14,8 @@
       "Bash(gh pr *)",
       "Bash(gh status *)",
       "Bash(gh issue *)",
-      "Bash(gh repo view *)"
+      "Bash(gh repo view *)",
+      "mcp__plugin_playwright_playwright*"
     ],
     "deny": [
       "Bash(git push * +*)",

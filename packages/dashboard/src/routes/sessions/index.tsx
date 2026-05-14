@@ -1,27 +1,43 @@
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { X } from 'lucide-react'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import type { Session } from '@helios/core'
+import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
-import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { Input } from '@/components/ui/Input'
-import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/Table'
-import { useSessions, useTags } from '@/hooks/useQueries'
-import type { Session } from '@/lib/api'
+  SessionListCard,
+  deriveSessionStatus,
+  lastActiveAt,
+  type SessionStatus,
+} from '@/components/panels/sessions/SessionListCard'
+import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
+import { Card } from '@/components/ui/Card'
+import { Input } from '@/components/ui/Input'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/Select'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
+import { useLiveSessions, useSessions, useTags } from '@/hooks/useQueries'
+import { splitCwd } from '@/lib/format'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
 type Range = 'today' | '24h' | '7d' | '30d'
+type StatusFilter = 'all' | 'active' | 'completed' | 'errored'
+type GroupMode = 'none' | 'tag'
+type SortMode = 'active' | 'created'
 
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
+const VALID_STATUS: StatusFilter[] = ['all', 'active', 'completed', 'errored']
+const VALID_GROUP: GroupMode[] = ['none', 'tag']
+const VALID_SORT: SortMode[] = ['active', 'created']
+const VALID_LIMITS = [5, 25, 50, 100] as const
+const DEFAULT_LIMIT = 50
+const DEFAULT_SORT: SortMode = 'active'
+const UNTAGGED_KEY = '__untagged__'
 
 /**
  * Default time window for the `/sessions` route. Exported so tag links in the
@@ -30,50 +46,178 @@ const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
  */
 export const DEFAULT_SESSION_RANGE = '7d' as const
 
+/**
+ * Search params for `/sessions`. Only `range` and `tag` are required so
+ * external `<Link to="/sessions" search={…}>` callers (sidebar tag links,
+ * tags-page chips, command palette) don't need to know about the page-local
+ * filters added later. Defaults are applied in the component via destructuring.
+ */
+interface SessionsSearch {
+  range: Range
+  tag: string
+  status?: StatusFilter
+  project?: string
+  group?: GroupMode
+  sort?: SortMode
+  limit?: number
+}
+
 export const Route = createFileRoute('/sessions/')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    range: VALID_RANGES.includes(search.range as Range)
-      ? (search.range as Range)
-      : (getPersistedRange(VALID_RANGES) ?? DEFAULT_SESSION_RANGE),
-    // Comma-separated tag slugs. Multiple selected slugs use AND semantics
-    // server-side (issue #113); kept as a single string in the URL so it
-    // round-trips cleanly through TanStack Router's search serialiser.
-    tag: typeof search.tag === 'string' ? search.tag : '',
-  }),
+  validateSearch: (search: Record<string, unknown>): SessionsSearch => {
+    const out: SessionsSearch = {
+      range: VALID_RANGES.includes(search.range as Range)
+        ? (search.range as Range)
+        : (getPersistedRange(VALID_RANGES) ?? DEFAULT_SESSION_RANGE),
+      // Comma-separated tag slugs. Multiple selected slugs use AND semantics
+      // server-side (issue #113); kept as a single string in the URL so it
+      // round-trips cleanly through TanStack Router's search serialiser.
+      tag: typeof search.tag === 'string' ? search.tag : '',
+    }
+    if (VALID_STATUS.includes(search.status as StatusFilter)) {
+      out.status = search.status as StatusFilter
+    }
+    if (typeof search.project === 'string' && search.project.length > 0) {
+      out.project = search.project
+    }
+    if (VALID_GROUP.includes(search.group as GroupMode)) {
+      out.group = search.group as GroupMode
+    }
+    if (VALID_SORT.includes(search.sort as SortMode)) {
+      out.sort = search.sort as SortMode
+    }
+    if (
+      typeof search.limit === 'number' &&
+      (VALID_LIMITS as readonly number[]).includes(search.limit)
+    ) {
+      out.limit = search.limit
+    }
+    return out
+  },
   component: SessionsListPage,
 })
 
-function fmtK(n: number) {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1000) return `${(n / 1000).toFixed(0)}K`
-  return String(n)
-}
-function relTime(ts: string | null) {
-  if (!ts) return '—'
-  const d = Date.now() - new Date(ts).getTime()
-  if (d < 60_000) return `${Math.floor(d / 1000)}s ago`
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)}m ago`
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h ago`
-  return `${Math.floor(d / 86_400_000)}d ago`
-}
-function stopReasonColor(r: string | null) {
-  if (!r) return 'text-muted-foreground'
-  if (r === 'end_turn') return 'text-status-green'
-  if (r === 'max_tokens') return 'text-status-amber'
-  if (r.includes('error')) return 'text-status-red'
-  return 'text-muted-foreground'
+interface StatusSegmentedProps {
+  value: StatusFilter
+  onChange: (next: StatusFilter) => void
+  counts: Record<StatusFilter, number>
 }
 
-function resolvedTitle(session: Session): string {
+function StatusSegmented({ value, onChange, counts }: StatusSegmentedProps) {
+  const labels: Record<StatusFilter, string> = {
+    all: 'All',
+    active: 'Active',
+    completed: 'Completed',
+    errored: 'Errors',
+  }
   return (
-    session.user_title ??
-    session.title ??
-    `session:${session.session_id.slice(0, 8)}`
+    <div className="inline-flex overflow-hidden rounded-lg border border-border bg-background">
+      {VALID_STATUS.map((option) => {
+        const isActive = option === value
+        const count = counts[option]
+        return (
+          <button
+            type="button"
+            key={option}
+            onClick={() => onChange(option)}
+            className={cn(
+              'flex items-center gap-1.5 px-3 py-1 font-mono text-xs transition-colors',
+              isActive
+                ? 'bg-muted text-foreground'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <span>{labels[option]}</span>
+            {count > 0 && (
+              <span
+                className={cn(
+                  'rounded-full px-1 text-[10px]',
+                  option === 'active' && 'text-status-green',
+                  option === 'errored' && 'text-status-red',
+                  option !== 'active' &&
+                    option !== 'errored' &&
+                    'text-muted-foreground',
+                )}
+              >
+                {count}
+              </span>
+            )}
+          </button>
+        )
+      })}
+    </div>
   )
 }
 
+interface ProjectOption {
+  value: string
+  label: string
+  count: number
+}
+
+function deriveProjectOptions(
+  sessions: readonly Session[],
+): readonly ProjectOption[] {
+  const buckets = new Map<string, number>()
+  for (const session of sessions) {
+    if (session.cwd != null) {
+      buckets.set(session.cwd, (buckets.get(session.cwd) ?? 0) + 1)
+    }
+  }
+  const entries: ProjectOption[] = []
+  for (const [cwd, count] of buckets) {
+    entries.push({ value: cwd, label: splitCwd(cwd).name, count })
+  }
+  entries.sort((a, b) => b.count - a.count)
+  return entries
+}
+
+interface TagGroup {
+  key: string
+  label: string
+  sessions: Session[]
+}
+
+function groupSessionsByTag(sessions: readonly Session[]): readonly TagGroup[] {
+  const buckets = new Map<string, TagGroup>()
+  const untagged: TagGroup = {
+    key: UNTAGGED_KEY,
+    label: 'Untagged',
+    sessions: [],
+  }
+  for (const session of sessions) {
+    if (session.tags.length === 0) {
+      untagged.sessions.push(session)
+      continue
+    }
+    for (const tag of session.tags) {
+      const existing = buckets.get(tag.slug)
+      if (existing) {
+        existing.sessions.push(session)
+      } else {
+        buckets.set(tag.slug, {
+          key: tag.slug,
+          label: tag.name,
+          sessions: [session],
+        })
+      }
+    }
+  }
+  const groups = Array.from(buckets.values())
+  groups.sort((a, b) => b.sessions.length - a.sessions.length)
+  if (untagged.sessions.length > 0) groups.push(untagged)
+  return groups
+}
+
 function SessionsListPage() {
-  const { range, tag } = Route.useSearch()
+  const {
+    range,
+    tag,
+    status = 'all',
+    project = '',
+    group = 'none',
+    sort = DEFAULT_SORT,
+    limit = DEFAULT_LIMIT,
+  } = Route.useSearch()
   const navigate = useNavigate({ from: '/sessions/' })
 
   // Mirror the active range into shared persistence so other pages stay
@@ -81,10 +225,9 @@ function SessionsListPage() {
   useEffect(() => {
     setPersistedRange(range)
   }, [range])
-  const [errorsOnly, setErrorsOnly] = useState(false)
+
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
-  const limit = 50
 
   const activeTagSlugs = useMemo(
     () =>
@@ -98,41 +241,130 @@ function SessionsListPage() {
   const allTags = tagsData?.tags ?? []
 
   // Reset page when filters change (derived state during render).
-  const prevFiltersRef = useRef(`${range}|${tag}|${errorsOnly}`)
-  const filtersKey = `${range}|${tag}|${errorsOnly}`
+  const filtersKey = `${range}|${tag}|${status}|${project}|${limit}`
+  const prevFiltersRef = useRef(filtersKey)
   if (prevFiltersRef.current !== filtersKey) {
     prevFiltersRef.current = filtersKey
     setPage(1)
   }
 
+  // Errored is the only status the server can pre-filter — Active/Completed
+  // need per-row classification, which depends on the live-sessions endpoint.
+  // Send `has_errors=true` only for `status === 'errored'`.
   const params = useMemo<Record<string, string>>(() => {
-    const p: Record<string, string> = {
+    const next: Record<string, string> = {
       range,
       page: String(page),
       limit: String(limit),
     }
-    if (errorsOnly) p.has_errors = 'true'
-    if (activeTagSlugs.length > 0) p.tag = activeTagSlugs.join(',')
-    return p
-  }, [range, errorsOnly, page, activeTagSlugs])
+    if (status === 'errored') next.has_errors = 'true'
+    if (activeTagSlugs.length > 0) next.tag = activeTagSlugs.join(',')
+    return next
+  }, [range, status, page, limit, activeTagSlugs])
 
   const { data, isLoading } = useSessions(params)
+  const { data: liveData } = useLiveSessions()
   const sessions = data?.sessions ?? []
   const total = data?.total ?? 0
 
-  const filtered = useMemo(() => {
-    if (!search.trim()) return sessions
-    const q = search.trim().toLowerCase()
-    return sessions.filter(
-      (session) =>
-        resolvedTitle(session).toLowerCase().includes(q) ||
-        (session.cwd ?? '').toLowerCase().includes(q) ||
-        session.session_id.toLowerCase().includes(q) ||
-        session.tags.some((tag) => tag.slug.includes(q)),
-    )
-  }, [sessions, search])
+  const liveIds = useMemo(
+    () =>
+      new Set<string>(
+        (liveData?.sessions ?? []).map((session) => session.session_id),
+      ),
+    [liveData],
+  )
+
+  const statusOfSession = useMemo(() => {
+    const map = new Map<string, SessionStatus>()
+    for (const session of sessions) {
+      map.set(session.session_id, deriveSessionStatus({ session, liveIds }))
+    }
+    return map
+  }, [sessions, liveIds])
+
+  // Page-scoped counts. Server gives us a paginated window, so these reflect
+  // the current page, not the database. Cheap to compute, useful for the
+  // segmented control even if not globally accurate.
+  const statusCounts = useMemo<Record<StatusFilter, number>>(() => {
+    const counts: Record<StatusFilter, number> = {
+      all: sessions.length,
+      active: 0,
+      completed: 0,
+      errored: 0,
+    }
+    for (const session of sessions) {
+      const sessionStatus =
+        statusOfSession.get(session.session_id) ?? 'completed'
+      if (sessionStatus === 'active') counts.active += 1
+      else if (sessionStatus === 'errored') counts.errored += 1
+      else if (sessionStatus === 'completed') counts.completed += 1
+    }
+    return counts
+  }, [sessions, statusOfSession])
+
+  const projectOptions = useMemo(
+    () => deriveProjectOptions(sessions),
+    [sessions],
+  )
+
+  const filtered = useMemo<readonly Session[]>(() => {
+    const query = search.trim().toLowerCase()
+    const matched = sessions.filter((session) => {
+      if (project !== '' && session.cwd !== project) return false
+      if (status === 'active' || status === 'completed') {
+        const sessionStatus =
+          statusOfSession.get(session.session_id) ?? 'completed'
+        if (sessionStatus !== status) return false
+      }
+      if (query.length === 0) return true
+      const title =
+        session.user_title ??
+        session.title ??
+        `session:${session.session_id.slice(0, 8)}`
+      return (
+        title.toLowerCase().includes(query) ||
+        (session.cwd ?? '').toLowerCase().includes(query) ||
+        session.session_id.toLowerCase().includes(query) ||
+        session.tags.some((sessionTag) => sessionTag.slug.includes(query))
+      )
+    })
+    // Sort client-side on the current page. Server returns `started_at DESC`
+    // already, so 'created' is a no-op; 'active' (default) reorders so live
+    // sessions float above stale ones with later start times.
+    if (sort === 'active') {
+      const scored = matched.map((session) => ({
+        session,
+        score: lastActiveAt({ session, liveIds }),
+      }))
+      scored.sort((a, b) => b.score - a.score)
+      return scored.map((entry) => entry.session)
+    }
+    return matched
+  }, [sessions, search, project, status, statusOfSession, sort, liveIds])
 
   const totalPages = Math.max(1, Math.ceil(total / limit))
+
+  const setSearchParam = <K extends 'status' | 'project' | 'group' | 'sort'>(
+    key: K,
+    value: K extends 'status'
+      ? StatusFilter
+      : K extends 'group'
+        ? GroupMode
+        : K extends 'sort'
+          ? SortMode
+          : string,
+  ) => {
+    navigate({
+      search: (prev) => ({ ...prev, [key]: value }),
+    }).catch(() => {})
+  }
+
+  const setLimit = (next: number) => {
+    navigate({
+      search: (prev) => ({ ...prev, limit: next }),
+    }).catch(() => {})
+  }
 
   const setTagFilter = (slugs: string[]) => {
     navigate({
@@ -141,90 +373,64 @@ function SessionsListPage() {
   }
   const toggleTag = (slug: string) => {
     if (activeTagSlugs.includes(slug)) {
-      setTagFilter(activeTagSlugs.filter((activeSlug) => activeSlug !== slug))
+      setTagFilter(activeTagSlugs.filter((existing) => existing !== slug))
     } else {
       setTagFilter([...activeTagSlugs, slug])
     }
   }
   const clearTags = () => setTagFilter([])
 
-  let sessionListBody: React.ReactNode
-  if (isLoading) {
-    sessionListBody = <SkeletonCard />
-  } else if (filtered.length === 0) {
-    sessionListBody = <EmptyState message="No sessions match these filters" />
-  } else {
-    sessionListBody = (
-      <Table>
-        <TableHeader>
-          <TableRow className="hover:bg-transparent">
-            <TableHead>Title / CWD</TableHead>
-            <TableHead className="text-right">Tokens</TableHead>
-            <TableHead className="hidden text-right sm:table-cell">
-              Model
-            </TableHead>
-            <TableHead className="text-right">Result</TableHead>
-            <TableHead className="text-right">When</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {filtered.map((session: Session) => (
-            <TableRow
-              key={session.session_id}
-              className="group hover:bg-muted/40"
-            >
-              <TableCell className="max-w-xl py-2 pr-4">
-                <Link
-                  to="/sessions/$id"
-                  params={{ id: session.session_id }}
-                  className="block transition-colors hover:text-primary"
-                >
-                  <p className="truncate text-foreground group-hover:text-primary">
-                    {resolvedTitle(session)}
-                  </p>
-                  {session.cwd && (
-                    <p className="truncate font-mono text-muted-foreground">
-                      {session.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
-                    </p>
-                  )}
-                </Link>
-                {session.tags.length > 0 && (
-                  <div className="mt-1 flex flex-wrap gap-1">
-                    {session.tags.map((tag) => (
-                      <Badge key={tag.tag_id} color="primary">
-                        {tag.name}
-                      </Badge>
-                    ))}
-                  </div>
-                )}
-              </TableCell>
-              <TableCell className="text-right font-mono text-foreground tabular-nums">
-                {fmtK(session.total_tokens)}
-              </TableCell>
-              <TableCell className="hidden text-right font-mono text-muted-foreground sm:table-cell">
-                {session.model?.replace('claude-', '') ?? '—'}
-              </TableCell>
-              <TableCell
-                className={`text-right font-mono ${stopReasonColor(session.stop_reason)}`}
-              >
-                {session.error_count > 0
-                  ? `${session.error_count} err`
-                  : (session.stop_reason ?? '—')}
-              </TableCell>
-              <TableCell className="text-right font-mono text-muted-foreground">
-                {relTime(session.started_at)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-      </Table>
+  function renderCard(session: Session): React.ReactNode {
+    return (
+      <SessionListCard
+        key={session.session_id}
+        session={session}
+        status={statusOfSession.get(session.session_id) ?? 'completed'}
+        activeTagSlugs={activeTagSlugs}
+        onToggleTag={toggleTag}
+      />
     )
   }
+
+  let listBody: React.ReactNode
+  if (isLoading) {
+    listBody = <SkeletonCard />
+  } else if (filtered.length === 0) {
+    listBody = <EmptyState message="No sessions match these filters" />
+  } else if (group === 'tag') {
+    const groups = groupSessionsByTag(filtered)
+    listBody = (
+      <div className="space-y-4">
+        {groups.map((tagGroup) => (
+          <TagGroupSection
+            key={tagGroup.key}
+            label={tagGroup.label}
+            count={tagGroup.sessions.length}
+          >
+            <div className="space-y-2">
+              {tagGroup.sessions.map((session) => renderCard(session))}
+            </div>
+          </TagGroupSection>
+        ))}
+      </div>
+    )
+  } else {
+    listBody = (
+      <div className="space-y-2">
+        {filtered.map((session) => renderCard(session))}
+      </div>
+    )
+  }
+
+  const visibilityNote = useMemo(() => {
+    if (filtered.length === sessions.length) return null
+    return `${filtered.length} of ${sessions.length} on page match filters`
+  }, [filtered, sessions])
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="font-mono text-lg text-foreground">Sessions</h1>
+        <h1 className="font-mono text-foreground text-lg">Sessions</h1>
         <span className="font-mono text-muted-foreground text-xs">
           {total.toLocaleString()} total
         </span>
@@ -245,13 +451,36 @@ function SessionsListPage() {
 
       <Card>
         <div className="mb-3 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setErrorsOnly((v) => !v)}
-            className={`rounded-lg border px-3 py-1 font-mono text-xs ${errorsOnly ? 'border-status-red bg-status-red/5 text-status-red' : 'border-border text-muted-foreground hover:text-foreground'}`}
-          >
-            Errors only
-          </button>
+          <StatusSegmented
+            value={status}
+            onChange={(next) => setSearchParam('status', next)}
+            counts={statusCounts}
+          />
+
+          {projectOptions.length > 0 && (
+            <Select
+              value={project === '' ? '__all__' : project}
+              onValueChange={(next) =>
+                setSearchParam('project', next === '__all__' ? '' : next)
+              }
+            >
+              <SelectTrigger className="h-8 w-44 font-mono text-xs">
+                <SelectValue placeholder="All projects" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__all__">All projects</SelectItem>
+                {projectOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                    <span className="ml-2 text-muted-foreground">
+                      {option.count}
+                    </span>
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          )}
+
           {allTags.length > 0 && (
             <details className="relative">
               <summary className="cursor-pointer list-none rounded-lg border border-border px-3 py-1 font-mono text-muted-foreground text-xs hover:text-foreground">
@@ -263,76 +492,133 @@ function SessionsListPage() {
                 )}
               </summary>
               <div className="absolute z-10 mt-1 max-h-64 w-56 overflow-y-auto rounded-lg border border-border bg-popover p-2 shadow-lg">
-                {allTags.map((tag) => {
-                  const active = activeTagSlugs.includes(tag.slug)
+                {allTags.map((tagOption) => {
+                  const isActiveFilter = activeTagSlugs.includes(tagOption.slug)
                   return (
                     <button
                       type="button"
-                      key={tag.tag_id}
-                      onClick={() => toggleTag(tag.slug)}
-                      className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors hover:bg-muted ${active ? 'text-primary' : 'text-muted-foreground'}`}
+                      key={tagOption.tag_id}
+                      onClick={() => toggleTag(tagOption.slug)}
+                      className={cn(
+                        'flex w-full items-center gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors hover:bg-muted',
+                        isActiveFilter
+                          ? 'text-primary'
+                          : 'text-muted-foreground',
+                      )}
                     >
                       <span
-                        className={`flex h-3 w-3 shrink-0 items-center justify-center rounded border ${active ? 'border-primary bg-primary/20' : 'border-border'}`}
+                        className={cn(
+                          'flex size-3 shrink-0 items-center justify-center rounded border',
+                          isActiveFilter
+                            ? 'border-primary bg-primary/20'
+                            : 'border-border',
+                        )}
                       >
-                        {active && (
-                          <span className="h-1.5 w-1.5 rounded-sm bg-primary" />
+                        {isActiveFilter && (
+                          <span className="size-1.5 rounded-sm bg-primary" />
                         )}
                       </span>
-                      <span className="truncate">{tag.name}</span>
+                      <span className="truncate">{tagOption.name}</span>
                     </button>
                   )
                 })}
               </div>
             </details>
           )}
-          {activeTagSlugs.length > 0 && (
-            <div className="flex items-center gap-1">
-              {activeTagSlugs.map((slug) => {
-                const tagInfo = allTags.find((tag) => tag.slug === slug)
-                return (
-                  <button
-                    type="button"
-                    key={slug}
-                    onClick={() => toggleTag(slug)}
-                    className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-mono text-primary text-xs hover:bg-primary/20"
-                    title={`Remove "${tagInfo?.name ?? slug}" filter`}
-                  >
-                    {tagInfo?.name ?? slug}
-                    <X size={10} />
-                  </button>
-                )
-              })}
-              <button
-                type="button"
-                onClick={clearTags}
-                className="ml-1 font-mono text-muted-foreground text-xs hover:text-foreground"
-              >
-                clear
-              </button>
-            </div>
-          )}
+
+          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-border px-3 py-1 font-mono text-muted-foreground text-xs hover:text-foreground">
+            <input
+              type="checkbox"
+              checked={group === 'tag'}
+              onChange={(event) =>
+                setSearchParam('group', event.target.checked ? 'tag' : 'none')
+              }
+              className="size-3 accent-primary"
+            />
+            Group by tag
+          </label>
+
           <Input
             type="search"
             placeholder="Search title / cwd / id / tag…"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(event) => setSearch(event.target.value)}
             className="ml-auto min-w-[16rem] max-w-md flex-1 font-mono text-xs"
           />
+
+          <Select
+            value={sort}
+            onValueChange={(next) => setSearchParam('sort', next as SortMode)}
+          >
+            <SelectTrigger className="h-8 w-36 font-mono text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="active">Last active</SelectItem>
+              <SelectItem value="created">Created</SelectItem>
+            </SelectContent>
+          </Select>
+
+          <Select
+            value={String(limit)}
+            onValueChange={(next) => setLimit(Number(next))}
+          >
+            <SelectTrigger className="h-8 w-24 font-mono text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VALID_LIMITS.map((option) => (
+                <SelectItem key={option} value={String(option)}>
+                  {option} / page
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
-        <CardHeader>
-          <CardTitle className="sr-only">Session list</CardTitle>
-        </CardHeader>
+        {activeTagSlugs.length > 0 && (
+          <div className="mb-3 flex items-center gap-1">
+            {activeTagSlugs.map((slug) => {
+              const tagInfo = allTags.find(
+                (tagOption) => tagOption.slug === slug,
+              )
+              return (
+                <button
+                  type="button"
+                  key={slug}
+                  onClick={() => toggleTag(slug)}
+                  className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-mono text-primary text-xs hover:bg-primary/20"
+                  title={`Remove "${tagInfo?.name ?? slug}" filter`}
+                >
+                  {tagInfo?.name ?? slug}
+                  <X size={10} />
+                </button>
+              )
+            })}
+            <button
+              type="button"
+              onClick={clearTags}
+              className="ml-1 font-mono text-muted-foreground text-xs hover:text-foreground"
+            >
+              clear
+            </button>
+          </div>
+        )}
 
-        {sessionListBody}
+        {visibilityNote && (
+          <p className="mb-3 font-mono text-[11px] text-muted-foreground">
+            {visibilityNote}
+          </p>
+        )}
+
+        {listBody}
 
         {totalPages > 1 && (
           <div className="mt-3 flex items-center justify-between border-border border-t pt-2">
             <button
               type="button"
               disabled={page === 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
+              onClick={() => setPage((current) => Math.max(1, current - 1))}
               className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               ← prev
@@ -343,7 +629,7 @@ function SessionsListPage() {
             <button
               type="button"
               disabled={page >= totalPages}
-              onClick={() => setPage((p) => p + 1)}
+              onClick={() => setPage((current) => current + 1)}
               className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               next →
@@ -352,5 +638,38 @@ function SessionsListPage() {
         )}
       </Card>
     </div>
+  )
+}
+
+interface TagGroupSectionProps {
+  label: string
+  count: number
+  children: React.ReactNode
+}
+
+function TagGroupSection({ label, count, children }: TagGroupSectionProps) {
+  const [open, setOpen] = useState(true)
+  return (
+    <section>
+      <button
+        type="button"
+        onClick={() => setOpen((current) => !current)}
+        className="mb-2 flex w-full items-center gap-2 text-left text-muted-foreground hover:text-foreground"
+      >
+        {open ? (
+          <ChevronDown size={12} aria-hidden />
+        ) : (
+          <ChevronRight size={12} aria-hidden />
+        )}
+        <span className="font-mono text-[11px] uppercase tracking-wider">
+          {label}
+        </span>
+        <span className="font-mono text-[11px] text-muted-foreground/60">
+          {count}
+        </span>
+        <span className="ml-2 h-px flex-1 bg-border" />
+      </button>
+      {open && children}
+    </section>
   )
 }
