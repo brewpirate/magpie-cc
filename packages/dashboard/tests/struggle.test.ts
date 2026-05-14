@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import type { SessionEvent } from '../src/lib/api'
 import {
   computeStruggleScore,
+  DUPLICATE_TOOL_WINDOW_EVENTS,
   STRUGGLE_WEIGHTS,
 } from '../src/lib/struggle'
 
@@ -64,6 +65,16 @@ function toolResultEvent(opts: {
   }
 }
 
+function fillerEvent(): SessionEvent {
+  return {
+    type: 'user',
+    uuid: `uuid-${nextIndex()}`,
+    event_index: nextIndex(),
+    byte_offset: 0,
+    message: { role: 'user', content: 'filler' },
+  }
+}
+
 function assistantTurnEvent(outputTokens: number): SessionEvent {
   return {
     type: 'assistant',
@@ -109,7 +120,7 @@ describe('computeStruggleScore — S1 duplicate-tool', () => {
     expect(score.total).toBe(0)
   })
 
-  test('fires per distinct (tool, input) group', () => {
+  test('fires per distinct (tool, input) group in a tight cluster', () => {
     const events = [
       toolUseEvent({ toolName: 'Bash', input: { command: 'ls' } }),
       toolUseEvent({ toolName: 'Bash', input: { command: 'ls' } }),
@@ -119,6 +130,43 @@ describe('computeStruggleScore — S1 duplicate-tool', () => {
     const score = computeStruggleScore(events)
     expect(score.byKind['duplicate-tool']).toBe(2)
     expect(score.total).toBe(2 * STRUGGLE_WEIGHTS['duplicate-tool'])
+  })
+
+  test('does not fire when identical calls are separated by > window', () => {
+    const events: SessionEvent[] = [
+      toolUseEvent({ toolName: 'Bash', input: { command: 'ls' } }),
+    ]
+    for (let i = 0; i < DUPLICATE_TOOL_WINDOW_EVENTS + 1; i++) {
+      events.push(fillerEvent())
+    }
+    events.push(toolUseEvent({ toolName: 'Bash', input: { command: 'ls' } }))
+    const score = computeStruggleScore(events)
+    expect(score.byKind['duplicate-tool']).toBe(0)
+  })
+
+  test('fires twice when two separate retry bursts occur for the same key', () => {
+    const events: SessionEvent[] = [
+      toolUseEvent({ toolName: 'Bash', input: { command: 'npm test' } }),
+      toolUseEvent({ toolName: 'Bash', input: { command: 'npm test' } }),
+    ]
+    for (let i = 0; i < DUPLICATE_TOOL_WINDOW_EVENTS + 1; i++) {
+      events.push(fillerEvent())
+    }
+    events.push(toolUseEvent({ toolName: 'Bash', input: { command: 'npm test' } }))
+    events.push(toolUseEvent({ toolName: 'Bash', input: { command: 'npm test' } }))
+    const score = computeStruggleScore(events)
+    expect(score.byKind['duplicate-tool']).toBe(2)
+  })
+
+  test('extends a single cluster across many tight repeats', () => {
+    const events = Array.from({ length: 5 }, () =>
+      toolUseEvent({ toolName: 'Bash', input: { command: 'flaky' } }),
+    )
+    const score = computeStruggleScore(events)
+    expect(score.byKind['duplicate-tool']).toBe(1)
+    const signal = score.events[0]
+    if (signal.evidence.kind !== 'duplicate-tool') throw new Error('wrong kind')
+    expect(signal.evidence.calls).toBe(5)
   })
 })
 

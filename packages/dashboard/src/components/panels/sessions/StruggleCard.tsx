@@ -62,16 +62,27 @@ export function StruggleCard({ events }: StruggleCardProps) {
   const tone = scoreTone(score.total)
 
   const topEvidence = useMemo(() => {
-    return score.events
-      .slice()
-      .sort((a, b) => {
-        const aCalls =
-          a.evidence.kind === 'duplicate-tool' ? a.evidence.calls : 1
-        const bCalls =
-          b.evidence.kind === 'duplicate-tool' ? b.evidence.calls : 1
-        return bCalls - aCalls
-      })
-      .slice(0, EVIDENCE_DISPLAY_LIMIT)
+    // Rank signals by "size" (call count for duplicates, 1 for everything
+    // else), then dedup by tool name so a single hot tool with three
+    // clusters doesn't crowd out the rest of the evidence list.
+    const ranked = score.events.slice().sort((a, b) => {
+      const aSize = a.evidence.kind === 'duplicate-tool' ? a.evidence.calls : 1
+      const bSize = b.evidence.kind === 'duplicate-tool' ? b.evidence.calls : 1
+      return bSize - aSize
+    })
+    const seenTools = new Set<string>()
+    const picked: StruggleSignalEvent[] = []
+    for (const signal of ranked) {
+      const toolKey =
+        signal.evidence.kind === 'duplicate-tool'
+          ? `dup:${signal.evidence.toolName}`
+          : signal.kind
+      if (seenTools.has(toolKey)) continue
+      seenTools.add(toolKey)
+      picked.push(signal)
+      if (picked.length >= EVIDENCE_DISPLAY_LIMIT) break
+    }
+    return picked
   }, [score.events])
 
   return (
