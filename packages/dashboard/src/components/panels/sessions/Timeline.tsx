@@ -1,3 +1,4 @@
+import { RotateCcw } from 'lucide-react'
 import { useEffect, useMemo, useRef } from 'react'
 import { Bar, BarChart, Brush, XAxis, YAxis } from 'recharts'
 import { SessionTimelineChart } from '@/components/panels/command/SessionTimelineChart'
@@ -131,6 +132,192 @@ function bucketEvents(events: readonly SessionEvent[]): {
   }
 }
 
+/**
+ * Compaction-drop detection — must match the thresholds in
+ * SessionVerticalTimeline.tsx and ContextWindowCard.tsx so the marker count
+ * on the brush agrees with the diagnostics tile and the vertical timeline.
+ */
+const COMPACTION_MIN_DROP_TOKENS = 50_000
+const COMPACTION_MIN_DROP_FRACTION = 0.4
+
+type MarkerCategory = 'error' | 'compaction' | 'subagent' | 'skill'
+
+interface BrushMarker {
+  category: MarkerCategory
+  /** Fractional position across the session [0, 1]. */
+  frac: number
+}
+
+// Non-global so `.test()` is stateless across calls — a `/g` regex maintains
+// `lastIndex` between invocations and would skip every other match in a
+// session with many slash commands.
+const COMMAND_NAME_TEST = /<command-name>[^<]+<\/command-name>/u
+
+function eventHasError(content: unknown): boolean {
+  if (!Array.isArray(content)) return false
+  for (const block of content) {
+    if (
+      typeof block === 'object' &&
+      block !== null &&
+      (block as { type?: unknown }).type === 'tool_result' &&
+      (block as { is_error?: unknown }).is_error === true
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+function eventHasCommand(content: unknown): boolean {
+  if (typeof content === 'string') return COMMAND_NAME_TEST.test(content)
+  if (!Array.isArray(content)) return false
+  for (const block of content) {
+    if (
+      typeof block === 'object' &&
+      block !== null &&
+      (block as { type?: unknown }).type === 'text'
+    ) {
+      const text = (block as { text?: unknown }).text
+      if (typeof text === 'string' && COMMAND_NAME_TEST.test(text)) return true
+    }
+  }
+  return false
+}
+
+function collectMarkers(events: readonly SessionEvent[]): {
+  markers: BrushMarker[]
+  firstTs: number
+  lastTs: number
+} {
+  if (events.length === 0) return { markers: [], firstTs: 0, lastTs: 0 }
+  // Span anchors come from the first/last *timestamped* event so a leading
+  // synthetic side-channel row at ts=0 can't crush the fractional axis.
+  let firstTs = Number.POSITIVE_INFINITY
+  let lastTs = 0
+  for (const event of events) {
+    const ts = event.ts_ms ?? 0
+    if (ts === 0) continue
+    if (ts < firstTs) firstTs = ts
+    if (ts > lastTs) lastTs = ts
+  }
+  if (firstTs === Number.POSITIVE_INFINITY) {
+    return { markers: [], firstTs: 0, lastTs: 0 }
+  }
+  const span = Math.max(1, lastTs - firstTs)
+
+  const markers: BrushMarker[] = []
+  let prevUsageTotal: number | null = null
+
+  for (const event of events) {
+    const ts = event.ts_ms ?? 0
+    if (ts === 0) continue
+    const frac = (ts - firstTs) / span
+    const content = event.message?.content
+
+    if (eventHasError(content)) markers.push({ category: 'error', frac })
+
+    // Subagent dispatches show up as `Task` tool_use blocks. Walk the
+    // content array once to find Task / Skill tool_use names without
+    // building per-event regexes.
+    if (Array.isArray(content)) {
+      for (const block of content) {
+        const typed = block as { type?: unknown; name?: unknown }
+        if (typed?.type !== 'tool_use') continue
+        if (typed.name === 'Task') markers.push({ category: 'subagent', frac })
+        if (typed.name === 'Skill') markers.push({ category: 'skill', frac })
+      }
+    }
+
+    // Slash commands (`<command-name>…`) ride on the skill lane in the
+    // vertical timeline; mirror that here.
+    if (eventHasCommand(content)) markers.push({ category: 'skill', frac })
+
+    // Compaction: per-turn context size drop > 50K AND > 40% of prior.
+    const usage = event.message?.usage
+    if (usage) {
+      const total =
+        (usage.input_tokens ?? 0) +
+        (usage.cache_read_input_tokens ?? 0) +
+        (usage.cache_creation_input_tokens ?? 0)
+      if (
+        prevUsageTotal != null &&
+        prevUsageTotal - total >= COMPACTION_MIN_DROP_TOKENS &&
+        prevUsageTotal - total >= prevUsageTotal * COMPACTION_MIN_DROP_FRACTION
+      ) {
+        markers.push({ category: 'compaction', frac })
+      }
+      prevUsageTotal = total
+    }
+  }
+
+  return { markers, firstTs, lastTs }
+}
+
+const MARKER_COLORS: Record<MarkerCategory, string> = {
+  error: 'var(--color-status-red)',
+  compaction: 'var(--color-status-orange)',
+  subagent: 'var(--color-status-cyan)',
+  skill: 'var(--color-status-amber)',
+}
+
+/** Vertical order inside the marker strip — errors and compactions go on top
+ *  so they catch the eye over the more common subagent/skill events. */
+const MARKER_ROW_ORDER: MarkerCategory[] = [
+  'error',
+  'compaction',
+  'subagent',
+  'skill',
+]
+
+interface BrushEventMarkersProps {
+  markers: readonly BrushMarker[]
+}
+
+/**
+ * Thin SVG strip rendering colored ticks at each significant event's
+ * fractional position across the session. Overlaid on top of the brush via
+ * absolute positioning in the parent; `pointer-events: none` so the brush
+ * underneath still receives drag/click. Marker rows stack vertically by
+ * category so an overlap doesn't paint over itself.
+ */
+function BrushEventMarkers({ markers }: BrushEventMarkersProps) {
+  if (markers.length === 0) return null
+  const rowHeight = 100 / MARKER_ROW_ORDER.length
+  const byCategory = new Map<MarkerCategory, BrushMarker[]>()
+  for (const marker of markers) {
+    const bucket = byCategory.get(marker.category) ?? []
+    bucket.push(marker)
+    byCategory.set(marker.category, bucket)
+  }
+  return (
+    <svg
+      role="img"
+      aria-label="Significant event markers across the session timeline"
+      className="pointer-events-none absolute inset-0 size-full"
+      preserveAspectRatio="none"
+      viewBox="0 0 100 100"
+    >
+      <title>Event markers</title>
+      {MARKER_ROW_ORDER.map((category, rowIndex) => {
+        const rowMarkers = byCategory.get(category)
+        if (!rowMarkers || rowMarkers.length === 0) return null
+        const y = rowIndex * rowHeight
+        return rowMarkers.map((marker) => (
+          <rect
+            key={`${category}-${marker.frac.toFixed(6)}`}
+            x={Math.max(0, Math.min(100, marker.frac * 100))}
+            y={y}
+            width={0.4}
+            height={rowHeight}
+            fill={MARKER_COLORS[category]}
+            opacity={0.85}
+          />
+        ))
+      })}
+    </svg>
+  )
+}
+
 export interface TimelineProps {
   sessionId: string
   events: readonly SessionEvent[]
@@ -160,6 +347,7 @@ export function Timeline({
   onOpenAgent,
 }: TimelineProps) {
   const { rows, bucketSec } = useMemo(() => bucketEvents(events), [events])
+  const markerData = useMemo(() => collectMarkers(events), [events])
   const brushedTimeRange = useMemo(() => {
     if (!brushRange || events.length === 0) return null
     const startEvent = events[brushRange.start]
@@ -238,11 +426,24 @@ export function Timeline({
             ))}
           </div>
         </div>
-        <span>
-          {mode === 'lanes'
-            ? 'click an agent lane label to open its drawer'
-            : 'drag handles to scope · drag middle to pan · use [reset] below'}
-        </span>
+        <div className="flex items-center gap-3">
+          <span>
+            {mode === 'lanes'
+              ? 'click an agent lane label to open its drawer'
+              : 'drag handles to scope · drag middle to pan'}
+          </span>
+          {mode !== 'lanes' && brushRange && (
+            <button
+              type="button"
+              onClick={() => onBrushChange(null)}
+              className="inline-flex items-center gap-1 rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-border hover:text-foreground"
+              title="Clear brush selection"
+            >
+              <RotateCcw size={10} aria-hidden />
+              reset
+            </button>
+          )}
+        </div>
       </div>
       {mode === 'lanes' ? (
         <SessionTimelineChart
@@ -251,7 +452,10 @@ export function Timeline({
           onSelectAgent={(agentId) => onOpenAgent(agentId)}
         />
       ) : (
-        <div style={{ width: '100%', height: 200 }}>
+        <div
+          className="relative [&_.recharts-brush-traveller]:cursor-ew-resize"
+          style={{ width: '100%', height: 200 }}
+        >
           <ChartContainer
             config={SESSION_TIMELINE_CHART_CONFIG}
             className="h-full w-full"
@@ -311,15 +515,30 @@ export function Timeline({
                 stroke="var(--primary)"
                 strokeWidth={2}
                 fill="var(--card)"
-                travellerWidth={16}
+                travellerWidth={24}
                 gap={1}
                 startIndex={brushStartIdx}
                 endIndex={brushEndIdx}
                 onChange={handleBrush}
+                // XAxis above already shows time labels; suppress the
+                // brush's own to avoid double-labeling and a recharts
+                // internal NaN warning when sparse formatter output meets
+                // its label-measurement code.
                 tickFormatter={() => ''}
               />
             </BarChart>
           </ChartContainer>
+          {/* Event markers overlay — positioned over the brush region.
+              left/right offsets match the chart's plot area (YAxis width 28,
+              right margin 8) so marker x-fractions align with the brush's
+              data positions. pointer-events-none keeps the brush draggable
+              underneath. */}
+          <div
+            className="pointer-events-none absolute"
+            style={{ left: 28, right: 8, bottom: 0, height: 40 }}
+          >
+            <BrushEventMarkers markers={markerData.markers} />
+          </div>
         </div>
       )}
       {mode !== 'lanes' && (
