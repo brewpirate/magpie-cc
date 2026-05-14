@@ -9,9 +9,23 @@ import {
 } from '@/components/ui/Chart'
 import { SESSION_TIMELINE_CHART_CONFIG } from '@/lib/chartConfigs'
 import type { SessionEvent } from '@/lib/api'
+import {
+  COMPACTION_MIN_DROP_FRACTION,
+  COMPACTION_MIN_DROP_TOKENS,
+} from '@/lib/session-heuristics'
 
 const MIN_BUCKETS_TO_RENDER = 2
 const BRUSH_DEBOUNCE_MS = 180
+
+/** BarChart plot-area geometry — shared between the chart props and the
+ *  marker overlay below so the overlay always aligns with the brush. */
+const Y_AXIS_WIDTH = 28
+const CHART_MARGIN_RIGHT = 8
+const BRUSH_HEIGHT = 40
+
+/** Marker tick geometry in SVG viewBox units (0–100 scale). */
+const MARKER_TICK_WIDTH = 0.4
+const MARKER_TICK_OPACITY = 0.85
 
 /**
  * Three ways to slice the bucketed session timeline:
@@ -132,20 +146,12 @@ function bucketEvents(events: readonly SessionEvent[]): {
   }
 }
 
-/**
- * Compaction-drop detection — must match the thresholds in
- * SessionVerticalTimeline.tsx and ContextWindowCard.tsx so the marker count
- * on the brush agrees with the diagnostics tile and the vertical timeline.
- */
-const COMPACTION_MIN_DROP_TOKENS = 50_000
-const COMPACTION_MIN_DROP_FRACTION = 0.4
-
 type MarkerCategory = 'error' | 'compaction' | 'subagent' | 'skill'
 
 interface BrushMarker {
   category: MarkerCategory
   /** Fractional position across the session [0, 1]. */
-  frac: number
+  fraction: number
 }
 
 // Non-global so `.test()` is stateless across calls — a `/g` regex maintains
@@ -211,10 +217,10 @@ function collectMarkers(events: readonly SessionEvent[]): {
   for (const event of events) {
     const ts = event.ts_ms ?? 0
     if (ts === 0) continue
-    const frac = (ts - firstTs) / span
+    const fraction = (ts - firstTs) / span
     const content = event.message?.content
 
-    if (eventHasError(content)) markers.push({ category: 'error', frac })
+    if (eventHasError(content)) markers.push({ category: 'error', fraction })
 
     // Subagent dispatches show up as `Task` tool_use blocks. Walk the
     // content array once to find Task / Skill tool_use names without
@@ -223,14 +229,20 @@ function collectMarkers(events: readonly SessionEvent[]): {
       for (const block of content) {
         const typed = block as { type?: unknown; name?: unknown }
         if (typed?.type !== 'tool_use') continue
-        if (typed.name === 'Task') markers.push({ category: 'subagent', frac })
-        if (typed.name === 'Skill') markers.push({ category: 'skill', frac })
+        if (typed.name === 'Task') {
+          markers.push({ category: 'subagent', fraction })
+        }
+        if (typed.name === 'Skill') {
+          markers.push({ category: 'skill', fraction })
+        }
       }
     }
 
     // Slash commands (`<command-name>…`) ride on the skill lane in the
     // vertical timeline; mirror that here.
-    if (eventHasCommand(content)) markers.push({ category: 'skill', frac })
+    if (eventHasCommand(content)) {
+      markers.push({ category: 'skill', fraction })
+    }
 
     // Compaction: per-turn context size drop > 50K AND > 40% of prior.
     const usage = event.message?.usage
@@ -244,7 +256,7 @@ function collectMarkers(events: readonly SessionEvent[]): {
         prevUsageTotal - total >= COMPACTION_MIN_DROP_TOKENS &&
         prevUsageTotal - total >= prevUsageTotal * COMPACTION_MIN_DROP_FRACTION
       ) {
-        markers.push({ category: 'compaction', frac })
+        markers.push({ category: 'compaction', fraction })
       }
       prevUsageTotal = total
     }
@@ -304,13 +316,13 @@ function BrushEventMarkers({ markers }: BrushEventMarkersProps) {
         const y = rowIndex * rowHeight
         return rowMarkers.map((marker) => (
           <rect
-            key={`${category}-${marker.frac.toFixed(6)}`}
-            x={Math.max(0, Math.min(100, marker.frac * 100))}
+            key={`${category}-${marker.fraction.toFixed(6)}`}
+            x={Math.max(0, Math.min(100, marker.fraction * 100))}
             y={y}
-            width={0.4}
+            width={MARKER_TICK_WIDTH}
             height={rowHeight}
             fill={MARKER_COLORS[category]}
-            opacity={0.85}
+            opacity={MARKER_TICK_OPACITY}
           />
         ))
       })}
@@ -462,7 +474,7 @@ export function Timeline({
           >
             <BarChart
               data={rows}
-              margin={{ top: 4, right: 8, left: 0, bottom: 0 }}
+              margin={{ top: 4, right: CHART_MARGIN_RIGHT, left: 0, bottom: 0 }}
             >
               <XAxis
                 dataKey="bucket_label"
@@ -476,7 +488,7 @@ export function Timeline({
                 tick={{ fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}
-                width={28}
+                width={Y_AXIS_WIDTH}
               />
               <ChartTooltip
                 content={<ChartTooltipContent />}
@@ -511,7 +523,7 @@ export function Timeline({
               )}
               <Brush
                 dataKey="bucket_label"
-                height={40}
+                height={BRUSH_HEIGHT}
                 stroke="var(--primary)"
                 strokeWidth={2}
                 fill="var(--card)"
@@ -529,13 +541,17 @@ export function Timeline({
             </BarChart>
           </ChartContainer>
           {/* Event markers overlay — positioned over the brush region.
-              left/right offsets match the chart's plot area (YAxis width 28,
-              right margin 8) so marker x-fractions align with the brush's
-              data positions. pointer-events-none keeps the brush draggable
-              underneath. */}
+              left/right offsets match the chart's plot area so marker
+              x-fractions align with the brush's data positions.
+              pointer-events-none keeps the brush draggable underneath. */}
           <div
             className="pointer-events-none absolute"
-            style={{ left: 28, right: 8, bottom: 0, height: 40 }}
+            style={{
+              left: Y_AXIS_WIDTH,
+              right: CHART_MARGIN_RIGHT,
+              bottom: 0,
+              height: BRUSH_HEIGHT,
+            }}
           >
             <BrushEventMarkers markers={markerData.markers} />
           </div>

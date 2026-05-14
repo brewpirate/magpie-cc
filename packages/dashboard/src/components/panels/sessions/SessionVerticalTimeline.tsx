@@ -14,6 +14,10 @@ import { useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
 import { api, type SessionEvent } from '@/lib/api'
 import { shortenToolName } from '@/lib/format'
+import {
+  COMPACTION_MIN_DROP_FRACTION,
+  COMPACTION_MIN_DROP_TOKENS,
+} from '@/lib/session-heuristics'
 
 /**
  * Each lane the operator can toggle in the filter chip strip. The timeline
@@ -46,11 +50,6 @@ const DEFAULT_ENABLED: ReadonlySet<LaneKey> = new Set<LaneKey>([
   'error',
   'compaction',
 ])
-
-/** Same thresholds the ContextWindowCard uses — must match for the
- *  compaction count to agree between the card and this timeline. */
-const COMPACTION_MIN_DROP_TOKENS = 50_000
-const COMPACTION_MIN_DROP_FRACTION = 0.4
 
 interface TimelineItem {
   key: string

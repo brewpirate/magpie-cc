@@ -1,13 +1,13 @@
 import { Bar, BarChart, XAxis } from 'recharts'
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import {
   ChartContainer,
   ChartTooltip,
   ChartTooltipContent,
 } from '@/components/ui/Chart'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { SkeletonCard } from '@/components/ui/Skeleton'
-import { OUTCOME_CHART_CONFIG } from '@/lib/chartConfigs'
 import { useSessionOutcomes } from '@/hooks/useQueries'
+import { OUTCOME_CHART_CONFIG } from '@/lib/chartConfigs'
 
 /**
  * Stacked bar chart showing session outcome trends with totals summary for the selected range.
