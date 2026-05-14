@@ -1,7 +1,9 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { X } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useRef, useState } from 'react'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
+import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -13,7 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/Table'
-import { useSessions } from '@/hooks/useQueries'
+import { useSessions, useTags } from '@/hooks/useQueries'
 import type { Session } from '@/lib/api'
 
 type Range = 'today' | '24h' | '7d' | '30d'
@@ -25,6 +27,10 @@ export const Route = createFileRoute('/sessions/')({
     range: VALID_RANGES.includes(search.range as Range)
       ? (search.range as Range)
       : ('7d' as const),
+    // Comma-separated tag slugs. Multiple selected slugs use AND semantics
+    // server-side (issue #113); kept as a single string in the URL so it
+    // round-trips cleanly through TanStack Router's search serialiser.
+    tag: typeof search.tag === 'string' ? search.tag : '',
   }),
   component: SessionsListPage,
 })
@@ -50,18 +56,34 @@ function stopReasonColor(r: string | null) {
   return 'text-muted-foreground'
 }
 
+function resolvedTitle(s: Session): string {
+  return s.user_title ?? s.title ?? `session:${s.session_id.slice(0, 8)}`
+}
+
 function SessionsListPage() {
-  const { range } = Route.useSearch()
+  const { range, tag } = Route.useSearch()
   const navigate = useNavigate({ from: '/sessions/' })
   const [errorsOnly, setErrorsOnly] = useState(false)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)
   const limit = 50
 
-  // Reset page when range changes (derived state during render — avoids stale effect deps)
-  const prevRangeRef = useRef(range)
-  if (prevRangeRef.current !== range) {
-    prevRangeRef.current = range
+  const activeTagSlugs = useMemo(
+    () =>
+      tag
+        .split(',')
+        .map((s) => s.trim())
+        .filter((s) => s.length > 0),
+    [tag],
+  )
+  const { data: tagsData } = useTags()
+  const allTags = tagsData?.tags ?? []
+
+  // Reset page when filters change (derived state during render).
+  const prevFiltersRef = useRef(`${range}|${tag}|${errorsOnly}`)
+  const filtersKey = `${range}|${tag}|${errorsOnly}`
+  if (prevFiltersRef.current !== filtersKey) {
+    prevFiltersRef.current = filtersKey
     setPage(1)
   }
 
@@ -72,8 +94,9 @@ function SessionsListPage() {
       limit: String(limit),
     }
     if (errorsOnly) p.has_errors = 'true'
+    if (activeTagSlugs.length > 0) p.tag = activeTagSlugs.join(',')
     return p
-  }, [range, errorsOnly, page])
+  }, [range, errorsOnly, page, activeTagSlugs])
 
   const { data, isLoading } = useSessions(params)
   const sessions = data?.sessions ?? []
@@ -84,13 +107,28 @@ function SessionsListPage() {
     const q = search.trim().toLowerCase()
     return sessions.filter(
       (s) =>
-        (s.title ?? '').toLowerCase().includes(q) ||
+        resolvedTitle(s).toLowerCase().includes(q) ||
         (s.cwd ?? '').toLowerCase().includes(q) ||
-        s.session_id.toLowerCase().includes(q),
+        s.session_id.toLowerCase().includes(q) ||
+        s.tags.some((t) => t.slug.includes(q)),
     )
   }, [sessions, search])
 
   const totalPages = Math.max(1, Math.ceil(total / limit))
+
+  const setTagFilter = (slugs: string[]) => {
+    navigate({
+      search: (prev) => ({ ...prev, tag: slugs.join(',') }),
+    }).catch(() => {})
+  }
+  const toggleTag = (slug: string) => {
+    if (activeTagSlugs.includes(slug)) {
+      setTagFilter(activeTagSlugs.filter((s) => s !== slug))
+    } else {
+      setTagFilter([...activeTagSlugs, slug])
+    }
+  }
+  const clearTags = () => setTagFilter([])
 
   let sessionListBody: React.ReactNode
   if (isLoading) {
@@ -121,7 +159,7 @@ function SessionsListPage() {
                   className="block transition-colors hover:text-primary"
                 >
                   <p className="truncate text-foreground group-hover:text-primary">
-                    {s.title ?? `session:${s.session_id.slice(0, 8)}`}
+                    {resolvedTitle(s)}
                   </p>
                   {s.cwd && (
                     <p className="truncate font-mono text-muted-foreground">
@@ -129,6 +167,15 @@ function SessionsListPage() {
                     </p>
                   )}
                 </Link>
+                {s.tags.length > 0 && (
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {s.tags.map((t) => (
+                      <Badge key={t.tag_id} color="primary">
+                        {t.name}
+                      </Badge>
+                    ))}
+                  </div>
+                )}
               </TableCell>
               <TableCell className="text-right font-mono text-foreground tabular-nums">
                 {fmtK(s.total_tokens)}
@@ -166,7 +213,9 @@ function SessionsListPage() {
         value={{ range }}
         onChange={(next) => {
           if ('range' in next) {
-            navigate({ search: { range: next.range } }).catch(() => {})
+            navigate({
+              search: (prev) => ({ ...prev, range: next.range }),
+            }).catch(() => {})
           }
         }}
         showCwd={false}
@@ -177,17 +226,74 @@ function SessionsListPage() {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={() => {
-              setErrorsOnly((v) => !v)
-              setPage(1)
-            }}
+            onClick={() => setErrorsOnly((v) => !v)}
             className={`rounded-lg border px-3 py-1 font-mono text-xs ${errorsOnly ? 'border-status-red bg-status-red/5 text-status-red' : 'border-border text-muted-foreground hover:text-foreground'}`}
           >
             Errors only
           </button>
+          {allTags.length > 0 && (
+            <details className="relative">
+              <summary className="cursor-pointer list-none rounded-lg border border-border px-3 py-1 font-mono text-muted-foreground text-xs hover:text-foreground">
+                Tags
+                {activeTagSlugs.length > 0 && (
+                  <span className="ml-1 text-primary">
+                    ({activeTagSlugs.length})
+                  </span>
+                )}
+              </summary>
+              <div className="absolute z-10 mt-1 max-h-64 w-56 overflow-y-auto rounded-lg border border-border bg-popover p-2 shadow-lg">
+                {allTags.map((t) => {
+                  const active = activeTagSlugs.includes(t.slug)
+                  return (
+                    <button
+                      type="button"
+                      key={t.tag_id}
+                      onClick={() => toggleTag(t.slug)}
+                      className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors hover:bg-muted ${active ? 'text-primary' : 'text-muted-foreground'}`}
+                    >
+                      <span
+                        className={`flex h-3 w-3 shrink-0 items-center justify-center rounded border ${active ? 'border-primary bg-primary/20' : 'border-border'}`}
+                      >
+                        {active && (
+                          <span className="h-1.5 w-1.5 rounded-sm bg-primary" />
+                        )}
+                      </span>
+                      <span className="truncate">{t.name}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </details>
+          )}
+          {activeTagSlugs.length > 0 && (
+            <div className="flex items-center gap-1">
+              {activeTagSlugs.map((slug) => {
+                const tagInfo = allTags.find((t) => t.slug === slug)
+                return (
+                  <button
+                    type="button"
+                    key={slug}
+                    onClick={() => toggleTag(slug)}
+                    className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-mono text-primary text-xs hover:bg-primary/20"
+                    title={`Remove "${tagInfo?.name ?? slug}" filter`}
+                  >
+                    {tagInfo?.name ?? slug}
+                    <X size={10} />
+                  </button>
+                )
+              })}
+              <button
+                type="button"
+                onClick={clearTags}
+                className="ml-1 font-mono text-muted-foreground text-xs hover:text-foreground"
+              >
+                clear
+              </button>
+            </div>
+          )}
           <Input
             type="search"
-            placeholder="Search title / cwd / id…"
+            placeholder="Search title / cwd / id / tag…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className="ml-auto min-w-[16rem] max-w-md flex-1 font-mono text-xs"

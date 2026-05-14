@@ -1,6 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
-import { hookFor } from './use-query-factory'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type TokensQuery, type TokensSort } from '@/lib/api'
+import { hookFor } from './use-query-factory'
 
 export const useHealth = hookFor({
   queryKey: 'health',
@@ -350,3 +350,90 @@ export const useProjectMemoryAudit = hookFor({
   queryFn: api.projectMemoryAudit,
   staleTime: 30_000,
 })
+
+// ── Sessions: rename + tags (issue #113 Phase 2) ─────────────────────────
+//
+// The mutations all invalidate the relevant query keys so list rows, the
+// detail page, and the sidebar's tag list refresh together. Tag-attachment
+// mutations also invalidate `sessions` because the per-row `tags` array is
+// derived server-side.
+
+export const useTags = hookFor({
+  queryKey: 'tags',
+  queryFn: api.tags,
+  staleTime: 30_000,
+})
+
+export function useRenameSession() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { sessionId: string; userTitle: string | null }) =>
+      api.renameSession(args.sessionId, args.userTitle),
+    onSuccess: (_data, { sessionId }) => {
+      qc.invalidateQueries({ queryKey: ['session', sessionId] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+      qc.invalidateQueries({ queryKey: ['liveSessions'] })
+    },
+  })
+}
+
+export function useAttachTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { sessionId: string; tagId: string }) =>
+      api.attachTag(args.sessionId, args.tagId),
+    onSuccess: (_data, { sessionId }) => {
+      qc.invalidateQueries({ queryKey: ['session', sessionId] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+      qc.invalidateQueries({ queryKey: ['liveSessions'] })
+    },
+  })
+}
+
+export function useDetachTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { sessionId: string; tagId: string }) =>
+      api.detachTag(args.sessionId, args.tagId),
+    onSuccess: (_data, { sessionId }) => {
+      qc.invalidateQueries({ queryKey: ['session', sessionId] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+      qc.invalidateQueries({ queryKey: ['liveSessions'] })
+    },
+  })
+}
+
+export function useCreateTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (name: string) => api.createTag(name),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tags'] })
+    },
+  })
+}
+
+export function usePatchTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: { id: string; name: string }) =>
+      api.patchTag(args.id, args.name),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tags'] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+      qc.invalidateQueries({ queryKey: ['liveSessions'] })
+    },
+  })
+}
+
+export function useDeleteTag() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.deleteTag(id),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['tags'] })
+      qc.invalidateQueries({ queryKey: ['sessions'] })
+      qc.invalidateQueries({ queryKey: ['liveSessions'] })
+    },
+  })
+}

@@ -3,17 +3,18 @@ import { z } from 'zod'
 
 export type {
   AttentionIssue,
-  CacheResponse,
   CacheRegressionResponse,
+  CacheResponse,
   CompactionCliffResponse,
   CostByOutcomeResponse,
   DecisionLatencyResponse,
   EditMissesResponse,
   Subagent,
-  ToolLatency,
-  ToolSequencesResponse,
+  Tag,
   TokenUsageDay,
   TokenUsageResponse,
+  ToolLatency,
+  ToolSequencesResponse,
 } from '@helios/core'
 export {
   AttentionIssueSchema,
@@ -24,10 +25,11 @@ export {
   DecisionLatencyResponseSchema,
   EditMissesResponseSchema,
   SubagentSchema,
-  ToolLatencySchema,
-  ToolSequencesResponseSchema,
+  TagSchema,
   TokenUsageDaySchema,
   TokenUsageResponseSchema,
+  ToolLatencySchema,
+  ToolSequencesResponseSchema,
 } from '@helios/core'
 
 export const HealthResponseSchema = z.object({
@@ -355,13 +357,13 @@ export const TokensQuerySchema = z.union([
 export type TokensQuery = z.infer<typeof TokensQuerySchema>
 
 export type {
-  TokensCacheLeverageResponse,
   TokensByModelResponse,
   TokensByModelRow,
   TokensByProjectResponse,
   TokensByProjectRow,
   TokensByToolResponse,
   TokensByToolRow,
+  TokensCacheLeverageResponse,
   TokensPromptDistributionResponse,
   TokensSessionRow,
   TokensSessionsResponse,

@@ -1,10 +1,23 @@
-import { useNavigate } from '@tanstack/react-router'
 import * as DialogPrimitive from '@radix-ui/react-dialog'
+import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Command } from 'cmdk'
-import { Activity, Terminal, Wrench } from 'lucide-react'
+import {
+  Activity,
+  Pencil,
+  Tag as TagIcon,
+  Terminal,
+  Wrench,
+} from 'lucide-react'
+import { useTags } from '@/hooks/useQueries'
 
 const ITEM_CLASS =
   'flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm text-muted-foreground aria-selected:bg-muted aria-selected:text-foreground'
+
+// Match `/sessions/<uuid>` (case-insensitive) — used to detect when the
+// user is currently on a session detail page so the palette can offer
+// context-aware "Rename this session" / "Tag this session" commands.
+const SESSION_DETAIL_RE =
+  /^\/sessions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 
 export function CommandPalette({
   open,
@@ -14,6 +27,11 @@ export function CommandPalette({
   onClose: () => void
 }) {
   const navigate = useNavigate()
+  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const sessionIdMatch = SESSION_DETAIL_RE.exec(pathname)
+  const currentSessionId = sessionIdMatch?.[1] ?? null
+  const { data: tagsData } = useTags()
+  const tags = tagsData?.tags ?? []
 
   return (
     <DialogPrimitive.Root
@@ -43,6 +61,68 @@ export function CommandPalette({
               <Command.Empty className="px-4 py-6 text-center text-sm text-muted-foreground">
                 No results
               </Command.Empty>
+              {currentSessionId !== null && (
+                <Command.Group
+                  heading="This session"
+                  className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground"
+                >
+                  <Command.Item
+                    onSelect={() => {
+                      // The hash is read by EditableTitle on mount/update
+                      // to auto-enter the rename editor — keeps the palette
+                      // a pure-router action without cross-component refs.
+                      navigate({
+                        to: '/sessions/$id',
+                        params: { id: currentSessionId },
+                        hash: 'rename',
+                      })
+                      onClose()
+                    }}
+                    className={ITEM_CLASS}
+                  >
+                    <Pencil size={14} className="shrink-0" />
+                    Rename this session
+                  </Command.Item>
+                  <Command.Item
+                    onSelect={() => {
+                      navigate({
+                        to: '/sessions/$id',
+                        params: { id: currentSessionId },
+                        hash: 'tags',
+                      })
+                      onClose()
+                    }}
+                    className={ITEM_CLASS}
+                  >
+                    <TagIcon size={14} className="shrink-0" />
+                    Tag this session
+                  </Command.Item>
+                </Command.Group>
+              )}
+              {tags.length > 0 && (
+                <Command.Group
+                  heading="Find sessions by tag"
+                  className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground"
+                >
+                  {tags.map((t) => (
+                    <Command.Item
+                      key={t.tag_id}
+                      value={`tag ${t.name} ${t.slug}`}
+                      onSelect={() => {
+                        navigate({
+                          to: '/sessions',
+                          search: { range: '7d', tag: t.slug },
+                        })
+                        onClose()
+                      }}
+                      className={ITEM_CLASS}
+                    >
+                      <TagIcon size={14} className="shrink-0" />
+                      {t.name}
+                    </Command.Item>
+                  ))}
+                </Command.Group>
+              )}
               <Command.Group
                 heading="Navigation"
                 className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground"
@@ -79,6 +159,16 @@ export function CommandPalette({
                 >
                   <Wrench size={14} className="shrink-0" />
                   Skills &amp; MCP page
+                </Command.Item>
+                <Command.Item
+                  onSelect={() => {
+                    navigate({ to: '/tags' })
+                    onClose()
+                  }}
+                  className={ITEM_CLASS}
+                >
+                  <TagIcon size={14} className="shrink-0" />
+                  Manage tags
                 </Command.Item>
               </Command.Group>
             </Command.List>
