@@ -5,8 +5,19 @@ import type {
   Session,
   Skill,
 } from '@helios/core'
-import { TokensSummaryResponseSchema } from '@helios/core'
+import {
+  CacheRegressionResponseSchema,
+  CacheResponseSchema,
+  EditMissesResponseSchema,
+  TokensSummaryResponseSchema,
+} from '@helios/core'
 import type { ZodType } from 'zod'
+import {
+  EditDecisionsResponseSchema,
+  HookActivityResponseSchema,
+  PressureDataSchema,
+  ProductivityResponseSchema,
+} from './schemas'
 import type {
   AccountsResponse,
   AttentionIssue,
@@ -27,12 +38,16 @@ import type {
   DiaryEntrySummary,
   DiaryLinkTier,
   DiarySessionLink,
+  EditDecisionsResponse,
   EditMissesResponse,
   HealthResponse,
+  HookActivityResponse,
   ImportAccountBody,
   LoggingConfig,
   OtelEvent,
   OutcomeDay,
+  PressureData,
+  ProductivityResponse,
   ProductivityTotals,
   ProjectCacheResponse,
   ProjectDetail,
@@ -277,7 +292,9 @@ export const api = {
   tokenUsage: (range: string) =>
     apiFetch<TokenUsageResponse>(`/api/usage/tokens?range=${range}`),
   cacheEfficiency: (range: string) =>
-    apiFetch<CacheResponse>(`/api/usage/cache?range=${range}`),
+    apiFetch<CacheResponse>(`/api/usage/cache?range=${range}`, {
+      schema: CacheResponseSchema,
+    }),
   toolLatency: (q: TokensQuery) => {
     const range = 'range' in q ? q.range : '7d'
     const sp = new URLSearchParams({ range })
@@ -285,14 +302,29 @@ export const api = {
     return apiFetch<{ tools: ToolLatency[] }>(`/api/tools/latency?${sp}`)
   },
   hookActivity: (range: string) =>
-    apiFetch(`/api/hooks/activity?range=${range}`),
+    apiFetch<HookActivityResponse>(`/api/hooks/activity?range=${range}`, {
+      schema: HookActivityResponseSchema,
+    }),
   agentFanout: (range: string) =>
     apiFetch(`/api/tools/agent-fanout?range=${range}`),
   editDecisions: (range: string) =>
-    apiFetch(`/api/tools/edit-decisions?range=${range}`),
+    apiFetch<EditDecisionsResponse>(
+      `/api/tools/edit-decisions?range=${range}`,
+      {
+        schema: EditDecisionsResponseSchema,
+      },
+    ),
   productivity: (range: string) =>
-    apiFetch(`/api/activity/productivity?range=${range}`),
-  pressure: () => apiFetch(`/api/system/pressure`),
+    apiFetch<ProductivityResponse>(
+      `/api/activity/productivity?range=${range}`,
+      {
+        schema: ProductivityResponseSchema,
+      },
+    ),
+  pressure: () =>
+    apiFetch<PressureData>(`/api/system/pressure`, {
+      schema: PressureDataSchema,
+    }),
 
   mcp: (range = '7d') =>
     apiFetch<{ servers: McpServer[] }>(`/api/mcp?range=${range}`),
@@ -316,7 +348,9 @@ export const api = {
   toolSequences: (range: string) =>
     apiFetch<ToolSequencesResponse>(`/api/tools/sequences?range=${range}`),
   cacheRegression: () =>
-    apiFetch<CacheRegressionResponse>('/api/usage/cache/regression'),
+    apiFetch<CacheRegressionResponse>('/api/usage/cache/regression', {
+      schema: CacheRegressionResponseSchema,
+    }),
   costByOutcome: (range: string) =>
     apiFetch<CostByOutcomeResponse>(
       `/api/sessions/cost-by-outcome?range=${range}`,
@@ -328,7 +362,9 @@ export const api = {
       `/api/sessions/compaction-cliff?range=${range}`,
     ),
   editMisses: (range: string) =>
-    apiFetch<EditMissesResponse>(`/api/tools/edit-misses?range=${range}`),
+    apiFetch<EditMissesResponse>(`/api/tools/edit-misses?range=${range}`, {
+      schema: EditMissesResponseSchema,
+    }),
 
   tokensTimeline: (q: TokensQuery) =>
     apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(q)}`),

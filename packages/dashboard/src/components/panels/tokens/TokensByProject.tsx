@@ -1,17 +1,111 @@
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/Card'
+import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
 import { useTokensByProject } from '@/hooks/useQueries'
-import type { TokensQuery } from '@/lib/api'
+import type { TokensByProjectRow, TokensQuery } from '@/lib/api'
 import { fmtCost, fmtTokens } from '@/lib/format'
+
+const PROJECT_PALETTE = [
+  'var(--primary)',
+  'var(--color-status-green)',
+  'var(--accent)',
+  'var(--color-status-amber)',
+  'var(--color-status-cyan)',
+  'var(--color-status-orange)',
+  'var(--secondary)',
+  'var(--color-status-red)',
+] as const
+
+function hashColor(seed: string): string {
+  // FNV-1a 32-bit — much better distribution than the previous `* 31` hash,
+  // which collided on the specific paths in our project list.
+  let hash = 0x811c9dc5
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i)
+    hash = Math.imul(hash, 0x01000193) >>> 0
+  }
+  return PROJECT_PALETTE[hash % PROJECT_PALETTE.length]
+}
+
+function colorSeed(cwd: string): string {
+  const lastSlash = cwd.lastIndexOf('/')
+  return lastSlash === -1 ? cwd : cwd.slice(lastSlash + 1)
+}
 
 function shortCwd(c: string): string {
   return c.replace(/^\/(?:home|Users)\/[^/]+/, '~')
+}
+
+function splitCwd(c: string): { parent: string; name: string } {
+  const short = shortCwd(c)
+  const lastSlash = short.lastIndexOf('/')
+  if (lastSlash === -1) return { parent: '', name: short }
+  return {
+    parent: `${short.slice(0, lastSlash)}/`,
+    name: short.slice(lastSlash + 1),
+  }
+}
+
+function cacheLeverage(raw: number, effective: number): number | null {
+  if (effective === 0) return null
+  return raw / effective
+}
+
+function ProjectPieTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean
+  payload?: Array<{ payload?: TokensByProjectRow & { color: string } }>
+}) {
+  if (!(active && payload) || payload.length === 0) return null
+  const row = payload[0]?.payload
+  if (!row) return null
+  const { parent, name } = splitCwd(row.cwd)
+  const leverage = cacheLeverage(row.tokens, row.effective_tokens)
+  return (
+    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+      <div className="mb-1 flex items-center gap-2">
+        <span className="size-2 rounded-sm" style={{ background: row.color }} />
+        <span className="font-mono text-foreground">
+          <span className="text-muted-foreground">{parent}</span>
+          {name}
+        </span>
+      </div>
+      <div className="space-y-0.5 font-mono text-xs">
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Share</span>
+          <span className="text-foreground">
+            {(row.share * 100).toFixed(1)}%
+          </span>
+        </div>
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Effective</span>
+          <span className="text-foreground">
+            {fmtTokens(row.effective_tokens)}
+          </span>
+        </div>
+        <div className="flex justify-between gap-3">
+          <span className="text-muted-foreground">Raw</span>
+          <span className="text-foreground">{fmtTokens(row.tokens)}</span>
+        </div>
+        {leverage != null && leverage > 1 && (
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Cache leverage</span>
+            <span className="text-foreground">×{leverage.toFixed(1)}</span>
+          </div>
+        )}
+        {row.cost_usd != null && row.cost_usd > 0 && (
+          <div className="flex justify-between gap-3">
+            <span className="text-muted-foreground">Cost</span>
+            <span className="text-foreground">{fmtCost(row.cost_usd)}</span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
 }
 
 export function TokensByProject({
@@ -34,48 +128,188 @@ export function TokensByProject({
       </Card>
     )
   }
+  const projects = data.projects
+  const totalEffective = projects.reduce(
+    (sum, row) => sum + row.effective_tokens,
+    0,
+  )
+  const totalRaw = projects.reduce((sum, row) => sum + row.tokens, 0)
+  const totalCost = projects.reduce((sum, row) => sum + (row.cost_usd ?? 0), 0)
+  const overallLeverage = cacheLeverage(totalRaw, totalEffective)
+  const activeCwd = 'cwd' in query ? query.cwd : undefined
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>By project</CardTitle>
-        <CardDescription>
-          Click a row to filter the page to that cwd. Top 10 by effective
-          tokens; rest folded into "other".
-        </CardDescription>
+    <Card className="flex flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle>By project</CardTitle>
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              {projects.length} project{projects.length === 1 ? '' : 's'} ·
+              click to filter
+              {activeCwd && (
+                <>
+                  {' '}
+                  · <span className="text-foreground">filtered</span>{' '}
+                  <button
+                    type="button"
+                    onClick={() => onSelectCwd('')}
+                    className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
+                  >
+                    clear
+                  </button>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+              {fmtTokens(totalEffective)}
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              effective tokens
+            </p>
+          </div>
+        </div>
       </CardHeader>
-      <div className="space-y-1">
-        {data.projects.map((p) => {
-          const isOther = p.cwd === 'other'
-          return (
-            <button
-              type="button"
-              key={p.cwd}
-              onClick={() => !isOther && onSelectCwd(p.cwd)}
-              disabled={isOther}
-              className={`w-full text-left text-xs ${
-                isOther
-                  ? 'cursor-default opacity-60'
-                  : 'cursor-pointer hover:bg-muted/50'
-              } rounded px-2 py-1.5`}
-            >
-              <div className="mb-1 flex justify-between">
-                <span className="truncate pr-2 font-mono text-foreground">
-                  {isOther ? 'other' : shortCwd(p.cwd)}
-                </span>
-                <span className="shrink-0 font-mono text-muted-foreground">
-                  {fmtTokens(p.effective_tokens)} · {fmtCost(p.cost_usd)}
-                </span>
-              </div>
-              <div className="h-1.5 overflow-hidden rounded bg-muted">
-                <div
-                  className={`h-full ${isOther ? 'bg-muted-foreground' : 'bg-primary'}`}
-                  style={{ width: `${(p.share * 100).toFixed(1)}%` }}
-                />
-              </div>
-            </button>
-          )
-        })}
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
+        <div className="relative h-[180px] w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <PieChart>
+              <Pie
+                data={projects.map((project) => ({
+                  ...project,
+                  color:
+                    project.cwd === 'other'
+                      ? 'var(--muted-foreground)'
+                      : hashColor(colorSeed(project.cwd)),
+                }))}
+                dataKey="effective_tokens"
+                nameKey="cwd"
+                innerRadius={55}
+                outerRadius={80}
+                paddingAngle={2}
+                stroke="var(--card)"
+                strokeWidth={2}
+                isAnimationActive={false}
+              >
+                {projects.map((project) => (
+                  <Cell
+                    key={project.cwd}
+                    fill={
+                      project.cwd === 'other'
+                        ? 'var(--muted-foreground)'
+                        : hashColor(colorSeed(project.cwd))
+                    }
+                  />
+                ))}
+              </Pie>
+              <Tooltip content={<ProjectPieTooltip />} />
+            </PieChart>
+          </ResponsiveContainer>
+          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+            <span className="font-bold font-mono text-foreground text-lg leading-none tabular-nums">
+              {projects.length}
+            </span>
+            <span className="font-mono text-xs text-muted-foreground uppercase tracking-wider">
+              projects
+            </span>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          {projects.map((project) => {
+            const isOther = project.cwd === 'other'
+            const color = isOther
+              ? 'var(--muted-foreground)'
+              : hashColor(colorSeed(project.cwd))
+            const { parent, name } = splitCwd(project.cwd)
+            const leverage = cacheLeverage(
+              project.tokens,
+              project.effective_tokens,
+            )
+            const isActive = activeCwd === project.cwd
+            return (
+              <button
+                type="button"
+                key={project.cwd}
+                onClick={() => !isOther && onSelectCwd(project.cwd)}
+                disabled={isOther}
+                className={cn(
+                  'group block w-full rounded-md px-2 py-1.5 text-left transition-colors',
+                  isOther
+                    ? 'cursor-default opacity-60'
+                    : 'cursor-pointer hover:bg-muted/40',
+                  isActive && 'bg-muted/30 ring-1 ring-primary/40',
+                )}
+              >
+                <div className="mb-1 flex items-baseline justify-between gap-2">
+                  <div className="flex min-w-0 items-baseline gap-2">
+                    <span
+                      aria-hidden
+                      className="size-2 shrink-0 self-center rounded-sm"
+                      style={{ background: color }}
+                    />
+                    <span className="min-w-0 truncate font-mono text-xs">
+                      {isOther ? (
+                        <span className="text-muted-foreground">other</span>
+                      ) : (
+                        <>
+                          <span className="text-muted-foreground">
+                            {parent}
+                          </span>
+                          <span className="text-foreground">{name}</span>
+                        </>
+                      )}
+                    </span>
+                  </div>
+                  <span className="shrink-0 font-mono text-foreground text-xs tabular-nums">
+                    {(project.share * 100).toFixed(1)}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                  <div
+                    className="h-full rounded-full transition-all"
+                    style={{
+                      width: `${(project.share * 100).toFixed(1)}%`,
+                      background: color,
+                    }}
+                  />
+                </div>
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0 font-mono text-xs text-muted-foreground">
+                  <span>{fmtTokens(project.effective_tokens)} eff</span>
+                  <span>{fmtTokens(project.tokens)} raw</span>
+                  {leverage != null && leverage > 1 && (
+                    <span title="raw / effective — higher = better cache leverage">
+                      ×{leverage.toFixed(1)} leverage
+                    </span>
+                  )}
+                  {project.cost_usd != null && project.cost_usd > 0 && (
+                    <span>{fmtCost(project.cost_usd)}</span>
+                  )}
+                </div>
+              </button>
+            )
+          })}
+        </div>
       </div>
+
+      {overallLeverage != null && (
+        <div className="mt-3 flex items-baseline justify-between border-border border-t pt-2 font-mono text-xs">
+          <span className="text-muted-foreground uppercase tracking-wider">
+            Overall cache leverage
+          </span>
+          <span className="text-foreground tabular-nums">
+            ×{overallLeverage.toFixed(1)}
+            <span className="ml-2 text-muted-foreground">
+              {fmtTokens(totalRaw)} raw / {fmtTokens(totalEffective)} eff
+            </span>
+            {totalCost > 0 && (
+              <span className="ml-2 text-foreground">{fmtCost(totalCost)}</span>
+            )}
+          </span>
+        </div>
+      )}
     </Card>
   )
 }

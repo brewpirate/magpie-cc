@@ -1,117 +1,225 @@
-import { Bar, BarChart, XAxis } from 'recharts'
 import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@/components/ui/Chart'
+  Bar,
+  BarChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
-import { OUTCOME_CHART_CONFIG, OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { useCostByOutcome } from '@/hooks/useQueries'
+import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
+import { formatShortDate } from '@/lib/formatters'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
+const OUTCOME_ORDER = [
+  'ok',
+  'unfinished',
+  'truncated',
+  'rate_limited',
+  'errored',
+] as const
+
+const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
+  ok: 'OK',
+  unfinished: 'Unfinished',
+  truncated: 'Truncated',
+  rate_limited: 'Rate limited',
+  errored: 'Errored',
+}
+
+function formatCost(value: number, precision = 3): string {
+  if (value === 0) return '$0'
+  if (value < 0.01) return `$${value.toFixed(4)}`
+  if (value < 1) return `$${value.toFixed(precision)}`
+  if (value < 100) return `$${value.toFixed(2)}`
+  return `$${value.toFixed(0)}`
+}
+
+function ChartTooltipContent({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: Array<{ name?: string; value?: number; dataKey?: string }>
+  label?: string
+}) {
+  if (!(active && payload) || payload.length === 0) return null
+  const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
+  return (
+    <div className="rounded-md border border-border bg-popover px-2 py-1.5 text-xs shadow-md">
+      <p className="mb-1 font-mono text-xs text-muted-foreground">{label}</p>
+      <div className="space-y-0.5">
+        {payload
+          .filter((p) => (p.value ?? 0) > 0)
+          .map((p) => (
+            <div
+              key={p.dataKey ?? p.name}
+              className="flex items-center gap-2 font-mono"
+            >
+              <span
+                className="size-1.5 rounded-sm"
+                style={{
+                  background:
+                    OUTCOME_LEGEND_COLORS[p.dataKey ?? ''] ??
+                    'var(--muted-foreground)',
+                }}
+              />
+              <span className="text-muted-foreground">{p.dataKey}</span>
+              <span className="ml-auto text-foreground">
+                {formatCost(p.value ?? 0, 4)}
+              </span>
+            </div>
+          ))}
+        {total > 0 && (
+          <div className="mt-1 flex border-border border-t pt-1 font-mono text-muted-foreground">
+            <span>total</span>
+            <span className="ml-auto text-foreground">
+              {formatCost(total, 4)}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
 /**
- * Stacked bar chart and legend showing cost (USD) broken down by session outcome.
+ * Stacked bar chart of daily cost broken down by session outcome, plus a
+ * legend with per-outcome cost, session count, and share of total.
  */
 export function CostByOutcomeCard({ range }: { range: Range }) {
   const { data, isLoading } = useCostByOutcome(range)
   if (isLoading) return <SkeletonCard />
   const daily = data?.daily ?? []
-  const totalCost =
-    data?.by_outcome.reduce((sum, bucket) => sum + bucket.total_cost, 0) ?? 0
+  const buckets = data?.by_outcome ?? []
+  const totalCost = buckets.reduce((sum, bucket) => sum + bucket.total_cost, 0)
+  const totalSessions = buckets.reduce(
+    (sum, bucket) => sum + bucket.session_count,
+    0,
+  )
+  const hasCost = totalCost > 0
+  const hasSessions = totalSessions > 0
+  const sortedBuckets = [...buckets].sort((a, b) => b.total_cost - a.total_cost)
   return (
-    <Card className="h-full">
-      <CardHeader>
-        <CardTitle>Cost by Outcome</CardTitle>
+    <Card className="flex h-full flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle>Cost by Outcome</CardTitle>
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              {hasSessions
+                ? `${totalSessions} sessions${hasCost ? '' : ' · no cost recorded'}`
+                : 'no sessions in range'}
+            </p>
+          </div>
+          <div className="text-right">
+            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+              {formatCost(totalCost, 2)}
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              {hasCost ? 'spent' : 'recorded'}
+            </p>
+          </div>
+        </div>
       </CardHeader>
-      {daily.length === 0 ? (
+      {!hasSessions && (
         <EmptyState
           message="No cost data"
-          detail="Sessions with cost_usd needed."
+          detail="Need sessions with cost_usd in this range."
         />
-      ) : (
+      )}
+      {hasSessions && !hasCost && (
+        <EmptyState
+          message="No session-level cost"
+          detail="Only `claude -p` print-mode sessions emit total_cost_usd; interactive sessions don't. Per-call cost is still recorded in otel_events."
+        />
+      )}
+      {hasSessions && hasCost && (
         <>
-          <div style={{ height: 120 }}>
-            <ChartContainer
-              config={OUTCOME_CHART_CONFIG}
-              className="h-full w-full"
-            >
-              <BarChart data={daily} barSize={10}>
+          <div className="min-h-36 flex-1">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={daily}
+                barCategoryGap="20%"
+                margin={{ top: 4, right: 4, bottom: 0, left: -16 }}
+              >
                 <XAxis
                   dataKey="date"
-                  tick={{ fontSize: 10 }}
+                  tickFormatter={formatShortDate}
+                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                   axisLine={false}
                   tickLine={false}
                 />
-                <ChartTooltip
-                  content={
-                    <ChartTooltipContent
-                      formatter={(value, name) => [
-                        `$${(typeof value === 'number' ? value : 0).toFixed(4)}`,
-                        name,
-                      ]}
-                    />
-                  }
+                <YAxis
+                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={(value) => formatCost(Number(value), 2)}
+                  width={48}
                 />
-                <Bar dataKey="ok" stackId="a" fill="var(--color-ok)" />
-                <Bar
-                  dataKey="unfinished"
-                  stackId="a"
-                  fill="var(--color-unfinished)"
+                <Tooltip
+                  cursor={{ fill: 'var(--muted)', opacity: 0.3 }}
+                  content={<ChartTooltipContent />}
                 />
-                <Bar
-                  dataKey="truncated"
-                  stackId="a"
-                  fill="var(--color-truncated)"
-                />
-                <Bar
-                  dataKey="rate_limited"
-                  stackId="a"
-                  fill="var(--color-rate_limited)"
-                />
-                <Bar
-                  dataKey="errored"
-                  stackId="a"
-                  fill="var(--color-errored)"
-                />
+                {OUTCOME_ORDER.map((key) => (
+                  <Bar
+                    key={key}
+                    dataKey={key}
+                    stackId="a"
+                    fill={OUTCOME_LEGEND_COLORS[key]}
+                    radius={key === 'errored' ? [2, 2, 0, 0] : 0}
+                  />
+                ))}
               </BarChart>
-            </ChartContainer>
+            </ResponsiveContainer>
           </div>
-          <div className="mt-2 space-y-1">
-            {(data?.by_outcome ?? [])
+          <div className="mt-3 space-y-1">
+            {sortedBuckets
               .filter((bucket) => bucket.total_cost > 0)
-              .sort((a, b) => b.total_cost - a.total_cost)
-              .map((bucket) => (
-                <div
-                  key={bucket.outcome}
-                  className="flex items-center justify-between text-xs"
-                >
-                  <span className="flex items-center gap-1.5">
+              .map((bucket) => {
+                const share = totalCost > 0 ? bucket.total_cost / totalCost : 0
+                const color =
+                  OUTCOME_LEGEND_COLORS[bucket.outcome] ??
+                  'var(--muted-foreground)'
+                return (
+                  <div
+                    key={bucket.outcome}
+                    className="flex items-center gap-2 font-mono text-xs"
+                  >
                     <span
-                      className="inline-block h-2 w-2 rounded-sm"
-                      style={{
-                        background:
-                          OUTCOME_LEGEND_COLORS[bucket.outcome] ??
-                          'var(--muted-foreground)',
-                      }}
+                      aria-hidden
+                      className="size-1.5 shrink-0 rounded-sm"
+                      style={{ background: color }}
                     />
-                    <span className="font-mono text-muted-foreground">
-                      {bucket.outcome}
+                    <span className="truncate text-muted-foreground">
+                      {OUTCOME_LABEL[
+                        bucket.outcome as (typeof OUTCOME_ORDER)[number]
+                      ] ?? bucket.outcome}
                     </span>
                     <span className="text-muted-foreground">
                       ({bucket.session_count})
                     </span>
-                  </span>
-                  <span className="font-mono text-foreground">
-                    ${bucket.total_cost.toFixed(3)}
-                  </span>
-                </div>
-              ))}
-            <div className="mt-1 flex justify-between border-border border-t pt-1 font-mono text-xs">
-              <span className="text-muted-foreground">total</span>
-              <span className="text-foreground">${totalCost.toFixed(3)}</span>
-            </div>
+                    <div className="ml-auto flex items-center gap-2">
+                      <div className="h-1 w-16 overflow-hidden rounded-full bg-muted">
+                        <div
+                          className="h-full rounded-full"
+                          style={{
+                            width: `${(share * 100).toFixed(1)}%`,
+                            background: color,
+                          }}
+                        />
+                      </div>
+                      <span className="w-14 text-right text-foreground">
+                        {formatCost(bucket.total_cost, 4)}
+                      </span>
+                    </div>
+                  </div>
+                )
+              })}
           </div>
         </>
       )}

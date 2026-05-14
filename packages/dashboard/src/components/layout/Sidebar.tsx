@@ -55,7 +55,7 @@ export function Sidebar({
         {/* Brand */}
         <div className="flex h-12 shrink-0 items-center border-sidebar-border border-b px-4">
           <span className="font-mono font-semibold text-sidebar-primary text-xs uppercase tracking-widest">
-            CC
+            MAGPIE
           </span>
         </div>
 

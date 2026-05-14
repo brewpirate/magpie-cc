@@ -1,64 +1,219 @@
-import { Line, LineChart } from 'recharts'
-import { ChartContainer } from '@/components/ui/Chart'
-import { Badge } from '@/components/ui/Badge'
+import {
+  Area,
+  AreaChart,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+} from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
 import { useCacheEfficiency, useCacheRegression } from '@/hooks/useQueries'
-import type { ChartConfig } from '@/components/ui/Chart'
+import { formatShortDate } from '@/lib/formatters'
+import type { CacheRegressionResponse, CacheResponse } from '@/lib/schemas'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
-const CHART_CONFIG = {
-  hit_rate: { label: 'Hit rate', color: 'var(--primary)' },
-} satisfies ChartConfig
+// Row type for the spark tooltip — picked off `CacheResponse['daily']`
+// element so any schema drift surfaces at compile time.
+type CacheDailyRow = CacheResponse['daily'][number]
 
-/**
- * Displays cache hit rate percentage with a sparkline and regression detection.
- */
-export function CacheEfficiencyCard({ range }: { range: Range }) {
-  const { data, isLoading } = useCacheEfficiency(range)
-  const { data: regData } = useCacheRegression()
-  if (isLoading) return <SkeletonCard />
-  const pct = data ? Math.round(data.hit_rate * 100) : 0
-  const regColorMap: Record<string, string> = {
-    alert: 'text-status-red',
-    warn: 'text-status-amber',
-  }
-  const regColor = regColorMap[regData?.severity ?? ''] ?? 'text-status-green'
-  const regLabel =
-    regData && regData.severity !== 'ok'
-      ? `▼ ${Math.abs(regData.delta_pct).toFixed(1)}pp${regData.regression_start_date ? ` since ${regData.regression_start_date}` : ''}`
-      : null
+const TARGET_HIT_RATE = 0.7
+
+function hitRateTone(rate: number): string {
+  if (rate >= 0.9) return 'text-status-green'
+  if (rate >= 0.7) return 'text-foreground'
+  if (rate >= 0.5) return 'text-status-amber'
+  return 'text-status-red'
+}
+
+const REGRESSION_TONE: Record<CacheRegressionResponse['severity'], string> = {
+  ok: 'text-status-green',
+  warn: 'text-status-amber',
+  alert: 'text-status-red',
+}
+
+function formatBigInt(value: number): string {
+  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)}B`
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`
+  return value.toLocaleString()
+}
+
+function SparkTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean
+  payload?: Array<{ payload?: CacheDailyRow }>
+}) {
+  if (!(active && payload) || payload.length === 0) return null
+  const row = payload[0]?.payload
+  if (!row) return null
   return (
-    <Card className="h-full">
-      <CardHeader>
-        <CardTitle>Cache Efficiency</CardTitle>
-        <div className="mt-1 flex flex-wrap items-center gap-2">
-          {data?.low_sample && <Badge color="amber">low sample</Badge>}
-          {regData && !regData.low_sample && (
-            <span className={`font-mono text-xs ${regColor}`}>
-              {regLabel ?? '✓ stable'}
-            </span>
-          )}
+    <div className="rounded-md border border-border bg-popover px-2 py-1.5 text-xs shadow-md">
+      <p className="font-mono text-xs text-muted-foreground">
+        {formatShortDate(row.date)}
+      </p>
+      <div className="mt-1 flex items-baseline gap-2 font-mono">
+        <span className={hitRateTone(row.hit_rate)}>
+          {(row.hit_rate * 100).toFixed(1)}%
+        </span>
+        <span className="text-xs text-muted-foreground">
+          {formatBigInt(row.billable_tokens)} tokens
+        </span>
+      </div>
+    </div>
+  )
+}
+
+export function CacheEfficiencyCard({ range }: { range: Range }) {
+  const { data: cache, isLoading } = useCacheEfficiency(range)
+  const { data: regression } = useCacheRegression()
+  if (isLoading) return <SkeletonCard />
+  if (!cache || cache.daily.length === 0) {
+    return (
+      <Card className="flex h-full flex-col">
+        <CardHeader className="mb-3">
+          <CardTitle>Cache Efficiency</CardTitle>
+        </CardHeader>
+        <EmptyState
+          message="No cache data"
+          detail="Need billable_tokens in this range."
+        />
+      </Card>
+    )
+  }
+  const hitPct = Math.round(cache.hit_rate * 100)
+  const billable = cache.billable_tokens
+  const best = cache.daily.reduce((max, row) =>
+    row.hit_rate > max.hit_rate ? row : max,
+  )
+  const worst = cache.daily.reduce((min, row) =>
+    row.hit_rate < min.hit_rate ? row : min,
+  )
+  const showRegression =
+    regression != null &&
+    !regression.low_sample &&
+    Number.isFinite(regression.delta_pct)
+  const deltaPp = regression?.delta_pct ?? 0
+  const deltaSign = deltaPp >= 0 ? '+' : ''
+  return (
+    <Card className="flex h-full flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle>Cache Efficiency</CardTitle>
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              {formatBigInt(billable)} billable tokens
+              {cache.low_sample && (
+                <span className="ml-1 text-status-amber">· low sample</span>
+              )}
+            </p>
+          </div>
+          <div className="text-right">
+            <p
+              className={cn(
+                'font-bold font-mono text-3xl leading-none tabular-nums',
+                hitRateTone(cache.hit_rate),
+              )}
+            >
+              {hitPct}
+              <span className="text-muted-foreground text-xl">%</span>
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              hit rate
+            </p>
+          </div>
         </div>
       </CardHeader>
-      <div className="font-bold font-mono text-5xl text-foreground">
-        {pct}
-        <span className="text-muted-foreground text-xl">%</span>
+
+      <div className="min-h-20 flex-1">
+        <ResponsiveContainer width="100%" height="100%">
+          <AreaChart
+            data={cache.daily}
+            margin={{ top: 4, right: 4, bottom: 0, left: 0 }}
+          >
+            <defs>
+              <linearGradient id="cache-fill" x1="0" y1="0" x2="0" y2="1">
+                <stop
+                  offset="0%"
+                  stopColor="var(--color-status-green)"
+                  stopOpacity={0.4}
+                />
+                <stop
+                  offset="100%"
+                  stopColor="var(--color-status-green)"
+                  stopOpacity={0}
+                />
+              </linearGradient>
+            </defs>
+            <ReferenceLine
+              y={TARGET_HIT_RATE}
+              stroke="var(--muted-foreground)"
+              strokeDasharray="2 3"
+              strokeOpacity={0.6}
+            />
+            <Tooltip
+              cursor={{ stroke: 'var(--muted-foreground)', strokeOpacity: 0.3 }}
+              content={<SparkTooltip />}
+            />
+            <Area
+              type="monotone"
+              dataKey="hit_rate"
+              stroke="var(--color-status-green)"
+              strokeWidth={1.75}
+              fill="url(#cache-fill)"
+              isAnimationActive={false}
+            />
+          </AreaChart>
+        </ResponsiveContainer>
       </div>
-      <p className="mt-1 text-muted-foreground text-xs">target: 70%+</p>
-      {data && data.daily.length > 0 && (
-        <div style={{ height: 60 }} className="mt-3">
-          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
-            <LineChart data={data.daily}>
-              <Line
-                dataKey="hit_rate"
-                stroke="var(--color-hit_rate)"
-                dot={false}
-                strokeWidth={2}
-              />
-            </LineChart>
-          </ChartContainer>
+
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-xs">
+        <div className="flex items-baseline justify-between">
+          <span className="text-muted-foreground uppercase tracking-wider">
+            Best
+          </span>
+          <span className="text-foreground tabular-nums">
+            {(best.hit_rate * 100).toFixed(1)}%
+            <span className="ml-1 text-muted-foreground">
+              {formatShortDate(best.date)}
+            </span>
+          </span>
+        </div>
+        <div className="flex items-baseline justify-between">
+          <span className="text-muted-foreground uppercase tracking-wider">
+            Worst
+          </span>
+          <span className="text-foreground tabular-nums">
+            {(worst.hit_rate * 100).toFixed(1)}%
+            <span className="ml-1 text-muted-foreground">
+              {formatShortDate(worst.date)}
+            </span>
+          </span>
+        </div>
+      </div>
+
+      {showRegression && (
+        <div className="mt-2 flex items-baseline justify-between border-border border-t pt-2 font-mono text-xs">
+          <span className="text-muted-foreground uppercase tracking-wider">
+            vs trailing median
+          </span>
+          <span
+            className={cn(
+              'tabular-nums',
+              REGRESSION_TONE[regression.severity] ?? 'text-foreground',
+            )}
+          >
+            {deltaSign}
+            {deltaPp.toFixed(2)}pp
+            {regression.regression_start_date && (
+              <span className="ml-1 text-muted-foreground">
+                since {formatShortDate(regression.regression_start_date)}
+              </span>
+            )}
+          </span>
         </div>
       )}
     </Card>

@@ -340,7 +340,7 @@ function SessionTimelineChartInner({
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+      <div className="flex flex-wrap items-center gap-2 font-mono text-xs">
         <span className="text-muted-foreground">Lanes</span>
         <span className="text-muted-foreground">·</span>
         <span className="text-muted-foreground">

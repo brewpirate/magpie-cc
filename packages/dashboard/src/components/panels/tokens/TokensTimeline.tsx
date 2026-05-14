@@ -1,18 +1,21 @@
-import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts'
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
 import {
   Card,
   CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/Card'
-import type { ChartConfig } from '@/components/ui/Chart'
-import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@/components/ui/Chart'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
 import { useTokensTimeline } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
@@ -22,12 +25,99 @@ function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
   return ts.slice(5)
 }
 
-const CHART_CONFIG = {
-  input: { label: 'Input', color: 'var(--primary)' },
-  output: { label: 'Output', color: 'var(--secondary)' },
-  cache_read: { label: 'Cache read', color: 'var(--accent)' },
-  cache_create: { label: 'Cache create', color: 'var(--color-status-green)' },
-} satisfies ChartConfig
+const SERIES = [
+  {
+    key: 'cache_read',
+    label: 'Cache read',
+    color: 'var(--accent)',
+    gradientId: 'token-cache-read',
+  },
+  {
+    key: 'cache_create',
+    label: 'Cache create',
+    color: 'var(--color-status-green)',
+    gradientId: 'token-cache-create',
+  },
+  {
+    key: 'input',
+    label: 'Input',
+    color: 'var(--primary)',
+    gradientId: 'token-input',
+  },
+  {
+    key: 'output',
+    label: 'Output',
+    color: 'var(--secondary)',
+    gradientId: 'token-output',
+  },
+] as const
+
+type SeriesKey = (typeof SERIES)[number]['key']
+
+interface ChartPoint {
+  ts: string
+  input: number
+  output: number
+  cache_read: number
+  cache_create: number
+  cost_usd: number
+  total: number
+}
+
+function CustomTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: Array<{ payload?: ChartPoint; dataKey?: string; value?: number }>
+  label?: string
+}) {
+  if (!(active && payload) || payload.length === 0) return null
+  const point = payload[0]?.payload
+  if (!point) return null
+  return (
+    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+      <p className="mb-1.5 font-mono text-xs text-muted-foreground">{label}</p>
+      <div className="space-y-0.5">
+        {SERIES.map((series) => {
+          const value = point[series.key]
+          if (value === 0) return null
+          return (
+            <div key={series.key} className="flex items-center gap-2 font-mono">
+              <span
+                className="size-1.5 rounded-sm"
+                style={{ background: series.color }}
+              />
+              <span className="text-muted-foreground">{series.label}</span>
+              <span className="ml-auto text-foreground">
+                {fmtTokens(value)}
+              </span>
+            </div>
+          )
+        })}
+        <div className="mt-1 flex items-baseline border-border border-t pt-1 font-mono text-xs">
+          <span className="text-muted-foreground uppercase tracking-wider">
+            Total
+          </span>
+          <span className="ml-auto text-foreground text-xs">
+            {fmtTokens(point.total)}
+          </span>
+        </div>
+        {point.cost_usd > 0 && (
+          <div className="flex items-baseline font-mono text-xs">
+            <span className="text-muted-foreground uppercase tracking-wider">
+              Cost
+            </span>
+            <span className="ml-auto text-foreground">
+              ${point.cost_usd.toFixed(4)}
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
 
 export function TokensTimeline({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensTimeline(query)
@@ -35,99 +125,167 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
   if (isError) return <PanelError error={error} label="timeline" />
   if (!data) return null
 
-  const chartData = data.points.map((p) => ({
-    ts: fmtTs(p.ts, data.bucket),
-    input: p.input,
-    output: p.output,
-    cache_read: p.cache_read,
-    cache_create: p.cache_create,
-    cost_usd: p.cost_usd ?? 0,
-  }))
+  const chartData: ChartPoint[] = data.points.map((p) => {
+    const input = p.input ?? 0
+    const output = p.output ?? 0
+    const cacheRead = p.cache_read ?? 0
+    const cacheCreate = p.cache_create ?? 0
+    return {
+      ts: fmtTs(p.ts, data.bucket),
+      input,
+      output,
+      cache_read: cacheRead,
+      cache_create: cacheCreate,
+      cost_usd: p.cost_usd ?? 0,
+      total: input + output + cacheRead + cacheCreate,
+    }
+  })
+
+  const totals = SERIES.reduce(
+    (acc, series) => {
+      acc[series.key] = chartData.reduce(
+        (sum, point) => sum + point[series.key],
+        0,
+      )
+      return acc
+    },
+    {} as Record<SeriesKey, number>,
+  )
+  const grandTotal = SERIES.reduce((sum, series) => sum + totals[series.key], 0)
 
   return (
-    <Card>
+    <Card className="flex flex-col">
       <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Burn timeline</CardTitle>
-          <span className="font-mono text-muted-foreground text-xs">
-            {data.bucket === 'hour' ? 'hourly' : 'daily'} · {data.points.length}{' '}
-            buckets
-          </span>
+        <div className="flex flex-wrap items-baseline justify-between gap-3">
+          <div>
+            <CardTitle>Burn timeline</CardTitle>
+            <CardDescription className="mt-0.5">
+              Input + output + cache (raw). KPI strip's "effective" excludes
+              cache reads; here we keep them so cache traffic spikes stay
+              visible.
+              {data.source === 'sessions' && (
+                <span className="ml-1 text-status-amber">
+                  · sessions data (no OTEL events found — enable{' '}
+                  <span className="font-mono">CLAUDE_OTEL_ENABLED=1</span> for
+                  per-call granularity)
+                </span>
+              )}
+            </CardDescription>
+          </div>
+          <div className="flex items-baseline gap-3">
+            <div className="text-right">
+              <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+                {fmtTokens(grandTotal)}
+              </p>
+              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                {data.bucket === 'hour' ? 'hourly' : 'daily'} ·{' '}
+                {chartData.length} buckets
+              </p>
+            </div>
+          </div>
         </div>
-        <CardDescription>
-          Input + output + cache_read + cache_create per bucket (raw). The KPI
-          strip's "effective" excludes cache_read; here we keep it so spikes in
-          cache traffic stay visible.
-          {data.source === 'sessions' && (
-            <span className="ml-1 text-status-amber">
-              · sessions data (no OTEL events found — enable{' '}
-              <span className="font-mono">CLAUDE_OTEL_ENABLED=1</span> for
-              per-call granularity)
-            </span>
-          )}
-        </CardDescription>
+        {grandTotal > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1">
+            {SERIES.map((series) => {
+              const value = totals[series.key]
+              if (value === 0) return null
+              const share = (value / grandTotal) * 100
+              return (
+                <div
+                  key={series.key}
+                  className="flex items-center gap-1.5 font-mono text-xs"
+                >
+                  <span
+                    aria-hidden
+                    className="size-2 rounded-sm"
+                    style={{ background: series.color }}
+                  />
+                  <span className="text-muted-foreground">{series.label}</span>
+                  <span className="text-foreground">{fmtTokens(value)}</span>
+                  <span className="text-muted-foreground">
+                    {share.toFixed(0)}%
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        )}
       </CardHeader>
       {chartData.length === 0 ? (
         <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
           No data in this window
         </div>
       ) : (
-        <div style={{ height: 280 }}>
-          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
-            <LineChart
+        <div className={cn('h-72 w-full')}>
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart
               data={chartData}
-              margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
+              margin={{ top: 8, right: 12, bottom: 0, left: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <defs>
+                {SERIES.map((series) => (
+                  <linearGradient
+                    key={series.gradientId}
+                    id={series.gradientId}
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop
+                      offset="0%"
+                      stopColor={series.color}
+                      stopOpacity={0.55}
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor={series.color}
+                      stopOpacity={0}
+                    />
+                  </linearGradient>
+                ))}
+              </defs>
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke="var(--border)"
+                strokeOpacity={0.5}
+              />
               <XAxis
                 dataKey="ts"
-                tick={{ fontSize: 10 }}
+                tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}
+                minTickGap={24}
               />
               <YAxis
                 tickFormatter={fmtTokens}
-                tick={{ fontSize: 10 }}
+                tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}
                 width={50}
               />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    formatter={(v, k) => [
-                      fmtTokens(typeof v === 'number' ? v : 0),
-                      k,
-                    ]}
-                  />
-                }
+              <Tooltip
+                cursor={{
+                  stroke: 'var(--muted-foreground)',
+                  strokeOpacity: 0.3,
+                }}
+                content={<CustomTooltip />}
               />
-              <Line
-                type="monotone"
-                dataKey="input"
-                stroke="var(--color-input)"
-                dot={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="output"
-                stroke="var(--color-output)"
-                dot={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="cache_read"
-                stroke="var(--color-cache_read)"
-                dot={false}
-              />
-              <Line
-                type="monotone"
-                dataKey="cache_create"
-                stroke="var(--color-cache_create)"
-                dot={false}
-              />
-            </LineChart>
-          </ChartContainer>
+              {SERIES.map((series) => (
+                <Area
+                  key={series.key}
+                  type="monotone"
+                  dataKey={series.key}
+                  stackId="tokens"
+                  stroke={series.color}
+                  strokeWidth={1.5}
+                  fill={`url(#${series.gradientId})`}
+                  isAnimationActive={false}
+                />
+              ))}
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
       )}
     </Card>

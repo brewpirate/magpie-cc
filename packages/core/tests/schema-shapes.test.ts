@@ -98,7 +98,7 @@ type ExpectedSkill = {
   description: string | null
   path: string
   autonomy_level: 'auto' | 'review' | 'manual'
-  user_invocable: number
+  user_invocable: 0 | 1
   script_count: number
   last_modified: string | null
 }

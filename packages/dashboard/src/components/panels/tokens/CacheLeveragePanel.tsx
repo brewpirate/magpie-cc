@@ -1,19 +1,18 @@
-import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from 'recharts'
 import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@/components/ui/Chart'
-import type { ChartConfig } from '@/components/ui/Chart'
-import { Badge } from '@/components/ui/Badge'
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/Card'
+  Bar,
+  CartesianGrid,
+  ComposedChart,
+  Line,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
 import { useTokensCacheLeverage } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
@@ -22,10 +21,66 @@ function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
   return bucket === 'hour' ? ts.slice(5, 16) : ts.slice(5)
 }
 
-const CHART_CONFIG = {
-  billable: { label: 'Billable', color: 'var(--accent)' },
-  rate: { label: 'Hit rate', color: 'var(--color-status-green)' },
-} satisfies ChartConfig
+const TARGET_HIT_RATE = 70
+
+interface ChartPoint {
+  ts: string
+  rate: number
+  billable: number
+  is_spike: boolean
+}
+
+function hitRateTone(rate: number): string {
+  if (rate >= 90) return 'text-status-green'
+  if (rate >= 70) return 'text-foreground'
+  if (rate >= 50) return 'text-status-amber'
+  return 'text-status-red'
+}
+
+function CustomTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: Array<{ payload?: ChartPoint }>
+  label?: string
+}) {
+  if (!(active && payload) || payload.length === 0) return null
+  const point = payload[0]?.payload
+  if (!point) return null
+  return (
+    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+      <p className="mb-1 font-mono text-xs text-muted-foreground">
+        {label}
+        {point.is_spike && (
+          <span className="ml-2 rounded-sm bg-status-amber/15 px-1.5 py-0.5 text-status-amber">
+            spike
+          </span>
+        )}
+      </p>
+      <div className="space-y-0.5 font-mono">
+        <div className="flex items-center gap-2">
+          <span className="size-1.5 rounded-sm bg-status-green" />
+          <span className="text-muted-foreground">Hit rate</span>
+          <span className={cn('ml-auto', hitRateTone(point.rate))}>
+            {point.rate.toFixed(2)}%
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span
+            className="size-1.5 rounded-sm"
+            style={{ background: 'var(--accent)' }}
+          />
+          <span className="text-muted-foreground">Billable</span>
+          <span className="ml-auto text-foreground">
+            {fmtTokens(point.billable)}
+          </span>
+        </div>
+      </div>
+    </div>
+  )
+}
 
 export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensCacheLeverage(query)
@@ -33,53 +88,143 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
   if (isError) return <PanelError error={error} label="cache leverage" />
   if (!data) return null
 
-  // Skip points with null hit_rate (no input/read traffic in that bucket).
-  // Recharts handles a null `rate` by breaking the line, but the bar would
-  // render as 0 — better to drop the point entirely.
-  const chartData = data.points
+  const spikeSet = new Set(data.create_spikes.map((s) => s.ts))
+  const chartData: ChartPoint[] = data.points
     .filter((p) => p.hit_rate != null)
     .map((p) => ({
       ts: fmtTs(p.ts, data.bucket),
       rate: (p.hit_rate as number) * 100,
       billable: p.billable,
+      is_spike: spikeSet.has(p.ts),
     }))
 
+  const avgHitRate =
+    chartData.length > 0
+      ? chartData.reduce((sum, p) => sum + p.rate, 0) / chartData.length
+      : 0
+  const totalBillable = chartData.reduce((sum, p) => sum + p.billable, 0)
+  const peak =
+    chartData.length > 0
+      ? chartData.reduce((max, p) => (p.billable > max.billable ? p : max))
+      : null
+  const worst =
+    chartData.length > 0
+      ? chartData.reduce((min, p) => (p.rate < min.rate ? p : min))
+      : null
+  const spikeTimestamps = data.create_spikes.map((s) =>
+    fmtTs(s.ts, data.bucket),
+  )
+
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Cache leverage</CardTitle>
-          {data.create_spikes.length > 0 && (
-            <Badge color="amber">{data.create_spikes.length} spike(s)</Badge>
-          )}
+    <Card className="flex flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle>Cache leverage</CardTitle>
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              Hit rate = cache_read / (cache_read + input) · spikes =
+              cache_create &gt;3× median
+              {data.create_spikes.length > 0 && (
+                <>
+                  {' '}
+                  ·{' '}
+                  <span className="text-status-amber">
+                    {data.create_spikes.length} spike
+                    {data.create_spikes.length === 1 ? '' : 's'}
+                  </span>
+                </>
+              )}
+            </p>
+          </div>
+          <div className="text-right">
+            <p
+              className={cn(
+                'font-bold font-mono text-3xl leading-none tabular-nums',
+                hitRateTone(avgHitRate),
+              )}
+            >
+              {avgHitRate.toFixed(1)}
+              <span className="text-muted-foreground text-xl">%</span>
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              avg hit rate
+            </p>
+          </div>
         </div>
-        <CardDescription>
-          Hit rate = cache_read / (cache_read + input). Spikes = cache_create
-          &gt; 3× window median.
-        </CardDescription>
+        {chartData.length > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs">
+            <div className="flex items-center gap-1.5">
+              <span
+                className="size-2 rounded-sm"
+                style={{ background: 'var(--accent)' }}
+                aria-hidden
+              />
+              <span className="text-muted-foreground">Billable</span>
+              <span className="text-foreground">
+                {fmtTokens(totalBillable)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="size-2 rounded-sm bg-status-green" aria-hidden />
+              <span className="text-muted-foreground">Hit rate</span>
+              <span className="text-foreground">range</span>
+              <span className={hitRateTone(worst?.rate ?? 0)}>
+                {worst ? `${worst.rate.toFixed(1)}%` : '—'}
+              </span>
+              <span className="text-muted-foreground">–</span>
+              <span className="text-foreground">100%</span>
+            </div>
+          </div>
+        )}
       </CardHeader>
       {chartData.length === 0 ? (
         <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
           No data
         </div>
       ) : (
-        <div style={{ height: 200 }}>
-          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
             <ComposedChart
               data={chartData}
-              margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
+              margin={{ top: 8, right: 12, bottom: 0, left: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <defs>
+                <linearGradient
+                  id="cache-leverage-bar"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor="var(--accent)"
+                    stopOpacity={0.6}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--accent)"
+                    stopOpacity={0.1}
+                  />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke="var(--border)"
+                strokeOpacity={0.5}
+              />
               <XAxis
                 dataKey="ts"
-                tick={{ fontSize: 10 }}
+                tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}
+                minTickGap={24}
               />
               <YAxis
                 yAxisId="rate"
                 tickFormatter={(v) => `${v.toFixed(0)}%`}
-                tick={{ fontSize: 10 }}
+                tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}
                 width={40}
@@ -89,51 +234,75 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
                 yAxisId="bill"
                 orientation="right"
                 tickFormatter={fmtTokens}
-                tick={{ fontSize: 10 }}
+                tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}
                 width={50}
               />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    formatter={(v, k) => {
-                      const n = typeof v === 'number' ? v : 0
-                      return k === 'rate'
-                        ? [`${n.toFixed(1)}%`, 'hit rate']
-                        : [fmtTokens(n), 'billable']
-                    }}
-                  />
-                }
+              <ReferenceLine
+                yAxisId="rate"
+                y={TARGET_HIT_RATE}
+                stroke="var(--muted-foreground)"
+                strokeDasharray="2 3"
+                strokeOpacity={0.5}
+                label={{
+                  value: '70% target',
+                  position: 'insideTopLeft',
+                  fill: 'var(--muted-foreground)',
+                  fontSize: 9,
+                }}
+              />
+              <Tooltip
+                cursor={{ fill: 'var(--muted)', opacity: 0.3 }}
+                content={<CustomTooltip />}
               />
               <Bar
                 yAxisId="bill"
                 dataKey="billable"
-                fill="var(--color-billable)"
-                fillOpacity={0.4}
+                fill="url(#cache-leverage-bar)"
+                stroke="var(--accent)"
+                strokeWidth={0.5}
+                radius={[2, 2, 0, 0]}
+                isAnimationActive={false}
               />
               <Line
                 yAxisId="rate"
+                type="monotone"
                 dataKey="rate"
-                stroke="var(--color-rate)"
-                strokeWidth={2}
+                stroke="var(--color-status-green)"
+                strokeWidth={1.75}
                 dot={false}
+                isAnimationActive={false}
               />
             </ComposedChart>
-          </ChartContainer>
+          </ResponsiveContainer>
         </div>
       )}
-      {data.create_spikes.length > 0 && (
-        <div className="mt-3 text-muted-foreground text-xs">
-          Spike timestamps:{' '}
-          <span className="font-mono text-status-amber">
-            {data.create_spikes
-              .map((s) => fmtTs(s.ts, data.bucket))
-              .slice(0, 5)
-              .join(', ')}
-            {data.create_spikes.length > 5 &&
-              ` +${data.create_spikes.length - 5} more`}
-          </span>
+      {(peak || spikeTimestamps.length > 0) && (
+        <div className="mt-3 space-y-1 border-border border-t pt-3 font-mono text-xs">
+          {peak && (
+            <div className="flex items-baseline justify-between">
+              <span className="text-muted-foreground uppercase tracking-wider">
+                Peak billable
+              </span>
+              <span className="text-foreground tabular-nums">
+                {fmtTokens(peak.billable)}
+                <span className="ml-2 text-muted-foreground">{peak.ts}</span>
+              </span>
+            </div>
+          )}
+          {spikeTimestamps.length > 0 && (
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="text-muted-foreground uppercase tracking-wider">
+                Create spikes
+              </span>
+              <span className="truncate text-status-amber">
+                {spikeTimestamps.slice(0, 5).join(', ')}
+                {spikeTimestamps.length > 5 &&
+                  ` +${spikeTimestamps.length - 5} more`}
+              </span>
+            </div>
+          )}
         </div>
       )}
     </Card>

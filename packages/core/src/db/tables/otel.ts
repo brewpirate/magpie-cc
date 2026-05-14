@@ -11,7 +11,7 @@ export const OtelEventRowSchema = z.object({
   event_name: z.string(),
   session_id: z.string().nullable(),
   prompt_id: z.string().nullable(),
-  timestamp: z.string(),
+  timestamp: z.iso.datetime(),
   model: z.string().nullable(),
   tool_name: z.string().nullable(),
   tool_success: z.number().int().nullable(),
@@ -41,7 +41,7 @@ export const OtelEventRowSchema = z.object({
   install_trigger: z.string().nullable(),
   mcp_server_name: z.string().nullable(),
   mcp_tool_name: z.string().nullable(),
-  received_at: z.string(),
+  received_at: z.iso.datetime(),
 })
 
 export type OtelEventRow = z.infer<typeof OtelEventRowSchema>
@@ -106,7 +106,7 @@ export const OtelMetricRowSchema = z.object({
   value: z.number(),
   session_id: z.string().nullable(),
   model: z.string().nullable(),
-  timestamp: z.string(),
+  timestamp: z.iso.datetime(),
 })
 
 export type OtelMetricRow = z.infer<typeof OtelMetricRowSchema>

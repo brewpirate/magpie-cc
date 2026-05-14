@@ -1,27 +1,116 @@
-import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
-import { ChartContainer } from '@/components/ui/Chart'
-import type { ChartConfig } from '@/components/ui/Chart'
-import { Badge } from '@/components/ui/Badge'
 import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/Card'
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { PanelError } from '@/components/ui/PanelError'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
 import { useTokensPromptDistribution } from '@/hooks/useQueries'
-import type { TokensQuery } from '@/lib/api'
+import type { TokensPromptDistributionResponse, TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
+
+// One histogram bin from the prompt-distribution response. Picked off the
+// response schema so any drift surfaces at compile time.
+type HistogramRow = TokensPromptDistributionResponse['histogram'][number]
+
+interface ChartBucket {
+  label: string
+  count: number
+  lo: number
+  hi: number
+  contains_p50: boolean
+  contains_p95: boolean
+}
 
 function fmtBin(lo: number, hi: number): string {
   if (hi < 0) return `${fmtTokens(lo)}+`
   return `${fmtTokens(lo)}–${fmtTokens(hi)}`
 }
 
-const CHART_CONFIG = {
-  count: { label: 'Sessions', color: 'var(--secondary)' },
-} satisfies ChartConfig
+function bucketContains(value: number | null, row: HistogramRow): boolean {
+  if (value == null) return false
+  if (row.bucket_hi < 0) return value >= row.bucket_lo
+  return value >= row.bucket_lo && value < row.bucket_hi
+}
+
+function promptSizeTone(value: number | null): string {
+  if (value == null) return 'text-muted-foreground'
+  if (value >= 10_000) return 'text-status-red'
+  if (value >= 2_000) return 'text-status-amber'
+  if (value >= 500) return 'text-foreground'
+  return 'text-status-green'
+}
+
+function StatTile({
+  label,
+  value,
+  tone,
+  sublabel,
+}: {
+  label: string
+  value: number | null | undefined
+  tone?: string
+  sublabel?: string
+}) {
+  return (
+    <div className="rounded-card border border-border bg-muted/30 px-3 py-2">
+      <span className="kicker">{label}</span>
+      <p
+        className={cn(
+          'mt-0.5 font-bold font-mono text-lg leading-none tabular-nums',
+          tone ?? 'text-foreground',
+        )}
+      >
+        {value != null ? fmtTokens(value) : '—'}
+      </p>
+      {sublabel && (
+        <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+          {sublabel}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function CustomTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean
+  payload?: Array<{ payload?: ChartBucket }>
+}) {
+  if (!(active && payload) || payload.length === 0) return null
+  const bucket = payload[0]?.payload
+  if (!bucket) return null
+  return (
+    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+      <p className="mb-1 font-mono text-xs text-muted-foreground">
+        {bucket.label} tokens
+      </p>
+      <p className="font-mono text-foreground">
+        {bucket.count.toLocaleString()} prompt
+        {bucket.count === 1 ? '' : 's'}
+      </p>
+      {(bucket.contains_p50 || bucket.contains_p95) && (
+        <div className="mt-1 flex gap-2 font-mono text-xs">
+          {bucket.contains_p50 && (
+            <span className="text-status-green">contains p50</span>
+          )}
+          {bucket.contains_p95 && (
+            <span className="text-status-amber">contains p95</span>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 export function PromptDistributionChart({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensPromptDistribution(query)
@@ -29,95 +118,219 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
   if (isError) return <PanelError error={error} label="prompt distribution" />
   if (!data) return null
 
-  const chartData = data.histogram.map((b) => ({
-    label: fmtBin(b.bucket_lo, b.bucket_hi),
-    count: b.count,
+  const histogram = data.histogram
+  const chartData: ChartBucket[] = histogram.map((row) => ({
+    label: fmtBin(row.bucket_lo, row.bucket_hi),
+    count: row.count,
+    lo: row.bucket_lo,
+    hi: row.bucket_hi,
+    contains_p50: bucketContains(data.p50, row),
+    contains_p95: bucketContains(data.p95, row),
   }))
+  const maxCount = chartData.reduce((max, b) => Math.max(max, b.count), 0)
+  const totalCount = chartData.reduce((sum, b) => sum + b.count, 0)
+  const smallBucketCount = chartData
+    .filter((b) => b.hi >= 0 && b.hi <= 1000)
+    .reduce((sum, b) => sum + b.count, 0)
+  const smallShare =
+    totalCount > 0 ? (smallBucketCount / totalCount) * 100 : null
+  const largeBucketCount = chartData
+    .filter((b) => b.lo >= 10_000 || b.hi < 0)
+    .reduce((sum, b) => sum + b.count, 0)
+  const largeShare =
+    totalCount > 0 ? (largeBucketCount / totalCount) * 100 : null
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Prompt size distribution</CardTitle>
-          <div className="flex items-center gap-2">
-            {data.low_sample && (
-              <Badge color="amber">low sample (N={data.n})</Badge>
-            )}
-            {!data.low_sample && (
-              <span className="font-mono text-muted-foreground text-xs">
-                N={data.n}
-              </span>
-            )}
+    <Card className="flex flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle>Prompt size distribution</CardTitle>
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              Per-prompt input_tokens · {data.n.toLocaleString()} sample
+              {data.n === 1 ? '' : 's'}
+              {data.low_sample && (
+                <span className="ml-1 text-status-amber">· low sample</span>
+              )}
+            </p>
+          </div>
+          <div className="text-right">
+            <p
+              className={cn(
+                'font-bold font-mono text-3xl leading-none tabular-nums',
+                promptSizeTone(data.p95 ?? null),
+              )}
+            >
+              {data.p95 != null ? fmtTokens(data.p95) : '—'}
+            </p>
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              p95 tokens
+            </p>
           </div>
         </div>
-        <CardDescription>
-          Per-prompt input_tokens. Requires{' '}
-          <span className="font-mono">OTEL_LOG_TOOL_DETAILS=1</span>. p95
-          surfaces silent killers (e.g. an MCP tool stuffing 80k into every
-          prompt).
-        </CardDescription>
       </CardHeader>
 
-      <div className="mb-3 grid grid-cols-3 gap-2 text-xs">
-        <div className="rounded bg-muted p-2">
-          <span className="kicker">p50</span>
-          <p className="mt-0.5 font-mono text-foreground">
-            {data.p50 != null ? fmtTokens(data.p50) : '—'}
-          </p>
-        </div>
-        <div className="rounded bg-muted p-2">
-          <span className="kicker">p95</span>
-          <p className="mt-0.5 font-mono text-foreground">
-            {data.p95 != null ? fmtTokens(data.p95) : '—'}
-          </p>
-        </div>
-        <div className="rounded bg-muted p-2">
-          <span className="kicker">max</span>
-          <p className="mt-0.5 font-mono text-foreground">
-            {data.max != null ? fmtTokens(data.max) : '—'}
-          </p>
-        </div>
+      <div className="mb-3 grid grid-cols-3 gap-2">
+        <StatTile
+          label="p50"
+          value={data.p50 ?? null}
+          tone={promptSizeTone(data.p50 ?? null)}
+          sublabel="typical"
+        />
+        <StatTile
+          label="p95"
+          value={data.p95 ?? null}
+          tone={promptSizeTone(data.p95 ?? null)}
+          sublabel="watch"
+        />
+        <StatTile
+          label="max"
+          value={data.max ?? null}
+          tone={promptSizeTone(data.max ?? null)}
+          sublabel="worst case"
+        />
       </div>
 
       {data.n === 0 ? (
-        <div className="flex h-32 items-center justify-center text-sm text-muted-foreground">
-          No prompt-level data
-        </div>
+        <EmptyState
+          message="No prompt-level data"
+          detail="Set OTEL_LOG_TOOL_DETAILS=1 in Claude Code's env so user_prompt events emit prompt_length."
+        />
       ) : (
-        <div style={{ height: 180 }}>
-          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
-            <BarChart
-              data={chartData}
-              margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
-            >
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
-              <XAxis
-                dataKey="label"
-                tick={{ fontSize: 9 }}
-                axisLine={false}
-                tickLine={false}
-              />
-              <YAxis
-                tick={{ fontSize: 10 }}
-                axisLine={false}
-                tickLine={false}
-                width={30}
-              />
-              <Tooltip
-                contentStyle={{
-                  background: 'var(--card)',
-                  border: '1px solid var(--border)',
-                  borderRadius: 6,
-                  fontSize: 12,
-                }}
-                labelStyle={{ color: 'var(--foreground)', fontWeight: 500 }}
-                itemStyle={{ color: 'var(--foreground)' }}
-                formatter={(v) => [v, 'Sessions']}
-              />
-              <Bar dataKey="count" fill="var(--color-count)" />
-            </BarChart>
-          </ChartContainer>
-        </div>
+        <>
+          <div className="h-48 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={chartData}
+                margin={{ top: 8, right: 8, bottom: 0, left: 0 }}
+              >
+                <defs>
+                  <linearGradient
+                    id="prompt-dist-bar"
+                    x1="0"
+                    y1="0"
+                    x2="0"
+                    y2="1"
+                  >
+                    <stop
+                      offset="0%"
+                      stopColor="var(--secondary)"
+                      stopOpacity={0.85}
+                    />
+                    <stop
+                      offset="100%"
+                      stopColor="var(--secondary)"
+                      stopOpacity={0.2}
+                    />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid
+                  strokeDasharray="3 3"
+                  vertical={false}
+                  stroke="var(--border)"
+                  strokeOpacity={0.5}
+                />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 9, fill: 'var(--muted-foreground)' }}
+                  axisLine={false}
+                  tickLine={false}
+                  interval={0}
+                  angle={-25}
+                  textAnchor="end"
+                  height={42}
+                />
+                <YAxis
+                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={40}
+                  scale="log"
+                  domain={[0.5, maxCount > 0 ? 'auto' : 10]}
+                  allowDataOverflow
+                  tickFormatter={(value) => Number(value).toLocaleString()}
+                />
+                <Tooltip
+                  cursor={{ fill: 'var(--muted)', opacity: 0.3 }}
+                  content={<CustomTooltip />}
+                />
+                <Bar
+                  dataKey="count"
+                  fill="url(#prompt-dist-bar)"
+                  stroke="var(--secondary)"
+                  strokeWidth={0.5}
+                  radius={[2, 2, 0, 0]}
+                  isAnimationActive={false}
+                  minPointSize={3}
+                >
+                  {chartData.map((bucket) => {
+                    let fill = 'url(#prompt-dist-bar)'
+                    if (bucket.contains_p95) fill = 'var(--color-status-amber)'
+                    else if (bucket.contains_p50)
+                      fill = 'var(--color-status-green)'
+                    return (
+                      <Cell
+                        key={`${bucket.lo}-${bucket.hi}`}
+                        fill={fill}
+                        fillOpacity={
+                          bucket.contains_p95 || bucket.contains_p50
+                            ? 0.7
+                            : 0.85
+                        }
+                      />
+                    )
+                  })}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs">
+            <div className="flex items-center gap-1.5">
+              <span className="size-2 rounded-sm bg-status-green" aria-hidden />
+              <span className="text-muted-foreground">contains p50</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="size-2 rounded-sm bg-status-amber" aria-hidden />
+              <span className="text-muted-foreground">contains p95</span>
+            </div>
+            <span className="ml-auto text-muted-foreground">log scale</span>
+          </div>
+          {(smallShare != null || largeShare != null) && (
+            <div className="mt-3 space-y-1 border-border border-t pt-3 font-mono text-xs">
+              {smallShare != null && (
+                <div className="flex items-baseline justify-between">
+                  <span className="text-muted-foreground uppercase tracking-wider">
+                    Under 1k tokens
+                  </span>
+                  <span className="text-foreground tabular-nums">
+                    {smallShare.toFixed(1)}%
+                    <span className="ml-2 text-muted-foreground">
+                      {smallBucketCount.toLocaleString()} prompts
+                    </span>
+                  </span>
+                </div>
+              )}
+              {largeShare != null && largeBucketCount > 0 && (
+                <div className="flex items-baseline justify-between">
+                  <span className="text-muted-foreground uppercase tracking-wider">
+                    Over 10k tokens
+                  </span>
+                  <span
+                    className={cn(
+                      'tabular-nums',
+                      largeShare >= 5 ? 'text-status-red' : 'text-status-amber',
+                    )}
+                  >
+                    {largeShare.toFixed(1)}%
+                    <span className="ml-2 text-muted-foreground">
+                      {largeBucketCount.toLocaleString()} prompts
+                    </span>
+                  </span>
+                </div>
+              )}
+            </div>
+          )}
+        </>
       )}
     </Card>
   )

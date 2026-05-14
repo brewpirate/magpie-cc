@@ -289,11 +289,11 @@ function SubagentsSection({
           >
             <div className="mb-1 flex items-start justify-between gap-2">
               <span
-                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${agentTypeClass(sa.agent_type)}`}
+                className={`rounded border px-1.5 py-0.5 font-mono text-xs ${agentTypeClass(sa.agent_type)}`}
               >
                 {sa.agent_type ?? 'agent'}
               </span>
-              <span className="font-mono text-[10px] text-muted-foreground group-hover:text-muted-foreground">
+              <span className="font-mono text-xs text-muted-foreground group-hover:text-muted-foreground">
                 {fmtDuration(sa.duration_ms)} · {fmtTokens(sa.total_tokens)}↓
               </span>
             </div>
@@ -304,7 +304,7 @@ function SubagentsSection({
                 </span>
               )}
             </div>
-            <div className="mt-1.5 font-mono text-[10px] text-muted-foreground">
+            <div className="mt-1.5 font-mono text-xs text-muted-foreground">
               {sa.event_count} events ·{' '}
               {sa.started_at
                 ? new Date(sa.started_at).toLocaleTimeString()
@@ -375,7 +375,7 @@ function SubagentDrawer({
           <div className="min-w-0 flex-1">
             <div className="mb-1 flex items-center gap-2">
               <span
-                className={`rounded border px-1.5 py-0.5 font-mono text-[10px] ${agentTypeClass(subagent.agent_type)}`}
+                className={`rounded border px-1.5 py-0.5 font-mono text-xs ${agentTypeClass(subagent.agent_type)}`}
               >
                 {subagent.agent_type ?? 'agent'}
               </span>
@@ -386,7 +386,7 @@ function SubagentDrawer({
             <div id={headerId} className="truncate text-sm text-foreground">
               {subagent.description ?? 'no description'}
             </div>
-            <div className="mt-1 font-mono text-[11px] text-muted-foreground">
+            <div className="mt-1 font-mono text-xs text-muted-foreground">
               {subagent.event_count} events ·{' '}
               {fmtDuration(subagent.duration_ms)} ·{' '}
               {fmtTokens(subagent.total_tokens)} tokens
@@ -802,7 +802,7 @@ function Timeline({
                 type="button"
                 key={m}
                 onClick={() => onModeChange(m)}
-                className={`rounded px-2 py-0.5 text-[11px] transition-colors ${
+                className={`rounded px-2 py-0.5 text-xs transition-colors ${
                   mode === m
                     ? 'bg-primary/20 text-primary'
                     : 'text-muted-foreground hover:text-muted-foreground'
@@ -1406,7 +1406,7 @@ function UsageBadge({
 
   return (
     <span
-      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[11px] ${ringClass}`}
+      className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-xs ${ringClass}`}
       title={ringTitle}
     >
       <span>{fmtTokens(inp)}↑</span>

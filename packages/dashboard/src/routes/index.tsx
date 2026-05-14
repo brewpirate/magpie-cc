@@ -1,22 +1,22 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { AccountSwitcherCard } from '@/components/panels/command/AccountSwitcherCard'
-import { AttentionBar } from '@/components/panels/command/AttentionBar'
-import { KpiRow } from '@/components/panels/command/KpiRow'
-import { LiveSessionsCard } from '@/components/panels/command/LiveSessionsCard'
-import { SystemHealthStrip } from '@/components/panels/command/SystemHealthStrip'
 import { AgentFanoutCard } from '@/components/panels/command/AgentFanoutCard'
+import { AttentionBar } from '@/components/panels/command/AttentionBar'
 import { CacheEfficiencyCard } from '@/components/panels/command/CacheEfficiencyCard'
 import { CostByOutcomeCard } from '@/components/panels/command/CostByOutcomeCard'
 import { EditAcceptanceCard } from '@/components/panels/command/EditAcceptanceCard'
 import { HookActivityCard } from '@/components/panels/command/HookActivityCard'
+import { KpiRow } from '@/components/panels/command/KpiRow'
+import { LiveSessionsCard } from '@/components/panels/command/LiveSessionsCard'
 import { PressurePanel } from '@/components/panels/command/PressurePanel'
 import { ProductivityCard } from '@/components/panels/command/ProductivityCard'
 import { ProjectBreakdownCard } from '@/components/panels/command/ProjectBreakdownCard'
 import { SessionOutcomesCard } from '@/components/panels/command/SessionOutcomesCard'
+import { SystemHealthStrip } from '@/components/panels/command/SystemHealthStrip'
 import { ToolLatencyCard } from '@/components/panels/command/ToolLatencyCard'
-import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { TokensTimeline } from '@/components/panels/tokens/TokensTimeline'
-import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
+import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
+import type { TokensQuery } from '@/lib/schemas'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -31,56 +31,112 @@ export const Route = createFileRoute('/')({
   component: CommandPage,
 })
 
+function SectionLabel({ label, hint }: { label: string; hint?: string }) {
+  return (
+    <div className="flex items-center gap-3 pb-3">
+      <span aria-hidden className="size-1.5 rounded-full bg-primary" />
+      <span className="kicker">{label}</span>
+      {hint && (
+        <span className="font-mono text-muted-foreground text-xs">{hint}</span>
+      )}
+      <span className="ml-1 flex-1 border-border border-t" />
+    </div>
+  )
+}
+
 function CommandPage() {
   const { range } = Route.useSearch()
   const navigate = useNavigate({ from: '/' })
 
+  const onRangeChange = (next: TokensQuery) => {
+    if ('range' in next) {
+      navigate({ search: { range: next.range } }).catch(() => {})
+    }
+  }
+
   return (
-    <div className="space-y-6">
-      <SystemHealthStrip />
-      <AttentionBar />
-      <KpiRow />
+    <div className="space-y-8">
+      <div className="space-y-4">
+        <SystemHealthStrip />
+        <AttentionBar />
+        <KpiRow />
+      </div>
 
-      <WindowControlBar
-        value={{ range }}
-        onChange={(next) => {
-          if ('range' in next) {
-            navigate({ search: { range: next.range } }).catch(() => {})
-          }
-        }}
-        showCwd={false}
-        showCustom={false}
-      />
+      <div className="sticky top-0 z-10 -mx-6 border-border border-y bg-background/85 px-6 py-2 backdrop-blur-md">
+        <WindowControlBar
+          value={{ range }}
+          onChange={onRangeChange}
+          showCwd={false}
+          showCustom={false}
+        />
+      </div>
 
-      <CollapsibleSection id="account-switcher" title="Account">
-        <AccountSwitcherCard />
-      </CollapsibleSection>
-
-      <CollapsibleSection id="live-sessions" title="Live Sessions">
-        <LiveSessionsCard />
-      </CollapsibleSection>
-
-      <CollapsibleSection id="token-usage" title="Token Usage">
-        <TokensTimeline query={{ range }} />
-      </CollapsibleSection>
-
-      <CollapsibleSection id="observability" title="Observability">
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <CacheEfficiencyCard range={range} />
-          <SessionOutcomesCard range={range} />
-          <CostByOutcomeCard range={range} />
-          <ToolLatencyCard range={range} />
-          <HookActivityCard range={range} />
-          <ProjectBreakdownCard range={range} />
-          <AgentFanoutCard range={range} />
-          <EditAcceptanceCard range={range} />
-          <ProductivityCard range={range} />
+      <section>
+        <SectionLabel label="Live" hint="now" />
+        <div className="grid grid-cols-12 gap-4">
+          <div className="col-span-12 lg:col-span-5">
+            <AccountSwitcherCard />
+          </div>
+          <div className="col-span-12 lg:col-span-7">
+            <LiveSessionsCard />
+          </div>
         </div>
-      </CollapsibleSection>
+      </section>
 
-      <CollapsibleSection id="pressure" title="System Pressure">
+      <section>
+        <SectionLabel label="Token Usage" hint={range} />
+        <TokensTimeline query={{ range }} />
+      </section>
+
+      <section>
+        <SectionLabel label="Metrics" hint={range} />
+        <div className="grid grid-cols-12 gap-4">
+          <div className="col-span-12 sm:col-span-6 xl:col-span-3">
+            <CacheEfficiencyCard range={range} />
+          </div>
+          <div className="col-span-12 sm:col-span-6 xl:col-span-3">
+            <EditAcceptanceCard range={range} />
+          </div>
+          <div className="col-span-12 sm:col-span-6 xl:col-span-3">
+            <ProductivityCard range={range} />
+          </div>
+          <div className="col-span-12 sm:col-span-6 xl:col-span-3">
+            <HookActivityCard range={range} />
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <SectionLabel label="Outcomes" hint={range} />
+        <div className="grid grid-cols-12 gap-4">
+          <div className="col-span-12 xl:col-span-6">
+            <SessionOutcomesCard range={range} />
+          </div>
+          <div className="col-span-12 xl:col-span-6">
+            <CostByOutcomeCard range={range} />
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <SectionLabel label="Tools & Activity" hint={range} />
+        <div className="grid grid-cols-12 gap-4">
+          <div className="col-span-12 xl:col-span-8">
+            <ToolLatencyCard range={range} />
+          </div>
+          <div className="col-span-12 xl:col-span-4">
+            <AgentFanoutCard range={range} />
+          </div>
+          <div className="col-span-12">
+            <ProjectBreakdownCard range={range} />
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <SectionLabel label="System Pressure" hint={range} />
         <PressurePanel range={range} />
-      </CollapsibleSection>
+      </section>
     </div>
   )
 }

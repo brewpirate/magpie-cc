@@ -7,8 +7,8 @@ import { createInsertSchema, zodToSqliteDDL } from 'zqlite'
  */
 export const TotpSessionRowSchema = z.object({
   token: z.string(),
-  created_at: z.string(),
-  expires_at: z.string(),
+  created_at: z.iso.datetime(),
+  expires_at: z.iso.datetime(),
 })
 
 export type TotpSessionRow = z.infer<typeof TotpSessionRowSchema>

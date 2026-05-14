@@ -201,6 +201,86 @@ export type SessionEvent = z.infer<typeof SessionEventSchema>
 export const ProductivityTotalsSchema = z.record(z.string(), z.number())
 export type ProductivityTotals = z.infer<typeof ProductivityTotalsSchema>
 
+// ── Dashboard-side response schemas for endpoints whose server routes
+// ── declare loose `z.record(z.string(), z.unknown())` for per-row shape.
+// ── These tighten the contract at the dashboard boundary so consumer
+// ── components can drop inline-interface shadows + unsafe casts.
+
+/** One row of the per-day hook-fire breakdown returned by `/api/hooks/activity`. */
+export const HookActivityRowSchema = z.object({
+  hook_name: z.string().nullable(),
+  plugin_name: z.string().nullable(),
+  date: z.string(),
+  fires: z.number(),
+})
+export type HookActivityRow = z.infer<typeof HookActivityRowSchema>
+
+/** Response of `/api/hooks/activity`. */
+export const HookActivityResponseSchema = z.object({
+  totalFires: z.number(),
+  uniqueSessions: z.number().optional(),
+  daily: z.array(HookActivityRowSchema),
+})
+export type HookActivityResponse = z.infer<typeof HookActivityResponseSchema>
+
+/** Per-tool accept-rate row inside the edit-decisions response. */
+export const EditDecisionsByToolRowSchema = z.object({
+  tool_name: z.string(),
+  decision: z.enum(['accept', 'reject']),
+  count: z.number(),
+})
+export type EditDecisionsByToolRow = z.infer<
+  typeof EditDecisionsByToolRowSchema
+>
+
+/** Response of `/api/tools/edit-decisions`. */
+export const EditDecisionsResponseSchema = z.object({
+  total: z.number(),
+  accepted: z.number(),
+  accept_rate: z.number().nullable(),
+  low_sample: z.boolean(),
+  by_tool: z.array(EditDecisionsByToolRowSchema),
+})
+export type EditDecisionsResponse = z.infer<typeof EditDecisionsResponseSchema>
+
+/** Per-day commit / PR / LOC row inside the productivity response. */
+export const ProductivityDailyRowSchema = z.object({
+  date: z.string(),
+  metric_name: z.string(),
+  total: z.number(),
+})
+export type ProductivityDailyRow = z.infer<typeof ProductivityDailyRowSchema>
+
+/** Response of `/api/activity/productivity`. */
+export const ProductivityResponseSchema = z.object({
+  totals: z.record(z.string(), z.number()),
+  daily: z.array(ProductivityDailyRowSchema),
+})
+export type ProductivityResponse = z.infer<typeof ProductivityResponseSchema>
+
+/** Recent API-error row surfaced inside the pressure response. */
+export const ApiErrorRowSchema = z.object({
+  event_name: z.string(),
+  error_message: z.string().nullable(),
+  timestamp: z.string(),
+  attempt_count: z.number().nullable(),
+  tool_name: z.string().nullable(),
+  status_code: z.string().nullable(),
+  model: z.string().nullable(),
+  speed: z.string().nullable(),
+  session_id: z.string().nullable(),
+})
+export type ApiErrorRow = z.infer<typeof ApiErrorRowSchema>
+
+/** Response of `/api/system/pressure`. */
+export const PressureDataSchema = z.object({
+  retry_exhaustion_count: z.number(),
+  retry_threshold: z.number(),
+  compaction_count: z.number(),
+  recent_api_errors: z.array(ApiErrorRowSchema),
+})
+export type PressureData = z.infer<typeof PressureDataSchema>
+
 export const OtelEventSchema = z.object({
   id: z.number(),
   event_name: z.string(),

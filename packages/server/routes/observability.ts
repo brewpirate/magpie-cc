@@ -83,6 +83,7 @@ const getHookActivity = createRoute({
         'application/json': {
           schema: z.object({
             totalFires: z.number(),
+            uniqueSessions: z.number(),
             daily: z.array(z.record(z.string(), z.unknown())),
           }),
         },
@@ -333,6 +334,7 @@ const getEditMisses = createRoute({
 // defineQuery's static-SQL constraint.
 const FiresRowSchema = z.object({
   hook_name: z.string().nullable(),
+  plugin_name: z.string().nullable(),
   date: z.string(),
   fires: z.number().int(),
 })
@@ -374,6 +376,9 @@ const ApiErrorRowSchema = z.object({
   status_code: z.string().nullable(),
   attempt_count: z.number().nullable(),
   timestamp: z.string().nullable(),
+  model: z.string().nullable(),
+  speed: z.string().nullable(),
+  session_id: z.string().nullable(),
 })
 
 const StaleSessionRowSchema = z.object({
@@ -458,22 +463,35 @@ export function observabilityRouter(db: Database) {
   app.openapi(getHookActivity, (c) => {
     const range = parseRange(c.req.valid('query').range)
     const df = dateFilterFor(range)
-    const daily = z
-      .array(FiresRowSchema)
-      .parse(
-        db
-          .prepare(
-            `SELECT tool_name AS hook_name, DATE(timestamp,'localtime') AS date, COUNT(*) AS fires FROM otel_events WHERE event_name='hook_execution_start' AND ${df} GROUP BY hook_name, date`,
-          )
-          .all(),
-      )
-    return c.json(
-      {
-        totalFires: daily.reduce((a, r) => a + r.fires, 0),
-        daily,
-      },
-      200,
+    const daily = z.array(FiresRowSchema).parse(
+      db
+        .prepare(
+          `SELECT
+               REPLACE(event_name, 'hook_', '') AS hook_name,
+               plugin_name,
+               DATE(timestamp,'localtime') AS date,
+               COUNT(*) AS fires
+             FROM otel_events
+             WHERE event_name LIKE 'hook_%'
+               AND ${df}
+             GROUP BY hook_name, plugin_name, date
+             ORDER BY date`,
+        )
+        .all(),
     )
+    const totalFires = daily.reduce((a, r) => a + r.fires, 0)
+    const uniqueSessions = z.object({ n: z.number().int() }).parse(
+      db
+        .prepare(
+          `SELECT COUNT(DISTINCT session_id) AS n
+             FROM otel_events
+             WHERE event_name LIKE 'hook_%'
+               AND ${df}
+               AND session_id IS NOT NULL`,
+        )
+        .get(),
+    ).n
+    return c.json({ totalFires, uniqueSessions, daily }, 200)
   })
 
   app.openapi(getByProject, (c) => {
@@ -582,15 +600,20 @@ export function observabilityRouter(db: Database) {
         )
         .get(),
     ).n
-    const recent_api_errors = z
-      .array(ApiErrorRowSchema)
-      .parse(
-        db
-          .prepare(
-            `SELECT event_name, tool_name, error_message, status_code, attempt_count, timestamp FROM otel_events WHERE event_name='api_error' AND DATE(timestamp,'localtime') >= DATE('now','-7 days','localtime') ORDER BY timestamp DESC LIMIT 10`,
-          )
-          .all(),
-      )
+    const recent_api_errors = z.array(ApiErrorRowSchema).parse(
+      db
+        .prepare(
+          `SELECT event_name, tool_name,
+                    CASE WHEN error_message = 'claude_code.' || event_name THEN NULL ELSE error_message END AS error_message,
+                    status_code, attempt_count, timestamp, model, speed, session_id
+             FROM otel_events
+             WHERE event_name='api_error'
+               AND DATE(timestamp,'localtime') >= DATE('now','-7 days','localtime')
+             ORDER BY timestamp DESC
+             LIMIT 10`,
+        )
+        .all(),
+    )
     return c.json(
       {
         retry_exhaustion_count: exhausted,

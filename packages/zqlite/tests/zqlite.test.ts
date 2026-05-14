@@ -195,6 +195,29 @@ describe('zodToSqliteDDL', () => {
     expect(ddl).toContain('created_at TEXT NOT NULL')
   })
 
+  test('emits TEXT NOT NULL for z.iso.datetime()', () => {
+    const schema = z.object({ created_at: z.iso.datetime() })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('created_at TEXT NOT NULL')
+  })
+
+  test('emits TEXT for nullable z.iso.datetime()', () => {
+    const schema = z.object({ ended_at: z.iso.datetime().nullable() })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('ended_at TEXT')
+    expect(ddl).not.toContain('NOT NULL')
+  })
+
+  test('emits TEXT NOT NULL for z.iso.date() and z.iso.time()', () => {
+    const schema = z.object({
+      day: z.iso.date(),
+      clock: z.iso.time(),
+    })
+    const ddl = zodToSqliteDDL({ table: 'items', schema })
+    expect(ddl).toContain('day TEXT NOT NULL')
+    expect(ddl).toContain('clock TEXT NOT NULL')
+  })
+
   test('omits NOT NULL for optional fields', () => {
     const schema = z.object({ nickname: z.string().optional() })
     const ddl = zodToSqliteDDL({ table: 'items', schema })
