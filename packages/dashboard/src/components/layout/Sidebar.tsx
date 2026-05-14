@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router'
 import {
   Activity,
   BookOpen,
+  ChevronRight,
   ClipboardList,
   Coins,
   Command,
@@ -13,12 +14,15 @@ import {
   SlidersHorizontal,
   SquareTerminal,
   Sun,
+  Tag as TagIcon,
   Terminal,
   Wrench,
 } from 'lucide-react'
 import { useState } from 'react'
+import { useTags } from '@/hooks/useQueries'
 import { useTheme } from '@/hooks/useTheme'
 import { MOD_KEY } from '@/lib/platform'
+import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
 import { SettingsDrawer } from './SettingsDrawer'
 
 const NAV_ITEMS = [
@@ -38,6 +42,63 @@ const NAV_ITEMS = [
   },
   { to: '/config' as const, label: 'Config', icon: Settings },
 ]
+
+function TagsNavSection() {
+  const [open, setOpen] = useState(false)
+  const { data } = useTags()
+  const tags = data?.tags ?? []
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center">
+        <button
+          type="button"
+          onClick={() => setOpen((isOpen) => !isOpen)}
+          className="flex items-center gap-1 rounded px-1 py-2 text-sidebar-foreground/50 transition-colors hover:text-sidebar-accent-foreground"
+          aria-label={open ? 'Collapse tags' : 'Expand tags'}
+        >
+          <ChevronRight
+            size={10}
+            className={
+              open ? 'rotate-90 transition-transform' : 'transition-transform'
+            }
+          />
+        </button>
+        <Link
+          to="/tags"
+          className="flex flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-sidebar-foreground/70 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          activeProps={{
+            className:
+              'flex flex-1 items-center gap-2.5 px-2 py-2 rounded-lg text-sm bg-sidebar-accent text-sidebar-accent-foreground',
+          }}
+        >
+          <TagIcon size={14} className="shrink-0" />
+          Tags
+        </Link>
+      </div>
+      {open && tags.length > 0 && (
+        <ul className="ml-5 flex flex-col gap-0.5 border-sidebar-border border-l pl-2">
+          {tags.map((tag) => (
+            <li key={tag.tag_id}>
+              <Link
+                to="/sessions"
+                search={{ range: DEFAULT_SESSION_RANGE, tag: tag.slug }}
+                className="block truncate rounded px-2 py-1 font-mono text-sidebar-foreground/60 text-xs transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              >
+                {tag.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && tags.length === 0 && (
+        <p className="ml-7 pl-2 py-1 font-mono text-sidebar-foreground/40 text-xs">
+          no tags yet
+        </p>
+      )}
+    </div>
+  )
+}
 
 export function Sidebar({
   onOpenPalette,
@@ -75,6 +136,7 @@ export function Sidebar({
               {label}
             </Link>
           ))}
+          <TagsNavSection />
         </nav>
 
         {/* Actions */}
