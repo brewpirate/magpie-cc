@@ -1,16 +1,24 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { Check, ChevronDown, Pencil, Plus, X } from 'lucide-react'
+import { Check, Pencil, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   computeTokenTiers,
   EventCard,
-  SIDE_CHANNEL_EVENT_TYPES,
 } from '@/components/panels/sessions/ConversationPane'
+import { ContextWindowCard } from '@/components/panels/sessions/ContextWindowCard'
+import { GitStatsCard } from '@/components/panels/sessions/GitStatsCard'
+import { SessionDiagnostics } from '@/components/panels/sessions/SessionDiagnostics'
 import {
-  Timeline,
-  type TimelineMode,
-} from '@/components/panels/sessions/Timeline'
+  SessionIdentity,
+  SessionPickerButton,
+  SessionPickerList,
+} from '@/components/panels/sessions/SessionIdentity'
+import { SessionVerticalTimeline } from '@/components/panels/sessions/SessionVerticalTimeline'
+import { SkillsCard } from '@/components/panels/sessions/SkillsCard'
+import { TasksCard } from '@/components/panels/sessions/TasksCard'
+import { TokenBreakdownCard } from '@/components/panels/sessions/TokenBreakdownCard'
+import { ToolsCard } from '@/components/panels/sessions/ToolsCard'
 import {
   useAttachTag,
   useCreateTag,
@@ -20,7 +28,7 @@ import {
   useSessionDetails,
   useTags,
 } from '@/hooks/useQueries'
-import { api, type SessionEvent, type Subagent, type Tag } from '@/lib/api'
+import { api, type Subagent, type Tag } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
 
@@ -34,31 +42,65 @@ interface ProjectListItem {
   last_active: string | null
 }
 
-function shortenCwd(cwd: string | null): string {
-  if (!cwd) return '—'
-  return cwd.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~')
+const DERIVED_TITLE_MAX_LENGTH = 80
+const TITLE_MIN_SIGNAL_CHARS = 10
+
+/**
+ * Strip Claude Code's slash-command framing from a user message so the
+ * derived title reflects what the operator actually typed, not the
+ * `<command-name>/foo</command-name><command-args>...` envelope.
+ */
+function stripCommandFraming(text: string): string {
+  return text
+    .replace(/<command-(name|message|args)>[\s\S]*?<\/command-\1>/gu, '')
+    .replace(
+      /<local-command-(stdout|stderr|caveat)>[\s\S]*?<\/local-command-\1>/gu,
+      '',
+    )
+    .replace(/<system-reminder>[\s\S]*?<\/system-reminder>/gu, '')
+    .trim()
 }
 
-function relTime(ts: string | null | undefined) {
-  if (!ts) return '—'
-  const d = Date.now() - new Date(ts).getTime()
-  if (d < 60_000) return `${Math.floor(d / 1000)}s ago`
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)}m ago`
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h ago`
-  return `${Math.floor(d / 86_400_000)}d ago`
+function asUserText(content: unknown): string {
+  if (typeof content === 'string') return content
+  if (!Array.isArray(content)) return ''
+  const parts: string[] = []
+  for (const block of content) {
+    if (
+      typeof block === 'object' &&
+      block !== null &&
+      (block as { type?: unknown }).type === 'text'
+    ) {
+      const text = (block as { text?: unknown }).text
+      if (typeof text === 'string') parts.push(text)
+    }
+  }
+  return parts.join('\n')
+}
+
+function deriveTitleFromEvents(
+  events:
+    | readonly { message?: { role?: string; content?: unknown } }[]
+    | undefined,
+): string | null {
+  if (!events || events.length === 0) return null
+  for (const event of events) {
+    if (event.message?.role !== 'user') continue
+    const raw = asUserText(event.message.content)
+    const cleaned = stripCommandFraming(raw)
+    if (cleaned.length < TITLE_MIN_SIGNAL_CHARS) continue
+    // Single-line so the identity strip doesn't wrap awkwardly.
+    const singleLine = cleaned.replace(/\s+/gu, ' ').trim()
+    if (singleLine.length <= DERIVED_TITLE_MAX_LENGTH) return singleLine
+    return `${singleLine.slice(0, DERIVED_TITLE_MAX_LENGTH - 1)}…`
+  }
+  return null
 }
 
 function SessionDetailPage() {
   const { id } = Route.useParams()
   const navigate = useNavigate()
-  const queryClient = useQueryClient()
   const [pickerOpen, setPickerOpen] = useState(false)
-  // brushed window in event-index space (null = full session)
-  const [brushRange, setBrushRange] = useState<{
-    start: number
-    end: number
-  } | null>(null)
-  const [timelineMode, setTimelineMode] = useState<TimelineMode>('counts')
   const [openAgent, setOpenAgent] = useState<Subagent | null>(null)
 
   const queryKey = useMemo(() => ['session-conversation', id], [id])
@@ -95,81 +137,115 @@ function SessionDetailPage() {
     ? detailParsed.data.session
     : undefined
 
+  const recentSessions =
+    (
+      recent as {
+        sessions?: Array<{
+          session_id: string
+          cwd: string | null
+          started_at: string | null
+          total_tokens: number
+        }>
+      }
+    )?.sessions ?? []
+
+  // Derive a readable title from the first user-authored prompt when the
+  // session carries neither a `user_title` nor an ai-title. Beats showing
+  // `session:94eee56a` as the largest text on the page. Walks until we
+  // find content that's actually visible to a reader — skipping the
+  // command-name / command-message / local-command-output blocks Claude
+  // Code wraps slash commands in.
+  const derivedTitle = useMemo(
+    () => deriveTitleFromEvents(data?.events),
+    [data?.events],
+  )
+
   return (
     <div className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-screen-2xl px-6 py-6">
-        <SessionHeader
-          sessionId={id}
-          cwd={data?.cwd ?? null}
-          eventCount={data?.total}
-          firstEventTs={data?.events?.[0]?.timestamp}
-          lastEventTs={data?.events?.[data.events.length - 1]?.timestamp}
-          liveState={liveState}
-          onPickAnother={() => setPickerOpen(!pickerOpen)}
-          pickerOpen={pickerOpen}
-          recentSessions={
-            (
-              recent as {
-                sessions?: Array<{
-                  session_id: string
-                  cwd: string | null
-                  started_at: string | null
-                  total_tokens: number
-                }>
-              }
-            )?.sessions ?? []
-          }
-          onPick={(sid) => {
-            setPickerOpen(false)
-            navigate({ to: '/sessions/$id', params: { id: sid } })
-          }}
-          title={sessionMeta?.title ?? null}
-          userTitle={sessionMeta?.user_title ?? null}
-          tags={sessionMeta?.tags ?? []}
-        />
+      <div className="mx-auto max-w-screen-2xl space-y-4 px-6 py-6">
+        {sessionMeta && (
+          <SessionIdentity
+            session={sessionMeta}
+            eventCount={data?.total}
+            liveState={liveState}
+            titleSlot={
+              <EditableTitle
+                sessionId={id}
+                title={sessionMeta.title}
+                userTitle={sessionMeta.user_title}
+                fallback={derivedTitle}
+              />
+            }
+            tagSlot={<TagRow sessionId={id} tags={sessionMeta.tags} />}
+            sessionPickerSlot={
+              <SessionPickerButton
+                sessionId={id}
+                open={pickerOpen}
+                onClick={() => setPickerOpen((current) => !current)}
+              />
+            }
+          />
+        )}
+
+        {pickerOpen && (
+          <SessionPickerList
+            recentSessions={recentSessions}
+            onPick={(sid) => {
+              setPickerOpen(false)
+              navigate({ to: '/sessions/$id', params: { id: sid } })
+            }}
+          />
+        )}
 
         {isLoading && (
-          <div className="mt-6 font-mono text-sm text-muted-foreground">
+          <div className="font-mono text-muted-foreground text-sm">
             Loading conversation…
           </div>
         )}
         {error && (
-          <div className="mt-6 font-mono text-sm text-status-red">
+          <div className="font-mono text-status-red text-sm">
             Failed to load:{' '}
             {error instanceof Error ? error.message : String(error)}
           </div>
         )}
         {data && data.events.length === 0 && (
-          <div className="mt-6 font-mono text-sm text-muted-foreground">
+          <div className="font-mono text-muted-foreground text-sm">
             No events in this session — JSONL exists but has no parseable lines.
           </div>
         )}
         {data && data.events.length > 0 && (
           <>
-            <SubagentsSection parentSessionId={id} onOpen={setOpenAgent} />
-            <Timeline
+            <SessionDiagnostics
               sessionId={id}
               events={data.events}
-              brushRange={brushRange}
-              onBrushChange={setBrushRange}
-              mode={timelineMode}
-              onModeChange={setTimelineMode}
-              onOpenAgent={(agentId) => {
-                if (!agentId) return
-                const cached = queryClient.getQueryData<{
-                  subagents: Subagent[]
-                }>(['session-subagents', id])
-                const sa = cached?.subagents.find((s) => s.agent_id === agentId)
-                if (sa) setOpenAgent(sa)
-              }}
+              costUsd={sessionMeta?.cost_usd ?? null}
             />
-            <WindowSummary
-              events={data.events}
-              brushRange={brushRange}
-              onClear={() => setBrushRange(null)}
+            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+              <ContextWindowCard
+                events={data.events}
+                modelId={sessionMeta?.model ?? null}
+              />
+              <TokenBreakdownCard events={data.events} session={sessionMeta} />
+            </div>
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+              <SkillsCard sessionId={id} events={data.events} />
+              <ToolsCard events={data.events} />
+            </div>
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-3">
+              <SubagentsSection parentSessionId={id} onOpen={setOpenAgent} />
+              <TasksCard events={data.events} />
+              <GitStatsCard
+                events={data.events}
+                branch={sessionMeta?.git_branch ?? null}
+              />
+            </div>
+            <SessionVerticalTimeline
               sessionId={id}
+              events={data.events}
+              startedAt={sessionMeta?.started_at ?? null}
+              endedAt={sessionMeta?.ended_at ?? null}
             />
-            <div className="mt-4 flex justify-end">
+            <div className="flex justify-end">
               <Link
                 to="/sessions/$id/events"
                 params={{ id }}
@@ -233,33 +309,66 @@ function SubagentsSection({
 
   if (isError)
     return (
-      <div className="mt-4 rounded-xl border border-status-red/30 bg-status-red/5 px-4 py-3 font-mono text-status-red text-xs">
+      <div className="rounded-xl border border-status-red/30 bg-status-red/5 px-4 py-3 font-mono text-status-red text-xs">
         Failed to load subagents:{' '}
         {error instanceof Error ? error.message : String(error)}
       </div>
     )
-  if (isLoading || !data || data.subagents.length === 0) return null
 
-  const subagents = data.subagents
+  if (isLoading) {
+    return (
+      <div
+        id="card-agent-dispatches"
+        className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
+      >
+        <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+          Agent dispatches
+        </span>
+        <p className="mt-2 font-mono text-muted-foreground text-xs">Loading…</p>
+      </div>
+    )
+  }
+
+  const subagents = data?.subagents ?? []
+  if (subagents.length === 0) {
+    // Keep the card visible even at zero — preserves the grid rhythm and
+    // signals that the session genuinely didn't dispatch anyone, rather
+    // than hiding the slot and shifting neighbours into its place.
+    return (
+      <div
+        id="card-agent-dispatches"
+        className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
+      >
+        <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+          Agent dispatches
+        </span>
+        <p className="mt-2 font-mono text-muted-foreground text-xs">
+          No subagents dispatched.
+        </p>
+      </div>
+    )
+  }
+
   const totalTokens = subagents.reduce((s, sa) => s + sa.total_tokens, 0)
 
   return (
-    <div className="mt-4 rounded-xl border border-border bg-card p-3">
-      <div className="mb-2 flex items-center justify-between px-1">
-        <div className="font-mono text-muted-foreground text-xs">
-          <span className="kicker">Subagents</span>
-          <span className="ml-2">
-            {subagents.length} dispatched · {fmtTokens(totalTokens)} tokens
-          </span>
-        </div>
+    <div
+      id="card-agent-dispatches"
+      className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
+    >
+      <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+        Agent dispatches
+      </span>
+      <div className="mt-2 font-mono text-muted-foreground text-xs">
+        {subagents.length} dispatched · {fmtTokens(totalTokens)} tokens
       </div>
-      <div className="grid grid-cols-1 gap-2 md:grid-cols-2 lg:grid-cols-3">
+      <div className="mt-3 max-h-64 space-y-2 overflow-y-auto">
         {subagents.map((sa) => (
           <button
             type="button"
             key={sa.agent_id}
             onClick={() => onOpen(sa)}
-            className="group rounded-lg border border-border bg-background/40 p-3 text-left transition-colors hover:border-primary/50 hover:bg-muted"
+            className="group block w-full rounded-lg border border-border bg-background/40 p-3 text-left transition-colors hover:border-primary/50 hover:bg-muted"
           >
             <div className="mb-1 flex items-start justify-between gap-2">
               <span
@@ -267,7 +376,7 @@ function SubagentsSection({
               >
                 {sa.agent_type ?? 'agent'}
               </span>
-              <span className="font-mono text-xs text-muted-foreground group-hover:text-muted-foreground">
+              <span className="font-mono text-muted-foreground text-xs group-hover:text-muted-foreground">
                 {fmtDuration(sa.duration_ms)} · {fmtTokens(sa.total_tokens)}↓
               </span>
             </div>
@@ -427,47 +536,26 @@ function SubagentDrawer({
 
 // ──────────────────────────────────────────────────────────────────────────
 
-function LiveIndicator({
-  state,
-}: {
-  state: 'connecting' | 'live' | 'idle' | 'off'
-}) {
-  const styles = {
-    connecting: {
-      dot: 'bg-status-amber',
-      label: 'connecting',
-      animate: 'animate-pulse',
-    },
-    live: { dot: 'bg-status-green', label: 'live', animate: 'animate-pulse' },
-    idle: { dot: 'bg-muted-foreground', label: 'idle', animate: '' },
-    off: { dot: 'bg-muted-foreground/40', label: 'off', animate: '' },
-  } as const
-  const { dot, label, animate } = styles[state]
-  return (
-    <span
-      className="flex items-center gap-1.5 text-muted-foreground"
-      title={`SSE: ${state}`}
-    >
-      <span
-        className={`inline-block h-1.5 w-1.5 rounded-full ${dot} ${animate}`}
-      />
-      <span>{label}</span>
-    </span>
-  )
-}
-
 // ─── Title rename + tag picker (issue #113 Phase 2) ────────────────────────
 
 function EditableTitle({
   sessionId,
   title,
   userTitle,
+  fallback,
 }: {
   sessionId: string
   title: string | null
   userTitle: string | null
+  /**
+   * Used when neither user_title nor ai-title is set. Route derives this
+   * from the first meaningful user message so the most prominent text on
+   * the page is something the operator recognises, not a hash slug.
+   */
+  fallback?: string | null
 }) {
-  const resolved = userTitle ?? title ?? `session:${sessionId.slice(0, 8)}`
+  const resolved =
+    userTitle ?? title ?? fallback ?? `session:${sessionId.slice(0, 8)}`
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(userTitle ?? title ?? '')
   const renameMutation = useRenameSession()
@@ -697,354 +785,5 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
         </div>
       </details>
     </div>
-  )
-}
-
-function SessionHeader({
-  sessionId,
-  cwd,
-  eventCount,
-  firstEventTs,
-  lastEventTs,
-  liveState,
-  onPickAnother,
-  pickerOpen,
-  recentSessions,
-  onPick,
-  title,
-  userTitle,
-  tags,
-}: {
-  sessionId: string
-  cwd: string | null
-  eventCount?: number
-  firstEventTs?: string
-  lastEventTs?: string
-  liveState: 'connecting' | 'live' | 'idle' | 'off'
-  onPickAnother: () => void
-  pickerOpen: boolean
-  recentSessions: Array<{
-    session_id: string
-    cwd: string | null
-    started_at: string | null
-    total_tokens: number
-  }>
-  onPick: (sid: string) => void
-  title: string | null
-  userTitle: string | null
-  tags: Tag[]
-}) {
-  return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <div className="mb-1 flex items-center gap-2 font-mono text-muted-foreground text-xs">
-            <span className="kicker">Session</span>
-            <button
-              type="button"
-              onClick={onPickAnother}
-              className="flex items-center gap-1 rounded bg-muted px-2 py-0.5 transition-colors hover:bg-border"
-            >
-              {sessionId.slice(0, 8)}…
-              <ChevronDown
-                size={12}
-                className={
-                  pickerOpen
-                    ? 'rotate-180 transition-transform'
-                    : 'transition-transform'
-                }
-              />
-            </button>
-          </div>
-          <EditableTitle
-            sessionId={sessionId}
-            title={title}
-            userTitle={userTitle}
-          />
-          <div
-            className="mt-1 truncate font-mono text-muted-foreground text-xs"
-            title={cwd ?? ''}
-          >
-            {cwd ? (
-              shortenCwd(cwd)
-            ) : (
-              <span className="text-muted-foreground">cwd unknown</span>
-            )}
-          </div>
-          <TagRow sessionId={sessionId} tags={tags} />
-        </div>
-        <div className="flex shrink-0 items-center gap-4 font-mono text-muted-foreground text-xs">
-          <LiveIndicator state={liveState} />
-          {eventCount != null && (
-            <span>{eventCount.toLocaleString()} events</span>
-          )}
-          {firstEventTs && lastEventTs && (
-            <span title={`${firstEventTs} → ${lastEventTs}`}>
-              {relTime(firstEventTs)} → {relTime(lastEventTs)}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {pickerOpen && (
-        <div className="mt-3 border-border border-t pt-3">
-          <div className="mb-2 font-mono text-muted-foreground text-xs">
-            Recent sessions
-          </div>
-          <div className="max-h-64 space-y-1 overflow-y-auto">
-            {recentSessions.length === 0 && (
-              <div className="text-muted-foreground text-xs">Loading…</div>
-            )}
-            {recentSessions.map((s) => (
-              <button
-                type="button"
-                key={s.session_id}
-                onClick={() => onPick(s.session_id)}
-                className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left font-mono text-xs transition-colors hover:bg-muted"
-              >
-                <span className="shrink-0 text-muted-foreground">
-                  {s.session_id.slice(0, 8)}
-                </span>
-                <span className="flex-1 truncate text-muted-foreground">
-                  {shortenCwd(s.cwd)}
-                </span>
-                <span className="shrink-0 text-muted-foreground">
-                  {relTime(s.started_at)}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ─── Window summary chip ───────────────────────────────────────────────────
-
-function WindowSummary({
-  events,
-  brushRange,
-  onClear,
-  sessionId,
-}: {
-  events: SessionEvent[]
-  brushRange: { start: number; end: number } | null
-  onClear: () => void
-  sessionId: string
-}) {
-  const slice = brushRange
-    ? events.slice(brushRange.start, brushRange.end + 1)
-    : events
-
-  // Aggregate token + tool counts in the window
-  let inputTokens = 0
-  let outputTokens = 0
-  let toolCalls = 0
-  let errors = 0
-  let firstTs: string | undefined
-  let lastTs: string | undefined
-
-  for (const ev of slice) {
-    if (!firstTs && ev.timestamp) firstTs = ev.timestamp
-    if (ev.timestamp) lastTs = ev.timestamp
-    const u = ev.message?.usage
-    if (u) {
-      inputTokens += u.input_tokens ?? 0
-      outputTokens += u.output_tokens ?? 0
-    }
-    const content = ev.message?.content
-    if (Array.isArray(content)) {
-      for (const block of content as Array<Record<string, unknown>>) {
-        if (block.type === 'tool_use') toolCalls++
-        if (block.type === 'tool_result' && block.is_error === true) errors++
-      }
-    }
-  }
-
-  const durationMs =
-    firstTs && lastTs
-      ? new Date(lastTs).getTime() - new Date(firstTs).getTime()
-      : 0
-  let durationStr: string
-  if (durationMs < 60_000) {
-    durationStr = `${Math.round(durationMs / 1000)}s`
-  } else if (durationMs < 3600_000) {
-    durationStr = `${(durationMs / 60_000).toFixed(1)}m`
-  } else {
-    durationStr = `${(durationMs / 3600_000).toFixed(1)}h`
-  }
-
-  return (
-    <div className="mt-3 flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-2 font-mono text-xs">
-      <div className="flex items-center gap-4 text-muted-foreground">
-        <span className={brushRange ? 'text-primary' : 'text-muted-foreground'}>
-          {brushRange ? 'Selected' : 'Full session'}
-        </span>
-        {firstTs && lastTs && (
-          <span className="text-muted-foreground">
-            {new Date(firstTs).toLocaleTimeString()} →{' '}
-            {new Date(lastTs).toLocaleTimeString()} ({durationStr})
-          </span>
-        )}
-        <span>{slice.length.toLocaleString()} events</span>
-        <span>{toolCalls} tools</span>
-        {errors > 0 && <span className="text-status-red">{errors} errors</span>}
-        {inputTokens + outputTokens > 0 && (
-          <span>
-            {inputTokens.toLocaleString()}↑ {outputTokens.toLocaleString()}↓
-          </span>
-        )}
-      </div>
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={() => exportMarkdown(slice, sessionId, brushRange)}
-          className="text-muted-foreground transition-colors hover:text-primary"
-          title="Download conversation as markdown"
-        >
-          export .md
-        </button>
-        <button
-          type="button"
-          onClick={() => exportJson(slice, sessionId, brushRange)}
-          className="text-muted-foreground transition-colors hover:text-primary"
-          title="Download raw events as JSON"
-        >
-          export .json
-        </button>
-        {brushRange && (
-          <button
-            type="button"
-            onClick={onClear}
-            className="text-muted-foreground transition-colors hover:text-primary"
-          >
-            reset to full
-          </button>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function downloadFile(filename: string, content: string, mime: string) {
-  const blob = new Blob([content], { type: mime })
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = filename
-  document.body.appendChild(a)
-  a.click()
-  document.body.removeChild(a)
-  URL.revokeObjectURL(url)
-}
-
-function exportJson(
-  events: SessionEvent[],
-  sessionId: string,
-  brushRange: { start: number; end: number } | null,
-) {
-  const payload = {
-    session_id: sessionId,
-    exported_at: new Date().toISOString(),
-    range: brushRange,
-    event_count: events.length,
-    events,
-  }
-  const suffix = brushRange ? `_${brushRange.start}-${brushRange.end}` : '_full'
-  downloadFile(
-    `session-${sessionId.slice(0, 8)}${suffix}.json`,
-    JSON.stringify(payload, null, 2),
-    'application/json',
-  )
-}
-
-function exportMarkdown(
-  events: SessionEvent[],
-  sessionId: string,
-  brushRange: { start: number; end: number } | null,
-) {
-  const lines: string[] = []
-  const first = events[0]?.timestamp
-  const last = events[events.length - 1]?.timestamp
-  lines.push(`# Session ${sessionId}`)
-  if (brushRange)
-    lines.push(
-      `**Brushed window:** events ${brushRange.start}–${brushRange.end}`,
-    )
-  if (first && last) lines.push(`**${first} → ${last}**`)
-  lines.push('')
-  lines.push('---')
-  lines.push('')
-
-  for (const ev of events) {
-    if (SIDE_CHANNEL_EVENT_TYPES.has(ev.type)) continue // skip noise
-    const ts = ev.timestamp ? new Date(ev.timestamp).toLocaleTimeString() : '?'
-    const role = ev.message?.role ?? ev.type
-    let heading: string
-    if (role === 'user') {
-      heading = '**You**'
-    } else if (role === 'assistant') {
-      heading = '**Claude**'
-    } else {
-      heading = `**${role}**`
-    }
-    const u = ev.message?.usage
-    const usage = u ? ` · ${u.input_tokens ?? 0}↑ ${u.output_tokens ?? 0}↓` : ''
-    lines.push(`${heading} · ${ts}${usage}`)
-    lines.push('')
-
-    const content = ev.message?.content
-    if (typeof content === 'string') {
-      lines.push(content)
-      lines.push('')
-    } else if (Array.isArray(content)) {
-      for (const block of content as Array<Record<string, unknown>>) {
-        const t = block.type as string
-        if (t === 'text') {
-          lines.push((block.text as string) ?? '')
-          lines.push('')
-        } else if (t === 'thinking') {
-          lines.push(
-            `> _[thinking, ${((block.thinking as string) ?? '').length} chars elided]_`,
-          )
-          lines.push('')
-        } else if (t === 'tool_use') {
-          lines.push(`**Tool: ${block.name}**`)
-          lines.push('```json')
-          lines.push(JSON.stringify(block.input ?? {}, null, 2))
-          lines.push('```')
-          lines.push('')
-        } else if (t === 'tool_result') {
-          const isErr = block.is_error === true
-          const c = block.content
-          let text: string
-          if (typeof c === 'string') {
-            text = c
-          } else if (Array.isArray(c)) {
-            text = (c as Array<{ text?: string }>)
-              .map((x) => x.text ?? JSON.stringify(x))
-              .join('\n')
-          } else {
-            text = JSON.stringify(c)
-          }
-          lines.push(`**${isErr ? 'Tool result (error)' : 'Tool result'}**`)
-          lines.push('```')
-          lines.push(text.slice(0, 4000)) // cap to keep export sane
-          if (text.length > 4000) lines.push('…[truncated]')
-          lines.push('```')
-          lines.push('')
-        }
-      }
-    }
-    lines.push('---')
-    lines.push('')
-  }
-
-  const suffix = brushRange ? `_${brushRange.start}-${brushRange.end}` : '_full'
-  downloadFile(
-    `session-${sessionId.slice(0, 8)}${suffix}.md`,
-    lines.join('\n'),
-    'text/markdown',
   )
 }

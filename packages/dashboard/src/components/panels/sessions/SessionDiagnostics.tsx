@@ -1,0 +1,256 @@
+import { useQuery } from '@tanstack/react-query'
+import { AlertTriangle, Scissors } from 'lucide-react'
+import { useMemo } from 'react'
+import { findAutocompactDrops } from '@/components/panels/sessions/ContextWindowCard'
+import { cn } from '@/components/ui/utils'
+import { api, type SessionEvent } from '@/lib/api'
+import { fmtCost } from '@/lib/format'
+
+interface DiagnosticCounts {
+  compactions: number
+  errors: number
+  subagents: number
+  tasksCreated: number
+  estimatedCost: number
+}
+
+interface ToolUseBlock {
+  type: 'tool_use'
+  name?: string
+}
+
+function isToolUseBlock(block: unknown): block is ToolUseBlock {
+  return (
+    typeof block === 'object' &&
+    block !== null &&
+    (block as { type?: unknown }).type === 'tool_use'
+  )
+}
+
+function countErrors(content: unknown): number {
+  if (!Array.isArray(content)) return 0
+  let n = 0
+  for (const block of content) {
+    if (
+      typeof block === 'object' &&
+      block !== null &&
+      (block as { type?: unknown }).type === 'tool_result' &&
+      (block as { is_error?: unknown }).is_error === true
+    ) {
+      n++
+    }
+  }
+  return n
+}
+
+interface ComputeDiagnosticsOpts {
+  events: readonly SessionEvent[]
+  subagentCount: number
+}
+
+function computeDiagnostics(opts: ComputeDiagnosticsOpts): DiagnosticCounts {
+  let errors = 0
+  let tasksCreated = 0
+  let estimatedCost = 0
+  const growth: Array<{ idx: number; total: number }> = []
+  let idx = 0
+
+  for (const event of opts.events) {
+    const content = event.message?.content
+    errors += countErrors(content)
+
+    if (Array.isArray(content)) {
+      for (const block of content) {
+        if (!isToolUseBlock(block)) continue
+        if (block.name === 'TaskCreate') tasksCreated++
+      }
+    }
+
+    const usage = event.message?.usage
+    if (usage) {
+      const total =
+        (usage.input_tokens ?? 0) +
+        (usage.cache_read_input_tokens ?? 0) +
+        (usage.cache_creation_input_tokens ?? 0)
+      growth.push({ idx, total })
+      idx++
+
+      // Coarse cost estimate when session.cost_usd is missing — Sonnet-rate
+      // baseline (cheapest commonly seen) so we don't over-state. The
+      // headline tile uses the persisted cost when available, so this only
+      // bites for unfinished or pre-cost-tracking sessions.
+      const input = (usage.input_tokens ?? 0) * 3
+      const output = (usage.output_tokens ?? 0) * 15
+      const cacheRead = (usage.cache_read_input_tokens ?? 0) * 0.3
+      const cacheWrite = (usage.cache_creation_input_tokens ?? 0) * 3.75
+      estimatedCost += (input + output + cacheRead + cacheWrite) / 1_000_000
+    }
+  }
+
+  const compactions = findAutocompactDrops(growth).length
+
+  return {
+    compactions,
+    errors,
+    subagents: opts.subagentCount,
+    tasksCreated,
+    estimatedCost,
+  }
+}
+
+export interface SessionDiagnosticsProps {
+  sessionId: string
+  events: readonly SessionEvent[]
+  /** Persisted cost from the session row; preferred over the per-event estimate. */
+  costUsd: number | null
+}
+
+/**
+ * "At a glance" KPI strip — the numbers the operator scans first to decide
+ * whether anything's wrong before diving into the cards. Tiles link to
+ * their corresponding card so a click drops you straight into the
+ * drill-down view; the alarming tiles (errors, compactions) are styled
+ * louder so they catch the eye even on a busy page.
+ */
+export function SessionDiagnostics({
+  sessionId,
+  events,
+  costUsd,
+}: SessionDiagnosticsProps) {
+  const { data: timelineData } = useQuery({
+    queryKey: ['session-timeline', sessionId],
+    queryFn: () => api.sessionTimeline(sessionId),
+    staleTime: 60_000,
+  })
+
+  const counts = useMemo(
+    () =>
+      computeDiagnostics({
+        events,
+        subagentCount: timelineData?.agent_lanes.length ?? 0,
+      }),
+    [events, timelineData],
+  )
+
+  const headlineCost = costUsd ?? counts.estimatedCost
+
+  return (
+    <section aria-labelledby="session-overview-kicker">
+      <h2
+        id="session-overview-kicker"
+        className="mb-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest"
+      >
+        At a glance
+      </h2>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+        <Tile
+          label="Compactions"
+          value={counts.compactions.toLocaleString()}
+          tone={counts.compactions > 0 ? 'warn' : 'neutral'}
+          alarmIcon={Scissors}
+          href="#card-context-window"
+          alarmHint={
+            counts.compactions > 0 ? 'context was compacted' : undefined
+          }
+        />
+        <Tile
+          label="Errors"
+          value={counts.errors.toLocaleString()}
+          tone={counts.errors > 0 ? 'bad' : 'neutral'}
+          alarmIcon={AlertTriangle}
+          href="#card-vertical-timeline"
+          alarmHint={counts.errors > 0 ? 'tool errors observed' : undefined}
+        />
+        <Tile
+          label="Cost"
+          value={fmtCost(headlineCost)}
+          tone="neutral"
+          href="#card-token-breakdown"
+        />
+        <Tile
+          label="Subagents"
+          value={counts.subagents.toLocaleString()}
+          tone="neutral"
+          href="#card-agent-dispatches"
+        />
+        <Tile
+          label="Tasks created"
+          value={counts.tasksCreated.toLocaleString()}
+          tone="neutral"
+          href="#card-tasks"
+        />
+      </div>
+    </section>
+  )
+}
+
+type TileTone = 'neutral' | 'warn' | 'bad'
+
+interface TileProps {
+  label: string
+  value: string
+  tone: TileTone
+  href: string
+  alarmIcon?: React.ComponentType<{ size?: number; className?: string }>
+  alarmHint?: string
+}
+
+function Tile({
+  label,
+  value,
+  tone,
+  href,
+  alarmIcon: Icon,
+  alarmHint,
+}: TileProps) {
+  const isAlarming = tone !== 'neutral'
+  return (
+    <a
+      href={href}
+      className={cn(
+        'group block rounded-lg border bg-card px-4 py-3 transition-colors',
+        isAlarming
+          ? 'border-current/40 hover:border-current/70'
+          : 'border-border hover:border-primary/40',
+      )}
+    >
+      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest">
+        {Icon && isAlarming && (
+          <Icon
+            size={11}
+            className={cn(
+              tone === 'bad' && 'text-status-red',
+              tone === 'warn' && 'text-status-amber',
+            )}
+          />
+        )}
+        <span
+          className={cn(
+            tone === 'bad' && 'text-status-red/80',
+            tone === 'warn' && 'text-status-amber/80',
+            tone === 'neutral' && 'text-muted-foreground',
+          )}
+        >
+          {label}
+        </span>
+      </div>
+      <div
+        className={cn(
+          'mt-1 tabular-nums',
+          isAlarming
+            ? 'font-bold text-3xl'
+            : 'font-semibold text-2xl text-foreground',
+          tone === 'bad' && 'text-status-red',
+          tone === 'warn' && 'text-status-amber',
+        )}
+      >
+        {value}
+      </div>
+      {alarmHint && (
+        <p className="mt-1 font-mono text-[10px] text-muted-foreground/70">
+          {alarmHint}
+        </p>
+      )}
+    </a>
+  )
+}
