@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { ClipboardAddon } from '@xterm/addon-clipboard'
+import { FitAddon } from '@xterm/addon-fit'
+import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
-import { Terminal } from 'xterm'
-import { FitAddon } from 'xterm-addon-fit'
 import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
-import 'xterm/css/xterm.css'
+import '@xterm/xterm/css/xterm.css'
 import '../css/terminal.css'
 
 export const Route = createFileRoute('/terminal')({
@@ -241,21 +241,34 @@ function TerminalPage() {
     term.loadAddon(clipboard)
     term.open(el)
     el.classList.add('xterm-host')
-    // Defer by one animation frame so the browser measures the container before
-    // FitAddon reads its dimensions (reading before layout → undefined crash).
-    const rafId = requestAnimationFrame(() => {
-      fit.fit()
+
+    // Deferred + idempotent fit: rAF breaks the ResizeObserver feedback loop
+    // (fit→term.resize→container reflow→observer), and proposeDimensions lets
+    // us skip no-op resizes that still trigger viewport refreshes.
+    let rafId = 0
+    const safeFit = () => {
+      if (el.clientWidth === 0 || el.clientHeight === 0) return
+      try {
+        const proposed = fit.proposeDimensions()
+        if (!proposed) return
+        if (proposed.cols === term.cols && proposed.rows === term.rows) return
+        fit.fit()
+      } catch {
+        // Renderer not yet initialized — next observer tick will retry.
+      }
+    }
+    const resizeObserver = new ResizeObserver(() => {
+      cancelAnimationFrame(rafId)
+      rafId = requestAnimationFrame(safeFit)
     })
+    resizeObserver.observe(el)
 
     term.write('\x1b[2;37m── click [Connect] to attach a shell ──\x1b[0m\r\n')
-
-    const handleResize = () => fit.fit()
-    window.addEventListener('resize', handleResize)
     term.focus()
 
     return () => {
+      resizeObserver.disconnect()
       cancelAnimationFrame(rafId)
-      window.removeEventListener('resize', handleResize)
       termRef.current = null
       term.dispose()
     }
@@ -394,7 +407,12 @@ function TerminalPage() {
   }
 
   return (
-    <div className="flex h-screen flex-col bg-[#0a0a0f]">
+    <div
+      // AppShell's <main> uses min-h-screen + py-6 (3rem); h-full creates a
+      // circular height resolution. Pin an explicit viewport-derived height.
+      className="flex flex-col overflow-hidden bg-[#0a0a0f]"
+      style={{ height: 'calc(100dvh - 3rem)' }}
+    >
       {totpModal.open && (
         <TotpModal
           error={totpModal.error}

@@ -337,12 +337,15 @@ function TaskComposerSheet({
             <label htmlFor="task-model" className="kicker mb-1 block">
               Model
             </label>
-            <Select value={model} onValueChange={setModel}>
+            <Select
+              value={model || '__default__'}
+              onValueChange={(v) => setModel(v === '__default__' ? '' : v)}
+            >
               <SelectTrigger id="task-model">
                 <SelectValue placeholder="Default" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="">Default</SelectItem>
+                <SelectItem value="__default__">Default</SelectItem>
                 <SelectItem value="claude-opus-4-7">claude-opus-4-7</SelectItem>
                 <SelectItem value="claude-sonnet-4-6">
                   claude-sonnet-4-6
@@ -415,12 +418,15 @@ function TaskComposerSheet({
           <label htmlFor="task-quadrant" className="kicker mb-1 block">
             Quadrant
           </label>
-          <Select value={quadrant} onValueChange={setQuadrant}>
+          <Select
+            value={quadrant || '__none__'}
+            onValueChange={(v) => setQuadrant(v === '__none__' ? '' : v)}
+          >
             <SelectTrigger id="task-quadrant">
               <SelectValue placeholder="None" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">None</SelectItem>
+              <SelectItem value="__none__">None</SelectItem>
               <SelectItem value="do">Do (urgent + important)</SelectItem>
               <SelectItem value="schedule">
                 Schedule (not urgent + important)

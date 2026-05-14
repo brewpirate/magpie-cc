@@ -55,10 +55,12 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
   const current = versionResult?.v ?? 0
 
   const sorted = [...migrations].sort((a, b) => a.version - b.version)
-  for (let index = 1; index < sorted.length; index++) {
-    if (sorted[index]!.version === sorted[index - 1]!.version) {
-      throw new DuplicateMigrationVersionError(sorted[index]!.version)
+  let previous: Migration | undefined
+  for (const current of sorted) {
+    if (previous && current.version === previous.version) {
+      throw new DuplicateMigrationVersionError(current.version)
     }
+    previous = current
   }
 
   for (const migration of sorted) {

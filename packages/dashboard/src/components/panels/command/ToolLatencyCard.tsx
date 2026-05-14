@@ -8,6 +8,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/Table'
+import { cn } from '@/components/ui/utils'
 import { useToolLatency } from '@/hooks/useQueries'
 
 type Range = 'today' | '24h' | '7d' | '30d'
@@ -15,12 +16,18 @@ type Range = 'today' | '24h' | '7d' | '30d'
 /**
  * Table of p50/p95/max latency and error rates per tool call, sorted by usage.
  */
-export function ToolLatencyCard({ range }: { range: Range }) {
+export function ToolLatencyCard({
+  range,
+  className,
+}: {
+  range: Range
+  className?: string
+}) {
   const { data, isLoading } = useToolLatency({ range })
   if (isLoading) return <SkeletonCard />
   const tools = data?.tools ?? []
   return (
-    <Card className="h-full">
+    <Card className={cn('h-full', className)}>
       <CardHeader>
         <CardTitle>Tool Latency</CardTitle>
       </CardHeader>

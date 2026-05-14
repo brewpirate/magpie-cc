@@ -69,7 +69,7 @@ function CommandPage() {
           <CacheEfficiencyCard range={range} />
           <SessionOutcomesCard range={range} />
           <CostByOutcomeCard range={range} />
-          <ToolLatencyCard range={range} />
+          <ToolLatencyCard range={range} className="sm:col-span-2" />
           <HookActivityCard range={range} />
           <ProjectBreakdownCard range={range} />
           <AgentFanoutCard range={range} />

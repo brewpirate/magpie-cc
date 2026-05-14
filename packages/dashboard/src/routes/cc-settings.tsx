@@ -859,10 +859,13 @@ function ClaudeSettingsPage() {
           tooltip="The model Claude Code uses unless overridden per-session. Leave blank to use the default."
         >
           <Select
-            value={useCustomModel ? '__custom__' : model}
+            value={useCustomModel ? '__custom__' : model || '__default__'}
             onValueChange={(v) => {
               if (v === '__custom__') {
                 setUseCustomModel(true)
+                setModel('')
+              } else if (v === '__default__') {
+                setUseCustomModel(false)
                 setModel('')
               } else {
                 setUseCustomModel(false)
@@ -874,7 +877,7 @@ function ClaudeSettingsPage() {
               <SelectValue placeholder="— default —" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">— default —</SelectItem>
+              <SelectItem value="__default__">— default —</SelectItem>
               {KNOWN_MODELS.map((m) => (
                 <SelectItem key={m} value={m}>
                   {m}
@@ -897,12 +900,15 @@ function ClaudeSettingsPage() {
           label="Effort level"
           tooltip="Controls thinking budget. 'high' and 'xhigh' use extended thinking and consume more tokens."
         >
-          <Select value={effortLevel} onValueChange={setEffortLevel}>
+          <Select
+            value={effortLevel || '__default__'}
+            onValueChange={(v) => setEffortLevel(v === '__default__' ? '' : v)}
+          >
             <SelectTrigger>
               <SelectValue placeholder="— default —" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">— default —</SelectItem>
+              <SelectItem value="__default__">— default —</SelectItem>
               <SelectItem value="low">low</SelectItem>
               <SelectItem value="medium">medium</SelectItem>
               <SelectItem value="high">high</SelectItem>
@@ -1113,12 +1119,15 @@ function ClaudeSettingsPage() {
           label="Default mode"
           tooltip="The permission mode applied at the start of each session. 'auto' lets Claude act without confirmation; 'default' asks for risky actions."
         >
-          <Select value={defaultMode} onValueChange={setDefaultMode}>
+          <Select
+            value={defaultMode || '__default__'}
+            onValueChange={(v) => setDefaultMode(v === '__default__' ? '' : v)}
+          >
             <SelectTrigger>
               <SelectValue placeholder="— default —" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">— default —</SelectItem>
+              <SelectItem value="__default__">— default —</SelectItem>
               <SelectItem value="default">default</SelectItem>
               <SelectItem value="acceptEdits">acceptEdits</SelectItem>
               <SelectItem value="plan">plan</SelectItem>

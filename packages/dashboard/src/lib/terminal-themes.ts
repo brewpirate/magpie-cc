@@ -1,4 +1,4 @@
-import type { ITheme } from 'xterm'
+import type { ITheme } from '@xterm/xterm'
 
 // Canonical color palettes — sourced from each theme's official spec
 export const TERMINAL_THEMES: Record<string, ITheme> = {
