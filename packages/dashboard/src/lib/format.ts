@@ -85,6 +85,7 @@ export function fmtMs(ms: number | null | undefined): string {
 
 const MS_PER_SECOND = 1_000
 const MS_PER_MINUTE = 60 * MS_PER_SECOND
+export const MS_PER_HOUR = 60 * MS_PER_MINUTE
 
 /**
  * Formats a millisecond duration with minute/second breakdown for values
@@ -101,6 +102,60 @@ export function fmtDuration(ms: number | null | undefined): string {
   const minutes = Math.floor(ms / MS_PER_MINUTE)
   const seconds = Math.round((ms % MS_PER_MINUTE) / MS_PER_SECOND)
   return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`
+}
+
+/**
+ * Difference between two ISO timestamps in milliseconds, clamped to zero.
+ * When `endedAt` is missing the function falls back to `Date.now()` — a
+ * live session has been running *from start until now*, which is the span
+ * the identity strip and session-list cards want to show. Returns null
+ * only when `startedAt` itself is missing (no anchor to measure from).
+ *
+ * @param startedAt - ISO timestamp string for the session start, or null
+ * @param endedAt - ISO timestamp string for the session end, or null
+ * @returns Span in milliseconds, or null when start is missing
+ */
+export function durationMs(
+  startedAt: string | null | undefined,
+  endedAt: string | null | undefined,
+): number | null {
+  if (!startedAt) return null
+  const endMs = endedAt ? new Date(endedAt).getTime() : Date.now()
+  return Math.max(0, endMs - new Date(startedAt).getTime())
+}
+
+/**
+ * Long-running session span formatter — handles the full minutes-to-days
+ * range. Sessions can be a 30-second smoke test or a 20-day idle window, so
+ * the unit picker spans both ends; we drop sub-second precision because
+ * at this scale it stops being informative.
+ *
+ * Differs from {@link fmtDuration} by handling the hour scale natively
+ * (`14h 8m`) rather than overflowing into "843m" — needed because session
+ * detail and the longest-session highlight tile routinely render 24h+
+ * durations.
+ *
+ * @param startedAt - ISO timestamp for the session start, or null
+ * @param endedAt - ISO timestamp for the session end, or null
+ * @returns Formatted string like "488h 23m", "47m 12s", "30s", or "—"
+ */
+export function fmtSpan(
+  startedAt: string | null | undefined,
+  endedAt: string | null | undefined,
+): string {
+  const ms = durationMs(startedAt, endedAt)
+  if (ms == null) return '—'
+  if (ms < MS_PER_MINUTE) {
+    return `${Math.round(ms / MS_PER_SECOND)}s`
+  }
+  if (ms < MS_PER_HOUR) {
+    const minutes = Math.floor(ms / MS_PER_MINUTE)
+    const seconds = Math.round((ms % MS_PER_MINUTE) / MS_PER_SECOND)
+    return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`
+  }
+  const hours = Math.floor(ms / MS_PER_HOUR)
+  const minutes = Math.round((ms % MS_PER_HOUR) / MS_PER_MINUTE)
+  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`
 }
 
 /**

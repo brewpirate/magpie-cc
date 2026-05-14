@@ -4,16 +4,13 @@ import { Badge } from '@/components/ui/Badge'
 import { cn } from '@/components/ui/utils'
 import {
   fmtCost,
+  fmtSpan,
   fmtTokens,
   relTime,
   shortCwd,
   shortModel,
   splitCwd,
 } from '@/lib/format'
-
-const MS_PER_SECOND = 1_000
-const MS_PER_MINUTE = 60 * MS_PER_SECOND
-const MS_PER_HOUR = 60 * MS_PER_MINUTE
 
 /**
  * Lifecycle label used to colour the status pill and the active-row accent.
@@ -69,24 +66,6 @@ export function lastActiveAt(opts: {
   if (session.ended_at != null) return new Date(session.ended_at).getTime()
   if (session.started_at != null) return new Date(session.started_at).getTime()
   return 0
-}
-
-function formatSpan(startedAt: string | null, endedAt: string | null): string {
-  if (startedAt == null) return '—'
-  const startMs = new Date(startedAt).getTime()
-  const endMs = endedAt != null ? new Date(endedAt).getTime() : Date.now()
-  const ms = Math.max(0, endMs - startMs)
-  if (ms < MS_PER_MINUTE) {
-    return `${Math.round(ms / MS_PER_SECOND)}s`
-  }
-  if (ms < MS_PER_HOUR) {
-    const minutes = Math.floor(ms / MS_PER_MINUTE)
-    const seconds = Math.round((ms % MS_PER_MINUTE) / MS_PER_SECOND)
-    return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`
-  }
-  const hours = Math.floor(ms / MS_PER_HOUR)
-  const minutes = Math.round((ms % MS_PER_HOUR) / MS_PER_MINUTE)
-  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`
 }
 
 /**
@@ -150,7 +129,7 @@ export function SessionListCard({
   const cwd = splitCwd(session.cwd)
   const projectLeaf = cwd.name === '—' ? 'unknown' : cwd.name
   const title = resolvedTitle(session)
-  const span = formatSpan(session.started_at, session.ended_at)
+  const span = fmtSpan(session.started_at, session.ended_at)
   let accent = 'border-l-border'
   if (status === 'active') accent = 'border-l-status-green/70'
   else if (status === 'errored') accent = 'border-l-status-red/70'

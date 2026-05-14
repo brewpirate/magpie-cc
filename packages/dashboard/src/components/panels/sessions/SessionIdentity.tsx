@@ -5,39 +5,12 @@ import { Badge } from '@/components/ui/Badge'
 import { cn } from '@/components/ui/utils'
 import {
   fmtCost,
+  fmtSpan,
   fmtTokens,
   shortCwd,
   shortModel,
   splitCwd,
 } from '@/lib/format'
-
-const MS_PER_SECOND = 1_000
-const MS_PER_MINUTE = 60 * MS_PER_SECOND
-const MS_PER_HOUR = 60 * MS_PER_MINUTE
-
-/**
- * Long-running session span formatter. Sessions can run minutes or 24h+, so
- * the unit picker has to span both ends; we drop seconds past the one-minute
- * boundary because per-second resolution stops being useful when reading the
- * header.
- */
-function formatSpan(startedAt: string | null, endedAt: string | null): string {
-  if (startedAt == null) return '—'
-  const startMs = new Date(startedAt).getTime()
-  const endMs = endedAt != null ? new Date(endedAt).getTime() : Date.now()
-  const ms = Math.max(0, endMs - startMs)
-  if (ms < MS_PER_MINUTE) {
-    return `${Math.round(ms / MS_PER_SECOND)}s`
-  }
-  if (ms < MS_PER_HOUR) {
-    const minutes = Math.floor(ms / MS_PER_MINUTE)
-    const seconds = Math.round((ms % MS_PER_MINUTE) / MS_PER_SECOND)
-    return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`
-  }
-  const hours = Math.floor(ms / MS_PER_HOUR)
-  const minutes = Math.round((ms % MS_PER_HOUR) / MS_PER_MINUTE)
-  return minutes === 0 ? `${hours}h` : `${hours}h ${minutes}m`
-}
 
 function formatStartedAt(startedAt: string | null): string {
   if (startedAt == null) return '—'
@@ -84,7 +57,7 @@ export function SessionIdentity({
 }: SessionIdentityProps) {
   const projectLeaf = splitCwd(session.cwd).name
   const branch = session.git_branch ?? 'HEAD'
-  const span = formatSpan(session.started_at, session.ended_at)
+  const span = fmtSpan(session.started_at, session.ended_at)
   const startedAtLabel = formatStartedAt(session.started_at)
 
   return (

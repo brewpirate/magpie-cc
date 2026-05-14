@@ -26,6 +26,7 @@ import {
   useLiveSessions,
   useRenameSession,
   useSessionDetails,
+  useSessions,
   useTags,
 } from '@/hooks/useQueries'
 import { api, type Subagent, type Tag } from '@/lib/api'
@@ -35,12 +36,6 @@ import { SessionDetailResponseSchema } from '@/lib/schemas'
 export const Route = createFileRoute('/sessions/$id')({
   component: SessionDetailPage,
 })
-
-interface ProjectListItem {
-  cwd: string
-  session_count: number
-  last_active: string | null
-}
 
 const DERIVED_TITLE_MAX_LENGTH = 80
 const TITLE_MIN_SIGNAL_CHARS = 10
@@ -118,14 +113,13 @@ function SessionDetailPage() {
       ? 'live'
       : 'off'
 
-  const { data: recent } = useQuery<{ projects: ProjectListItem[] }>({
-    queryKey: ['recent-sessions'],
-    queryFn: () =>
-      fetch('/api/sessions?limit=20').then((r) => r.json()) as Promise<{
-        projects: ProjectListItem[]
-      }>,
-    staleTime: 60_000,
-  })
+  // Recent sessions back the picker dropdown in the identity strip.
+  // Going through `useSessions` instead of a hand-rolled fetch keeps the
+  // response shape validated by SessionsResponseSchema upstream — the
+  // earlier hand-typed `{ projects: ... }` generic disagreed with the actual
+  // `{ sessions: ... }` payload and silently emptied the picker at runtime.
+  const { data: recentResponse } = useSessions({ limit: '20' })
+  const recentSessions = recentResponse?.sessions ?? []
 
   // Session metadata (title / user_title / tags) — drives the inline rename
   // and tag picker in SessionHeader. Kept separate from the conversation
@@ -136,18 +130,6 @@ function SessionDetailPage() {
   const sessionMeta = detailParsed.success
     ? detailParsed.data.session
     : undefined
-
-  const recentSessions =
-    (
-      recent as {
-        sessions?: Array<{
-          session_id: string
-          cwd: string | null
-          started_at: string | null
-          total_tokens: number
-        }>
-      }
-    )?.sessions ?? []
 
   // Derive a readable title from the first user-authored prompt when the
   // session carries neither a `user_title` nor an ai-title. Beats showing
