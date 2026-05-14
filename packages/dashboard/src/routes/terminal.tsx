@@ -286,7 +286,14 @@ function TerminalPage() {
       ? `&totp=${encodeURIComponent(totpRef.current)}`
       : ''
     totpRef.current = null // single-use; never reused on reconnect
-    const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/ws/terminal?sid=${encodeURIComponent(sid)}${totpParam}`
+    // Dev: the dashboard runs on :5173 (Bun dev server) but only `/api/*` and
+    // `/v1/*` are proxied through to the API on :8765 — the WebSocket has to
+    // bypass the proxy and connect directly. In production both are served
+    // from the same origin, so `window.location.host` is correct.
+    const wsHost =
+      window.location.port === '5173' ? '127.0.0.1:8765' : window.location.host
+    const wsScheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
+    const wsUrl = `${wsScheme}//${wsHost}/ws/terminal?sid=${encodeURIComponent(sid)}${totpParam}`
     const ws = new WebSocket(wsUrl)
     ws.binaryType = 'arraybuffer'
     wsRef.current = ws
