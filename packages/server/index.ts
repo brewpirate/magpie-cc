@@ -46,6 +46,7 @@ import { projectsRouter } from './routes/projects'
 import { schedulesRouter } from './routes/schedules'
 import { sessionsRouter } from './routes/sessions'
 import { skillsRouter } from './routes/skills'
+import { tagsRouter } from './routes/tags'
 import { tasksRouter } from './routes/tasks'
 import { tokensRouter } from './routes/tokens'
 
@@ -157,6 +158,7 @@ api.route('/schedules', schedulesRouter(db))
 api.route('/decisions', decisionsRouter(db, dispatcher))
 api.route('/inbox', inboxRouter(db, dispatcher))
 api.route('/diary', diaryRouter(db))
+api.route('/tags', tagsRouter(db))
 api.route('/cc-settings', ccSettingsRouter())
 api.route('/accounts', accountsRouter())
 api.route('/config', configRouter(db))

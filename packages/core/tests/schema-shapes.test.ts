@@ -1,13 +1,17 @@
 import { describe, expect, test } from 'bun:test'
 import type { z } from 'zod'
 import {
+  CreateTagBody,
   DecisionSchema,
   InboxMessageSchema,
   LiveSessionSchema,
+  PatchTagBody,
+  RenameSessionBody,
   ScheduleSchema,
   SessionSchema,
   SkillSchema,
   SubagentSchema,
+  TagSchema,
   TaskSchema,
   ToolCallSchema,
 } from '../src/index'
@@ -29,6 +33,14 @@ type Expect<T extends true> = T
 
 // --- Frozen domain shapes (the contract callers consume) -------------------
 
+type ExpectedTag = {
+  tag_id: string
+  name: string
+  slug: string
+  color: string | null
+  created_at: string
+}
+
 type ExpectedSession = {
   session_id: string
   // Domain SessionSchema declares source as nullable for legacy JSONL files
@@ -46,6 +58,11 @@ type ExpectedSession = {
   error_count: number
   stop_reason: string | null
   title: string | null
+  // User-supplied overlay; null = no rename. Resolved title for display is
+  // `user_title ?? title ?? fallback`. Issue #113.
+  user_title: string | null
+  // N:N tags attached to this session. Empty array when no tags. Issue #113.
+  tags: ExpectedTag[]
 }
 
 type ExpectedLiveSession = {
@@ -62,6 +79,8 @@ type ExpectedLiveSession = {
   error_count: number
   stop_reason: string | null
   title: string | null
+  user_title: string | null
+  tags: ExpectedTag[]
   state: string | null
   current_tool: string | null
 }
@@ -194,6 +213,7 @@ type _checkDecision = Expect<
 type _checkInboxMessage = Expect<
   Equal<z.infer<typeof InboxMessageSchema>, ExpectedInboxMessage>
 >
+type _checkTag = Expect<Equal<z.infer<typeof TagSchema>, ExpectedTag>>
 
 // --- Runtime parse fixtures -----------------------------------------------
 //
@@ -228,9 +248,13 @@ describe('domain schema parse semantics', () => {
       error_count: 0,
       stop_reason: null,
       title: null,
+      user_title: null,
+      tags: [],
     })
     expect(parsed.source).toBeNull()
     expect(parsed.title).toBeNull()
+    expect(parsed.user_title).toBeNull()
+    expect(parsed.tags).toEqual([])
   })
 
   test('SkillSchema accepts a row missing autonomy_level (defaults to review)', () => {
@@ -379,5 +403,50 @@ describe('domain schema parse semantics', () => {
       created_at: '2026-05-09T00:00:00Z',
     })
     expect(parsed.enabled).toBe(1)
+  })
+
+  test('TagSchema parses a representative tag row', () => {
+    const parsed = TagSchema.parse({
+      tag_id: 'tag-1',
+      name: 'Bug fix',
+      slug: 'bug-fix',
+      color: null,
+      created_at: '2026-05-13T00:00:00Z',
+    })
+    expect(parsed.slug).toBe('bug-fix')
+    expect(parsed.color).toBeNull()
+  })
+
+  test('CreateTagBody rejects null name (matches contract-trio pattern)', () => {
+    // Symmetric to TaskSchema/DecisionSchema/InboxMessageSchema null-rejection
+    // fixtures — name is required on tag creation. Issue #113.
+    expect(() => CreateTagBody.parse({ name: null })).toThrow()
+    expect(() => CreateTagBody.parse({ name: '' })).toThrow()
+    expect(() => CreateTagBody.parse({})).toThrow()
+    expect(CreateTagBody.parse({ name: 'ok' })).toEqual({ name: 'ok' })
+  })
+
+  test('PatchTagBody rejects null name (string-or-absent only)', () => {
+    // name is `.optional()` not `.nullable()` — undefined is OK (no change),
+    // null is rejected (no semantic meaning for "clear the name"; tags
+    // without names can't exist).
+    expect(() => PatchTagBody.parse({ name: null })).toThrow()
+    expect(() => PatchTagBody.parse({ name: '' })).toThrow()
+    expect(PatchTagBody.parse({})).toEqual({})
+    expect(PatchTagBody.parse({ name: 'renamed' })).toEqual({ name: 'renamed' })
+  })
+
+  test('RenameSessionBody accepts null user_title (clears the override) but rejects empty string', () => {
+    // user_title is intentionally nullable — `null` is the "clear the
+    // rename" path. Empty string is rejected because that's a meaningless
+    // title; clients should send null to clear.
+    expect(RenameSessionBody.parse({ user_title: null })).toEqual({
+      user_title: null,
+    })
+    expect(RenameSessionBody.parse({ user_title: 'My session' })).toEqual({
+      user_title: 'My session',
+    })
+    expect(() => RenameSessionBody.parse({ user_title: '' })).toThrow()
+    expect(() => RenameSessionBody.parse({})).toThrow()
   })
 })

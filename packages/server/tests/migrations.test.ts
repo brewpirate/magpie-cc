@@ -17,24 +17,27 @@ describe("schema init", () => {
     expect(() => initSchema(db)).not.toThrow();
   });
 
-  test("records schema_version = 1 after first initSchema", () => {
-    // Confirms the versioned-migrate adoption: zqlite.migrate creates the
-    // schema_version table and stamps the baseline migration as applied.
+  test("records the latest schema_version after first initSchema", () => {
+    // Confirms versioned-migrate adoption: zqlite.migrate stamps every
+    // applied migration in schema_version. The exact MAX(version) tracks
+    // the highest version registered in db.ts; bump alongside new
+    // migrations.
     const row = db
       .prepare("SELECT MAX(version) AS v FROM schema_version")
       .get() as { v: number };
-    expect(row.v).toBe(1);
+    expect(row.v).toBe(2);
   });
 
-  test("second initSchema call does not bump schema_version", () => {
+  test("second initSchema call stamps each migration exactly once", () => {
     // Idempotency at the migration layer — already-applied versions are
-    // skipped, so the version count stays at exactly 1.
+    // skipped, so the version-row count equals the number of registered
+    // migrations regardless of how many times initSchema runs.
     initSchema(db);
     initSchema(db);
     const row = db
       .prepare("SELECT COUNT(*) AS n FROM schema_version")
       .get() as { n: number };
-    expect(row.n).toBe(1);
+    expect(row.n).toBe(2);
   });
 
   test("ops_tasks DDL has expected columns and types", () => {

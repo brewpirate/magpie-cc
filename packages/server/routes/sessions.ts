@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import {
   ErrorSchema,
   LiveSessionSchema,
+  RenameSessionBody,
   SessionSchema,
   SubagentSchema,
   ToolCallSchema,
@@ -9,9 +10,10 @@ import {
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
-import { defineQuery } from 'zqlite'
+import { defineQuery, execWrite } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import { createFindRunningTaskForSession } from '../lib/queries/common'
+import { attachTagsToSessions } from '../lib/queries/session-tags'
 
 const ProjectRowSchema = z.object({
   cwd: z.string(),
@@ -60,6 +62,9 @@ const getSessions = createRoute({
       source: z.string().optional(),
       model: z.string().optional(),
       has_errors: z.enum(['true', 'false']).optional(),
+      // Comma-separated tag slugs; AND semantics (every slug must match).
+      // Example: `?tag=bug-fix,project-x`. Issue #113.
+      tag: z.string().optional(),
     }),
   },
   responses: {
@@ -492,6 +497,76 @@ const postSync = createRoute({
   },
 })
 
+const patchSessionTitle = createRoute({
+  method: 'patch',
+  path: '/{id}/title',
+  tags: ['Sessions'],
+  summary: 'Set or clear the user-supplied title overlay for a session',
+  request: {
+    params: z.object({ id: z.string() }),
+    body: {
+      content: { 'application/json': { schema: RenameSessionBody } },
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: SessionSchema } },
+      description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid body or session id',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Session not found',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Sessions row failed schema validation',
+    },
+  },
+})
+
+const postSessionTag = createRoute({
+  method: 'post',
+  path: '/{id}/tags/{tagId}',
+  tags: ['Sessions'],
+  summary: 'Attach a tag to a session (idempotent)',
+  request: {
+    params: z.object({ id: z.string(), tagId: z.string() }),
+  },
+  responses: {
+    204: { description: 'Attached (or already attached)' },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid session id',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Session or tag not found',
+    },
+  },
+})
+
+const deleteSessionTag = createRoute({
+  method: 'delete',
+  path: '/{id}/tags/{tagId}',
+  tags: ['Sessions'],
+  summary: 'Detach a tag from a session (idempotent)',
+  request: {
+    params: z.object({ id: z.string(), tagId: z.string() }),
+  },
+  responses: {
+    204: { description: 'Detached (or never attached)' },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid session id',
+    },
+  },
+})
+
 export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   const listProjects = defineQuery({
     db,
@@ -532,8 +607,14 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   const app = new OpenAPIHono()
 
   app.openapi(getSessions, (c) => {
-    const { has_errors, ...rest } = c.req.valid('query')
+    const { has_errors, tag, ...rest } = c.req.valid('query')
     const hasErrors = has_errors === 'true'
+    const tagSlugs = tag
+      ? tag
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter((s) => s.length > 0)
+      : undefined
     const {
       total,
       page,
@@ -543,6 +624,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       db,
       ...rest,
       hasErrors,
+      tagSlugs,
     })
     let sessions: z.infer<typeof SessionSchema>[]
     try {
@@ -675,11 +757,19 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   app.openapi(getSessionDetail, (c) => {
     const { id } = c.req.valid('param')
     if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
+    // LEFT JOIN the override here so `user_title` is on the row alongside
+    // the JSONL-sourced `title`. Tags are attached by attachTagsToSessions.
     const sessionRaw = db
-      .prepare('SELECT * FROM sessions WHERE session_id=?')
-      .get(id)
+      .prepare(
+        `SELECT s.*, o.user_title AS user_title
+         FROM sessions s
+         LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
+         WHERE s.session_id = ?`,
+      )
+      .get(id) as { session_id: string } | undefined
     if (!sessionRaw) return c.json({ error: 'not found' }, 404)
-    const session = z.record(z.string(), z.unknown()).parse(sessionRaw)
+    const [withTags] = attachTagsToSessions(db, [sessionRaw])
+    const session = z.record(z.string(), z.unknown()).parse(withTags)
     const tools = z.array(z.record(z.string(), z.unknown())).parse(
       db
         .prepare(`
@@ -950,6 +1040,102 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   app.openapi(postSync, (c) => {
     syncSessions(db).catch((_e) => {})
     return c.json({ started: true }, 200)
+  })
+
+  // ── Rename + tag attachment (issue #113) ────────────────────────────────
+  //
+  // Renames live in `ops_session_overrides`, parallel to `sessions`, so the
+  // JSONL-sync UPSERT in `sync_sessions.ts` can never clobber a user title.
+  // Tag attachment uses the `ops_session_tags` N:N bridge. All three handlers
+  // 404 when the session doesn't exist so callers can't seed orphan rows.
+
+  const findSessionById = (id: string) =>
+    db
+      .prepare(
+        `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
+                s.started_at, s.ended_at, s.total_tokens, s.effective_tokens,
+                s.cost_usd, s.error_count, s.stop_reason, s.title,
+                o.user_title AS user_title
+         FROM sessions s
+         LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
+         WHERE s.session_id = ?`,
+      )
+      .get(id) as { session_id: string } | undefined
+
+  app.openapi(patchSessionTitle, async (c) => {
+    const { id } = c.req.valid('param')
+    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
+    const { user_title } = c.req.valid('json')
+    if (!findSessionById(id)) return c.json({ error: 'not found' }, 404)
+
+    const now = new Date().toISOString()
+    execWrite(db, () => {
+      if (user_title === null) {
+        // null clears the override; deleting the row is cleaner than
+        // storing an explicit NULL and matches the read-side COALESCE.
+        db.prepare(
+          'DELETE FROM ops_session_overrides WHERE session_id = ?',
+        ).run(id)
+      } else {
+        db.prepare(
+          `INSERT INTO ops_session_overrides (session_id, user_title, updated_at)
+           VALUES (?, ?, ?)
+           ON CONFLICT(session_id) DO UPDATE SET
+             user_title = excluded.user_title,
+             updated_at = excluded.updated_at`,
+        ).run(id, user_title, now)
+      }
+    })
+
+    const refreshed = findSessionById(id)
+    if (!refreshed) return c.json({ error: 'not found' }, 404)
+    const [withTags] = attachTagsToSessions(db, [refreshed])
+    try {
+      return c.json(SessionSchema.parse(withTags), 200)
+    } catch (err) {
+      return c.json(
+        {
+          error: `sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+        },
+        500,
+      )
+    }
+  })
+
+  app.openapi(postSessionTag, (c) => {
+    const { id, tagId } = c.req.valid('param')
+    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
+    if (!findSessionById(id)) return c.json({ error: 'session not found' }, 404)
+    const tagExists = db
+      .prepare('SELECT tag_id FROM ops_tags WHERE tag_id = ?')
+      .get(tagId)
+    if (!tagExists) return c.json({ error: 'tag not found' }, 404)
+
+    const now = new Date().toISOString()
+    execWrite(db, () => {
+      // Idempotent — composite PK silently absorbs the duplicate; no need
+      // to test-then-insert.
+      db.prepare(
+        `INSERT INTO ops_session_tags (session_id, tag_id, created_at)
+         VALUES (?, ?, ?)
+         ON CONFLICT(session_id, tag_id) DO NOTHING`,
+      ).run(id, tagId, now)
+    })
+    return c.body(null, 204)
+  })
+
+  app.openapi(deleteSessionTag, (c) => {
+    const { id, tagId } = c.req.valid('param')
+    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
+    // Detach is idempotent (deleting a non-existent row is a no-op) so we
+    // don't bother validating the session/tag exists — the client wants
+    // the attachment gone either way.
+    execWrite(db, () => {
+      db.prepare(
+        'DELETE FROM ops_session_tags WHERE session_id = ? AND tag_id = ?',
+      ).run(id, tagId)
+    })
+    return c.body(null, 204)
   })
 
   return app
