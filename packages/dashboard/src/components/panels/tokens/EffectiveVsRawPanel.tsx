@@ -1,16 +1,13 @@
-import { CartesianGrid, Line, LineChart, XAxis, YAxis } from 'recharts'
 import {
-  ChartContainer,
-  ChartTooltip,
-  ChartTooltipContent,
-} from '@/components/ui/Chart'
-import type { ChartConfig } from '@/components/ui/Chart'
-import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/Card'
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensTimeline } from '@/hooks/useQueries'
@@ -21,10 +18,78 @@ function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
   return bucket === 'hour' ? ts.slice(5, 16) : ts.slice(5)
 }
 
-const CHART_CONFIG = {
-  total: { label: 'Raw', color: 'var(--accent)' },
-  effective: { label: 'Effective', color: 'var(--secondary)' },
-} satisfies ChartConfig
+interface ChartPoint {
+  ts: string
+  effective: number
+  cache_read: number
+  total: number
+  savings_pct: number
+}
+
+function CustomTooltip({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean
+  payload?: Array<{ payload?: ChartPoint }>
+  label?: string
+}) {
+  if (!(active && payload) || payload.length === 0) return null
+  const point = payload[0]?.payload
+  if (!point) return null
+  return (
+    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+      <p className="mb-1 font-mono text-[10px] text-muted-foreground">
+        {label}
+      </p>
+      <div className="space-y-0.5 font-mono">
+        <div className="flex items-center gap-2">
+          <span className="size-1.5 rounded-sm bg-secondary" />
+          <span className="text-muted-foreground">Effective</span>
+          <span className="ml-auto text-foreground">
+            {fmtTokens(point.effective)}
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span
+            className="size-1.5 rounded-sm"
+            style={{ background: 'var(--accent)' }}
+          />
+          <span className="text-muted-foreground">Cache savings</span>
+          <span className="ml-auto text-foreground">
+            {fmtTokens(point.cache_read)}
+          </span>
+        </div>
+        <div className="mt-1 flex items-baseline border-border border-t pt-1 text-[10px]">
+          <span className="text-muted-foreground uppercase tracking-wider">
+            Raw total
+          </span>
+          <span className="ml-auto text-foreground text-xs">
+            {fmtTokens(point.total)}
+          </span>
+        </div>
+        {point.total > 0 && (
+          <div className="flex items-baseline text-[10px]">
+            <span className="text-muted-foreground uppercase tracking-wider">
+              Saved
+            </span>
+            <span className="ml-auto text-status-green">
+              {point.savings_pct.toFixed(1)}%
+            </span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+function savingsTone(pct: number): string {
+  if (pct >= 90) return 'text-status-green'
+  if (pct >= 70) return 'text-foreground'
+  if (pct >= 50) return 'text-status-amber'
+  return 'text-status-red'
+}
 
 export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
   const { data, isLoading, isError, error } = useTokensTimeline(query)
@@ -32,72 +97,169 @@ export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
   if (isError) return <PanelError error={error} label="effective vs raw" />
   if (!data) return null
 
-  const chartData = data.points.map((p) => {
-    const total = p.input + p.output + p.cache_read + p.cache_create
-    const effective = p.input + p.output + p.cache_create
-    return { ts: fmtTs(p.ts, data.bucket), total, effective }
+  const chartData: ChartPoint[] = data.points.map((p) => {
+    const cacheRead = p.cache_read ?? 0
+    const effective = (p.input ?? 0) + (p.output ?? 0) + (p.cache_create ?? 0)
+    const total = effective + cacheRead
+    const savingsPct = total > 0 ? (cacheRead / total) * 100 : 0
+    return {
+      ts: fmtTs(p.ts, data.bucket),
+      effective,
+      cache_read: cacheRead,
+      total,
+      savings_pct: savingsPct,
+    }
   })
 
+  const totalEffective = chartData.reduce((sum, p) => sum + p.effective, 0)
+  const totalCacheRead = chartData.reduce((sum, p) => sum + p.cache_read, 0)
+  const totalRaw = totalEffective + totalCacheRead
+  const overallSavingsPct = totalRaw > 0 ? (totalCacheRead / totalRaw) * 100 : 0
+  const leverage = totalEffective > 0 ? totalRaw / totalEffective : 0
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Effective vs raw</CardTitle>
-        <CardDescription>
-          Effective = input + output + cache_create. Raw includes cache_read
-          (billed at ~10%). Gap shows what cache actually bought you.
-        </CardDescription>
+    <Card className="flex flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle>Effective vs raw</CardTitle>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              Effective = input + output + cache_create. Gap = cache_read saved.
+            </p>
+          </div>
+          <div className="text-right">
+            <p
+              className={`font-bold font-mono text-3xl leading-none tabular-nums ${savingsTone(overallSavingsPct)}`}
+            >
+              {overallSavingsPct.toFixed(0)}
+              <span className="text-muted-foreground text-xl">%</span>
+            </p>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              cache savings
+            </p>
+          </div>
+        </div>
+        {totalRaw > 0 && (
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px]">
+            <div className="flex items-center gap-1.5">
+              <span className="size-2 rounded-sm bg-secondary" aria-hidden />
+              <span className="text-muted-foreground">Effective</span>
+              <span className="text-foreground">
+                {fmtTokens(totalEffective)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span
+                className="size-2 rounded-sm"
+                style={{ background: 'var(--accent)' }}
+                aria-hidden
+              />
+              <span className="text-muted-foreground">Saved</span>
+              <span className="text-foreground">
+                {fmtTokens(totalCacheRead)}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-muted-foreground">Raw</span>
+              <span className="text-foreground">{fmtTokens(totalRaw)}</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <span className="text-muted-foreground">Leverage</span>
+              <span className="text-foreground">×{leverage.toFixed(1)}</span>
+            </div>
+          </div>
+        )}
       </CardHeader>
       {chartData.length === 0 ? (
         <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
           No data
         </div>
       ) : (
-        <div style={{ height: 200 }}>
-          <ChartContainer config={CHART_CONFIG} className="h-full w-full">
-            <LineChart
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <AreaChart
               data={chartData}
-              margin={{ top: 5, right: 8, bottom: 0, left: 0 }}
+              margin={{ top: 8, right: 12, bottom: 0, left: 0 }}
             >
-              <CartesianGrid strokeDasharray="3 3" vertical={false} />
+              <defs>
+                <linearGradient
+                  id="effvsraw-effective"
+                  x1="0"
+                  y1="0"
+                  x2="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stopColor="var(--secondary)"
+                    stopOpacity={0.55}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--secondary)"
+                    stopOpacity={0}
+                  />
+                </linearGradient>
+                <linearGradient id="effvsraw-cache" x1="0" y1="0" x2="0" y2="1">
+                  <stop
+                    offset="0%"
+                    stopColor="var(--accent)"
+                    stopOpacity={0.4}
+                  />
+                  <stop
+                    offset="100%"
+                    stopColor="var(--accent)"
+                    stopOpacity={0}
+                  />
+                </linearGradient>
+              </defs>
+              <CartesianGrid
+                strokeDasharray="3 3"
+                vertical={false}
+                stroke="var(--border)"
+                strokeOpacity={0.5}
+              />
               <XAxis
                 dataKey="ts"
-                tick={{ fontSize: 10 }}
+                tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}
+                minTickGap={24}
               />
               <YAxis
                 tickFormatter={fmtTokens}
-                tick={{ fontSize: 10 }}
+                tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}
                 width={50}
               />
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    formatter={(v, k) => [
-                      fmtTokens(typeof v === 'number' ? v : 0),
-                      k,
-                    ]}
-                  />
-                }
+              <Tooltip
+                cursor={{
+                  stroke: 'var(--muted-foreground)',
+                  strokeOpacity: 0.3,
+                }}
+                content={<CustomTooltip />}
               />
-              <Line
-                type="monotone"
-                dataKey="total"
-                stroke="var(--color-total)"
-                strokeWidth={2}
-                dot={false}
-              />
-              <Line
+              <Area
                 type="monotone"
                 dataKey="effective"
-                stroke="var(--color-effective)"
-                strokeWidth={2}
-                dot={false}
+                stackId="raw"
+                stroke="var(--secondary)"
+                strokeWidth={1.5}
+                fill="url(#effvsraw-effective)"
+                isAnimationActive={false}
               />
-            </LineChart>
-          </ChartContainer>
+              <Area
+                type="monotone"
+                dataKey="cache_read"
+                stackId="raw"
+                stroke="var(--accent)"
+                strokeWidth={1.5}
+                fill="url(#effvsraw-cache)"
+                isAnimationActive={false}
+              />
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
       )}
     </Card>

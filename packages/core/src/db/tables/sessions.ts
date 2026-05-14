@@ -16,8 +16,8 @@ export const SessionRowSchema = z.object({
   cwd: z.string().nullable(),
   git_branch: z.string().nullable(),
   model: z.string().nullable(),
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
   input_tokens: z.number().int().default(0),
   output_tokens: z.number().int().default(0),
   cache_read_tokens: z.number().int().default(0),
@@ -30,7 +30,7 @@ export const SessionRowSchema = z.object({
   rate_limit_hit: zSqliteBool(0),
   stop_reason: z.string().nullable(),
   title: z.string().nullable(),
-  synced_at: z.string(),
+  synced_at: z.iso.datetime(),
 })
 
 export type SessionRow = z.infer<typeof SessionRowSchema>

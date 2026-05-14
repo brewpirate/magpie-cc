@@ -39,6 +39,7 @@ type AnyZodType = z.core.$ZodType
  *
  * Supported Zod → SQLite mappings:
  * - `z.string()` → `TEXT`
+ * - `z.iso.datetime()` / `z.iso.date()` / `z.iso.time()` → `TEXT` (validated ISO 8601)
  * - `z.number()` → `REAL`; `z.number().int()` → `INTEGER`
  * - `z.boolean()` → `INTEGER` (0/1)
  * - `z.date()` → `TEXT` (ISO 8601)
@@ -171,6 +172,13 @@ function describeUnsupportedDefault(value: unknown): string {
 function resolveColumnType(name: string, inner: AnyZodType): string {
   if (isJsonColumn(inner)) return 'TEXT'
   if (inner instanceof z.ZodString) return 'TEXT'
+  if (
+    inner instanceof z.ZodISODateTime ||
+    inner instanceof z.ZodISODate ||
+    inner instanceof z.ZodISOTime
+  ) {
+    return 'TEXT'
+  }
   if (inner instanceof z.ZodNumber) {
     return isIntegerNumber(inner) ? 'INTEGER' : 'REAL'
   }

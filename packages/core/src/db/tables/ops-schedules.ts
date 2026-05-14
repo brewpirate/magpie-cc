@@ -18,9 +18,9 @@ export const OpsScheduleRowSchema = z.object({
   cwd: z.string().nullable(),
   model: z.string().nullable(),
   enabled: zSqliteBool(1),
-  next_fire_at: z.string().nullable(),
-  last_fire_at: z.string().nullable(),
-  created_at: z.string(),
+  next_fire_at: z.iso.datetime().nullable(),
+  last_fire_at: z.iso.datetime().nullable(),
+  created_at: z.iso.datetime(),
 })
 
 export type OpsScheduleRow = z.infer<typeof OpsScheduleRowSchema>

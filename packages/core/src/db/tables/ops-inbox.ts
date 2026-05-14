@@ -16,7 +16,7 @@ export const OpsInboxRowSchema = z.object({
   session_id: z.string(),
   body: z.string(),
   read: zSqliteBool(0),
-  created_at: z.string(),
+  created_at: z.iso.datetime(),
 })
 
 export type OpsInboxRow = z.infer<typeof OpsInboxRowSchema>

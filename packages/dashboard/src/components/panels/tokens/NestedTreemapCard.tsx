@@ -1,10 +1,9 @@
 import type React from 'react'
-import { useEffect, useRef, useState } from 'react'
-import { Treemap, ResponsiveContainer } from 'recharts'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ResponsiveContainer, Treemap } from 'recharts'
 import type { TreemapNode } from 'recharts'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { PanelError } from '@/components/ui/PanelError'
-import { SkeletonCard } from '@/components/ui/Skeleton'
 import {
   Select,
   SelectContent,
@@ -12,6 +11,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/Select'
+import { SkeletonCard } from '@/components/ui/Skeleton'
 import {
   useTokensByModel,
   useTokensByProject,
@@ -102,7 +102,7 @@ function useTreemapData(
     const models = (modelResult.data?.models ?? []) as ModelData[]
     return {
       data: models.map((m) => ({
-        name: m.model,
+        name: m.model.replace(/^claude-/, '').replace(/-\d{8}$/, ''),
         size:
           metric === 'effective' ? (m.effective_tokens ?? 0) : (m.tokens ?? 0),
       })),
@@ -128,7 +128,6 @@ function useTreemapData(
     }
   }
 
-  // tools — always call_count, metric dropdown has no effect
   if (toolsResult.isLoading)
     return { data: null, isLoading: true, isError: false }
   if (toolsResult.isError)
@@ -136,7 +135,7 @@ function useTreemapData(
   const tools = (toolsResult.data?.tools ?? []) as ToolData[]
   return {
     data: tools.map((t) => ({
-      name: t.tool_name,
+      name: t.tool_name.replace(/^mcp__/, 'mcp/'),
       size: t.call_count,
     })),
     isLoading: false,
@@ -153,7 +152,9 @@ interface CellProps {
   height?: number
   index?: number
   name?: string
+  value?: number
   clickable?: boolean
+  formatValue?: (value: number) => string
 }
 
 function TreemapCell({
@@ -163,9 +164,15 @@ function TreemapCell({
   height = 0,
   index = 0,
   name,
+  value,
   clickable,
+  formatValue,
 }: CellProps) {
   const colorIndex = (index % CHART_COLORS) + 1
+  const showName = width >= 48 && height >= 24 && name
+  const showValue = showName && height >= 44 && value != null && formatValue
+  const truncatedName =
+    name && name.length > 18 ? `${name.slice(0, 16)}…` : name
   return (
     <g>
       <rect
@@ -173,24 +180,52 @@ function TreemapCell({
         y={y}
         width={width}
         height={height}
+        rx={2}
+        ry={2}
         style={{
           fill: `var(--chart-${colorIndex})`,
-          opacity: clickable ? 0.85 : 1,
+          fillOpacity: clickable ? 0.85 : 0.95,
+          stroke: 'var(--card)',
+          strokeWidth: 1,
         }}
       />
-      {width >= 40 && height >= 20 && name && (
+      {showName && (
         <text
-          x={x + width / 2}
-          y={y + height / 2}
-          textAnchor="middle"
-          dominantBaseline="middle"
-          style={{ fontSize: 10, fill: 'white', pointerEvents: 'none' }}
+          x={x + 8}
+          y={y + 14}
+          style={{
+            fontSize: 11,
+            fill: 'white',
+            fontWeight: 500,
+            pointerEvents: 'none',
+          }}
         >
-          {name.length > 14 ? `${name.slice(0, 12)}…` : name}
+          {truncatedName}
+        </text>
+      )}
+      {showValue && value != null && formatValue && (
+        <text
+          x={x + 8}
+          y={y + 28}
+          style={{
+            fontSize: 10,
+            fill: 'rgba(255,255,255,0.75)',
+            fontFamily: 'var(--font-mono, monospace)',
+            pointerEvents: 'none',
+          }}
+        >
+          {formatValue(value)}
         </text>
       )}
     </g>
   )
+}
+
+const GROUPBY_LABEL: Record<GroupBy, string> = {
+  project: 'projects',
+  model: 'models',
+  sessions: 'sessions',
+  tools: 'tools',
 }
 
 export function NestedTreemapCard({
@@ -207,6 +242,10 @@ export function NestedTreemapCard({
   const [tooltipPosition, setTooltipPosition] = useState({ x: 0, y: 0 })
   const containerRef = useRef<HTMLDivElement>(null)
 
+  useEffect(() => {
+    if (activeCwd && groupBy === 'project') setGroupBy('sessions')
+  }, [activeCwd, groupBy])
+
   function handleTreemapMouseEnter(
     node: TreemapNode,
     e: React.MouseEvent<SVGGraphicsElement>,
@@ -218,21 +257,22 @@ export function NestedTreemapCard({
     setHoveredNode(node)
   }
 
-  // When a cwd filter becomes active, project view is useless — switch to sessions
-  useEffect(() => {
-    if (activeCwd && groupBy === 'project') setGroupBy('sessions')
-  }, [activeCwd, groupBy])
-
   const { data, isLoading, isError } = useTreemapData(groupBy, metric, query)
-
+  const items = useMemo(
+    () => (data ?? []).filter((item) => item.size > 0),
+    [data],
+  )
+  const isToolMode = groupBy === 'tools'
+  const formatValue = (value: number): string =>
+    isToolMode ? value.toLocaleString() : fmtTokens(value)
+  const totalSize = items.reduce((sum, item) => sum + item.size, 0)
+  const topThree = [...items].sort((a, b) => b.size - a.size).slice(0, 3)
+  const isProjectClickable = groupBy === 'project' && !!onSelectCwd
   let metricLabel: string
-  if (groupBy === 'tools') {
-    metricLabel = 'call count'
-  } else if (metric === 'effective') {
-    metricLabel = 'effective tokens'
-  } else {
-    metricLabel = 'total tokens'
-  }
+  if (isToolMode) metricLabel = 'call count'
+  else if (metric === 'effective') metricLabel = 'effective tokens'
+  else metricLabel = 'total tokens'
+  const totalLabel = isToolMode ? 'tool calls' : metricLabel
 
   const handleCellClick = (node: TreemapItem) => {
     if (
@@ -248,20 +288,51 @@ export function NestedTreemapCard({
   if (isLoading) return <SkeletonCard />
   if (isError) return <PanelError error="Failed to load treemap data" />
 
-  const items = (data ?? []).filter((item) => item.size > 0)
-  const isProjectClickable = groupBy === 'project' && !!onSelectCwd
-
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between gap-2">
-          <CardTitle>Token Spread</CardTitle>
-          <div className="flex items-center gap-2">
+    <Card className="flex flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle>Token spread</CardTitle>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              {items.length} {GROUPBY_LABEL[groupBy]} · size = {metricLabel}
+              {isProjectClickable && ' · click to filter'}
+            </p>
+          </div>
+          <div className="flex shrink-0 items-baseline gap-3">
+            <div className="text-right">
+              <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+                {formatValue(totalSize)}
+              </p>
+              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                total {totalLabel}
+              </p>
+            </div>
+          </div>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Select
+            value={groupBy}
+            onValueChange={(v) => setGroupBy(v as GroupBy)}
+          >
+            <SelectTrigger className="h-7 w-32 text-xs">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="project" disabled={!!activeCwd}>
+                Project
+              </SelectItem>
+              <SelectItem value="model">Model</SelectItem>
+              <SelectItem value="sessions">Sessions</SelectItem>
+              <SelectItem value="tools">Tools</SelectItem>
+            </SelectContent>
+          </Select>
+          {!isToolMode && (
             <Select
               value={metric}
               onValueChange={(v) => setMetric(v as Metric)}
             >
-              <SelectTrigger className="w-36 h-7 text-xs">
+              <SelectTrigger className="h-7 w-40 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -269,75 +340,107 @@ export function NestedTreemapCard({
                 <SelectItem value="total">Total tokens</SelectItem>
               </SelectContent>
             </Select>
-            <Select
-              value={groupBy}
-              onValueChange={(v) => setGroupBy(v as GroupBy)}
+          )}
+        </div>
+      </CardHeader>
+
+      {items.length === 0 ? (
+        <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
+          No data for this range
+        </div>
+      ) : (
+        <div ref={containerRef} className="relative">
+          <ResponsiveContainer width="100%" height={280}>
+            <Treemap
+              data={items}
+              dataKey="size"
+              nameKey="name"
+              aspectRatio={4 / 3}
+              content={
+                <TreemapCell
+                  clickable={isProjectClickable}
+                  formatValue={formatValue}
+                />
+              }
+              onClick={(node) =>
+                handleCellClick(node as unknown as TreemapItem)
+              }
+              onMouseEnter={handleTreemapMouseEnter}
+              onMouseLeave={() => setHoveredNode(null)}
+              style={isProjectClickable ? { cursor: 'pointer' } : undefined}
+            />
+          </ResponsiveContainer>
+          {hoveredNode && (
+            <div
+              className="pointer-events-none absolute z-10 rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md"
+              style={{
+                left: tooltipPosition.x + 12,
+                top: tooltipPosition.y - 8,
+                transform: 'translateY(-100%)',
+              }}
             >
-              <SelectTrigger className="w-28 h-7 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="project" disabled={!!activeCwd}>
-                  Project
-                </SelectItem>
-                <SelectItem value="model">Model</SelectItem>
-                <SelectItem value="sessions">Sessions</SelectItem>
-                <SelectItem value="tools">Tools</SelectItem>
-              </SelectContent>
-            </Select>
+              <p className="font-mono text-foreground text-xs">
+                {hoveredNode.name}
+              </p>
+              {hoveredNode.sublabel != null && (
+                <p className="font-mono text-[10px] text-muted-foreground">
+                  {String(hoveredNode.sublabel)}
+                </p>
+              )}
+              <p className="mt-1 font-mono text-foreground">
+                {formatValue(Number(hoveredNode.value) || 0)}
+              </p>
+              {totalSize > 0 && (
+                <p className="font-mono text-[10px] text-muted-foreground">
+                  {(
+                    ((Number(hoveredNode.value) || 0) / totalSize) *
+                    100
+                  ).toFixed(1)}
+                  % of total
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {topThree.length > 0 && (
+        <div className="mt-3 border-border border-t pt-3">
+          <div className="mb-1.5 flex items-baseline justify-between">
+            <p className="kicker">Top 3</p>
+            <p className="font-mono text-[10px] text-muted-foreground">
+              of {items.length}
+            </p>
+          </div>
+          <div className="space-y-1">
+            {topThree.map((item, index) => {
+              const colorIndex = (index % CHART_COLORS) + 1
+              const share = totalSize > 0 ? (item.size / totalSize) * 100 : 0
+              return (
+                <div
+                  key={`${item.name}-${item.size}`}
+                  className="flex items-center gap-2 font-mono text-[10px]"
+                >
+                  <span
+                    aria-hidden
+                    className="size-2 shrink-0 rounded-sm"
+                    style={{ background: `var(--chart-${colorIndex})` }}
+                  />
+                  <span className="truncate text-foreground" title={item.name}>
+                    {item.name}
+                  </span>
+                  <span className="ml-auto text-muted-foreground tabular-nums">
+                    {formatValue(item.size)}
+                  </span>
+                  <span className="w-9 text-right text-foreground tabular-nums">
+                    {share.toFixed(0)}%
+                  </span>
+                </div>
+              )
+            })}
           </div>
         </div>
-        <p className="text-xs text-muted-foreground">
-          Size = {metricLabel}
-          {isProjectClickable && ' · click to filter'}
-        </p>
-      </CardHeader>
-      <CardContent>
-        {items.length === 0 ? (
-          <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
-            No data for this range
-          </div>
-        ) : (
-          <div ref={containerRef} className="relative">
-            <ResponsiveContainer width="100%" height={280}>
-              <Treemap
-                data={items}
-                dataKey="size"
-                nameKey="name"
-                content={<TreemapCell clickable={isProjectClickable} />}
-                onClick={(node) =>
-                  handleCellClick(node as unknown as TreemapItem)
-                }
-                onMouseEnter={handleTreemapMouseEnter}
-                onMouseLeave={() => setHoveredNode(null)}
-                style={isProjectClickable ? { cursor: 'pointer' } : undefined}
-              />
-            </ResponsiveContainer>
-            {hoveredNode && (
-              <div
-                className="pointer-events-none absolute z-10 rounded-md border border-border bg-card px-3 py-2 text-xs shadow-lg"
-                style={{
-                  left: tooltipPosition.x + 12,
-                  top: tooltipPosition.y - 8,
-                  transform: 'translateY(-100%)',
-                }}
-              >
-                <p className="font-medium text-foreground">
-                  {hoveredNode.name}
-                </p>
-                {hoveredNode.sublabel != null && (
-                  <p className="text-muted-foreground">
-                    {String(hoveredNode.sublabel)}
-                  </p>
-                )}
-                <p className="text-foreground">
-                  {fmtTokens(hoveredNode.value)}
-                </p>
-              </div>
-            )}
-          </div>
-        )}
-      </CardContent>
+      )}
     </Card>
   )
 }

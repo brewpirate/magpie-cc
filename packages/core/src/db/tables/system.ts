@@ -8,7 +8,7 @@ import { createInsertSchema, createUpdateSchema, zodToSqliteDDL } from 'zqlite'
 export const SystemStateRowSchema = z.object({
   key: z.string(),
   value: z.string().nullable(),
-  updated_at: z.string(),
+  updated_at: z.iso.datetime(),
 })
 
 export type SystemStateRow = z.infer<typeof SystemStateRowSchema>
@@ -35,7 +35,7 @@ export const LiveSessionStateRowSchema = z.object({
   session_id: z.string(),
   state: z.string().nullable(),
   current_tool: z.string().nullable(),
-  updated_at: z.string(),
+  updated_at: z.iso.datetime(),
 })
 
 export type LiveSessionStateRow = z.infer<typeof LiveSessionStateRowSchema>
@@ -89,7 +89,7 @@ export const ActivityRowSchema = z.object({
   event_type: z.string(),
   detail: z.string().nullable(),
   metadata: z.string().nullable(),
-  created_at: z.string(),
+  created_at: z.iso.datetime(),
 })
 
 export type ActivityRow = z.infer<typeof ActivityRowSchema>

@@ -10,7 +10,7 @@ export const McpStatRowSchema = z.object({
   tools: z.number().int().nullable(),
   total_tokens: z.number().int().nullable(),
   error: z.string().nullable(),
-  measured_at: z.string(),
+  measured_at: z.iso.datetime(),
 })
 
 export type McpStatRow = z.infer<typeof McpStatRowSchema>
@@ -37,7 +37,7 @@ export const McpSchemaRowSchema = z.object({
   tool: z.string(),
   schema_json: z.string().nullable(),
   tokens: z.number().int().nullable(),
-  collected_at: z.string(),
+  collected_at: z.iso.datetime(),
 })
 
 export type McpSchemaRow = z.infer<typeof McpSchemaRowSchema>

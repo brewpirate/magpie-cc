@@ -11,8 +11,8 @@ export const OpsDecisionRowSchema = z.object({
   prompt: z.string(),
   status: z.enum(['pending', 'answered', 'dismissed']).default('pending'),
   answer: z.string().nullable(),
-  created_at: z.string(),
-  answered_at: z.string().nullable(),
+  created_at: z.iso.datetime(),
+  answered_at: z.iso.datetime().nullable(),
 })
 
 export type OpsDecisionRow = z.infer<typeof OpsDecisionRowSchema>

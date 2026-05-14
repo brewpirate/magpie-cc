@@ -15,8 +15,8 @@ export const SubagentSessionRowSchema = z.object({
   description: z.string().nullable(),
   cwd: z.string().nullable(),
   model: z.string().nullable(),
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
   input_tokens: z.number().int().default(0),
   output_tokens: z.number().int().default(0),
   cache_read_tokens: z.number().int().default(0),
@@ -28,7 +28,7 @@ export const SubagentSessionRowSchema = z.object({
   event_count: z.number().int().default(0),
   jsonl_path: z.string(),
   file_mtime_ms: z.number().default(0),
-  synced_at: z.string(),
+  synced_at: z.iso.datetime(),
 })
 
 export type SubagentSessionRow = z.infer<typeof SubagentSessionRowSchema>

@@ -9,7 +9,7 @@ export const ToolCallRowSchema = z.object({
   session_id: z.string(),
   tool_use_id: z.string(),
   tool_name: z.string(),
-  ts: z.string(),
+  ts: z.iso.datetime(),
   duration_ms: z.number().int().nullable(),
   error: z.string().nullable(),
 })

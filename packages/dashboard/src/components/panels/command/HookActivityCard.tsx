@@ -4,55 +4,149 @@ import { useHookActivity } from '@/hooks/useQueries'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
+interface HookActivityRow {
+  hook_name: string | null
+  plugin_name: string | null
+  date: string
+  fires: number
+}
+
+interface HookActivityResponse {
+  totalFires: number
+  uniqueSessions?: number
+  daily: HookActivityRow[]
+}
+
+const HOOK_EVENT_LABEL: Record<string, string> = {
+  registered: 'Registered',
+  execution_start: 'Started',
+  execution_complete: 'Completed',
+}
+
+const HOOK_EVENT_TONE: Record<string, string> = {
+  registered: 'bg-muted-foreground/60',
+  execution_start: 'bg-primary/70',
+  execution_complete: 'bg-status-green/70',
+}
+
 /**
- * Shows total hook fires and a per-hook-name breakdown for the selected range.
+ * Shows total hook fires plus a per-event-type breakdown and per-plugin
+ * attribution where available. Hook OTEL events come in three flavours —
+ * registered, execution_start, execution_complete — so this collapses
+ * across the date dimension to show a meaningful totals view.
  */
 export function HookActivityCard({ range }: { range: Range }) {
   const { data, isLoading } = useHookActivity(range)
   if (isLoading) return <SkeletonCard />
-  const d = data as
-    | {
-        totalFires: number
-        daily: Array<{ hook_name: string; date: string; fires: number }>
-      }
-    | undefined
-  if (!d || d.totalFires === 0)
+  const response = data as HookActivityResponse | undefined
+  const rows = response?.daily ?? []
+  const totalFires = response?.totalFires ?? 0
+  const uniqueSessions = response?.uniqueSessions ?? 0
+
+  if (totalFires === 0) {
     return (
-      <Card className="h-full">
-        <CardHeader>
+      <Card className="flex h-full flex-col">
+        <CardHeader className="mb-3">
           <CardTitle>Hook Activity</CardTitle>
         </CardHeader>
         <EmptyState
           message="No hook data"
-          detail="Enable OTEL to see hook execution data."
+          detail="No hook events in this range."
         />
       </Card>
     )
+  }
+
+  const byEvent = new Map<string, number>()
+  for (const row of rows) {
+    const key = row.hook_name ?? 'unknown'
+    byEvent.set(key, (byEvent.get(key) ?? 0) + row.fires)
+  }
+  const sortedEvents = Array.from(byEvent.entries()).sort(
+    ([, a], [, b]) => b - a,
+  )
+  const maxEvent = sortedEvents[0]?.[1] ?? 1
+
+  const byPlugin = new Map<string, number>()
+  for (const row of rows) {
+    if (row.plugin_name) {
+      byPlugin.set(
+        row.plugin_name,
+        (byPlugin.get(row.plugin_name) ?? 0) + row.fires,
+      )
+    }
+  }
+  const sortedPlugins = Array.from(byPlugin.entries()).sort(
+    ([, a], [, b]) => b - a,
+  )
+
   return (
-    <Card className="h-full">
-      <CardHeader>
-        <CardTitle>Hook Activity</CardTitle>
-      </CardHeader>
-      <p className="mb-3 font-bold font-mono text-2xl text-foreground">
-        {d.totalFires}{' '}
-        <span className="text-sm text-muted-foreground">fires</span>
-      </p>
-      <div className="space-y-1 text-xs">
-        {Object.entries(
-          d.daily.reduce((acc: Record<string, number>, r) => {
-            acc[r.hook_name] = (acc[r.hook_name] ?? 0) + r.fires
-            return acc
-          }, {}),
-        ).map(([name, fires]) => (
-          <div
-            key={name}
-            className="flex justify-between text-muted-foreground"
-          >
-            <span className="truncate font-mono">{name}</span>
-            <span className="ml-4 font-mono text-foreground">{fires}</span>
+    <Card className="flex h-full flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle>Hook Activity</CardTitle>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              {uniqueSessions > 0
+                ? `${uniqueSessions} session${uniqueSessions === 1 ? '' : 's'}`
+                : 'aggregated'}
+            </p>
           </div>
-        ))}
+          <div className="text-right">
+            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+              {totalFires.toLocaleString()}
+            </p>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              fires
+            </p>
+          </div>
+        </div>
+      </CardHeader>
+
+      <div className="space-y-2">
+        {sortedEvents.map(([eventName, fires]) => {
+          const share = (fires / totalFires) * 100
+          const barWidth = (fires / maxEvent) * 100
+          const tone = HOOK_EVENT_TONE[eventName] ?? 'bg-muted-foreground/60'
+          const label = HOOK_EVENT_LABEL[eventName] ?? eventName
+          return (
+            <div key={eventName} className="space-y-1">
+              <div className="flex items-baseline justify-between font-mono text-xs">
+                <span className="text-foreground">{label}</span>
+                <span className="text-muted-foreground">
+                  <span className="text-foreground">{fires}</span>
+                  <span className="ml-2 text-[10px]">{share.toFixed(0)}%</span>
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className={`h-full rounded-full ${tone}`}
+                  style={{ width: `${barWidth}%` }}
+                />
+              </div>
+            </div>
+          )
+        })}
       </div>
+
+      {sortedPlugins.length > 0 && (
+        <div className="mt-4 border-border border-t pt-3">
+          <p className="kicker mb-2">By plugin</p>
+          <div className="space-y-1">
+            {sortedPlugins.map(([name, fires]) => (
+              <div
+                key={name}
+                className="flex items-baseline justify-between font-mono text-[10px]"
+              >
+                <span className="truncate text-muted-foreground" title={name}>
+                  {name}
+                </span>
+                <span className="text-foreground">{fires}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </Card>
   )
 }

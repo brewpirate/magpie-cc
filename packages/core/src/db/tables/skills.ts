@@ -1,5 +1,10 @@
 import { z } from 'zod'
-import { createInsertSchema, createUpdateSchema, zodToSqliteDDL } from 'zqlite'
+import {
+  createInsertSchema,
+  createUpdateSchema,
+  zodToSqliteDDL,
+  zSqliteBool,
+} from 'zqlite'
 
 /**
  * Row schema for the `skills` table. One row per Claude Code skill discovered
@@ -16,9 +21,9 @@ export const SkillRowSchema = z.object({
   // sync_skills.ts can ever assign — the previous z.string().default('review')
   // would have silently accepted a stale value if a future writer drifted.
   autonomy_level: z.enum(['auto', 'review', 'manual']).default('review'),
-  user_invocable: z.number().int().default(0),
+  user_invocable: zSqliteBool(0),
   script_count: z.number().int().default(0),
-  last_modified: z.string().nullable(),
+  last_modified: z.iso.datetime().nullable(),
 })
 
 export type SkillRow = z.infer<typeof SkillRowSchema>

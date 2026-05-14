@@ -80,18 +80,21 @@ describe("GET /:id/timeline", () => {
     expect(res.status).toBe(422);
   });
 
-  test("malformed ts on tool_call is skipped, not propagated as NaN", async () => {
+  test("500 when a tool_calls row has malformed ts (z.iso.datetime contract)", async () => {
+    // `ts` is `z.iso.datetime()` in the row schema (migrated from `z.string()`),
+    // so a non-ISO value fails the array parse and the timeline route surfaces
+    // it as 500 — matching the existing strict-contract behavior for bad
+    // duration_ms below. Production ingest writes timestamps via
+    // `new Date().toISOString()`, so this case should not occur in practice.
     const db = newMemoryDb();
     seedSession(db);
     insertTool(db, { tool_use_id: "tu_good", tool_name: "Bash", ts: "2026-04-30T10:00:01Z", duration_ms: 100 });
     insertTool(db, { tool_use_id: "tu_bad", tool_name: "Bash", ts: "not-a-date", duration_ms: 100 });
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as { main_lane: Array<{ tool_use_id: string; timestamp_ms: number }> };
-    expect(body.main_lane).toHaveLength(1);
-    expect(body.main_lane[0]!.tool_use_id).toBe("tu_good");
-    expect(Number.isFinite(body.main_lane[0]!.timestamp_ms)).toBe(true);
+    expect(res.status).toBe(500);
+    const body = await res.json() as { error: string };
+    expect(body.error).toMatch(/tool_calls row validation failed/i);
   });
 
   test("lane dispatch: Agent/Task → agent_lanes, Skill → skill_markers, others → main_lane", async () => {
