@@ -9,6 +9,7 @@ import {
   Wrench,
 } from 'lucide-react'
 import { useTags } from '@/hooks/useQueries'
+import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
 
 const ITEM_CLASS =
   'flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm text-muted-foreground aria-selected:bg-muted aria-selected:text-foreground'
@@ -27,7 +28,9 @@ export function CommandPalette({
   onClose: () => void
 }) {
   const navigate = useNavigate()
-  const pathname = useRouterState({ select: (s) => s.location.pathname })
+  const pathname = useRouterState({
+    select: (routerState) => routerState.location.pathname,
+  })
   const sessionIdMatch = SESSION_DETAIL_RE.exec(pathname)
   const currentSessionId = sessionIdMatch?.[1] ?? null
   const { data: tagsData } = useTags()
@@ -104,21 +107,24 @@ export function CommandPalette({
                   heading="Find sessions by tag"
                   className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:text-muted-foreground"
                 >
-                  {tags.map((t) => (
+                  {tags.map((tag) => (
                     <Command.Item
-                      key={t.tag_id}
-                      value={`tag ${t.name} ${t.slug}`}
+                      key={tag.tag_id}
+                      value={`tag ${tag.name} ${tag.slug}`}
                       onSelect={() => {
                         navigate({
                           to: '/sessions',
-                          search: { range: '7d', tag: t.slug },
+                          search: {
+                            range: DEFAULT_SESSION_RANGE,
+                            tag: tag.slug,
+                          },
                         })
                         onClose()
                       }}
                       className={ITEM_CLASS}
                     >
                       <TagIcon size={14} className="shrink-0" />
-                      {t.name}
+                      {tag.name}
                     </Command.Item>
                   ))}
                 </Command.Group>
