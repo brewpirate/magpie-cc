@@ -12,6 +12,10 @@ import {
 } from 'recharts'
 import type { SessionEvent } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
+import {
+  COMPACTION_MIN_DROP_FRACTION,
+  COMPACTION_MIN_DROP_TOKENS,
+} from '@/lib/session-heuristics'
 
 interface ContextSlice {
   key: 'system' | 'messages' | 'buffer' | 'free'
@@ -91,12 +95,6 @@ interface AutocompactDrop {
   peakBefore: number
 }
 
-/** Minimum absolute drop (tokens) between two consecutive events to register as a compaction. */
-const AUTOCOMPACT_MIN_DROP_TOKENS = 50_000
-
-/** Minimum proportional drop (0-1) to register — guards against routine context churn. */
-const AUTOCOMPACT_MIN_DROP_FRACTION = 0.4
-
 /** Peak threshold above which an autocompact event proves 1M-mode (no other window holds that much). */
 const LARGE_WINDOW_AUTOCOMPACT_FLOOR = 800_000
 
@@ -112,8 +110,8 @@ export function findAutocompactDrops(
     const curr = series[i].total
     const dropAmount = prev - curr
     if (
-      dropAmount >= AUTOCOMPACT_MIN_DROP_TOKENS &&
-      dropAmount >= prev * AUTOCOMPACT_MIN_DROP_FRACTION
+      dropAmount >= COMPACTION_MIN_DROP_TOKENS &&
+      dropAmount >= prev * COMPACTION_MIN_DROP_FRACTION
     ) {
       drops.push({ peakBefore: prev })
     }

@@ -34,6 +34,13 @@ function shellQuote(s: string): string {
 const SID_KEY = 'cc-terminal-sid'
 const THEME_KEY = 'cc-terminal-theme'
 
+/** Port the Bun dev server listens on for the dashboard SPA. */
+const DEV_DASHBOARD_PORT = '5173'
+
+/** Where the API server listens during dev — terminal WS bypasses the dev
+ *  server's proxy and connects to the API directly. */
+const DEV_API_HOST = '127.0.0.1:8765'
+
 function getOrCreateSid(): string {
   let sid = localStorage.getItem(SID_KEY)
   if (!sid) {
@@ -291,7 +298,9 @@ function TerminalPage() {
     // bypass the proxy and connect directly. In production both are served
     // from the same origin, so `window.location.host` is correct.
     const wsHost =
-      window.location.port === '5173' ? '127.0.0.1:8765' : window.location.host
+      window.location.port === DEV_DASHBOARD_PORT
+        ? DEV_API_HOST
+        : window.location.host
     const wsScheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
     const wsUrl = `${wsScheme}//${wsHost}/ws/terminal?sid=${encodeURIComponent(sid)}${totpParam}`
     const ws = new WebSocket(wsUrl)
