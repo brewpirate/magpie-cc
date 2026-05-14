@@ -25,9 +25,30 @@ const StatsByProjectRowSchema = z.object({
  * function takes more than two parameters; `hasErrors` is the boolean form
  * of the route's `has_errors` query param, normalised at the route boundary.
  */
+/**
+ * Sort order for {@link listSessions}.
+ *
+ * - `recent` (default): newest started_at first — the existing dashboard
+ *    behaviour that callers without an explicit sort still depend on.
+ * - `duration_desc`: longest sessions first (NULL durations sink to the end).
+ *    Drives the "Longest session" stat tile.
+ * - `tokens_desc`: highest total_tokens first. Drives the "Heaviest session"
+ *    stat tile when we add it.
+ */
+export type SessionSort = 'recent' | 'duration_desc' | 'tokens_desc'
+
+/**
+ * Sessions endpoint accepts {@link Range} plus `'all'` for all-time queries.
+ * Matches the `ProjectRange` extension pattern in `routes/projects.ts`.
+ * Used by the longest-session / heaviest-session highlight tiles where
+ * the user's actual outliers are usually older than the standard 30d
+ * window.
+ */
+export type SessionsRange = Range | 'all'
+
 export interface ListSessionsOpts {
   db: Database
-  range: Range
+  range: SessionsRange
   page: number
   limit: number
   source?: string
@@ -38,6 +59,8 @@ export interface ListSessionsOpts {
    * match). Empty/undefined disables tag filtering. Issue #113.
    */
   tagSlugs?: string[]
+  /** Sort order — defaults to `recent`. */
+  sort?: SessionSort
 }
 
 /**
@@ -95,16 +118,39 @@ export interface ByProjectResult {
  * Returns the total row count alongside the page slice so callers can render
  * pagination without a follow-up request.
  */
+/** Whitelist of ORDER BY clauses keyed by {@link SessionSort}. Keeping the
+ *  mapping in code (not interpolated) keeps the path safe from SQL injection
+ *  even when the caller passes the sort value straight through.
+ *
+ *  Duration is computed from `started_at` / `ended_at` rather than the
+ *  `duration_ms` column — the latter exists in the schema but is never
+ *  populated by sync. NULL-ended (still-running) sessions get 0 so they
+ *  sink under any completed session. */
+const SORT_CLAUSES: Record<SessionSort, string> = {
+  recent: 'ORDER BY s.started_at DESC',
+  duration_desc: `ORDER BY (
+    CASE WHEN s.ended_at IS NULL THEN 0
+         ELSE julianday(s.ended_at) - julianday(s.started_at)
+    END
+  ) DESC`,
+  tokens_desc: 'ORDER BY s.total_tokens DESC',
+}
+
 export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
-  const { db, range, page, limit, source, model, hasErrors, tagSlugs } = opts
+  const { db, range, page, limit, source, model, hasErrors, tagSlugs, sort } =
+    opts
   const offset = (page - 1) * limit
+  const orderBy = SORT_CLAUSES[sort ?? 'recent']
 
   // Note: every column SELECTed here must end up on a row that satisfies
   // SessionSchema at the route boundary. user_title comes from the LEFT
   // JOIN; tags are stitched in by `attachTagsToSessions` below.
   // All filter columns live on `sessions`, so bare names are unambiguous
-  // even after the LEFT JOIN to ops_session_overrides below.
-  const conditions: string[] = [dateFilterFor(range, 'started_at')]
+  // even after the LEFT JOIN to ops_session_overrides below. `all` skips
+  // the date filter entirely so highlight tiles can surface lifetime
+  // outliers, not just the recent window.
+  const conditions: string[] =
+    range === 'all' ? [] : [dateFilterFor(range, 'started_at')]
   const args: (string | number)[] = []
 
   if (source) {
@@ -135,7 +181,10 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
     )
     args.push(...tagSlugs, tagSlugs.length)
   }
-  const where = `WHERE ${conditions.join(' AND ')}`
+  // `WHERE 1=1` keeps the clause valid when range='all' with no other
+  // filters — saves a conditional WHERE-vs-no-WHERE branch downstream.
+  const where =
+    conditions.length === 0 ? 'WHERE 1=1' : `WHERE ${conditions.join(' AND ')}`
 
   const total = CountRowSchema.parse(
     db.prepare(`SELECT COUNT(*) AS n FROM sessions s ${where}`).get(...args),
@@ -150,7 +199,7 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
        FROM sessions s
        LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
        ${where}
-       ORDER BY s.started_at DESC
+       ${orderBy}
        LIMIT ? OFFSET ?`,
     )
     .all(...args, limit, offset) as Array<{ session_id: string }>

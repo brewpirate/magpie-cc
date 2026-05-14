@@ -9,6 +9,7 @@ import { EditAcceptanceCard } from '@/components/panels/command/EditAcceptanceCa
 import { HookActivityCard } from '@/components/panels/command/HookActivityCard'
 import { KpiRow } from '@/components/panels/command/KpiRow'
 import { LiveSessionsCard } from '@/components/panels/command/LiveSessionsCard'
+import { LongestSessionTile } from '@/components/panels/main/LongestSessionTile'
 import { PressurePanel } from '@/components/panels/command/PressurePanel'
 import { ProductivityCard } from '@/components/panels/command/ProductivityCard'
 import { ProjectBreakdownCard } from '@/components/panels/command/ProjectBreakdownCard'
@@ -74,6 +75,15 @@ function CommandPage() {
           </div>
           <div className="col-span-12 lg:col-span-7">
             <LiveSessionsCard />
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <SectionLabel label="Highlights" hint="all time" />
+        <div className="grid grid-cols-12 gap-4">
+          <div className="col-span-12 sm:col-span-6 xl:col-span-4">
+            <LongestSessionTile range="all" />
           </div>
         </div>
       </section>
