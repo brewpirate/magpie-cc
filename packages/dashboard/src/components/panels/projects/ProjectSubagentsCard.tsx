@@ -1,18 +1,14 @@
-import type { ProjectSubagentTypeRow } from '@/lib/schemas'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
 import { useProjectSubagents } from '@/hooks/useQueries'
-
-function formatTokens(value: number): string {
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1_000) return `${(value / 1_000).toFixed(0)}k`
-  return String(value)
-}
+import { fmtTokens } from '@/lib/format'
+import type { ProjectSubagentTypeRow } from '@/lib/schemas'
 
 /**
- * Subagent invocation breakdown for this project. Shows which agent types
- * this project leans on most heavily, and how token-hungry each type is —
- * useful for understanding multi-agent cost structure and delegation patterns.
+ * Subagent invocation breakdown for this project. The headline is total
+ * invocations; rows are ranked by count with bars proportional to the
+ * top type, plus avg-tokens-per-call as the secondary read.
  */
 export function ProjectSubagentsCard({
   hash,
@@ -22,57 +18,81 @@ export function ProjectSubagentsCard({
   range: string
 }) {
   const { data, isLoading } = useProjectSubagents(hash, range)
-
   if (isLoading) return <SkeletonCard />
 
-  const byType = data?.by_type ?? []
+  const byType = (data?.by_type ?? []) as ProjectSubagentTypeRow[]
   const totalCount = data?.total_count ?? 0
-
-  if (byType.length === 0) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Subagents</CardTitle>
-        </CardHeader>
-        <p className="py-6 text-center text-muted-foreground text-xs">
-          No subagent sessions in this range
-        </p>
-      </Card>
-    )
-  }
-
-  const maxCount = Math.max(
-    ...byType.map((row: ProjectSubagentTypeRow) => row.count),
-  )
+  const totalTokens = byType.reduce((sum, r) => sum + r.total_tokens, 0)
+  const maxCount = byType.reduce((max, r) => Math.max(max, r.count), 1)
+  const top = byType[0]
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Subagents</CardTitle>
-        <span className="text-muted-foreground text-xs">
-          {totalCount} total invocations
-        </span>
-      </CardHeader>
-      <div className="space-y-2 pt-2">
-        {byType.map((row: ProjectSubagentTypeRow) => (
-          <div key={row.agent_type} className="space-y-0.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-mono text-foreground truncate max-w-48">
-                {row.agent_type}
-              </span>
-              <span className="text-muted-foreground shrink-0 pl-2">
-                {row.count}× · {formatTokens(row.avg_tokens)} avg
-              </span>
-            </div>
-            <div className="h-1 rounded-full bg-muted overflow-hidden">
-              <div
-                className="h-full rounded-full bg-primary"
-                style={{ width: `${(row.count / maxCount) * 100}%` }}
-              />
-            </div>
+    <Card className="flex h-full flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle>Subagents</CardTitle>
+            <p className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground">
+              {byType.length} type{byType.length === 1 ? '' : 's'}
+              {top && (
+                <>
+                  {' '}
+                  · top:{' '}
+                  <span className="text-foreground">{top.agent_type}</span>
+                </>
+              )}
+            </p>
           </div>
-        ))}
-      </div>
+          <div className="text-right">
+            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+              {totalCount}
+            </p>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              invocations · {fmtTokens(totalTokens)}
+            </p>
+          </div>
+        </div>
+      </CardHeader>
+
+      {byType.length === 0 ? (
+        <EmptyState message="No subagent sessions in this range" />
+      ) : (
+        <div className="space-y-1.5">
+          {byType.map((row, index) => (
+            <div
+              key={row.agent_type}
+              className="rounded-md px-2 py-1 transition-colors hover:bg-muted/40"
+            >
+              <div className="mb-1 flex items-baseline justify-between gap-2 font-mono text-xs">
+                <span
+                  className="min-w-0 truncate text-foreground"
+                  title={row.agent_type}
+                >
+                  {row.agent_type}
+                </span>
+                <span className="shrink-0 tabular-nums text-foreground">
+                  {row.count}×
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className={cn(
+                    'h-full rounded-full',
+                    index === 0 ? 'bg-primary' : 'bg-secondary',
+                  )}
+                  style={{
+                    width: `${((row.count / maxCount) * 100).toFixed(1)}%`,
+                  }}
+                />
+              </div>
+              <div className="mt-1 flex gap-x-3 font-mono text-[10px] text-muted-foreground">
+                <span>{fmtTokens(row.avg_tokens)} avg</span>
+                <span>{fmtTokens(row.total_tokens)} total</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </Card>
   )
 }

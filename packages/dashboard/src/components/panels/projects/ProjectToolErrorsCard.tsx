@@ -1,16 +1,15 @@
-import type { ProjectToolErrorRow } from '@/lib/schemas'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
 import { useProjectToolErrors } from '@/hooks/useQueries'
-
-function formatPercent(rate: number): string {
-  return `${(rate * 100).toFixed(1)}%`
-}
+import { shortenToolName } from '@/lib/format'
+import { errorRateTone } from '@/lib/tone'
+import type { ProjectToolErrorRow } from '@/lib/schemas'
 
 /**
- * Tools ranked by error count for this project. Complements the call-volume
- * ranking in ProjectToolsCard — a rarely-used tool with high error rate
- * would be buried there but surfaces prominently here.
+ * Tools ranked by error count for this project. A rarely-used tool with a
+ * high error rate is buried in the call-volume ranking — here it surfaces.
+ * Bars are normalised to the worst offender; the rate is tone-coded.
  */
 export function ProjectToolErrorsCard({
   hash,
@@ -20,57 +19,81 @@ export function ProjectToolErrorsCard({
   range: string
 }) {
   const { data, isLoading } = useProjectToolErrors(hash, range)
-
   if (isLoading) return <SkeletonCard />
 
-  const tools = data?.tools ?? []
-
-  if (tools.length === 0) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Tool Errors</CardTitle>
-        </CardHeader>
-        <p className="py-6 text-center text-muted-foreground text-xs">
-          No tool errors in this range
-        </p>
-      </Card>
-    )
-  }
-
-  const maxErrors = Math.max(
-    ...tools.map((tool: ProjectToolErrorRow) => tool.error_count),
-  )
+  const tools = (data?.tools ?? []) as ProjectToolErrorRow[]
+  const totalErrors = tools.reduce((sum, t) => sum + t.error_count, 0)
+  const totalCalls = tools.reduce((sum, t) => sum + t.total_calls, 0)
+  const overallRate = totalCalls > 0 ? totalErrors / totalCalls : 0
+  const maxErrors = tools.reduce((max, t) => Math.max(max, t.error_count), 1)
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Tool Errors</CardTitle>
-        <span className="text-muted-foreground text-xs">
-          {tools.length} tools with errors
-        </span>
-      </CardHeader>
-      <div className="space-y-2 pt-2">
-        {tools.map((tool: ProjectToolErrorRow) => (
-          <div key={tool.tool_name} className="space-y-0.5">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-mono text-foreground truncate max-w-48">
-                {tool.tool_name}
-              </span>
-              <span className="text-muted-foreground shrink-0 pl-2">
-                {tool.error_count} err · {formatPercent(tool.error_rate)} ·{' '}
-                {tool.total_calls} calls
-              </span>
-            </div>
-            <div className="h-1 rounded-full bg-muted overflow-hidden">
-              <div
-                className="h-full rounded-full bg-status-red"
-                style={{ width: `${(tool.error_count / maxErrors) * 100}%` }}
-              />
-            </div>
+    <Card className="flex h-full flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <CardTitle>Tool Errors</CardTitle>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              {tools.length} tool{tools.length === 1 ? '' : 's'} with errors ·{' '}
+              {totalCalls.toLocaleString()} calls
+            </p>
           </div>
-        ))}
-      </div>
+          <div className="text-right">
+            <p
+              className={cn(
+                'font-bold font-mono text-3xl leading-none tabular-nums',
+                errorRateTone(overallRate, 'text-status-green'),
+              )}
+            >
+              {totalErrors}
+            </p>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              errors · {(overallRate * 100).toFixed(1)}%
+            </p>
+          </div>
+        </div>
+      </CardHeader>
+
+      {tools.length === 0 ? (
+        <EmptyState message="No tool errors in this range" />
+      ) : (
+        <div className="space-y-2">
+          {tools.map((tool) => (
+            <div key={tool.tool_name} className="space-y-1">
+              <div className="flex items-baseline justify-between gap-2 font-mono text-xs">
+                <span
+                  className="min-w-0 truncate text-foreground"
+                  title={tool.tool_name}
+                >
+                  {shortenToolName(tool.tool_name)}
+                </span>
+                <span className="shrink-0 tabular-nums">
+                  <span className="text-foreground">{tool.error_count}</span>
+                  <span
+                    className={cn(
+                      'ml-2',
+                      errorRateTone(tool.error_rate, 'text-muted-foreground'),
+                    )}
+                  >
+                    {(tool.error_rate * 100).toFixed(1)}%
+                  </span>
+                </span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-status-red/70"
+                  style={{
+                    width: `${((tool.error_count / maxErrors) * 100).toFixed(1)}%`,
+                  }}
+                />
+              </div>
+              <div className="font-mono text-[10px] text-muted-foreground">
+                {tool.total_calls.toLocaleString()} calls
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </Card>
   )
 }

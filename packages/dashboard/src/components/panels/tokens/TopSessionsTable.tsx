@@ -8,7 +8,14 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useSessionDetails, useTokensSessions } from '@/hooks/useQueries'
 import type { TokensQuery, TokensSessionRow, TokensSort } from '@/lib/api'
-import { fmtCost, fmtTokens } from '@/lib/format'
+import {
+  fmtCost,
+  fmtTokens,
+  shortCwd,
+  shortModel,
+  splitCwd,
+} from '@/lib/format'
+import { cacheRoiTone, effectiveTokensTone } from '@/lib/tone'
 
 const COLS: Array<{
   key: TokensSort
@@ -25,6 +32,8 @@ const LOW_OUTPUT_DENSITY_THRESHOLD = 0.05
 const PAGE_SIZE = 10
 const OUTLIER_COST_MULTIPLIER = 3
 
+// Compact "when" — bare unit, no "ago" suffix (the column header carries the
+// meaning). Distinct from the shared `relTime` which appends " ago".
 function fmtWhen(ts: string | null): string {
   if (!ts) return '—'
   const d = Date.now() - new Date(ts).getTime()
@@ -32,24 +41,6 @@ function fmtWhen(ts: string | null): string {
   if (d < 3_600_000) return `${Math.floor(d / 60_000)}m`
   if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h`
   return `${Math.floor(d / 86_400_000)}d`
-}
-
-function shortCwd(c: string | null): string {
-  if (!c) return '—'
-  return c.replace(/^\/(?:home|Users)\/[^/]+/, '~')
-}
-
-function splitCwd(c: string | null): { parent: string; name: string } {
-  if (!c) return { parent: '', name: '—' }
-  const short = shortCwd(c)
-  const slash = short.lastIndexOf('/')
-  if (slash === -1) return { parent: '', name: short }
-  return { parent: `${short.slice(0, slash)}/`, name: short.slice(slash + 1) }
-}
-
-function shortModel(model: string | null): string {
-  if (!model) return '—'
-  return model.replace(/^claude-/, '').replace(/-\d{8}$/, '')
 }
 
 function cacheRoiValue(
@@ -63,13 +54,6 @@ function cacheRoiValue(
 function fmtCacheRoi(value: number | null): string {
   if (value == null) return '—'
   return `${value.toFixed(1)}×`
-}
-
-function cacheRoiTone(value: number | null): string {
-  if (value == null) return 'text-muted-foreground'
-  if (value >= 50) return 'text-status-green'
-  if (value >= 10) return 'text-foreground'
-  return 'text-muted-foreground'
 }
 
 function fmtOutputDensity(
@@ -86,12 +70,6 @@ function stopReasonLabel(reason: string | null): string | null {
   if (reason === 'max_tokens') return 'truncated'
   if (reason === 'rate_limit') return 'rate-ltd'
   return null
-}
-
-function effectiveTokensTone(value: number): string {
-  if (value >= 10_000_000) return 'text-status-amber'
-  if (value >= 1_000_000) return 'text-foreground'
-  return 'text-muted-foreground'
 }
 
 function computeMedianCost(items: Array<{ cost_usd: number | null }>): number {

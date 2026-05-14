@@ -15,6 +15,7 @@ import { cn } from '@/components/ui/utils'
 import { useTokensPromptDistribution } from '@/hooks/useQueries'
 import type { TokensPromptDistributionResponse, TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
+import { promptSizeTone } from '@/lib/tone'
 
 // One histogram bin from the prompt-distribution response. Picked off the
 // response schema so any drift surfaces at compile time.
@@ -38,14 +39,6 @@ function bucketContains(value: number | null, row: HistogramRow): boolean {
   if (value == null) return false
   if (row.bucket_hi < 0) return value >= row.bucket_lo
   return value >= row.bucket_lo && value < row.bucket_hi
-}
-
-function promptSizeTone(value: number | null): string {
-  if (value == null) return 'text-muted-foreground'
-  if (value >= 10_000) return 'text-status-red'
-  if (value >= 2_000) return 'text-status-amber'
-  if (value >= 500) return 'text-foreground'
-  return 'text-status-green'
 }
 
 function StatTile({

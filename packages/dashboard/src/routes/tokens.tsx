@@ -1,4 +1,6 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
+import { useEffect } from 'react'
+import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
 import { CompactionCliffPanel } from '@/components/panels/tokens/CompactionCliffPanel'
 import { CostByOutcomePanel } from '@/components/panels/tokens/CostByOutcomePanel'
@@ -47,6 +49,17 @@ export const Route = createFileRoute('/tokens')({
     if (typeof search.from === 'string') out.from = search.from
     if (typeof search.to === 'string') out.to = search.to
     if (typeof search.cwd === 'string') out.cwd = search.cwd
+    // No URL range and no custom window — pick up the user's last-selected
+    // range from localStorage so other pages stay in sync.
+    if (out.range == null && out.from == null && out.to == null) {
+      const persisted = getPersistedRange([
+        'today',
+        '24h',
+        '7d',
+        '30d',
+      ] as const)
+      if (persisted != null) out.range = persisted
+    }
     return out
   },
 })
@@ -55,6 +68,12 @@ function TokensPage() {
   const search = useSearch({ from: '/tokens' }) as TokensPageSearch
   const navigate = useNavigate({ from: '/tokens' })
   const query = searchToQuery(search)
+
+  // Mirror the active preset range into shared persistence. Custom from/to
+  // windows are page-local and don't carry over to other pages.
+  useEffect(() => {
+    if ('range' in query) setPersistedRange(query.range)
+  }, [query])
 
   const setQuery = (next: TokensQuery) => {
     const nextSearch: TokensPageSearch = {}

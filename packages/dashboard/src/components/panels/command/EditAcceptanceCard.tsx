@@ -4,6 +4,7 @@ import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useEditDecisions, useEditMisses } from '@/hooks/useQueries'
 import type { EditDecisionsByToolRow, EditMissesResponse } from '@/lib/schemas'
+import { acceptRateTone, errorRateTone } from '@/lib/tone'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -12,19 +13,6 @@ const RANGE_DAYS: Record<Range, number> = {
   '24h': 1,
   '7d': 7,
   '30d': 30,
-}
-
-function acceptTone(rate: number): string {
-  if (rate >= 0.95) return 'text-status-green'
-  if (rate >= 0.8) return 'text-foreground'
-  if (rate >= 0.5) return 'text-status-amber'
-  return 'text-status-red'
-}
-
-function failureTone(rate: number): string {
-  if (rate >= 0.05) return 'text-status-red'
-  if (rate >= 0.01) return 'text-status-amber'
-  return 'text-status-green'
 }
 
 function isoDay(date: Date): string {
@@ -139,7 +127,7 @@ export function EditAcceptanceCard({ range }: { range: Range }) {
             <p
               className={cn(
                 'font-bold font-mono text-3xl leading-none tabular-nums',
-                acceptTone(acceptRate),
+                acceptRateTone(acceptRate),
               )}
             >
               {acceptPct}
@@ -161,7 +149,7 @@ export function EditAcceptanceCard({ range }: { range: Range }) {
               <div className="flex items-baseline justify-between font-mono text-xs">
                 <span className="text-foreground">{row.tool}</span>
                 <span className="text-muted-foreground tabular-nums">
-                  <span className={acceptTone(row.rate)}>
+                  <span className={acceptRateTone(row.rate)}>
                     {Math.round(row.rate * 100)}%
                   </span>
                   <span className="ml-2 text-xs">
@@ -219,7 +207,10 @@ export function EditAcceptanceCard({ range }: { range: Range }) {
                 Edit failures
               </span>
               <span
-                className={cn('tabular-nums', failureTone(failureRate ?? 0))}
+                className={cn(
+                  'tabular-nums',
+                  errorRateTone(failureRate ?? 0, 'text-status-green'),
+                )}
               >
                 {failurePct.toFixed(failurePct < 1 ? 1 : 0)}%
                 <span className="ml-1 text-muted-foreground">

@@ -1,7 +1,7 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import { X } from 'lucide-react'
 import type React from 'react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -17,6 +17,7 @@ import {
 } from '@/components/ui/Table'
 import { useSessions, useTags } from '@/hooks/useQueries'
 import type { Session } from '@/lib/api'
+import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -33,7 +34,7 @@ export const Route = createFileRoute('/sessions/')({
   validateSearch: (search: Record<string, unknown>) => ({
     range: VALID_RANGES.includes(search.range as Range)
       ? (search.range as Range)
-      : DEFAULT_SESSION_RANGE,
+      : (getPersistedRange(VALID_RANGES) ?? DEFAULT_SESSION_RANGE),
     // Comma-separated tag slugs. Multiple selected slugs use AND semantics
     // server-side (issue #113); kept as a single string in the URL so it
     // round-trips cleanly through TanStack Router's search serialiser.
@@ -74,6 +75,12 @@ function resolvedTitle(session: Session): string {
 function SessionsListPage() {
   const { range, tag } = Route.useSearch()
   const navigate = useNavigate({ from: '/sessions/' })
+
+  // Mirror the active range into shared persistence so other pages stay
+  // in sync.
+  useEffect(() => {
+    setPersistedRange(range)
+  }, [range])
   const [errorsOnly, setErrorsOnly] = useState(false)
   const [search, setSearch] = useState('')
   const [page, setPage] = useState(1)

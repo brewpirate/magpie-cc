@@ -13,6 +13,7 @@ import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensTimeline } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
+import { ratioTone } from '@/lib/tone'
 
 function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
   return bucket === 'hour' ? ts.slice(5, 16) : ts.slice(5)
@@ -82,11 +83,9 @@ function CustomTooltip({
   )
 }
 
+// `pct` here is on a 0–100 scale; {@link ratioTone} expects 0–1.
 function savingsTone(pct: number): string {
-  if (pct >= 90) return 'text-status-green'
-  if (pct >= 70) return 'text-foreground'
-  if (pct >= 50) return 'text-status-amber'
-  return 'text-status-red'
+  return ratioTone(pct / 100)
 }
 
 export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {

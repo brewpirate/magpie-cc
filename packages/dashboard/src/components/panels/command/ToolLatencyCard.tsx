@@ -4,7 +4,9 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useToolLatency } from '@/hooks/useQueries'
+import { fmtDuration, shortenToolName } from '@/lib/format'
 import type { ToolLatency } from '@/lib/schemas'
+import { errorRateTone, latencyTone } from '@/lib/tone'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -17,39 +19,8 @@ type SortKey =
   | 'call_count'
 type SortDirection = 'asc' | 'desc'
 
-const MS_PER_SECOND = 1000
-const MS_PER_MINUTE = 60 * MS_PER_SECOND
-
-function formatLatency(ms: number | null): string {
-  if (ms == null) return '—'
-  if (ms < MS_PER_SECOND) return `${ms}ms`
-  if (ms < MS_PER_MINUTE) return `${(ms / MS_PER_SECOND).toFixed(1)}s`
-  const minutes = Math.floor(ms / MS_PER_MINUTE)
-  const seconds = Math.round((ms % MS_PER_MINUTE) / MS_PER_SECOND)
-  return seconds === 0 ? `${minutes}m` : `${minutes}m ${seconds}s`
-}
-
-function latencyTone(ms: number | null): string {
-  if (ms == null) return 'text-muted-foreground'
-  if (ms >= 30_000) return 'text-status-red'
-  if (ms >= 5_000) return 'text-status-amber'
-  if (ms < 500) return 'text-status-green'
-  return 'text-foreground'
-}
-
-function errorTone(rate: number): string {
-  if (rate >= 0.05) return 'text-status-red'
-  if (rate >= 0.01) return 'text-status-amber'
-  return 'text-muted-foreground'
-}
-
 function cleanToolName(name: string): { display: string; full: string } {
-  const full = name
-  if (!name.startsWith('mcp__')) return { display: name, full }
-  const parts = name.slice('mcp__'.length).split('__')
-  if (parts.length < 2) return { display: name, full }
-  const [server, ...toolParts] = parts
-  return { display: `mcp/${server}/${toolParts.join('__')}`, full }
+  return { display: shortenToolName(name), full: name }
 }
 
 interface SortHeaderProps {
@@ -186,7 +157,7 @@ export function ToolLatencyCard({
               <span
                 className={cn(
                   'transition-colors',
-                  errorTone(summary.overallErrorRate),
+                  errorRateTone(summary.overallErrorRate),
                 )}
               >
                 {(summary.overallErrorRate * 100).toFixed(1)}% err
@@ -202,7 +173,7 @@ export function ToolLatencyCard({
             </span>{' '}
             ·{' '}
             <span className={latencyTone(summary.slowest.p95_ms)}>
-              {formatLatency(summary.slowest.p95_ms)}
+              {fmtDuration(summary.slowest.p95_ms)}
             </span>
           </p>
         )}
@@ -283,7 +254,7 @@ export function ToolLatencyCard({
                       {display}
                     </td>
                     <td className="whitespace-nowrap py-1 pl-3 text-right font-mono text-foreground">
-                      {formatLatency(tool.p50_ms)}
+                      {fmtDuration(tool.p50_ms)}
                     </td>
                     <td
                       className={cn(
@@ -291,15 +262,15 @@ export function ToolLatencyCard({
                         latencyTone(tool.p95_ms),
                       )}
                     >
-                      {formatLatency(tool.p95_ms)}
+                      {fmtDuration(tool.p95_ms)}
                     </td>
                     <td className="whitespace-nowrap py-1 pl-3 text-right font-mono text-muted-foreground">
-                      {formatLatency(tool.max_ms)}
+                      {fmtDuration(tool.max_ms)}
                     </td>
                     <td
                       className={cn(
                         'whitespace-nowrap py-1 pl-3 text-right font-mono',
-                        errorTone(tool.error_rate),
+                        errorRateTone(tool.error_rate),
                       )}
                     >
                       {(tool.error_rate * 100).toFixed(

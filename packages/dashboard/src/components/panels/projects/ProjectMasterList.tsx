@@ -46,11 +46,13 @@ function ProjectRow({
   isSelected,
   range,
   sort,
+  onSelect,
 }: {
   project: ProjectListItem
   isSelected: boolean
   range: ProjectRange
   sort: SortKey
+  onSelect?: () => void
 }) {
   const displayCwd =
     project.display_cwd === '(no cwd)'
@@ -62,6 +64,7 @@ function ProjectRow({
       to="/projects/$hash"
       params={{ hash: project.hash }}
       search={{ range, sort }}
+      onClick={onSelect}
       className={`group flex cursor-pointer flex-col gap-1 rounded-lg px-3 py-2.5 transition-colors ${
         isSelected ? 'bg-primary/10 text-foreground' : 'hover:bg-muted'
       }`}
@@ -106,11 +109,15 @@ export function ProjectMasterList({
   range,
   sort,
   onSortChange,
+  onSelect,
 }: {
   selectedHash: string | null
   range: ProjectRange
   sort: SortKey
   onSortChange: (nextSort: SortKey) => void
+  /** Called when a project row link is clicked — used by the picker modal to
+   * close itself before the route transition. */
+  onSelect?: () => void
 }) {
   const [search, setSearch] = useState('')
   const { data, isLoading } = useProjects(range, sort)
@@ -175,6 +182,7 @@ export function ProjectMasterList({
                 isSelected={project.hash === selectedHash}
                 range={range}
                 sort={sort}
+                onSelect={onSelect}
               />
             ))}
           </div>

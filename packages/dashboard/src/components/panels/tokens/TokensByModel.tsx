@@ -4,7 +4,7 @@ import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensByModel } from '@/hooks/useQueries'
 import type { TokensByModelRow, TokensQuery } from '@/lib/api'
-import { fmtCost, fmtTokens } from '@/lib/format'
+import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
 
 const MODEL_COLOR_HINT: Array<{ match: RegExp; color: string }> = [
   { match: /opus/i, color: 'var(--primary)' },
@@ -40,10 +40,6 @@ function fmtOutputDensity(density: number | null): string {
   return `${Math.round(density * 100)}% out`
 }
 
-function shortenModel(name: string): string {
-  return name.replace(/^claude-/, '').replace(/-\d{8}$/, '')
-}
-
 function PieTooltip({
   active,
   payload,
@@ -59,7 +55,7 @@ function PieTooltip({
       <div className="mb-1 flex items-center gap-2">
         <span className="size-2 rounded-sm" style={{ background: row.color }} />
         <span className="font-mono text-foreground">
-          {shortenModel(row.model)}
+          {shortModel(row.model)}
         </span>
       </div>
       <div className="space-y-0.5 font-mono text-xs">
@@ -134,7 +130,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
                   {' '}
                   · dominant:{' '}
                   <span className="text-foreground">
-                    {shortenModel(dominant.model)}
+                    {shortModel(dominant.model)}
                   </span>
                 </>
               )}
@@ -200,7 +196,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
                       className="truncate text-foreground"
                       title={row.model}
                     >
-                      {shortenModel(row.model)}
+                      {shortModel(row.model)}
                     </span>
                   </div>
                   <span className="shrink-0 text-foreground tabular-nums">

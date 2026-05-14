@@ -1,35 +1,51 @@
 import { Link } from '@tanstack/react-router'
+import { ChevronDown, ChevronUp } from 'lucide-react'
 import { useState } from 'react'
+import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
 import { useProjectSessions } from '@/hooks/useQueries'
+import { fmtTokens, relTime, shortModel } from '@/lib/format'
+import { effectiveTokensTone } from '@/lib/tone'
 
 const SESSIONS_PER_PAGE = 20
-
-function relTime(ts: string | null): string {
-  if (!ts) return '—'
-  const delta = Date.now() - new Date(ts).getTime()
-  if (delta < 60_000) return `${Math.floor(delta / 1000)}s ago`
-  if (delta < 3_600_000) return `${Math.floor(delta / 60_000)}m ago`
-  if (delta < 86_400_000) return `${Math.floor(delta / 3_600_000)}h ago`
-  return `${Math.floor(delta / 86_400_000)}d ago`
-}
 
 function stopReasonBadge(
   reason: string | null | undefined,
   errorCount: number,
 ) {
   if (errorCount > 0)
-    return <span className="text-status-red text-xs">{errorCount} err</span>
+    return (
+      <Badge color="red" className="h-4 px-1 text-[10px]">
+        {errorCount} err
+      </Badge>
+    )
   if (!reason) return null
   if (reason === 'end_turn')
-    return <span className="text-status-green text-xs">done</span>
+    return (
+      <Badge color="green" className="h-4 px-1 text-[10px]">
+        done
+      </Badge>
+    )
   if (reason === 'max_tokens')
-    return <span className="text-status-amber text-xs">trunc</span>
-  return <span className="text-muted-foreground text-xs">{reason}</span>
+    return (
+      <Badge color="amber" className="h-4 px-1 text-[10px]">
+        truncated
+      </Badge>
+    )
+  return (
+    <span className="font-mono text-[10px] text-muted-foreground">
+      {reason}
+    </span>
+  )
 }
 
-/** Paginated session list for a project, linking to individual session detail pages. */
+/**
+ * Paginated session list for this project, with tone-coded effective-token
+ * counts, model + git-branch hints, and an outcome badge per row. Each row
+ * links to the full session detail page.
+ */
 export function ProjectSessionsCard({
   hash,
   range,
@@ -39,75 +55,151 @@ export function ProjectSessionsCard({
 }) {
   const [page, setPage] = useState(1)
   const { data, isLoading } = useProjectSessions(hash, page, range)
-
   if (isLoading) return <SkeletonCard />
 
   const sessions = data?.sessions ?? []
   const total = data?.total ?? 0
   const totalPages = Math.ceil(total / SESSIONS_PER_PAGE)
+  const top =
+    sessions.length > 0
+      ? sessions.reduce((max, s) =>
+          (s.effective_tokens ?? 0) > (max.effective_tokens ?? 0) ? s : max,
+        )
+      : null
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Sessions</CardTitle>
-          <span className="text-muted-foreground text-xs">{total} total</span>
+    <Card className="flex flex-col">
+      <CardHeader className="mb-3">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <CardTitle>Sessions</CardTitle>
+            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              {total} total{' '}
+              {total > SESSIONS_PER_PAGE &&
+                `· page ${page} of ${totalPages || 1}`}
+            </p>
+          </div>
+          {top && (
+            <div className="text-right">
+              <p
+                className={cn(
+                  'font-bold font-mono text-3xl leading-none tabular-nums',
+                  effectiveTokensTone(top.effective_tokens ?? 0),
+                )}
+              >
+                {fmtTokens(top.effective_tokens ?? 0)}
+              </p>
+              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                top session eff
+              </p>
+            </div>
+          )}
         </div>
       </CardHeader>
+
       {sessions.length === 0 ? (
-        <p className="py-4 text-center text-muted-foreground text-xs">
-          No sessions
-        </p>
+        <EmptyState message="No sessions" />
       ) : (
         <>
-          <div className="divide-y divide-border">
-            {sessions.map((session) => (
-              <Link
-                key={session.session_id}
-                to="/sessions/$id"
-                params={{ id: session.session_id }}
-                className="flex items-center justify-between gap-2 py-2 text-xs hover:bg-muted/50"
-              >
-                <div className="min-w-0 flex-1">
-                  <span className="block truncate font-mono text-muted-foreground text-xs">
-                    {session.title ?? session.session_id.slice(0, 8)}
-                  </span>
-                  {session.model && (
-                    <span className="text-muted-foreground">
-                      {session.model}
-                    </span>
-                  )}
-                </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  {stopReasonBadge(session.stop_reason, session.error_count)}
-                  <span className="text-muted-foreground">
-                    {relTime(session.started_at)}
-                  </span>
-                </div>
-              </Link>
-            ))}
+          <div className="-mx-2 overflow-auto px-2">
+            <table className="w-full caption-bottom border-separate border-spacing-0 text-xs tabular-nums">
+              <thead>
+                <tr>
+                  <th className="sticky top-0 z-10 bg-card px-2 pb-2 text-left font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider">
+                    Session
+                  </th>
+                  <th className="sticky top-0 z-10 hidden whitespace-nowrap bg-card px-2 pb-2 text-left font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider sm:table-cell">
+                    Model
+                  </th>
+                  <th className="sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 text-right font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider">
+                    Effective
+                  </th>
+                  <th className="sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 text-right font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider">
+                    Outcome
+                  </th>
+                  <th className="sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 text-right font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider">
+                    When
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {sessions.map((session, index) => {
+                  const zebra = index % 2 === 1
+                  const eff = session.effective_tokens ?? 0
+                  return (
+                    <tr
+                      key={session.session_id}
+                      className={cn(
+                        'transition-colors hover:bg-muted/40',
+                        zebra && 'bg-background/40',
+                      )}
+                    >
+                      <td className="max-w-xs px-2 py-1.5 align-top">
+                        <Link
+                          to="/sessions/$id"
+                          params={{ id: session.session_id }}
+                          className="block min-w-0"
+                        >
+                          <div className="truncate font-mono text-foreground">
+                            {session.title ?? session.session_id.slice(0, 8)}
+                          </div>
+                          {session.git_branch && (
+                            <div className="truncate font-mono text-[10px] text-muted-foreground">
+                              {session.git_branch}
+                            </div>
+                          )}
+                        </Link>
+                      </td>
+                      <td className="hidden whitespace-nowrap px-2 py-1.5 font-mono text-muted-foreground sm:table-cell">
+                        {shortModel(session.model)}
+                      </td>
+                      <td
+                        className={cn(
+                          'whitespace-nowrap px-2 py-1.5 text-right font-mono',
+                          effectiveTokensTone(eff),
+                        )}
+                      >
+                        {fmtTokens(eff)}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                        {stopReasonBadge(
+                          session.stop_reason,
+                          session.error_count ?? 0,
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono text-muted-foreground">
+                        {relTime(session.started_at)}
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
           </div>
+
           {totalPages > 1 && (
-            <div className="mt-4 flex items-center justify-between text-xs">
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={page === 1}
-                className="text-muted-foreground hover:text-foreground disabled:opacity-40"
-              >
-                Previous
-              </button>
-              <span className="text-muted-foreground">
-                {page} / {totalPages}
+            <div className="mt-3 flex items-center justify-between border-border border-t pt-3 font-mono text-[10px]">
+              <span className="text-muted-foreground uppercase tracking-wider">
+                Page {page} of {totalPages}
               </span>
-              <button
-                type="button"
-                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={page === totalPages}
-                className="text-muted-foreground hover:text-foreground disabled:opacity-40"
-              >
-                Next
-              </button>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={page === 1}
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
+                >
+                  <ChevronUp size={10} className="rotate-[-90deg]" /> prev
+                </button>
+                <button
+                  type="button"
+                  disabled={page >= totalPages}
+                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
+                >
+                  next <ChevronDown size={10} className="rotate-[-90deg]" />
+                </button>
+              </div>
             </div>
           )}
         </>

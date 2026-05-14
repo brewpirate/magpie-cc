@@ -9,8 +9,10 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useCacheEfficiency, useCacheRegression } from '@/hooks/useQueries'
+import { fmtBigInt } from '@/lib/format'
 import { formatShortDate } from '@/lib/formatters'
 import type { CacheRegressionResponse, CacheResponse } from '@/lib/schemas'
+import { ratioTone } from '@/lib/tone'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -20,24 +22,10 @@ type CacheDailyRow = CacheResponse['daily'][number]
 
 const TARGET_HIT_RATE = 0.7
 
-function hitRateTone(rate: number): string {
-  if (rate >= 0.9) return 'text-status-green'
-  if (rate >= 0.7) return 'text-foreground'
-  if (rate >= 0.5) return 'text-status-amber'
-  return 'text-status-red'
-}
-
 const REGRESSION_TONE: Record<CacheRegressionResponse['severity'], string> = {
   ok: 'text-status-green',
   warn: 'text-status-amber',
   alert: 'text-status-red',
-}
-
-function formatBigInt(value: number): string {
-  if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)}B`
-  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`
-  return value.toLocaleString()
 }
 
 function SparkTooltip({
@@ -56,11 +44,11 @@ function SparkTooltip({
         {formatShortDate(row.date)}
       </p>
       <div className="mt-1 flex items-baseline gap-2 font-mono">
-        <span className={hitRateTone(row.hit_rate)}>
+        <span className={ratioTone(row.hit_rate)}>
           {(row.hit_rate * 100).toFixed(1)}%
         </span>
         <span className="text-xs text-muted-foreground">
-          {formatBigInt(row.billable_tokens)} tokens
+          {fmtBigInt(row.billable_tokens)} tokens
         </span>
       </div>
     </div>
@@ -105,7 +93,7 @@ export function CacheEfficiencyCard({ range }: { range: Range }) {
           <div className="min-w-0">
             <CardTitle>Cache Efficiency</CardTitle>
             <p className="mt-0.5 font-mono text-xs text-muted-foreground">
-              {formatBigInt(billable)} billable tokens
+              {fmtBigInt(billable)} billable tokens
               {cache.low_sample && (
                 <span className="ml-1 text-status-amber">· low sample</span>
               )}
@@ -115,7 +103,7 @@ export function CacheEfficiencyCard({ range }: { range: Range }) {
             <p
               className={cn(
                 'font-bold font-mono text-3xl leading-none tabular-nums',
-                hitRateTone(cache.hit_rate),
+                ratioTone(cache.hit_rate),
               )}
             >
               {hitPct}
