@@ -61,9 +61,7 @@ function ChartTooltipContent({
   const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
   return (
     <div className="rounded-md border border-border bg-popover px-2 py-1.5 text-xs shadow-md">
-      <p className="mb-1 font-mono text-[10px] text-muted-foreground">
-        {label}
-      </p>
+      <p className="mb-1 font-mono text-xs text-muted-foreground">{label}</p>
       <div className="space-y-0.5">
         {payload
           .filter((p) => (p.value ?? 0) > 0)
@@ -119,7 +117,7 @@ export function SessionOutcomesCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Session Outcomes</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {hasData
                 ? `${totalSessions} sessions · success rate ${(successRate * 100).toFixed(0)}%`
                 : 'no sessions in range'}
@@ -136,7 +134,7 @@ export function SessionOutcomesCard({ range }: { range: Range }) {
                 {Math.round(successRate * 100)}
                 <span className="text-muted-foreground text-xl">%</span>
               </p>
-              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                 {totals.ok} ok / {totalSessions}
               </p>
             </div>
@@ -150,7 +148,7 @@ export function SessionOutcomesCard({ range }: { range: Range }) {
         />
       ) : (
         <>
-          <div className="min-h-[140px] flex-1">
+          <div className="min-h-36 flex-1">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={daily}
@@ -194,7 +192,7 @@ export function SessionOutcomesCard({ range }: { range: Range }) {
               return (
                 <div
                   key={key}
-                  className="flex items-center gap-2 font-mono text-[10px]"
+                  className="flex items-center gap-2 font-mono text-xs"
                 >
                   <span
                     aria-hidden

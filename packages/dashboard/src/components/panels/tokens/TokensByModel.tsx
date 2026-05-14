@@ -71,7 +71,7 @@ function PieTooltip({
           {shortenModel(row.model)}
         </span>
       </div>
-      <div className="space-y-0.5 font-mono text-[10px]">
+      <div className="space-y-0.5 font-mono text-xs">
         <div className="flex justify-between gap-3">
           <span className="text-muted-foreground">Effective</span>
           <span className="text-foreground">
@@ -136,7 +136,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>By model</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {visible.length} model{visible.length === 1 ? '' : 's'}
               {dominant && (
                 <>
@@ -153,7 +153,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
             <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
               {fmtTokens(totalEffective)}
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               effective tokens
             </p>
           </div>
@@ -189,7 +189,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
               <span className="font-bold font-mono text-foreground text-lg leading-none tabular-nums">
                 {visible.length}
               </span>
-              <span className="font-mono text-[9px] text-muted-foreground uppercase tracking-wider">
+              <span className="font-mono text-xs text-muted-foreground uppercase tracking-wider">
                 models
               </span>
             </div>
@@ -225,7 +225,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
                     }}
                   />
                 </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-0 font-mono text-[10px] text-muted-foreground">
+                <div className="flex flex-wrap gap-x-3 gap-y-0 font-mono text-xs text-muted-foreground">
                   <span>{fmtTokens(row.effective_tokens)} eff</span>
                   <span>{fmtTokens(row.tokens)} raw</span>
                   {row.cost_usd != null && <span>{fmtCost(row.cost_usd)}</span>}
@@ -241,7 +241,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
               </div>
             ))}
             {totalCost > 0 && (
-              <div className="mt-2 flex items-baseline justify-between border-border border-t pt-2 font-mono text-[10px]">
+              <div className="mt-2 flex items-baseline justify-between border-border border-t pt-2 font-mono text-xs">
                 <span className="text-muted-foreground uppercase tracking-wider">
                   Total cost
                 </span>

@@ -73,7 +73,7 @@ function StatTile({
         {value != null ? fmtTokens(value) : '—'}
       </p>
       {sublabel && (
-        <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+        <p className="mt-0.5 font-mono text-xs text-muted-foreground">
           {sublabel}
         </p>
       )}
@@ -93,7 +93,7 @@ function CustomTooltip({
   if (!bucket) return null
   return (
     <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
-      <p className="mb-1 font-mono text-[10px] text-muted-foreground">
+      <p className="mb-1 font-mono text-xs text-muted-foreground">
         {bucket.label} tokens
       </p>
       <p className="font-mono text-foreground">
@@ -101,7 +101,7 @@ function CustomTooltip({
         {bucket.count === 1 ? '' : 's'}
       </p>
       {(bucket.contains_p50 || bucket.contains_p95) && (
-        <div className="mt-1 flex gap-2 font-mono text-[10px]">
+        <div className="mt-1 flex gap-2 font-mono text-xs">
           {bucket.contains_p50 && (
             <span className="text-status-green">contains p50</span>
           )}
@@ -148,7 +148,7 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <CardTitle>Prompt size distribution</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               Per-prompt input_tokens · {data.n.toLocaleString()} sample
               {data.n === 1 ? '' : 's'}
               {data.low_sample && (
@@ -165,7 +165,7 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
             >
               {data.p95 != null ? fmtTokens(data.p95) : '—'}
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               p95 tokens
             </p>
           </div>
@@ -286,7 +286,7 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
               </BarChart>
             </ResponsiveContainer>
           </div>
-          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px]">
+          <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs">
             <div className="flex items-center gap-1.5">
               <span className="size-2 rounded-sm bg-status-green" aria-hidden />
               <span className="text-muted-foreground">contains p50</span>
@@ -298,7 +298,7 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
             <span className="ml-auto text-muted-foreground">log scale</span>
           </div>
           {(smallShare != null || largeShare != null) && (
-            <div className="mt-3 space-y-1 border-border border-t pt-3 font-mono text-[10px]">
+            <div className="mt-3 space-y-1 border-border border-t pt-3 font-mono text-xs">
               {smallShare != null && (
                 <div className="flex items-baseline justify-between">
                   <span className="text-muted-foreground uppercase tracking-wider">

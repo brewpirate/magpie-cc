@@ -294,7 +294,7 @@ export function NestedTreemapCard({
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <CardTitle>Token spread</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {items.length} {GROUPBY_LABEL[groupBy]} · size = {metricLabel}
               {isProjectClickable && ' · click to filter'}
             </p>
@@ -304,7 +304,7 @@ export function NestedTreemapCard({
               <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
                 {formatValue(totalSize)}
               </p>
-              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                 total {totalLabel}
               </p>
             </div>
@@ -383,7 +383,7 @@ export function NestedTreemapCard({
                 {hoveredNode.name}
               </p>
               {hoveredNode.sublabel != null && (
-                <p className="font-mono text-[10px] text-muted-foreground">
+                <p className="font-mono text-xs text-muted-foreground">
                   {String(hoveredNode.sublabel)}
                 </p>
               )}
@@ -391,7 +391,7 @@ export function NestedTreemapCard({
                 {formatValue(Number(hoveredNode.value) || 0)}
               </p>
               {totalSize > 0 && (
-                <p className="font-mono text-[10px] text-muted-foreground">
+                <p className="font-mono text-xs text-muted-foreground">
                   {(
                     ((Number(hoveredNode.value) || 0) / totalSize) *
                     100
@@ -408,7 +408,7 @@ export function NestedTreemapCard({
         <div className="mt-3 border-border border-t pt-3">
           <div className="mb-1.5 flex items-baseline justify-between">
             <p className="kicker">Top 3</p>
-            <p className="font-mono text-[10px] text-muted-foreground">
+            <p className="font-mono text-xs text-muted-foreground">
               of {items.length}
             </p>
           </div>
@@ -419,7 +419,7 @@ export function NestedTreemapCard({
               return (
                 <div
                   key={`${item.name}-${item.size}`}
-                  className="flex items-center gap-2 font-mono text-[10px]"
+                  className="flex items-center gap-2 font-mono text-xs"
                 >
                   <span
                     aria-hidden

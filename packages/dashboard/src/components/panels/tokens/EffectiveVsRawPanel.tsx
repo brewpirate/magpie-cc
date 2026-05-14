@@ -40,9 +40,7 @@ function CustomTooltip({
   if (!point) return null
   return (
     <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
-      <p className="mb-1 font-mono text-[10px] text-muted-foreground">
-        {label}
-      </p>
+      <p className="mb-1 font-mono text-xs text-muted-foreground">{label}</p>
       <div className="space-y-0.5 font-mono">
         <div className="flex items-center gap-2">
           <span className="size-1.5 rounded-sm bg-secondary" />
@@ -61,7 +59,7 @@ function CustomTooltip({
             {fmtTokens(point.cache_read)}
           </span>
         </div>
-        <div className="mt-1 flex items-baseline border-border border-t pt-1 text-[10px]">
+        <div className="mt-1 flex items-baseline border-border border-t pt-1 text-xs">
           <span className="text-muted-foreground uppercase tracking-wider">
             Raw total
           </span>
@@ -70,7 +68,7 @@ function CustomTooltip({
           </span>
         </div>
         {point.total > 0 && (
-          <div className="flex items-baseline text-[10px]">
+          <div className="flex items-baseline text-xs">
             <span className="text-muted-foreground uppercase tracking-wider">
               Saved
             </span>
@@ -123,7 +121,7 @@ export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Effective vs raw</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               Effective = input + output + cache_create. Gap = cache_read saved.
             </p>
           </div>
@@ -134,13 +132,13 @@ export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
               {overallSavingsPct.toFixed(0)}
               <span className="text-muted-foreground text-xl">%</span>
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               cache savings
             </p>
           </div>
         </div>
         {totalRaw > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px]">
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs">
             <div className="flex items-center gap-1.5">
               <span className="size-2 rounded-sm bg-secondary" aria-hidden />
               <span className="text-muted-foreground">Effective</span>

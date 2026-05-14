@@ -172,7 +172,7 @@ export function ToolLatencyCard({
         <div className="flex items-baseline justify-between gap-3">
           <CardTitle>Tool Latency</CardTitle>
           {summary && (
-            <div className="flex items-center gap-4 font-mono text-[10px] text-muted-foreground">
+            <div className="flex items-center gap-4 font-mono text-xs text-muted-foreground">
               <span>
                 <span className="text-foreground">{summary.toolCount}</span>{' '}
                 tools
@@ -195,7 +195,7 @@ export function ToolLatencyCard({
           )}
         </div>
         {summary?.slowest && (
-          <p className="font-mono text-[10px] text-muted-foreground">
+          <p className="font-mono text-xs text-muted-foreground">
             slowest p95:{' '}
             <span className="text-foreground">
               {cleanToolName(summary.slowest.tool_name).display}

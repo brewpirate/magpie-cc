@@ -140,7 +140,7 @@ export function QuickCaptureModal({
           )}
 
           <div className="mt-3 flex items-center justify-between">
-            <div className="font-mono text-[11px] text-muted-foreground">
+            <div className="font-mono text-xs text-muted-foreground">
               <kbd className="rounded border border-border bg-muted px-1.5 py-0.5">
                 {MOD_KEY}+{ENTER_KEY}
               </kbd>{' '}

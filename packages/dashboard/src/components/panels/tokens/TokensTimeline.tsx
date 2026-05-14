@@ -78,9 +78,7 @@ function CustomTooltip({
   if (!point) return null
   return (
     <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
-      <p className="mb-1.5 font-mono text-[10px] text-muted-foreground">
-        {label}
-      </p>
+      <p className="mb-1.5 font-mono text-xs text-muted-foreground">{label}</p>
       <div className="space-y-0.5">
         {SERIES.map((series) => {
           const value = point[series.key]
@@ -98,7 +96,7 @@ function CustomTooltip({
             </div>
           )
         })}
-        <div className="mt-1 flex items-baseline border-border border-t pt-1 font-mono text-[10px]">
+        <div className="mt-1 flex items-baseline border-border border-t pt-1 font-mono text-xs">
           <span className="text-muted-foreground uppercase tracking-wider">
             Total
           </span>
@@ -107,7 +105,7 @@ function CustomTooltip({
           </span>
         </div>
         {point.cost_usd > 0 && (
-          <div className="flex items-baseline font-mono text-[10px]">
+          <div className="flex items-baseline font-mono text-xs">
             <span className="text-muted-foreground uppercase tracking-wider">
               Cost
             </span>
@@ -179,7 +177,7 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
               <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
                 {fmtTokens(grandTotal)}
               </p>
-              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                 {data.bucket === 'hour' ? 'hourly' : 'daily'} ·{' '}
                 {chartData.length} buckets
               </p>
@@ -195,7 +193,7 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
               return (
                 <div
                   key={series.key}
-                  className="flex items-center gap-1.5 font-mono text-[10px]"
+                  className="flex items-center gap-1.5 font-mono text-xs"
                 >
                   <span
                     aria-hidden

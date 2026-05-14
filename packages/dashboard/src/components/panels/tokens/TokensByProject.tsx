@@ -82,7 +82,7 @@ function ProjectPieTooltip({
           {name}
         </span>
       </div>
-      <div className="space-y-0.5 font-mono text-[10px]">
+      <div className="space-y-0.5 font-mono text-xs">
         <div className="flex justify-between gap-3">
           <span className="text-muted-foreground">Share</span>
           <span className="text-foreground">
@@ -151,7 +151,7 @@ export function TokensByProject({
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>By project</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               {projects.length} project{projects.length === 1 ? '' : 's'} ·
               click to filter
               {activeCwd && (
@@ -173,7 +173,7 @@ export function TokensByProject({
             <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
               {fmtTokens(totalEffective)}
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               effective tokens
             </p>
           </div>
@@ -219,7 +219,7 @@ export function TokensByProject({
             <span className="font-bold font-mono text-foreground text-lg leading-none tabular-nums">
               {projects.length}
             </span>
-            <span className="font-mono text-[9px] text-muted-foreground uppercase tracking-wider">
+            <span className="font-mono text-xs text-muted-foreground uppercase tracking-wider">
               projects
             </span>
           </div>
@@ -284,7 +284,7 @@ export function TokensByProject({
                     }}
                   />
                 </div>
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0 font-mono text-[10px] text-muted-foreground">
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0 font-mono text-xs text-muted-foreground">
                   <span>{fmtTokens(project.effective_tokens)} eff</span>
                   <span>{fmtTokens(project.tokens)} raw</span>
                   {leverage != null && leverage > 1 && (
@@ -303,7 +303,7 @@ export function TokensByProject({
       </div>
 
       {overallLeverage != null && (
-        <div className="mt-3 flex items-baseline justify-between border-border border-t pt-2 font-mono text-[10px]">
+        <div className="mt-3 flex items-baseline justify-between border-border border-t pt-2 font-mono text-xs">
           <span className="text-muted-foreground uppercase tracking-wider">
             Overall cache leverage
           </span>

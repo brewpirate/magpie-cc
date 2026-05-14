@@ -271,7 +271,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
           <div className="flex items-start justify-between gap-3">
             <div>
               <CardTitle>Top sessions</CardTitle>
-              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                 {data
                   ? `${data.total.toLocaleString()} sessions · sorted by ${sort}`
                   : 'loading…'}
@@ -296,7 +296,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                 >
                   {fmtTokens(top.effective_tokens)}
                 </p>
-                <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+                <p className="mt-0.5 font-mono text-xs text-muted-foreground">
                   top session eff
                 </p>
               </div>
@@ -315,7 +315,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
 
         {!(isLoading || isError) && items.length > 0 && (
           <>
-            <div className="-mx-2 max-h-[480px] overflow-auto px-2">
+            <div className="-mx-2 max-h-120 overflow-auto px-2">
               <table className="w-full caption-bottom border-separate border-spacing-0 text-xs tabular-nums">
                 <thead>
                   <tr>
@@ -374,32 +374,23 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                               {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
                             </span>
                             {(s.error_count ?? 0) > 0 && (
-                              <Badge
-                                color="red"
-                                className="h-4 px-1 text-[10px]"
-                              >
+                              <Badge color="red" className="h-4 px-1 text-xs">
                                 {s.error_count} err
                               </Badge>
                             )}
                             {stopReasonLabel(s.stop_reason) && (
-                              <Badge
-                                color="amber"
-                                className="h-4 px-1 text-[10px]"
-                              >
+                              <Badge color="amber" className="h-4 px-1 text-xs">
                                 {stopReasonLabel(s.stop_reason)}
                               </Badge>
                             )}
                             {(s.compaction_count ?? 0) >= 2 && (
-                              <Badge
-                                color="amber"
-                                className="h-4 px-1 text-[10px]"
-                              >
+                              <Badge color="amber" className="h-4 px-1 text-xs">
                                 {s.compaction_count}× compact
                               </Badge>
                             )}
                           </div>
                           <div
-                            className="truncate font-mono text-[10px]"
+                            className="truncate font-mono text-xs"
                             title={s.cwd ?? '—'}
                           >
                             <span className="text-muted-foreground">
@@ -472,7 +463,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
               </table>
             </div>
 
-            <div className="mt-3 flex items-center justify-between border-border border-t pt-3 font-mono text-[10px]">
+            <div className="mt-3 flex items-center justify-between border-border border-t pt-3 font-mono text-xs">
               <span className="text-muted-foreground uppercase tracking-wider">
                 Page eff{' '}
                 <span className="text-foreground">

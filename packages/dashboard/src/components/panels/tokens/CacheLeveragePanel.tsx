@@ -51,7 +51,7 @@ function CustomTooltip({
   if (!point) return null
   return (
     <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
-      <p className="mb-1 font-mono text-[10px] text-muted-foreground">
+      <p className="mb-1 font-mono text-xs text-muted-foreground">
         {label}
         {point.is_spike && (
           <span className="ml-2 rounded-sm bg-status-amber/15 px-1.5 py-0.5 text-status-amber">
@@ -121,7 +121,7 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Cache leverage</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               Hit rate = cache_read / (cache_read + input) · spikes =
               cache_create &gt;3× median
               {data.create_spikes.length > 0 && (
@@ -146,13 +146,13 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
               {avgHitRate.toFixed(1)}
               <span className="text-muted-foreground text-xl">%</span>
             </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
               avg hit rate
             </p>
           </div>
         </div>
         {chartData.length > 0 && (
-          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[10px]">
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs">
             <div className="flex items-center gap-1.5">
               <span
                 className="size-2 rounded-sm"
@@ -279,7 +279,7 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
         </div>
       )}
       {(peak || spikeTimestamps.length > 0) && (
-        <div className="mt-3 space-y-1 border-border border-t pt-3 font-mono text-[10px]">
+        <div className="mt-3 space-y-1 border-border border-t pt-3 font-mono text-xs">
           {peak && (
             <div className="flex items-baseline justify-between">
               <span className="text-muted-foreground uppercase tracking-wider">

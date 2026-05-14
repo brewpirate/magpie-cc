@@ -154,7 +154,7 @@ function TotpSection({
             <p className="mb-1 text-muted-foreground text-xs">
               Or paste this secret:
             </p>
-            <code className="block break-all rounded bg-muted px-2 py-1 font-mono text-[10px] text-foreground">
+            <code className="block break-all rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">
               {pending.secret}
             </code>
           </div>

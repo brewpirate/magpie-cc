@@ -165,18 +165,18 @@ function DiaryPage() {
                   >
                     {fmtRelDate(e.date)}
                   </span>
-                  <span className="font-mono text-[10px] text-muted-foreground">
+                  <span className="font-mono text-xs text-muted-foreground">
                     {e.entry_count} {e.entry_count === 1 ? 'entry' : 'entries'}
                   </span>
                 </div>
                 <div
-                  className="mt-0.5 truncate font-mono text-[10px] text-muted-foreground"
+                  className="mt-0.5 truncate font-mono text-xs text-muted-foreground"
                   title={e.date}
                 >
                   {e.date}
                 </div>
                 {e.preview && (
-                  <div className="mt-1 line-clamp-2 text-[11px] text-muted-foreground">
+                  <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
                     {e.preview}
                   </div>
                 )}
@@ -302,7 +302,7 @@ function fmtDelta(seconds?: number): string {
 
 function SessionFooter({ sessions }: { sessions: DiarySessionLink[] }) {
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
       <span>↳</span>
       {sessions.map((s, i) => (
         <span key={s.session_id} className="inline-flex items-center gap-1">
