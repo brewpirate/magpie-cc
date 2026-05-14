@@ -612,8 +612,8 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     const tagSlugs = tag
       ? tag
           .split(',')
-          .map((s) => s.trim().toLowerCase())
-          .filter((s) => s.length > 0)
+          .map((slug) => slug.trim().toLowerCase())
+          .filter((slug) => slug.length > 0)
       : undefined
     const {
       total,
