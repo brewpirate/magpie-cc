@@ -9,13 +9,15 @@ import {
 } from '@helios/core'
 
 /**
- * Surfaces three struggle signals (duplicate tool calls, tool errors,
- * output-token collapse) and a composite score for the current session.
- * Engine lives in `@/lib/struggle`; this component is pure presentation.
+ * Surfaces struggle signals and a composite score for the current session.
+ * Engine lives in `@helios/core`; this component is pure presentation.
  *
- * No interaction in v1 — the value is the at-a-glance glance, not a
- * drill-down. If the surface earns clicks, evidence rows can become links
- * to the events log later.
+ * Top-evidence list is intentionally compressed: signals are sorted by
+ * "size" (call count for duplicates, 1 otherwise) and then deduped by tool
+ * name for duplicate/retry signals, and by kind for the rest. That means a
+ * session with 10 distinct tool errors shows one summary row, not ten —
+ * the per-kind count row above already carries the "10" so the evidence
+ * list stays diverse. Drill-down to individual events is a follow-up.
  */
 export interface StruggleCardProps {
   events: readonly SessionEvent[]
