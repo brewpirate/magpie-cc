@@ -145,6 +145,48 @@ const deleteAccount = createRoute({
   },
 })
 
+const patchAccount = createRoute({
+  method: 'patch',
+  path: '/:id',
+  tags: ['Accounts'],
+  summary: 'Update account metadata (identifier, username, description)',
+  request: {
+    params: z.object({ id: z.string() }),
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            identifier: z.string().min(1),
+            username: z.string(),
+            description: z.string(),
+          }),
+        },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: AccountSchema },
+      },
+      description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid account id',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Account not found',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'File I/O error',
+    },
+  },
+})
+
 const switchAccount = createRoute({
   method: 'post',
   path: '/:id/switch',
@@ -329,6 +371,60 @@ export function accountsRouter() {
     }
 
     return c.json({ ok: true as const, switched_to: targetId }, 200)
+  })
+
+  app.openapi(patchAccount, async (c) => {
+    const { id } = c.req.valid('param')
+    if (!SAFE_ID.test(id)) return c.json({ error: 'invalid account id' }, 400)
+
+    const { identifier, username, description } = c.req.valid('json')
+    const dir = switchDir()
+
+    const accountsRaw = await fs
+      .readFile(join(dir, 'accounts.json'), 'utf-8')
+      .catch(() => null)
+    if (accountsRaw === null)
+      return c.json({ error: `account '${id}' not found` }, 404)
+
+    let accountsMap: Record<string, AccountMeta>
+    try {
+      accountsMap = JSON.parse(accountsRaw)
+    } catch {
+      return c.json({ error: `account '${id}' not found` }, 404)
+    }
+    if (!accountsMap[id])
+      return c.json({ error: `account '${id}' not found` }, 404)
+
+    accountsMap[id] = { ...accountsMap[id], identifier, username, description }
+
+    try {
+      await fs.writeFile(
+        join(dir, 'accounts.json'),
+        JSON.stringify(accountsMap, null, 2),
+      )
+    } catch (error) {
+      return c.json(
+        { error: error instanceof Error ? error.message : String(error) },
+        500,
+      )
+    }
+
+    const activeId = await fs
+      .readFile(join(dir, 'active'), 'utf-8')
+      .then((s) => s.trim())
+      .catch(() => null)
+
+    return c.json(
+      {
+        id,
+        identifier,
+        username,
+        description,
+        lastUsed: accountsMap[id].lastUsed ?? null,
+        isActive: id === activeId,
+      },
+      200,
+    )
   })
 
   app.openapi(importAccount, async (c) => {

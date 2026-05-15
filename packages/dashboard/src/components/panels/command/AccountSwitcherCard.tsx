@@ -2,18 +2,20 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Modal } from '@/components/ui/Modal'
 import { EmptyState, Skeleton } from '@/components/ui/Skeleton'
-import { useAccounts, useSummary } from '@/hooks/useQueries'
+import { useAccounts, useCurrentIdentity, useSummary } from '@/hooks/useQueries'
 import type { ClaudeAccount } from '@/lib/api'
 import { api } from '@/lib/api'
+import { fmtTokens } from '@/lib/format'
 
-function relTime(ts: string | null) {
+function relTime(ts: string | null): string | null {
   if (!ts) return null
-  const d = Date.now() - new Date(ts).getTime()
-  if (d < 60_000) return 'just now'
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)}m ago`
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h ago`
-  return `${Math.floor(d / 86_400_000)}d ago`
+  const elapsed = Date.now() - new Date(ts).getTime()
+  if (elapsed < 60_000) return 'just now'
+  if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)}m ago`
+  if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)}h ago`
+  return `${Math.floor(elapsed / 86_400_000)}d ago`
 }
 
 function AccountRow({
@@ -31,13 +33,18 @@ function AccountRow({
         <p className="truncate text-sm text-foreground">
           {account.username || account.identifier}
         </p>
+        {account.username && (
+          <p className="truncate font-mono text-muted-foreground text-xs">
+            {account.identifier}
+          </p>
+        )}
         {account.description && (
           <p className="truncate text-muted-foreground text-xs">
             {account.description}
           </p>
         )}
         {account.lastUsed && (
-          <p className="text-muted-foreground text-xs">
+          <p className="font-mono text-muted-foreground text-xs">
             {relTime(account.lastUsed)}
           </p>
         )}
@@ -54,21 +61,103 @@ function AccountRow({
   )
 }
 
+interface AccountSwitcherModalProps {
+  accounts: ClaudeAccount[]
+  active: ClaudeAccount | undefined
+  switching: string | null
+  switched: boolean
+  error: string | null
+  onSwitch: (id: string) => void
+  onClose: () => void
+}
+
+function AccountSwitcherModal({
+  accounts,
+  active,
+  switching,
+  switched,
+  error,
+  onSwitch,
+  onClose,
+}: AccountSwitcherModalProps) {
+  const others = accounts.filter((a) => !a.isActive)
+
+  return (
+    <Modal open title="Switch Account" onClose={onClose} className="max-w-sm">
+      <div className="space-y-5">
+        {active && (
+          <div className="rounded-lg border border-primary/20 bg-primary/10 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-sm text-foreground">
+                  {active.username || active.identifier}
+                </p>
+                {active.username && (
+                  <p className="mt-0.5 truncate font-mono text-muted-foreground text-xs">
+                    {active.identifier}
+                  </p>
+                )}
+                {active.description && (
+                  <p className="mt-0.5 truncate text-muted-foreground text-xs">
+                    {active.description}
+                  </p>
+                )}
+              </div>
+              <Badge color="green">active</Badge>
+            </div>
+          </div>
+        )}
+
+        {others.length > 0 && (
+          <div className="space-y-2">
+            <p className="kicker">Switch to</p>
+            {others.map((account) => (
+              <AccountRow
+                key={account.id}
+                account={account}
+                onSwitch={onSwitch}
+                switching={switching}
+              />
+            ))}
+          </div>
+        )}
+
+        {!active && others.length === 0 && (
+          <EmptyState
+            message="No accounts found"
+            detail="Add accounts via claude-switch to see them here."
+          />
+        )}
+
+        {error && <p className="font-mono text-status-red text-xs">{error}</p>}
+
+        {switched && (
+          <div className="rounded-lg border border-status-amber/20 bg-status-amber/10 p-2.5 text-status-amber text-xs">
+            Switched. Restart your Claude session to load the new credentials.
+          </div>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
 export function AccountSwitcherCard() {
   const { data, isLoading } = useAccounts()
   const { data: summary } = useSummary()
+  const { data: identity } = useCurrentIdentity()
   const queryClient = useQueryClient()
   const [switching, setSwitching] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [switched, setSwitched] = useState(false)
+  const [modalOpen, setModalOpen] = useState(false)
 
   const accounts = data?.accounts ?? []
   const active = accounts.find((a) => a.isActive)
-  const others = accounts.filter((a) => !a.isActive)
+  const hasOtherAccounts = accounts.some((a) => !a.isActive)
 
   async function handleSwitch(id: string) {
     const account = accounts.find((a) => a.id === id)
-    const label = account?.username || account?.identifier || id
+    const label = account?.username ?? account?.identifier ?? id
     if (
       !window.confirm(
         `Switch to account "${label}"? This will overwrite ~/.claude/.credentials.json.`,
@@ -104,76 +193,117 @@ export function AccountSwitcherCard() {
     )
   }
 
+  const displayName =
+    identity?.name ?? active?.username ?? active?.identifier ?? '—'
+  const displayEmail =
+    identity?.email ?? (active?.username ? active.identifier : null)
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Account</CardTitle>
-      </CardHeader>
-      {isLoading ? (
-        <Skeleton className="mx-6 mb-6 h-24" />
-      ) : (
-        <div className="space-y-4 pb-2">
-          {active && (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Account</CardTitle>
+        </CardHeader>
+        {isLoading ? (
+          <Skeleton className="mx-6 mb-6 h-24" />
+        ) : (
+          <div className="space-y-4 pb-4">
             <div className="mx-6 rounded-lg border border-primary/20 bg-primary/10 p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate font-medium text-sm text-foreground">
-                    {active.username || active.identifier}
+                    {displayName}
                   </p>
-                  {active.description && (
+                  {displayEmail && (
+                    <p className="mt-0.5 truncate font-mono text-muted-foreground text-xs">
+                      {displayEmail}
+                    </p>
+                  )}
+                  {active?.description && (
                     <p className="mt-0.5 truncate text-muted-foreground text-xs">
                       {active.description}
                     </p>
                   )}
                 </div>
-                <Badge color="green">active</Badge>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <Badge color="green">active</Badge>
+                  {identity?.verified && (
+                    <span className="font-mono text-[10px] text-status-green">
+                      ✓ verified
+                    </span>
+                  )}
+                </div>
               </div>
-              {summary && (
-                <div className="mt-2 flex items-center gap-4 border-primary/10 border-t pt-2 text-xs">
-                  <span className="text-muted-foreground">Today</span>
-                  <span className="font-mono text-foreground">
-                    {summary.today_tokens.toLocaleString()} tokens
+            </div>
+
+            {summary && (
+              <div className="mx-6 space-y-1">
+                <p className="kicker">Today</p>
+                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
+                  <span className="text-foreground">
+                    {fmtTokens(summary.today_tokens)} tok
                   </span>
-                  <span className="font-mono text-muted-foreground">
+                  <span className="text-muted-foreground">
                     {summary.today_sessions} sessions
                   </span>
+                  <span className="text-muted-foreground">
+                    {summary.today_tools} tools
+                  </span>
+                  {summary.today_errors > 0 && (
+                    <span className="text-status-red">
+                      {summary.today_errors} err
+                    </span>
+                  )}
                 </div>
-              )}
-            </div>
-          )}
+              </div>
+            )}
 
-          {others.length > 0 && (
-            <div className="mx-6 space-y-2">
-              <p className="kicker">Switch to</p>
-              {others.map((account) => (
-                <AccountRow
-                  key={account.id}
-                  account={account}
-                  onSwitch={handleSwitch}
-                  switching={switching}
+            {!active && accounts.length === 0 && (
+              <div className="mx-6">
+                <EmptyState
+                  message="No accounts found"
+                  detail="Add accounts via claude-switch to see them here."
                 />
-              ))}
-            </div>
-          )}
+              </div>
+            )}
 
-          {!active && others.length === 0 && (
-            <EmptyState
-              message="No accounts found"
-              detail="Add accounts via claude-switch to see them here."
-            />
-          )}
+            {switched && (
+              <div className="mx-6 rounded-lg border border-status-amber/20 bg-status-amber/10 p-2.5 text-status-amber text-xs">
+                Switched. Restart your Claude session to load the new
+                credentials.
+              </div>
+            )}
 
-          {error && (
-            <p className="mx-6 font-mono text-status-red text-xs">{error}</p>
-          )}
+            {error && (
+              <p className="mx-6 font-mono text-status-red text-xs">{error}</p>
+            )}
 
-          {switched && (
-            <div className="mx-6 rounded-lg border border-status-amber/20 bg-status-amber/10 p-2.5 text-status-amber text-xs">
-              Switched. Restart your Claude session to load the new credentials.
-            </div>
-          )}
-        </div>
+            {hasOtherAccounts && (
+              <div className="mx-6">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
+                  className="w-full rounded-lg border border-border px-3 py-1.5 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  Switch Account
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+
+      {modalOpen && (
+        <AccountSwitcherModal
+          accounts={accounts}
+          active={active}
+          switching={switching}
+          switched={switched}
+          error={error}
+          onSwitch={handleSwitch}
+          onClose={() => setModalOpen(false)}
+        />
       )}
-    </Card>
+    </>
   )
 }

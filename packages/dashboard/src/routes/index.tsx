@@ -4,11 +4,14 @@ import { AccountSwitcherCard } from '@/components/panels/command/AccountSwitcher
 import { AgentFanoutCard } from '@/components/panels/command/AgentFanoutCard'
 import { AttentionBar } from '@/components/panels/command/AttentionBar'
 import { CacheEfficiencyCard } from '@/components/panels/command/CacheEfficiencyCard'
+import { ClaudeStatusCard } from '@/components/panels/command/ClaudeStatusCard'
 import { CostByOutcomeCard } from '@/components/panels/command/CostByOutcomeCard'
 import { EditAcceptanceCard } from '@/components/panels/command/EditAcceptanceCard'
 import { HookActivityCard } from '@/components/panels/command/HookActivityCard'
 import { KpiRow } from '@/components/panels/command/KpiRow'
 import { LiveSessionsCard } from '@/components/panels/command/LiveSessionsCard'
+import { CleanRunTile } from '@/components/panels/main/CleanRunTile'
+import { HighestTokensTile } from '@/components/panels/main/HighestTokensTile'
 import { LongestSessionTile } from '@/components/panels/main/LongestSessionTile'
 import { PressurePanel } from '@/components/panels/command/PressurePanel'
 import { ProductivityCard } from '@/components/panels/command/ProductivityCard'
@@ -70,10 +73,13 @@ function CommandPage() {
       <section>
         <SectionLabel label="Live" hint="now" />
         <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 lg:col-span-5">
+          <div className="col-span-12 lg:col-span-4">
             <AccountSwitcherCard />
           </div>
-          <div className="col-span-12 lg:col-span-7">
+          <div className="col-span-12 lg:col-span-4">
+            <ClaudeStatusCard />
+          </div>
+          <div className="col-span-12 lg:col-span-4">
             <LiveSessionsCard />
           </div>
         </div>
@@ -84,6 +90,12 @@ function CommandPage() {
         <div className="grid grid-cols-12 gap-4">
           <div className="col-span-12 sm:col-span-6 xl:col-span-4">
             <LongestSessionTile range="all" />
+          </div>
+          <div className="col-span-12 sm:col-span-6 xl:col-span-4">
+            <HighestTokensTile range="all" />
+          </div>
+          <div className="col-span-12 sm:col-span-6 xl:col-span-4">
+            <CleanRunTile range="30d" />
           </div>
         </div>
       </section>

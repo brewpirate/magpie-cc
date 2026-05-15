@@ -26,6 +26,7 @@ const TriageSessionSchema = z.object({
     'duplicate-tool': z.number(),
     'tool-error': z.number(),
     'output-collapse': z.number(),
+    'stderr-retry': z.number(),
   }),
 })
 

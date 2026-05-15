@@ -45,6 +45,7 @@ import { otelRouter } from './routes/otel'
 import { projectsRouter } from './routes/projects'
 import { schedulesRouter } from './routes/schedules'
 import { sessionsRouter } from './routes/sessions'
+import { statusRouter } from './routes/status'
 import { triageRouter } from './routes/triage'
 import { skillsRouter } from './routes/skills'
 import { tagsRouter } from './routes/tags'
@@ -162,6 +163,7 @@ api.route('/inbox', inboxRouter(db, dispatcher))
 api.route('/diary', diaryRouter(db))
 api.route('/tags', tagsRouter(db))
 api.route('/cc-settings', ccSettingsRouter())
+api.route('/status', statusRouter())
 api.route('/accounts', accountsRouter())
 api.route('/config', configRouter(db))
 

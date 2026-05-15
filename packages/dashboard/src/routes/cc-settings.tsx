@@ -1,14 +1,30 @@
 import {
+  ArchiveRestore,
+  Box,
+  Check,
   ChevronDown,
   ChevronRight,
+  Database,
+  GitBranch,
+  GitCommit,
   HelpCircle,
+  Mic,
+  Monitor,
   Plus,
+  Server,
+  Settings2,
+  ShieldCheck,
+  Sliders,
+  Terminal,
   Trash2,
+  Users,
+  Zap,
 } from 'lucide-react'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
 import { Button } from '@/components/ui/Button'
+import { cn } from '@/components/ui/utils'
 import {
   Card,
   CardContent,
@@ -34,13 +50,15 @@ import {
   type ClaudeSettings,
   type ClaudeSettingsBackup,
   type ClaudeSettingsHookRule,
+  type ClaudeSettingsMcpServer,
+  type ClaudeSettingsSshConfig,
 } from '@/lib/api'
 
 export const Route = createFileRoute('/cc-settings')({
   component: ClaudeSettingsPage,
 })
 
-// ---- Primitive components ----
+// ── Primitive components ──────────────────────────────────────────────────────
 
 function FieldRow({
   label,
@@ -54,17 +72,20 @@ function FieldRow({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex items-start gap-4 border-border border-b py-3 last:border-0">
-      <div className="flex w-52 shrink-0 items-center gap-1.5 pt-1">
-        <span className="text-sm text-muted-foreground">{label}</span>
+    <div className="grid grid-cols-[13rem_1fr] items-start gap-6 border-border border-b py-4 last:border-0">
+      <div className="flex items-center gap-1.5 pt-1.5">
+        <span className="font-medium text-sm text-foreground">{label}</span>
         <Tooltip content={tooltip}>
-          <HelpCircle size={12} className="cursor-help text-muted-foreground" />
+          <HelpCircle
+            size={13}
+            className="cursor-help text-muted-foreground/60 transition-colors hover:text-muted-foreground"
+          />
         </Tooltip>
       </div>
-      <div className="min-w-0 flex-1">
+      <div className="min-w-0">
         {children}
         {helpText && (
-          <p className="mt-1 text-muted-foreground text-xs">{helpText}</p>
+          <p className="mt-1.5 text-muted-foreground text-xs">{helpText}</p>
         )}
       </div>
     </div>
@@ -81,20 +102,34 @@ function ToggleField({
   label?: string
 }) {
   return (
-    <label className="flex w-fit cursor-pointer items-center gap-2">
-      <input
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="h-4 w-4 rounded accent-[--color-primary]"
-        style={{ accentColor: 'var(--color-primary, #4d7cff)' }}
-      />
-      {label && <span className="text-sm text-muted-foreground">{label}</span>}
+    <label className="flex w-fit cursor-pointer items-center gap-2.5">
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+          checked ? 'bg-primary' : 'bg-muted',
+        )}
+      >
+        <span
+          className={cn(
+            'pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow ring-0 transition-transform duration-200',
+            checked ? 'translate-x-4' : 'translate-x-0',
+          )}
+        />
+      </button>
+      {label && (
+        <span className="select-none text-sm text-muted-foreground">
+          {label}
+        </span>
+      )}
     </label>
   )
 }
 
-// ---- KeyValueEditor ----
+// ── KeyValueEditor ────────────────────────────────────────────────────────────
 
 interface KVEntry {
   id: string
@@ -135,7 +170,7 @@ function KeyValueEditor({
   function update(next: KVEntry[]) {
     setRows(next)
     const obj: Record<string, string> = {}
-    for (const r of next) if (r.key.trim()) obj[r.key.trim()] = r.value
+    for (const row of next) if (row.key.trim()) obj[row.key.trim()] = row.value
     onChange(obj)
   }
 
@@ -191,7 +226,7 @@ function KeyValueEditor({
   )
 }
 
-// ---- StringListEditor ----
+// ── StringListEditor ──────────────────────────────────────────────────────────
 
 interface SLEntry {
   id: string
@@ -259,7 +294,7 @@ function StringListEditor({
   )
 }
 
-// ---- HookRulesEditor ----
+// ── HookRulesEditor ───────────────────────────────────────────────────────────
 
 interface HookEntry {
   id: string
@@ -381,28 +416,375 @@ function HookRulesEditor({
   )
 }
 
-// ---- SectionCard ----
+// ── McpServerEntry ────────────────────────────────────────────────────────────
+
+function McpServerEntry({
+  name,
+  server,
+  onChangeName,
+  onChangeServer,
+  onRemove,
+}: {
+  name: string
+  server: ClaudeSettingsMcpServer
+  onChangeName: (newName: string) => void
+  onChangeServer: (server: ClaudeSettingsMcpServer) => void
+  onRemove: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="mb-2 overflow-hidden rounded-lg border border-border">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
+      >
+        <div className="flex items-center gap-3">
+          {open ? (
+            <ChevronDown size={13} className="text-muted-foreground" />
+          ) : (
+            <ChevronRight size={13} className="text-muted-foreground" />
+          )}
+          <span className="font-medium font-mono text-sm text-foreground">
+            {name || '(unnamed)'}
+          </span>
+          <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground text-xs">
+            {server.type}
+          </span>
+          {server.command && (
+            <span className="hidden truncate font-mono text-muted-foreground/60 text-xs sm:block">
+              {server.command}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onRemove()
+          }}
+          className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
+          aria-label="Remove server"
+        >
+          <Trash2 size={14} />
+        </button>
+      </button>
+      {open && (
+        <div className="space-y-3 border-border border-t bg-card p-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">Server name</p>
+              <Input
+                value={name}
+                onChange={(e) => onChangeName(e.target.value)}
+                placeholder="my-server"
+                className="font-mono"
+              />
+            </div>
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">Type</p>
+              <Select
+                value={server.type}
+                onValueChange={(v) =>
+                  onChangeServer({ ...server, type: v as 'stdio' | 'sse' })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="stdio">stdio — subprocess</SelectItem>
+                  <SelectItem value="sse">sse — HTTP stream</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          <div>
+            <p className="mb-1 text-muted-foreground text-xs">
+              {server.type === 'sse' ? 'URL' : 'Command'}
+            </p>
+            <Input
+              value={server.command ?? ''}
+              onChange={(e) =>
+                onChangeServer({
+                  ...server,
+                  command: e.target.value || undefined,
+                })
+              }
+              placeholder={
+                server.type === 'sse' ? 'https://localhost:3000/sse' : 'npx'
+              }
+              className="font-mono"
+            />
+          </div>
+          {server.type === 'stdio' && (
+            <>
+              <div>
+                <p className="mb-1 text-muted-foreground text-xs">Arguments</p>
+                <StringListEditor
+                  value={server.args ?? []}
+                  onChange={(args) =>
+                    onChangeServer({
+                      ...server,
+                      args: args.length > 0 ? args : undefined,
+                    })
+                  }
+                  placeholder="-y @modelcontextprotocol/server-filesystem"
+                />
+              </div>
+              <div>
+                <p className="mb-1 text-muted-foreground text-xs">
+                  Environment variables
+                </p>
+                <KeyValueEditor
+                  value={server.env ?? {}}
+                  onChange={(env) =>
+                    onChangeServer({
+                      ...server,
+                      env: Object.keys(env).length > 0 ? env : undefined,
+                    })
+                  }
+                />
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── McpServersEditor ──────────────────────────────────────────────────────────
+
+function McpServersEditor({
+  value,
+  onChange,
+}: {
+  value: Record<string, ClaudeSettingsMcpServer>
+  onChange: (v: Record<string, ClaudeSettingsMcpServer>) => void
+}) {
+  const entries = Object.entries(value)
+
+  function renameServer(oldName: string, newName: string) {
+    if (oldName === newName || !newName.trim()) return
+    const next = { ...value }
+    const server = next[oldName]
+    delete next[oldName]
+    next[newName.trim()] = server
+    onChange(next)
+  }
+
+  function updateServer(name: string, server: ClaudeSettingsMcpServer) {
+    onChange({ ...value, [name]: server })
+  }
+
+  function removeServer(name: string) {
+    const next = { ...value }
+    delete next[name]
+    onChange(next)
+  }
+
+  function addServer() {
+    const newName = `new-server-${Date.now()}`
+    onChange({ ...value, [newName]: { type: 'stdio' } })
+  }
+
+  return (
+    <div>
+      {entries.length > 0 ? (
+        <div className="mb-3">
+          {entries.map(([name, server]) => (
+            <McpServerEntry
+              key={name}
+              name={name}
+              server={server}
+              onChangeName={(newName) => renameServer(name, newName)}
+              onChangeServer={(updated) => updateServer(name, updated)}
+              onRemove={() => removeServer(name)}
+            />
+          ))}
+        </div>
+      ) : (
+        <p className="mb-3 text-muted-foreground text-sm">
+          No MCP servers configured. Add one below.
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={addServer}
+        className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
+      >
+        <Plus size={13} />
+        Add server
+      </button>
+    </div>
+  )
+}
+
+// ── SshConfigEntry ────────────────────────────────────────────────────────────
+
+function SshConfigEntry({
+  config,
+  onChange,
+  onRemove,
+}: {
+  config: ClaudeSettingsSshConfig
+  onChange: (config: ClaudeSettingsSshConfig) => void
+  onRemove: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="mb-2 overflow-hidden rounded-lg border border-border">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
+      >
+        <div className="flex items-center gap-3">
+          {open ? (
+            <ChevronDown size={13} className="text-muted-foreground" />
+          ) : (
+            <ChevronRight size={13} className="text-muted-foreground" />
+          )}
+          <span className="font-medium text-sm text-foreground">
+            {config.name || '(unnamed)'}
+          </span>
+          {config.sshHost && (
+            <span className="font-mono text-muted-foreground/60 text-xs">
+              {config.sshHost}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation()
+            onRemove()
+          }}
+          className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
+          aria-label="Remove SSH config"
+        >
+          <Trash2 size={14} />
+        </button>
+      </button>
+      {open && (
+        <div className="space-y-3 border-border border-t bg-card p-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">Display name</p>
+              <Input
+                value={config.name}
+                onChange={(e) => onChange({ ...config, name: e.target.value })}
+                placeholder="My Server"
+              />
+            </div>
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">Host</p>
+              <Input
+                value={config.sshHost}
+                onChange={(e) =>
+                  onChange({ ...config, sshHost: e.target.value })
+                }
+                placeholder="user@hostname"
+                className="font-mono"
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">
+                Port (default: 22)
+              </p>
+              <Input
+                type="number"
+                value={config.sshPort ?? ''}
+                onChange={(e) =>
+                  onChange({
+                    ...config,
+                    sshPort: e.target.value
+                      ? Number(e.target.value)
+                      : undefined,
+                  })
+                }
+                placeholder="22"
+                className="font-mono"
+              />
+            </div>
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">
+                Start directory (optional)
+              </p>
+              <Input
+                value={config.startDirectory ?? ''}
+                onChange={(e) =>
+                  onChange({
+                    ...config,
+                    startDirectory: e.target.value || undefined,
+                  })
+                }
+                placeholder="~/projects"
+                className="font-mono"
+              />
+            </div>
+          </div>
+          <div>
+            <p className="mb-1 text-muted-foreground text-xs">
+              Identity file (optional)
+            </p>
+            <Input
+              value={config.sshIdentityFile ?? ''}
+              onChange={(e) =>
+                onChange({
+                  ...config,
+                  sshIdentityFile: e.target.value || undefined,
+                })
+              }
+              placeholder="~/.ssh/id_ed25519"
+              className="font-mono"
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ── SectionCard ───────────────────────────────────────────────────────────────
 
 function SectionCard({
+  id,
   title,
   description,
+  icon: Icon,
+  accentClass,
+  dirty,
   saving,
+  saved,
   saveError,
   onSave,
   children,
 }: {
+  id: string
   title: string
   description: string
+  icon: React.ElementType
+  accentClass: string
+  dirty: boolean
   saving: boolean
+  saved: boolean
   saveError: string | null
   onSave: () => void
   children: React.ReactNode
 }) {
+  const showButton = dirty || saving || saved
   return (
-    <Card>
+    <Card id={id} className={cn('border-l-2', accentClass)}>
       <CardHeader>
-        <CardTitle>{title}</CardTitle>
-        <CardDescription>{description}</CardDescription>
+        <div className="flex items-center gap-2.5">
+          <Icon size={15} className="shrink-0 text-muted-foreground" />
+          <CardTitle>{title}</CardTitle>
+        </div>
+        <CardDescription className="ml-6">{description}</CardDescription>
       </CardHeader>
       <CardContent>{children}</CardContent>
       <CardFooter>
@@ -411,21 +793,33 @@ function SectionCard({
             {saveError}
           </p>
         )}
-        <Button
-          variant="primary"
-          size="sm"
-          onClick={onSave}
-          disabled={saving}
-          className="ml-auto"
-        >
-          {saving ? 'Saving…' : 'Save'}
-        </Button>
+        {showButton && (
+          <Button
+            variant="primary"
+            size="sm"
+            onClick={onSave}
+            disabled={saving || saved}
+            className={cn(
+              'ml-auto transition-colors',
+              saved && 'bg-status-green hover:bg-status-green',
+            )}
+          >
+            {saving && 'Saving…'}
+            {saved && (
+              <span className="flex items-center gap-1.5">
+                <Check size={13} />
+                Saved
+              </span>
+            )}
+            {!(saving || saved) && 'Save'}
+          </Button>
+        )}
       </CardFooter>
     </Card>
   )
 }
 
-// ---- HookSubSection ----
+// ── HookSubSection ────────────────────────────────────────────────────────────
 
 const HOOK_TYPES = [
   'PreToolUse',
@@ -459,7 +853,7 @@ function HookSubSection({
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between bg-muted px-4 py-3 transition-colors hover:bg-card"
+        className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
       >
         <div className="flex items-center gap-3">
           {open ? (
@@ -468,18 +862,20 @@ function HookSubSection({
             <ChevronRight size={13} className="text-muted-foreground" />
           )}
           <span className="font-medium text-sm text-foreground">{type}</span>
-          {rules.length > 0 && (
-            <span className="font-mono text-primary text-xs">
+          {rules.length > 0 ? (
+            <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-primary text-xs">
               {rules.length} rule{rules.length !== 1 ? 's' : ''}
             </span>
+          ) : (
+            <span className="text-muted-foreground/50 text-xs">no rules</span>
           )}
         </div>
-        <span className="text-muted-foreground text-xs">
+        <span className="hidden text-muted-foreground text-xs sm:block">
           {HOOK_DESCRIPTIONS[type]}
         </span>
       </button>
       {open && (
-        <div className="bg-card p-4">
+        <div className="border-border border-t bg-card p-4">
           <HookRulesEditor rules={rules} onChange={onChange} />
         </div>
       )}
@@ -487,7 +883,7 @@ function HookSubSection({
   )
 }
 
-// ---- BackupsCard ----
+// ── BackupsCard ───────────────────────────────────────────────────────────────
 
 const MAX_BACKUPS_DISPLAY = 10
 
@@ -641,7 +1037,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
   )
 }
 
-// ---- Main page ----
+// ── Main page ─────────────────────────────────────────────────────────────────
 
 const KNOWN_MODELS = [
   'claude-opus-4-7',
@@ -657,41 +1053,65 @@ const KNOWN_MODELS = [
 function ClaudeSettingsPage() {
   const { data, isLoading, isError, error, refetch } = useCcSettings()
 
-  // Tracks the last-known server state for merging — updated after every save
-  // without triggering a form re-render (avoids clobbering other sections' edits).
   const serverSettingsRef = useRef<ClaudeSettings>({})
-  // Prevents the useEffect from resetting form state after saves.
   const initializedRef = useRef(false)
 
-  // ---- General ----
+  // ── General ────────────────────────────────────────────────────
   const [model, setModel] = useState('')
   const [useCustomModel, setUseCustomModel] = useState(false)
+  const [availableModels, setAvailableModels] = useState<string[]>([])
+  const [autoUpdatesChannel, setAutoUpdatesChannel] = useState<
+    'stable' | 'latest' | ''
+  >('')
+  const [minimumVersion, setMinimumVersion] = useState('')
+  const [language, setLanguage] = useState('')
+  const [defaultShell, setDefaultShell] = useState<'bash' | 'powershell' | ''>(
+    '',
+  )
+  const [cleanupDays, setCleanupDays] = useState<number | ''>(30)
+
+  // ── Model & Thinking ───────────────────────────────────────────
   const [effortLevel, setEffortLevel] = useState('')
   const [alwaysThinking, setAlwaysThinking] = useState(false)
-  const [cleanupDays, setCleanupDays] = useState<number | ''>(30)
-  const [language, setLanguage] = useState('')
+  const [showThinkingSummaries, setShowThinkingSummaries] = useState(false)
 
-  // ---- UI & Experience ----
+  // ── UI & Display ───────────────────────────────────────────────
+  const [theme, setTheme] = useState<'dark' | 'light' | 'system' | ''>('')
+  const [tui, setTui] = useState<'fullscreen' | 'default' | ''>('')
   const [editorMode, setEditorMode] = useState<'normal' | 'vim'>('normal')
   const [viewMode, setViewMode] = useState<'default' | 'verbose' | 'focus'>(
     'default',
   )
   const [notifChannel, setNotifChannel] = useState('auto')
   const [autoScroll, setAutoScroll] = useState(true)
+  const [awaySummary, setAwaySummary] = useState(true)
   const [showDuration, setShowDuration] = useState(false)
-  const [showThinkingSummaries, setShowThinkingSummaries] = useState(false)
+  const [terminalProgressBar, setTerminalProgressBar] = useState(true)
+  const [syntaxHighlightingDisabled, setSyntaxHighlightingDisabled] =
+    useState(false)
+  const [prefersReducedMotion, setPrefersReducedMotion] = useState(false)
+  const [spinnerTipsEnabled, setSpinnerTipsEnabled] = useState(true)
 
-  // ---- Env vars ----
+  // ── Files & Memory ─────────────────────────────────────────────
+  const [respectGitignore, setRespectGitignore] = useState(true)
+  const [autoMemoryEnabled, setAutoMemoryEnabled] = useState(true)
+  const [autoMemoryDirectory, setAutoMemoryDirectory] = useState('')
+  const [plansDirectory, setPlansDirectory] = useState('')
+
+  // ── Environment ────────────────────────────────────────────────
   const [envVars, setEnvVars] = useState<Record<string, string>>({})
+  const [apiKeyHelper, setApiKeyHelper] = useState('')
 
-  // ---- Permissions ----
+  // ── Permissions ────────────────────────────────────────────────
   const [defaultMode, setDefaultMode] = useState('')
   const [allowList, setAllowList] = useState<string[]>([])
   const [denyList, setDenyList] = useState<string[]>([])
   const [askList, setAskList] = useState<string[]>([])
   const [additionalDirs, setAdditionalDirs] = useState<string[]>([])
+  const [disableBypassMode, setDisableBypassMode] = useState(false)
+  const [skipDangerousPrompt, setSkipDangerousPrompt] = useState(false)
 
-  // ---- Hooks ----
+  // ── Hooks ──────────────────────────────────────────────────────
   const [hookRules, setHookRules] = useState<
     Record<HookType, ClaudeSettingsHookRule[]>
   >({
@@ -702,42 +1122,130 @@ function ClaudeSettingsPage() {
     SubagentStop: [],
   })
 
-  // ---- Attribution ----
+  // ── MCP Servers ────────────────────────────────────────────────
+  const [mcpServers, setMcpServers] = useState<
+    Record<string, ClaudeSettingsMcpServer>
+  >({})
+  const [enableAllProjectMcp, setEnableAllProjectMcp] = useState(false)
+  const [enabledMcpjsonServers, setEnabledMcpjsonServers] = useState<string[]>(
+    [],
+  )
+  const [disabledMcpjsonServers, setDisabledMcpjsonServers] = useState<
+    string[]
+  >([])
+
+  // ── Attribution ────────────────────────────────────────────────
   const [commitAttrib, setCommitAttrib] = useState('')
   const [prAttrib, setPrAttrib] = useState('')
+  const [includeGitInstructions, setIncludeGitInstructions] = useState(true)
+  const [prUrlTemplate, setPrUrlTemplate] = useState('')
 
-  // ---- Saving state ----
+  // ── Agent Teams ────────────────────────────────────────────────
+  const [teammateMode, setTeammateMode] = useState<
+    'auto' | 'in-process' | 'tmux' | ''
+  >('')
+
+  // ── Voice ──────────────────────────────────────────────────────
+  const [voiceEnabled, setVoiceEnabled] = useState(false)
+  const [voiceMode, setVoiceMode] = useState<'hold' | 'tap'>('hold')
+  const [voiceAutoSubmit, setVoiceAutoSubmit] = useState(false)
+
+  // ── Worktrees ──────────────────────────────────────────────────
+  const [worktreeBaseRef, setWorktreeBaseRef] = useState<'fresh' | 'head'>(
+    'fresh',
+  )
+  const [worktreeSymlinkDirs, setWorktreeSymlinkDirs] = useState<string[]>([])
+  const [worktreeSparsePaths, setWorktreeSparsePaths] = useState<string[]>([])
+
+  // ── Sandbox ────────────────────────────────────────────────────
+  const [sandboxEnabled, setSandboxEnabled] = useState(false)
+  const [sandboxFailIfUnavailable, setSandboxFailIfUnavailable] =
+    useState(false)
+  const [sandboxAutoAllow, setSandboxAutoAllow] = useState(true)
+  const [sandboxAllowUnsandboxed, setSandboxAllowUnsandboxed] = useState(true)
+  const [sandboxExcludedCommands, setSandboxExcludedCommands] = useState<
+    string[]
+  >([])
+  const [sandboxFsAllowWrite, setSandboxFsAllowWrite] = useState<string[]>([])
+  const [sandboxFsDenyWrite, setSandboxFsDenyWrite] = useState<string[]>([])
+  const [sandboxFsDenyRead, setSandboxFsDenyRead] = useState<string[]>([])
+  const [sandboxFsAllowRead, setSandboxFsAllowRead] = useState<string[]>([])
+  const [sandboxNetAllowedDomains, setSandboxNetAllowedDomains] = useState<
+    string[]
+  >([])
+  const [sandboxNetDeniedDomains, setSandboxNetDeniedDomains] = useState<
+    string[]
+  >([])
+
+  // ── SSH ────────────────────────────────────────────────────────
+  const [sshConfigs, setSshConfigs] = useState<ClaudeSettingsSshConfig[]>([])
+
+  // ── Saving ─────────────────────────────────────────────────────
   const [saving, setSaving] = useState<Record<string, boolean>>({})
+  const [saved, setSaved] = useState<Record<string, boolean>>({})
   const [saveErrors, setSaveErrors] = useState<Record<string, string | null>>(
     {},
   )
+  const [dirty, setDirty] = useState<Record<string, boolean>>({})
 
-  // Sync from server — always update the ref for future merges; only reset form
-  // state on first load so in-progress edits in other sections survive a save.
+  const markDirty = useCallback(
+    (section: string) => setDirty((prev) => ({ ...prev, [section]: true })),
+    [],
+  )
+
   useEffect(() => {
     if (!data) return
     serverSettingsRef.current = data.settings
     if (initializedRef.current) return
     initializedRef.current = true
     const s = data.settings
+
     setModel(s.model ?? '')
     setUseCustomModel(!!s.model && !KNOWN_MODELS.includes(s.model))
+    setAvailableModels(s.availableModels ?? [])
+    setAutoUpdatesChannel(s.autoUpdatesChannel ?? '')
+    setMinimumVersion(s.minimumVersion ?? '')
+    setLanguage(s.language ?? '')
+    setDefaultShell(s.defaultShell ?? '')
+    setCleanupDays(s.cleanupPeriodDays ?? 30)
+
     setEffortLevel(s.effortLevel ?? '')
     setAlwaysThinking(s.alwaysThinkingEnabled ?? false)
-    setCleanupDays(s.cleanupPeriodDays ?? 30)
-    setLanguage(s.language ?? '')
+    setShowThinkingSummaries(s.showThinkingSummaries ?? false)
+
+    setTheme(s.theme ?? '')
+    setTui(s.tui ?? '')
     setEditorMode(s.editorMode ?? 'normal')
     setViewMode(s.viewMode ?? 'default')
     setNotifChannel(s.preferredNotifChannel ?? 'auto')
     setAutoScroll(s.autoScrollEnabled ?? true)
+    setAwaySummary(s.awaySummaryEnabled ?? true)
     setShowDuration(s.showTurnDuration ?? false)
-    setShowThinkingSummaries(s.showThinkingSummaries ?? false)
+    setTerminalProgressBar(s.terminalProgressBarEnabled ?? true)
+    setSyntaxHighlightingDisabled(s.syntaxHighlightingDisabled ?? false)
+    setPrefersReducedMotion(s.prefersReducedMotion ?? false)
+    setSpinnerTipsEnabled(s.spinnerTipsEnabled ?? true)
+
+    setRespectGitignore(s.respectGitignore ?? true)
+    setAutoMemoryEnabled(s.autoMemoryEnabled ?? true)
+    setAutoMemoryDirectory(s.autoMemoryDirectory ?? '')
+    setPlansDirectory(s.plansDirectory ?? '')
+
     setEnvVars(s.env ?? {})
+    setApiKeyHelper(s.apiKeyHelper ?? '')
+
     setDefaultMode(s.permissions?.defaultMode ?? '')
     setAllowList(s.permissions?.allow ?? [])
     setDenyList(s.permissions?.deny ?? [])
     setAskList(s.permissions?.ask ?? [])
     setAdditionalDirs(s.permissions?.additionalDirectories ?? [])
+    setDisableBypassMode(
+      s.permissions?.disableBypassPermissionsMode === 'disable',
+    )
+    setSkipDangerousPrompt(
+      s.permissions?.skipDangerousModePermissionPrompt ?? false,
+    )
+
     setHookRules({
       PreToolUse: s.hooks?.PreToolUse ?? [],
       PostToolUse: s.hooks?.PostToolUse ?? [],
@@ -745,8 +1253,42 @@ function ClaudeSettingsPage() {
       Stop: s.hooks?.Stop ?? [],
       SubagentStop: s.hooks?.SubagentStop ?? [],
     })
+
+    setMcpServers(s.mcpServers ?? {})
+    setEnableAllProjectMcp(s.enableAllProjectMcpServers ?? false)
+    setEnabledMcpjsonServers(s.enabledMcpjsonServers ?? [])
+    setDisabledMcpjsonServers(s.disabledMcpjsonServers ?? [])
+
     setCommitAttrib(s.attribution?.commit ?? '')
     setPrAttrib(s.attribution?.pr ?? '')
+    setIncludeGitInstructions(s.includeGitInstructions ?? true)
+    setPrUrlTemplate(s.prUrlTemplate ?? '')
+
+    setTeammateMode(s.teammateMode ?? '')
+
+    setVoiceEnabled(s.voice?.enabled ?? false)
+    setVoiceMode(s.voice?.mode ?? 'hold')
+    setVoiceAutoSubmit(s.voice?.autoSubmit ?? false)
+
+    setWorktreeBaseRef(s.worktree?.baseRef ?? 'fresh')
+    setWorktreeSymlinkDirs(s.worktree?.symlinkDirectories ?? [])
+    setWorktreeSparsePaths(s.worktree?.sparsePaths ?? [])
+
+    setSandboxEnabled(s.sandbox?.enabled ?? false)
+    setSandboxFailIfUnavailable(s.sandbox?.failIfUnavailable ?? false)
+    setSandboxAutoAllow(s.sandbox?.autoAllowBashIfSandboxed ?? true)
+    setSandboxAllowUnsandboxed(s.sandbox?.allowUnsandboxedCommands ?? true)
+    setSandboxExcludedCommands(s.sandbox?.excludedCommands ?? [])
+    setSandboxFsAllowWrite(s.sandbox?.filesystem?.allowWrite ?? [])
+    setSandboxFsDenyWrite(s.sandbox?.filesystem?.denyWrite ?? [])
+    setSandboxFsDenyRead(s.sandbox?.filesystem?.denyRead ?? [])
+    setSandboxFsAllowRead(s.sandbox?.filesystem?.allowRead ?? [])
+    setSandboxNetAllowedDomains(s.sandbox?.network?.allowedDomains ?? [])
+    setSandboxNetDeniedDomains(s.sandbox?.network?.deniedDomains ?? [])
+
+    setSshConfigs(s.sshConfigs ?? [])
+
+    setDirty({})
   }, [data])
 
   const saveSection = useCallback(
@@ -760,6 +1302,9 @@ function ClaudeSettingsPage() {
         }
         await api.saveCcSettings(merged)
         serverSettingsRef.current = merged
+        setDirty((prev) => ({ ...prev, [key]: false }))
+        setSaved((s) => ({ ...s, [key]: true }))
+        setTimeout(() => setSaved((s) => ({ ...s, [key]: false })), 2000)
       } catch (err) {
         setSaveErrors((e) => ({
           ...e,
@@ -772,9 +1317,9 @@ function ClaudeSettingsPage() {
     [],
   )
 
-  // Called by BackupsCard after a restore — resets form from the restored file.
   const reloadFromServer = useCallback(() => {
     initializedRef.current = false
+    setDirty({})
     void refetch()
   }, [refetch])
 
@@ -811,466 +1356,1592 @@ function ClaudeSettingsPage() {
     )
   }
 
+  const NAV_SECTIONS = [
+    { id: 'general', label: 'General', icon: Settings2 },
+    { id: 'model', label: 'Model & Thinking', icon: Settings2 },
+    { id: 'ux', label: 'UI & Display', icon: Sliders },
+    { id: 'memory', label: 'Memory & Files', icon: Database },
+    { id: 'env', label: 'Environment', icon: Terminal },
+    { id: 'permissions', label: 'Permissions', icon: ShieldCheck },
+    { id: 'hooks', label: 'Hooks', icon: Zap },
+    { id: 'mcp', label: 'MCP Servers', icon: Server },
+    { id: 'attribution', label: 'Attribution', icon: GitCommit },
+    { id: 'teams', label: 'Agent Teams', icon: Users },
+    { id: 'voice', label: 'Voice', icon: Mic },
+    { id: 'worktrees', label: 'Worktrees', icon: GitBranch },
+    { id: 'sandbox', label: 'Sandbox', icon: Box },
+    { id: 'ssh', label: 'SSH', icon: Monitor },
+    { id: 'backups', label: 'Backups', icon: ArchiveRestore },
+  ]
+
   return (
-    <div className="max-w-3xl space-y-6">
-      {/* Page header */}
-      <div>
-        <h2 className="font-semibold text-lg text-foreground">
-          Claude Settings
-        </h2>
-        <p className="mt-1 text-muted-foreground text-xs">
-          Manages{' '}
-          <code className="rounded bg-muted px-1 font-mono">
-            ~/.claude/settings.json
-          </code>
-          . Changes take effect in new Claude Code sessions.
-        </p>
-      </div>
-
-      {/* Corruption warning */}
-      {data?.parseError && (
-        <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-400">
-          <strong>Warning:</strong> Settings file contains invalid JSON and
-          could not be loaded. The form shows empty defaults. Saving any section
-          will overwrite the corrupted file.
-        </div>
-      )}
-
-      {/* General */}
-      <SectionCard
-        title="General"
-        description="Default model and session behaviour."
-        saving={saving.general ?? false}
-        saveError={saveErrors.general ?? null}
-        onSave={() =>
-          saveSection('general', {
-            model: model || undefined,
-            effortLevel:
-              (effortLevel as ClaudeSettings['effortLevel']) || undefined,
-            alwaysThinkingEnabled: alwaysThinking,
-            cleanupPeriodDays:
-              cleanupDays === '' ? undefined : Number(cleanupDays),
-            language: language || undefined,
-          })
-        }
-      >
-        <FieldRow
-          label="Model"
-          tooltip="The model Claude Code uses unless overridden per-session. Leave blank to use the default."
-        >
-          <Select
-            value={useCustomModel ? '__custom__' : model || '__default__'}
-            onValueChange={(v) => {
-              if (v === '__custom__') {
-                setUseCustomModel(true)
-                setModel('')
-              } else if (v === '__default__') {
-                setUseCustomModel(false)
-                setModel('')
-              } else {
-                setUseCustomModel(false)
-                setModel(v)
-              }
-            }}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="— default —" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__default__">— default —</SelectItem>
-              {KNOWN_MODELS.map((m) => (
-                <SelectItem key={m} value={m}>
-                  {m}
-                </SelectItem>
-              ))}
-              <SelectItem value="__custom__">Custom model ID…</SelectItem>
-            </SelectContent>
-          </Select>
-          {useCustomModel && (
-            <Input
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              placeholder="Model ID (e.g. claude-opus-4-7)"
-              className="mt-1.5"
-            />
-          )}
-        </FieldRow>
-
-        <FieldRow
-          label="Effort level"
-          tooltip="Controls thinking budget. 'high' and 'xhigh' use extended thinking and consume more tokens."
-        >
-          <Select
-            value={effortLevel || '__default__'}
-            onValueChange={(v) => setEffortLevel(v === '__default__' ? '' : v)}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="— default —" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__default__">— default —</SelectItem>
-              <SelectItem value="low">low</SelectItem>
-              <SelectItem value="medium">medium</SelectItem>
-              <SelectItem value="high">high</SelectItem>
-              <SelectItem value="xhigh">xhigh</SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldRow>
-
-        <FieldRow
-          label="Always thinking"
-          tooltip="Enable extended thinking by default for every session."
-        >
-          <ToggleField
-            checked={alwaysThinking}
-            onChange={setAlwaysThinking}
-            label="Enable extended thinking"
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Cleanup period"
-          tooltip="Delete session data older than this many days. Default is 30."
-          helpText="Days. Minimum 1."
-        >
-          <Input
-            type="number"
-            min={1}
-            value={cleanupDays}
-            onChange={(e) =>
-              setCleanupDays(
-                e.target.value === '' ? '' : Number(e.target.value),
-              )
-            }
-            className="w-32"
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Response language"
-          tooltip="Ask Claude to respond in a specific language. Leave blank to use the default (English)."
-          helpText='e.g. "japanese", "spanish", "french"'
-        >
-          <Input
-            value={language}
-            onChange={(e) => setLanguage(e.target.value)}
-            placeholder="english"
-          />
-        </FieldRow>
-      </SectionCard>
-
-      {/* UI & Experience */}
-      <SectionCard
-        title="UI & Experience"
-        description="Terminal input mode, transcript view, and notification preferences."
-        saving={saving.ux ?? false}
-        saveError={saveErrors.ux ?? null}
-        onSave={() =>
-          saveSection('ux', {
-            editorMode,
-            viewMode,
-            preferredNotifChannel: notifChannel || undefined,
-            autoScrollEnabled: autoScroll,
-            showTurnDuration: showDuration,
-            showThinkingSummaries,
-          })
-        }
-      >
-        <FieldRow
-          label="Editor mode"
-          tooltip="Key bindings for the input field. 'vim' enables vi-style editing."
-        >
-          <Select
-            value={editorMode}
-            onValueChange={(v) => setEditorMode(v as 'normal' | 'vim')}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="normal">normal</SelectItem>
-              <SelectItem value="vim">vim</SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldRow>
-
-        <FieldRow
-          label="View mode"
-          tooltip="Default transcript display. 'verbose' shows all tool details; 'focus' hides them."
-        >
-          <Select
-            value={viewMode}
-            onValueChange={(v) =>
-              setViewMode(v as 'default' | 'verbose' | 'focus')
-            }
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="default">default</SelectItem>
-              <SelectItem value="verbose">verbose</SelectItem>
-              <SelectItem value="focus">focus</SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldRow>
-
-        <FieldRow
-          label="Notifications"
-          tooltip="How Claude Code delivers notifications when it needs your attention or finishes a long task."
-        >
-          <Select value={notifChannel} onValueChange={setNotifChannel}>
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="auto">auto</SelectItem>
-              <SelectItem value="terminal_bell">terminal_bell</SelectItem>
-              <SelectItem value="iterm2">iterm2</SelectItem>
-              <SelectItem value="iterm2_with_bell">iterm2_with_bell</SelectItem>
-              <SelectItem value="kitty">kitty</SelectItem>
-              <SelectItem value="ghostty">ghostty</SelectItem>
-              <SelectItem value="notifications_disabled">disabled</SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldRow>
-
-        <FieldRow
-          label="Auto-scroll"
-          tooltip="Automatically scroll to the bottom of output in fullscreen TUI mode."
-        >
-          <ToggleField
-            checked={autoScroll}
-            onChange={setAutoScroll}
-            label="Scroll to latest output"
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Show turn duration"
-          tooltip="Display how long each turn took at the end of every response."
-        >
-          <ToggleField
-            checked={showDuration}
-            onChange={setShowDuration}
-            label="Show timing after each turn"
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Thinking summaries"
-          tooltip="Show a brief summary of extended thinking when it runs."
-        >
-          <ToggleField
-            checked={showThinkingSummaries}
-            onChange={setShowThinkingSummaries}
-            label="Show extended thinking summaries"
-          />
-        </FieldRow>
-      </SectionCard>
-
-      {/* Environment Variables */}
-      <SectionCard
-        title="Environment Variables"
-        description="Key-value pairs injected into every Claude Code session subprocess."
-        saving={saving.env ?? false}
-        saveError={saveErrors.env ?? null}
-        onSave={() =>
-          saveSection('env', {
-            env: Object.keys(envVars).length ? envVars : undefined,
-          })
-        }
-      >
-        <FieldRow
-          label="Variables"
-          tooltip="These are set in the environment of every tool Claude runs. Useful for OTEL, proxies, or custom flags."
-          helpText="Keys and values are plain strings. Sensitive values like API keys are better set in your shell profile."
-        >
-          <KeyValueEditor
-            value={envVars}
-            onChange={setEnvVars}
-            keyPlaceholder="VARIABLE_NAME"
-            valuePlaceholder="value"
-          />
-        </FieldRow>
-      </SectionCard>
-
-      {/* Permissions */}
-      <SectionCard
-        title="Permissions"
-        description="Control which tools Claude can use without asking. Rules use the format Tool(specifier), e.g. Bash(npm run *) or Read."
-        saving={saving.permissions ?? false}
-        saveError={saveErrors.permissions ?? null}
-        onSave={() =>
-          saveSection('permissions', {
-            permissions: {
-              ...(defaultMode ? { defaultMode } : {}),
-              allow: allowList.length ? allowList : undefined,
-              deny: denyList.length ? denyList : undefined,
-              ask: askList.length ? askList : undefined,
-              additionalDirectories: additionalDirs.length
-                ? additionalDirs
-                : undefined,
-            },
-          })
-        }
-      >
-        <FieldRow
-          label="Default mode"
-          tooltip="The permission mode applied at the start of each session. 'auto' lets Claude act without confirmation; 'default' asks for risky actions."
-        >
-          <Select
-            value={defaultMode || '__default__'}
-            onValueChange={(v) => setDefaultMode(v === '__default__' ? '' : v)}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="— default —" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="__default__">— default —</SelectItem>
-              <SelectItem value="default">default</SelectItem>
-              <SelectItem value="acceptEdits">acceptEdits</SelectItem>
-              <SelectItem value="plan">plan</SelectItem>
-              <SelectItem value="auto">auto</SelectItem>
-              <SelectItem value="bypassPermissions">
-                bypassPermissions
-              </SelectItem>
-            </SelectContent>
-          </Select>
-        </FieldRow>
-
-        <FieldRow
-          label="Allow list"
-          tooltip="Tools Claude may use without prompting. Supports globs: Bash(npm run *), Read, Edit(./src/**)."
-          helpText='Examples: "Bash(npm run *)", "Read(~/.zshrc)", "WebFetch(domain:example.com)"'
-        >
-          <StringListEditor
-            value={allowList}
-            onChange={setAllowList}
-            placeholder="Bash(npm run *)"
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Deny list"
-          tooltip="Tools Claude is never allowed to use, even in auto mode."
-          helpText='Examples: "Bash(curl *)", "Read(./.env)", "Bash(rm -rf *)"'
-        >
-          <StringListEditor
-            value={denyList}
-            onChange={setDenyList}
-            placeholder="Bash(curl *)"
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Ask list"
-          tooltip="Tools that always require your confirmation, even when running in auto mode."
-          helpText='Examples: "Bash(git push *)", "WebFetch"'
-        >
-          <StringListEditor
-            value={askList}
-            onChange={setAskList}
-            placeholder="Bash(git push *)"
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="Additional directories"
-          tooltip="Extra directories Claude is allowed to read and write, beyond the current project directory."
-          helpText='Supports ~ for home directory. Example: "~/shared-notes"'
-        >
-          <StringListEditor
-            value={additionalDirs}
-            onChange={setAdditionalDirs}
-            placeholder="~/projects/shared"
-          />
-        </FieldRow>
-      </SectionCard>
-
-      {/* Hooks */}
-      <SectionCard
-        title="Hooks"
-        description="Shell commands run at lifecycle events. Each rule specifies a matcher (tool name or glob) and a shell command."
-        saving={saving.hooks ?? false}
-        saveError={saveErrors.hooks ?? null}
-        onSave={() => {
-          const hooks: ClaudeSettings['hooks'] = {}
-          for (const type of HOOK_TYPES) {
-            const rules = hookRules[type].filter(
-              (r) => r.matcher && r.hooks[0]?.command,
-            )
-            if (rules.length) hooks[type] = rules
-          }
-          saveSection('hooks', {
-            hooks: Object.keys(hooks).length ? hooks : undefined,
-          })
-        }}
-      >
-        <div className="-mx-1">
-          {HOOK_TYPES.map((type) => (
-            <HookSubSection
-              key={type}
-              type={type}
-              rules={hookRules[type]}
-              onChange={(r) => setHookRules((prev) => ({ ...prev, [type]: r }))}
-            />
+    <div className="flex gap-8">
+      {/* Sticky section navigator */}
+      <nav className="hidden w-44 shrink-0 xl:block">
+        <div className="sticky top-6 space-y-0.5">
+          <p className="mb-3 font-mono text-muted-foreground text-xs uppercase tracking-widest">
+            Sections
+          </p>
+          {NAV_SECTIONS.map(({ id, label, icon: NavIcon }) => (
+            <a
+              key={id}
+              href={`#${id}`}
+              className="flex items-center gap-2 rounded-md px-2 py-1.5 text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <NavIcon size={13} className="shrink-0" />
+              {label}
+            </a>
           ))}
         </div>
-        <p className="mt-3 text-muted-foreground text-xs">
-          Matcher examples:{' '}
-          <code className="rounded bg-muted px-1 font-mono">Bash</code>,{' '}
-          <code className="rounded bg-muted px-1 font-mono">*</code>,{' '}
-          <code className="rounded bg-muted px-1 font-mono">Edit</code>. Command
-          runs in your default shell.
-        </p>
-      </SectionCard>
+      </nav>
 
-      {/* Attribution */}
-      <SectionCard
-        title="Attribution"
-        description="Text appended to git commits and pull requests created by Claude."
-        saving={saving.attribution ?? false}
-        saveError={saveErrors.attribution ?? null}
-        onSave={() =>
-          saveSection('attribution', {
-            attribution: {
-              commit: commitAttrib || undefined,
-              pr: prAttrib || undefined,
-            },
-          })
-        }
-      >
-        <FieldRow
-          label="Commit footer"
-          tooltip="Text appended after the commit message body. Leave blank to use the default co-author line."
-          helpText="Default: '🤖 Generated with Claude Code\n\nCo-Authored-By: Claude <noreply@anthropic.com>'"
+      <div className="min-w-0 flex-1 space-y-6">
+        {/* Page header */}
+        <div>
+          <h2 className="font-semibold text-lg text-foreground">
+            Claude Settings
+          </h2>
+          <p className="mt-1 text-muted-foreground text-xs">
+            Manages{' '}
+            <code className="rounded bg-muted px-1 font-mono">
+              ~/.claude/settings.json
+            </code>
+            . Changes take effect in new Claude Code sessions.
+          </p>
+        </div>
+
+        {data?.parseError && (
+          <div className="rounded-lg border border-yellow-500/30 bg-yellow-500/10 px-4 py-3 text-sm text-yellow-400">
+            <strong>Warning:</strong> Settings file contains invalid JSON and
+            could not be loaded. The form shows empty defaults. Saving any
+            section will overwrite the corrupted file.
+          </div>
+        )}
+
+        {/* General */}
+        <SectionCard
+          id="general"
+          icon={Settings2}
+          accentClass="border-l-primary"
+          title="General"
+          description="Session language, update channel, shell, and cleanup behaviour."
+          dirty={dirty.general ?? false}
+          saving={saving.general ?? false}
+          saved={saved.general ?? false}
+          saveError={saveErrors.general ?? null}
+          onSave={() =>
+            saveSection('general', {
+              model: model || undefined,
+              availableModels:
+                availableModels.length > 0 ? availableModels : undefined,
+              autoUpdatesChannel: autoUpdatesChannel || undefined,
+              minimumVersion: minimumVersion || undefined,
+              language: language || undefined,
+              defaultShell: defaultShell || undefined,
+              cleanupPeriodDays:
+                cleanupDays === '' ? undefined : Number(cleanupDays),
+            })
+          }
         >
-          <Textarea
-            value={commitAttrib}
-            onChange={(e) => setCommitAttrib(e.target.value)}
-            rows={4}
-            placeholder={
-              '🤖 Generated with Claude Code\n\nCo-Authored-By: Claude <noreply@anthropic.com>'
+          <FieldRow
+            label="Model"
+            tooltip="The model Claude Code uses unless overridden per-session. Leave blank to use the default."
+          >
+            <Select
+              value={useCustomModel ? '__custom__' : model || '__default__'}
+              onValueChange={(v) => {
+                if (v === '__custom__') {
+                  setUseCustomModel(true)
+                  setModel('')
+                } else if (v === '__default__') {
+                  setUseCustomModel(false)
+                  setModel('')
+                } else {
+                  setUseCustomModel(false)
+                  setModel(v)
+                }
+                markDirty('general')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="— default —" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">— default —</SelectItem>
+                {KNOWN_MODELS.map((m) => (
+                  <SelectItem key={m} value={m}>
+                    {m}
+                  </SelectItem>
+                ))}
+                <SelectItem value="__custom__">Custom model ID…</SelectItem>
+              </SelectContent>
+            </Select>
+            {useCustomModel && (
+              <Input
+                value={model}
+                onChange={(e) => {
+                  setModel(e.target.value)
+                  markDirty('general')
+                }}
+                placeholder="Model ID (e.g. claude-opus-4-7)"
+                className="mt-1.5"
+              />
+            )}
+          </FieldRow>
+
+          <FieldRow
+            label="Available models"
+            tooltip="Restrict which models users can select via /model, --model, or ANTHROPIC_MODEL. Leave empty for no restriction."
+            helpText="One model ID per entry. If set, only these models appear in the picker."
+          >
+            <StringListEditor
+              value={availableModels}
+              onChange={(v) => {
+                setAvailableModels(v)
+                markDirty('general')
+              }}
+              placeholder="claude-sonnet-4-6"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Auto-updates"
+            tooltip="Which release channel to track. 'stable' gets tested releases; 'latest' gets the newest features sooner."
+          >
+            <Select
+              value={autoUpdatesChannel || '__default__'}
+              onValueChange={(v) => {
+                setAutoUpdatesChannel(
+                  v === '__default__' ? '' : (v as 'stable' | 'latest'),
+                )
+                markDirty('general')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="— default (latest) —" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">
+                  — default (latest) —
+                </SelectItem>
+                <SelectItem value="stable">stable</SelectItem>
+                <SelectItem value="latest">latest</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="Minimum version"
+            tooltip="Enforce a minimum Claude Code version. Sessions on older versions will be prompted to update."
+            helpText='e.g. "2.1.100"'
+          >
+            <Input
+              value={minimumVersion}
+              onChange={(e) => {
+                setMinimumVersion(e.target.value)
+                markDirty('general')
+              }}
+              placeholder="2.1.100"
+              className="w-40 font-mono"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Response language"
+            tooltip="Ask Claude to respond in a specific language. Leave blank to use the default (English)."
+            helpText='e.g. "japanese", "spanish", "french"'
+          >
+            <Input
+              value={language}
+              onChange={(e) => {
+                setLanguage(e.target.value)
+                markDirty('general')
+              }}
+              placeholder="english"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Default shell"
+            tooltip="Shell used for Bash tool commands. 'powershell' is for Windows environments."
+          >
+            <Select
+              value={defaultShell || '__default__'}
+              onValueChange={(v) => {
+                setDefaultShell(
+                  v === '__default__' ? '' : (v as 'bash' | 'powershell'),
+                )
+                markDirty('general')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="— default (bash) —" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">— default (bash) —</SelectItem>
+                <SelectItem value="bash">bash</SelectItem>
+                <SelectItem value="powershell">powershell</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="Cleanup period"
+            tooltip="Delete session data older than this many days. Default is 30."
+            helpText="Days. Minimum 1."
+          >
+            <Input
+              type="number"
+              min={1}
+              value={cleanupDays}
+              onChange={(e) => {
+                setCleanupDays(
+                  e.target.value === '' ? '' : Number(e.target.value),
+                )
+                markDirty('general')
+              }}
+              className="w-32"
+            />
+          </FieldRow>
+        </SectionCard>
+
+        {/* Model & Thinking */}
+        <SectionCard
+          id="model"
+          icon={Settings2}
+          accentClass="border-l-primary"
+          title="Model & Thinking"
+          description="Effort level, extended thinking, and thinking summary display."
+          dirty={dirty.model ?? false}
+          saving={saving.model ?? false}
+          saved={saved.model ?? false}
+          saveError={saveErrors.model ?? null}
+          onSave={() =>
+            saveSection('model', {
+              effortLevel:
+                (effortLevel as ClaudeSettings['effortLevel']) || undefined,
+              alwaysThinkingEnabled: alwaysThinking,
+              showThinkingSummaries,
+            })
+          }
+        >
+          <FieldRow
+            label="Effort level"
+            tooltip="Controls thinking budget. 'high' and 'xhigh' use extended thinking and consume more tokens."
+          >
+            <Select
+              value={effortLevel || '__default__'}
+              onValueChange={(v) => {
+                setEffortLevel(v === '__default__' ? '' : v)
+                markDirty('model')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="— default —" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">— default —</SelectItem>
+                <SelectItem value="low">low</SelectItem>
+                <SelectItem value="medium">medium</SelectItem>
+                <SelectItem value="high">high</SelectItem>
+                <SelectItem value="xhigh">xhigh</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="Always thinking"
+            tooltip="Enable extended thinking by default for every session."
+          >
+            <ToggleField
+              checked={alwaysThinking}
+              onChange={(v) => {
+                setAlwaysThinking(v)
+                markDirty('model')
+              }}
+              label="Enable extended thinking"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Thinking summaries"
+            tooltip="Show a brief summary of extended thinking when it runs."
+          >
+            <ToggleField
+              checked={showThinkingSummaries}
+              onChange={(v) => {
+                setShowThinkingSummaries(v)
+                markDirty('model')
+              }}
+              label="Show extended thinking summaries"
+            />
+          </FieldRow>
+        </SectionCard>
+
+        {/* UI & Display */}
+        <SectionCard
+          id="ux"
+          icon={Sliders}
+          accentClass="border-l-status-cyan"
+          title="UI & Display"
+          description="Terminal layout, theme, input mode, notifications, and display toggles."
+          dirty={dirty.ux ?? false}
+          saving={saving.ux ?? false}
+          saved={saved.ux ?? false}
+          saveError={saveErrors.ux ?? null}
+          onSave={() =>
+            saveSection('ux', {
+              theme: (theme as ClaudeSettings['theme']) || undefined,
+              tui: (tui as ClaudeSettings['tui']) || undefined,
+              editorMode,
+              viewMode,
+              preferredNotifChannel: notifChannel || undefined,
+              autoScrollEnabled: autoScroll,
+              awaySummaryEnabled: awaySummary,
+              showTurnDuration: showDuration,
+              terminalProgressBarEnabled: terminalProgressBar,
+              syntaxHighlightingDisabled:
+                syntaxHighlightingDisabled || undefined,
+              prefersReducedMotion: prefersReducedMotion || undefined,
+              spinnerTipsEnabled,
+            })
+          }
+        >
+          <FieldRow
+            label="Theme"
+            tooltip="Color theme for the Claude Code terminal UI."
+          >
+            <Select
+              value={theme || '__default__'}
+              onValueChange={(v) => {
+                setTheme(
+                  v === '__default__' ? '' : (v as 'dark' | 'light' | 'system'),
+                )
+                markDirty('ux')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="— default —" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">— default —</SelectItem>
+                <SelectItem value="dark">dark</SelectItem>
+                <SelectItem value="light">light</SelectItem>
+                <SelectItem value="system">system</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="UI mode"
+            tooltip="'fullscreen' uses the full terminal with rich rendering. 'default' uses a simpler inline layout."
+          >
+            <Select
+              value={tui || '__default__'}
+              onValueChange={(v) => {
+                setTui(
+                  v === '__default__' ? '' : (v as 'fullscreen' | 'default'),
+                )
+                markDirty('ux')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="— default —" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">— default —</SelectItem>
+                <SelectItem value="fullscreen">fullscreen</SelectItem>
+                <SelectItem value="default">default</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="Editor mode"
+            tooltip="Key bindings for the input field. 'vim' enables vi-style editing."
+          >
+            <Select
+              value={editorMode}
+              onValueChange={(v) => {
+                setEditorMode(v as 'normal' | 'vim')
+                markDirty('ux')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="normal">normal</SelectItem>
+                <SelectItem value="vim">vim</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="View mode"
+            tooltip="Default transcript display. 'verbose' shows all tool details; 'focus' hides them."
+          >
+            <Select
+              value={viewMode}
+              onValueChange={(v) => {
+                setViewMode(v as 'default' | 'verbose' | 'focus')
+                markDirty('ux')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="default">default</SelectItem>
+                <SelectItem value="verbose">verbose</SelectItem>
+                <SelectItem value="focus">focus</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="Notifications"
+            tooltip="How Claude Code delivers notifications when it needs your attention or finishes a long task."
+          >
+            <Select
+              value={notifChannel}
+              onValueChange={(v) => {
+                setNotifChannel(v)
+                markDirty('ux')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="auto">auto</SelectItem>
+                <SelectItem value="terminal_bell">terminal_bell</SelectItem>
+                <SelectItem value="iterm2">iterm2</SelectItem>
+                <SelectItem value="iterm2_with_bell">
+                  iterm2_with_bell
+                </SelectItem>
+                <SelectItem value="kitty">kitty</SelectItem>
+                <SelectItem value="ghostty">ghostty</SelectItem>
+                <SelectItem value="notifications_disabled">disabled</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="Auto-scroll"
+            tooltip="Automatically scroll to the bottom of output in fullscreen TUI mode."
+          >
+            <ToggleField
+              checked={autoScroll}
+              onChange={(v) => {
+                setAutoScroll(v)
+                markDirty('ux')
+              }}
+              label="Scroll to latest output"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Away summary"
+            tooltip="Show a session recap when you return after a long pause."
+          >
+            <ToggleField
+              checked={awaySummary}
+              onChange={(v) => {
+                setAwaySummary(v)
+                markDirty('ux')
+              }}
+              label="Show recap on return"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Show turn duration"
+            tooltip="Display how long each turn took at the end of every response."
+          >
+            <ToggleField
+              checked={showDuration}
+              onChange={(v) => {
+                setShowDuration(v)
+                markDirty('ux')
+              }}
+              label="Show timing after each turn"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Terminal progress bar"
+            tooltip="Show a progress bar in terminals that support it (ConEmu, Ghostty, iTerm2)."
+          >
+            <ToggleField
+              checked={terminalProgressBar}
+              onChange={(v) => {
+                setTerminalProgressBar(v)
+                markDirty('ux')
+              }}
+              label="Show terminal progress bar"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Spinner tips"
+            tooltip="Show helpful tips in the spinner while Claude is working."
+          >
+            <ToggleField
+              checked={spinnerTipsEnabled}
+              onChange={(v) => {
+                setSpinnerTipsEnabled(v)
+                markDirty('ux')
+              }}
+              label="Show spinner tips"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Syntax highlighting"
+            tooltip="Disable to turn off code syntax highlighting in responses."
+          >
+            <ToggleField
+              checked={!syntaxHighlightingDisabled}
+              onChange={(v) => {
+                setSyntaxHighlightingDisabled(!v)
+                markDirty('ux')
+              }}
+              label="Highlight code syntax"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Reduced motion"
+            tooltip="Reduce or disable UI animations for accessibility."
+          >
+            <ToggleField
+              checked={prefersReducedMotion}
+              onChange={(v) => {
+                setPrefersReducedMotion(v)
+                markDirty('ux')
+              }}
+              label="Prefer reduced motion"
+            />
+          </FieldRow>
+        </SectionCard>
+
+        {/* Memory & Files */}
+        <SectionCard
+          id="memory"
+          icon={Database}
+          accentClass="border-l-status-green"
+          title="Memory & Files"
+          description="Auto memory, plans storage, and gitignore behaviour."
+          dirty={dirty.memory ?? false}
+          saving={saving.memory ?? false}
+          saved={saved.memory ?? false}
+          saveError={saveErrors.memory ?? null}
+          onSave={() =>
+            saveSection('memory', {
+              respectGitignore: respectGitignore || undefined,
+              autoMemoryEnabled: autoMemoryEnabled || undefined,
+              autoMemoryDirectory: autoMemoryDirectory || undefined,
+              plansDirectory: plansDirectory || undefined,
+            })
+          }
+        >
+          <FieldRow
+            label="Auto memory"
+            tooltip="Automatically build and maintain memory files from conversations."
+          >
+            <ToggleField
+              checked={autoMemoryEnabled}
+              onChange={(v) => {
+                setAutoMemoryEnabled(v)
+                markDirty('memory')
+              }}
+              label="Enable auto memory"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Memory directory"
+            tooltip="Custom directory for auto memory files. Defaults to ~/.claude/memory/."
+            helpText="Absolute path or ~/relative. Leave blank to use the default."
+          >
+            <Input
+              value={autoMemoryDirectory}
+              onChange={(e) => {
+                setAutoMemoryDirectory(e.target.value)
+                markDirty('memory')
+              }}
+              placeholder="~/.claude/memory"
+              className="font-mono"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Plans directory"
+            tooltip="Where plan files are stored. Defaults to ~/.claude/plans."
+            helpText="Absolute path or ~/relative."
+          >
+            <Input
+              value={plansDirectory}
+              onChange={(e) => {
+                setPlansDirectory(e.target.value)
+                markDirty('memory')
+              }}
+              placeholder="~/.claude/plans"
+              className="font-mono"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Respect .gitignore"
+            tooltip="Whether the @ file picker respects .gitignore patterns (default: enabled)."
+          >
+            <ToggleField
+              checked={respectGitignore}
+              onChange={(v) => {
+                setRespectGitignore(v)
+                markDirty('memory')
+              }}
+              label="Respect .gitignore in file picker"
+            />
+          </FieldRow>
+        </SectionCard>
+
+        {/* Environment Variables */}
+        <SectionCard
+          id="env"
+          icon={Terminal}
+          accentClass="border-l-status-amber"
+          title="Environment Variables"
+          description="Key-value pairs injected into every Claude Code session subprocess (tools and shell commands)."
+          dirty={dirty.env ?? false}
+          saving={saving.env ?? false}
+          saved={saved.env ?? false}
+          saveError={saveErrors.env ?? null}
+          onSave={() =>
+            saveSection('env', {
+              env: Object.keys(envVars).length > 0 ? envVars : undefined,
+              apiKeyHelper: apiKeyHelper || undefined,
+            })
+          }
+        >
+          <FieldRow
+            label="Variables"
+            tooltip="Set in the environment of every tool Claude runs. Useful for OTEL, proxies, or custom flags."
+            helpText="Sensitive values like API keys are better set in your shell profile."
+          >
+            <KeyValueEditor
+              value={envVars}
+              onChange={(v) => {
+                setEnvVars(v)
+                markDirty('env')
+              }}
+              keyPlaceholder="VARIABLE_NAME"
+              valuePlaceholder="value"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="API key helper"
+            tooltip="Shell script path that outputs an auth value. Run with /bin/sh before each request. Output replaces the API key."
+            helpText="e.g. a script that fetches a temporary credential from a secrets manager."
+          >
+            <Input
+              value={apiKeyHelper}
+              onChange={(e) => {
+                setApiKeyHelper(e.target.value)
+                markDirty('env')
+              }}
+              placeholder="/usr/local/bin/get-api-key.sh"
+              className="font-mono"
+            />
+          </FieldRow>
+        </SectionCard>
+
+        {/* Permissions */}
+        <SectionCard
+          id="permissions"
+          icon={ShieldCheck}
+          accentClass="border-l-status-green"
+          title="Permissions"
+          description="Control which tools Claude can use without asking."
+          dirty={dirty.permissions ?? false}
+          saving={saving.permissions ?? false}
+          saved={saved.permissions ?? false}
+          saveError={saveErrors.permissions ?? null}
+          onSave={() =>
+            saveSection('permissions', {
+              permissions: {
+                ...(defaultMode ? { defaultMode } : {}),
+                allow: allowList.length > 0 ? allowList : undefined,
+                deny: denyList.length > 0 ? denyList : undefined,
+                ask: askList.length > 0 ? askList : undefined,
+                additionalDirectories:
+                  additionalDirs.length > 0 ? additionalDirs : undefined,
+                disableBypassPermissionsMode: disableBypassMode
+                  ? 'disable'
+                  : undefined,
+                skipDangerousModePermissionPrompt:
+                  skipDangerousPrompt || undefined,
+              },
+            })
+          }
+        >
+          <div className="mb-2 rounded-lg border border-border bg-muted/40 px-4 py-3">
+            <p className="mb-1.5 font-medium text-foreground text-xs">
+              Permission rule format
+            </p>
+            <div className="flex flex-wrap gap-x-6 gap-y-1 font-mono text-muted-foreground text-xs">
+              <span>
+                <code className="text-foreground">Bash(npm run *)</code> — glob
+                on args
+              </span>
+              <span>
+                <code className="text-foreground">Read(~/.zshrc)</code> —
+                specific file
+              </span>
+              <span>
+                <code className="text-foreground">Edit(./src/**)</code> —
+                directory subtree
+              </span>
+              <span>
+                <code className="text-foreground">
+                  WebFetch(domain:example.com)
+                </code>{' '}
+                — domain lock
+              </span>
+              <span>
+                <code className="text-foreground">Bash</code> — entire tool
+              </span>
+            </div>
+          </div>
+
+          <FieldRow
+            label="Default mode"
+            tooltip="The permission mode applied at the start of each session."
+          >
+            <Select
+              value={defaultMode || '__default__'}
+              onValueChange={(v) => {
+                setDefaultMode(v === '__default__' ? '' : v)
+                markDirty('permissions')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="— default —" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">— default —</SelectItem>
+                <SelectItem value="default">
+                  default — ask before risky actions
+                </SelectItem>
+                <SelectItem value="acceptEdits">
+                  acceptEdits — auto-approve file edits
+                </SelectItem>
+                <SelectItem value="plan">
+                  plan — read-only planning mode
+                </SelectItem>
+                <SelectItem value="auto">
+                  auto — no confirmation prompts
+                </SelectItem>
+                <SelectItem value="dontAsk">
+                  dontAsk — no confirmation prompts (alias)
+                </SelectItem>
+                <SelectItem value="bypassPermissions">
+                  bypassPermissions — skip all checks
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="Allow list"
+            tooltip="Tools Claude may use without prompting, even in default mode."
+            helpText='Examples: "Bash(npm run *)", "Read(~/.zshrc)", "WebFetch(domain:example.com)"'
+          >
+            <StringListEditor
+              value={allowList}
+              onChange={(v) => {
+                setAllowList(v)
+                markDirty('permissions')
+              }}
+              placeholder="Bash(npm run *)"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Deny list"
+            tooltip="Tools Claude is never allowed to use. Hard block — overrides allow."
+            helpText='Examples: "Bash(curl *)", "Read(./.env)", "Bash(rm -rf *)"'
+          >
+            <StringListEditor
+              value={denyList}
+              onChange={(v) => {
+                setDenyList(v)
+                markDirty('permissions')
+              }}
+              placeholder="Bash(curl *)"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Ask list"
+            tooltip="Tools that always require your confirmation, even in auto mode."
+            helpText='Examples: "Bash(git push *)", "WebFetch"'
+          >
+            <StringListEditor
+              value={askList}
+              onChange={(v) => {
+                setAskList(v)
+                markDirty('permissions')
+              }}
+              placeholder="Bash(git push *)"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Additional directories"
+            tooltip="Extra directories Claude is allowed to read and write, beyond the current project directory."
+            helpText='Supports ~ for home directory. Example: "~/shared-notes"'
+          >
+            <StringListEditor
+              value={additionalDirs}
+              onChange={(v) => {
+                setAdditionalDirs(v)
+                markDirty('permissions')
+              }}
+              placeholder="~/projects/shared"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Disable bypass mode"
+            tooltip="Prevent bypassPermissions mode from being used, even if requested. Set to enforce strict permission checking across all sessions."
+          >
+            <ToggleField
+              checked={disableBypassMode}
+              onChange={(v) => {
+                setDisableBypassMode(v)
+                markDirty('permissions')
+              }}
+              label="Disable bypass permissions mode"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Skip dangerous prompt"
+            tooltip="Skip the confirmation prompt before entering bypassPermissions mode. Only relevant if bypass mode is not disabled."
+          >
+            <ToggleField
+              checked={skipDangerousPrompt}
+              onChange={(v) => {
+                setSkipDangerousPrompt(v)
+                markDirty('permissions')
+              }}
+              label="Skip confirmation before bypass mode"
+            />
+          </FieldRow>
+        </SectionCard>
+
+        {/* Hooks */}
+        <SectionCard
+          id="hooks"
+          icon={Zap}
+          accentClass="border-l-status-orange"
+          title="Hooks"
+          description="Shell commands run at lifecycle events. Each rule specifies a matcher (tool name or glob) and a shell command."
+          dirty={dirty.hooks ?? false}
+          saving={saving.hooks ?? false}
+          saved={saved.hooks ?? false}
+          saveError={saveErrors.hooks ?? null}
+          onSave={() => {
+            const hooks: ClaudeSettings['hooks'] = {}
+            for (const type of HOOK_TYPES) {
+              const rules = hookRules[type].filter(
+                (r) => r.matcher && r.hooks[0]?.command,
+              )
+              if (rules.length > 0) hooks[type] = rules
             }
-            className="font-mono"
-          />
-        </FieldRow>
-
-        <FieldRow
-          label="PR footer"
-          tooltip="Text added to the PR description. Set to an empty string to suppress the default attribution."
+            saveSection('hooks', {
+              hooks: Object.keys(hooks).length > 0 ? hooks : undefined,
+            })
+          }}
         >
-          <Input
-            value={prAttrib}
-            onChange={(e) => setPrAttrib(e.target.value)}
-            placeholder="Generated with Claude Code"
-          />
-        </FieldRow>
-      </SectionCard>
+          <div className="-mx-1">
+            {HOOK_TYPES.map((type) => (
+              <HookSubSection
+                key={type}
+                type={type}
+                rules={hookRules[type]}
+                onChange={(r) => {
+                  setHookRules((prev) => ({ ...prev, [type]: r }))
+                  markDirty('hooks')
+                }}
+              />
+            ))}
+          </div>
+          <p className="mt-3 text-muted-foreground text-xs">
+            Matcher examples:{' '}
+            <code className="rounded bg-muted px-1 font-mono">Bash</code>,{' '}
+            <code className="rounded bg-muted px-1 font-mono">*</code>,{' '}
+            <code className="rounded bg-muted px-1 font-mono">Edit</code>.
+            Command runs in your default shell.
+          </p>
+        </SectionCard>
 
-      {/* Backups */}
-      <BackupsCard onRestored={reloadFromServer} />
+        {/* MCP Servers */}
+        <SectionCard
+          id="mcp"
+          icon={Server}
+          accentClass="border-l-status-cyan"
+          title="MCP Servers"
+          description="Model Context Protocol servers that extend Claude with additional tools and resources."
+          dirty={dirty.mcp ?? false}
+          saving={saving.mcp ?? false}
+          saved={saved.mcp ?? false}
+          saveError={saveErrors.mcp ?? null}
+          onSave={() =>
+            saveSection('mcp', {
+              mcpServers:
+                Object.keys(mcpServers).length > 0 ? mcpServers : undefined,
+              enableAllProjectMcpServers: enableAllProjectMcp || undefined,
+              enabledMcpjsonServers:
+                enabledMcpjsonServers.length > 0
+                  ? enabledMcpjsonServers
+                  : undefined,
+              disabledMcpjsonServers:
+                disabledMcpjsonServers.length > 0
+                  ? disabledMcpjsonServers
+                  : undefined,
+            })
+          }
+        >
+          <FieldRow
+            label="Servers"
+            tooltip="MCP servers defined here are available globally across all projects."
+          >
+            <McpServersEditor
+              value={mcpServers}
+              onChange={(v) => {
+                setMcpServers(v)
+                markDirty('mcp')
+              }}
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Auto-approve project servers"
+            tooltip="Automatically approve all servers listed in .mcp.json files in your projects without prompting."
+          >
+            <ToggleField
+              checked={enableAllProjectMcp}
+              onChange={(v) => {
+                setEnableAllProjectMcp(v)
+                markDirty('mcp')
+              }}
+              label="Enable all project .mcp.json servers"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Enabled .mcp.json servers"
+            tooltip="Specific server names from project .mcp.json files to auto-approve. Leave empty to use the toggle above instead."
+            helpText="Server names as they appear in the .mcp.json file."
+          >
+            <StringListEditor
+              value={enabledMcpjsonServers}
+              onChange={(v) => {
+                setEnabledMcpjsonServers(v)
+                markDirty('mcp')
+              }}
+              placeholder="my-local-server"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Disabled .mcp.json servers"
+            tooltip="Specific server names from project .mcp.json files to always reject."
+          >
+            <StringListEditor
+              value={disabledMcpjsonServers}
+              onChange={(v) => {
+                setDisabledMcpjsonServers(v)
+                markDirty('mcp')
+              }}
+              placeholder="untrusted-server"
+            />
+          </FieldRow>
+
+          <p className="mt-3 text-muted-foreground text-xs">
+            <code className="rounded bg-muted px-1 font-mono">stdio</code>{' '}
+            servers launch a subprocess.{' '}
+            <code className="rounded bg-muted px-1 font-mono">sse</code> servers
+            connect to an HTTP stream endpoint.
+          </p>
+        </SectionCard>
+
+        {/* Attribution */}
+        <SectionCard
+          id="attribution"
+          icon={GitCommit}
+          accentClass="border-l-primary"
+          title="Attribution & Git"
+          description="Text appended to git commits and pull requests, and git workflow options."
+          dirty={dirty.attribution ?? false}
+          saving={saving.attribution ?? false}
+          saved={saved.attribution ?? false}
+          saveError={saveErrors.attribution ?? null}
+          onSave={() =>
+            saveSection('attribution', {
+              attribution: {
+                commit: commitAttrib || undefined,
+                pr: prAttrib || undefined,
+              },
+              includeGitInstructions: includeGitInstructions || undefined,
+              prUrlTemplate: prUrlTemplate || undefined,
+            })
+          }
+        >
+          <FieldRow
+            label="Commit footer"
+            tooltip="Text appended after the commit message body. Leave blank to use the default co-author line."
+            helpText="Default: '🤖 Generated with Claude Code\n\nCo-Authored-By: Claude <noreply@anthropic.com>'"
+          >
+            <Textarea
+              value={commitAttrib}
+              onChange={(e) => {
+                setCommitAttrib(e.target.value)
+                markDirty('attribution')
+              }}
+              rows={4}
+              placeholder={
+                '🤖 Generated with Claude Code\n\nCo-Authored-By: Claude <noreply@anthropic.com>'
+              }
+              className="font-mono"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="PR footer"
+            tooltip="Text added to the PR description. Set to an empty string to suppress the default attribution."
+          >
+            <Input
+              value={prAttrib}
+              onChange={(e) => {
+                setPrAttrib(e.target.value)
+                markDirty('attribution')
+              }}
+              placeholder="Generated with Claude Code"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Include git instructions"
+            tooltip="Include built-in git workflow instructions (commit format, PR creation) in Claude's system prompt."
+          >
+            <ToggleField
+              checked={includeGitInstructions}
+              onChange={(v) => {
+                setIncludeGitInstructions(v)
+                markDirty('attribution')
+              }}
+              label="Include git workflow instructions"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="PR URL template"
+            tooltip="Custom URL template for pull requests. Supports {host}, {owner}, {repo}, {number}, {url} placeholders."
+            helpText='e.g. "https://gitlab.example.com/{owner}/{repo}/-/merge_requests/{number}"'
+          >
+            <Input
+              value={prUrlTemplate}
+              onChange={(e) => {
+                setPrUrlTemplate(e.target.value)
+                markDirty('attribution')
+              }}
+              placeholder="https://github.com/{owner}/{repo}/pull/{number}"
+              className="font-mono"
+            />
+          </FieldRow>
+        </SectionCard>
+
+        {/* Agent Teams */}
+        <SectionCard
+          id="teams"
+          icon={Users}
+          accentClass="border-l-status-amber"
+          title="Agent Teams"
+          description="Configure how Claude Code spawns and manages background agent teammates."
+          dirty={dirty.teams ?? false}
+          saving={saving.teams ?? false}
+          saved={saved.teams ?? false}
+          saveError={saveErrors.teams ?? null}
+          onSave={() =>
+            saveSection('teams', {
+              teammateMode: teammateMode || undefined,
+            })
+          }
+        >
+          <FieldRow
+            label="Teammate mode"
+            tooltip="How background subagents are spawned. 'in-process' runs them in the same process; 'tmux' creates a new tmux pane; 'auto' picks based on environment."
+          >
+            <Select
+              value={teammateMode || '__default__'}
+              onValueChange={(v) => {
+                setTeammateMode(
+                  v === '__default__'
+                    ? ''
+                    : (v as 'auto' | 'in-process' | 'tmux'),
+                )
+                markDirty('teams')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="— default (auto) —" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__default__">— default (auto) —</SelectItem>
+                <SelectItem value="auto">auto — environment-based</SelectItem>
+                <SelectItem value="in-process">
+                  in-process — same process
+                </SelectItem>
+                <SelectItem value="tmux">tmux — new tmux pane</SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+        </SectionCard>
+
+        {/* Voice */}
+        <SectionCard
+          id="voice"
+          icon={Mic}
+          accentClass="border-l-status-cyan"
+          title="Voice"
+          description="Voice input configuration for Claude Code sessions."
+          dirty={dirty.voice ?? false}
+          saving={saving.voice ?? false}
+          saved={saved.voice ?? false}
+          saveError={saveErrors.voice ?? null}
+          onSave={() =>
+            saveSection('voice', {
+              voice: {
+                enabled: voiceEnabled || undefined,
+                mode: voiceMode,
+                autoSubmit: voiceAutoSubmit || undefined,
+              },
+            })
+          }
+        >
+          <FieldRow
+            label="Enable voice"
+            tooltip="Enable voice input for speaking prompts instead of typing."
+          >
+            <ToggleField
+              checked={voiceEnabled}
+              onChange={(v) => {
+                setVoiceEnabled(v)
+                markDirty('voice')
+              }}
+              label="Enable voice input"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Activation mode"
+            tooltip="'hold' activates while the key is held; 'tap' toggles recording on/off with a single press."
+          >
+            <Select
+              value={voiceMode}
+              onValueChange={(v) => {
+                setVoiceMode(v as 'hold' | 'tap')
+                markDirty('voice')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="hold">
+                  hold — press and hold to record
+                </SelectItem>
+                <SelectItem value="tap">
+                  tap — tap to start/stop recording
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="Auto-submit"
+            tooltip="Automatically submit the transcribed text without requiring a confirmation key press."
+          >
+            <ToggleField
+              checked={voiceAutoSubmit}
+              onChange={(v) => {
+                setVoiceAutoSubmit(v)
+                markDirty('voice')
+              }}
+              label="Auto-submit transcription"
+            />
+          </FieldRow>
+        </SectionCard>
+
+        {/* Worktrees */}
+        <SectionCard
+          id="worktrees"
+          icon={GitBranch}
+          accentClass="border-l-primary"
+          title="Worktrees"
+          description="Configure git worktree behaviour when Claude Code creates isolated branches."
+          dirty={dirty.worktrees ?? false}
+          saving={saving.worktrees ?? false}
+          saved={saved.worktrees ?? false}
+          saveError={saveErrors.worktrees ?? null}
+          onSave={() =>
+            saveSection('worktrees', {
+              worktree: {
+                baseRef: worktreeBaseRef,
+                symlinkDirectories:
+                  worktreeSymlinkDirs.length > 0
+                    ? worktreeSymlinkDirs
+                    : undefined,
+                sparsePaths:
+                  worktreeSparsePaths.length > 0
+                    ? worktreeSparsePaths
+                    : undefined,
+              },
+            })
+          }
+        >
+          <FieldRow
+            label="Base ref"
+            tooltip="'fresh' creates worktrees from the current HEAD (default). 'head' tracks the latest commit at creation time."
+          >
+            <Select
+              value={worktreeBaseRef}
+              onValueChange={(v) => {
+                setWorktreeBaseRef(v as 'fresh' | 'head')
+                markDirty('worktrees')
+              }}
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="fresh">
+                  fresh — from current HEAD (default)
+                </SelectItem>
+                <SelectItem value="head">
+                  head — latest commit at creation
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </FieldRow>
+
+          <FieldRow
+            label="Symlink directories"
+            tooltip="Directories to symlink into worktrees instead of copying. Useful for large node_modules or build caches."
+            helpText='e.g. "node_modules", ".venv". Relative to project root.'
+          >
+            <StringListEditor
+              value={worktreeSymlinkDirs}
+              onChange={(v) => {
+                setWorktreeSymlinkDirs(v)
+                markDirty('worktrees')
+              }}
+              placeholder="node_modules"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Sparse checkout paths"
+            tooltip="Directories to include when using git sparse-checkout in worktrees. Leave empty for full checkout."
+          >
+            <StringListEditor
+              value={worktreeSparsePaths}
+              onChange={(v) => {
+                setWorktreeSparsePaths(v)
+                markDirty('worktrees')
+              }}
+              placeholder="src/"
+            />
+          </FieldRow>
+        </SectionCard>
+
+        {/* Sandbox */}
+        <SectionCard
+          id="sandbox"
+          icon={Box}
+          accentClass="border-l-status-red"
+          title="Sandbox"
+          description="Restrict bash command execution to a sandboxed environment. Supported on macOS, Linux, and WSL2."
+          dirty={dirty.sandbox ?? false}
+          saving={saving.sandbox ?? false}
+          saved={saved.sandbox ?? false}
+          saveError={saveErrors.sandbox ?? null}
+          onSave={() =>
+            saveSection('sandbox', {
+              sandbox: {
+                enabled: sandboxEnabled || undefined,
+                failIfUnavailable: sandboxFailIfUnavailable || undefined,
+                autoAllowBashIfSandboxed: sandboxAutoAllow || undefined,
+                allowUnsandboxedCommands: sandboxAllowUnsandboxed || undefined,
+                excludedCommands:
+                  sandboxExcludedCommands.length > 0
+                    ? sandboxExcludedCommands
+                    : undefined,
+                filesystem: {
+                  allowWrite:
+                    sandboxFsAllowWrite.length > 0
+                      ? sandboxFsAllowWrite
+                      : undefined,
+                  denyWrite:
+                    sandboxFsDenyWrite.length > 0
+                      ? sandboxFsDenyWrite
+                      : undefined,
+                  denyRead:
+                    sandboxFsDenyRead.length > 0
+                      ? sandboxFsDenyRead
+                      : undefined,
+                  allowRead:
+                    sandboxFsAllowRead.length > 0
+                      ? sandboxFsAllowRead
+                      : undefined,
+                },
+                network: {
+                  allowedDomains:
+                    sandboxNetAllowedDomains.length > 0
+                      ? sandboxNetAllowedDomains
+                      : undefined,
+                  deniedDomains:
+                    sandboxNetDeniedDomains.length > 0
+                      ? sandboxNetDeniedDomains
+                      : undefined,
+                },
+              },
+            })
+          }
+        >
+          <FieldRow
+            label="Enable sandbox"
+            tooltip="Run bash commands in an isolated sandbox environment (default: disabled)."
+          >
+            <ToggleField
+              checked={sandboxEnabled}
+              onChange={(v) => {
+                setSandboxEnabled(v)
+                markDirty('sandbox')
+              }}
+              label="Enable bash sandboxing"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Fail if unavailable"
+            tooltip="Exit Claude Code if the sandbox is unavailable instead of falling back to unsandboxed execution."
+          >
+            <ToggleField
+              checked={sandboxFailIfUnavailable}
+              onChange={(v) => {
+                setSandboxFailIfUnavailable(v)
+                markDirty('sandbox')
+              }}
+              label="Require sandbox availability"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Auto-allow bash"
+            tooltip="Automatically approve bash commands when running sandboxed, since the sandbox provides its own isolation."
+          >
+            <ToggleField
+              checked={sandboxAutoAllow}
+              onChange={(v) => {
+                setSandboxAutoAllow(v)
+                markDirty('sandbox')
+              }}
+              label="Auto-approve bash in sandbox"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Allow unsandboxed"
+            tooltip="Allow the dangerouslyDisableSandbox escape hatch for specific commands that can't run sandboxed."
+          >
+            <ToggleField
+              checked={sandboxAllowUnsandboxed}
+              onChange={(v) => {
+                setSandboxAllowUnsandboxed(v)
+                markDirty('sandbox')
+              }}
+              label="Allow unsandboxed command escape"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Excluded commands"
+            tooltip="Commands that always run outside the sandbox. Useful for tools that require network access or host filesystem access."
+          >
+            <StringListEditor
+              value={sandboxExcludedCommands}
+              onChange={(v) => {
+                setSandboxExcludedCommands(v)
+                markDirty('sandbox')
+              }}
+              placeholder="git push"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Allow write paths"
+            tooltip="Additional filesystem paths the sandbox can write to. Merged across all config scopes."
+            helpText="Absolute /path, ~/relative, or ./project-relative."
+          >
+            <StringListEditor
+              value={sandboxFsAllowWrite}
+              onChange={(v) => {
+                setSandboxFsAllowWrite(v)
+                markDirty('sandbox')
+              }}
+              placeholder="/tmp/my-build"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Deny write paths"
+            tooltip="Filesystem paths the sandbox cannot write to."
+          >
+            <StringListEditor
+              value={sandboxFsDenyWrite}
+              onChange={(v) => {
+                setSandboxFsDenyWrite(v)
+                markDirty('sandbox')
+              }}
+              placeholder="~/.ssh"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Deny read paths"
+            tooltip="Filesystem paths the sandbox cannot read."
+          >
+            <StringListEditor
+              value={sandboxFsDenyRead}
+              onChange={(v) => {
+                setSandboxFsDenyRead(v)
+                markDirty('sandbox')
+              }}
+              placeholder="~/.aws/credentials"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Allow read paths"
+            tooltip="Re-allow reads within a denyRead path. Takes precedence over deny read rules."
+          >
+            <StringListEditor
+              value={sandboxFsAllowRead}
+              onChange={(v) => {
+                setSandboxFsAllowRead(v)
+                markDirty('sandbox')
+              }}
+              placeholder="~/.aws/config"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Allowed domains"
+            tooltip="Domains the sandbox can make outbound network requests to. Supports wildcards."
+          >
+            <StringListEditor
+              value={sandboxNetAllowedDomains}
+              onChange={(v) => {
+                setSandboxNetAllowedDomains(v)
+                markDirty('sandbox')
+              }}
+              placeholder="*.npmjs.com"
+            />
+          </FieldRow>
+
+          <FieldRow
+            label="Denied domains"
+            tooltip="Domains blocked from outbound requests. Takes precedence over allowed domains."
+          >
+            <StringListEditor
+              value={sandboxNetDeniedDomains}
+              onChange={(v) => {
+                setSandboxNetDeniedDomains(v)
+                markDirty('sandbox')
+              }}
+              placeholder="*.example-blocked.com"
+            />
+          </FieldRow>
+        </SectionCard>
+
+        {/* SSH */}
+        <SectionCard
+          id="ssh"
+          icon={Monitor}
+          accentClass="border-l-status-cyan"
+          title="SSH Connections"
+          description="Remote SSH hosts that appear in the Claude Code connection picker."
+          dirty={dirty.ssh ?? false}
+          saving={saving.ssh ?? false}
+          saved={saved.ssh ?? false}
+          saveError={saveErrors.ssh ?? null}
+          onSave={() =>
+            saveSection('ssh', {
+              sshConfigs: sshConfigs.length > 0 ? sshConfigs : undefined,
+            })
+          }
+        >
+          {sshConfigs.length > 0 ? (
+            <div className="mb-3">
+              {sshConfigs.map((config, index) => (
+                <SshConfigEntry
+                  key={config.id}
+                  config={config}
+                  onChange={(updated) => {
+                    setSshConfigs(
+                      sshConfigs.map((c, i) => (i === index ? updated : c)),
+                    )
+                    markDirty('ssh')
+                  }}
+                  onRemove={() => {
+                    setSshConfigs(sshConfigs.filter((_, i) => i !== index))
+                    markDirty('ssh')
+                  }}
+                />
+              ))}
+            </div>
+          ) : (
+            <p className="mb-3 text-muted-foreground text-sm">
+              No SSH connections configured.
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              setSshConfigs([
+                ...sshConfigs,
+                { id: String(Date.now()), name: '', sshHost: '' },
+              ])
+              markDirty('ssh')
+            }}
+            className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
+          >
+            <Plus size={13} />
+            Add connection
+          </button>
+        </SectionCard>
+
+        {/* Backups */}
+        <div id="backups">
+          <BackupsCard onRestored={reloadFromServer} />
+        </div>
+      </div>
     </div>
   )
 }

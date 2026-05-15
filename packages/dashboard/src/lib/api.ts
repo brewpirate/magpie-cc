@@ -13,6 +13,7 @@ import {
 } from '@helios/core'
 import type { ZodType } from 'zod'
 import {
+  ClaudeStatusSchema,
   EditDecisionsResponseSchema,
   HookActivityResponseSchema,
   PressureDataSchema,
@@ -24,11 +25,13 @@ import type {
   CacheRegressionResponse,
   CacheResponse,
   ClaudeAccount,
+  ClaudeStatus,
   ClaudeSettings,
   ClaudeSettingsBackup,
   ClaudeSettingsHookCommand,
   ClaudeSettingsHookRule,
   ClaudeSettingsMcpServer,
+  ClaudeSettingsSshConfig,
   CompactionCliffResponse,
   CostByOutcomeResponse,
   CurrentIdentity,
@@ -100,11 +103,13 @@ export type {
   CacheRegressionResponse,
   CacheResponse,
   ClaudeAccount,
+  ClaudeStatus,
   ClaudeSettings,
   ClaudeSettingsBackup,
   ClaudeSettingsHookCommand,
   ClaudeSettingsHookRule,
   ClaudeSettingsMcpServer,
+  ClaudeSettingsSshConfig,
   CompactionCliffResponse,
   CostByOutcomeResponse,
   CurrentIdentity,
@@ -232,6 +237,10 @@ function tokensQs(q: TokensQuery, opts: { omitCwd?: boolean } = {}): string {
 // ---- Fetchers ----
 export const api = {
   health: () => apiFetch<HealthResponse>('/api/health'),
+  claudeStatus: () =>
+    apiFetch<ClaudeStatus>('/api/status/claude', {
+      schema: ClaudeStatusSchema,
+    }),
   systemHealth: () => apiFetch<SystemHealth>('/api/system/health'),
   systemState: () => apiFetch<Record<string, string>>('/api/system/state'),
   summary: () => apiFetch<Summary>('/api/summary'),
@@ -253,6 +262,7 @@ export const api = {
     apiFetch<Session>(`/api/sessions/${id}/title`, {
       init: {
         method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ user_title: userTitle }),
       },
     }),
@@ -271,11 +281,19 @@ export const api = {
   tags: () => apiFetch<{ tags: Tag[] }>('/api/tags'),
   createTag: (name: string) =>
     apiFetch<Tag>('/api/tags', {
-      init: { method: 'POST', body: JSON.stringify({ name }) },
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      },
     }),
   patchTag: (id: string, name: string) =>
     apiFetch<Tag>(`/api/tags/${id}`, {
-      init: { method: 'PATCH', body: JSON.stringify({ name }) },
+      init: {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      },
     }),
   deleteTag: (id: string) =>
     apiFetch<{ ok: true }>(`/api/tags/${id}`, {
@@ -467,6 +485,17 @@ export const api = {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
+      },
+    }),
+  patchAccount: (
+    id: string,
+    fields: { identifier: string; username: string; description: string },
+  ) =>
+    apiFetch<ClaudeAccount>(`/api/accounts/${id}`, {
+      init: {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(fields),
       },
     }),
   deleteAccount: (id: string) =>

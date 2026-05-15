@@ -529,10 +529,145 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
   )
 }
 
+interface EditAccountModalProps {
+  account: {
+    id: string
+    identifier: string
+    username: string
+    description: string
+  }
+  onClose: () => void
+  onSaved: () => void
+}
+
+function EditAccountModal({
+  account,
+  onClose,
+  onSaved,
+}: EditAccountModalProps) {
+  const [identifier, setIdentifier] = useState(account.identifier)
+  const [username, setUsername] = useState(account.username)
+  const [description, setDescription] = useState(account.description)
+  const [isSubmitting, setIsSubmitting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  async function submit() {
+    if (!identifier.trim()) {
+      setError('Identifier is required')
+      return
+    }
+    setError(null)
+    setIsSubmitting(true)
+    try {
+      await api.patchAccount(account.id, {
+        identifier: identifier.trim(),
+        username: username.trim(),
+        description: description.trim(),
+      })
+      onSaved()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Save failed')
+    } finally {
+      setIsSubmitting(false)
+    }
+  }
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: backdrop dismiss is supplementary to the Cancel button
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+    >
+      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl">
+        <h2 className="mb-1 font-semibold text-sm text-foreground">
+          Edit Account
+        </h2>
+        <p className="mb-4 font-mono text-muted-foreground text-xs">
+          {account.id}
+        </p>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label
+              htmlFor="edit-identifier"
+              className="text-muted-foreground text-xs"
+            >
+              Identifier <span className="text-status-red">*</span>
+            </label>
+            <Input
+              id="edit-identifier"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="user@example.com"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label
+                htmlFor="edit-username"
+                className="text-muted-foreground text-xs"
+              >
+                Username
+              </label>
+              <Input
+                id="edit-username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Jane Doe"
+              />
+            </div>
+            <div className="space-y-1">
+              <label
+                htmlFor="edit-description"
+                className="text-muted-foreground text-xs"
+              >
+                Description
+              </label>
+              <Input
+                id="edit-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Work account"
+              />
+            </div>
+          </div>
+          {error && (
+            <p className="font-mono text-status-red text-xs">{error}</p>
+          )}
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={isSubmitting}
+            className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={submit}
+            disabled={isSubmitting}
+            className="rounded-lg bg-primary px-4 py-1.5 text-sm text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
+          >
+            {isSubmitting ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function AccountsSection() {
   const queryClient = useQueryClient()
   const { data: accountsData, isLoading } = useAccounts()
   const [showImportModal, setShowImportModal] = useState(false)
+  const [editingAccount, setEditingAccount] = useState<{
+    id: string
+    identifier: string
+    username: string
+    description: string
+  } | null>(null)
   const [switchingId, setSwitchingId] = useState<string | null>(null)
   const [deletingId, setDeletingId] = useState<string | null>(null)
   const [actionError, setActionError] = useState<string | null>(null)
@@ -571,6 +706,11 @@ function AccountsSection() {
 
   function handleImported() {
     setShowImportModal(false)
+    queryClient.invalidateQueries({ queryKey: ['accounts'] })
+  }
+
+  function handleSaved() {
+    setEditingAccount(null)
     queryClient.invalidateQueries({ queryKey: ['accounts'] })
   }
 
@@ -649,6 +789,20 @@ function AccountsSection() {
                       <button
                         type="button"
                         onClick={() =>
+                          setEditingAccount({
+                            id: account.id,
+                            identifier: account.identifier,
+                            username: account.username,
+                            description: account.description,
+                          })
+                        }
+                        className="rounded border border-border px-2 py-1 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
                           handleDelete(account.id, account.identifier)
                         }
                         disabled={deletingId === account.id}
@@ -681,6 +835,14 @@ function AccountsSection() {
         <ImportSessionModal
           onClose={() => setShowImportModal(false)}
           onImported={handleImported}
+        />
+      )}
+
+      {editingAccount !== null && (
+        <EditAccountModal
+          account={editingAccount}
+          onClose={() => setEditingAccount(null)}
+          onSaved={handleSaved}
         />
       )}
     </div>

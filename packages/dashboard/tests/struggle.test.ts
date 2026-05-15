@@ -2,6 +2,7 @@ import { describe, expect, test } from 'bun:test'
 import {
   computeStruggleScore,
   DUPLICATE_TOOL_WINDOW_EVENTS,
+  STDERR_RETRY_WINDOW_EVENTS,
   STRUGGLE_WEIGHTS,
   type StruggleSourceEvent,
 } from '@helios/core'
@@ -27,6 +28,7 @@ function toolUseEvent(opts: {
   toolName: string
   input: unknown
   uuid?: string
+  id?: string
 }): SessionEvent {
   return {
     type: 'assistant',
@@ -38,7 +40,7 @@ function toolUseEvent(opts: {
       content: [
         {
           type: 'tool_use',
-          id: `tu-${nextIndex()}`,
+          id: opts.id ?? `tu-${nextIndex()}`,
           name: opts.toolName,
           input: opts.input,
         },
@@ -275,6 +277,7 @@ describe('computeStruggleScore — composite', () => {
       'duplicate-tool': 2,
       'tool-error': 3,
       'output-collapse': 1,
+      'stderr-retry': 0,
     })
     expect(score.total).toBe(
       2 * STRUGGLE_WEIGHTS['duplicate-tool'] +
@@ -299,5 +302,63 @@ describe('computeStruggleScore — composite', () => {
     const first = computeStruggleScore(events)
     const second = computeStruggleScore(events)
     expect(first).toEqual(second)
+  })
+})
+
+describe('computeStruggleScore — S3 stderr-retry', () => {
+  test('fires when an error is followed by a same-tool retry within window', () => {
+    const events: SessionEvent[] = [
+      toolUseEvent({ toolName: 'Bash', input: { command: 'npm test' }, id: 'tu-A' }),
+      toolResultEvent({ isError: true, toolUseId: 'tu-A', snippet: 'fail' }),
+      toolUseEvent({ toolName: 'Bash', input: { command: 'npm test --watch' } }),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['stderr-retry']).toBe(1)
+    const signal = score.events.find((e) => e.kind === 'stderr-retry')
+    if (!signal || signal.evidence.kind !== 'stderr-retry') {
+      throw new Error('expected stderr-retry signal')
+    }
+    expect(signal.evidence.toolName).toBe('Bash')
+    expect(signal.evidence.retriesWithinWindow).toBe(1)
+  })
+
+  test('does not fire when the retry tool name differs', () => {
+    const events: SessionEvent[] = [
+      toolUseEvent({ toolName: 'Bash', input: { command: 'ls' }, id: 'tu-A' }),
+      toolResultEvent({ isError: true, toolUseId: 'tu-A' }),
+      toolUseEvent({ toolName: 'Read', input: { path: '/etc/hosts' } }),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['stderr-retry']).toBe(0)
+  })
+
+  test('does not fire when the retry is outside the window', () => {
+    const events: SessionEvent[] = [
+      toolUseEvent({ toolName: 'Bash', input: { command: 'ls' }, id: 'tu-A' }),
+      toolResultEvent({ isError: true, toolUseId: 'tu-A' }),
+    ]
+    for (let i = 0; i < STDERR_RETRY_WINDOW_EVENTS + 1; i++) {
+      events.push(fillerEvent())
+    }
+    events.push(toolUseEvent({ toolName: 'Bash', input: { command: 'pwd' } }))
+    const score = computeStruggleScore(events)
+    expect(score.byKind['stderr-retry']).toBe(0)
+  })
+
+  test('counts multiple retries within the same window', () => {
+    const events: SessionEvent[] = [
+      toolUseEvent({ toolName: 'Bash', input: { command: 'a' }, id: 'tu-A' }),
+      toolResultEvent({ isError: true, toolUseId: 'tu-A' }),
+      toolUseEvent({ toolName: 'Bash', input: { command: 'b' } }),
+      toolUseEvent({ toolName: 'Bash', input: { command: 'c' } }),
+      toolUseEvent({ toolName: 'Bash', input: { command: 'd' } }),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['stderr-retry']).toBe(1)
+    const signal = score.events.find((e) => e.kind === 'stderr-retry')
+    if (!signal || signal.evidence.kind !== 'stderr-retry') {
+      throw new Error('expected stderr-retry signal')
+    }
+    expect(signal.evidence.retriesWithinWindow).toBe(3)
   })
 })
