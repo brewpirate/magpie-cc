@@ -132,7 +132,7 @@ export function triageRouter(db: Database): OpenAPIHono {
       const score = computeStruggleScore(
         result.events.map((event) => {
           const attachment = event.attachment
-          const attType =
+          const attachmentType =
             typeof attachment === 'object' &&
             attachment !== null &&
             typeof (attachment as { type?: unknown }).type === 'string'
@@ -142,7 +142,10 @@ export function triageRouter(db: Database): OpenAPIHono {
             uuid: event.uuid,
             ts_ms: event.ts_ms,
             type: event.type,
-            attachment: attType === undefined ? undefined : { type: attType },
+            attachment:
+              attachmentType === undefined
+                ? undefined
+                : { type: attachmentType },
             message: event.message,
           }
         }),
