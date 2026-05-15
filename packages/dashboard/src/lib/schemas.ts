@@ -1,4 +1,9 @@
-import { SessionSchema } from '@helios/core'
+import { SessionSchema, StruggleLabelJudgmentSchema } from '@helios/core'
+
+export {
+  StruggleLabelJudgmentSchema,
+  type StruggleLabelJudgment,
+} from '@helios/core'
 import { z } from 'zod'
 
 export type {
@@ -801,17 +806,10 @@ export const LoggingConfigSchema = z.object({
 })
 export type LoggingConfig = z.infer<typeof LoggingConfigSchema>
 
-export const StruggleLabelJudgmentSchema = z.enum([
-  'struggle',
-  'not-struggle',
-  'unclear',
-])
-export type StruggleLabelJudgment = z.infer<typeof StruggleLabelJudgmentSchema>
-
 export const StruggleLabelSchema = z.object({
   session_id: z.string(),
   judgment: StruggleLabelJudgmentSchema,
-  judged_at: z.string(),
+  judged_at: z.iso.datetime(),
   notes: z.string().nullable(),
 })
 export type StruggleLabel = z.infer<typeof StruggleLabelSchema>

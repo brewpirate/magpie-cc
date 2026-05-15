@@ -237,8 +237,8 @@ export const useTriageSessions = (params?: Record<string, string>) =>
   triageQuery(params)
 
 /**
- * Set or clear the ground-truth judgment for a session. Both mutations
- * invalidate the triage list so the inline judge controls reflect the new
+ * Set or replace the ground-truth judgment for a session. Invalidates the
+ * triage list on success so the inline judge controls reflect the new
  * label immediately. The dashboard side doesn't re-fetch the score —
  * the judgment is metadata, not signal input.
  */
@@ -255,6 +255,12 @@ export const useJudgeSession = () => {
   })
 }
 
+/**
+ * Clear the ground-truth judgment for a session. Mirrors
+ * {@link useJudgeSession} but issues a DELETE; idempotent server-side
+ * (no error if the label was never set). Invalidates the triage list so
+ * the inline judge controls drop back to the unlabeled state immediately.
+ */
 export const useUnjudgeSession = () => {
   const qc = useQueryClient()
   return useMutation({
