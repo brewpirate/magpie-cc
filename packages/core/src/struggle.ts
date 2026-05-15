@@ -3,12 +3,15 @@
  * parsed event stream and composes them into a single score.
  *
  * Signals shipped:
- *  - S1 duplicate-tool — same (tool name, input) called ≥ 2× per cluster
- *  - S2 tool-error      — tool_result block with is_error=true
- *  - S3 stderr-retry    — error followed by same-tool retry within N events
- *  - S4 thinking-spike  — long thinking signature immediately after stderr
- *  - S5 output-collapse — 3+ consecutive assistant turns with output_tokens < 50
- *  - S19 time-gap       — wall-clock gap > N seconds between tool_use and reply
+ *  - S1  duplicate-tool      — same (tool name, input) called ≥ 2× per cluster
+ *  - S2  tool-error           — tool_result block with is_error=true
+ *  - S3  stderr-retry         — error followed by same-tool retry within N events
+ *  - S4  thinking-spike       — long thinking signature immediately after stderr
+ *  - S5  output-collapse      — 3+ consecutive assistant turns with output_tokens < 50
+ *  - S6  plan-mode-no-exit    — plan-mode entry without a matching exit
+ *  - S7  task-reminder        — ≥N task_reminder attachments in a session
+ *  - S10 cache-read-dropoff   — sustained cache_read_input_tokens shrinkage
+ *  - S19 time-gap             — wall-clock gap > N seconds between tool_use and reply
  *
  * Weights are guesses (see {@link STRUGGLE_WEIGHTS}); the plan calls for
  * data-driven recalibration once a correlation endpoint exists. Until then,
@@ -27,11 +30,25 @@ export interface StruggleSourceEvent {
   uuid?: string
   /** Milliseconds since epoch. Optional — only S19 (time-gap) reads it. */
   ts_ms?: number
+  /**
+   * Top-level event type from the JSONL — `assistant`, `user`, `attachment`,
+   * `permission-mode`, etc. Side-channel signals (S6, S7) inspect this rather
+   * than `message.role`.
+   */
+  type?: string
+  /**
+   * Attachment payload for `type=attachment` events. Only the `type` field is
+   * load-bearing for our signals (e.g. `task_reminder`, `plan_mode_exit`).
+   */
+  attachment?: {
+    type?: string
+  }
   message?: {
     role?: string
     content?: unknown
     usage?: {
       output_tokens?: number
+      cache_read_input_tokens?: number
     }
   }
 }
@@ -43,6 +60,9 @@ export type StruggleSignalKind =
   | 'stderr-retry'
   | 'thinking-spike'
   | 'time-gap'
+  | 'plan-mode-no-exit'
+  | 'task-reminder'
+  | 'cache-read-dropoff'
 
 /** Evidence payloads per signal, discriminated by `kind`. */
 export type StruggleEvidence =
@@ -80,6 +100,21 @@ export type StruggleEvidence =
       toolName: string | null
       gapSeconds: number
     }
+  | {
+      kind: 'plan-mode-no-exit'
+      /** Net unclosed plan-mode entries (entries minus exits). */
+      unresolvedEntries: number
+    }
+  | {
+      kind: 'task-reminder'
+      fires: number
+    }
+  | {
+      kind: 'cache-read-dropoff'
+      consecutiveTurns: number
+      /** Final cache_read_input_tokens at the bottom of the slide. */
+      lastCacheRead: number
+    }
 
 export interface StruggleSignalEvent {
   kind: StruggleSignalKind
@@ -105,6 +140,9 @@ export const STRUGGLE_WEIGHTS: Record<StruggleSignalKind, number> = {
   'stderr-retry': 2,
   'thinking-spike': 1,
   'time-gap': 2,
+  'plan-mode-no-exit': 2,
+  'task-reminder': 1,
+  'cache-read-dropoff': 1,
 }
 
 /** Score at or above which a session is shown in amber on the triage/struggle UI. */
@@ -165,6 +203,21 @@ export const THINKING_SPIKE_LOOKAHEAD_EVENTS = 6
  * the user walking away — both are worth surfacing.
  */
 export const TIME_GAP_THRESHOLD_SECONDS = 30
+
+/**
+ * Minimum task-reminder attachment count in a session before S7 fires. The
+ * issue's spec says "≥ 2". A single reminder is normal; repeated reminders
+ * mean Claude Code is having to remind the agent about pending tasks more
+ * than once, which correlates with the agent losing the thread.
+ */
+export const TASK_REMINDER_MIN_FIRES = 2
+
+/**
+ * Minimum consecutive assistant turns of shrinking cache_read_input_tokens
+ * before S10 fires. The issue's spec says "shrinking turn-over-turn for 3+
+ * turns" — a sustained slide, not single-turn noise.
+ */
+export const CACHE_DROPOFF_MIN_RUN = 3
 
 interface ToolUseBlock {
   type: 'tool_use'
@@ -554,6 +607,126 @@ function detectTimeGap(
   return signals
 }
 
+/**
+ * S6 plan-mode-no-exit — counts \`plan_mode\` attachments and subtracts
+ * \`plan_mode_exit\` attachments. If the net is positive the agent entered
+ * plan mode and never explicitly exited before the session window ended.
+ * Fires once with the net count as evidence; doesn't fire if every entry
+ * has a matching exit.
+ */
+function detectPlanModeNoExit(
+  events: readonly StruggleSourceEvent[],
+): StruggleSignalEvent[] {
+  let entries = 0
+  let exits = 0
+  let firstEntryUuid: string | null = null
+  for (const event of events) {
+    if (event.type !== 'attachment') continue
+    const attType = event.attachment?.type
+    if (attType === 'plan_mode') {
+      entries += 1
+      if (firstEntryUuid === null) firstEntryUuid = event.uuid ?? null
+    } else if (attType === 'plan_mode_exit') {
+      exits += 1
+    }
+  }
+  const unresolved = entries - exits
+  if (unresolved <= 0) return []
+  return [
+    {
+      kind: 'plan-mode-no-exit',
+      uuid: firstEntryUuid,
+      evidence: {
+        kind: 'plan-mode-no-exit',
+        unresolvedEntries: unresolved,
+      },
+    },
+  ]
+}
+
+/**
+ * S7 task-reminder — counts \`task_reminder\` attachments. Fires once when
+ * the count crosses {@link TASK_REMINDER_MIN_FIRES}. Carries the total count
+ * so the UI can show "agent was reminded 14 times" rather than a binary.
+ */
+function detectTaskReminder(
+  events: readonly StruggleSourceEvent[],
+): StruggleSignalEvent[] {
+  let fires = 0
+  let firstUuid: string | null = null
+  for (const event of events) {
+    if (event.type !== 'attachment') continue
+    if (event.attachment?.type !== 'task_reminder') continue
+    fires += 1
+    if (firstUuid === null) firstUuid = event.uuid ?? null
+  }
+  if (fires < TASK_REMINDER_MIN_FIRES) return []
+  return [
+    {
+      kind: 'task-reminder',
+      uuid: firstUuid,
+      evidence: { kind: 'task-reminder', fires },
+    },
+  ]
+}
+
+/**
+ * S10 cache-read-dropoff — fires when \`cache_read_input_tokens\` shrinks
+ * strictly turn-over-turn across {@link CACHE_DROPOFF_MIN_RUN}+ consecutive
+ * assistant turns. Falling cache read usually means the conversation is
+ * structurally changing (system prompt regenerated, model swap, context
+ * compacted away from where the cache was warm) — and that often means the
+ * agent's prior context is *gone*. Worth surfacing distinct from S5
+ * (output collapse), which measures a different exhaustion shape.
+ */
+function detectCacheReadDropoff(
+  events: readonly StruggleSourceEvent[],
+): StruggleSignalEvent[] {
+  const signals: StruggleSignalEvent[] = []
+  let runLength = 0
+  let runStartUuid: string | null = null
+  let lastCacheRead = 0
+  let prevCacheRead: number | null = null
+
+  for (const event of events) {
+    if (event.message?.role !== 'assistant') continue
+    const cacheRead = event.message?.usage?.cache_read_input_tokens
+    if (typeof cacheRead !== 'number') continue
+    if (prevCacheRead !== null && cacheRead < prevCacheRead) {
+      if (runLength === 0) runStartUuid = event.uuid ?? null
+      runLength += 1
+      lastCacheRead = cacheRead
+    } else {
+      if (runLength >= CACHE_DROPOFF_MIN_RUN) {
+        signals.push({
+          kind: 'cache-read-dropoff',
+          uuid: runStartUuid,
+          evidence: {
+            kind: 'cache-read-dropoff',
+            consecutiveTurns: runLength,
+            lastCacheRead,
+          },
+        })
+      }
+      runLength = 0
+      runStartUuid = null
+    }
+    prevCacheRead = cacheRead
+  }
+  if (runLength >= CACHE_DROPOFF_MIN_RUN) {
+    signals.push({
+      kind: 'cache-read-dropoff',
+      uuid: runStartUuid,
+      evidence: {
+        kind: 'cache-read-dropoff',
+        consecutiveTurns: runLength,
+        lastCacheRead,
+      },
+    })
+  }
+  return signals
+}
+
 function detectOutputCollapse(
   events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {
@@ -618,6 +791,9 @@ export function computeStruggleScore(
     'stderr-retry': 0,
     'thinking-spike': 0,
     'time-gap': 0,
+    'plan-mode-no-exit': 0,
+    'task-reminder': 0,
+    'cache-read-dropoff': 0,
   }
   const all: StruggleSignalEvent[] = [
     ...detectDuplicateTools(events),
@@ -626,6 +802,9 @@ export function computeStruggleScore(
     ...detectStderrRetry(events),
     ...detectThinkingSpike(events),
     ...detectTimeGap(events),
+    ...detectPlanModeNoExit(events),
+    ...detectTaskReminder(events),
+    ...detectCacheReadDropoff(events),
   ]
   for (const signal of all) byKind[signal.kind] += 1
   let total = 0

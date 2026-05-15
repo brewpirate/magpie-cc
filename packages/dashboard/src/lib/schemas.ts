@@ -814,6 +814,9 @@ export const TriageSessionSchema = z.object({
     'stderr-retry': z.number(),
     'thinking-spike': z.number(),
     'time-gap': z.number(),
+    'plan-mode-no-exit': z.number(),
+    'task-reminder': z.number(),
+    'cache-read-dropoff': z.number(),
   }),
 })
 export type TriageSession = z.infer<typeof TriageSessionSchema>

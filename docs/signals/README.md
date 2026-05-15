@@ -13,6 +13,9 @@ These weights are guesses. See task #30 (calibration) — they will be retuned a
 | S3 | `stderr-retry` | 2 | strong | [S3](./S3-stderr-retry.md) |
 | S4 | `thinking-spike` | 1 | medium | [S4](./S4-thinking-spike.md) |
 | S5 | `output-collapse` | 2 | medium | [S5](./S5-output-collapse.md) |
+| S6 | `plan-mode-no-exit` | 2 | medium | [S6](./S6-plan-mode-no-exit.md) |
+| S7 | `task-reminder` | 1 | medium | [S7](./S7-task-reminder.md) |
+| S10 | `cache-read-dropoff` | 1 | medium | [S10](./S10-cache-read-dropoff.md) |
 | S19 | `time-gap` | 2 | medium | [S19](./S19-time-gap.md) |
 
 Weights are not strict priority — `tool-error` (S2) at weight 1 will dominate on long sessions because each error fires once, while `duplicate-tool` (S1) at weight 3 fires once per cluster. The composite reflects severity *and* frequency.

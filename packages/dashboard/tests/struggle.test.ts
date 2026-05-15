@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 import {
+  CACHE_DROPOFF_MIN_RUN,
   computeStruggleScore,
   DUPLICATE_TOOL_WINDOW_EVENTS,
   STDERR_RETRY_WINDOW_EVENTS,
   STRUGGLE_WEIGHTS,
+  TASK_REMINDER_MIN_FIRES,
   THINKING_SPIKE_LOOKAHEAD_EVENTS,
   TIME_GAP_THRESHOLD_SECONDS,
   type StruggleSourceEvent,
@@ -282,6 +284,9 @@ describe('computeStruggleScore — composite', () => {
       'stderr-retry': 0,
       'thinking-spike': 0,
       'time-gap': 0,
+      'plan-mode-no-exit': 0,
+      'task-reminder': 0,
+      'cache-read-dropoff': 0,
     })
     expect(score.total).toBe(
       2 * STRUGGLE_WEIGHTS['duplicate-tool'] +
@@ -513,5 +518,129 @@ describe('computeStruggleScore — S19 time-gap', () => {
     ]
     const score = computeStruggleScore(events)
     expect(score.byKind['time-gap']).toBe(0)
+  })
+})
+
+function attachmentEvent(attType: string): SessionEvent {
+  return {
+    type: 'attachment',
+    uuid: `uuid-${nextIndex()}`,
+    event_index: nextIndex(),
+    byte_offset: 0,
+    attachment: { type: attType },
+  }
+}
+
+describe('computeStruggleScore — S6 plan-mode-no-exit', () => {
+  test('fires when plan_mode has no matching plan_mode_exit', () => {
+    const events: SessionEvent[] = [
+      attachmentEvent('plan_mode'),
+      attachmentEvent('plan_mode'),
+      attachmentEvent('plan_mode_exit'),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['plan-mode-no-exit']).toBe(1)
+    const signal = score.events.find((e) => e.kind === 'plan-mode-no-exit')
+    if (!signal || signal.evidence.kind !== 'plan-mode-no-exit') {
+      throw new Error('expected plan-mode-no-exit signal')
+    }
+    expect(signal.evidence.unresolvedEntries).toBe(1)
+  })
+
+  test('does not fire when every entry has an exit', () => {
+    const events: SessionEvent[] = [
+      attachmentEvent('plan_mode'),
+      attachmentEvent('plan_mode_exit'),
+      attachmentEvent('plan_mode'),
+      attachmentEvent('plan_mode_exit'),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['plan-mode-no-exit']).toBe(0)
+  })
+
+  test('does not fire on a session with no plan-mode activity', () => {
+    const score = computeStruggleScore([
+      attachmentEvent('skill_listing'),
+      attachmentEvent('nested_memory'),
+    ])
+    expect(score.byKind['plan-mode-no-exit']).toBe(0)
+  })
+})
+
+describe('computeStruggleScore — S7 task-reminder', () => {
+  test('fires when reminders meet the minimum-fires threshold', () => {
+    const events: SessionEvent[] = Array.from(
+      { length: TASK_REMINDER_MIN_FIRES },
+      () => attachmentEvent('task_reminder'),
+    )
+    const score = computeStruggleScore(events)
+    expect(score.byKind['task-reminder']).toBe(1)
+    const signal = score.events.find((e) => e.kind === 'task-reminder')
+    if (!signal || signal.evidence.kind !== 'task-reminder') {
+      throw new Error('expected task-reminder signal')
+    }
+    expect(signal.evidence.fires).toBe(TASK_REMINDER_MIN_FIRES)
+  })
+
+  test('does not fire below the threshold', () => {
+    const events: SessionEvent[] = [attachmentEvent('task_reminder')]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['task-reminder']).toBe(0)
+  })
+})
+
+function cacheReadEvent(cacheRead: number): SessionEvent {
+  return {
+    type: 'assistant',
+    uuid: `uuid-${nextIndex()}`,
+    event_index: nextIndex(),
+    byte_offset: 0,
+    message: {
+      role: 'assistant',
+      content: [{ type: 'text', text: '.' }],
+      usage: { cache_read_input_tokens: cacheRead },
+    },
+  }
+}
+
+describe('computeStruggleScore — S10 cache-read-dropoff', () => {
+  test('fires on a strict run of shrinking cache reads', () => {
+    const events = [
+      cacheReadEvent(1000),
+      cacheReadEvent(800),
+      cacheReadEvent(600),
+      cacheReadEvent(400),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['cache-read-dropoff']).toBe(1)
+    const signal = score.events.find((e) => e.kind === 'cache-read-dropoff')
+    if (!signal || signal.evidence.kind !== 'cache-read-dropoff') {
+      throw new Error('expected cache-read-dropoff signal')
+    }
+    expect(signal.evidence.consecutiveTurns).toBe(3)
+    expect(signal.evidence.lastCacheRead).toBe(400)
+  })
+
+  test('does not fire when the run is broken by a non-decrease', () => {
+    const events = [
+      cacheReadEvent(1000),
+      cacheReadEvent(800),
+      cacheReadEvent(900),
+      cacheReadEvent(700),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['cache-read-dropoff']).toBe(0)
+  })
+
+  test('does not fire below the minimum-run threshold', () => {
+    const events: SessionEvent[] = []
+    let value = 1000
+    for (let i = 0; i < CACHE_DROPOFF_MIN_RUN; i++) {
+      events.push(cacheReadEvent(value))
+      value -= 100
+    }
+    // Only CACHE_DROPOFF_MIN_RUN-1 *decreases* (between the N events) — short.
+    const score = computeStruggleScore(events)
+    expect(score.byKind['cache-read-dropoff']).toBe(0)
   })
 })
