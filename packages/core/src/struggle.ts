@@ -6,7 +6,9 @@
  *  - S1 duplicate-tool — same (tool name, input) called ≥ 2× per cluster
  *  - S2 tool-error      — tool_result block with is_error=true
  *  - S3 stderr-retry    — error followed by same-tool retry within N events
+ *  - S4 thinking-spike  — long thinking signature immediately after stderr
  *  - S5 output-collapse — 3+ consecutive assistant turns with output_tokens < 50
+ *  - S19 time-gap       — wall-clock gap > N seconds between tool_use and reply
  *
  * Weights are guesses (see {@link STRUGGLE_WEIGHTS}); the plan calls for
  * data-driven recalibration once a correlation endpoint exists. Until then,
@@ -23,6 +25,8 @@
  */
 export interface StruggleSourceEvent {
   uuid?: string
+  /** Milliseconds since epoch. Optional — only S19 (time-gap) reads it. */
+  ts_ms?: number
   message?: {
     role?: string
     content?: unknown
@@ -37,6 +41,8 @@ export type StruggleSignalKind =
   | 'tool-error'
   | 'output-collapse'
   | 'stderr-retry'
+  | 'thinking-spike'
+  | 'time-gap'
 
 /** Evidence payloads per signal, discriminated by `kind`. */
 export type StruggleEvidence =
@@ -61,6 +67,19 @@ export type StruggleEvidence =
       toolName: string
       retriesWithinWindow: number
     }
+  | {
+      kind: 'thinking-spike'
+      /** Length of the post-error thinking signature in bytes. */
+      spikeBytes: number
+      /** Session-wide mean thinking signature length, for context. */
+      baselineBytes: number
+    }
+  | {
+      kind: 'time-gap'
+      /** Tool whose result the agent waited on (or null if unknown). */
+      toolName: string | null
+      gapSeconds: number
+    }
 
 export interface StruggleSignalEvent {
   kind: StruggleSignalKind
@@ -84,6 +103,8 @@ export const STRUGGLE_WEIGHTS: Record<StruggleSignalKind, number> = {
   'tool-error': 1,
   'output-collapse': 2,
   'stderr-retry': 2,
+  'thinking-spike': 1,
+  'time-gap': 2,
 }
 
 /** Score at or above which a session is shown in amber on the triage/struggle UI. */
@@ -117,6 +138,33 @@ export const DUPLICATE_TOOL_WINDOW_EVENTS = 20
  * S3 spec says "within 2 turns".
  */
 export const STDERR_RETRY_WINDOW_EVENTS = 8
+
+/**
+ * Multiple of the session-wide mean thinking signature length above which a
+ * post-error thinking block is considered a "spike" (S4). The issue's spec
+ * says ">2× session avg".
+ */
+export const THINKING_SPIKE_MULTIPLE = 2
+
+/**
+ * Minimum bytes a thinking signature must carry to be considered a candidate
+ * for S4 — guards against firing on the noise floor where a tiny thinking
+ * block crosses 2× of an even tinier mean. Tunable in calibration (#30).
+ */
+export const THINKING_SPIKE_MIN_BYTES = 200
+
+/**
+ * Maximum events to walk forward from an error tool_result before giving up
+ * on finding a post-error assistant thinking block for S4.
+ */
+export const THINKING_SPIKE_LOOKAHEAD_EVENTS = 6
+
+/**
+ * Seconds of wall-clock gap between a tool_use and the next user record at
+ * which S19 (time-gap) fires. Long gaps usually mean either a slow tool or
+ * the user walking away — both are worth surfacing.
+ */
+export const TIME_GAP_THRESHOLD_SECONDS = 30
 
 interface ToolUseBlock {
   type: 'tool_use'
@@ -349,6 +397,163 @@ function detectStderrRetry(
   return signals
 }
 
+interface ThinkingBlock {
+  type: 'thinking'
+  thinking?: unknown
+  signature?: unknown
+}
+
+function isThinkingBlock(block: unknown): block is ThinkingBlock {
+  return (
+    typeof block === 'object' &&
+    block !== null &&
+    (block as { type?: unknown }).type === 'thinking'
+  )
+}
+
+/** Bytes the signature consumes when serialized — proxy for thinking depth. */
+function thinkingSignatureBytes(event: StruggleSourceEvent): number {
+  const content = event.message?.content
+  if (!Array.isArray(content)) return 0
+  let total = 0
+  for (const block of content) {
+    if (!isThinkingBlock(block)) continue
+    const sig = block.signature
+    if (typeof sig === 'string') total += sig.length
+  }
+  return total
+}
+
+/**
+ * S4 thinking-spike — fires when an error is followed (within
+ * {@link THINKING_SPIKE_LOOKAHEAD_EVENTS}) by an assistant turn whose
+ * thinking signature is more than {@link THINKING_SPIKE_MULTIPLE}× the
+ * session-wide mean. Captures the "long reasoning burst after stderr"
+ * pattern — agent stops to think hard about why something broke.
+ *
+ * Needs a session baseline, so we run a pre-pass to compute the mean
+ * signature length across all assistant turns that carry one.
+ */
+function detectThinkingSpike(
+  events: readonly StruggleSourceEvent[],
+): StruggleSignalEvent[] {
+  let totalBytes = 0
+  let totalCount = 0
+  for (const event of events) {
+    if (event.message?.role !== 'assistant') continue
+    const bytes = thinkingSignatureBytes(event)
+    if (bytes === 0) continue
+    totalBytes += bytes
+    totalCount += 1
+  }
+  if (totalCount === 0) return []
+  const mean = totalBytes / totalCount
+  const threshold = Math.max(
+    THINKING_SPIKE_MIN_BYTES,
+    mean * THINKING_SPIKE_MULTIPLE,
+  )
+
+  const signals: StruggleSignalEvent[] = []
+  for (let errorIndex = 0; errorIndex < events.length; errorIndex++) {
+    const event = events[errorIndex]
+    if (!event) continue
+    const content = event.message?.content
+    if (!Array.isArray(content)) continue
+    let hasError = false
+    for (const block of content) {
+      if (!isToolResultBlock(block)) continue
+      if (block.is_error === true) {
+        hasError = true
+        break
+      }
+    }
+    if (!hasError) continue
+
+    const limit = Math.min(
+      events.length,
+      errorIndex + 1 + THINKING_SPIKE_LOOKAHEAD_EVENTS,
+    )
+    for (let i = errorIndex + 1; i < limit; i++) {
+      const next = events[i]
+      if (!next || next.message?.role !== 'assistant') continue
+      const bytes = thinkingSignatureBytes(next)
+      if (bytes === 0) continue
+      // Take the first thinking-carrying assistant event after the error —
+      // either it spikes or it doesn't; later events would be separate
+      // reasoning bursts and outside the "immediate" framing of S4.
+      if (bytes > threshold) {
+        signals.push({
+          kind: 'thinking-spike',
+          uuid: next.uuid ?? null,
+          evidence: {
+            kind: 'thinking-spike',
+            spikeBytes: bytes,
+            baselineBytes: Math.round(mean),
+          },
+        })
+      }
+      break
+    }
+  }
+  return signals
+}
+
+/**
+ * S19 time-gap — wall-clock gap between an assistant `tool_use` and the
+ * next user record exceeds {@link TIME_GAP_THRESHOLD_SECONDS}. Long gaps
+ * usually mean either a slow tool (Bash blocking on something), a network
+ * stall, or the user walking away from an `AskUserQuestion`. Either is
+ * worth surfacing on the triage list — they all suspend forward progress.
+ */
+function detectTimeGap(
+  events: readonly StruggleSourceEvent[],
+): StruggleSignalEvent[] {
+  const signals: StruggleSignalEvent[] = []
+  const thresholdMs = TIME_GAP_THRESHOLD_SECONDS * 1000
+
+  for (let index = 0; index < events.length; index++) {
+    const event = events[index]
+    if (!event) continue
+    if (event.message?.role !== 'assistant') continue
+    const ts = event.ts_ms
+    if (typeof ts !== 'number') continue
+    const content = event.message?.content
+    if (!Array.isArray(content)) continue
+
+    let toolName: string | null = null
+    for (const block of content) {
+      if (!isToolUseBlock(block)) continue
+      if (typeof block.name === 'string') {
+        toolName = block.name
+        break
+      }
+    }
+    if (toolName === null) continue
+
+    for (let j = index + 1; j < events.length; j++) {
+      const next = events[j]
+      if (!next) continue
+      if (next.message?.role !== 'user') continue
+      const nextTs = next.ts_ms
+      if (typeof nextTs !== 'number') break
+      const gapMs = nextTs - ts
+      if (gapMs >= thresholdMs) {
+        signals.push({
+          kind: 'time-gap',
+          uuid: event.uuid ?? null,
+          evidence: {
+            kind: 'time-gap',
+            toolName,
+            gapSeconds: Math.round(gapMs / 1000),
+          },
+        })
+      }
+      break
+    }
+  }
+  return signals
+}
+
 function detectOutputCollapse(
   events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {
@@ -411,12 +616,16 @@ export function computeStruggleScore(
     'tool-error': 0,
     'output-collapse': 0,
     'stderr-retry': 0,
+    'thinking-spike': 0,
+    'time-gap': 0,
   }
   const all: StruggleSignalEvent[] = [
     ...detectDuplicateTools(events),
     ...detectToolErrors(events),
     ...detectOutputCollapse(events),
     ...detectStderrRetry(events),
+    ...detectThinkingSpike(events),
+    ...detectTimeGap(events),
   ]
   for (const signal of all) byKind[signal.kind] += 1
   let total = 0

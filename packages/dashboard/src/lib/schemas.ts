@@ -812,6 +812,8 @@ export const TriageSessionSchema = z.object({
     'tool-error': z.number(),
     'output-collapse': z.number(),
     'stderr-retry': z.number(),
+    'thinking-spike': z.number(),
+    'time-gap': z.number(),
   }),
 })
 export type TriageSession = z.infer<typeof TriageSessionSchema>

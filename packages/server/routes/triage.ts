@@ -26,6 +26,8 @@ const TriageSessionSchema = z.object({
     'tool-error': z.number(),
     'output-collapse': z.number(),
     'stderr-retry': z.number(),
+    'thinking-spike': z.number(),
+    'time-gap': z.number(),
   }),
 })
 
@@ -126,6 +128,7 @@ export function triageRouter(db: Database): OpenAPIHono {
       const score = computeStruggleScore(
         result.events.map((event) => ({
           uuid: event.uuid,
+          ts_ms: event.ts_ms,
           message: event.message,
         })),
       )

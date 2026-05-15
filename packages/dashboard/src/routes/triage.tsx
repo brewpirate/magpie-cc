@@ -41,6 +41,12 @@ function formatBreakdown(session: TriageSession): string {
   if (session.by_kind['stderr-retry'] > 0) {
     parts.push(`retry ${session.by_kind['stderr-retry']}`)
   }
+  if (session.by_kind['thinking-spike'] > 0) {
+    parts.push(`think ${session.by_kind['thinking-spike']}`)
+  }
+  if (session.by_kind['time-gap'] > 0) {
+    parts.push(`gap ${session.by_kind['time-gap']}`)
+  }
   if (session.by_kind['output-collapse'] > 0) {
     parts.push(`out ${session.by_kind['output-collapse']}`)
   }

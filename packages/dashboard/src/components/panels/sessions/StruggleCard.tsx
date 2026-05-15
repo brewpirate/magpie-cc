@@ -30,6 +30,8 @@ const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
   'tool-error': 'Tool errors',
   'output-collapse': 'Output-token collapse',
   'stderr-retry': 'Stderr-then-retry',
+  'thinking-spike': 'Thinking spike after error',
+  'time-gap': 'Long time-to-reply gap',
 }
 
 const EVIDENCE_DISPLAY_LIMIT = 3
@@ -59,6 +61,16 @@ function summarizeEvidence(signal: StruggleSignalEvent): string {
   if (signal.evidence.kind === 'stderr-retry') {
     return `${shortenToolName(signal.evidence.toolName)} retried after error (${signal.evidence.retriesWithinWindow}×)`
   }
+  if (signal.evidence.kind === 'thinking-spike') {
+    return `${signal.evidence.spikeBytes}B thinking vs ${signal.evidence.baselineBytes}B avg`
+  }
+  if (signal.evidence.kind === 'time-gap') {
+    const toolLabel =
+      signal.evidence.toolName === null
+        ? 'tool'
+        : shortenToolName(signal.evidence.toolName)
+    return `${toolLabel} waited ${signal.evidence.gapSeconds}s for reply`
+  }
   return `${signal.evidence.consecutiveTurns} turns < ${OUTPUT_COLLAPSE_TOKEN_THRESHOLD} tokens`
 }
 
@@ -83,6 +95,8 @@ export function StruggleCard({ events }: StruggleCardProps) {
         toolKey = `dup:${signal.evidence.toolName}`
       } else if (signal.evidence.kind === 'stderr-retry') {
         toolKey = `retry:${signal.evidence.toolName}`
+      } else if (signal.evidence.kind === 'time-gap') {
+        toolKey = `gap:${signal.evidence.toolName ?? 'unknown'}`
       } else {
         toolKey = signal.kind
       }

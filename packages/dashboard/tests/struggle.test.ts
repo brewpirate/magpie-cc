@@ -4,6 +4,8 @@ import {
   DUPLICATE_TOOL_WINDOW_EVENTS,
   STDERR_RETRY_WINDOW_EVENTS,
   STRUGGLE_WEIGHTS,
+  THINKING_SPIKE_LOOKAHEAD_EVENTS,
+  TIME_GAP_THRESHOLD_SECONDS,
   type StruggleSourceEvent,
 } from '@helios/core'
 
@@ -278,6 +280,8 @@ describe('computeStruggleScore — composite', () => {
       'tool-error': 3,
       'output-collapse': 1,
       'stderr-retry': 0,
+      'thinking-spike': 0,
+      'time-gap': 0,
     })
     expect(score.total).toBe(
       2 * STRUGGLE_WEIGHTS['duplicate-tool'] +
@@ -360,5 +364,154 @@ describe('computeStruggleScore — S3 stderr-retry', () => {
       throw new Error('expected stderr-retry signal')
     }
     expect(signal.evidence.retriesWithinWindow).toBe(3)
+  })
+})
+
+function thinkingEvent(signatureBytes: number): SessionEvent {
+  return {
+    type: 'assistant',
+    uuid: `uuid-${nextIndex()}`,
+    event_index: nextIndex(),
+    byte_offset: 0,
+    message: {
+      role: 'assistant',
+      content: [
+        {
+          type: 'thinking',
+          thinking: 'reasoning',
+          signature: 'x'.repeat(signatureBytes),
+        },
+      ],
+    },
+  }
+}
+
+describe('computeStruggleScore — S4 thinking-spike', () => {
+  test('fires when a post-error thinking turn carries > 2× the baseline', () => {
+    const events: SessionEvent[] = [
+      // Baseline thinking turns at ~50 bytes each.
+      thinkingEvent(50),
+      thinkingEvent(60),
+      thinkingEvent(40),
+      // Error → big thinking spike.
+      toolResultEvent({ isError: true }),
+      thinkingEvent(500),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['thinking-spike']).toBe(1)
+    const signal = score.events.find((e) => e.kind === 'thinking-spike')
+    if (!signal || signal.evidence.kind !== 'thinking-spike') {
+      throw new Error('expected thinking-spike signal')
+    }
+    expect(signal.evidence.spikeBytes).toBe(500)
+  })
+
+  test('does not fire when post-error thinking is similar to the baseline', () => {
+    const events: SessionEvent[] = [
+      thinkingEvent(400),
+      thinkingEvent(450),
+      thinkingEvent(380),
+      toolResultEvent({ isError: true }),
+      thinkingEvent(420),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['thinking-spike']).toBe(0)
+  })
+
+  test('does not fire when no thinking block appears in the lookahead window', () => {
+    const events: SessionEvent[] = [
+      thinkingEvent(50),
+      toolResultEvent({ isError: true }),
+    ]
+    for (let i = 0; i < THINKING_SPIKE_LOOKAHEAD_EVENTS + 1; i++) {
+      events.push(fillerEvent())
+    }
+    events.push(thinkingEvent(500))
+    const score = computeStruggleScore(events)
+    expect(score.byKind['thinking-spike']).toBe(0)
+  })
+})
+
+function tsEvent(opts: {
+  role: 'user' | 'assistant'
+  tsMs: number
+  content?: unknown
+}): SessionEvent {
+  return {
+    type: opts.role,
+    uuid: `uuid-${nextIndex()}`,
+    event_index: nextIndex(),
+    byte_offset: 0,
+    ts_ms: opts.tsMs,
+    message: {
+      role: opts.role,
+      content: opts.content ?? 'noop',
+    },
+  }
+}
+
+describe('computeStruggleScore — S19 time-gap', () => {
+  test('fires when an assistant tool_use waits > threshold for the next user record', () => {
+    const start = 1_000_000
+    const events: SessionEvent[] = [
+      tsEvent({
+        role: 'assistant',
+        tsMs: start,
+        content: [
+          { type: 'tool_use', id: 'tu-A', name: 'Bash', input: { cmd: 'slow' } },
+        ],
+      }),
+      tsEvent({
+        role: 'user',
+        tsMs: start + (TIME_GAP_THRESHOLD_SECONDS + 5) * 1000,
+        content: 'reply',
+      }),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['time-gap']).toBe(1)
+    const signal = score.events.find((e) => e.kind === 'time-gap')
+    if (!signal || signal.evidence.kind !== 'time-gap') {
+      throw new Error('expected time-gap signal')
+    }
+    expect(signal.evidence.toolName).toBe('Bash')
+    expect(signal.evidence.gapSeconds).toBe(TIME_GAP_THRESHOLD_SECONDS + 5)
+  })
+
+  test('does not fire on a short gap', () => {
+    const start = 2_000_000
+    const events: SessionEvent[] = [
+      tsEvent({
+        role: 'assistant',
+        tsMs: start,
+        content: [
+          { type: 'tool_use', id: 'tu-A', name: 'Bash', input: {} },
+        ],
+      }),
+      tsEvent({
+        role: 'user',
+        tsMs: start + 1_000,
+        content: 'reply',
+      }),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['time-gap']).toBe(0)
+  })
+
+  test('does not fire when the assistant turn has no tool_use', () => {
+    const start = 3_000_000
+    const events: SessionEvent[] = [
+      tsEvent({
+        role: 'assistant',
+        tsMs: start,
+        content: [{ type: 'text', text: 'hi' }],
+      }),
+      tsEvent({
+        role: 'user',
+        tsMs: start + 60_000,
+        content: 'reply',
+      }),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['time-gap']).toBe(0)
   })
 })
