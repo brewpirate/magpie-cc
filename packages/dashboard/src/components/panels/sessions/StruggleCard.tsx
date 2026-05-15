@@ -32,6 +32,9 @@ const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
   'stderr-retry': 'Stderr-then-retry',
   'thinking-spike': 'Thinking spike after error',
   'time-gap': 'Long time-to-reply gap',
+  'plan-mode-no-exit': 'Plan mode entered without exit',
+  'task-reminder': 'Task reminders fired',
+  'cache-read-dropoff': 'Cache-read drop-off',
 }
 
 const EVIDENCE_DISPLAY_LIMIT = 3
@@ -70,6 +73,15 @@ function summarizeEvidence(signal: StruggleSignalEvent): string {
         ? 'tool'
         : shortenToolName(signal.evidence.toolName)
     return `${toolLabel} waited ${signal.evidence.gapSeconds}s for reply`
+  }
+  if (signal.evidence.kind === 'plan-mode-no-exit') {
+    return `${signal.evidence.unresolvedEntries} plan entry without exit`
+  }
+  if (signal.evidence.kind === 'task-reminder') {
+    return `task reminder × ${signal.evidence.fires}`
+  }
+  if (signal.evidence.kind === 'cache-read-dropoff') {
+    return `cache read shrinking for ${signal.evidence.consecutiveTurns} turns`
   }
   return `${signal.evidence.consecutiveTurns} turns < ${OUTPUT_COLLAPSE_TOKEN_THRESHOLD} tokens`
 }

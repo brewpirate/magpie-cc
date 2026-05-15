@@ -28,6 +28,9 @@ const TriageSessionSchema = z.object({
     'stderr-retry': z.number(),
     'thinking-spike': z.number(),
     'time-gap': z.number(),
+    'plan-mode-no-exit': z.number(),
+    'task-reminder': z.number(),
+    'cache-read-dropoff': z.number(),
   }),
 })
 
@@ -126,11 +129,22 @@ export function triageRouter(db: Database): OpenAPIHono {
       const result = readSession(db, row.session_id)
       if (!result) continue
       const score = computeStruggleScore(
-        result.events.map((event) => ({
-          uuid: event.uuid,
-          ts_ms: event.ts_ms,
-          message: event.message,
-        })),
+        result.events.map((event) => {
+          const attachment = event.attachment
+          const attType =
+            typeof attachment === 'object' &&
+            attachment !== null &&
+            typeof (attachment as { type?: unknown }).type === 'string'
+              ? (attachment as { type: string }).type
+              : undefined
+          return {
+            uuid: event.uuid,
+            ts_ms: event.ts_ms,
+            type: event.type,
+            attachment: attType === undefined ? undefined : { type: attType },
+            message: event.message,
+          }
+        }),
       )
       if (score.total < 1) continue
       ranked.push({ row, score })

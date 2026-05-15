@@ -47,6 +47,15 @@ function formatBreakdown(session: TriageSession): string {
   if (session.by_kind['time-gap'] > 0) {
     parts.push(`gap ${session.by_kind['time-gap']}`)
   }
+  if (session.by_kind['plan-mode-no-exit'] > 0) {
+    parts.push(`plan ${session.by_kind['plan-mode-no-exit']}`)
+  }
+  if (session.by_kind['task-reminder'] > 0) {
+    parts.push(`reminder ${session.by_kind['task-reminder']}`)
+  }
+  if (session.by_kind['cache-read-dropoff'] > 0) {
+    parts.push(`cache ${session.by_kind['cache-read-dropoff']}`)
+  }
   if (session.by_kind['output-collapse'] > 0) {
     parts.push(`out ${session.by_kind['output-collapse']}`)
   }
