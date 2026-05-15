@@ -1,0 +1,143 @@
+name: Release (Electrobun desktop app)
+
+# Disabled by file extension (`.disabled`) until the Electrobun bundle
+# actually runs end-to-end. The static dashboard path resolution from
+# inside the Resources/ layout is unsolved (see
+# docs/plans/electrobun-desktop-app.md). To enable: rename to
+# `release-electrobun.yml` and verify each runner produces a runnable
+# artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag (e.g. v0.1.0-desktop)'
+        required: true
+  push:
+    tags:
+      - 'desktop-v*'
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: Build ${{ matrix.label }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            label: macos-arm64
+            artifact: helios-desktop-macos-arm64
+          - os: macos-13
+            label: macos-x64
+            artifact: helios-desktop-macos-x64
+          - os: ubuntu-22.04
+            label: linux-x64
+            artifact: helios-desktop-linux-x64
+          # Windows runs the build, but the terminal route (Bun.spawn
+          # `terminal` option) is POSIX-only and will be inert in this
+          # build until bun-pty (or equivalent) is wired in.
+          - os: windows-latest
+            label: windows-x64
+            artifact: helios-desktop-windows-x64
+
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.13
+
+      # Linux runners need GTK + WebKitGTK for Electrobun's native
+      # webview wrapper. The Electrobun `dist-linux-x64` ships a
+      # GTK-only wrapper (libNativeWrapper.so) that links against the
+      # system libraries.
+      - name: Install Linux webview deps
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-0 libwebkit2gtk-4.1-0
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build dashboard
+        run: bun run dashboard:build
+
+      # Electrobun infers target from the runner platform; no flag
+      # needed. First invocation downloads ~50 MB of core binaries
+      # (bun, libNativeWrapper, bsdiff, ...) into node_modules; on a
+      # cold runner this dominates wall-clock.
+      - name: Build Electrobun release bundle
+        run: bun x electrobun build --release
+
+      # Codesigning + notarization are not yet configured. When ready:
+      # - macOS: APPLE_ID, APPLE_TEAM_ID, APPLE_APP_SPECIFIC_PASSWORD,
+      #   plus a base64-encoded .p12 cert and password. Set
+      #   `build.mac.codesign: true` and `build.mac.notarize: true` in
+      #   electrobun.config.ts.
+      # - Windows: a code signing certificate (Authenticode). Wire
+      #   into electrobun.config.ts under build.win.
+      # See https://blackboard.sh/electrobun/docs/ for current secret names.
+
+      - name: Upload bundle artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.artifact }}
+          # `electrobun build --release` writes to `artifacts/` per its
+          # config defaults; fall back to `build/` if the artifact
+          # folder is empty so a partial run still surfaces output.
+          path: |
+            artifacts/**
+            build/**
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/desktop-v') || github.event_name == 'workflow_dispatch'
+    env:
+      TAG_NAME: ${{ github.event.inputs.tag || github.ref_name }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+          merge-multiple: false
+
+      - name: Generate SHA256 checksums
+        working-directory: artifacts
+        run: |
+          find . -type f -not -name 'sha256sums.txt' -exec sha256sum {} + > sha256sums.txt
+          cat sha256sums.txt
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$TAG_NAME" \
+            --title "Helios Desktop $TAG_NAME" \
+            --generate-notes \
+            --prerelease \
+            artifacts/sha256sums.txt
+          # Per-platform bundles upload as separate artifacts under
+          # artifacts/<artifact-name>/. Attach each top-level dir as a
+          # tarball so the release page has one download per OS.
+          for dir in artifacts/*/; do
+            name=$(basename "$dir")
+            tar -czf "$name.tar.gz" -C "$dir" .
+            gh release upload "$TAG_NAME" "$name.tar.gz"
+          done

@@ -4,6 +4,8 @@ packages/dashboard/dist/
 tmp/
 node_modules/
 dist/
+build/
+artifacts/
 .env
 *.tsbuildinfo
 .tanstack/

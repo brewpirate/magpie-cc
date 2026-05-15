@@ -100,7 +100,31 @@ runnable cut lives on this branch:
 Two things to verify before committing further:
 
 1. The shell window loads the dashboard end-to-end (SSE, WS, API).
-2. Bundle size and cold start are within target (≤30 MB, <500 ms).
+2. Cold start is within target (<500 ms).
+
+### Bundle size — measured, not guessed
+
+A dev build on linux-x64 produces ~128 MB uncompressed, broken down:
+
+| Component | Size | Notes |
+|---|---|---|
+| `bin/bun` | 98 MB | Bundled Bun runtime. Electrobun ships its own; unavoidable. |
+| `bin/lib*.so`, `bspatch`, `zig-zstd` | 13 MB | Electrobun native runtime libs. |
+| `Resources/app/bun/main.js` | 10 MB | Bundled main process — `Bun.build` inlines every transitive import from `src/bun/main.ts` (server, core, zqlite, hono, …). |
+| `Resources/app/Resources/dashboard` | 6.6 MB | Dashboard SPA dist. Must be on disk because the server hands it out via `serveStatic`. |
+
+Two takeaways:
+
+- **Don't add copy rules for source packages.** A first draft included
+  `'packages/server': 'Resources/packages/server'` (etc.) which dragged
+  in 70 MB of `node_modules` duplicates. The bundled `main.js` already
+  contains all imports — copying source on top is dead weight. Only
+  artifacts that are read from disk at runtime (the dashboard dist)
+  belong in `copy`.
+- **The Bun runtime is the floor.** Electrobun's marketing "~14 MB" is
+  the compressed user-facing download (Bun compresses ~7-8x with
+  zstd). Uncompressed footprint sits at ~120-130 MB for any Electrobun
+  app, regardless of how lean your code is.
 
 If both pass, decide whether the desktop app supplants or supplements
 `cc start`. Windows support is a separate question — the terminal

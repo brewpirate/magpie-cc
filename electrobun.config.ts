@@ -25,10 +25,12 @@ const config: ElectrobunConfig = {
       entrypoint: 'src/bun/main.ts',
     },
     copy: {
+      // Dashboard dist must exist on disk at runtime — the server uses
+      // `serveStatic` to serve the SPA. Source packages (server/core/
+      // zqlite) are NOT copied: `Bun.build` inlines every import from
+      // src/bun/main.ts into Resources/app/bun/main.js, so duplicating
+      // them on disk just bloats the bundle (~70 MB of dead weight).
       'packages/dashboard/dist': 'Resources/dashboard/dist',
-      'packages/server': 'Resources/packages/server',
-      'packages/core': 'Resources/packages/core',
-      'packages/zqlite': 'Resources/packages/zqlite',
     },
   },
 }
