@@ -34,7 +34,6 @@ const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
   'time-gap': 'Long time-to-reply gap',
   'plan-mode-no-exit': 'Plan mode entered without exit',
   'task-reminder': 'Task reminders fired',
-  'cache-read-dropoff': 'Cache-read drop-off',
   'rare-command': 'Rare-command vocabulary',
 }
 
@@ -80,9 +79,6 @@ function summarizeEvidence(signal: StruggleSignalEvent): string {
   }
   if (signal.evidence.kind === 'task-reminder') {
     return `task reminder × ${signal.evidence.fires}`
-  }
-  if (signal.evidence.kind === 'cache-read-dropoff') {
-    return `cache read shrinking for ${signal.evidence.consecutiveTurns} turns`
   }
   if (signal.evidence.kind === 'rare-command') {
     return `${signal.evidence.matches} rare cmd${signal.evidence.matches === 1 ? '' : 's'} (${signal.evidence.families.join(', ')})`

@@ -1,4 +1,12 @@
-# S10 · cache-read-dropoff
+# S10 · cache-read-dropoff (DROPPED 2026-05-15)
+
+**Status**: dropped per issue #128 · **Original weight**: 1
+
+> **Why dropped**: 0 fires across 78 signaled sessions in the 30-day pre-eval (PR #127). The strict "shrinks turn-over-turn across 3+ consecutive turns" pattern doesn't appear in real session data — cache reads zigzag rather than strictly slide. Doc preserved here as history; the detector was removed from the engine. If a future calibration finds evidence the pattern exists with a more tolerant rule (e.g. "shrinks > X% across 5 turns" instead of strict consecutive shrinkage), restore from git history and recalibrate.
+
+---
+
+**Original spec follows.**
 
 **Weight: 1 · Confidence: medium**
 
