@@ -16,6 +16,7 @@ import {
 } from '@/components/panels/sessions/SessionIdentity'
 import { SessionVerticalTimeline } from '@/components/panels/sessions/SessionVerticalTimeline'
 import { SkillsCard } from '@/components/panels/sessions/SkillsCard'
+import { SignalEvidence } from '@/components/panels/sessions/SignalEvidence'
 import { StruggleCard } from '@/components/panels/sessions/StruggleCard'
 import { TasksCard } from '@/components/panels/sessions/TasksCard'
 import { TokenBreakdownCard } from '@/components/panels/sessions/TokenBreakdownCard'
@@ -223,6 +224,7 @@ function SessionDetailPage() {
               />
               <StruggleCard events={data.events} />
             </div>
+            <SignalEvidence sessionId={id} />
             <SessionVerticalTimeline
               sessionId={id}
               events={data.events}

@@ -1,8 +1,8 @@
-import { SessionSchema, StruggleLabelJudgmentSchema } from '@helios/core'
+import { SessionSchema, SignalLabelJudgmentSchema } from '@helios/core'
 
 export {
-  StruggleLabelJudgmentSchema,
-  type StruggleLabelJudgment,
+  SignalLabelJudgmentSchema,
+  type SignalLabelJudgment,
 } from '@helios/core'
 import { z } from 'zod'
 
@@ -806,13 +806,88 @@ export const LoggingConfigSchema = z.object({
 })
 export type LoggingConfig = z.infer<typeof LoggingConfigSchema>
 
-export const StruggleLabelSchema = z.object({
+export const SignalLabelSchema = z.object({
   session_id: z.string(),
-  judgment: StruggleLabelJudgmentSchema,
+  signal_kind: z.string(),
+  anchor_uuid: z.string(),
+  judgment: SignalLabelJudgmentSchema,
   judged_at: z.iso.datetime(),
   notes: z.string().nullable(),
 })
-export type StruggleLabel = z.infer<typeof StruggleLabelSchema>
+export type SignalLabel = z.infer<typeof SignalLabelSchema>
+
+/**
+ * Discriminated union mirroring `StruggleEvidence` from `@helios/core`.
+ * Kept as a Zod schema in the dashboard so the API boundary validates the
+ * shape at runtime — consumers can pass `fire.evidence` to
+ * `summarizeEvidence` without an unchecked `as StruggleEvidence` cast.
+ *
+ * If a new evidence variant is added in core, this union must grow to
+ * match or the API parse will reject the unknown kind.
+ */
+export const StruggleEvidenceSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('duplicate-tool'),
+    toolName: z.string(),
+    inputHash: z.string(),
+    calls: z.number(),
+  }),
+  z.object({
+    kind: z.literal('output-collapse'),
+    consecutiveTurns: z.number(),
+    lastOutputTokens: z.number(),
+  }),
+  z.object({
+    kind: z.literal('stderr-retry'),
+    toolName: z.string(),
+    retriesWithinWindow: z.number(),
+  }),
+  z.object({
+    kind: z.literal('thinking-spike'),
+    spikeBytes: z.number(),
+    baselineBytes: z.number(),
+  }),
+  z.object({
+    kind: z.literal('time-gap'),
+    toolName: z.string().nullable(),
+    gapSeconds: z.number(),
+  }),
+  z.object({
+    kind: z.literal('plan-mode-no-exit'),
+    unresolvedEntries: z.number(),
+  }),
+  z.object({
+    kind: z.literal('task-reminder'),
+    fires: z.number(),
+  }),
+  z.object({
+    kind: z.literal('rare-command'),
+    families: z.array(z.string()),
+    matches: z.number(),
+    examples: z.array(z.string()),
+  }),
+])
+
+/**
+ * A single struggle-signal fire with its evidence and any operator-supplied
+ * label. Returned by `GET /api/triage/sessions/:id/signals`.
+ */
+export const SignalFireSchema = z.object({
+  kind: z.string(),
+  anchor_uuid: z.string(),
+  evidence: StruggleEvidenceSchema,
+  ts_ms: z.number().nullable(),
+  judgment: SignalLabelJudgmentSchema.nullable(),
+})
+export type SignalFire = z.infer<typeof SignalFireSchema>
+
+export const SessionSignalsResponseSchema = z.object({
+  session_id: z.string(),
+  signals: z.array(SignalFireSchema),
+})
+export type SessionSignalsResponse = z.infer<
+  typeof SessionSignalsResponseSchema
+>
 
 export const TriageSessionSchema = z.object({
   session_id: z.string(),
@@ -821,7 +896,6 @@ export const TriageSessionSchema = z.object({
   ended_at: z.string().nullable(),
   score: z.number(),
   score_per_hour: z.number(),
-  judgment: StruggleLabelJudgmentSchema.nullable(),
   by_kind: z.object({
     'duplicate-tool': z.number(),
     'output-collapse': z.number(),

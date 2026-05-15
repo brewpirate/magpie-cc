@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   api,
-  type StruggleLabelJudgment,
+  type SignalLabelJudgment,
   type TokensQuery,
   type TokensSort,
 } from '@/lib/api'
@@ -237,36 +237,67 @@ export const useTriageSessions = (params?: Record<string, string>) =>
   triageQuery(params)
 
 /**
- * Set or replace the ground-truth judgment for a session. Invalidates the
- * triage list on success so the inline judge controls reflect the new
- * label immediately. The dashboard side doesn't re-fetch the score —
- * the judgment is metadata, not signal input.
+ * Per-session list of signal fires with attached labels. Drives the
+ * `SignalEvidence` panel on `/sessions/$id`. Refetches on label mutations
+ * so the judgment buttons reflect the saved state without manual reloads.
  */
-export const useJudgeSession = () => {
+export const useSessionSignals = (sessionId: string) =>
+  useQuery({
+    queryKey: ['sessionSignals', sessionId],
+    queryFn: () => api.sessionSignals(sessionId),
+    enabled: sessionId.length > 0,
+    staleTime: 10_000,
+  })
+
+/**
+ * Set or replace the ground-truth judgment for a single signal fire.
+ * Keyed by `(session_id, signal_kind, anchor_uuid)` — the same composite
+ * key the server uses. Invalidates the session's signal list so the
+ * judgment button reflects the new state immediately.
+ */
+export const useJudgeSignalFire = () => {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (opts: {
       sessionId: string
-      judgment: StruggleLabelJudgment
-    }) => api.judgeSession(opts.sessionId, { judgment: opts.judgment }),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['triageSessions'] })
+      signal_kind: string
+      anchor_uuid: string
+      judgment: SignalLabelJudgment
+    }) =>
+      api.judgeSignalFire(opts.sessionId, {
+        signal_kind: opts.signal_kind,
+        anchor_uuid: opts.anchor_uuid,
+        judgment: opts.judgment,
+      }),
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({
+        queryKey: ['sessionSignals', variables.sessionId],
+      })
     },
   })
 }
 
 /**
- * Clear the ground-truth judgment for a session. Mirrors
- * {@link useJudgeSession} but issues a DELETE; idempotent server-side
- * (no error if the label was never set). Invalidates the triage list so
- * the inline judge controls drop back to the unlabeled state immediately.
+ * Clear the ground-truth judgment for a single signal fire. Idempotent
+ * server-side (DELETE on an absent key is a no-op). Mirrors
+ * {@link useJudgeSignalFire}.
  */
-export const useUnjudgeSession = () => {
+export const useUnjudgeSignalFire = () => {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (sessionId: string) => api.unjudgeSession(sessionId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['triageSessions'] })
+    mutationFn: (opts: {
+      sessionId: string
+      signal_kind: string
+      anchor_uuid: string
+    }) =>
+      api.unjudgeSignalFire(opts.sessionId, {
+        signal_kind: opts.signal_kind,
+        anchor_uuid: opts.anchor_uuid,
+      }),
+    onSuccess: (_data, variables) => {
+      qc.invalidateQueries({
+        queryKey: ['sessionSignals', variables.sessionId],
+      })
     },
   })
 }

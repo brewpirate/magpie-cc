@@ -68,8 +68,9 @@ import type {
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
-  StruggleLabel,
-  StruggleLabelJudgment,
+  SessionSignalsResponse,
+  SignalLabel,
+  SignalLabelJudgment,
   TriageResponse,
   Subagent,
   Summary,
@@ -149,8 +150,9 @@ export type {
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
-  StruggleLabel,
-  StruggleLabelJudgment,
+  SessionSignalsResponse,
+  SignalLabel,
+  SignalLabelJudgment,
   TriageResponse,
   Skill,
   Subagent,
@@ -261,20 +263,36 @@ export const api = {
     apiFetch<TriageResponse>(
       `/api/triage/sessions?${new URLSearchParams(params)}`,
     ),
-  judgeSession: (
+  sessionSignals: (sessionId: string) =>
+    apiFetch<SessionSignalsResponse>(
+      `/api/triage/sessions/${sessionId}/signals`,
+    ),
+  judgeSignalFire: (
     sessionId: string,
-    body: { judgment: StruggleLabelJudgment },
+    body: {
+      signal_kind: string
+      anchor_uuid: string
+      judgment: SignalLabelJudgment
+      notes?: string | null
+    },
   ) =>
-    apiFetch<StruggleLabel>(`/api/triage/sessions/${sessionId}/judge`, {
+    apiFetch<SignalLabel>(`/api/triage/sessions/${sessionId}/signals/judge`, {
       init: {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
       },
     }),
-  unjudgeSession: (sessionId: string) =>
-    apiFetch<null>(`/api/triage/sessions/${sessionId}/judge`, {
-      init: { method: 'DELETE' },
+  unjudgeSignalFire: (
+    sessionId: string,
+    body: { signal_kind: string; anchor_uuid: string },
+  ) =>
+    apiFetch<null>(`/api/triage/sessions/${sessionId}/signals/judge`, {
+      init: {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
     }),
   sessionDetails: (id: string) => apiFetch(`/api/sessions/${id}`),
 
