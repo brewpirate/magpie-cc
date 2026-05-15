@@ -1,11 +1,17 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type TokensQuery, type TokensSort } from '@/lib/api'
+import type { ImportAccountBody } from '@/lib/schemas'
 import { hookFor } from './use-query-factory'
 
 export const useHealth = hookFor({
   queryKey: 'health',
   queryFn: api.health,
   refetchInterval: 30_000,
+})
+export const useClaudeStatus = hookFor({
+  queryKey: 'claudeStatus',
+  queryFn: api.claudeStatus,
+  staleTime: 60_000,
 })
 export const useSystemHealth = hookFor({
   queryKey: 'systemHealth',
@@ -284,6 +290,13 @@ export const useAccounts = hookFor({
   queryKey: 'accounts',
   queryFn: api.accounts,
   refetchInterval: 30_000,
+  staleTime: 0,
+})
+
+export const useAccountsVersion = hookFor({
+  queryKey: 'accountsVersion',
+  queryFn: api.accountsVersion,
+  refetchInterval: 2_000,
 })
 
 export const useTerminalConfig = hookFor({
@@ -300,6 +313,12 @@ export const useCurrentIdentity = hookFor({
   queryKey: 'currentIdentity',
   queryFn: api.currentIdentity,
   staleTime: 60_000,
+})
+export const useUsageLimits = hookFor({
+  queryKey: 'usageLimits',
+  queryFn: api.usageLimits,
+  staleTime: 300_000,
+  refetchInterval: 300_000,
 })
 
 export const useProjects = hookFor({
@@ -479,5 +498,56 @@ export function useDeleteTag() {
       qc.invalidateQueries({ queryKey: ['sessions'] })
       qc.invalidateQueries({ queryKey: ['liveSessions'] })
     },
+  })
+}
+
+// ── Accounts mutations ─────────────────────────────────────────────────────
+
+function invalidateAccounts(qc: ReturnType<typeof useQueryClient>) {
+  qc.invalidateQueries({ queryKey: ['accounts'] })
+  qc.invalidateQueries({ queryKey: ['currentIdentity'] })
+}
+
+/** Switches the active Claude account. Invalidates the accounts list. */
+export function useSwitchAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.switchAccount(id),
+    onSuccess: () => invalidateAccounts(qc),
+  })
+}
+
+/** Saves account metadata changes. Invalidates the accounts list. */
+export function usePatchAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: {
+      id: string
+      identifier: string
+      username: string
+      description: string
+    }) => {
+      const { id, ...fields } = args
+      return api.patchAccount(id, fields)
+    },
+    onSuccess: () => invalidateAccounts(qc),
+  })
+}
+
+/** Deletes an account. Invalidates the accounts list. */
+export function useDeleteAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.deleteAccount(id),
+    onSuccess: () => invalidateAccounts(qc),
+  })
+}
+
+/** Imports a new account from raw credentials JSON. Invalidates the accounts list. */
+export function useImportAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ImportAccountBody) => api.importAccount(body),
+    onSuccess: () => invalidateAccounts(qc),
   })
 }

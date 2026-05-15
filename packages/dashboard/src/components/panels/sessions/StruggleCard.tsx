@@ -4,6 +4,8 @@ import { shortenToolName } from '@/lib/format'
 import {
   computeStruggleScore,
   OUTPUT_COLLAPSE_TOKEN_THRESHOLD,
+  SCORE_AMBER_THRESHOLD,
+  SCORE_RED_THRESHOLD,
   type StruggleSignalEvent,
   type StruggleSignalKind,
 } from '@helios/core'
@@ -27,10 +29,8 @@ const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
   'duplicate-tool': 'Duplicate tool calls',
   'tool-error': 'Tool errors',
   'output-collapse': 'Output-token collapse',
+  'stderr-retry': 'Stderr-then-retry',
 }
-
-const SCORE_AMBER_THRESHOLD = 3
-const SCORE_RED_THRESHOLD = 8
 
 const EVIDENCE_DISPLAY_LIMIT = 3
 
@@ -56,6 +56,9 @@ function summarizeEvidence(signal: StruggleSignalEvent): string {
       ? signal.evidence.snippet
       : 'tool_result error'
   }
+  if (signal.evidence.kind === 'stderr-retry') {
+    return `${shortenToolName(signal.evidence.toolName)} retried after error (${signal.evidence.retriesWithinWindow}×)`
+  }
   return `${signal.evidence.consecutiveTurns} turns < ${OUTPUT_COLLAPSE_TOKEN_THRESHOLD} tokens`
 }
 
@@ -75,10 +78,14 @@ export function StruggleCard({ events }: StruggleCardProps) {
     const seenTools = new Set<string>()
     const picked: StruggleSignalEvent[] = []
     for (const signal of ranked) {
-      const toolKey =
-        signal.evidence.kind === 'duplicate-tool'
-          ? `dup:${signal.evidence.toolName}`
-          : signal.kind
+      let toolKey: string
+      if (signal.evidence.kind === 'duplicate-tool') {
+        toolKey = `dup:${signal.evidence.toolName}`
+      } else if (signal.evidence.kind === 'stderr-retry') {
+        toolKey = `retry:${signal.evidence.toolName}`
+      } else {
+        toolKey = signal.kind
+      }
       if (seenTools.has(toolKey)) continue
       seenTools.add(toolKey)
       picked.push(signal)

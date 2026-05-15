@@ -14,7 +14,11 @@ import {
 import { Textarea } from '@/components/ui/Textarea'
 import {
   useAccounts,
+  useDeleteAccount,
+  useImportAccount,
   useLoggingConfig,
+  usePatchAccount,
+  useSwitchAccount,
   useTerminalConfig,
 } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
@@ -368,50 +372,45 @@ interface ImportModalProps {
   onImported: () => void
 }
 
+const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/
+
 function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
+  const importAccount = useImportAccount()
   const [accountId, setAccountId] = useState('')
   const [identifier, setIdentifier] = useState('')
   const [username, setUsername] = useState('')
   const [description, setDescription] = useState('')
   const [credentialsJson, setCredentialsJson] = useState('')
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [error, setError] = useState<string | null>(null)
-
-  const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/
+  const [validationError, setValidationError] = useState<string | null>(null)
 
   async function submit() {
-    setError(null)
+    setValidationError(null)
 
     if (!SAFE_ID_PATTERN.test(accountId)) {
-      setError('ID must be alphanumeric with hyphens/underscores only')
+      setValidationError(
+        'ID must be alphanumeric with hyphens/underscores only',
+      )
       return
     }
     if (!identifier.trim()) {
-      setError('Identifier is required')
+      setValidationError('Identifier is required')
       return
     }
     try {
       JSON.parse(credentialsJson)
     } catch {
-      setError('Credentials must be valid JSON')
+      setValidationError('Credentials must be valid JSON')
       return
     }
 
-    setIsSubmitting(true)
-    try {
-      await api.importAccount({
-        id: accountId,
-        identifier: identifier.trim(),
-        username: username.trim(),
-        description: description.trim(),
-        credentials: credentialsJson,
-      })
-      onImported()
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Import failed')
-    } finally {
-      setIsSubmitting(false)
-    }
+    await importAccount.mutateAsync({
+      id: accountId,
+      identifier: identifier.trim(),
+      username: username.trim(),
+      description: description.trim(),
+      credentials: credentialsJson,
+    })
+    onImported()
   }
 
   return (
@@ -502,15 +501,17 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
               className="font-mono text-xs"
             />
           </div>
-          {error && (
-            <p className="font-mono text-status-red text-xs">{error}</p>
+          {(validationError ?? importAccount.error) && (
+            <p className="font-mono text-status-red text-xs">
+              {validationError ?? importAccount.error?.message}
+            </p>
           )}
         </div>
         <div className="mt-4 flex justify-end gap-2">
           <button
             type="button"
             onClick={onClose}
-            disabled={isSubmitting}
+            disabled={importAccount.isPending}
             className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
           >
             Cancel
@@ -518,10 +519,135 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
           <button
             type="button"
             onClick={submit}
-            disabled={isSubmitting}
+            disabled={importAccount.isPending}
             className="rounded-lg bg-primary px-4 py-1.5 text-sm text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
           >
-            {isSubmitting ? 'Importing…' : 'Import'}
+            {importAccount.isPending ? 'Importing…' : 'Import'}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
+interface EditAccountModalProps {
+  account: {
+    id: string
+    identifier: string
+    username: string
+    description: string
+  }
+  onClose: () => void
+  onSaved: () => void
+}
+
+function EditAccountModal({
+  account,
+  onClose,
+  onSaved,
+}: EditAccountModalProps) {
+  const patchAccount = usePatchAccount()
+  const [identifier, setIdentifier] = useState(account.identifier)
+  const [username, setUsername] = useState(account.username)
+  const [description, setDescription] = useState(account.description)
+  const [validationError, setValidationError] = useState<string | null>(null)
+
+  async function submit() {
+    if (!identifier.trim()) {
+      setValidationError('Identifier is required')
+      return
+    }
+    setValidationError(null)
+    await patchAccount.mutateAsync({
+      id: account.id,
+      identifier: identifier.trim(),
+      username: username.trim(),
+      description: description.trim(),
+    })
+    onSaved()
+  }
+
+  return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: backdrop dismiss is supplementary to the Cancel button
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => e.key === 'Escape' && onClose()}
+    >
+      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl">
+        <h2 className="mb-1 font-semibold text-sm text-foreground">
+          Edit Account
+        </h2>
+        <p className="mb-4 font-mono text-muted-foreground text-xs">
+          {account.id}
+        </p>
+        <div className="space-y-3">
+          <div className="space-y-1">
+            <label
+              htmlFor="edit-identifier"
+              className="text-muted-foreground text-xs"
+            >
+              Identifier <span className="text-status-red">*</span>
+            </label>
+            <Input
+              id="edit-identifier"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="user@example.com"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1">
+              <label
+                htmlFor="edit-username"
+                className="text-muted-foreground text-xs"
+              >
+                Username
+              </label>
+              <Input
+                id="edit-username"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Jane Doe"
+              />
+            </div>
+            <div className="space-y-1">
+              <label
+                htmlFor="edit-description"
+                className="text-muted-foreground text-xs"
+              >
+                Description
+              </label>
+              <Input
+                id="edit-description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Work account"
+              />
+            </div>
+          </div>
+          {(validationError ?? patchAccount.error) && (
+            <p className="font-mono text-status-red text-xs">
+              {validationError ?? patchAccount.error?.message}
+            </p>
+          )}
+        </div>
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            type="button"
+            onClick={onClose}
+            disabled={patchAccount.isPending}
+            className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          >
+            Cancel
+          </button>
+          <button
+            type="button"
+            onClick={submit}
+            disabled={patchAccount.isPending}
+            className="rounded-lg bg-primary px-4 py-1.5 text-sm text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
+          >
+            {patchAccount.isPending ? 'Saving…' : 'Save'}
           </button>
         </div>
       </div>
@@ -530,24 +656,19 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
 }
 
 function AccountsSection() {
-  const queryClient = useQueryClient()
   const { data: accountsData, isLoading } = useAccounts()
+  const switchAccount = useSwitchAccount()
+  const deleteAccount = useDeleteAccount()
   const [showImportModal, setShowImportModal] = useState(false)
-  const [switchingId, setSwitchingId] = useState<string | null>(null)
-  const [deletingId, setDeletingId] = useState<string | null>(null)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [editingAccount, setEditingAccount] = useState<{
+    id: string
+    identifier: string
+    username: string
+    description: string
+  } | null>(null)
 
   async function handleSwitch(id: string) {
-    setSwitchingId(id)
-    setActionError(null)
-    try {
-      await api.switchAccount(id)
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] })
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Switch failed')
-    } finally {
-      setSwitchingId(null)
-    }
+    await switchAccount.mutateAsync(id)
   }
 
   async function handleDelete(id: string, identifier: string) {
@@ -557,21 +678,15 @@ function AccountsSection() {
       )
     )
       return
-    setDeletingId(id)
-    setActionError(null)
-    try {
-      await api.deleteAccount(id)
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] })
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : 'Delete failed')
-    } finally {
-      setDeletingId(null)
-    }
+    await deleteAccount.mutateAsync(id)
   }
 
   function handleImported() {
     setShowImportModal(false)
-    queryClient.invalidateQueries({ queryKey: ['accounts'] })
+  }
+
+  function handleSaved() {
+    setEditingAccount(null)
   }
 
   if (isLoading) {
@@ -640,21 +755,47 @@ function AccountsSection() {
                         <button
                           type="button"
                           onClick={() => handleSwitch(account.id)}
-                          disabled={switchingId === account.id}
+                          disabled={
+                            switchAccount.isPending &&
+                            switchAccount.variables === account.id
+                          }
                           className="rounded border border-border px-2 py-1 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
                         >
-                          {switchingId === account.id ? '…' : 'Switch'}
+                          {switchAccount.isPending &&
+                          switchAccount.variables === account.id
+                            ? '…'
+                            : 'Switch'}
                         </button>
                       )}
                       <button
                         type="button"
                         onClick={() =>
+                          setEditingAccount({
+                            id: account.id,
+                            identifier: account.identifier,
+                            username: account.username,
+                            description: account.description,
+                          })
+                        }
+                        className="rounded border border-border px-2 py-1 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
+                      >
+                        Edit
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
                           handleDelete(account.id, account.identifier)
                         }
-                        disabled={deletingId === account.id}
+                        disabled={
+                          deleteAccount.isPending &&
+                          deleteAccount.variables === account.id
+                        }
                         className="rounded border border-status-red/20 px-2 py-1 text-status-red text-xs transition-colors hover:bg-status-red/10 disabled:opacity-50"
                       >
-                        {deletingId === account.id ? '…' : 'Delete'}
+                        {deleteAccount.isPending &&
+                        deleteAccount.variables === account.id
+                          ? '…'
+                          : 'Delete'}
                       </button>
                     </div>
                   </td>
@@ -665,8 +806,10 @@ function AccountsSection() {
         </div>
       )}
 
-      {actionError && (
-        <p className="font-mono text-status-red text-xs">{actionError}</p>
+      {(switchAccount.error ?? deleteAccount.error) && (
+        <p className="font-mono text-status-red text-xs">
+          {(switchAccount.error ?? deleteAccount.error)?.message}
+        </p>
       )}
 
       <button
@@ -681,6 +824,14 @@ function AccountsSection() {
         <ImportSessionModal
           onClose={() => setShowImportModal(false)}
           onImported={handleImported}
+        />
+      )}
+
+      {editingAccount !== null && (
+        <EditAccountModal
+          account={editingAccount}
+          onClose={() => setEditingAccount(null)}
+          onSaved={handleSaved}
         />
       )}
     </div>

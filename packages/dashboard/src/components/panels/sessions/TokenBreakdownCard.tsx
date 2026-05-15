@@ -313,7 +313,7 @@ export function TokenBreakdownCard({
 
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
         <div className="relative mx-auto h-[180px] w-[180px] md:mx-0">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
               <Pie
                 data={slices}

@@ -160,7 +160,7 @@ export function TokensByProject({
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
         <div className="relative h-[180px] w-full">
-          <ResponsiveContainer width="100%" height="100%">
+          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
               <Pie
                 data={projects.map((project) => ({

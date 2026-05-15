@@ -1,19 +1,65 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { Modal } from '@/components/ui/Modal'
 import { EmptyState, Skeleton } from '@/components/ui/Skeleton'
-import { useAccounts, useSummary } from '@/hooks/useQueries'
+import {
+  useAccounts,
+  useAccountsVersion,
+  useCurrentIdentity,
+  useSummary,
+  useSwitchAccount,
+  useUsageLimits,
+} from '@/hooks/useQueries'
 import type { ClaudeAccount } from '@/lib/api'
-import { api } from '@/lib/api'
+import { fmtTokens } from '@/lib/format'
 
-function relTime(ts: string | null) {
+function relTime(ts: string | null): string | null {
   if (!ts) return null
-  const d = Date.now() - new Date(ts).getTime()
-  if (d < 60_000) return 'just now'
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)}m ago`
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h ago`
-  return `${Math.floor(d / 86_400_000)}d ago`
+  const elapsed = Date.now() - new Date(ts).getTime()
+  if (elapsed < 60_000) return 'just now'
+  if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)}m ago`
+  if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)}h ago`
+  return `${Math.floor(elapsed / 86_400_000)}d ago`
+}
+
+function resetsIn(isoString: string | null): string | null {
+  if (!isoString) return null
+  const msRemaining = new Date(isoString).getTime() - Date.now()
+  if (msRemaining <= 0) return 'soon'
+  const hours = Math.floor(msRemaining / 3_600_000)
+  const minutes = Math.floor((msRemaining % 3_600_000) / 60_000)
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`
+  if (hours > 0) return `${hours}h ${minutes}m`
+  return `${minutes}m`
+}
+
+function usageBarColor(pct: number): 'primary' | 'amber' | 'red' {
+  if (pct >= 90) return 'red'
+  if (pct >= 70) return 'amber'
+  return 'primary'
+}
+
+function UsageBar({
+  pct,
+  color = 'primary',
+}: {
+  pct: number
+  color?: 'primary' | 'amber' | 'red'
+}) {
+  let barClass = 'bg-primary'
+  if (color === 'red') barClass = 'bg-status-red'
+  else if (color === 'amber') barClass = 'bg-status-amber'
+  return (
+    <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+      <div
+        className={`h-full rounded-full transition-all ${barClass}`}
+        style={{ width: `${Math.min(pct, 100)}%` }}
+      />
+    </div>
+  )
 }
 
 function AccountRow({
@@ -31,13 +77,18 @@ function AccountRow({
         <p className="truncate text-sm text-foreground">
           {account.username || account.identifier}
         </p>
+        {account.username && (
+          <p className="truncate font-mono text-muted-foreground text-xs">
+            {account.identifier}
+          </p>
+        )}
         {account.description && (
           <p className="truncate text-muted-foreground text-xs">
             {account.description}
           </p>
         )}
         {account.lastUsed && (
-          <p className="text-muted-foreground text-xs">
+          <p className="font-mono text-muted-foreground text-xs">
             {relTime(account.lastUsed)}
           </p>
         )}
@@ -54,39 +105,137 @@ function AccountRow({
   )
 }
 
+interface AccountSwitcherModalProps {
+  accounts: ClaudeAccount[]
+  active: ClaudeAccount | undefined
+  switching: string | null
+  switched: boolean
+  error: string | null
+  onSwitch: (id: string) => void
+  onClose: () => void
+}
+
+function AccountSwitcherModal({
+  accounts,
+  active,
+  switching,
+  switched,
+  error,
+  onSwitch,
+  onClose,
+}: AccountSwitcherModalProps) {
+  const others = accounts.filter((a) => !a.isActive)
+
+  return (
+    <Modal open title="Switch Account" onClose={onClose} className="max-w-sm">
+      <div className="space-y-5">
+        {active && (
+          <div className="rounded-lg border border-primary/20 bg-primary/10 p-3">
+            <div className="flex items-start justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate font-medium text-sm text-foreground">
+                  {active.username || active.identifier}
+                </p>
+                {active.username && (
+                  <p className="mt-0.5 truncate font-mono text-muted-foreground text-xs">
+                    {active.identifier}
+                  </p>
+                )}
+                {active.description && (
+                  <p className="mt-0.5 truncate text-muted-foreground text-xs">
+                    {active.description}
+                  </p>
+                )}
+              </div>
+              <Badge color="green">active</Badge>
+            </div>
+          </div>
+        )}
+
+        {others.length > 0 && (
+          <div className="space-y-2">
+            <p className="kicker">Switch to</p>
+            {others.map((account) => (
+              <AccountRow
+                key={account.id}
+                account={account}
+                onSwitch={onSwitch}
+                switching={switching}
+              />
+            ))}
+          </div>
+        )}
+
+        {!active && others.length === 0 && (
+          <EmptyState
+            message="No accounts found"
+            detail="Add accounts via claude-switch to see them here."
+          />
+        )}
+
+        {error && <p className="font-mono text-status-red text-xs">{error}</p>}
+
+        {switched && (
+          <div className="rounded-lg border border-status-amber/20 bg-status-amber/10 p-2.5 text-status-amber text-xs">
+            Switched. Restart your Claude session to load the new credentials.
+          </div>
+        )}
+      </div>
+    </Modal>
+  )
+}
+
 export function AccountSwitcherCard() {
   const { data, isLoading } = useAccounts()
   const { data: summary } = useSummary()
+  const { data: identity } = useCurrentIdentity()
+  const { data: usage } = useUsageLimits()
+  const { data: versionData } = useAccountsVersion()
   const queryClient = useQueryClient()
-  const [switching, setSwitching] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const switchAccount = useSwitchAccount()
   const [switched, setSwitched] = useState(false)
+  const [modalOpen, setModalOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const seenVersion = useRef<number | null>(null)
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true)
+    await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+    setRefreshing(false)
+  }, [queryClient])
+
+  useEffect(() => {
+    const version = versionData?.version
+    if (version === undefined) return
+    if (seenVersion.current === null) {
+      seenVersion.current = version
+      return
+    }
+    if (version !== seenVersion.current) {
+      seenVersion.current = version
+      handleRefresh()
+    }
+  }, [versionData?.version, handleRefresh])
 
   const accounts = data?.accounts ?? []
   const active = accounts.find((a) => a.isActive)
-  const others = accounts.filter((a) => !a.isActive)
+  const hasOtherAccounts = accounts.some((a) => !a.isActive)
 
   async function handleSwitch(id: string) {
     const account = accounts.find((a) => a.id === id)
-    const label = account?.username || account?.identifier || id
+    const label = account?.username ?? account?.identifier ?? id
     if (
       !window.confirm(
         `Switch to account "${label}"? This will overwrite ~/.claude/.credentials.json.`,
       )
     )
       return
-    setSwitching(id)
-    setError(null)
-    setSwitched(false)
     try {
-      await api.switchAccount(id)
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      await switchAccount.mutateAsync(id)
       setSwitched(true)
       setTimeout(() => setSwitched(false), 8_000)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setSwitching(null)
+    } catch {
+      // switchAccount.error carries the error; no local state needed
     }
   }
 
@@ -95,6 +244,14 @@ export function AccountSwitcherCard() {
       <Card>
         <CardHeader>
           <CardTitle>Account</CardTitle>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="ml-auto text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+          </button>
         </CardHeader>
         <EmptyState
           message="claude-switch not configured"
@@ -104,76 +261,224 @@ export function AccountSwitcherCard() {
     )
   }
 
+  const displayName =
+    active?.username || active?.identifier || identity?.name || '—'
+  const displayEmail =
+    active?.username && active.username !== active.identifier
+      ? active.identifier
+      : (identity?.email ?? null)
+
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Account</CardTitle>
-      </CardHeader>
-      {isLoading ? (
-        <Skeleton className="mx-6 mb-6 h-24" />
-      ) : (
-        <div className="space-y-4 pb-2">
-          {active && (
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>Account</CardTitle>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="ml-auto text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+          </button>
+        </CardHeader>
+        {isLoading ? (
+          <Skeleton className="mx-6 mb-6 h-24" />
+        ) : (
+          <div className="space-y-4 pb-4">
             <div className="mx-6 rounded-lg border border-primary/20 bg-primary/10 p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate font-medium text-sm text-foreground">
-                    {active.username || active.identifier}
+                    {displayName}
                   </p>
-                  {active.description && (
+                  {displayEmail && (
+                    <p className="mt-0.5 truncate font-mono text-muted-foreground text-xs">
+                      {displayEmail}
+                    </p>
+                  )}
+                  {active?.description && (
                     <p className="mt-0.5 truncate text-muted-foreground text-xs">
                       {active.description}
                     </p>
                   )}
                 </div>
-                <Badge color="green">active</Badge>
-              </div>
-              {summary && (
-                <div className="mt-2 flex items-center gap-4 border-primary/10 border-t pt-2 text-xs">
-                  <span className="text-muted-foreground">Today</span>
-                  <span className="font-mono text-foreground">
-                    {summary.today_tokens.toLocaleString()} tokens
-                  </span>
-                  <span className="font-mono text-muted-foreground">
-                    {summary.today_sessions} sessions
-                  </span>
+                <div className="flex shrink-0 flex-col items-end gap-1">
+                  <Badge color="green">active</Badge>
+                  {(identity?.plan ?? identity?.subscriptionType) && (
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {[identity?.plan, identity?.subscriptionType]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  )}
+                  {identity?.verified && (
+                    <span className="font-mono text-[10px] text-status-green">
+                      ✓ verified
+                    </span>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
-          )}
 
-          {others.length > 0 && (
-            <div className="mx-6 space-y-2">
-              <p className="kicker">Switch to</p>
-              {others.map((account) => (
-                <AccountRow
-                  key={account.id}
-                  account={account}
-                  onSwitch={handleSwitch}
-                  switching={switching}
+            {summary && (
+              <div className="mx-6 space-y-3">
+                <div className="space-y-1">
+                  <p className="kicker">Today</p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
+                    <span className="text-foreground">
+                      {fmtTokens(summary.today_tokens)} tok
+                    </span>
+                    <span className="text-muted-foreground">
+                      {summary.today_sessions} sessions
+                    </span>
+                    <span className="text-muted-foreground">
+                      {summary.today_tools} tools
+                    </span>
+                    {summary.today_errors > 0 && (
+                      <span className="text-status-red">
+                        {summary.today_errors} err
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <p className="kicker">This week</p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
+                    <span className="text-foreground">
+                      {fmtTokens(summary.week_tokens)} tok
+                    </span>
+                    <span className="text-muted-foreground">
+                      {summary.week_sessions} sessions
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {usage !== undefined && !usage.available && (
+              <div className="mx-6">
+                <a
+                  href="https://claude.ai/settings/limits"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-[11px] text-muted-foreground/60 underline-offset-2 hover:text-muted-foreground hover:underline"
+                >
+                  View plan limits on claude.ai ↗
+                </a>
+              </div>
+            )}
+
+            {usage?.available && (
+              <div className="mx-6 space-y-3">
+                {usage.session && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <p className="kicker">5-hour window</p>
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        {usage.session.used_pct}% used
+                        {usage.session.resets_at &&
+                          ` · resets in ${resetsIn(usage.session.resets_at)}`}
+                      </span>
+                    </div>
+                    <UsageBar
+                      pct={usage.session.used_pct}
+                      color={usageBarColor(usage.session.used_pct)}
+                    />
+                  </div>
+                )}
+                {usage.weekly.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="kicker">7-day window</p>
+                    {usage.weekly.map((item) => (
+                      <div key={item.name} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-[11px] text-muted-foreground">
+                            {item.used_pct}%
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                            {item.reset_at &&
+                              `resets in ${resetsIn(item.reset_at)}`}
+                          </span>
+                        </div>
+                        <UsageBar
+                          pct={item.used_pct}
+                          color={usageBarColor(item.used_pct)}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {usage.extra_usage && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <p className="kicker">Extra usage</p>
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        ${usage.extra_usage.spent_usd.toFixed(2)} spent
+                        {usage.extra_usage.limit_usd != null &&
+                          ` / $${usage.extra_usage.limit_usd} limit`}
+                      </span>
+                    </div>
+                    {usage.extra_usage.balance_usd != null && (
+                      <p className="font-mono text-[10px] text-muted-foreground">
+                        ${usage.extra_usage.balance_usd.toFixed(2)} balance
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {!active && accounts.length === 0 && (
+              <div className="mx-6">
+                <EmptyState
+                  message="No accounts found"
+                  detail="Add accounts via claude-switch to see them here."
                 />
-              ))}
-            </div>
-          )}
+              </div>
+            )}
 
-          {!active && others.length === 0 && (
-            <EmptyState
-              message="No accounts found"
-              detail="Add accounts via claude-switch to see them here."
-            />
-          )}
+            {switched && (
+              <div className="mx-6 rounded-lg border border-status-amber/20 bg-status-amber/10 p-2.5 text-status-amber text-xs">
+                Switched. Restart your Claude session to load the new
+                credentials.
+              </div>
+            )}
 
-          {error && (
-            <p className="mx-6 font-mono text-status-red text-xs">{error}</p>
-          )}
+            {switchAccount.error && (
+              <p className="mx-6 font-mono text-status-red text-xs">
+                {switchAccount.error.message}
+              </p>
+            )}
 
-          {switched && (
-            <div className="mx-6 rounded-lg border border-status-amber/20 bg-status-amber/10 p-2.5 text-status-amber text-xs">
-              Switched. Restart your Claude session to load the new credentials.
-            </div>
-          )}
-        </div>
+            {hasOtherAccounts && (
+              <div className="mx-6">
+                <button
+                  type="button"
+                  onClick={() => setModalOpen(true)}
+                  className="w-full rounded-lg border border-border px-3 py-1.5 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  Switch Account
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </Card>
+
+      {modalOpen && (
+        <AccountSwitcherModal
+          accounts={accounts}
+          active={active}
+          switching={
+            switchAccount.isPending ? (switchAccount.variables ?? null) : null
+          }
+          switched={switched}
+          error={switchAccount.error?.message ?? null}
+          onSwitch={handleSwitch}
+          onClose={() => setModalOpen(false)}
+        />
       )}
-    </Card>
+    </>
   )
 }

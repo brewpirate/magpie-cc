@@ -40,7 +40,7 @@ export function deriveSessionStatus(opts: {
   const { session, liveIds } = opts
   if (liveIds.has(session.session_id)) return 'active'
   if (session.error_count > 0) return 'errored'
-  if (session.stop_reason != null && session.stop_reason.includes('error')) {
+  if (session.stop_reason?.includes('error')) {
     return 'errored'
   }
   if (session.ended_at != null) return 'completed'

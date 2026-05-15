@@ -1,3 +1,4 @@
+import { SCORE_AMBER_THRESHOLD, SCORE_RED_THRESHOLD } from '@helios/core'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useTriageSessions } from '@/hooks/useQueries'
 import { fmtSpan, relTime, shortCwd } from '@/lib/format'
@@ -15,9 +16,6 @@ export const Route = createFileRoute('/triage')({
   }),
   component: TriagePage,
 })
-
-const SCORE_AMBER_THRESHOLD = 3
-const SCORE_RED_THRESHOLD = 8
 
 function toneFor(score: number): {
   text: string
@@ -39,6 +37,9 @@ function formatBreakdown(session: TriageSession): string {
   }
   if (session.by_kind['tool-error'] > 0) {
     parts.push(`err ${session.by_kind['tool-error']}`)
+  }
+  if (session.by_kind['stderr-retry'] > 0) {
+    parts.push(`retry ${session.by_kind['stderr-retry']}`)
   }
   if (session.by_kind['output-collapse'] > 0) {
     parts.push(`out ${session.by_kind['output-collapse']}`)

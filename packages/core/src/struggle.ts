@@ -2,9 +2,10 @@
  * Struggle-detection engine v1 — extracts three signals from a session's
  * parsed event stream and composes them into a single score.
  *
- * Signals shipped in v1:
- *  - S1 duplicate-tool — same (tool name, input) called ≥ 2× per session
+ * Signals shipped:
+ *  - S1 duplicate-tool — same (tool name, input) called ≥ 2× per cluster
  *  - S2 tool-error      — tool_result block with is_error=true
+ *  - S3 stderr-retry    — error followed by same-tool retry within N events
  *  - S5 output-collapse — 3+ consecutive assistant turns with output_tokens < 50
  *
  * Weights are guesses (see {@link STRUGGLE_WEIGHTS}); the plan calls for
@@ -35,6 +36,7 @@ export type StruggleSignalKind =
   | 'duplicate-tool'
   | 'tool-error'
   | 'output-collapse'
+  | 'stderr-retry'
 
 /** Evidence payloads per signal, discriminated by `kind`. */
 export type StruggleEvidence =
@@ -53,6 +55,11 @@ export type StruggleEvidence =
       kind: 'output-collapse'
       consecutiveTurns: number
       lastOutputTokens: number
+    }
+  | {
+      kind: 'stderr-retry'
+      toolName: string
+      retriesWithinWindow: number
     }
 
 export interface StruggleSignalEvent {
@@ -76,7 +83,14 @@ export const STRUGGLE_WEIGHTS: Record<StruggleSignalKind, number> = {
   'duplicate-tool': 3,
   'tool-error': 1,
   'output-collapse': 2,
+  'stderr-retry': 2,
 }
+
+/** Score at or above which a session is shown in amber on the triage/struggle UI. */
+export const SCORE_AMBER_THRESHOLD = 3
+
+/** Score at or above which a session is shown in red on the triage/struggle UI. */
+export const SCORE_RED_THRESHOLD = 8
 
 /** Minimum consecutive low-output turns before S5 fires. */
 export const OUTPUT_COLLAPSE_MIN_RUN = 3
@@ -95,6 +109,14 @@ const TOOL_ERROR_SNIPPET_MAX_LENGTH = 120
  * derivation.
  */
 export const DUPLICATE_TOOL_WINDOW_EVENTS = 20
+
+/**
+ * Event-index window within which an error tool_result followed by another
+ * tool_use of the same tool name counts as an S3 stderr-retry. 8 events ≈
+ * 2 assistant turns once user/tool_result rows are interleaved — the issue's
+ * S3 spec says "within 2 turns".
+ */
+export const STDERR_RETRY_WINDOW_EVENTS = 8
 
 interface ToolUseBlock {
   type: 'tool_use'
@@ -256,6 +278,77 @@ function detectToolErrors(
   return signals
 }
 
+/**
+ * S3 stderr-retry — fires when a tool errors and the same tool is invoked
+ * again within {@link STDERR_RETRY_WINDOW_EVENTS}. The retry pattern matters
+ * because a bare error count (S2) treats "one failing call we moved past"
+ * and "an agent hammering the same broken tool" identically; S3 catches the
+ * second.
+ *
+ * Resolution requires mapping tool_use_id → tool name, since tool_result
+ * blocks don't carry the name directly. We do a single pre-pass to build
+ * that index, then walk a second time to detect retries.
+ */
+function detectStderrRetry(
+  events: readonly StruggleSourceEvent[],
+): StruggleSignalEvent[] {
+  const toolNameByUseId = new Map<string, string>()
+  for (const event of events) {
+    const content = event.message?.content
+    if (!Array.isArray(content)) continue
+    for (const block of content) {
+      if (!isToolUseBlock(block)) continue
+      if (typeof block.id !== 'string' || typeof block.name !== 'string') {
+        continue
+      }
+      toolNameByUseId.set(block.id, block.name)
+    }
+  }
+
+  const signals: StruggleSignalEvent[] = []
+  for (let errorIndex = 0; errorIndex < events.length; errorIndex++) {
+    const event = events[errorIndex]
+    if (!event) continue
+    const content = event.message?.content
+    if (!Array.isArray(content)) continue
+    for (const block of content) {
+      if (!isToolResultBlock(block)) continue
+      if (block.is_error !== true) continue
+      const toolUseId = block.tool_use_id
+      if (typeof toolUseId !== 'string') continue
+      const toolName = toolNameByUseId.get(toolUseId)
+      if (!toolName) continue
+
+      let retries = 0
+      const limit = Math.min(
+        events.length,
+        errorIndex + 1 + STDERR_RETRY_WINDOW_EVENTS,
+      )
+      for (let i = errorIndex + 1; i < limit; i++) {
+        const next = events[i]
+        if (!next) continue
+        const nextContent = next.message?.content
+        if (!Array.isArray(nextContent)) continue
+        for (const nextBlock of nextContent) {
+          if (!isToolUseBlock(nextBlock)) continue
+          if (nextBlock.name === toolName) retries += 1
+        }
+      }
+      if (retries === 0) continue
+      signals.push({
+        kind: 'stderr-retry',
+        uuid: event.uuid ?? null,
+        evidence: {
+          kind: 'stderr-retry',
+          toolName,
+          retriesWithinWindow: retries,
+        },
+      })
+    }
+  }
+  return signals
+}
+
 function detectOutputCollapse(
   events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {
@@ -317,11 +410,13 @@ export function computeStruggleScore(
     'duplicate-tool': 0,
     'tool-error': 0,
     'output-collapse': 0,
+    'stderr-retry': 0,
   }
   const all: StruggleSignalEvent[] = [
     ...detectDuplicateTools(events),
     ...detectToolErrors(events),
     ...detectOutputCollapse(events),
+    ...detectStderrRetry(events),
   ]
   for (const signal of all) byKind[signal.kind] += 1
   let total = 0

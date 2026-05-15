@@ -8,9 +8,16 @@ interface ModalProps {
   onClose: () => void
   title: string
   children: React.ReactNode
+  className?: string
 }
 
-export function Modal({ open, onClose, title, children }: ModalProps) {
+export function Modal({
+  open,
+  onClose,
+  title,
+  children,
+  className,
+}: ModalProps) {
   return (
     <DialogPrimitive.Root
       open={open}
@@ -23,6 +30,7 @@ export function Modal({ open, onClose, title, children }: ModalProps) {
         <DialogPrimitive.Content
           className={cn(
             'fixed left-1/2 top-1/2 z-50 flex max-h-[85vh] w-full max-w-4xl -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-lg border border-border bg-card shadow-2xl',
+            className,
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
             'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
