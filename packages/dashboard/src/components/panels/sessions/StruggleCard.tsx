@@ -76,7 +76,7 @@ function summarizeEvidence(signal: StruggleSignalEvent): string {
     return `${toolLabel} waited ${signal.evidence.gapSeconds}s for reply`
   }
   if (signal.evidence.kind === 'plan-mode-no-exit') {
-    return `${signal.evidence.unresolvedEntries} plan entry without exit`
+    return `${signal.evidence.unresolvedEntries} plan entr${signal.evidence.unresolvedEntries === 1 ? 'y' : 'ies'} without exit`
   }
   if (signal.evidence.kind === 'task-reminder') {
     return `task reminder × ${signal.evidence.fires}`
