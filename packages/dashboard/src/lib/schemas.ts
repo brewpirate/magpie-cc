@@ -54,6 +54,8 @@ export const SummarySchema = z.object({
   today_tokens: z.number(),
   today_tools: z.number(),
   today_errors: z.number(),
+  week_sessions: z.number(),
+  week_tokens: z.number(),
 })
 export type Summary = z.infer<typeof SummarySchema>
 
@@ -471,6 +473,20 @@ export const ClaudeSettingsSchema = z
       .optional(),
     // ── SSH ──────────────────────────────────────────────────────
     sshConfigs: z.array(ClaudeSettingsSshConfigSchema).optional(),
+    // ── Plugins ──────────────────────────────────────────────────
+    enabledPlugins: z.record(z.string(), z.boolean()).optional(),
+    extraKnownMarketplaces: z
+      .record(
+        z.string(),
+        z.object({
+          source: z.object({
+            source: z.enum(['github', 'directory']),
+            repo: z.string().optional(),
+            path: z.string().optional(),
+          }),
+        }),
+      )
+      .optional(),
   })
   .passthrough()
 export type ClaudeSettings = z.infer<typeof ClaudeSettingsSchema>
@@ -496,8 +512,36 @@ export const CurrentIdentitySchema = z.object({
   verified: z.boolean(),
   email: z.string().nullable(),
   name: z.string().nullable(),
+  plan: z.string().nullable(),
+  subscriptionType: z.string().nullable(),
 })
 export type CurrentIdentity = z.infer<typeof CurrentIdentitySchema>
+
+const UsageLimitItemSchema = z.object({
+  name: z.string(),
+  used_pct: z.number(),
+  reset_at: z.string().nullable(),
+  message: z.string().nullable(),
+})
+
+export const UsageLimitsSchema = z.object({
+  available: z.boolean(),
+  plan: z.string().nullable(),
+  session: z
+    .object({ used_pct: z.number(), resets_at: z.string().nullable() })
+    .nullable(),
+  weekly: z.array(UsageLimitItemSchema),
+  extra_usage: z
+    .object({
+      spent_usd: z.number(),
+      limit_usd: z.number().nullable(),
+      balance_usd: z.number().nullable(),
+      resets_at: z.string().nullable(),
+    })
+    .nullable(),
+  fetched_at: z.string(),
+})
+export type UsageLimits = z.infer<typeof UsageLimitsSchema>
 
 export const TerminalConfigSchema = z.object({
   totpEnabled: z.boolean(),

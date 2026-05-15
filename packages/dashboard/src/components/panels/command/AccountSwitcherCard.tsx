@@ -1,10 +1,17 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { RefreshCw } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { EmptyState, Skeleton } from '@/components/ui/Skeleton'
-import { useAccounts, useCurrentIdentity, useSummary } from '@/hooks/useQueries'
+import {
+  useAccounts,
+  useAccountsVersion,
+  useCurrentIdentity,
+  useSummary,
+  useUsageLimits,
+} from '@/hooks/useQueries'
 import type { ClaudeAccount } from '@/lib/api'
 import { api } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
@@ -16,6 +23,43 @@ function relTime(ts: string | null): string | null {
   if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)}m ago`
   if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)}h ago`
   return `${Math.floor(elapsed / 86_400_000)}d ago`
+}
+
+function resetsIn(isoString: string | null): string | null {
+  if (!isoString) return null
+  const msRemaining = new Date(isoString).getTime() - Date.now()
+  if (msRemaining <= 0) return 'soon'
+  const hours = Math.floor(msRemaining / 3_600_000)
+  const minutes = Math.floor((msRemaining % 3_600_000) / 60_000)
+  if (hours >= 24) return `${Math.floor(hours / 24)}d ${hours % 24}h`
+  if (hours > 0) return `${hours}h ${minutes}m`
+  return `${minutes}m`
+}
+
+function usageBarColor(pct: number): 'primary' | 'amber' | 'red' {
+  if (pct >= 90) return 'red'
+  if (pct >= 70) return 'amber'
+  return 'primary'
+}
+
+function UsageBar({
+  pct,
+  color = 'primary',
+}: {
+  pct: number
+  color?: 'primary' | 'amber' | 'red'
+}) {
+  let barClass = 'bg-primary'
+  if (color === 'red') barClass = 'bg-status-red'
+  else if (color === 'amber') barClass = 'bg-status-amber'
+  return (
+    <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
+      <div
+        className={`h-full rounded-full transition-all ${barClass}`}
+        style={{ width: `${Math.min(pct, 100)}%` }}
+      />
+    </div>
+  )
 }
 
 function AccountRow({
@@ -145,11 +189,34 @@ export function AccountSwitcherCard() {
   const { data, isLoading } = useAccounts()
   const { data: summary } = useSummary()
   const { data: identity } = useCurrentIdentity()
+  const { data: usage } = useUsageLimits()
+  const { data: versionData } = useAccountsVersion()
   const queryClient = useQueryClient()
   const [switching, setSwitching] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [switched, setSwitched] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const seenVersion = useRef<number | null>(null)
+
+  const handleRefresh = useCallback(async () => {
+    setRefreshing(true)
+    await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+    setRefreshing(false)
+  }, [queryClient])
+
+  useEffect(() => {
+    const version = versionData?.version
+    if (version === undefined) return
+    if (seenVersion.current === null) {
+      seenVersion.current = version
+      return
+    }
+    if (version !== seenVersion.current) {
+      seenVersion.current = version
+      handleRefresh()
+    }
+  }, [versionData?.version, handleRefresh])
 
   const accounts = data?.accounts ?? []
   const active = accounts.find((a) => a.isActive)
@@ -184,6 +251,14 @@ export function AccountSwitcherCard() {
       <Card>
         <CardHeader>
           <CardTitle>Account</CardTitle>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="ml-auto text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+          </button>
         </CardHeader>
         <EmptyState
           message="claude-switch not configured"
@@ -203,6 +278,14 @@ export function AccountSwitcherCard() {
       <Card>
         <CardHeader>
           <CardTitle>Account</CardTitle>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            disabled={refreshing}
+            className="ml-auto text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+          >
+            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+          </button>
         </CardHeader>
         {isLoading ? (
           <Skeleton className="mx-6 mb-6 h-24" />
@@ -227,6 +310,13 @@ export function AccountSwitcherCard() {
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <Badge color="green">active</Badge>
+                  {(identity?.plan ?? identity?.subscriptionType) && (
+                    <span className="font-mono text-[10px] text-muted-foreground">
+                      {[identity?.plan, identity?.subscriptionType]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </span>
+                  )}
                   {identity?.verified && (
                     <span className="font-mono text-[10px] text-status-green">
                       ✓ verified
@@ -237,24 +327,110 @@ export function AccountSwitcherCard() {
             </div>
 
             {summary && (
-              <div className="mx-6 space-y-1">
-                <p className="kicker">Today</p>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
-                  <span className="text-foreground">
-                    {fmtTokens(summary.today_tokens)} tok
-                  </span>
-                  <span className="text-muted-foreground">
-                    {summary.today_sessions} sessions
-                  </span>
-                  <span className="text-muted-foreground">
-                    {summary.today_tools} tools
-                  </span>
-                  {summary.today_errors > 0 && (
-                    <span className="text-status-red">
-                      {summary.today_errors} err
+              <div className="mx-6 space-y-3">
+                <div className="space-y-1">
+                  <p className="kicker">Today</p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
+                    <span className="text-foreground">
+                      {fmtTokens(summary.today_tokens)} tok
                     </span>
-                  )}
+                    <span className="text-muted-foreground">
+                      {summary.today_sessions} sessions
+                    </span>
+                    <span className="text-muted-foreground">
+                      {summary.today_tools} tools
+                    </span>
+                    {summary.today_errors > 0 && (
+                      <span className="text-status-red">
+                        {summary.today_errors} err
+                      </span>
+                    )}
+                  </div>
                 </div>
+                <div className="space-y-1">
+                  <p className="kicker">This week</p>
+                  <div className="flex flex-wrap gap-x-4 gap-y-1 font-mono text-xs">
+                    <span className="text-foreground">
+                      {fmtTokens(summary.week_tokens)} tok
+                    </span>
+                    <span className="text-muted-foreground">
+                      {summary.week_sessions} sessions
+                    </span>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {usage !== undefined && !usage.available && (
+              <div className="mx-6">
+                <a
+                  href="https://claude.ai/settings/limits"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-mono text-[11px] text-muted-foreground/60 underline-offset-2 hover:text-muted-foreground hover:underline"
+                >
+                  View plan limits on claude.ai ↗
+                </a>
+              </div>
+            )}
+
+            {usage?.available && (
+              <div className="mx-6 space-y-3">
+                {usage.session && (
+                  <div className="space-y-1.5">
+                    <div className="flex items-center justify-between">
+                      <p className="kicker">5-hour window</p>
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        {usage.session.used_pct}% used
+                        {usage.session.resets_at &&
+                          ` · resets in ${resetsIn(usage.session.resets_at)}`}
+                      </span>
+                    </div>
+                    <UsageBar
+                      pct={usage.session.used_pct}
+                      color={usageBarColor(usage.session.used_pct)}
+                    />
+                  </div>
+                )}
+                {usage.weekly.length > 0 && (
+                  <div className="space-y-2">
+                    <p className="kicker">7-day window</p>
+                    {usage.weekly.map((item) => (
+                      <div key={item.name} className="space-y-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="truncate text-[11px] text-muted-foreground">
+                            {item.used_pct}%
+                          </span>
+                          <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                            {item.reset_at &&
+                              `resets in ${resetsIn(item.reset_at)}`}
+                          </span>
+                        </div>
+                        <UsageBar
+                          pct={item.used_pct}
+                          color={usageBarColor(item.used_pct)}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+                {usage.extra_usage && (
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between">
+                      <p className="kicker">Extra usage</p>
+                      <span className="font-mono text-[10px] text-muted-foreground">
+                        ${usage.extra_usage.spent_usd.toFixed(2)} spent
+                        {usage.extra_usage.limit_usd != null &&
+                          ` / $${usage.extra_usage.limit_usd} limit`}
+                      </span>
+                    </div>
+                    {usage.extra_usage.balance_usd != null && (
+                      <p className="font-mono text-[10px] text-muted-foreground">
+                        ${usage.extra_usage.balance_usd.toFixed(2)} balance
+                      </p>
+                    )}
+                  </div>
+                )}
               </div>
             )}
 

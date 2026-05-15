@@ -137,11 +137,19 @@ api.get('/summary', (c) => {
   `)
       .get() as { n: number }
   ).n
+  const week = db
+    .prepare(`
+    SELECT COUNT(*) AS sessions, SUM(total_tokens) AS tokens
+    FROM sessions WHERE started_at >= datetime('now','-7 days')
+  `)
+    .get() as { sessions: number; tokens: number | null }
   return c.json({
     today_sessions: today.sessions ?? 0,
     today_tokens: today.tokens ?? 0,
     today_tools: toolCount,
     today_errors: today.errors ?? 0,
+    week_sessions: week.sessions ?? 0,
+    week_tokens: week.tokens ?? 0,
   })
 })
 api.post('/sync', (c) => {

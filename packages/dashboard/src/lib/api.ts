@@ -94,6 +94,7 @@ import type {
   ToolLatency,
   ToolSequencesResponse,
   TotpSession,
+  UsageLimits,
   WindowQuery,
 } from './schemas'
 
@@ -173,6 +174,7 @@ export type {
   ToolLatency,
   ToolSequencesResponse,
   TotpSession,
+  UsageLimits,
   WindowQuery,
 }
 
@@ -471,7 +473,9 @@ export const api = {
 
   currentIdentity: () =>
     apiFetch<CurrentIdentity>('/api/accounts/current-identity'),
+  usageLimits: () => apiFetch<UsageLimits>('/api/accounts/usage-limits'),
   accounts: () => apiFetch<AccountsResponse>('/api/accounts'),
+  accountsVersion: () => apiFetch<{ version: number }>('/api/accounts/version'),
   switchAccount: (id: string) =>
     apiFetch<{ ok: boolean; switched_to: string }>(
       `/api/accounts/${id}/switch`,

@@ -291,6 +291,12 @@ export const useAccounts = hookFor({
   refetchInterval: 30_000,
 })
 
+export const useAccountsVersion = hookFor({
+  queryKey: 'accountsVersion',
+  queryFn: api.accountsVersion,
+  refetchInterval: 2_000,
+})
+
 export const useTerminalConfig = hookFor({
   queryKey: 'terminalConfig',
   queryFn: api.terminalConfig,
@@ -305,6 +311,12 @@ export const useCurrentIdentity = hookFor({
   queryKey: 'currentIdentity',
   queryFn: api.currentIdentity,
   staleTime: 60_000,
+})
+export const useUsageLimits = hookFor({
+  queryKey: 'usageLimits',
+  queryFn: api.usageLimits,
+  staleTime: 300_000,
+  refetchInterval: 300_000,
 })
 
 export const useProjects = hookFor({

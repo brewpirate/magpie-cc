@@ -11,6 +11,7 @@ import {
   Mic,
   Monitor,
   Plus,
+  Puzzle,
   Server,
   Settings2,
   ShieldCheck,
@@ -749,6 +750,140 @@ function SshConfigEntry({
   )
 }
 
+// ── MarketplaceEntry ──────────────────────────────────────────────────────────
+
+type MarketplaceConfig = {
+  name: string
+  sourceType: 'github' | 'directory'
+  repo?: string
+  path?: string
+}
+
+function MarketplaceEntry({
+  marketplace,
+  onChange,
+  onRemove,
+}: {
+  marketplace: MarketplaceConfig
+  onChange: (marketplace: MarketplaceConfig) => void
+  onRemove: () => void
+}) {
+  const [open, setOpen] = useState(false)
+  const sourceLabel =
+    marketplace.sourceType === 'github'
+      ? (marketplace.repo ?? '')
+      : (marketplace.path ?? '')
+  return (
+    <div className="mb-2 overflow-hidden rounded-lg border border-border">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
+      >
+        <div className="flex items-center gap-3">
+          {open ? (
+            <ChevronDown size={13} className="text-muted-foreground" />
+          ) : (
+            <ChevronRight size={13} className="text-muted-foreground" />
+          )}
+          <span className="font-medium text-sm text-foreground">
+            {marketplace.name || '(unnamed)'}
+          </span>
+          {sourceLabel && (
+            <span className="font-mono text-muted-foreground/60 text-xs">
+              {marketplace.sourceType}/{sourceLabel}
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={(event) => {
+            event.stopPropagation()
+            onRemove()
+          }}
+          className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
+          aria-label="Remove marketplace"
+        >
+          <Trash2 size={14} />
+        </button>
+      </button>
+      {open && (
+        <div className="space-y-3 border-border border-t bg-card p-4">
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">Name</p>
+              <Input
+                value={marketplace.name}
+                onChange={(event) =>
+                  onChange({ ...marketplace, name: event.target.value })
+                }
+                placeholder="my-marketplace"
+                className="font-mono"
+              />
+            </div>
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">Source type</p>
+              <Select
+                value={marketplace.sourceType}
+                onValueChange={(value) =>
+                  onChange({
+                    ...marketplace,
+                    sourceType: value as 'github' | 'directory',
+                    repo: undefined,
+                    path: undefined,
+                  })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="github">GitHub</SelectItem>
+                  <SelectItem value="directory">Local directory</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+          </div>
+          {marketplace.sourceType === 'github' && (
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">
+                Repository (owner/repo)
+              </p>
+              <Input
+                value={marketplace.repo ?? ''}
+                onChange={(event) =>
+                  onChange({
+                    ...marketplace,
+                    repo: event.target.value || undefined,
+                  })
+                }
+                placeholder="owner/plugin-repo"
+                className="font-mono"
+              />
+            </div>
+          )}
+          {marketplace.sourceType === 'directory' && (
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">Local path</p>
+              <Input
+                value={marketplace.path ?? ''}
+                onChange={(event) =>
+                  onChange({
+                    ...marketplace,
+                    path: event.target.value || undefined,
+                  })
+                }
+                placeholder="/home/user/my-plugins"
+                className="font-mono"
+              />
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
 // ── SectionCard ───────────────────────────────────────────────────────────────
 
 function SectionCard({
@@ -1180,6 +1315,12 @@ function ClaudeSettingsPage() {
   // ── SSH ────────────────────────────────────────────────────────
   const [sshConfigs, setSshConfigs] = useState<ClaudeSettingsSshConfig[]>([])
 
+  // ── Plugins ────────────────────────────────────────────────────
+  const [enabledPlugins, setEnabledPlugins] = useState<Record<string, boolean>>(
+    {},
+  )
+  const [marketplaces, setMarketplaces] = useState<MarketplaceConfig[]>([])
+
   // ── Saving ─────────────────────────────────────────────────────
   const [saving, setSaving] = useState<Record<string, boolean>>({})
   const [saved, setSaved] = useState<Record<string, boolean>>({})
@@ -1288,6 +1429,16 @@ function ClaudeSettingsPage() {
 
     setSshConfigs(s.sshConfigs ?? [])
 
+    setEnabledPlugins(s.enabledPlugins ?? {})
+    setMarketplaces(
+      Object.entries(s.extraKnownMarketplaces ?? {}).map(([name, config]) => ({
+        name,
+        sourceType: config.source.source,
+        repo: config.source.repo,
+        path: config.source.path,
+      })),
+    )
+
     setDirty({})
   }, [data])
 
@@ -1371,6 +1522,7 @@ function ClaudeSettingsPage() {
     { id: 'worktrees', label: 'Worktrees', icon: GitBranch },
     { id: 'sandbox', label: 'Sandbox', icon: Box },
     { id: 'ssh', label: 'SSH', icon: Monitor },
+    { id: 'plugins', label: 'Plugins', icon: Puzzle },
     { id: 'backups', label: 'Backups', icon: ArchiveRestore },
   ]
 
@@ -2935,6 +3087,140 @@ function ClaudeSettingsPage() {
             <Plus size={13} />
             Add connection
           </button>
+        </SectionCard>
+
+        {/* Plugins */}
+        <SectionCard
+          id="plugins"
+          icon={Puzzle}
+          title="Plugins"
+          description="Installed plugin enable/disable state and extra plugin marketplaces."
+          accentClass="border-l-status-cyan"
+          dirty={dirty.plugins ?? false}
+          saving={saving.plugins ?? false}
+          saved={saved.plugins ?? false}
+          saveError={saveErrors.plugins ?? null}
+          onSave={() => {
+            const extraKnownMarketplaces = Object.fromEntries(
+              marketplaces
+                .filter((marketplace) => marketplace.name.trim() !== '')
+                .map((marketplace) => [
+                  marketplace.name,
+                  {
+                    source: {
+                      source: marketplace.sourceType,
+                      repo: marketplace.repo,
+                      path: marketplace.path,
+                    },
+                  },
+                ]),
+            )
+            saveSection('plugins', {
+              enabledPlugins:
+                Object.keys(enabledPlugins).length > 0
+                  ? enabledPlugins
+                  : undefined,
+              extraKnownMarketplaces:
+                Object.keys(extraKnownMarketplaces).length > 0
+                  ? extraKnownMarketplaces
+                  : undefined,
+            })
+          }}
+        >
+          <div className="space-y-6">
+            <div>
+              <p className="mb-3 font-medium text-sm text-foreground">
+                Installed plugins
+              </p>
+              {Object.keys(enabledPlugins).length === 0 ? (
+                <p className="text-muted-foreground text-sm">
+                  No plugins installed. Use{' '}
+                  <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">
+                    /plugin install
+                  </code>{' '}
+                  in Claude Code to add plugins.
+                </p>
+              ) : (
+                <div className="space-y-1.5">
+                  {Object.entries(enabledPlugins).map(
+                    ([pluginName, isEnabled]) => (
+                      <div
+                        key={pluginName}
+                        className="flex items-center justify-between rounded-lg border border-border px-4 py-2.5"
+                      >
+                        <span className="font-mono text-sm text-foreground">
+                          {pluginName}
+                        </span>
+                        <ToggleField
+                          checked={isEnabled}
+                          onChange={(value) => {
+                            setEnabledPlugins((prev) => ({
+                              ...prev,
+                              [pluginName]: value,
+                            }))
+                            markDirty('plugins')
+                          }}
+                        />
+                      </div>
+                    ),
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div>
+              <p className="mb-1 font-medium text-sm text-foreground">
+                Extra marketplaces
+              </p>
+              <p className="mb-3 text-muted-foreground text-xs">
+                Additional plugin sources beyond the official Anthropic
+                marketplace.
+              </p>
+              {marketplaces.length > 0 && (
+                <div>
+                  {marketplaces.map((marketplace, index) => (
+                    <MarketplaceEntry
+                      key={marketplace.name || String(index)}
+                      marketplace={marketplace}
+                      onChange={(updated) => {
+                        setMarketplaces(
+                          marketplaces.map((m, i) =>
+                            i === index ? updated : m,
+                          ),
+                        )
+                        markDirty('plugins')
+                      }}
+                      onRemove={() => {
+                        setMarketplaces(
+                          marketplaces.filter((_, i) => i !== index),
+                        )
+                        markDirty('plugins')
+                      }}
+                    />
+                  ))}
+                </div>
+              )}
+              {marketplaces.length === 0 && (
+                <p className="mb-3 text-muted-foreground text-sm">
+                  No extra marketplaces configured.
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setMarketplaces([
+                    ...marketplaces,
+                    { name: '', sourceType: 'github' },
+                  ])
+                  markDirty('plugins')
+                }}
+                className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
+              >
+                <Plus size={13} />
+                Add marketplace
+              </button>
+            </div>
+          </div>
         </SectionCard>
 
         {/* Backups */}
