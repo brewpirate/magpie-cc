@@ -28,6 +28,10 @@ type SortDir = 'asc' | 'desc'
 const VALID_RANGES: Range[] = ['24h', '7d', '30d']
 const ALL_PROJECTS = '__all__'
 
+// Minimum sparkbar width as a percentage of the cell. Sub-1% bars read as
+// "empty" and lose the visual cue that the row has any signal at all.
+const MIN_BAR_WIDTH_PERCENT = 4
+
 export const Route = createFileRoute('/triage')({
   validateSearch: (search: Record<string, unknown>) => ({
     range: VALID_RANGES.includes(search.range as Range)
@@ -143,7 +147,6 @@ function compareSessions(opts: {
     const bTime = b.started_at ? Date.parse(b.started_at) : 0
     return factor * (aTime - bTime)
   }
-  // duration
   const aDur =
     a.started_at && a.ended_at
       ? Date.parse(a.ended_at) - Date.parse(a.started_at)
@@ -179,7 +182,7 @@ function TriagePage() {
     return Array.from(set).sort((a, b) => a.localeCompare(b))
   }, [data])
 
-  const liveSessions = live?.sessions ?? []
+  const liveSessions = useMemo(() => live?.sessions ?? [], [live])
   const liveSessionIds = useMemo(
     () => new Set(liveSessions.map((session) => session.session_id)),
     [liveSessions],
@@ -644,7 +647,12 @@ function TriageRow({
 }) {
   const tone = toneFor(session.score_per_hour)
   const barWidth =
-    maxRate > 0 ? Math.max(4, (session.score_per_hour / maxRate) * 100) : 0
+    maxRate > 0
+      ? Math.max(
+          MIN_BAR_WIDTH_PERCENT,
+          (session.score_per_hour / maxRate) * 100,
+        )
+      : 0
   const signals = activeSignals(session)
   return (
     <tr className="relative border-border/50 border-t transition-colors hover:bg-muted/20">
