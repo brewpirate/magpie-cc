@@ -734,8 +734,8 @@ describe('computeStruggleScore — S20 rare-command', () => {
   })
 
   test('does not double-count when one command matches multiple patterns', () => {
-    // A pathological line that happens to hit both git-state and dep-desperation
-    // would otherwise count twice; the extractor breaks after the first hit.
+    // One command can match multiple patterns; the extractor collects all families
+    // but counts the command only once — separating family collection from match counting.
     const events: SessionEvent[] = Array.from(
       { length: RARE_COMMAND_MIN_MATCHES + 1 },
       () => bashEvent('git stash && rm -rf node_modules'),
@@ -747,5 +747,6 @@ describe('computeStruggleScore — S20 rare-command', () => {
       throw new Error('expected rare-command signal')
     }
     expect(signal.evidence.matches).toBe(RARE_COMMAND_MIN_MATCHES + 1)
+    expect(signal.evidence.families).toEqual(['dep-desperation', 'git-state'])
   })
 })

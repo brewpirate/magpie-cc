@@ -30,7 +30,7 @@ The patterns use negative-lookaheads to distinguish *acting on* state vs *inspec
 | `git-state` | `git stash` (excluding `list`/`show`) |
 | `git-archaeology` | `git cat-file`, `git checkout-index` |
 | `process-recovery` | `kill -9`, `pkill` |
-| `dep-desperation` | `--force-reinstall`, `--legacy-peer-deps`, `rm -rf node_modules` |
+| `dep-desperation` | `--force-reinstall`, `--legacy-peer-deps`, `rm -rf node_modules`, `rm -fr node_modules`, `rimraf` |
 | `investigation` | `strace`, `dtruss`, `lsof` |
 
 ## Window

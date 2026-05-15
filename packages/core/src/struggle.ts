@@ -282,6 +282,8 @@ const RARE_COMMAND_PATTERNS: ReadonlyArray<{
   { pattern: /--force-reinstall\b/u, family: 'dep-desperation' },
   { pattern: /--legacy-peer-deps\b/u, family: 'dep-desperation' },
   { pattern: /\brm\s+-rf\s+node_modules\b/u, family: 'dep-desperation' },
+  { pattern: /\brm\s+-fr\s+node_modules\b/u, family: 'dep-desperation' },
+  { pattern: /\brimraf\b/u, family: 'dep-desperation' },
   // investigation deep dives
   { pattern: /\bstrace\b/u, family: 'investigation' },
   { pattern: /\bdtruss\b/u, family: 'investigation' },
@@ -823,17 +825,19 @@ function detectRareCommand(
       const input = block.input as { command?: unknown } | undefined
       const command = input?.command
       if (typeof command !== 'string' || command.length === 0) continue
-      for (const { pattern, family } of RARE_COMMAND_PATTERNS) {
-        if (!pattern.test(command)) continue
-        matches += 1
-        families.add(family)
-        if (firstUuid === null) firstUuid = event.uuid ?? null
-        if (examples.length < RARE_COMMAND_EXAMPLE_LIMIT) {
-          examples.push(command.slice(0, RARE_COMMAND_EXAMPLE_MAX_LENGTH))
-        }
-        // One match per command is enough — don't double-count if a single
-        // line happens to hit two patterns.
-        break
+      // Collect all matching families for this command so compound lines like
+      // `git stash && rm -rf node_modules` record both families in evidence.
+      // The command still counts as one match regardless of how many patterns
+      // it hits — this separates family collection from match counting.
+      const matchingFamilies = RARE_COMMAND_PATTERNS.filter(({ pattern }) =>
+        pattern.test(command),
+      ).map(({ family }) => family)
+      if (matchingFamilies.length === 0) continue
+      matches += 1
+      for (const family of matchingFamilies) families.add(family)
+      if (firstUuid === null) firstUuid = event.uuid ?? null
+      if (examples.length < RARE_COMMAND_EXAMPLE_LIMIT) {
+        examples.push(command.slice(0, RARE_COMMAND_EXAMPLE_MAX_LENGTH))
       }
     }
   }
