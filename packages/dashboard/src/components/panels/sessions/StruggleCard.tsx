@@ -27,7 +27,6 @@ export interface StruggleCardProps {
 
 export const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
   'duplicate-tool': 'Duplicate tool calls',
-  'tool-error': 'Tool errors',
   'output-collapse': 'Output-token collapse',
   'stderr-retry': 'Stderr-then-retry',
   'thinking-spike': 'Thinking spike after error',
@@ -55,11 +54,6 @@ function scoreTone(total: number): {
 function summarizeEvidence(signal: StruggleSignalEvent): string {
   if (signal.evidence.kind === 'duplicate-tool') {
     return `${shortenToolName(signal.evidence.toolName)} × ${signal.evidence.calls}`
-  }
-  if (signal.evidence.kind === 'tool-error') {
-    return signal.evidence.snippet.length > 0
-      ? signal.evidence.snippet
-      : 'tool_result error'
   }
   if (signal.evidence.kind === 'stderr-retry') {
     return `${shortenToolName(signal.evidence.toolName)} retried after error (${signal.evidence.retriesWithinWindow}×)`

@@ -1,4 +1,12 @@
-# S2 · tool-error
+# S2 · tool-error (DROPPED 2026-05-15)
+
+**Status**: dropped per Tier 2 structural calibration · **Original weight**: 1
+
+> **Why dropped**: Pre-eval (PR #127) showed `r(S2, S3) = 0.99` — S2 and S3 are statistically the same signal. S3 (stderr-retry) carries the diagnostic value ("did the agent retry after the error?"); S2 was the count proxy. Dropping S2 removes redundant score contribution without losing information. Doc preserved here as history.
+
+---
+
+**Original spec follows.**
 
 **Weight: 1 · Confidence: strong**
 

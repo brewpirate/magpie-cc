@@ -294,6 +294,19 @@ export {
   ToolCallRowSchema,
 } from './db/tables/tool-calls'
 
+// struggle_labels
+export type {
+  StruggleLabelJudgment,
+  StruggleLabelRow,
+} from './db/tables/struggle-labels'
+export {
+  CREATE_STRUGGLE_LABELS_DDL,
+  STRUGGLE_LABELS_INDEX_DDL,
+  StruggleLabelJudgmentSchema,
+  StruggleLabelRowInsertSchema,
+  StruggleLabelRowSchema,
+} from './db/tables/struggle-labels'
+
 // totp_sessions
 export type { TotpSessionRow } from './db/tables/totp'
 export {

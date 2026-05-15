@@ -74,6 +74,111 @@ describe('GET /triage/sessions', () => {
   })
 })
 
+describe('POST /triage/sessions/:id/judge', () => {
+  test('upserts a new label and returns the saved row', async () => {
+    const db = newMemoryDb()
+    const app = triageRouter(db)
+    const response = await app.fetch(
+      new Request('http://localhost/sessions/abc/judge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ judgment: 'struggle' }),
+      }),
+    )
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as {
+      session_id: string
+      judgment: string
+      notes: string | null
+    }
+    expect(body.session_id).toBe('abc')
+    expect(body.judgment).toBe('struggle')
+    expect(body.notes).toBeNull()
+  })
+
+  test('overwrites an existing label on re-judgment', async () => {
+    const db = newMemoryDb()
+    const app = triageRouter(db)
+    await app.fetch(
+      new Request('http://localhost/sessions/abc/judge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ judgment: 'struggle' }),
+      }),
+    )
+    const second = await app.fetch(
+      new Request('http://localhost/sessions/abc/judge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ judgment: 'not-struggle', notes: 'on review' }),
+      }),
+    )
+    expect(second.status).toBe(200)
+    const body = (await second.json()) as {
+      judgment: string
+      notes: string | null
+    }
+    expect(body.judgment).toBe('not-struggle')
+    expect(body.notes).toBe('on review')
+
+    // Only one row should exist per session_id.
+    const count = (
+      db
+        .prepare('SELECT COUNT(*) AS n FROM struggle_labels WHERE session_id=?')
+        .get('abc') as { n: number }
+    ).n
+    expect(count).toBe(1)
+  })
+
+  test('rejects an invalid judgment value', async () => {
+    const db = newMemoryDb()
+    const app = triageRouter(db)
+    const response = await app.fetch(
+      new Request('http://localhost/sessions/abc/judge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ judgment: 'maybe' }),
+      }),
+    )
+    expect(response.status).toBe(400)
+  })
+})
+
+describe('DELETE /triage/sessions/:id/judge', () => {
+  test('clears an existing label', async () => {
+    const db = newMemoryDb()
+    const app = triageRouter(db)
+    await app.fetch(
+      new Request('http://localhost/sessions/abc/judge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ judgment: 'struggle' }),
+      }),
+    )
+    const response = await app.fetch(
+      new Request('http://localhost/sessions/abc/judge', { method: 'DELETE' }),
+    )
+    expect(response.status).toBe(204)
+    const count = (
+      db
+        .prepare('SELECT COUNT(*) AS n FROM struggle_labels WHERE session_id=?')
+        .get('abc') as { n: number }
+    ).n
+    expect(count).toBe(0)
+  })
+
+  test('is a no-op when the label does not exist', async () => {
+    const db = newMemoryDb()
+    const app = triageRouter(db)
+    const response = await app.fetch(
+      new Request('http://localhost/sessions/missing/judge', {
+        method: 'DELETE',
+      }),
+    )
+    expect(response.status).toBe(204)
+  })
+})
+
 describe('durationHours', () => {
   test('returns hours for a normal session', () => {
     const start = '2026-05-15T10:00:00.000Z'

@@ -1,4 +1,9 @@
-import { SessionSchema } from '@helios/core'
+import { SessionSchema, StruggleLabelJudgmentSchema } from '@helios/core'
+
+export {
+  StruggleLabelJudgmentSchema,
+  type StruggleLabelJudgment,
+} from '@helios/core'
 import { z } from 'zod'
 
 export type {
@@ -801,6 +806,14 @@ export const LoggingConfigSchema = z.object({
 })
 export type LoggingConfig = z.infer<typeof LoggingConfigSchema>
 
+export const StruggleLabelSchema = z.object({
+  session_id: z.string(),
+  judgment: StruggleLabelJudgmentSchema,
+  judged_at: z.iso.datetime(),
+  notes: z.string().nullable(),
+})
+export type StruggleLabel = z.infer<typeof StruggleLabelSchema>
+
 export const TriageSessionSchema = z.object({
   session_id: z.string(),
   cwd: z.string().nullable(),
@@ -808,9 +821,9 @@ export const TriageSessionSchema = z.object({
   ended_at: z.string().nullable(),
   score: z.number(),
   score_per_hour: z.number(),
+  judgment: StruggleLabelJudgmentSchema.nullable(),
   by_kind: z.object({
     'duplicate-tool': z.number(),
-    'tool-error': z.number(),
     'output-collapse': z.number(),
     'stderr-retry': z.number(),
     'thinking-spike': z.number(),

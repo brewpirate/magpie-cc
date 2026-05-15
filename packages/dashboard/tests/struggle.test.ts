@@ -181,40 +181,6 @@ describe('computeStruggleScore — S1 duplicate-tool', () => {
   })
 })
 
-describe('computeStruggleScore — S2 tool-error', () => {
-  test('fires one signal per error', () => {
-    const events = [
-      toolResultEvent({ isError: true, snippet: 'command not found' }),
-      toolResultEvent({ isError: true, snippet: 'permission denied' }),
-      toolResultEvent({ isError: true, snippet: 'no such file' }),
-      toolResultEvent({ isError: true, snippet: 'timeout' }),
-    ]
-    const score = computeStruggleScore(events)
-    expect(score.byKind['tool-error']).toBe(4)
-    expect(score.total).toBe(4 * STRUGGLE_WEIGHTS['tool-error'])
-  })
-
-  test('does not fire on successful tool_result blocks', () => {
-    const events = [
-      toolResultEvent({ isError: false }),
-      toolResultEvent({ isError: false }),
-    ]
-    const score = computeStruggleScore(events)
-    expect(score.byKind['tool-error']).toBe(0)
-    expect(score.total).toBe(0)
-  })
-
-  test('captures a snippet for evidence display', () => {
-    const events = [
-      toolResultEvent({ isError: true, snippet: 'MODULE_NOT_FOUND: ./x' }),
-    ]
-    const score = computeStruggleScore(events)
-    const signal = score.events[0]
-    if (signal.evidence.kind !== 'tool-error') throw new Error('wrong kind')
-    expect(signal.evidence.snippet).toBe('MODULE_NOT_FOUND: ./x')
-  })
-})
-
 describe('computeStruggleScore — S5 output-collapse', () => {
   test('fires once on a 3-turn run of low-output assistant turns', () => {
     const events = [
@@ -265,10 +231,6 @@ describe('computeStruggleScore — composite', () => {
       toolUseEvent({ toolName: 'Bash', input: { command: 'npm test' } }),
       toolUseEvent({ toolName: 'Read', input: { path: '/x' } }),
       toolUseEvent({ toolName: 'Read', input: { path: '/x' } }),
-      // Three errors (S2 × 3 → +3)
-      toolResultEvent({ isError: true, snippet: 'a' }),
-      toolResultEvent({ isError: true, snippet: 'b' }),
-      toolResultEvent({ isError: true, snippet: 'c' }),
       // One output-collapse run of 3 (S5 × 1 → +2)
       assistantTurnEvent(400),
       assistantTurnEvent(10),
@@ -279,7 +241,6 @@ describe('computeStruggleScore — composite', () => {
     const score = computeStruggleScore(events)
     expect(score.byKind).toEqual({
       'duplicate-tool': 2,
-      'tool-error': 3,
       'output-collapse': 1,
       'stderr-retry': 0,
       'thinking-spike': 0,
@@ -290,10 +251,9 @@ describe('computeStruggleScore — composite', () => {
     })
     expect(score.total).toBe(
       2 * STRUGGLE_WEIGHTS['duplicate-tool'] +
-        3 * STRUGGLE_WEIGHTS['tool-error'] +
         1 * STRUGGLE_WEIGHTS['output-collapse'],
     )
-    expect(score.total).toBe(11)
+    expect(score.total).toBe(8)
   })
 
   test('returns 0 on an empty session', () => {

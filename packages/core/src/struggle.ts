@@ -4,7 +4,6 @@
  *
  * Signals shipped:
  *  - S1  duplicate-tool      — same (tool name, input) called ≥ 2× per cluster
- *  - S2  tool-error           — tool_result block with is_error=true
  *  - S3  stderr-retry         — error followed by same-tool retry within N events
  *  - S4  thinking-spike       — long thinking signature immediately after stderr
  *  - S5  output-collapse      — 3+ consecutive assistant turns with output_tokens < 50
@@ -54,7 +53,6 @@ export interface StruggleSourceEvent {
 
 export type StruggleSignalKind =
   | 'duplicate-tool'
-  | 'tool-error'
   | 'output-collapse'
   | 'stderr-retry'
   | 'thinking-spike'
@@ -70,11 +68,6 @@ export type StruggleEvidence =
       toolName: string
       inputHash: string
       calls: number
-    }
-  | {
-      kind: 'tool-error'
-      toolUseId: string | null
-      snippet: string
     }
   | {
       kind: 'output-collapse'
@@ -137,7 +130,6 @@ export interface StruggleScore {
  */
 export const STRUGGLE_WEIGHTS: Record<StruggleSignalKind, number> = {
   'duplicate-tool': 3,
-  'tool-error': 1,
   'output-collapse': 2,
   'stderr-retry': 2,
   'thinking-spike': 1,
@@ -181,9 +173,6 @@ export const OUTPUT_COLLAPSE_MIN_RUN = 3
 
 /** Per-turn output_tokens threshold below which a turn counts as "low". */
 export const OUTPUT_COLLAPSE_TOKEN_THRESHOLD = 50
-
-/** Maximum bytes of a tool-result content snippet kept for evidence display. */
-const TOOL_ERROR_SNIPPET_MAX_LENGTH = 120
 
 /**
  * Event-index span within which two identical tool_use blocks count as the
@@ -327,26 +316,6 @@ function isToolResultBlock(block: unknown): block is ToolResultBlock {
 }
 
 /**
- * Coerces a tool_result's `content` field (which may be a string, an array of
- * text blocks, or something else entirely) into a short text snippet for
- * evidence display. Returns an empty string when nothing readable is found.
- */
-function extractToolResultSnippet(content: unknown): string {
-  if (typeof content === 'string') {
-    return content.slice(0, TOOL_ERROR_SNIPPET_MAX_LENGTH)
-  }
-  if (!Array.isArray(content)) return ''
-  for (const block of content) {
-    if (typeof block !== 'object' || block === null) continue
-    const text = (block as { text?: unknown }).text
-    if (typeof text === 'string' && text.length > 0) {
-      return text.slice(0, TOOL_ERROR_SNIPPET_MAX_LENGTH)
-    }
-  }
-  return ''
-}
-
-/**
  * Stable string key for a tool-call grouping. `JSON.stringify` is *not*
  * stable across implementations for unordered keys, but the input objects
  * we see here come from the Claude API with deterministic key order, so a
@@ -429,30 +398,6 @@ function detectDuplicateTools(
     }
   }
 
-  return signals
-}
-
-function detectToolErrors(
-  events: readonly StruggleSourceEvent[],
-): StruggleSignalEvent[] {
-  const signals: StruggleSignalEvent[] = []
-  for (const event of events) {
-    const content = event.message?.content
-    if (!Array.isArray(content)) continue
-    for (const block of content) {
-      if (!isToolResultBlock(block)) continue
-      if (block.is_error !== true) continue
-      signals.push({
-        kind: 'tool-error',
-        uuid: event.uuid ?? null,
-        evidence: {
-          kind: 'tool-error',
-          toolUseId: block.tool_use_id ?? null,
-          snippet: extractToolResultSnippet(block.content),
-        },
-      })
-    }
-  }
   return signals
 }
 
@@ -865,7 +810,6 @@ export function computeStruggleScore(
 ): StruggleScore {
   const byKind: Record<StruggleSignalKind, number> = {
     'duplicate-tool': 0,
-    'tool-error': 0,
     'output-collapse': 0,
     'stderr-retry': 0,
     'thinking-spike': 0,
@@ -876,7 +820,6 @@ export function computeStruggleScore(
   }
   const all: StruggleSignalEvent[] = [
     ...detectDuplicateTools(events),
-    ...detectToolErrors(events),
     ...detectOutputCollapse(events),
     ...detectStderrRetry(events),
     ...detectThinkingSpike(events),
