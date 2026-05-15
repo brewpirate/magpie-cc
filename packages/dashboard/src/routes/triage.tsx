@@ -40,6 +40,9 @@ function formatBreakdown(session: TriageSession): string {
   if (session.by_kind['tool-error'] > 0) {
     parts.push(`err ${session.by_kind['tool-error']}`)
   }
+  if (session.by_kind['stderr-retry'] > 0) {
+    parts.push(`retry ${session.by_kind['stderr-retry']}`)
+  }
   if (session.by_kind['output-collapse'] > 0) {
     parts.push(`out ${session.by_kind['output-collapse']}`)
   }
