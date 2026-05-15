@@ -1,4 +1,7 @@
-import { SCORE_AMBER_THRESHOLD, SCORE_RED_THRESHOLD } from '@helios/core'
+import {
+  SCORE_PER_HOUR_AMBER_THRESHOLD,
+  SCORE_PER_HOUR_RED_THRESHOLD,
+} from '@helios/core'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useTriageSessions } from '@/hooks/useQueries'
 import { fmtSpan, relTime, shortCwd } from '@/lib/format'
@@ -17,14 +20,14 @@ export const Route = createFileRoute('/triage')({
   component: TriagePage,
 })
 
-function toneFor(score: number): {
+function toneFor(scorePerHour: number): {
   text: string
   marker: string
 } {
-  if (score >= SCORE_RED_THRESHOLD) {
+  if (scorePerHour >= SCORE_PER_HOUR_RED_THRESHOLD) {
     return { text: 'text-status-red', marker: '⚠' }
   }
-  if (score >= SCORE_AMBER_THRESHOLD) {
+  if (scorePerHour >= SCORE_PER_HOUR_AMBER_THRESHOLD) {
     return { text: 'text-status-amber', marker: '●' }
   }
   return { text: 'text-status-green', marker: '◯' }
@@ -52,9 +55,6 @@ function formatBreakdown(session: TriageSession): string {
   }
   if (session.by_kind['task-reminder'] > 0) {
     parts.push(`reminder ${session.by_kind['task-reminder']}`)
-  }
-  if (session.by_kind['cache-read-dropoff'] > 0) {
-    parts.push(`cache ${session.by_kind['cache-read-dropoff']}`)
   }
   if (session.by_kind['rare-command'] > 0) {
     parts.push(`rare ${session.by_kind['rare-command']}`)
@@ -121,7 +121,7 @@ function TriagePage() {
           <table className="w-full font-mono text-xs">
             <thead className="border-border border-b bg-muted/30 text-[10px] text-muted-foreground uppercase tracking-widest">
               <tr>
-                <th className="px-3 py-2 text-left">Score</th>
+                <th className="px-3 py-2 text-left">Rate / Total</th>
                 <th className="px-3 py-2 text-left">Project</th>
                 <th className="px-3 py-2 text-left">Session</th>
                 <th className="px-3 py-2 text-left">Breakdown</th>
@@ -131,7 +131,10 @@ function TriagePage() {
             </thead>
             <tbody>
               {data.sessions.map((session) => {
-                const tone = toneFor(session.score)
+                // Tone applies to the rate — that's the axis we're ranking
+                // by, so the colour must follow it. Raw total is shown
+                // alongside as supplementary context.
+                const tone = toneFor(session.score_per_hour)
                 return (
                   <tr
                     key={session.session_id}
@@ -139,7 +142,10 @@ function TriagePage() {
                   >
                     <td className="px-3 py-2">
                       <span className={`tabular-nums ${tone.text}`}>
-                        {tone.marker} {session.score}
+                        {tone.marker} {session.score_per_hour.toFixed(1)}/h
+                      </span>
+                      <span className="ml-2 text-muted-foreground tabular-nums">
+                        · {session.score}
                       </span>
                     </td>
                     <td className="px-3 py-2 text-foreground">

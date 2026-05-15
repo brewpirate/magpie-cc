@@ -807,6 +807,7 @@ export const TriageSessionSchema = z.object({
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
   score: z.number(),
+  score_per_hour: z.number(),
   by_kind: z.object({
     'duplicate-tool': z.number(),
     'tool-error': z.number(),
@@ -816,7 +817,6 @@ export const TriageSessionSchema = z.object({
     'time-gap': z.number(),
     'plan-mode-no-exit': z.number(),
     'task-reminder': z.number(),
-    'cache-read-dropoff': z.number(),
     'rare-command': z.number(),
   }),
 })

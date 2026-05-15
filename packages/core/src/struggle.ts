@@ -10,7 +10,6 @@
  *  - S5  output-collapse      — 3+ consecutive assistant turns with output_tokens < 50
  *  - S6  plan-mode-no-exit    — plan-mode entry without a matching exit
  *  - S7  task-reminder        — ≥N task_reminder attachments in a session
- *  - S10 cache-read-dropoff   — sustained cache_read_input_tokens shrinkage
  *  - S19 time-gap             — wall-clock gap > N seconds between tool_use and reply
  *  - S20 rare-command         — recovery / archaeology / desperation Bash invocations
  *
@@ -49,7 +48,6 @@ export interface StruggleSourceEvent {
     content?: unknown
     usage?: {
       output_tokens?: number
-      cache_read_input_tokens?: number
     }
   }
 }
@@ -63,7 +61,6 @@ export type StruggleSignalKind =
   | 'time-gap'
   | 'plan-mode-no-exit'
   | 'task-reminder'
-  | 'cache-read-dropoff'
   | 'rare-command'
 
 /** Evidence payloads per signal, discriminated by `kind`. */
@@ -112,12 +109,6 @@ export type StruggleEvidence =
       fires: number
     }
   | {
-      kind: 'cache-read-dropoff'
-      consecutiveTurns: number
-      /** Final cache_read_input_tokens at the bottom of the slide. */
-      lastCacheRead: number
-    }
-  | {
       kind: 'rare-command'
       /** Distinct rare-command families that fired (e.g. ['git-recovery']). */
       families: readonly string[]
@@ -153,15 +144,31 @@ export const STRUGGLE_WEIGHTS: Record<StruggleSignalKind, number> = {
   'time-gap': 2,
   'plan-mode-no-exit': 2,
   'task-reminder': 1,
-  'cache-read-dropoff': 1,
   'rare-command': 2,
 }
 
-/** Score at or above which a session is shown in amber on the triage/struggle UI. */
-export const SCORE_AMBER_THRESHOLD = 3
+/**
+ * Score at or above which a session is shown in amber on the triage/struggle
+ * UI. Set to the 30-day corpus median (p50) per the pre-eval in
+ * `docs/signals/PRE-EVAL-2026-05-15.md`; this is a calibration choice, not
+ * a guess. The previous value (3) put ~93% of signaled sessions above amber.
+ */
+export const SCORE_AMBER_THRESHOLD = 25
 
-/** Score at or above which a session is shown in red on the triage/struggle UI. */
-export const SCORE_RED_THRESHOLD = 8
+/**
+ * Score at or above which a session is shown in red. Set to ~p85 of the
+ * 30-day corpus. The previous value (8) put 83% of signaled sessions in red,
+ * which made the tone useless for ranking.
+ */
+export const SCORE_RED_THRESHOLD = 100
+
+/**
+ * Rate-based tone thresholds — used by `/triage` where ranking is by
+ * score-per-hour rather than raw total. Derived from the same 30-day
+ * corpus: rate p50 ≈ 7/h, rate p85 ≈ 30/h. See pre-eval doc.
+ */
+export const SCORE_PER_HOUR_AMBER_THRESHOLD = 7
+export const SCORE_PER_HOUR_RED_THRESHOLD = 30
 
 /** Minimum consecutive low-output turns before S5 fires. */
 export const OUTPUT_COLLAPSE_MIN_RUN = 3
@@ -223,13 +230,6 @@ export const TIME_GAP_THRESHOLD_SECONDS = 30
  * than once, which correlates with the agent losing the thread.
  */
 export const TASK_REMINDER_MIN_FIRES = 2
-
-/**
- * Minimum consecutive assistant turns of shrinking cache_read_input_tokens
- * before S10 fires. The issue's spec says "shrinking turn-over-turn for 3+
- * turns" — a sustained slide, not single-turn noise.
- */
-export const CACHE_DROPOFF_MIN_RUN = 3
 
 /**
  * Minimum rare-command matches in a session before S20 fires. The detector
@@ -742,63 +742,6 @@ function detectTaskReminder(
 }
 
 /**
- * S10 cache-read-dropoff — fires when \`cache_read_input_tokens\` shrinks
- * strictly turn-over-turn across {@link CACHE_DROPOFF_MIN_RUN}+ consecutive
- * assistant turns. Falling cache read usually means the conversation is
- * structurally changing (system prompt regenerated, model swap, context
- * compacted away from where the cache was warm) — and that often means the
- * agent's prior context is *gone*. Worth surfacing distinct from S5
- * (output collapse), which measures a different exhaustion shape.
- */
-function detectCacheReadDropoff(
-  events: readonly StruggleSourceEvent[],
-): StruggleSignalEvent[] {
-  const signals: StruggleSignalEvent[] = []
-  let runLength = 0
-  let runStartUuid: string | null = null
-  let lastCacheRead = 0
-  let prevCacheRead: number | null = null
-
-  for (const event of events) {
-    if (event.message?.role !== 'assistant') continue
-    const cacheRead = event.message?.usage?.cache_read_input_tokens
-    if (typeof cacheRead !== 'number') continue
-    if (prevCacheRead !== null && cacheRead < prevCacheRead) {
-      if (runLength === 0) runStartUuid = event.uuid ?? null
-      runLength += 1
-      lastCacheRead = cacheRead
-    } else {
-      if (runLength >= CACHE_DROPOFF_MIN_RUN) {
-        signals.push({
-          kind: 'cache-read-dropoff',
-          uuid: runStartUuid,
-          evidence: {
-            kind: 'cache-read-dropoff',
-            consecutiveTurns: runLength,
-            lastCacheRead,
-          },
-        })
-      }
-      runLength = 0
-      runStartUuid = null
-    }
-    prevCacheRead = cacheRead
-  }
-  if (runLength >= CACHE_DROPOFF_MIN_RUN) {
-    signals.push({
-      kind: 'cache-read-dropoff',
-      uuid: runStartUuid,
-      evidence: {
-        kind: 'cache-read-dropoff',
-        consecutiveTurns: runLength,
-        lastCacheRead,
-      },
-    })
-  }
-  return signals
-}
-
-/**
  * S20 rare-command — scans `Bash` tool_use inputs for substrings matching
  * the curated {@link RARE_COMMAND_PATTERNS} list (recovery / archaeology /
  * desperation tooling). Fires once per session when ≥ {@link
@@ -923,7 +866,6 @@ export function computeStruggleScore(
     'time-gap': 0,
     'plan-mode-no-exit': 0,
     'task-reminder': 0,
-    'cache-read-dropoff': 0,
     'rare-command': 0,
   }
   const all: StruggleSignalEvent[] = [
@@ -935,7 +877,6 @@ export function computeStruggleScore(
     ...detectTimeGap(events),
     ...detectPlanModeNoExit(events),
     ...detectTaskReminder(events),
-    ...detectCacheReadDropoff(events),
     ...detectRareCommand(events),
   ]
   for (const signal of all) byKind[signal.kind] += 1

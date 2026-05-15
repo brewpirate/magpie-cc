@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'bun:test'
 import {
-  CACHE_DROPOFF_MIN_RUN,
   computeStruggleScore,
   DUPLICATE_TOOL_WINDOW_EVENTS,
   RARE_COMMAND_MIN_MATCHES,
@@ -287,7 +286,6 @@ describe('computeStruggleScore — composite', () => {
       'time-gap': 0,
       'plan-mode-no-exit': 0,
       'task-reminder': 0,
-      'cache-read-dropoff': 0,
       'rare-command': 0,
     })
     expect(score.total).toBe(
@@ -588,62 +586,6 @@ describe('computeStruggleScore — S7 task-reminder', () => {
     const events: SessionEvent[] = [attachmentEvent('task_reminder')]
     const score = computeStruggleScore(events)
     expect(score.byKind['task-reminder']).toBe(0)
-  })
-})
-
-function cacheReadEvent(cacheRead: number): SessionEvent {
-  return {
-    type: 'assistant',
-    uuid: `uuid-${nextIndex()}`,
-    event_index: nextIndex(),
-    byte_offset: 0,
-    message: {
-      role: 'assistant',
-      content: [{ type: 'text', text: '.' }],
-      usage: { cache_read_input_tokens: cacheRead },
-    },
-  }
-}
-
-describe('computeStruggleScore — S10 cache-read-dropoff', () => {
-  test('fires on a strict run of shrinking cache reads', () => {
-    const events = [
-      cacheReadEvent(1000),
-      cacheReadEvent(800),
-      cacheReadEvent(600),
-      cacheReadEvent(400),
-    ]
-    const score = computeStruggleScore(events)
-    expect(score.byKind['cache-read-dropoff']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'cache-read-dropoff')
-    if (!signal || signal.evidence.kind !== 'cache-read-dropoff') {
-      throw new Error('expected cache-read-dropoff signal')
-    }
-    expect(signal.evidence.consecutiveTurns).toBe(3)
-    expect(signal.evidence.lastCacheRead).toBe(400)
-  })
-
-  test('does not fire when the run is broken by a non-decrease', () => {
-    const events = [
-      cacheReadEvent(1000),
-      cacheReadEvent(800),
-      cacheReadEvent(900),
-      cacheReadEvent(700),
-    ]
-    const score = computeStruggleScore(events)
-    expect(score.byKind['cache-read-dropoff']).toBe(0)
-  })
-
-  test('does not fire below the minimum-run threshold', () => {
-    const events: SessionEvent[] = []
-    let value = 1000
-    for (let i = 0; i < CACHE_DROPOFF_MIN_RUN; i++) {
-      events.push(cacheReadEvent(value))
-      value -= 100
-    }
-    // Only CACHE_DROPOFF_MIN_RUN-1 *decreases* (between the N events) — short.
-    const score = computeStruggleScore(events)
-    expect(score.byKind['cache-read-dropoff']).toBe(0)
   })
 })
 

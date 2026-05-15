@@ -21,6 +21,13 @@ const TriageSessionSchema = z.object({
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
   score: z.number(),
+  /**
+   * Score per hour of session duration. The triage list ranks by this rather
+   * than raw score so a long idle session can't outrank a tight 15-minute
+   * struggle burst. Live sessions use `Date.now()` for the open-end of the
+   * span.
+   */
+  score_per_hour: z.number(),
   by_kind: z.object({
     'duplicate-tool': z.number(),
     'tool-error': z.number(),
@@ -30,7 +37,6 @@ const TriageSessionSchema = z.object({
     'time-gap': z.number(),
     'plan-mode-no-exit': z.number(),
     'task-reminder': z.number(),
-    'cache-read-dropoff': z.number(),
     'rare-command': z.number(),
   }),
 })
@@ -85,6 +91,24 @@ const SessionRowSchema = z.object({
   ended_at: z.string().nullable(),
 })
 
+/**
+ * Floor on the denominator when computing `score_per_hour`. Without it a
+ * 30-second session with one signal produces an astronomical rate.
+ */
+const MIN_HOURS_FOR_RATE = 0.1
+
+function durationHours(
+  started_at: string | null,
+  ended_at: string | null,
+): number | null {
+  if (!started_at) return null
+  const start = Date.parse(started_at)
+  if (Number.isNaN(start)) return null
+  const end = ended_at ? Date.parse(ended_at) : Date.now()
+  if (Number.isNaN(end) || end <= start) return null
+  return (end - start) / 3_600_000
+}
+
 const dateClauseFor: Record<'today' | '24h' | '7d' | '30d' | 'all', string> = {
   today: "DATE(started_at, 'localtime') = DATE('now', 'localtime')",
   '24h': "started_at >= DATETIME('now', '-24 hours')",
@@ -125,6 +149,7 @@ export function triageRouter(db: Database): OpenAPIHono {
     const ranked: Array<{
       row: SessionRow
       score: StruggleScore
+      scorePerHour: number
     }> = []
     for (const row of sessions) {
       const result = readSession(db, row.session_id)
@@ -151,19 +176,23 @@ export function triageRouter(db: Database): OpenAPIHono {
         }),
       )
       if (score.total < 1) continue
-      ranked.push({ row, score })
+      const hours = durationHours(row.started_at, row.ended_at)
+      const denom = Math.max(hours ?? MIN_HOURS_FOR_RATE, MIN_HOURS_FOR_RATE)
+      const scorePerHour = score.total / denom
+      ranked.push({ row, score, scorePerHour })
     }
 
-    ranked.sort((a, b) => b.score.total - a.score.total)
+    ranked.sort((a, b) => b.scorePerHour - a.scorePerHour)
 
     return c.json(
       {
-        sessions: ranked.map(({ row, score }) => ({
+        sessions: ranked.map(({ row, score, scorePerHour }) => ({
           session_id: row.session_id,
           cwd: row.cwd,
           started_at: row.started_at,
           ended_at: row.ended_at,
           score: score.total,
+          score_per_hour: Number(scorePerHour.toFixed(2)),
           by_kind: score.byKind as Record<StruggleSignalKind, number>,
         })),
         scanned: sessions.length,
