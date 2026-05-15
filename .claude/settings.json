@@ -4,9 +4,11 @@
     "allow": [
       "Read($CLAUDE_PROJECT_DIR/$PROJECT_PLANS_DIR/**)",
       "Write($CLAUDE_PROJECT_DIR/$PROJECT_PLANS_DIR/**)",
-      "Bash(bun x tsc:*)",
-      "Bash(bun test:*)",
-      "Bash(bun run:*)",
+      "Bash(bun x tsc *)",
+      "Bash(bun test *)",
+      "Bash(bun run *)",
+      "Bash(sqlite3 *)",
+      "Bash(grep *)",
       "Bash(sed *)",
       "Bash(find *)",
       "mcp__playwright__*",
@@ -15,7 +17,8 @@
       "Bash(gh status *)",
       "Bash(gh issue *)",
       "Bash(gh repo view *)",
-      "mcp__plugin_playwright_playwright*"
+      "mcp__plugin_playwright_playwright*",
+      "mcp__github-brewpirate__*"
     ],
     "deny": [
       "Bash(git push * +*)",
@@ -25,7 +28,9 @@
     ],
     "ask": [
       "Bash(git commit *)",
-      "Bash(git * main *)"
+      "Bash(git * main *)",
+      "mcp__github-brewpirate__merge_pull_request",
+      "mcp__github-brewpirate__push_files"
     ]
   },
   "strictKnownMarketplaces": [],

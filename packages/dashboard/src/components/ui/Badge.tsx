@@ -13,6 +13,11 @@ const badgeVariants = cva(
         cyan: 'pill-cyan',
         primary: 'pill-primary',
         neutral: 'pill-neutral',
+        purple: 'pill-purple',
+        orange: 'pill-orange',
+        pink: 'pill-pink',
+        lime: 'pill-lime',
+        blue: 'pill-blue',
       },
     },
     defaultVariants: {

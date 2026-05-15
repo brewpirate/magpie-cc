@@ -25,7 +25,7 @@ export interface StruggleCardProps {
   events: readonly SessionEvent[]
 }
 
-const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
+export const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
   'duplicate-tool': 'Duplicate tool calls',
   'tool-error': 'Tool errors',
   'output-collapse': 'Output-token collapse',
