@@ -16,9 +16,14 @@ import {
 } from '@/components/ui/Select'
 import { cn } from '@/components/ui/utils'
 import { SIGNAL_LABEL } from '@/components/panels/sessions/StruggleCard'
-import { useLiveSessions, useTriageSessions } from '@/hooks/useQueries'
+import {
+  useJudgeSession,
+  useLiveSessions,
+  useTriageSessions,
+  useUnjudgeSession,
+} from '@/hooks/useQueries'
 import { fmtSpan, relTime, shortCwd } from '@/lib/format'
-import type { TriageSession } from '@/lib/schemas'
+import type { StruggleLabelJudgment, TriageSession } from '@/lib/schemas'
 
 type Range = '24h' | '7d' | '30d'
 type Tone = 'red' | 'amber' | 'green'
@@ -107,7 +112,6 @@ const SIGNAL_CHIP_INACTIVE: Record<SignalBadgeColor, string> = {
 }
 
 const SIGNAL_TONE = {
-  'tool-error': 'red',
   'duplicate-tool': 'purple',
   'stderr-retry': 'amber',
   'time-gap': 'green',
@@ -315,6 +319,7 @@ function TriagePage() {
                 <col className="w-72" />
                 <col className="w-20" />
                 <col className="w-20" />
+                <col className="w-28" />
               </colgroup>
               <thead className="border-border border-b bg-muted/30 text-[10px] text-muted-foreground uppercase tracking-widest">
                 <tr>
@@ -339,13 +344,14 @@ function TriagePage() {
                     dir={sort.dir}
                     onClick={() => toggleSort('duration')}
                   />
+                  <th className="px-3 py-2 text-left">Judge</th>
                 </tr>
               </thead>
               {liveSessions.length > 0 && (
                 <tbody className="bg-status-green/5">
                   <tr className="border-status-green/40 border-b-2 bg-status-green/10">
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       className="px-3 py-3 font-semibold text-[11px] text-status-green uppercase tracking-widest"
                     >
                       <span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-status-green align-middle shadow-[0_0_8px_var(--color-status-green)]" />
@@ -362,7 +368,7 @@ function TriagePage() {
                     />
                   ))}
                   <tr>
-                    <td colSpan={6} className="h-4 bg-card" />
+                    <td colSpan={7} className="h-4 bg-card" />
                   </tr>
                 </tbody>
               )}
@@ -370,7 +376,7 @@ function TriagePage() {
                 {liveSessions.length > 0 && (
                   <tr className="border-border border-y-2 bg-muted/30">
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       className="px-3 py-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest"
                     >
                       Triage · {filteredSessions.length} session
@@ -381,7 +387,7 @@ function TriagePage() {
                 {filteredSessions.length === 0 && (
                   <tr>
                     <td
-                      colSpan={6}
+                      colSpan={7}
                       className="px-3 py-4 text-center text-muted-foreground"
                     >
                       No sessions match these filters.
@@ -499,6 +505,9 @@ function ActiveRow({
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
         running
+      </td>
+      <td className="px-3 py-2">
+        <JudgeCell sessionId={live.session_id} judgment={null} />
       </td>
     </tr>
   )
@@ -636,6 +645,104 @@ function SortableTh({
   )
 }
 
+interface JudgeCellProps {
+  sessionId: string
+  judgment: StruggleLabelJudgment | null
+}
+
+/**
+ * Three-button judgment control rendered inline on each triage row.
+ * Each click upserts the label (or clears it if you click the active one).
+ * The mutation invalidates the triage list so the new highlight is visible
+ * on the next render without a manual refresh.
+ */
+function JudgeCell({ sessionId, judgment }: JudgeCellProps) {
+  const judgeMutation = useJudgeSession()
+  const unjudgeMutation = useUnjudgeSession()
+  const busy = judgeMutation.isPending || unjudgeMutation.isPending
+
+  function setJudgment(next: StruggleLabelJudgment): void {
+    if (judgment === next) {
+      unjudgeMutation.mutate(sessionId)
+    } else {
+      judgeMutation.mutate({ sessionId, judgment: next })
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-1">
+      <JudgeButton
+        active={judgment === 'struggle'}
+        disabled={busy}
+        tone="red"
+        label="struggle"
+        glyph="✕"
+        onClick={() => setJudgment('struggle')}
+      />
+      <JudgeButton
+        active={judgment === 'not-struggle'}
+        disabled={busy}
+        tone="green"
+        label="not struggle"
+        glyph="✓"
+        onClick={() => setJudgment('not-struggle')}
+      />
+      <JudgeButton
+        active={judgment === 'unclear'}
+        disabled={busy}
+        tone="amber"
+        label="unclear"
+        glyph="?"
+        onClick={() => setJudgment('unclear')}
+      />
+    </div>
+  )
+}
+
+const JUDGE_TONE_ACTIVE: Record<'red' | 'green' | 'amber', string> = {
+  red: 'bg-status-red text-background border-status-red',
+  green: 'bg-status-green text-background border-status-green',
+  amber: 'bg-status-amber text-background border-status-amber',
+}
+
+const JUDGE_TONE_IDLE: Record<'red' | 'green' | 'amber', string> = {
+  red: 'border-status-red/30 text-status-red/70 hover:bg-status-red/10',
+  green: 'border-status-green/30 text-status-green/70 hover:bg-status-green/10',
+  amber: 'border-status-amber/30 text-status-amber/70 hover:bg-status-amber/10',
+}
+
+function JudgeButton({
+  active,
+  disabled,
+  tone,
+  label,
+  glyph,
+  onClick,
+}: {
+  active: boolean
+  disabled: boolean
+  tone: 'red' | 'green' | 'amber'
+  label: string
+  glyph: string
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      title={`Mark as ${label}${active ? ' (click again to clear)' : ''}`}
+      aria-pressed={active}
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        'flex size-5 items-center justify-center rounded border font-bold text-[10px] transition-colors disabled:opacity-50',
+        active ? JUDGE_TONE_ACTIVE[tone] : JUDGE_TONE_IDLE[tone],
+      )}
+    >
+      {glyph}
+    </button>
+  )
+}
+
 function TriageRow({
   session,
   maxRate,
@@ -728,6 +835,9 @@ function TriageRow({
       </td>
       <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">
         {fmtSpan(session.started_at, session.ended_at)}
+      </td>
+      <td className="px-3 py-2">
+        <JudgeCell sessionId={session.session_id} judgment={session.judgment} />
       </td>
     </tr>
   )

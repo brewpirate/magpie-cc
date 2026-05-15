@@ -68,6 +68,8 @@ import type {
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
+  StruggleLabel,
+  StruggleLabelJudgment,
   TriageResponse,
   Subagent,
   Summary,
@@ -147,6 +149,8 @@ export type {
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
+  StruggleLabel,
+  StruggleLabelJudgment,
   TriageResponse,
   Skill,
   Subagent,
@@ -257,6 +261,21 @@ export const api = {
     apiFetch<TriageResponse>(
       `/api/triage/sessions?${new URLSearchParams(params)}`,
     ),
+  judgeSession: (
+    sessionId: string,
+    body: { judgment: StruggleLabelJudgment },
+  ) =>
+    apiFetch<StruggleLabel>(`/api/triage/sessions/${sessionId}/judge`, {
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    }),
+  unjudgeSession: (sessionId: string) =>
+    apiFetch<null>(`/api/triage/sessions/${sessionId}/judge`, {
+      init: { method: 'DELETE' },
+    }),
   sessionDetails: (id: string) => apiFetch(`/api/sessions/${id}`),
 
   // Session rename + tag bridge (issue #113 Phase 2).

@@ -1,6 +1,8 @@
 import {
   computeStruggleScore,
   ErrorSchema,
+  type StruggleLabelJudgment,
+  StruggleLabelJudgmentSchema,
   type StruggleScore,
   type StruggleSignalKind,
 } from '@helios/core'
@@ -28,9 +30,14 @@ const TriageSessionSchema = z.object({
    * span.
    */
   score_per_hour: z.number(),
+  /**
+   * Operator-supplied ground-truth label, or null when the session is
+   * unjudged. Captured via {@link postSessionJudgment}. Tier 2.5
+   * calibration fits engine weights and thresholds against these.
+   */
+  judgment: StruggleLabelJudgmentSchema.nullable(),
   by_kind: z.object({
     'duplicate-tool': z.number(),
-    'tool-error': z.number(),
     'output-collapse': z.number(),
     'stderr-retry': z.number(),
     'thinking-spike': z.number(),
@@ -89,6 +96,59 @@ const SessionRowSchema = z.object({
   cwd: z.string().nullable(),
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
+})
+
+const JudgmentRowSchema = z.object({
+  session_id: z.string(),
+  judgment: StruggleLabelJudgmentSchema,
+  judged_at: z.iso.datetime(),
+  notes: z.string().nullable(),
+})
+
+const JudgmentBodySchema = z.object({
+  judgment: StruggleLabelJudgmentSchema,
+  notes: z.string().nullable().optional(),
+})
+
+const postSessionJudgment = createRoute({
+  method: 'post',
+  path: '/sessions/{id}/judge',
+  tags: ['Triage'],
+  summary: 'Set or replace the ground-truth judgment for a session',
+  request: {
+    params: z.object({ id: z.string() }),
+    body: {
+      content: { 'application/json': { schema: JudgmentBodySchema } },
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: JudgmentRowSchema } },
+      description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid body or session id',
+    },
+  },
+})
+
+const deleteSessionJudgment = createRoute({
+  method: 'delete',
+  path: '/sessions/{id}/judge',
+  tags: ['Triage'],
+  summary: 'Clear the ground-truth judgment for a session',
+  request: {
+    params: z.object({ id: z.string() }),
+  },
+  responses: {
+    204: { description: 'Cleared (or no-op if absent)' },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid session id',
+    },
+  },
 })
 
 /** Milliseconds per hour — used by {@link durationHours}. */
@@ -157,6 +217,24 @@ export function triageRouter(db: Database): OpenAPIHono {
       .all(limit)
     const sessions = z.array(SessionRowSchema).parse(rows)
 
+    // Pull all ground-truth labels for the candidate sessions in one query
+    // and join in memory — avoids a per-session lookup inside the rank loop.
+    const judgmentBySession = new Map<string, StruggleLabelJudgment>()
+    if (sessions.length > 0) {
+      const placeholders = sessions.map(() => '?').join(',')
+      const ids = sessions.map((s) => s.session_id)
+      const labelRows = db
+        .prepare(
+          `SELECT session_id, judgment FROM struggle_labels
+           WHERE session_id IN (${placeholders})`,
+        )
+        .all(...ids) as Array<{ session_id: string; judgment: string }>
+      for (const row of labelRows) {
+        const parsed = StruggleLabelJudgmentSchema.safeParse(row.judgment)
+        if (parsed.success) judgmentBySession.set(row.session_id, parsed.data)
+      }
+    }
+
     const ranked: Array<{
       row: SessionRow
       score: StruggleScore
@@ -210,12 +288,42 @@ export function triageRouter(db: Database): OpenAPIHono {
           ended_at: row.ended_at,
           score: score.total,
           score_per_hour: Number(scorePerHour.toFixed(2)),
+          judgment: judgmentBySession.get(row.session_id) ?? null,
           by_kind: score.byKind as Record<StruggleSignalKind, number>,
         })),
         scanned: sessions.length,
       },
       200,
     )
+  })
+
+  app.openapi(postSessionJudgment, async (c) => {
+    const { id } = c.req.valid('param')
+    const body = c.req.valid('json')
+    const judgedAt = new Date().toISOString()
+    db.prepare(
+      `INSERT INTO struggle_labels (session_id, judgment, judged_at, notes)
+       VALUES (?, ?, ?, ?)
+       ON CONFLICT(session_id) DO UPDATE SET
+         judgment = excluded.judgment,
+         judged_at = excluded.judged_at,
+         notes = excluded.notes`,
+    ).run(id, body.judgment, judgedAt, body.notes ?? null)
+    return c.json(
+      {
+        session_id: id,
+        judgment: body.judgment,
+        judged_at: judgedAt,
+        notes: body.notes ?? null,
+      },
+      200,
+    )
+  })
+
+  app.openapi(deleteSessionJudgment, (c) => {
+    const { id } = c.req.valid('param')
+    db.prepare(`DELETE FROM struggle_labels WHERE session_id = ?`).run(id)
+    return c.body(null, 204)
   })
 
   return app

@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path'
 import { migrate } from 'zqlite'
 import { baseline } from './migrations/001_baseline'
 import { sessionOverridesTags } from './migrations/002_session_overrides_tags'
+import { struggleLabels } from './migrations/003_struggle_labels'
 
 /**
  * Default on-disk path for the SQLite database. Overridable via the
@@ -18,7 +19,7 @@ export const DEFAULT_DB_PATH = './data/command-centre.db'
  * anything already at or below the current version. Append new migrations
  * here as `00N_<name>.ts` modules.
  */
-const migrations = [baseline, sessionOverridesTags]
+const migrations = [baseline, sessionOverridesTags, struggleLabels]
 
 let _db: Database | null = null
 

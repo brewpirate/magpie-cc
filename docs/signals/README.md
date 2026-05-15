@@ -9,7 +9,6 @@ These weights are guesses. See task #30 (calibration) — they will be retuned a
 | ID | Kind | Weight | Confidence | Doc |
 |----|------|-------:|:----------:|-----|
 | S1 | `duplicate-tool` | 3 | strong | [S1](./S1-duplicate-tool.md) |
-| S2 | `tool-error` | 1 | strong | [S2](./S2-tool-error.md) |
 | S3 | `stderr-retry` | 2 | strong | [S3](./S3-stderr-retry.md) |
 | S4 | `thinking-spike` | 1 | medium | [S4](./S4-thinking-spike.md) |
 | S5 | `output-collapse` | 2 | medium | [S5](./S5-output-collapse.md) |
@@ -20,7 +19,7 @@ These weights are guesses. See task #30 (calibration) — they will be retuned a
 
 **Dropped signals** are kept under [`./dropped/`](./dropped/) for history. See PR #128 (Tier 1 calibration) for context on why S10 was removed.
 
-Weights are not strict priority — `tool-error` (S2) at weight 1 will dominate on long sessions because each error fires once, while `duplicate-tool` (S1) at weight 3 fires once per cluster. The composite reflects severity *and* frequency.
+Weights are not strict priority — a low-weight signal that fires often can still dominate a long session. The composite reflects severity *and* frequency.
 
 ## What every doc covers
 
