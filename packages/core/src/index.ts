@@ -294,18 +294,18 @@ export {
   ToolCallRowSchema,
 } from './db/tables/tool-calls'
 
-// struggle_labels
+// signal_labels — per-signal-fire ground truth (replaces struggle_labels)
 export type {
-  StruggleLabelJudgment,
-  StruggleLabelRow,
-} from './db/tables/struggle-labels'
+  SignalLabelJudgment,
+  SignalLabelRow,
+} from './db/tables/signal-labels'
 export {
-  CREATE_STRUGGLE_LABELS_DDL,
-  STRUGGLE_LABELS_INDEX_DDL,
-  StruggleLabelJudgmentSchema,
-  StruggleLabelRowInsertSchema,
-  StruggleLabelRowSchema,
-} from './db/tables/struggle-labels'
+  CREATE_SIGNAL_LABELS_DDL,
+  SIGNAL_LABELS_INDEX_DDL,
+  SignalLabelJudgmentSchema,
+  SignalLabelRowInsertSchema,
+  SignalLabelRowSchema,
+} from './db/tables/signal-labels'
 
 // totp_sessions
 export type { TotpSessionRow } from './db/tables/totp'

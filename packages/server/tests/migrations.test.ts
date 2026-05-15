@@ -25,7 +25,7 @@ describe("schema init", () => {
     const row = db
       .prepare("SELECT MAX(version) AS v FROM schema_version")
       .get() as { v: number };
-    expect(row.v).toBe(3);
+    expect(row.v).toBe(4);
   });
 
   test("second initSchema call stamps each migration exactly once", () => {
@@ -37,7 +37,7 @@ describe("schema init", () => {
     const row = db
       .prepare("SELECT COUNT(*) AS n FROM schema_version")
       .get() as { n: number };
-    expect(row.n).toBe(3);
+    expect(row.n).toBe(4);
   });
 
   test("ops_tasks DDL has expected columns and types", () => {

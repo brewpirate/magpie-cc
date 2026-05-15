@@ -1,8 +1,8 @@
-import { SessionSchema, StruggleLabelJudgmentSchema } from '@helios/core'
+import { SessionSchema, SignalLabelJudgmentSchema } from '@helios/core'
 
 export {
-  StruggleLabelJudgmentSchema,
-  type StruggleLabelJudgment,
+  SignalLabelJudgmentSchema,
+  type SignalLabelJudgment,
 } from '@helios/core'
 import { z } from 'zod'
 
@@ -806,13 +806,39 @@ export const LoggingConfigSchema = z.object({
 })
 export type LoggingConfig = z.infer<typeof LoggingConfigSchema>
 
-export const StruggleLabelSchema = z.object({
+export const SignalLabelSchema = z.object({
   session_id: z.string(),
-  judgment: StruggleLabelJudgmentSchema,
+  signal_kind: z.string(),
+  anchor_uuid: z.string(),
+  judgment: SignalLabelJudgmentSchema,
   judged_at: z.iso.datetime(),
   notes: z.string().nullable(),
 })
-export type StruggleLabel = z.infer<typeof StruggleLabelSchema>
+export type SignalLabel = z.infer<typeof SignalLabelSchema>
+
+/**
+ * A single struggle-signal fire with its evidence and any operator-supplied
+ * label. Returned by `GET /api/triage/sessions/:id/signals`. The `evidence`
+ * field is intentionally `unknown` here — the shape is a discriminated union
+ * indexed by `kind`, and the consumer (`SignalEvidence`) narrows it via the
+ * shared `StruggleEvidence` type from `@helios/core`.
+ */
+export const SignalFireSchema = z.object({
+  kind: z.string(),
+  anchor_uuid: z.string(),
+  evidence: z.unknown(),
+  ts_ms: z.number().nullable(),
+  judgment: SignalLabelJudgmentSchema.nullable(),
+})
+export type SignalFire = z.infer<typeof SignalFireSchema>
+
+export const SessionSignalsResponseSchema = z.object({
+  session_id: z.string(),
+  signals: z.array(SignalFireSchema),
+})
+export type SessionSignalsResponse = z.infer<
+  typeof SessionSignalsResponseSchema
+>
 
 export const TriageSessionSchema = z.object({
   session_id: z.string(),
@@ -821,7 +847,6 @@ export const TriageSessionSchema = z.object({
   ended_at: z.string().nullable(),
   score: z.number(),
   score_per_hour: z.number(),
-  judgment: StruggleLabelJudgmentSchema.nullable(),
   by_kind: z.object({
     'duplicate-tool': z.number(),
     'output-collapse': z.number(),

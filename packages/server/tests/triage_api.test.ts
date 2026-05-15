@@ -74,95 +74,150 @@ describe('GET /triage/sessions', () => {
   })
 })
 
-describe('POST /triage/sessions/:id/judge', () => {
+describe('POST /triage/sessions/:id/signals/judge', () => {
+  function judgeBody(extra?: Record<string, unknown>): RequestInit {
+    return {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        signal_kind: 'duplicate-tool',
+        anchor_uuid: 'uuid-a',
+        judgment: 'correct',
+        ...extra,
+      }),
+    }
+  }
+
   test('upserts a new label and returns the saved row', async () => {
     const db = newMemoryDb()
     const app = triageRouter(db)
     const response = await app.fetch(
-      new Request('http://localhost/sessions/abc/judge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ judgment: 'struggle' }),
-      }),
+      new Request('http://localhost/sessions/abc/signals/judge', judgeBody()),
     )
     expect(response.status).toBe(200)
     const body = (await response.json()) as {
       session_id: string
+      signal_kind: string
+      anchor_uuid: string
       judgment: string
       notes: string | null
     }
     expect(body.session_id).toBe('abc')
-    expect(body.judgment).toBe('struggle')
+    expect(body.signal_kind).toBe('duplicate-tool')
+    expect(body.anchor_uuid).toBe('uuid-a')
+    expect(body.judgment).toBe('correct')
     expect(body.notes).toBeNull()
   })
 
-  test('overwrites an existing label on re-judgment', async () => {
+  test('overwrites the same (kind, anchor) on re-judgment', async () => {
     const db = newMemoryDb()
     const app = triageRouter(db)
     await app.fetch(
-      new Request('http://localhost/sessions/abc/judge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ judgment: 'struggle' }),
-      }),
+      new Request('http://localhost/sessions/abc/signals/judge', judgeBody()),
     )
     const second = await app.fetch(
-      new Request('http://localhost/sessions/abc/judge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ judgment: 'not-struggle', notes: 'on review' }),
-      }),
+      new Request(
+        'http://localhost/sessions/abc/signals/judge',
+        judgeBody({ judgment: 'false-positive', notes: 'second look' }),
+      ),
     )
     expect(second.status).toBe(200)
     const body = (await second.json()) as {
       judgment: string
       notes: string | null
     }
-    expect(body.judgment).toBe('not-struggle')
-    expect(body.notes).toBe('on review')
+    expect(body.judgment).toBe('false-positive')
+    expect(body.notes).toBe('second look')
 
-    // Only one row should exist per session_id.
     const count = (
       db
-        .prepare('SELECT COUNT(*) AS n FROM struggle_labels WHERE session_id=?')
-        .get('abc') as { n: number }
+        .prepare(
+          'SELECT COUNT(*) AS n FROM signal_labels WHERE session_id=? AND signal_kind=? AND anchor_uuid=?',
+        )
+        .get('abc', 'duplicate-tool', 'uuid-a') as { n: number }
     ).n
     expect(count).toBe(1)
+  })
+
+  test('keeps different (kind, anchor) labels as separate rows', async () => {
+    const db = newMemoryDb()
+    const app = triageRouter(db)
+    await app.fetch(
+      new Request('http://localhost/sessions/abc/signals/judge', judgeBody()),
+    )
+    await app.fetch(
+      new Request(
+        'http://localhost/sessions/abc/signals/judge',
+        judgeBody({ signal_kind: 'stderr-retry', anchor_uuid: 'uuid-b' }),
+      ),
+    )
+    const count = (
+      db
+        .prepare('SELECT COUNT(*) AS n FROM signal_labels WHERE session_id=?')
+        .get('abc') as { n: number }
+    ).n
+    expect(count).toBe(2)
+  })
+
+  test("accepts empty anchor_uuid for session-aggregate signals", async () => {
+    const db = newMemoryDb()
+    const app = triageRouter(db)
+    const response = await app.fetch(
+      new Request(
+        'http://localhost/sessions/abc/signals/judge',
+        judgeBody({ signal_kind: 'task-reminder', anchor_uuid: '' }),
+      ),
+    )
+    expect(response.status).toBe(200)
   })
 
   test('rejects an invalid judgment value', async () => {
     const db = newMemoryDb()
     const app = triageRouter(db)
     const response = await app.fetch(
-      new Request('http://localhost/sessions/abc/judge', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ judgment: 'maybe' }),
-      }),
+      new Request(
+        'http://localhost/sessions/abc/signals/judge',
+        judgeBody({ judgment: 'maybe' }),
+      ),
     )
     expect(response.status).toBe(400)
   })
 })
 
-describe('DELETE /triage/sessions/:id/judge', () => {
-  test('clears an existing label', async () => {
-    const db = newMemoryDb()
-    const app = triageRouter(db)
-    await app.fetch(
-      new Request('http://localhost/sessions/abc/judge', {
+describe('DELETE /triage/sessions/:id/signals/judge', () => {
+  function postLabel(app: ReturnType<typeof triageRouter>) {
+    return app.fetch(
+      new Request('http://localhost/sessions/abc/signals/judge', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ judgment: 'struggle' }),
+        body: JSON.stringify({
+          signal_kind: 'duplicate-tool',
+          anchor_uuid: 'uuid-a',
+          judgment: 'correct',
+        }),
       }),
     )
+  }
+
+  test('clears a specific (kind, anchor) label', async () => {
+    const db = newMemoryDb()
+    const app = triageRouter(db)
+    await postLabel(app)
     const response = await app.fetch(
-      new Request('http://localhost/sessions/abc/judge', { method: 'DELETE' }),
+      new Request('http://localhost/sessions/abc/signals/judge', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          signal_kind: 'duplicate-tool',
+          anchor_uuid: 'uuid-a',
+        }),
+      }),
     )
     expect(response.status).toBe(204)
     const count = (
-      db
-        .prepare('SELECT COUNT(*) AS n FROM struggle_labels WHERE session_id=?')
-        .get('abc') as { n: number }
+      db.prepare('SELECT COUNT(*) AS n FROM signal_labels').get() as {
+        n: number
+      }
     ).n
     expect(count).toBe(0)
   })
@@ -171,8 +226,13 @@ describe('DELETE /triage/sessions/:id/judge', () => {
     const db = newMemoryDb()
     const app = triageRouter(db)
     const response = await app.fetch(
-      new Request('http://localhost/sessions/missing/judge', {
+      new Request('http://localhost/sessions/missing/signals/judge', {
         method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          signal_kind: 'duplicate-tool',
+          anchor_uuid: 'uuid-x',
+        }),
       }),
     )
     expect(response.status).toBe(204)

@@ -6,6 +6,7 @@ import {
   OUTPUT_COLLAPSE_TOKEN_THRESHOLD,
   SCORE_AMBER_THRESHOLD,
   SCORE_RED_THRESHOLD,
+  type StruggleEvidence,
   type StruggleSignalEvent,
   type StruggleSignalKind,
 } from '@helios/core'
@@ -51,33 +52,38 @@ function scoreTone(total: number): {
   return { text: 'text-status-green', label: 'quiet' }
 }
 
-function summarizeEvidence(signal: StruggleSignalEvent): string {
-  if (signal.evidence.kind === 'duplicate-tool') {
-    return `${shortenToolName(signal.evidence.toolName)} × ${signal.evidence.calls}`
+/**
+ * Render a one-line summary of a signal's evidence, suitable for an
+ * evidence-list row. Accepts the {@link StruggleEvidence} discriminated
+ * union directly so both per-fire surfaces (this card's top-evidence list
+ * and the granular SignalEvidence panel) can call it without synthesising
+ * a wrapper StruggleSignalEvent.
+ */
+export function summarizeEvidence(evidence: StruggleEvidence): string {
+  if (evidence.kind === 'duplicate-tool') {
+    return `${shortenToolName(evidence.toolName)} × ${evidence.calls}`
   }
-  if (signal.evidence.kind === 'stderr-retry') {
-    return `${shortenToolName(signal.evidence.toolName)} retried after error (${signal.evidence.retriesWithinWindow}×)`
+  if (evidence.kind === 'stderr-retry') {
+    return `${shortenToolName(evidence.toolName)} retried after error (${evidence.retriesWithinWindow}×)`
   }
-  if (signal.evidence.kind === 'thinking-spike') {
-    return `${signal.evidence.spikeBytes}B thinking vs ${signal.evidence.baselineBytes}B avg`
+  if (evidence.kind === 'thinking-spike') {
+    return `${evidence.spikeBytes}B thinking vs ${evidence.baselineBytes}B avg`
   }
-  if (signal.evidence.kind === 'time-gap') {
+  if (evidence.kind === 'time-gap') {
     const toolLabel =
-      signal.evidence.toolName === null
-        ? 'tool'
-        : shortenToolName(signal.evidence.toolName)
-    return `${toolLabel} waited ${signal.evidence.gapSeconds}s for reply`
+      evidence.toolName === null ? 'tool' : shortenToolName(evidence.toolName)
+    return `${toolLabel} waited ${evidence.gapSeconds}s for reply`
   }
-  if (signal.evidence.kind === 'plan-mode-no-exit') {
-    return `${signal.evidence.unresolvedEntries} plan entr${signal.evidence.unresolvedEntries === 1 ? 'y' : 'ies'} without exit`
+  if (evidence.kind === 'plan-mode-no-exit') {
+    return `${evidence.unresolvedEntries} plan entr${evidence.unresolvedEntries === 1 ? 'y' : 'ies'} without exit`
   }
-  if (signal.evidence.kind === 'task-reminder') {
-    return `task reminder × ${signal.evidence.fires}`
+  if (evidence.kind === 'task-reminder') {
+    return `task reminder × ${evidence.fires}`
   }
-  if (signal.evidence.kind === 'rare-command') {
-    return `${signal.evidence.matches} rare cmd${signal.evidence.matches === 1 ? '' : 's'} (${signal.evidence.families.join(', ')})`
+  if (evidence.kind === 'rare-command') {
+    return `${evidence.matches} rare cmd${evidence.matches === 1 ? '' : 's'} (${evidence.families.join(', ')})`
   }
-  return `${signal.evidence.consecutiveTurns} turns < ${OUTPUT_COLLAPSE_TOKEN_THRESHOLD} tokens`
+  return `${evidence.consecutiveTurns} turns < ${OUTPUT_COLLAPSE_TOKEN_THRESHOLD} tokens`
 }
 
 export function StruggleCard({ events }: StruggleCardProps) {
@@ -161,9 +167,9 @@ export function StruggleCard({ events }: StruggleCardProps) {
                   <li
                     key={`${signal.kind}-${signal.uuid ?? index}`}
                     className="truncate"
-                    title={summarizeEvidence(signal)}
+                    title={summarizeEvidence(signal.evidence)}
                   >
-                    {summarizeEvidence(signal)}
+                    {summarizeEvidence(signal.evidence)}
                   </li>
                 ))}
               </ul>

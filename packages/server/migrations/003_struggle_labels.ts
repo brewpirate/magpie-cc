@@ -1,19 +1,29 @@
-import {
-  CREATE_STRUGGLE_LABELS_DDL,
-  STRUGGLE_LABELS_INDEX_DDL,
-} from '@helios/core'
 import type { Migration } from 'zqlite'
 
 /**
- * Ground-truth labels for struggle-detection calibration. One label per
- * session (operator judgment: struggle / not-struggle / unclear). Tier 2.5
- * calibration fits the engine's weights and thresholds against these
- * labels — without them every threshold choice stays folklore.
+ * Session-level struggle labels (DROPPED in migration 004).
  *
- * Idempotent: `IF NOT EXISTS` everywhere, so re-applying on a migrated DB
- * is a no-op.
+ * Originally created a `struggle_labels` table for one judgment per session.
+ * Migration 004 drops this table and replaces it with per-fire
+ * `signal_labels` after the session-level granularity proved too coarse
+ * for Tier 2.5 calibration.
+ *
+ * DDL is inlined here (rather than imported from `@helios/core`) because
+ * the source `struggle-labels.ts` module no longer exists. This migration
+ * stays in the chain so previously-applied DBs report the correct
+ * `schema_version` history.
  */
 export const struggleLabels: Migration = {
   version: 3,
-  up: [CREATE_STRUGGLE_LABELS_DDL, ...STRUGGLE_LABELS_INDEX_DDL],
+  up: [
+    `CREATE TABLE IF NOT EXISTS struggle_labels (
+      session_id TEXT NOT NULL,
+      judgment TEXT NOT NULL,
+      judged_at TEXT NOT NULL,
+      notes TEXT,
+      PRIMARY KEY (session_id)
+    )`,
+    'CREATE INDEX IF NOT EXISTS idx_struggle_labels_judgment ON struggle_labels(judgment)',
+    'CREATE INDEX IF NOT EXISTS idx_struggle_labels_judged_at ON struggle_labels(judged_at)',
+  ],
 }
