@@ -48,10 +48,15 @@ only sensible first step.
 
 ## Helios-specific landmines
 
-1. **`@homebridge/node-pty-prebuilt-multiarch`** (terminal feature) —
-   native N-API with per-platform prebuilds. Electrobun's docs do not
-   explicitly cover N-API binary bundling plus macOS codesigning and
-   notarization. Highest-risk piece; spike before committing.
+1. **PTY for the terminal feature** — uses Bun's built-in
+   `Bun.spawn({ terminal: { ... } })` API (Bun ≥ 1.3.5), not node-pty.
+   In-runtime, no native module to bundle. ✅
+   The `@homebridge/node-pty-prebuilt-multiarch` line in
+   `package.json` `trustedDependencies` is stale and should be removed
+   (separate cleanup).
+   POSIX-only caveat applies: Bun's PTY API is Linux/macOS only, so the
+   Windows desktop build would need to disable the terminal route or
+   pull in `bun-pty` (Rust FFI prebuilt) to fill the gap.
 2. **`bun:sqlite`** — runs natively in the Bun main process. ✅
 3. **Static file serving** — `serveStatic({ root: '../dashboard/dist' })`
    resolves with `import.meta.url`. Inside the Electrobun app bundle the
@@ -79,17 +84,16 @@ strictly tighter.
 Treat this as a packaging spike on a separate branch, not a bundler
 swap. Concrete first step: throwaway Electrobun shell around the
 existing server (Option A), keep `Bun.serve` and the React SPA as
-today, point the webview at `http://127.0.0.1:8765`, and verify three
+today, point the webview at `http://127.0.0.1:8765`, and verify two
 things:
 
 1. The shell window loads the dashboard end-to-end (SSE, WS, API).
-2. `@homebridge/node-pty-prebuilt-multiarch` survives `bun build:release`
-   on mac and linux without manual signing gymnastics.
-3. Bundle size and cold start are within target (≤30 MB, <500 ms).
+2. Bundle size and cold start are within target (≤30 MB, <500 ms).
 
-If all three pass, decide whether the desktop app supplants or
-supplements `cc start`. If (2) fails, either drop the terminal feature
-in the desktop build or abandon Electrobun.
+If both pass, decide whether the desktop app supplants or supplements
+`cc start`. Windows support is a separate question — the terminal
+route relies on Bun's POSIX-only PTY API and would need to be disabled
+or backed by `bun-pty` for a Windows build.
 
 ## Not in scope for this spike
 
