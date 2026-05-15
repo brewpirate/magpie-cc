@@ -42,9 +42,12 @@ export function statusRouter(): OpenAPIHono {
   app.openapi(getClaudeStatus, async (c) => {
     const response = await fetch(CLAUDE_STATUS_URL).catch(() => null)
     if (!response?.ok) return c.json({ error: 'upstream unavailable' }, 502)
-    const data = await response.json().catch(() => null)
-    if (!data) return c.json({ error: 'invalid upstream response' }, 502)
-    return c.json(data, 200)
+    const raw = await response.json().catch(() => null)
+    if (!raw) return c.json({ error: 'invalid upstream response' }, 502)
+    const parsed = ClaudeStatusResponse.safeParse(raw)
+    if (!parsed.success)
+      return c.json({ error: 'upstream shape mismatch' }, 502)
+    return c.json(parsed.data, 200)
   })
 
   return app

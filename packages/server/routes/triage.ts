@@ -3,7 +3,6 @@ import {
   ErrorSchema,
   type StruggleScore,
   type StruggleSignalKind,
-  type StruggleSourceEvent,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { Database } from 'bun:sqlite'
@@ -125,7 +124,10 @@ export function triageRouter(db: Database): OpenAPIHono {
       const result = readSession(db, row.session_id)
       if (!result) continue
       const score = computeStruggleScore(
-        result.events as unknown as readonly StruggleSourceEvent[],
+        result.events.map((event) => ({
+          uuid: event.uuid,
+          message: event.message,
+        })),
       )
       if (score.total < 1) continue
       ranked.push({ row, score })

@@ -86,6 +86,12 @@ export const STRUGGLE_WEIGHTS: Record<StruggleSignalKind, number> = {
   'stderr-retry': 2,
 }
 
+/** Score at or above which a session is shown in amber on the triage/struggle UI. */
+export const SCORE_AMBER_THRESHOLD = 3
+
+/** Score at or above which a session is shown in red on the triage/struggle UI. */
+export const SCORE_RED_THRESHOLD = 8
+
 /** Minimum consecutive low-output turns before S5 fires. */
 export const OUTPUT_COLLAPSE_MIN_RUN = 3
 

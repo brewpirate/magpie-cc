@@ -4,6 +4,8 @@ import { shortenToolName } from '@/lib/format'
 import {
   computeStruggleScore,
   OUTPUT_COLLAPSE_TOKEN_THRESHOLD,
+  SCORE_AMBER_THRESHOLD,
+  SCORE_RED_THRESHOLD,
   type StruggleSignalEvent,
   type StruggleSignalKind,
 } from '@helios/core'
@@ -27,9 +29,6 @@ const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
   'output-collapse': 'Output-token collapse',
   'stderr-retry': 'Stderr-then-retry',
 }
-
-const SCORE_AMBER_THRESHOLD = 3
-const SCORE_RED_THRESHOLD = 8
 
 const EVIDENCE_DISPLAY_LIMIT = 3
 

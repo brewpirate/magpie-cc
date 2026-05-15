@@ -1,3 +1,4 @@
+import { SCORE_AMBER_THRESHOLD, SCORE_RED_THRESHOLD } from '@helios/core'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { useTriageSessions } from '@/hooks/useQueries'
 import { fmtSpan, relTime, shortCwd } from '@/lib/format'
@@ -15,9 +16,6 @@ export const Route = createFileRoute('/triage')({
   }),
   component: TriagePage,
 })
-
-const SCORE_AMBER_THRESHOLD = 3
-const SCORE_RED_THRESHOLD = 8
 
 function toneFor(score: number): {
   text: string

@@ -10,10 +10,10 @@ import {
   useAccountsVersion,
   useCurrentIdentity,
   useSummary,
+  useSwitchAccount,
   useUsageLimits,
 } from '@/hooks/useQueries'
 import type { ClaudeAccount } from '@/lib/api'
-import { api } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 
 function relTime(ts: string | null): string | null {
@@ -192,8 +192,7 @@ export function AccountSwitcherCard() {
   const { data: usage } = useUsageLimits()
   const { data: versionData } = useAccountsVersion()
   const queryClient = useQueryClient()
-  const [switching, setSwitching] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const switchAccount = useSwitchAccount()
   const [switched, setSwitched] = useState(false)
   const [modalOpen, setModalOpen] = useState(false)
   const [refreshing, setRefreshing] = useState(false)
@@ -231,18 +230,12 @@ export function AccountSwitcherCard() {
       )
     )
       return
-    setSwitching(id)
-    setError(null)
-    setSwitched(false)
     try {
-      await api.switchAccount(id)
-      await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      await switchAccount.mutateAsync(id)
       setSwitched(true)
       setTimeout(() => setSwitched(false), 8_000)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setSwitching(null)
+    } catch {
+      // switchAccount.error carries the error; no local state needed
     }
   }
 
@@ -450,8 +443,10 @@ export function AccountSwitcherCard() {
               </div>
             )}
 
-            {error && (
-              <p className="mx-6 font-mono text-status-red text-xs">{error}</p>
+            {switchAccount.error && (
+              <p className="mx-6 font-mono text-status-red text-xs">
+                {switchAccount.error.message}
+              </p>
             )}
 
             {hasOtherAccounts && (
@@ -473,9 +468,11 @@ export function AccountSwitcherCard() {
         <AccountSwitcherModal
           accounts={accounts}
           active={active}
-          switching={switching}
+          switching={
+            switchAccount.isPending ? (switchAccount.variables ?? null) : null
+          }
           switched={switched}
-          error={error}
+          error={switchAccount.error?.message ?? null}
           onSwitch={handleSwitch}
           onClose={() => setModalOpen(false)}
         />

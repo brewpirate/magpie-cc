@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, type TokensQuery, type TokensSort } from '@/lib/api'
+import type { ImportAccountBody } from '@/lib/schemas'
 import { hookFor } from './use-query-factory'
 
 export const useHealth = hookFor({
@@ -289,6 +290,7 @@ export const useAccounts = hookFor({
   queryKey: 'accounts',
   queryFn: api.accounts,
   refetchInterval: 30_000,
+  staleTime: 0,
 })
 
 export const useAccountsVersion = hookFor({
@@ -496,5 +498,55 @@ export function useDeleteTag() {
       qc.invalidateQueries({ queryKey: ['sessions'] })
       qc.invalidateQueries({ queryKey: ['liveSessions'] })
     },
+  })
+}
+
+// ── Accounts mutations ─────────────────────────────────────────────────────
+
+function invalidateAccounts(qc: ReturnType<typeof useQueryClient>) {
+  return qc.invalidateQueries({ queryKey: ['accounts'] })
+}
+
+/** Switches the active Claude account. Invalidates the accounts list. */
+export function useSwitchAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.switchAccount(id),
+    onSuccess: () => invalidateAccounts(qc),
+  })
+}
+
+/** Saves account metadata changes. Invalidates the accounts list. */
+export function usePatchAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (args: {
+      id: string
+      identifier: string
+      username: string
+      description: string
+    }) => {
+      const { id, ...fields } = args
+      return api.patchAccount(id, fields)
+    },
+    onSuccess: () => invalidateAccounts(qc),
+  })
+}
+
+/** Deletes an account. Invalidates the accounts list. */
+export function useDeleteAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (id: string) => api.deleteAccount(id),
+    onSuccess: () => invalidateAccounts(qc),
+  })
+}
+
+/** Imports a new account from raw credentials JSON. Invalidates the accounts list. */
+export function useImportAccount() {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (body: ImportAccountBody) => api.importAccount(body),
+    onSuccess: () => invalidateAccounts(qc),
   })
 }
