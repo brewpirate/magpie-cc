@@ -6,7 +6,7 @@ import {
   OUTPUT_COLLAPSE_TOKEN_THRESHOLD,
   type StruggleSignalEvent,
   type StruggleSignalKind,
-} from '@/lib/struggle'
+} from '@helios/core'
 
 /**
  * Surfaces three struggle signals (duplicate tool calls, tool errors,

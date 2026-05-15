@@ -1,10 +1,16 @@
 import { describe, expect, test } from 'bun:test'
-import type { SessionEvent } from '../src/lib/api'
 import {
   computeStruggleScore,
   DUPLICATE_TOOL_WINDOW_EVENTS,
   STRUGGLE_WEIGHTS,
-} from '../src/lib/struggle'
+  type StruggleSourceEvent,
+} from '@helios/core'
+
+type SessionEvent = StruggleSourceEvent & {
+  type: string
+  event_index: number
+  byte_offset: number
+}
 
 /**
  * Synthetic event helpers — keep the test inputs small and obvious. Real
@@ -85,7 +91,6 @@ function assistantTurnEvent(outputTokens: number): SessionEvent {
       role: 'assistant',
       content: [{ type: 'text', text: '...' }],
       usage: {
-        input_tokens: 100,
         output_tokens: outputTokens,
       },
     },

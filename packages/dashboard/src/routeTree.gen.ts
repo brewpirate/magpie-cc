@@ -9,6 +9,7 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TriageRouteImport } from './routes/triage'
 import { Route as TokensRouteImport } from './routes/tokens'
 import { Route as TerminalRouteImport } from './routes/terminal'
 import { Route as TasksRouteImport } from './routes/tasks'
@@ -26,6 +27,11 @@ import { Route as SessionsIdRouteImport } from './routes/sessions/$id'
 import { Route as ProjectsHashRouteImport } from './routes/projects/$hash'
 import { Route as SessionsIdEventsRouteImport } from './routes/sessions/$id_.events'
 
+const TriageRoute = TriageRouteImport.update({
+  id: '/triage',
+  path: '/triage',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const TokensRoute = TokensRouteImport.update({
   id: '/tokens',
   path: '/tokens',
@@ -119,6 +125,7 @@ export interface FileRoutesByFullPath {
   '/tasks': typeof TasksRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
+  '/triage': typeof TriageRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/projects/': typeof ProjectsIndexRoute
@@ -136,6 +143,7 @@ export interface FileRoutesByTo {
   '/tasks': typeof TasksRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
+  '/triage': typeof TriageRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/projects': typeof ProjectsIndexRoute
@@ -155,6 +163,7 @@ export interface FileRoutesById {
   '/tasks': typeof TasksRoute
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
+  '/triage': typeof TriageRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/projects/': typeof ProjectsIndexRoute
@@ -175,6 +184,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/terminal'
     | '/tokens'
+    | '/triage'
     | '/projects/$hash'
     | '/sessions/$id'
     | '/projects/'
@@ -192,6 +202,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/terminal'
     | '/tokens'
+    | '/triage'
     | '/projects/$hash'
     | '/sessions/$id'
     | '/projects'
@@ -210,6 +221,7 @@ export interface FileRouteTypes {
     | '/tasks'
     | '/terminal'
     | '/tokens'
+    | '/triage'
     | '/projects/$hash'
     | '/sessions/$id'
     | '/projects/'
@@ -229,6 +241,7 @@ export interface RootRouteChildren {
   TasksRoute: typeof TasksRoute
   TerminalRoute: typeof TerminalRoute
   TokensRoute: typeof TokensRoute
+  TriageRoute: typeof TriageRoute
   SessionsIdRoute: typeof SessionsIdRoute
   SessionsIndexRoute: typeof SessionsIndexRoute
   SessionsIdEventsRoute: typeof SessionsIdEventsRoute
@@ -236,6 +249,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/triage': {
+      id: '/triage'
+      path: '/triage'
+      fullPath: '/triage'
+      preLoaderRoute: typeof TriageRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/tokens': {
       id: '/tokens'
       path: '/tokens'
@@ -377,6 +397,7 @@ const rootRouteChildren: RootRouteChildren = {
   TasksRoute: TasksRoute,
   TerminalRoute: TerminalRoute,
   TokensRoute: TokensRoute,
+  TriageRoute: TriageRoute,
   SessionsIdRoute: SessionsIdRoute,
   SessionsIndexRoute: SessionsIndexRoute,
   SessionsIdEventsRoute: SessionsIdEventsRoute,

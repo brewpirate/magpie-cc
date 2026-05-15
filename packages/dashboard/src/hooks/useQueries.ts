@@ -213,6 +213,18 @@ const skillsQuery = hookFor<
 export const useSkills = (params?: Record<string, string>) =>
   skillsQuery(params)
 
+const triageQuery = hookFor<
+  [Record<string, string> | undefined],
+  Awaited<ReturnType<typeof api.triageSessions>>
+>({
+  queryKey: 'triageSessions',
+  queryFn: (params) => api.triageSessions(params),
+  // Each call cold-reads up to {limit} JSONLs server-side; revalidate sparingly.
+  staleTime: 30_000,
+})
+export const useTriageSessions = (params?: Record<string, string>) =>
+  triageQuery(params)
+
 const tasksQuery = hookFor<
   [Record<string, string> | undefined],
   Awaited<ReturnType<typeof api.tasks>>

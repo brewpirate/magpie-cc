@@ -14,7 +14,22 @@
  * Reference: docs/plans/struggle-detection-v1.md, GitHub issue #18.
  */
 
-import type { SessionEvent } from '@/lib/api'
+/**
+ * Structural input shape — both the dashboard's `SessionEvent` and the
+ * server's `ParsedEvent` satisfy this without an explicit dep. The engine
+ * only ever reads these four fields, so keeping the contract minimal makes
+ * the cross-package boundary cheap.
+ */
+export interface StruggleSourceEvent {
+  uuid?: string
+  message?: {
+    role?: string
+    content?: unknown
+    usage?: {
+      output_tokens?: number
+    }
+  }
+}
 
 export type StruggleSignalKind =
   | 'duplicate-tool'
@@ -164,13 +179,14 @@ interface ClusterState {
  * the latter is the signal we actually care about.
  */
 function detectDuplicateTools(
-  events: readonly SessionEvent[],
+  events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {
   const active = new Map<string, ClusterState>()
   const signals: StruggleSignalEvent[] = []
 
   for (let index = 0; index < events.length; index++) {
     const event = events[index]
+    if (!event) continue
     const content = event.message?.content
     if (!Array.isArray(content)) continue
     for (const block of content) {
@@ -217,7 +233,7 @@ function detectDuplicateTools(
 }
 
 function detectToolErrors(
-  events: readonly SessionEvent[],
+  events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {
   const signals: StruggleSignalEvent[] = []
   for (const event of events) {
@@ -241,7 +257,7 @@ function detectToolErrors(
 }
 
 function detectOutputCollapse(
-  events: readonly SessionEvent[],
+  events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {
   const signals: StruggleSignalEvent[] = []
   let runLength = 0
@@ -295,7 +311,7 @@ function detectOutputCollapse(
  * Tool errors and output collapses count per-occurrence.
  */
 export function computeStruggleScore(
-  events: readonly SessionEvent[],
+  events: readonly StruggleSourceEvent[],
 ): StruggleScore {
   const byKind: Record<StruggleSignalKind, number> = {
     'duplicate-tool': 0,
