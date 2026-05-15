@@ -218,12 +218,12 @@ function detectDuplicateTools(
       const key = toolCallKey(name, block.input)
       const cluster = active.get(key)
       const withinWindow =
-        cluster != null &&
+        cluster !== undefined &&
         index - cluster.lastIndex <= DUPLICATE_TOOL_WINDOW_EVENTS
-      if (cluster && withinWindow) {
+      if (cluster !== undefined && withinWindow) {
         cluster.count += 1
         cluster.lastIndex = index
-        if (cluster.signal == null) {
+        if (cluster.signal === null) {
           const signal: StruggleSignalEvent = {
             kind: 'duplicate-tool',
             uuid: cluster.startUuid,
