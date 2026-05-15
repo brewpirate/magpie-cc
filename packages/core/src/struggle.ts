@@ -12,6 +12,7 @@
  *  - S7  task-reminder        — ≥N task_reminder attachments in a session
  *  - S10 cache-read-dropoff   — sustained cache_read_input_tokens shrinkage
  *  - S19 time-gap             — wall-clock gap > N seconds between tool_use and reply
+ *  - S20 rare-command         — recovery / archaeology / desperation Bash invocations
  *
  * Weights are guesses (see {@link STRUGGLE_WEIGHTS}); the plan calls for
  * data-driven recalibration once a correlation endpoint exists. Until then,
@@ -63,6 +64,7 @@ export type StruggleSignalKind =
   | 'plan-mode-no-exit'
   | 'task-reminder'
   | 'cache-read-dropoff'
+  | 'rare-command'
 
 /** Evidence payloads per signal, discriminated by `kind`. */
 export type StruggleEvidence =
@@ -115,6 +117,15 @@ export type StruggleEvidence =
       /** Final cache_read_input_tokens at the bottom of the slide. */
       lastCacheRead: number
     }
+  | {
+      kind: 'rare-command'
+      /** Distinct rare-command families that fired (e.g. ['git-recovery']). */
+      families: readonly string[]
+      /** Total matches across all families. */
+      matches: number
+      /** Up to N example commands as evidence; redacted/shortened. */
+      examples: readonly string[]
+    }
 
 export interface StruggleSignalEvent {
   kind: StruggleSignalKind
@@ -143,6 +154,7 @@ export const STRUGGLE_WEIGHTS: Record<StruggleSignalKind, number> = {
   'plan-mode-no-exit': 2,
   'task-reminder': 1,
   'cache-read-dropoff': 1,
+  'rare-command': 2,
 }
 
 /** Score at or above which a session is shown in amber on the triage/struggle UI. */
@@ -218,6 +230,63 @@ export const TASK_REMINDER_MIN_FIRES = 2
  * turns" — a sustained slide, not single-turn noise.
  */
 export const CACHE_DROPOFF_MIN_RUN = 3
+
+/**
+ * Minimum rare-command matches in a session before S20 fires. The detector
+ * is a hand-curated list of "recovery / archaeology / desperation" patterns
+ * (see {@link RARE_COMMAND_PATTERNS}); ≥ 2 hits distinguish "reached for one
+ * recovery tool" (often legitimate) from "the agent is flailing across the
+ * long tail of its vocabulary" (struggle).
+ *
+ * v1 uses a hand-curated list. v2 should derive rarity from a corpus
+ * baseline once calibration (#30) has enough data — that converts the
+ * principle from "deviation from a curated list" to "deviation from the
+ * agent's own typical vocabulary."
+ */
+export const RARE_COMMAND_MIN_MATCHES = 2
+
+/** Maximum example commands carried in the signal evidence for display. */
+const RARE_COMMAND_EXAMPLE_LIMIT = 3
+/** Maximum chars per example, so long Bash one-liners don't bloat the payload. */
+const RARE_COMMAND_EXAMPLE_MAX_LENGTH = 80
+
+/**
+ * Hand-curated patterns for v1 of the rare-command detector (S20). Each
+ * entry is a substring/regex match against a Bash tool_use input's
+ * `command` field, plus the family the match belongs to. The family is
+ * carried into the evidence so the UI/calibration can see which class of
+ * recovery is firing.
+ *
+ * Negative-lookaheads matter where read-only inspection variants share
+ * the keyword with a state-changing form — e.g. `git stash list` and
+ * `git stash show` are checks, not recovery, and shouldn't fire.
+ */
+const RARE_COMMAND_PATTERNS: ReadonlyArray<{
+  pattern: RegExp
+  family: string
+}> = [
+  // git recovery / archaeology
+  { pattern: /\bgit\s+reflog(?!\s+show)\b/u, family: 'git-recovery' },
+  { pattern: /\bgit\s+fsck\b/u, family: 'git-recovery' },
+  { pattern: /\bgit\s+stash(?!\s+(list|show))\b/u, family: 'git-state' },
+  { pattern: /\bgit\s+reset\s+--hard\b/u, family: 'git-recovery' },
+  { pattern: /\bgit\s+filter-branch\b/u, family: 'git-recovery' },
+  { pattern: /\bgit\s+cat-file\b/u, family: 'git-archaeology' },
+  { pattern: /\bgit\s+checkout-index\b/u, family: 'git-archaeology' },
+  { pattern: /\bgit\s+update-ref\b/u, family: 'git-recovery' },
+  { pattern: /\bgit\s+cherry-pick\s+--abort\b/u, family: 'git-recovery' },
+  // process recovery
+  { pattern: /\bkill\s+-9\b/u, family: 'process-recovery' },
+  { pattern: /\bpkill\b/u, family: 'process-recovery' },
+  // dependency desperation
+  { pattern: /--force-reinstall\b/u, family: 'dep-desperation' },
+  { pattern: /--legacy-peer-deps\b/u, family: 'dep-desperation' },
+  { pattern: /\brm\s+-rf\s+node_modules\b/u, family: 'dep-desperation' },
+  // investigation deep dives
+  { pattern: /\bstrace\b/u, family: 'investigation' },
+  { pattern: /\bdtruss\b/u, family: 'investigation' },
+  { pattern: /\blsof\b/u, family: 'investigation' },
+]
 
 interface ToolUseBlock {
   type: 'tool_use'
@@ -727,6 +796,63 @@ function detectCacheReadDropoff(
   return signals
 }
 
+/**
+ * S20 rare-command — scans `Bash` tool_use inputs for substrings matching
+ * the curated {@link RARE_COMMAND_PATTERNS} list (recovery / archaeology /
+ * desperation tooling). Fires once per session when ≥ {@link
+ * RARE_COMMAND_MIN_MATCHES} matches accumulate, regardless of family.
+ *
+ * v1 uses a hand-curated list. The generalized principle — "deviation from
+ * the agent's typical vocabulary" — eventually wants corpus-derived rarity
+ * scores instead of a fixed list. That's a calibration follow-up.
+ */
+function detectRareCommand(
+  events: readonly StruggleSourceEvent[],
+): StruggleSignalEvent[] {
+  const families = new Set<string>()
+  const examples: string[] = []
+  let matches = 0
+  let firstUuid: string | null = null
+
+  for (const event of events) {
+    const content = event.message?.content
+    if (!Array.isArray(content)) continue
+    for (const block of content) {
+      if (!isToolUseBlock(block)) continue
+      if (block.name !== 'Bash') continue
+      const input = block.input as { command?: unknown } | undefined
+      const command = input?.command
+      if (typeof command !== 'string' || command.length === 0) continue
+      for (const { pattern, family } of RARE_COMMAND_PATTERNS) {
+        if (!pattern.test(command)) continue
+        matches += 1
+        families.add(family)
+        if (firstUuid === null) firstUuid = event.uuid ?? null
+        if (examples.length < RARE_COMMAND_EXAMPLE_LIMIT) {
+          examples.push(command.slice(0, RARE_COMMAND_EXAMPLE_MAX_LENGTH))
+        }
+        // One match per command is enough — don't double-count if a single
+        // line happens to hit two patterns.
+        break
+      }
+    }
+  }
+
+  if (matches < RARE_COMMAND_MIN_MATCHES) return []
+  return [
+    {
+      kind: 'rare-command',
+      uuid: firstUuid,
+      evidence: {
+        kind: 'rare-command',
+        families: [...families].sort(),
+        matches,
+        examples,
+      },
+    },
+  ]
+}
+
 function detectOutputCollapse(
   events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {
@@ -794,6 +920,7 @@ export function computeStruggleScore(
     'plan-mode-no-exit': 0,
     'task-reminder': 0,
     'cache-read-dropoff': 0,
+    'rare-command': 0,
   }
   const all: StruggleSignalEvent[] = [
     ...detectDuplicateTools(events),
@@ -805,6 +932,7 @@ export function computeStruggleScore(
     ...detectPlanModeNoExit(events),
     ...detectTaskReminder(events),
     ...detectCacheReadDropoff(events),
+    ...detectRareCommand(events),
   ]
   for (const signal of all) byKind[signal.kind] += 1
   let total = 0

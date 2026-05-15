@@ -56,6 +56,9 @@ function formatBreakdown(session: TriageSession): string {
   if (session.by_kind['cache-read-dropoff'] > 0) {
     parts.push(`cache ${session.by_kind['cache-read-dropoff']}`)
   }
+  if (session.by_kind['rare-command'] > 0) {
+    parts.push(`rare ${session.by_kind['rare-command']}`)
+  }
   if (session.by_kind['output-collapse'] > 0) {
     parts.push(`out ${session.by_kind['output-collapse']}`)
   }
