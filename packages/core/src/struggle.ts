@@ -14,7 +14,22 @@
  * Reference: docs/plans/struggle-detection-v1.md, GitHub issue #18.
  */
 
-import type { SessionEvent } from '@/lib/api'
+/**
+ * Structural input shape — both the dashboard's `SessionEvent` and the
+ * server's `ParsedEvent` satisfy this without an explicit dep. The engine
+ * only ever reads these four fields, so keeping the contract minimal makes
+ * the cross-package boundary cheap.
+ */
+export interface StruggleSourceEvent {
+  uuid?: string
+  message?: {
+    role?: string
+    content?: unknown
+    usage?: {
+      output_tokens?: number
+    }
+  }
+}
 
 export type StruggleSignalKind =
   | 'duplicate-tool'
@@ -71,6 +86,15 @@ export const OUTPUT_COLLAPSE_TOKEN_THRESHOLD = 50
 
 /** Maximum bytes of a tool-result content snippet kept for evidence display. */
 const TOOL_ERROR_SNIPPET_MAX_LENGTH = 120
+
+/**
+ * Event-index span within which two identical tool_use blocks count as the
+ * same "cluster" for S1. A tight retry loop fires; a coincidental repeat
+ * across a long session does not. 20 events is roughly 5 assistant turns
+ * once user/tool_result rows are interleaved — see the plan doc for the
+ * derivation.
+ */
+export const DUPLICATE_TOOL_WINDOW_EVENTS = 20
 
 interface ToolUseBlock {
   type: 'tool_use'
@@ -133,22 +157,36 @@ function toolCallKey(toolName: string, input: unknown): string {
   return `${toolName}|${JSON.stringify(input ?? null)}`
 }
 
+interface ClusterState {
+  toolName: string
+  lastIndex: number
+  startUuid: string | null
+  count: number
+  /** When the cluster has fired, this is the live signal whose call count
+   *  we mutate on every additional hit so the UI reflects the final size. */
+  signal: StruggleSignalEvent | null
+}
+
 /**
- * v1 simplification: whole-session dedup, not a rolling window. A
- * `(name, input)` pair repeated at minute 1 and minute 60 counts the same
- * as a tight retry loop. The plan calls for a rolling 5-turn window with
- * suppress-until-exit semantics; we ship the simpler version first and
- * upgrade once we've seen what kinds of duplicates actually appear in real
- * sessions. Recorded in docs/plans/struggle-detection-v1.md.
+ * Rolling-window dedup: fires once per *contiguous* cluster of identical
+ * `(tool, input)` calls. A cluster is a chain where each repeat lands within
+ * {@link DUPLICATE_TOOL_WINDOW_EVENTS} of the previous one. The same key can
+ * fire multiple times in a session if separate retry bursts happen far
+ * apart.
+ *
+ * This replaces v1's whole-session dedup, which conflated "two identical
+ * Bash calls 4 hours apart" with "tight retry loop" — the former is noise,
+ * the latter is the signal we actually care about.
  */
 function detectDuplicateTools(
-  events: readonly SessionEvent[],
+  events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {
-  const groups = new Map<
-    string,
-    { toolName: string; count: number; firstUuid: string | null }
-  >()
-  for (const event of events) {
+  const active = new Map<string, ClusterState>()
+  const signals: StruggleSignalEvent[] = []
+
+  for (let index = 0; index < events.length; index++) {
+    const event = events[index]
+    if (!event) continue
     const content = event.message?.content
     if (!Array.isArray(content)) continue
     for (const block of content) {
@@ -156,37 +194,46 @@ function detectDuplicateTools(
       const name = block.name
       if (typeof name !== 'string' || name.length === 0) continue
       const key = toolCallKey(name, block.input)
-      const existing = groups.get(key)
-      if (existing) {
-        existing.count += 1
+      const cluster = active.get(key)
+      const withinWindow =
+        cluster !== undefined &&
+        index - cluster.lastIndex <= DUPLICATE_TOOL_WINDOW_EVENTS
+      if (cluster !== undefined && withinWindow) {
+        cluster.count += 1
+        cluster.lastIndex = index
+        if (cluster.signal === null) {
+          const signal: StruggleSignalEvent = {
+            kind: 'duplicate-tool',
+            uuid: cluster.startUuid,
+            evidence: {
+              kind: 'duplicate-tool',
+              toolName: cluster.toolName,
+              inputHash: key,
+              calls: cluster.count,
+            },
+          }
+          signals.push(signal)
+          cluster.signal = signal
+        } else if (cluster.signal.evidence.kind === 'duplicate-tool') {
+          cluster.signal.evidence.calls = cluster.count
+        }
       } else {
-        groups.set(key, {
+        active.set(key, {
           toolName: name,
+          lastIndex: index,
+          startUuid: event.uuid ?? null,
           count: 1,
-          firstUuid: event.uuid ?? null,
+          signal: null,
         })
       }
     }
   }
-  const signals: StruggleSignalEvent[] = []
-  for (const [key, group] of groups) {
-    if (group.count < 2) continue
-    signals.push({
-      kind: 'duplicate-tool',
-      uuid: group.firstUuid,
-      evidence: {
-        kind: 'duplicate-tool',
-        toolName: group.toolName,
-        inputHash: key,
-        calls: group.count,
-      },
-    })
-  }
+
   return signals
 }
 
 function detectToolErrors(
-  events: readonly SessionEvent[],
+  events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {
   const signals: StruggleSignalEvent[] = []
   for (const event of events) {
@@ -210,7 +257,7 @@ function detectToolErrors(
 }
 
 function detectOutputCollapse(
-  events: readonly SessionEvent[],
+  events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {
   const signals: StruggleSignalEvent[] = []
   let runLength = 0
@@ -264,7 +311,7 @@ function detectOutputCollapse(
  * Tool errors and output collapses count per-occurrence.
  */
 export function computeStruggleScore(
-  events: readonly SessionEvent[],
+  events: readonly StruggleSourceEvent[],
 ): StruggleScore {
   const byKind: Record<StruggleSignalKind, number> = {
     'duplicate-tool': 0,

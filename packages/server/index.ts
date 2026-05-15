@@ -45,6 +45,7 @@ import { otelRouter } from './routes/otel'
 import { projectsRouter } from './routes/projects'
 import { schedulesRouter } from './routes/schedules'
 import { sessionsRouter } from './routes/sessions'
+import { triageRouter } from './routes/triage'
 import { skillsRouter } from './routes/skills'
 import { tagsRouter } from './routes/tags'
 import { tasksRouter } from './routes/tasks'
@@ -117,6 +118,7 @@ api.route('/', obs)
 // Sessions (/sessions/*, summary, sync)
 api.route('/sessions', sessionsRouter(db, dispatcher))
 api.route('/projects', projectsRouter(db))
+api.route('/triage', triageRouter(db))
 // Top-level endpoints that sessionsRouter exposes at sub-paths need re-mounting
 // /api/summary lives in sessionsRouter as GET /summary — access via /api/sessions/summary
 // but spec wants /api/summary, so we re-expose it here:

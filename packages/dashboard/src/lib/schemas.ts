@@ -669,3 +669,23 @@ export const LoggingConfigSchema = z.object({
   filePath: z.string().nullable(),
 })
 export type LoggingConfig = z.infer<typeof LoggingConfigSchema>
+
+export const TriageSessionSchema = z.object({
+  session_id: z.string(),
+  cwd: z.string().nullable(),
+  started_at: z.string().nullable(),
+  ended_at: z.string().nullable(),
+  score: z.number(),
+  by_kind: z.object({
+    'duplicate-tool': z.number(),
+    'tool-error': z.number(),
+    'output-collapse': z.number(),
+  }),
+})
+export type TriageSession = z.infer<typeof TriageSessionSchema>
+
+export const TriageResponseSchema = z.object({
+  sessions: z.array(TriageSessionSchema),
+  scanned: z.number(),
+})
+export type TriageResponse = z.infer<typeof TriageResponseSchema>

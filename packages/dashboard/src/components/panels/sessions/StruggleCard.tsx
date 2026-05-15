@@ -6,16 +6,18 @@ import {
   OUTPUT_COLLAPSE_TOKEN_THRESHOLD,
   type StruggleSignalEvent,
   type StruggleSignalKind,
-} from '@/lib/struggle'
+} from '@helios/core'
 
 /**
- * Surfaces three struggle signals (duplicate tool calls, tool errors,
- * output-token collapse) and a composite score for the current session.
- * Engine lives in `@/lib/struggle`; this component is pure presentation.
+ * Surfaces struggle signals and a composite score for the current session.
+ * Engine lives in `@helios/core`; this component is pure presentation.
  *
- * No interaction in v1 — the value is the at-a-glance glance, not a
- * drill-down. If the surface earns clicks, evidence rows can become links
- * to the events log later.
+ * Top-evidence list is intentionally compressed: signals are sorted by
+ * "size" (call count for duplicates, 1 otherwise) and then deduped by tool
+ * name for duplicate/retry signals, and by kind for the rest. That means a
+ * session with 10 distinct tool errors shows one summary row, not ten —
+ * the per-kind count row above already carries the "10" so the evidence
+ * list stays diverse. Drill-down to individual events is a follow-up.
  */
 export interface StruggleCardProps {
   events: readonly SessionEvent[]
@@ -62,16 +64,27 @@ export function StruggleCard({ events }: StruggleCardProps) {
   const tone = scoreTone(score.total)
 
   const topEvidence = useMemo(() => {
-    return score.events
-      .slice()
-      .sort((a, b) => {
-        const aCalls =
-          a.evidence.kind === 'duplicate-tool' ? a.evidence.calls : 1
-        const bCalls =
-          b.evidence.kind === 'duplicate-tool' ? b.evidence.calls : 1
-        return bCalls - aCalls
-      })
-      .slice(0, EVIDENCE_DISPLAY_LIMIT)
+    // Rank signals by "size" (call count for duplicates, 1 for everything
+    // else), then dedup by tool name so a single hot tool with three
+    // clusters doesn't crowd out the rest of the evidence list.
+    const ranked = score.events.slice().sort((a, b) => {
+      const aSize = a.evidence.kind === 'duplicate-tool' ? a.evidence.calls : 1
+      const bSize = b.evidence.kind === 'duplicate-tool' ? b.evidence.calls : 1
+      return bSize - aSize
+    })
+    const seenTools = new Set<string>()
+    const picked: StruggleSignalEvent[] = []
+    for (const signal of ranked) {
+      const toolKey =
+        signal.evidence.kind === 'duplicate-tool'
+          ? `dup:${signal.evidence.toolName}`
+          : signal.kind
+      if (seenTools.has(toolKey)) continue
+      seenTools.add(toolKey)
+      picked.push(signal)
+      if (picked.length >= EVIDENCE_DISPLAY_LIMIT) break
+    }
+    return picked
   }, [score.events])
 
   return (

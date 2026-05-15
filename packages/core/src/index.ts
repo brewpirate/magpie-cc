@@ -302,3 +302,19 @@ export {
   TotpSessionRowInsertSchema,
   TotpSessionRowSchema,
 } from './db/tables/totp'
+
+// struggle-detection engine
+export {
+  computeStruggleScore,
+  DUPLICATE_TOOL_WINDOW_EVENTS,
+  OUTPUT_COLLAPSE_MIN_RUN,
+  OUTPUT_COLLAPSE_TOKEN_THRESHOLD,
+  STRUGGLE_WEIGHTS,
+} from './struggle'
+export type {
+  StruggleEvidence,
+  StruggleScore,
+  StruggleSignalEvent,
+  StruggleSignalKind,
+  StruggleSourceEvent,
+} from './struggle'

@@ -65,6 +65,7 @@ import type {
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
+  TriageResponse,
   Subagent,
   Summary,
   SystemHealth,
@@ -140,6 +141,7 @@ export type {
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
+  TriageResponse,
   Skill,
   Subagent,
   Summary,
@@ -240,6 +242,10 @@ export const api = {
 
   sessions: (params?: Record<string, string>) =>
     apiFetch<SessionsResponse>(`/api/sessions?${new URLSearchParams(params)}`),
+  triageSessions: (params?: Record<string, string>) =>
+    apiFetch<TriageResponse>(
+      `/api/triage/sessions?${new URLSearchParams(params)}`,
+    ),
   sessionDetails: (id: string) => apiFetch(`/api/sessions/${id}`),
 
   // Session rename + tag bridge (issue #113 Phase 2).

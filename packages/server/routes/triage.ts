@@ -1,0 +1,152 @@
+import {
+  computeStruggleScore,
+  ErrorSchema,
+  type StruggleScore,
+  type StruggleSignalKind,
+  type StruggleSourceEvent,
+} from '@helios/core'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import type { Database } from 'bun:sqlite'
+import { readSession } from '../lib/session_reader'
+
+/**
+ * Maximum sessions ranked per request. Even with caching, a cold pass means
+ * reading and parsing every JSONL — capping at 100 keeps the worst-case load
+ * bounded while still surfacing more than the page can comfortably display.
+ */
+const MAX_TRIAGE_SESSIONS = 100
+
+const TriageSessionSchema = z.object({
+  session_id: z.string(),
+  cwd: z.string().nullable(),
+  started_at: z.string().nullable(),
+  ended_at: z.string().nullable(),
+  score: z.number(),
+  by_kind: z.object({
+    'duplicate-tool': z.number(),
+    'tool-error': z.number(),
+    'output-collapse': z.number(),
+  }),
+})
+
+const TriageResponseSchema = z.object({
+  sessions: z.array(TriageSessionSchema),
+  scanned: z.number(),
+})
+
+const getTriageSessions = createRoute({
+  method: 'get',
+  path: '/sessions',
+  tags: ['Triage'],
+  summary: 'Sessions ranked by struggle score',
+  request: {
+    query: z.object({
+      range: z
+        .enum(['today', '24h', '7d', '30d', 'all'])
+        .optional()
+        .default('7d'),
+      limit: z.coerce
+        .number()
+        .min(1)
+        .max(MAX_TRIAGE_SESSIONS)
+        .optional()
+        .default(50),
+    }),
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: TriageResponseSchema } },
+      description: 'OK',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Engine failure',
+    },
+  },
+})
+
+interface SessionRow {
+  session_id: string
+  cwd: string | null
+  started_at: string | null
+  ended_at: string | null
+}
+
+const SessionRowSchema = z.object({
+  session_id: z.string(),
+  cwd: z.string().nullable(),
+  started_at: z.string().nullable(),
+  ended_at: z.string().nullable(),
+})
+
+const dateClauseFor: Record<'today' | '24h' | '7d' | '30d' | 'all', string> = {
+  today: "DATE(started_at, 'localtime') = DATE('now', 'localtime')",
+  '24h': "started_at >= DATETIME('now', '-24 hours')",
+  '7d': "started_at >= DATETIME('now', '-7 days')",
+  '30d': "started_at >= DATETIME('now', '-30 days')",
+  all: '1=1',
+}
+
+/**
+ * Forensic ranking surface — sorts recent sessions by their struggle score
+ * so the operator can pick the most problematic ones to inspect. Compute is
+ * server-side because the dashboard would otherwise have to fetch every
+ * session's full events payload just to score it, which scales poorly.
+ *
+ * Score computation reuses the shared engine from `@helios/core` so the
+ * ranked list and the per-session card cannot disagree.
+ */
+export function triageRouter(db: Database): OpenAPIHono {
+  const app = new OpenAPIHono()
+
+  app.openapi(getTriageSessions, (c) => {
+    const { range, limit } = c.req.valid('query')
+    const dateClause = dateClauseFor[range]
+
+    // Pull session metadata in a single query — we only need the fields the
+    // response carries, no joins.
+    const rows = db
+      .prepare(
+        `SELECT session_id, cwd, started_at, ended_at
+         FROM sessions
+         WHERE ${dateClause}
+         ORDER BY started_at DESC
+         LIMIT ?`,
+      )
+      .all(limit)
+    const sessions = z.array(SessionRowSchema).parse(rows)
+
+    const ranked: Array<{
+      row: SessionRow
+      score: StruggleScore
+    }> = []
+    for (const row of sessions) {
+      const result = readSession(db, row.session_id)
+      if (!result) continue
+      const score = computeStruggleScore(
+        result.events as unknown as readonly StruggleSourceEvent[],
+      )
+      if (score.total < 1) continue
+      ranked.push({ row, score })
+    }
+
+    ranked.sort((a, b) => b.score.total - a.score.total)
+
+    return c.json(
+      {
+        sessions: ranked.map(({ row, score }) => ({
+          session_id: row.session_id,
+          cwd: row.cwd,
+          started_at: row.started_at,
+          ended_at: row.ended_at,
+          score: score.total,
+          by_kind: score.byKind as Record<StruggleSignalKind, number>,
+        })),
+        scanned: sessions.length,
+      },
+      200,
+    )
+  })
+
+  return app
+}
