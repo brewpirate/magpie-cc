@@ -817,16 +817,65 @@ export const SignalLabelSchema = z.object({
 export type SignalLabel = z.infer<typeof SignalLabelSchema>
 
 /**
+ * Discriminated union mirroring `StruggleEvidence` from `@helios/core`.
+ * Kept as a Zod schema in the dashboard so the API boundary validates the
+ * shape at runtime — consumers can pass `fire.evidence` to
+ * `summarizeEvidence` without an unchecked `as StruggleEvidence` cast.
+ *
+ * If a new evidence variant is added in core, this union must grow to
+ * match or the API parse will reject the unknown kind.
+ */
+export const StruggleEvidenceSchema = z.discriminatedUnion('kind', [
+  z.object({
+    kind: z.literal('duplicate-tool'),
+    toolName: z.string(),
+    inputHash: z.string(),
+    calls: z.number(),
+  }),
+  z.object({
+    kind: z.literal('output-collapse'),
+    consecutiveTurns: z.number(),
+    lastOutputTokens: z.number(),
+  }),
+  z.object({
+    kind: z.literal('stderr-retry'),
+    toolName: z.string(),
+    retriesWithinWindow: z.number(),
+  }),
+  z.object({
+    kind: z.literal('thinking-spike'),
+    spikeBytes: z.number(),
+    baselineBytes: z.number(),
+  }),
+  z.object({
+    kind: z.literal('time-gap'),
+    toolName: z.string().nullable(),
+    gapSeconds: z.number(),
+  }),
+  z.object({
+    kind: z.literal('plan-mode-no-exit'),
+    unresolvedEntries: z.number(),
+  }),
+  z.object({
+    kind: z.literal('task-reminder'),
+    fires: z.number(),
+  }),
+  z.object({
+    kind: z.literal('rare-command'),
+    families: z.array(z.string()),
+    matches: z.number(),
+    examples: z.array(z.string()),
+  }),
+])
+
+/**
  * A single struggle-signal fire with its evidence and any operator-supplied
- * label. Returned by `GET /api/triage/sessions/:id/signals`. The `evidence`
- * field is intentionally `unknown` here — the shape is a discriminated union
- * indexed by `kind`, and the consumer (`SignalEvidence`) narrows it via the
- * shared `StruggleEvidence` type from `@helios/core`.
+ * label. Returned by `GET /api/triage/sessions/:id/signals`.
  */
 export const SignalFireSchema = z.object({
   kind: z.string(),
   anchor_uuid: z.string(),
-  evidence: z.unknown(),
+  evidence: StruggleEvidenceSchema,
   ts_ms: z.number().nullable(),
   judgment: SignalLabelJudgmentSchema.nullable(),
 })

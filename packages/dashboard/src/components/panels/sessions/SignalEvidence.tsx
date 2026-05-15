@@ -1,4 +1,4 @@
-import type { StruggleEvidence, StruggleSignalKind } from '@helios/core'
+import type { StruggleSignalKind } from '@helios/core'
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
@@ -247,7 +247,7 @@ function SignalFireRow({
           {formatFireTimestamp(fire)}
         </span>
         <span className="min-w-0 truncate text-foreground">
-          {summarizeEvidence(fire.evidence as StruggleEvidence)}
+          {summarizeEvidence(fire.evidence)}
         </span>
       </span>
       <span className="flex items-center gap-1">

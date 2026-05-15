@@ -406,7 +406,7 @@ export function triageRouter(db: Database): OpenAPIHono {
     return c.json({ session_id: id, signals: fires }, 200)
   })
 
-  app.openapi(postSignalJudgment, async (c) => {
+  app.openapi(postSignalJudgment, (c) => {
     const { id } = c.req.valid('param')
     const body = c.req.valid('json')
     const judgedAt = new Date().toISOString()
@@ -451,7 +451,13 @@ export function triageRouter(db: Database): OpenAPIHono {
   return app
 }
 
-/** Composite key for a signal fire — used for the in-memory label join. */
+/**
+ * Composite key for a signal fire — used for the in-memory label join.
+ * Uses a null byte separator instead of `|` because `signal_kind` is typed
+ * as `z.string()` and could in principle contain any byte; a separator
+ * that can't appear in either component avoids ambiguity. `\0` is never
+ * a legal character in either signal kind constants or in event uuids.
+ */
 function fireKey(opts: LabelKey): string {
-  return `${opts.signal_kind}|${opts.anchor_uuid}`
+  return `${opts.signal_kind}\0${opts.anchor_uuid}`
 }
