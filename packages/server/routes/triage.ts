@@ -91,13 +91,24 @@ const SessionRowSchema = z.object({
   ended_at: z.string().nullable(),
 })
 
+/** Milliseconds per hour — used by {@link durationHours}. */
+const MS_PER_HOUR = 60 * 60 * 1000
+
 /**
  * Floor on the denominator when computing `score_per_hour`. Without it a
  * 30-second session with one signal produces an astronomical rate.
  */
 const MIN_HOURS_FOR_RATE = 0.1
 
-function durationHours(
+/**
+ * Returns the session's wall-clock duration in hours, or `null` when the
+ * timestamps are missing, unparseable, or self-inconsistent (end before
+ * start). Callers must treat `null` as "duration unknown" and rank such
+ * sessions separately rather than substituting a floor — substituting
+ * inflates the rate by ~10× and falsely promotes a corrupted-timestamp
+ * session to the top of the triage list.
+ */
+export function durationHours(
   started_at: string | null,
   ended_at: string | null,
 ): number | null {
@@ -106,7 +117,7 @@ function durationHours(
   if (Number.isNaN(start)) return null
   const end = ended_at ? Date.parse(ended_at) : Date.now()
   if (Number.isNaN(end) || end <= start) return null
-  return (end - start) / 3_600_000
+  return (end - start) / MS_PER_HOUR
 }
 
 const dateClauseFor: Record<'today' | '24h' | '7d' | '30d' | 'all', string> = {
@@ -177,8 +188,14 @@ export function triageRouter(db: Database): OpenAPIHono {
       )
       if (score.total < 1) continue
       const hours = durationHours(row.started_at, row.ended_at)
-      const denom = Math.max(hours ?? MIN_HOURS_FOR_RATE, MIN_HOURS_FOR_RATE)
-      const scorePerHour = score.total / denom
+      // When duration is unknown (missing/corrupted timestamps) we can't
+      // honestly compute a rate. Substituting MIN_HOURS_FOR_RATE would
+      // inflate the rate ~10× and shove a corrupted-data session to the
+      // top of triage. Pinning the rate to 0 instead sinks it to the
+      // bottom but keeps it visible so the operator can spot the bad
+      // data. The raw `score` is still surfaced in the payload.
+      const scorePerHour =
+        hours === null ? 0 : score.total / Math.max(hours, MIN_HOURS_FOR_RATE)
       ranked.push({ row, score, scorePerHour })
     }
 

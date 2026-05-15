@@ -163,11 +163,17 @@ export const SCORE_AMBER_THRESHOLD = 25
 export const SCORE_RED_THRESHOLD = 100
 
 /**
- * Rate-based tone thresholds — used by `/triage` where ranking is by
- * score-per-hour rather than raw total. Derived from the same 30-day
- * corpus: rate p50 ≈ 7/h, rate p85 ≈ 30/h. See pre-eval doc.
+ * Score-per-hour at or above which a session is shown in amber on the
+ * triage page. The triage list ranks by rate; the tone follows. Derived
+ * from the 30-day corpus rate distribution (p50 ≈ 7/h). See pre-eval doc.
  */
 export const SCORE_PER_HOUR_AMBER_THRESHOLD = 7
+
+/**
+ * Score-per-hour at or above which a session is shown in red on the
+ * triage page. Corpus p85 of the rate distribution; matches the tier
+ * cutoff used for `SCORE_RED_THRESHOLD` on the raw axis.
+ */
 export const SCORE_PER_HOUR_RED_THRESHOLD = 30
 
 /** Minimum consecutive low-output turns before S5 fires. */

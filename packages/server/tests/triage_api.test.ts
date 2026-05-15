@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { newMemoryDb } from '../db'
-import { triageRouter } from '../routes/triage'
+import { durationHours, triageRouter } from '../routes/triage'
 
 /**
  * The score-correctness surface is covered by the engine's 15 unit tests in
@@ -71,5 +71,46 @@ describe('GET /triage/sessions', () => {
     // readSession returns null and the route silently drops it.
     expect(body.scanned).toBe(1)
     expect(body.sessions).toEqual([])
+  })
+})
+
+describe('durationHours', () => {
+  test('returns hours for a normal session', () => {
+    const start = '2026-05-15T10:00:00.000Z'
+    const end = '2026-05-15T11:30:00.000Z'
+    expect(durationHours(start, end)).toBe(1.5)
+  })
+
+  test('returns null when started_at is missing', () => {
+    expect(durationHours(null, '2026-05-15T10:00:00.000Z')).toBeNull()
+  })
+
+  test('returns null when started_at is unparseable', () => {
+    expect(durationHours('not-a-date', '2026-05-15T10:00:00.000Z')).toBeNull()
+  })
+
+  test('returns null when end is before start (corrupted timestamps)', () => {
+    // The bug-magnet path the rate computation guards against — without
+    // this returning null, the caller would substitute MIN_HOURS_FOR_RATE
+    // and inflate the rate ~10×.
+    const start = '2026-05-15T11:00:00.000Z'
+    const end = '2026-05-15T10:00:00.000Z'
+    expect(durationHours(start, end)).toBeNull()
+  })
+
+  test('returns null when end equals start (zero-duration session)', () => {
+    const ts = '2026-05-15T10:00:00.000Z'
+    expect(durationHours(ts, ts)).toBeNull()
+  })
+
+  test('falls back to Date.now() for live sessions without ended_at', () => {
+    const start = new Date(Date.now() - 30 * 60_000).toISOString()
+    const hours = durationHours(start, null)
+    expect(hours).not.toBeNull()
+    // ~0.5h give or take a few ms of test execution latency
+    if (hours !== null) {
+      expect(hours).toBeGreaterThan(0.49)
+      expect(hours).toBeLessThan(0.51)
+    }
   })
 })
