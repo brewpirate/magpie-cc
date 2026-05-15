@@ -81,11 +81,23 @@ strictly tighter.
 
 ## Recommended spike
 
-Treat this as a packaging spike on a separate branch, not a bundler
-swap. Concrete first step: throwaway Electrobun shell around the
-existing server (Option A), keep `Bun.serve` and the React SPA as
-today, point the webview at `http://127.0.0.1:8765`, and verify two
-things:
+Treat this as a packaging spike, not a bundler swap. The first
+runnable cut lives on this branch:
+
+- `electrobun.config.ts` — app metadata, bun entrypoint, copy rules
+  staging `packages/{dashboard/dist,server,core,zqlite}` into
+  `Resources/`.
+- `src/bun/main.ts` — main process. Side-effect imports
+  `packages/server/index.ts` so the existing `Bun.serve` boots on
+  127.0.0.1:8765, polls `GET /` until the server responds, then opens
+  a `BrowserWindow` pointed at the local URL.
+- Root `package.json` scripts:
+  - `bun run app:dev` — builds the dashboard, then runs
+    `src/bun/main.ts` directly (no Electrobun bundling — fastest loop).
+  - `bun run app:build` — `electrobun build` (dev artifact).
+  - `bun run app:build:release` — `electrobun build --release`.
+
+Two things to verify before committing further:
 
 1. The shell window loads the dashboard end-to-end (SSE, WS, API).
 2. Bundle size and cold start are within target (≤30 MB, <500 ms).
@@ -94,6 +106,25 @@ If both pass, decide whether the desktop app supplants or supplements
 `cc start`. Windows support is a separate question — the terminal
 route relies on Bun's POSIX-only PTY API and would need to be disabled
 or backed by `bun-pty` for a Windows build.
+
+### Known sharp edges in this spike
+
+- **Port collision** — the main process binds 127.0.0.1:8765 the same
+  way `cc start` does. Running both at once will throw `EADDRINUSE`.
+  Future iterations may want an ephemeral port + view URL injection.
+- **Static dashboard path** — the server uses
+  `serveStatic({ root: '../dashboard/dist' })` resolved from
+  `packages/server/index.ts` via `import.meta.url`. In `electrobun
+  build` output that path layout shifts; the `copy` rules above stage
+  the dist into `Resources/`, but the server's relative resolution will
+  need a corresponding env override (or a small refactor) to keep
+  working inside the bundle. Only `app:dev` is known to work today.
+- **Background loops** — importing the server for side effects starts
+  the sync, scheduler, retention, and TOTP-cleanup intervals inside the
+  Electrobun main process. That is intentional for Option A, but it
+  means closing the window does not stop the work; the process must
+  exit. Add an `electrobun.events.on('window-close')` handler if the
+  spike survives.
 
 ## Not in scope for this spike
 
