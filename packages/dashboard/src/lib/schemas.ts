@@ -817,6 +817,7 @@ export const TriageSessionSchema = z.object({
     'plan-mode-no-exit': z.number(),
     'task-reminder': z.number(),
     'cache-read-dropoff': z.number(),
+    'rare-command': z.number(),
   }),
 })
 export type TriageSession = z.infer<typeof TriageSessionSchema>

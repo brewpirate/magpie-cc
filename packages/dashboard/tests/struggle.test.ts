@@ -3,6 +3,7 @@ import {
   CACHE_DROPOFF_MIN_RUN,
   computeStruggleScore,
   DUPLICATE_TOOL_WINDOW_EVENTS,
+  RARE_COMMAND_MIN_MATCHES,
   STDERR_RETRY_WINDOW_EVENTS,
   STRUGGLE_WEIGHTS,
   TASK_REMINDER_MIN_FIRES,
@@ -287,6 +288,7 @@ describe('computeStruggleScore — composite', () => {
       'plan-mode-no-exit': 0,
       'task-reminder': 0,
       'cache-read-dropoff': 0,
+      'rare-command': 0,
     })
     expect(score.total).toBe(
       2 * STRUGGLE_WEIGHTS['duplicate-tool'] +
@@ -642,5 +644,109 @@ describe('computeStruggleScore — S10 cache-read-dropoff', () => {
     // Only CACHE_DROPOFF_MIN_RUN-1 *decreases* (between the N events) — short.
     const score = computeStruggleScore(events)
     expect(score.byKind['cache-read-dropoff']).toBe(0)
+  })
+})
+
+function bashEvent(command: string): SessionEvent {
+  return {
+    type: 'assistant',
+    uuid: `uuid-${nextIndex()}`,
+    event_index: nextIndex(),
+    byte_offset: 0,
+    message: {
+      role: 'assistant',
+      content: [
+        {
+          type: 'tool_use',
+          id: `tu-${nextIndex()}`,
+          name: 'Bash',
+          input: { command },
+        },
+      ],
+    },
+  }
+}
+
+describe('computeStruggleScore — S20 rare-command', () => {
+  test('fires when at least the minimum number of rare commands appear', () => {
+    const events: SessionEvent[] = [
+      bashEvent('git reflog'),
+      bashEvent('git stash'),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['rare-command']).toBe(1)
+    const signal = score.events.find((e) => e.kind === 'rare-command')
+    if (!signal || signal.evidence.kind !== 'rare-command') {
+      throw new Error('expected rare-command signal')
+    }
+    expect(signal.evidence.matches).toBe(2)
+    expect(signal.evidence.families).toEqual(['git-recovery', 'git-state'])
+  })
+
+  test('does not fire below the minimum-matches threshold', () => {
+    const events: SessionEvent[] = [bashEvent('git reflog')]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['rare-command']).toBe(0)
+  })
+
+  test('does not fire on read-only inspection variants of stash and reflog', () => {
+    // These are normal "checking what's stashed / what happened" invocations,
+    // not recovery — the negative-lookaheads in the patterns exclude them.
+    const events: SessionEvent[] = [
+      bashEvent('git stash list'),
+      bashEvent('git stash show'),
+      bashEvent('git reflog show'),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['rare-command']).toBe(0)
+  })
+
+  test('does not fire on healthy Bash usage', () => {
+    const events: SessionEvent[] = [
+      bashEvent('npm test'),
+      bashEvent('git status'),
+      bashEvent('git log --oneline -5'),
+      bashEvent('ls -la'),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['rare-command']).toBe(0)
+  })
+
+  test('accumulates families and examples for evidence display', () => {
+    const events: SessionEvent[] = [
+      bashEvent('kill -9 1234'),
+      bashEvent('npm install --force-reinstall lodash'),
+      bashEvent('strace -p 5678'),
+    ]
+    const score = computeStruggleScore(events)
+    expect(score.byKind['rare-command']).toBe(1)
+    const signal = score.events.find((e) => e.kind === 'rare-command')
+    if (!signal || signal.evidence.kind !== 'rare-command') {
+      throw new Error('expected rare-command signal')
+    }
+    expect(signal.evidence.families).toEqual([
+      'dep-desperation',
+      'investigation',
+      'process-recovery',
+    ])
+    expect(signal.evidence.examples.length).toBeGreaterThan(0)
+    expect(signal.evidence.matches).toBe(3)
+  })
+
+  test('does not double-count when one command matches multiple patterns', () => {
+    // One command can match multiple patterns; the extractor collects all families
+    // but counts the command only once — separating family collection from match counting.
+    const events: SessionEvent[] = Array.from(
+      { length: RARE_COMMAND_MIN_MATCHES + 1 },
+      () => bashEvent('git stash && rm -rf node_modules'),
+    )
+    const score = computeStruggleScore(events)
+    expect(score.byKind['rare-command']).toBe(1)
+    const signal = score.events.find((e) => e.kind === 'rare-command')
+    if (!signal || signal.evidence.kind !== 'rare-command') {
+      throw new Error('expected rare-command signal')
+    }
+    expect(signal.evidence.matches).toBe(RARE_COMMAND_MIN_MATCHES + 1)
+    expect(signal.evidence.families).toEqual(['dep-desperation', 'git-state'])
   })
 })
