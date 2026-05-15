@@ -262,9 +262,11 @@ export function AccountSwitcherCard() {
   }
 
   const displayName =
-    identity?.name ?? active?.username ?? active?.identifier ?? '—'
+    active?.username || active?.identifier || identity?.name || '—'
   const displayEmail =
-    identity?.email ?? (active?.username ? active.identifier : null)
+    active?.username && active.username !== active.identifier
+      ? active.identifier
+      : (identity?.email ?? null)
 
   return (
     <>

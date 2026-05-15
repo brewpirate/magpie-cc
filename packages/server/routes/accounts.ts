@@ -673,22 +673,32 @@ export function accountsRouter() {
         return c.json({ ...notAvailable, plan }, 200)
       }
 
-      type UsageWindow = { utilization?: number; resets_at?: string | null }
-      const usageData = (await usageResponse.json().catch(() => null)) as {
-        five_hour?: UsageWindow
-        seven_day?: UsageWindow
-        seven_day_opus?: UsageWindow | null
-        seven_day_sonnet?: UsageWindow | null
-        extra_usage?: {
-          is_enabled?: boolean
-          used_credits?: number
-          monthly_limit?: number | null
-          utilization?: number | null
-          currency?: string
-          disabled_reason?: string | null
-        } | null
-      } | null
-      if (!usageData) return c.json(notAvailable, 200)
+      const UsageWindowSchema = z.object({
+        utilization: z.number().optional(),
+        resets_at: z.string().nullable().optional(),
+      })
+      const AnthropicUsageApiSchema = z.object({
+        five_hour: UsageWindowSchema.optional(),
+        seven_day: UsageWindowSchema.optional(),
+        seven_day_opus: UsageWindowSchema.nullable().optional(),
+        seven_day_sonnet: UsageWindowSchema.nullable().optional(),
+        extra_usage: z
+          .object({
+            is_enabled: z.boolean().optional(),
+            used_credits: z.number().optional(),
+            monthly_limit: z.number().nullable().optional(),
+            utilization: z.number().nullable().optional(),
+            currency: z.string().optional(),
+            disabled_reason: z.string().nullable().optional(),
+          })
+          .nullable()
+          .optional(),
+      })
+      const raw = await usageResponse.json().catch(() => null)
+      if (!raw) return c.json(notAvailable, 200)
+      const parsed = AnthropicUsageApiSchema.safeParse(raw)
+      if (!parsed.success) return c.json(notAvailable, 200)
+      const usageData = parsed.data
 
       // Map five_hour → session (5-hour rolling window)
       let session: { used_pct: number; resets_at: string | null } | null = null
@@ -706,6 +716,7 @@ export function accountsRouter() {
         reset_at: string | null
         message: string | null
       }> = []
+      type UsageWindow = { utilization?: number; resets_at?: string | null }
       const windowEntries: Array<[string, UsageWindow | null | undefined]> = [
         ['7-day', usageData.seven_day],
         ['Opus (7-day)', usageData.seven_day_opus],

@@ -504,7 +504,8 @@ export function useDeleteTag() {
 // ── Accounts mutations ─────────────────────────────────────────────────────
 
 function invalidateAccounts(qc: ReturnType<typeof useQueryClient>) {
-  return qc.invalidateQueries({ queryKey: ['accounts'] })
+  qc.invalidateQueries({ queryKey: ['accounts'] })
+  qc.invalidateQueries({ queryKey: ['currentIdentity'] })
 }
 
 /** Switches the active Claude account. Invalidates the accounts list. */
