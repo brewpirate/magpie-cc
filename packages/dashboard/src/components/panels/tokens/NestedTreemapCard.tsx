@@ -19,7 +19,7 @@ import {
   useToolLatency,
 } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-import { fmtTokens, shortenToolName, shortModel } from '@/lib/format'
+import { fmtTokens, shortenToolName, shortId, shortModel } from '@/lib/format'
 
 type GroupBy = 'project' | 'model' | 'sessions' | 'tools'
 type Metric = 'effective' | 'total'
@@ -119,7 +119,7 @@ function useTreemapData(
     const items = (sessionsResult.data?.items ?? []) as SessionData[]
     return {
       data: items.map((s) => ({
-        name: s.title ?? s.session_id.slice(0, 8),
+        name: s.title ?? shortId(s.session_id),
         size: metric === 'effective' ? s.effective_tokens : s.total_tokens,
         sublabel: shortName(s.cwd),
       })),

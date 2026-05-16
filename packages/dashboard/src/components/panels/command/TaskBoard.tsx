@@ -16,7 +16,7 @@ import { SkeletonCard } from '@/components/ui/Skeleton'
 import { Textarea } from '@/components/ui/Textarea'
 import { useTask, useTasks } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
-import { relTime } from '@/lib/format'
+import { relTime, shortCwd } from '@/lib/format'
 
 interface Task {
   task_id: string
@@ -233,7 +233,7 @@ function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
       </div>
       <div className="flex items-center gap-2">
         <span className="flex-1 truncate font-mono text-muted-foreground text-xs">
-          {task.cwd?.replace(/^\/(?:home|Users)\/[^/]+/, '~') ?? '—'}
+          {shortCwd(task.cwd)}
         </span>
         <span className="text-muted-foreground text-xs">
           {relTime(task.started_at ?? task.created_at)}

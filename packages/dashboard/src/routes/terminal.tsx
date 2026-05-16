@@ -7,6 +7,7 @@ import {
   useTerminalAuthMode,
   useTerminalProjectsList,
 } from '@/hooks/useQueries'
+import { shortId } from '@/lib/format'
 import { terminalColorTheme, terminalSessionId } from '@/lib/storage-keys'
 import { TOTP_CODE_PATTERN } from '@/lib/totp'
 import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
@@ -466,7 +467,7 @@ function TerminalPage() {
           </label>
           <span className="text-[#5a5a70]">·</span>
           <span className="text-[#5a5a70]">
-            session: <code className="text-[#8888a0]">{sid.slice(0, 8)}</code>
+            session: <code className="text-[#8888a0]">{shortId(sid)}</code>
           </span>
           <button
             type="button"

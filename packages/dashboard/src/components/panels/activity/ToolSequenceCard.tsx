@@ -2,6 +2,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useToolSequences } from '@/hooks/useQueries'
+import { shortId } from '@/lib/format'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -72,7 +73,7 @@ export function ToolSequenceCard({ range }: { range: Range }) {
                       {s.pair}
                     </span>
                     <span className="font-mono text-muted-foreground">
-                      {s.session_id.slice(0, 8)} ×{s.cycles}
+                      {shortId(s.session_id)} ×{s.cycles}
                     </span>
                   </div>
                 ))}

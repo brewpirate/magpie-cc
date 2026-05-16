@@ -13,13 +13,9 @@ import {
 } from '@/components/ui/Table'
 import { useMcp, useMcpTools } from '@/hooks/useQueries'
 import type { McpServer } from '@/lib/api'
+import { fmtMs } from '@/lib/format'
 
 type Range = 'today' | '7d' | '30d'
-
-function fmtMs(n: number | null) {
-  if (n == null) return '—'
-  return n >= 1000 ? `${(n / 1000).toFixed(1)}s` : `${n}ms`
-}
 
 function ToolRow({
   tool,

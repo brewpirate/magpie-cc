@@ -12,7 +12,7 @@ import {
 } from '@/components/ui/Table'
 import { useSessions } from '@/hooks/useQueries'
 import type { Session } from '@/lib/api'
-import { fmtK, relTime } from '@/lib/format'
+import { fmtK, relTime, shortCwd, shortId } from '@/lib/format'
 
 function stopReasonColor(r: string | null): string {
   if (!r) return 'text-muted-foreground'
@@ -65,11 +65,11 @@ export function SessionsTable() {
                     className="block transition-colors hover:text-primary"
                   >
                     <p className="truncate text-foreground group-hover:text-primary">
-                      {s.title ?? `session:${s.session_id.slice(0, 8)}`}
+                      {s.title ?? `session:${shortId(s.session_id)}`}
                     </p>
                     {s.cwd && (
                       <p className="truncate font-mono text-muted-foreground">
-                        {s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
+                        {shortCwd(s.cwd)}
                       </p>
                     )}
                   </Link>
