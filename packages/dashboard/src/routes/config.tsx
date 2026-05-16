@@ -27,7 +27,7 @@ import {
   totpSessionExpires,
   totpSessionToken,
 } from '@/lib/storage-keys'
-import { TERMINAL_THEMES } from '@/lib/terminal-themes'
+import { DEFAULT_THEME, TERMINAL_THEMES } from '@/lib/terminal-themes'
 import { TOTP_CODE_PATTERN } from '@/lib/totp'
 
 export const Route = createFileRoute('/config')({
@@ -223,7 +223,7 @@ function TerminalSettingsSection() {
   const { data: terminalConfig, isLoading } = useTerminalConfig()
 
   const [theme, setTheme] = useState<string>(
-    () => terminalColorTheme.get() ?? 'Dashboard',
+    () => terminalColorTheme.get() ?? DEFAULT_THEME,
   )
   const [sessionDurationMinutes, setSessionDurationMinutes] = useState<number>(
     terminalConfig?.sessionDurationMinutes ?? 60,
