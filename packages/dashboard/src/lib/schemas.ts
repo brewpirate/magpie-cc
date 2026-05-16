@@ -561,6 +561,28 @@ export const TotpSessionSchema = z.object({
 })
 export type TotpSession = z.infer<typeof TotpSessionSchema>
 
+/** Probe response for `/api/terminal/config` — reports whether the WS endpoint requires TOTP. */
+export const TerminalAuthModeSchema = z.object({
+  auth: z.enum(['totp', 'none']),
+})
+export type TerminalAuthMode = z.infer<typeof TerminalAuthModeSchema>
+
+/** Single project entry returned by `/api/sessions/projects/list`. */
+export const TerminalProjectListItemSchema = z.object({
+  cwd: z.string(),
+  session_count: z.number(),
+  last_active: z.string().nullable(),
+})
+export type TerminalProjectListItem = z.infer<
+  typeof TerminalProjectListItemSchema
+>
+
+/** Response for `/api/sessions/projects/list` — distinct project cwds by recent activity. */
+export const TerminalProjectsListSchema = z.object({
+  projects: z.array(TerminalProjectListItemSchema),
+})
+export type TerminalProjectsList = z.infer<typeof TerminalProjectsListSchema>
+
 export const ImportAccountBodySchema = z.object({
   id: z.string(),
   identifier: z.string(),

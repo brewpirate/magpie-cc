@@ -18,6 +18,8 @@ import {
   HookActivityResponseSchema,
   PressureDataSchema,
   ProductivityResponseSchema,
+  TerminalAuthModeSchema,
+  TerminalProjectsListSchema,
 } from './schemas'
 import type {
   AccountsResponse,
@@ -76,7 +78,9 @@ import type {
   Summary,
   SystemHealth,
   Tag,
+  TerminalAuthMode,
   TerminalConfig,
+  TerminalProjectsList,
   TokensByModelResponse,
   TokensByModelRow,
   TokensByProjectResponse,
@@ -159,7 +163,9 @@ export type {
   Summary,
   SystemHealth,
   Tag,
+  TerminalAuthMode,
   TerminalConfig,
+  TerminalProjectsList,
   TokensByModelResponse,
   TokensByModelRow,
   TokensByProjectResponse,
@@ -545,6 +551,14 @@ export const api = {
     }),
 
   terminalConfig: () => apiFetch<TerminalConfig>('/api/config/terminal'),
+  terminalAuthMode: () =>
+    apiFetch<TerminalAuthMode>('/api/terminal/config', {
+      schema: TerminalAuthModeSchema,
+    }),
+  terminalProjectsList: () =>
+    apiFetch<TerminalProjectsList>('/api/sessions/projects/list', {
+      schema: TerminalProjectsListSchema,
+    }),
   saveTerminalConfig: (config: Partial<TerminalConfig>) =>
     apiFetch<{ ok: boolean }>('/api/config/terminal', {
       init: {

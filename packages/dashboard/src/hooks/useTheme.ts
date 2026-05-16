@@ -1,8 +1,7 @@
 import { useState } from 'react'
+import { dashboardTheme } from '@/lib/storage-keys'
 
 export type Theme = 'light' | 'dark'
-
-const THEME_KEY = 'cc-theme'
 
 function applyTheme(theme: Theme): void {
   document.documentElement.classList.toggle('dark', theme === 'dark')
@@ -10,13 +9,13 @@ function applyTheme(theme: Theme): void {
 
 /** Reads and persists the active theme. Defaults to dark if no preference is saved. */
 export function useTheme(): { theme: Theme; toggleTheme: () => void } {
-  const [theme, setThemeState] = useState<Theme>(() => {
-    return localStorage.getItem(THEME_KEY) === 'light' ? 'light' : 'dark'
-  })
+  const [theme, setThemeState] = useState<Theme>(
+    () => dashboardTheme.get() ?? 'dark',
+  )
 
   function toggleTheme(): void {
     const next: Theme = theme === 'dark' ? 'light' : 'dark'
-    localStorage.setItem(THEME_KEY, next)
+    dashboardTheme.set(next)
     applyTheme(next)
     setThemeState(next)
   }
