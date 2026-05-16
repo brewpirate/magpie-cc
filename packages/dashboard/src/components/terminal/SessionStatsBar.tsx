@@ -106,6 +106,9 @@ export function SessionStatsBar({ sessionId }: SessionStatsBarProps) {
     const intervalId = setInterval(() => setTickCount((prev) => prev + 1), 1000)
     return () => clearInterval(intervalId)
   }, [session])
+  // setTickCount in the interval above forces a re-render every second so
+  // durationLabel recomputes live; tickCount itself is unused — `void`
+  // silences the unused-var lint without disabling the rule.
   void tickCount
 
   if (sessionId === null) {
@@ -120,9 +123,13 @@ export function SessionStatsBar({ sessionId }: SessionStatsBarProps) {
   }
 
   const sessionLoaded = session !== null
-  const sessionEnded =
-    sessionLoaded && session.ended_at !== null && session.ended_at !== undefined
-  const sessionStarting = !sessionLoaded && (isLoading || isError)
+  const sessionEnded = sessionLoaded && session.ended_at !== null
+  // `data` arrived but failed schema validation: a stale "running" badge with
+  // all-dash tiles would lie. Treat as not-yet-ready so the badge stays in
+  // the "starting…" state until a parseable payload comes back.
+  const hasParseFailure = data !== undefined && !sessionLoaded
+  const sessionStarting =
+    !sessionLoaded && (isLoading || isError || hasParseFailure)
 
   let status: SessionStatus
   if (sessionStarting) status = 'starting'
