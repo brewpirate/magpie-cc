@@ -43,6 +43,25 @@ export const useSessionDetails = hookFor({
   queryFn: api.sessionDetails,
 })
 
+/**
+ * Live session row for the terminal page's stats strip. Polls
+ * `/api/sessions/:id` every 5s and gates the query with `enabled` so it
+ * doesn't fire until a claude session UUID is associated with the terminal.
+ * `retry: false` keeps the 404 quiet during the gap between launch and the
+ * first JSONL sync that creates the row.
+ *
+ * Hand-written rather than via `hookFor` because the factory does not
+ * support `enabled` or `retry`.
+ */
+export const useTerminalSessionStats = (sessionId: string | null) =>
+  useQuery({
+    queryKey: ['terminalSessionStats', sessionId],
+    queryFn: () => api.sessionDetails(sessionId ?? ''),
+    enabled: sessionId !== null && sessionId.length > 0,
+    refetchInterval: 5_000,
+    retry: false,
+  })
+
 export const useTokenUsage = hookFor({
   queryKey: 'tokenUsage',
   queryFn: api.tokenUsage,

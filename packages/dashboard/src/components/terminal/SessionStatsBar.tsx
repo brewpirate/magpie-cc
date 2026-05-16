@@ -1,13 +1,11 @@
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
-import { api } from '@/lib/api'
+import { useTerminalSessionStats } from '@/hooks/useQueries'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
 
 const SECONDS_PER_MINUTE = 60
 const SECONDS_PER_HOUR = 3600
 const TOKENS_THOUSAND = 1_000
 const TOKENS_MILLION = 1_000_000
-const STATS_POLL_MS = 5_000
 const COST_DISPLAY_THRESHOLD = 0.01
 
 type SessionStatus = 'starting' | 'running' | 'ended'
@@ -86,13 +84,7 @@ function Tile({ label, value }: { label: string; value: React.ReactNode }) {
  * by up to one JSONL sync cycle (~30s).
  */
 export function SessionStatsBar({ sessionId }: SessionStatsBarProps) {
-  const { data, isError, isLoading } = useQuery({
-    queryKey: ['terminal-session-stats', sessionId],
-    queryFn: () => api.sessionDetails(sessionId ?? ''),
-    enabled: sessionId !== null && sessionId.length > 0,
-    refetchInterval: STATS_POLL_MS,
-    retry: false,
-  })
+  const { data, isError, isLoading } = useTerminalSessionStats(sessionId)
 
   const session = useMemo(() => {
     if (data === undefined) return null
