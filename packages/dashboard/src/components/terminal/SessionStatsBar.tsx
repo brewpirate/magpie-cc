@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
+import { cn } from '@/components/ui/utils'
 import { api } from '@/lib/api'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
 
@@ -202,14 +203,13 @@ function StatsRow(props: {
   children: React.ReactNode
 }) {
   const { isActive, onClick, children } = props
-  const baseClass =
-    'flex w-full flex-wrap items-center gap-4 border-[#2a2a3d] border-t bg-[#0a0a0f] px-4 py-2 text-left font-mono text-xs'
-  const stateClass = isActive
-    ? 'border-l-2 border-l-[#4d7cff] text-[#e8e8f0]'
-    : 'text-[#8888a0]'
-  const hoverClass =
-    onClick !== undefined ? 'cursor-pointer hover:bg-[#12121a]' : ''
-  const className = `${baseClass} ${stateClass} ${hoverClass}`.trim()
+  const className = cn(
+    'flex w-full flex-wrap items-center gap-4 border-[#2a2a3d] border-t bg-[#0a0a0f] px-4 py-2 text-left font-mono text-xs',
+    isActive
+      ? 'border-l-2 border-l-[#4d7cff] text-[#e8e8f0]'
+      : 'text-[#8888a0]',
+    onClick !== undefined && 'cursor-pointer hover:bg-[#12121a]',
+  )
 
   if (onClick !== undefined) {
     return (

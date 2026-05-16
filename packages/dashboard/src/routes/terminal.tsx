@@ -6,6 +6,7 @@ import { Terminal } from '@xterm/xterm'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { z } from 'zod'
 import { SessionStatsBar } from '@/components/terminal/SessionStatsBar'
+import { cn } from '@/components/ui/utils'
 import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
 import '@xterm/xterm/css/xterm.css'
 import '../css/terminal.css'
@@ -237,16 +238,17 @@ function TabStrip(props: {
         return (
           <div
             key={tab.id}
-            className={`flex shrink-0 items-center gap-2 rounded px-2 py-1 ${
+            className={cn(
+              'flex shrink-0 items-center gap-2 rounded px-2 py-1',
               isActive
                 ? 'bg-[#12121a] text-[#e8e8f0]'
-                : 'text-[#8888a0] hover:text-[#e8e8f0]'
-            }`}
+                : 'text-[#8888a0] hover:text-[#e8e8f0]',
+            )}
           >
             <button
               type="button"
               onClick={() => onSelect(tab.id)}
-              className="max-w-[220px] truncate text-left"
+              className="max-w-56 truncate text-left"
               title={tab.cwd.length > 0 ? tab.cwd : `Terminal ${index + 1}`}
             >
               {tabLabel}
@@ -378,7 +380,7 @@ function TerminalPage() {
   }
 
   function sendCdToProject(targetCwd: string): void {
-    if (!targetCwd) return
+    if (targetCwd.length === 0) return
     // Pre-generate the Claude session UUID so the dashboard owns the link
     // between this tab's PTY and the JSONL row populated by sync. `claude
     // --session-id <uuid>` accepts a caller-supplied UUID and uses it as
@@ -402,7 +404,8 @@ function TerminalPage() {
     }
   }
 
-  // ──── xterm mount — re-runs when the active tab changes ──────────────────
+  // ──── xterm mount — re-runs when the active tab's PTY id changes so each
+  //       tab gets a fresh Terminal seeded by its own server buffer replay.
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -451,7 +454,11 @@ function TerminalPage() {
     })
     resizeObserver.observe(el)
 
-    term.write('\x1b[2;37m── click [Connect] to attach a shell ──\x1b[0m\r\n')
+    // Welcome text references the active tab's short sid; this is also what
+    // keeps `activeTab.sid` a real (used) dep so the effect re-runs on switch.
+    term.write(
+      `\x1b[2;37m── ${activeTab.sid.slice(0, 8)}: click [Connect] to attach a shell ──\x1b[0m\r\n`,
+    )
     term.focus()
 
     return () => {
@@ -460,7 +467,7 @@ function TerminalPage() {
       termRef.current = null
       term.dispose()
     }
-  }, [])
+  }, [activeTab.sid])
 
   // ──── WS lifecycle — re-runs on connect intent or active-tab change ──────
   useEffect(() => {
