@@ -4,6 +4,7 @@ import { ClipboardAddon } from '@xterm/addon-clipboard'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { z } from 'zod'
 import { SessionStatsBar } from '@/components/terminal/SessionStatsBar'
 import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
 import '@xterm/xterm/css/xterm.css'
@@ -22,19 +23,28 @@ interface ProjectListItem {
   last_active: string | null
 }
 
-interface TerminalTab {
+/**
+ * One terminal pane: a tab on the page, an isolated PTY on the server, and
+ * (when launched) a Claude session linked by `--session-id`. Serialized to
+ * localStorage as `cc-terminal-tabs`, so the schema doubles as the validator
+ * for legacy / corrupt JSON.
+ */
+const TerminalTabSchema = z.object({
   // Stable tab identity. Independent of `sid` so resetting a tab's PTY (which
   // mints a new sid) doesn't shuffle the tab order or break focus tracking.
-  id: string
+  id: z.string(),
   // PTY session id sent to the terminal WS. Maps to a Bun.spawn-ed shell on
   // the server (terminal_ws.ts: `sessions: Map<sid, Session>`).
-  sid: string
+  sid: z.string(),
   // Pre-generated UUID injected into `claude --session-id <uuid>` at launch.
   // null until the user picks a project (or types claude themselves).
-  claudeSessionId: string | null
+  claudeSessionId: z.string().nullable(),
   // Selected project cwd; drives display label + project-picker remembered state.
-  cwd: string
-}
+  cwd: z.string(),
+})
+type TerminalTab = z.infer<typeof TerminalTabSchema>
+
+const TerminalTabArraySchema = z.array(TerminalTabSchema).min(1)
 
 function shortenPath(cwd: string): string {
   return cwd.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~')
@@ -69,18 +79,6 @@ function makeTab(cwd: string): TerminalTab {
   }
 }
 
-function isValidTab(value: unknown): value is TerminalTab {
-  if (typeof value !== 'object' || value === null) return false
-  const candidate = value as Record<string, unknown>
-  return (
-    typeof candidate.id === 'string' &&
-    typeof candidate.sid === 'string' &&
-    (candidate.claudeSessionId === null ||
-      typeof candidate.claudeSessionId === 'string') &&
-    typeof candidate.cwd === 'string'
-  )
-}
-
 function loadTabs(): TerminalTab[] {
   // Prefer the multi-tab key; fall back to legacy single-tab keys so an
   // existing in-flight session survives the upgrade with its sid + claude
@@ -88,16 +86,10 @@ function loadTabs(): TerminalTab[] {
   const raw = localStorage.getItem(TABS_KEY)
   if (raw !== null) {
     try {
-      const parsed: unknown = JSON.parse(raw)
-      if (
-        Array.isArray(parsed) &&
-        parsed.length > 0 &&
-        parsed.every(isValidTab)
-      ) {
-        return parsed
-      }
+      const parsed = TerminalTabArraySchema.safeParse(JSON.parse(raw))
+      if (parsed.success) return parsed.data
     } catch {
-      // fall through to legacy migration
+      // JSON.parse error — fall through to legacy migration.
     }
   }
   const legacySid = localStorage.getItem(LEGACY_SID_KEY)
