@@ -39,7 +39,7 @@ const DEV_API_HOST = '127.0.0.1:8765'
 
 function getOrCreateSid(): string {
   const existing = terminalSessionId.get()
-  if (existing) return existing
+  if (existing !== null) return existing
   const fresh = crypto.randomUUID()
   terminalSessionId.set(fresh)
   return fresh
@@ -47,7 +47,7 @@ function getOrCreateSid(): string {
 
 function loadTheme(): string {
   const saved = terminalColorTheme.get()
-  return saved && saved in TERMINAL_THEMES ? saved : DEFAULT_THEME
+  return saved !== null && saved in TERMINAL_THEMES ? saved : DEFAULT_THEME
 }
 
 function TotpModal({

@@ -45,7 +45,7 @@ export const terminalColorTheme = createStorageKey({
 /** Per-tab terminal session identifier; lets the WS server resume the same PTY on reload. */
 export const terminalSessionId = createStorageKey({
   key: 'cc-terminal-sid',
-  schema: z.string(),
+  schema: z.string().min(1),
 })
 
 /** TOTP session token returned by `/api/terminal/totp/verify`. */
