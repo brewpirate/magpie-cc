@@ -193,6 +193,28 @@ export function splitCwd(cwd: string | null | undefined): {
 }
 
 /**
+ * Returns just the leaf folder name from a project path, dropping the parent
+ * directories. Useful for compact UI labels (event log rows, treemap leaves,
+ * link chips) where the full path would crowd out other content. Returns '—'
+ * for null/empty input, matching the placeholder convention used by sibling
+ * formatters in this file. The root path `'/'` returns itself — there is no
+ * folder to extract. Trailing-slash paths like `'/foo/'` return `''`, which
+ * matches the behavior of the inline `split('/').pop()` copies callers will
+ * be migrated from. See {@link splitCwd} when both the parent and the leaf
+ * are needed.
+ *
+ * @param path - Project or working directory path, or null
+ * @returns The trailing folder segment (e.g. 'helios' for '/home/user/helios')
+ */
+export function projectFolder(path: string | null | undefined): string {
+  if (!path) return '—'
+  if (path === '/') return '/'
+  const lastSlash = path.lastIndexOf('/')
+  if (lastSlash === -1) return path
+  return path.slice(lastSlash + 1)
+}
+
+/**
  * Truncate a UUID / session id to its first 8 characters for compact
  * display in badges, link text, and table cells. The full id stays
  * available in the underlying value — this is a display-only shortener.
