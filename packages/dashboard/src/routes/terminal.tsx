@@ -4,6 +4,7 @@ import { ClipboardAddon } from '@xterm/addon-clipboard'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
+import { SessionStatsBar } from '@/components/terminal/SessionStatsBar'
 import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
 import '@xterm/xterm/css/xterm.css'
 import '../css/terminal.css'
@@ -33,6 +34,7 @@ function shellQuote(s: string): string {
 
 const SID_KEY = 'cc-terminal-sid'
 const THEME_KEY = 'cc-terminal-theme'
+const CLAUDE_SESSION_KEY = 'cc-terminal-claude-session'
 
 /** Port the Bun dev server listens on for the dashboard SPA. */
 const DEV_DASHBOARD_PORT = '5173'
@@ -53,6 +55,10 @@ function getOrCreateSid(): string {
 function loadTheme(): string {
   const saved = localStorage.getItem(THEME_KEY)
   return saved && saved in TERMINAL_THEMES ? saved : DEFAULT_THEME
+}
+
+function loadClaudeSessionId(): string | null {
+  return localStorage.getItem(CLAUDE_SESSION_KEY)
 }
 
 function TotpModal({
@@ -172,6 +178,9 @@ function TerminalPage() {
   const [selectedCwd, setSelectedCwd] = useState<string>('')
   const [sid, setSid] = useState<string>(getOrCreateSid)
   const [themeName, setThemeName] = useState<string>(loadTheme)
+  const [claudeSessionId, setClaudeSessionId] = useState<string | null>(
+    loadClaudeSessionId,
+  )
   const [connState, setConnState] = useState<
     'idle' | 'connecting' | 'connected' | 'disconnected'
   >('idle')
@@ -205,7 +214,16 @@ function TerminalPage() {
 
   function sendCdToProject(targetCwd: string) {
     if (!targetCwd) return
-    const cmdLine = `cd ${shellQuote(targetCwd)} && claude\r`
+    // Pre-generate the Claude session UUID so the dashboard owns the link
+    // between this terminal and the JSONL row populated by sync. `claude
+    // --session-id <uuid>` accepts a caller-supplied UUID and uses it as
+    // the session ID for the new conversation (CLI v2.1.x). Persist to
+    // localStorage so the stats bar survives page reloads while the PTY
+    // is still alive.
+    const newClaudeSessionId = crypto.randomUUID()
+    localStorage.setItem(CLAUDE_SESSION_KEY, newClaudeSessionId)
+    setClaudeSessionId(newClaudeSessionId)
+    const cmdLine = `cd ${shellQuote(targetCwd)} && claude --session-id ${newClaudeSessionId}\r`
     setSelectedCwd(targetCwd)
     const ws = wsRef.current
     if (ws && ws.readyState === WebSocket.OPEN) {
@@ -418,6 +436,8 @@ function TerminalPage() {
     localStorage.setItem(SID_KEY, fresh)
     setSid(fresh)
     setSelectedCwd('')
+    localStorage.removeItem(CLAUDE_SESSION_KEY)
+    setClaudeSessionId(null)
     setShouldConnect(false) // require explicit reconnect on fresh sid
     setConnState('idle')
   }
@@ -499,6 +519,7 @@ function TerminalPage() {
         </div>
       </div>
       <div ref={containerRef} className="flex-1 overflow-hidden p-2" />
+      <SessionStatsBar sessionId={claudeSessionId} />
     </div>
   )
 }
