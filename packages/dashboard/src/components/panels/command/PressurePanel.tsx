@@ -9,6 +9,7 @@ import {
   TableRow,
 } from '@/components/ui/Table'
 import { useCompactionCliff, usePressure } from '@/hooks/useQueries'
+import { shortId } from '@/lib/format'
 import type { ApiErrorRow } from '@/lib/schemas'
 
 type Range = 'today' | '24h' | '7d' | '30d'
@@ -279,7 +280,7 @@ export function PressurePanel({ range }: { range: Range }) {
                     {cliffSessions.map((s) => (
                       <TableRow key={s.session_id}>
                         <TableCell className="max-w-36 truncate font-mono text-muted-foreground">
-                          {s.title ?? s.session_id.slice(0, 8)}
+                          {s.title ?? shortId(s.session_id)}
                         </TableCell>
                         <TableCell className="text-right font-mono text-status-amber">
                           {s.compaction_count}

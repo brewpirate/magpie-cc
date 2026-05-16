@@ -6,7 +6,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useProjectSessions } from '@/hooks/useQueries'
-import { fmtTokens, relTime, shortModel } from '@/lib/format'
+import { fmtTokens, relTime, shortId, shortModel } from '@/lib/format'
 import { effectiveTokensTone } from '@/lib/tone'
 
 const SESSIONS_PER_PAGE = 20
@@ -141,7 +141,7 @@ export function ProjectSessionsCard({
                           className="block min-w-0"
                         >
                           <div className="truncate font-mono text-foreground">
-                            {session.title ?? session.session_id.slice(0, 8)}
+                            {session.title ?? shortId(session.session_id)}
                           </div>
                           {session.git_branch && (
                             <div className="truncate font-mono text-[10px] text-muted-foreground">

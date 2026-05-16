@@ -12,6 +12,7 @@ import {
   fmtCost,
   fmtTokens,
   shortCwd,
+  shortId,
   shortModel,
   splitCwd,
 } from '@/lib/format'
@@ -110,7 +111,7 @@ function SessionDrawer({
   return (
     <Sheet
       open
-      title={session.title ?? `Session ${session.session_id.slice(0, 8)}`}
+      title={session.title ?? `Session ${shortId(session.session_id)}`}
       onClose={onClose}
     >
       <div className="space-y-4">
@@ -349,7 +350,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                         <td className="max-w-xs px-2 py-1.5 align-top">
                           <div className="flex flex-wrap items-center gap-1">
                             <span className="truncate font-mono text-foreground">
-                              {s.title ?? `Session ${s.session_id.slice(0, 8)}`}
+                              {s.title ?? `Session ${shortId(s.session_id)}`}
                             </span>
                             {(s.error_count ?? 0) > 0 && (
                               <Badge color="red" className="h-4 px-1 text-xs">

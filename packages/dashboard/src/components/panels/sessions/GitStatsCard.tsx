@@ -1,6 +1,7 @@
 import { GitBranch, GitCommit, GitMerge, Upload } from 'lucide-react'
 import { useMemo } from 'react'
 import type { SessionEvent } from '@/lib/api'
+import { shortCwd } from '@/lib/format'
 
 interface GitStats {
   commits: number
@@ -111,11 +112,6 @@ export interface GitStatsCardProps {
  * inside a heredoc body or quoted string would be missed.
  */
 const TOP_FILES_LIMIT = 5
-
-function shortenPath(path: string): string {
-  // Collapse common home prefixes to `~` so paths fit the narrow card.
-  return path.replace(/^\/(?:home|Users)\/[^/]+/u, '~')
-}
 
 function basename(path: string): string {
   const slash = path.lastIndexOf('/')
@@ -249,7 +245,7 @@ export function GitStatsCard({ events, branch }: GitStatsCardProps) {
                 {topFiles.map((row) => (
                   <li
                     key={row.path}
-                    title={shortenPath(row.path)}
+                    title={shortCwd(row.path)}
                     className="space-y-1"
                   >
                     <div className="flex min-w-0 items-baseline gap-1.5">
