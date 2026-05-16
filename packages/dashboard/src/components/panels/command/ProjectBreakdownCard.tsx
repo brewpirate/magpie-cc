@@ -1,6 +1,7 @@
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSessionsByProject } from '@/hooks/useQueries'
+import { shortCwd } from '@/lib/format'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -29,7 +30,7 @@ export function ProjectBreakdownCard({ range }: { range: Range }) {
       ) : (
         <div className="space-y-2">
           {projects.map((p) => {
-            const name = p.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')
+            const name = shortCwd(p.cwd)
             const pct =
               totalTokens > 0
                 ? Math.round((p.effective_tokens / totalTokens) * 100)

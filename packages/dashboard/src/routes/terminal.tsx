@@ -4,6 +4,7 @@ import { ClipboardAddon } from '@xterm/addon-clipboard'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
+import { shortId } from '@/lib/format'
 import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
 import '@xterm/xterm/css/xterm.css'
 import '../css/terminal.css'
@@ -485,7 +486,7 @@ function TerminalPage() {
           </label>
           <span className="text-[#5a5a70]">·</span>
           <span className="text-[#5a5a70]">
-            session: <code className="text-[#8888a0]">{sid.slice(0, 8)}</code>
+            session: <code className="text-[#8888a0]">{shortId(sid)}</code>
           </span>
           <button
             type="button"

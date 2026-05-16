@@ -8,6 +8,7 @@ import {
   fmtSpan,
   fmtTokens,
   shortCwd,
+  shortId,
   shortModel,
   splitCwd,
 } from '@/lib/format'
@@ -198,7 +199,7 @@ export function SessionPickerButton({
       onClick={onClick}
       className="flex items-center gap-1 rounded bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs transition-colors hover:bg-border"
     >
-      {sessionId.slice(0, 8)}…
+      {shortId(sessionId)}…
       <ChevronDown
         size={12}
         className={
@@ -243,7 +244,7 @@ export function SessionPickerList({
             className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left font-mono text-xs transition-colors hover:bg-muted"
           >
             <span className="shrink-0 text-muted-foreground">
-              {session.session_id.slice(0, 8)}
+              {shortId(session.session_id)}
             </span>
             <span className="flex-1 truncate text-muted-foreground">
               {shortCwd(session.cwd)}

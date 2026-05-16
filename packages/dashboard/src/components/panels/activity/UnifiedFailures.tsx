@@ -4,7 +4,7 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSessions } from '@/hooks/useQueries'
 import type { Session } from '@/lib/api'
-import { relTime } from '@/lib/format'
+import { relTime, shortCwd, shortId } from '@/lib/format'
 
 /**
  * Lists the 10 most recent sessions that had errors, linking to session detail.
@@ -33,11 +33,11 @@ export function UnifiedFailures() {
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-foreground text-xs group-hover:text-primary">
-                  {s.title ?? `session:${s.session_id.slice(0, 8)}`}
+                  {s.title ?? `session:${shortId(s.session_id)}`}
                 </p>
                 {s.cwd && (
                   <p className="truncate font-mono text-muted-foreground text-xs">
-                    {s.cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')}
+                    {shortCwd(s.cwd)}
                   </p>
                 )}
               </div>
