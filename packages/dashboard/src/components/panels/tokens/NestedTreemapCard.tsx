@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ResponsiveContainer, Treemap } from 'recharts'
 import type { TreemapNode } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { PanelError } from '@/components/ui/PanelError'
 import {
   Select,
@@ -371,8 +372,8 @@ export function NestedTreemapCard({
             />
           </ResponsiveContainer>
           {hoveredNode && (
-            <div
-              className="pointer-events-none absolute z-10 rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md"
+            <ChartTooltip
+              className="pointer-events-none absolute z-10"
               style={{
                 left: tooltipPosition.x + 12,
                 top: tooltipPosition.y - 8,
@@ -399,7 +400,7 @@ export function NestedTreemapCard({
                   % of total
                 </p>
               )}
-            </div>
+            </ChartTooltip>
           )}
         </div>
       )}

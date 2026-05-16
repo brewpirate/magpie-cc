@@ -1,5 +1,6 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
@@ -52,7 +53,7 @@ function ProjectPieTooltip({
   const { parent, name } = splitCwd(row.cwd)
   const leverage = cacheLeverage(row.tokens, row.effective_tokens)
   return (
-    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+    <ChartTooltip>
       <div className="mb-1 flex items-center gap-2">
         <span className="size-2 rounded-sm" style={{ background: row.color }} />
         <span className="font-mono text-foreground">
@@ -90,7 +91,7 @@ function ProjectPieTooltip({
           </div>
         )}
       </div>
-    </div>
+    </ChartTooltip>
   )
 }
 

@@ -1,3 +1,4 @@
+import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { useMemo } from 'react'
 import {
   Area,
@@ -38,7 +39,7 @@ function ContextPieTooltip({
   if (!slice) return null
   const share = windowTokens > 0 ? (slice.tokens / windowTokens) * 100 : 0
   return (
-    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+    <ChartTooltip>
       <div className="mb-1 flex items-center gap-2">
         <span
           className="size-2 rounded-sm"
@@ -57,7 +58,7 @@ function ContextPieTooltip({
           <span className="text-foreground">{share.toFixed(1)}%</span>
         </div>
       </div>
-    </div>
+    </ChartTooltip>
   )
 }
 

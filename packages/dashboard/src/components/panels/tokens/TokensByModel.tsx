@@ -1,5 +1,6 @@
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokensByModel } from '@/hooks/useQueries'
@@ -51,7 +52,7 @@ function PieTooltip({
   const row = payload[0]?.payload
   if (!row) return null
   return (
-    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+    <ChartTooltip>
       <div className="mb-1 flex items-center gap-2">
         <span className="size-2 rounded-sm" style={{ background: row.color }} />
         <span className="font-mono text-foreground">
@@ -90,7 +91,7 @@ function PieTooltip({
           </div>
         )}
       </div>
-    </div>
+    </ChartTooltip>
   )
 }
 

@@ -8,6 +8,7 @@ import {
   YAxis,
 } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useProjectTokenTrend } from '@/hooks/useQueries'
@@ -35,7 +36,7 @@ function CustomTooltip({
   const row = payload[0]?.payload
   if (!row) return null
   return (
-    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+    <ChartTooltip>
       <p className="mb-1 font-mono text-[10px] text-muted-foreground">
         {label ? formatShortDate(label) : ''}
       </p>
@@ -53,7 +54,7 @@ function CustomTooltip({
           <span className="text-foreground">{row.session_count}</span>
         </div>
       </div>
-    </div>
+    </ChartTooltip>
   )
 }
 
