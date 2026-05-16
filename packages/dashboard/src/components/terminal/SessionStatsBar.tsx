@@ -20,6 +20,22 @@ interface SessionStatsBarProps {
    * (bypassing the project picker).
    */
   sessionId: string | null
+  /**
+   * Optional label shown alongside the session id. Used to disambiguate
+   * stacked strips when multiple terminals are open — typically the short
+   * cwd of the tab.
+   */
+  label?: string
+  /**
+   * Whether this strip corresponds to the currently focused terminal tab.
+   * Active strips render a left accent stripe and brighter foreground.
+   */
+  isActive?: boolean
+  /**
+   * Click handler to focus this strip's terminal tab. When provided, the
+   * strip renders as a button-row; when omitted, it's a plain status panel.
+   */
+  onClick?: () => void
 }
 
 function formatDuration(milliseconds: number): string {
@@ -85,7 +101,8 @@ function Tile({ label, value }: { label: string; value: React.ReactNode }) {
  * not heuristic. Polls `/api/sessions/:id` every 5s; the underlying data lags
  * by up to one JSONL sync cycle (~30s).
  */
-export function SessionStatsBar({ sessionId }: SessionStatsBarProps) {
+export function SessionStatsBar(props: SessionStatsBarProps) {
+  const { sessionId, label, isActive, onClick } = props
   const { data, isError, isLoading } = useQuery({
     queryKey: ['terminal-session-stats', sessionId],
     queryFn: () => api.sessionDetails(sessionId ?? ''),
@@ -113,12 +130,12 @@ export function SessionStatsBar({ sessionId }: SessionStatsBarProps) {
 
   if (sessionId === null) {
     return (
-      <div className="flex items-center gap-3 border-[#2a2a3d] border-t bg-[#0a0a0f] px-4 py-2 font-mono text-[#5a5a70] text-xs">
-        <span>session stats —</span>
-        <span>
+      <StatsRow isActive={isActive} onClick={onClick}>
+        <span className="text-[#5a5a70]">session stats —</span>
+        <span className="text-[#5a5a70]">
           pick a project from the header to start a tracked claude session
         </span>
-      </div>
+      </StatsRow>
     )
   }
 
@@ -145,13 +162,15 @@ export function SessionStatsBar({ sessionId }: SessionStatsBarProps) {
       : '—'
 
   return (
-    <div className="flex flex-wrap items-center gap-4 border-[#2a2a3d] border-t bg-[#0a0a0f] px-4 py-2 font-mono text-[#8888a0] text-xs">
+    <StatsRow isActive={isActive} onClick={onClick}>
       <StatusBadge status={status} />
-      <span className="text-[#5a5a70]">·</span>
       <Tile
         label="session"
         value={<code className="text-[#e8e8f0]">{sessionId.slice(0, 8)}</code>}
       />
+      {label !== undefined && label.length > 0 && (
+        <Tile label="cwd" value={label} />
+      )}
       <Tile label="model" value={session?.model ?? '—'} />
       <Tile label="duration" value={durationLabel} />
       <Tile
@@ -167,9 +186,37 @@ export function SessionStatsBar({ sessionId }: SessionStatsBarProps) {
         label="errors"
         value={sessionLoaded ? String(session.error_count) : '—'}
       />
-      <span className="ml-auto text-[#5a5a70]">
-        stats lag up to ~30s (JSONL sync)
-      </span>
-    </div>
+    </StatsRow>
   )
+}
+
+/**
+ * Outer row wrapper for the stats strip. Renders a `<button>` when an
+ * `onClick` is supplied (clickable to focus a tab) and a `<div>` otherwise.
+ * Active rows render a left accent stripe so they're visible in a stack of
+ * many strips.
+ */
+function StatsRow(props: {
+  isActive?: boolean
+  onClick?: (() => void) | undefined
+  children: React.ReactNode
+}) {
+  const { isActive, onClick, children } = props
+  const baseClass =
+    'flex w-full flex-wrap items-center gap-4 border-[#2a2a3d] border-t bg-[#0a0a0f] px-4 py-2 text-left font-mono text-xs'
+  const stateClass = isActive
+    ? 'border-l-2 border-l-[#4d7cff] text-[#e8e8f0]'
+    : 'text-[#8888a0]'
+  const hoverClass =
+    onClick !== undefined ? 'cursor-pointer hover:bg-[#12121a]' : ''
+  const className = `${baseClass} ${stateClass} ${hoverClass}`.trim()
+
+  if (onClick !== undefined) {
+    return (
+      <button type="button" onClick={onClick} className={className}>
+        {children}
+      </button>
+    )
+  }
+  return <div className={className}>{children}</div>
 }
