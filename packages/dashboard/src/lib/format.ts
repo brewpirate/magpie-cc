@@ -193,6 +193,18 @@ export function splitCwd(cwd: string | null | undefined): {
 }
 
 /**
+ * Truncate a UUID / session id to its first 8 characters for compact
+ * display in badges, link text, and table cells. The full id stays
+ * available in the underlying value — this is a display-only shortener.
+ *
+ * @param id - Full identifier string
+ * @returns First 8 characters
+ */
+export function shortId(id: string): string {
+  return id.slice(0, 8)
+}
+
+/**
  * Shortens a Claude model identifier for display: drops the `claude-` prefix
  * and any trailing `-YYYYMMDD` date stamp. Returns '—' for null input.
  *
