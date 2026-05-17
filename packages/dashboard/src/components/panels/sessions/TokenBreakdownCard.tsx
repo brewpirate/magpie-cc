@@ -1,7 +1,7 @@
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { useMemo } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import type { Session } from '@helios/core'
+import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import type { SessionEvent } from '@/lib/api'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
 

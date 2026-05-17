@@ -1,4 +1,3 @@
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { useMemo } from 'react'
 import {
   Area,
@@ -11,6 +10,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import type { SessionEvent } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 import {
