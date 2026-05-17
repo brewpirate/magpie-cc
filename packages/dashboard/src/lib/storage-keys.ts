@@ -48,6 +48,17 @@ export const terminalSessionId = createStorageKey({
   schema: z.string().min(1),
 })
 
+/**
+ * Pre-generated Claude session UUID injected into `claude --session-id <uuid>`
+ * by the terminal page's project picker. Persisted so the stats strip survives
+ * page reloads while the PTY is still alive. Null when no tracked claude
+ * session is associated with the current terminal.
+ */
+export const terminalClaudeSession = createStorageKey({
+  key: 'cc-terminal-claude-session',
+  schema: z.string().min(1),
+})
+
 /** TOTP session token returned by `/api/terminal/totp/verify`. */
 export const totpSessionToken = createStorageKey({
   key: 'cc-totp-session-token',
