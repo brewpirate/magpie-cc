@@ -394,6 +394,16 @@ export const useTerminalConfig = hookFor({
   queryFn: api.terminalConfig,
   staleTime: 60_000,
 })
+export const useTerminalAuthMode = hookFor({
+  queryKey: 'terminalAuthMode',
+  queryFn: api.terminalAuthMode,
+  staleTime: 60_000,
+})
+export const useTerminalProjectsList = hookFor({
+  queryKey: 'terminalProjectsList',
+  queryFn: api.terminalProjectsList,
+  staleTime: 60_000,
+})
 export const useLoggingConfig = hookFor({
   queryKey: 'loggingConfig',
   queryFn: api.loggingConfig,

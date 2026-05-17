@@ -16,7 +16,7 @@ import {
 } from '@/components/ui/Table'
 import { useCompactionCliff } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-import { fmtTokens } from '@/lib/format'
+import { fmtTokens, shortId } from '@/lib/format'
 
 function fmtCost(n: number | null | undefined): string {
   if (n == null) return '—'
@@ -63,7 +63,7 @@ export function CompactionCliffPanel({ query }: { query: TokensQuery }) {
           {data.sessions.map((session) => (
             <TableRow key={session.session_id}>
               <TableCell className="max-w-48 truncate font-mono text-xs text-muted-foreground">
-                {session.title ?? session.session_id.slice(0, 8)}
+                {session.title ?? shortId(session.session_id)}
               </TableCell>
               <TableCell className="text-right">
                 <span className="inline-flex items-center rounded-full bg-status-amber/20 px-2 py-0.5 text-xs font-medium text-status-amber">

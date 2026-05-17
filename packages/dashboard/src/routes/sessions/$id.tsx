@@ -32,7 +32,7 @@ import {
   useTags,
 } from '@/hooks/useQueries'
 import { api, type Subagent, type Tag } from '@/lib/api'
-import { fmtTokens } from '@/lib/format'
+import { fmtTokens, shortId } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
 
 export const Route = createFileRoute('/sessions/$id')({
@@ -541,7 +541,7 @@ function EditableTitle({
   fallback?: string | null
 }) {
   const resolved =
-    userTitle ?? title ?? fallback ?? `session:${sessionId.slice(0, 8)}`
+    userTitle ?? title ?? fallback ?? `session:${shortId(sessionId)}`
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(userTitle ?? title ?? '')
   const renameMutation = useRenameSession()

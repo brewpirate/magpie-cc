@@ -1,6 +1,7 @@
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useAgentFanout } from '@/hooks/useQueries'
+import { shortId } from '@/lib/format'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -39,7 +40,7 @@ export function AgentFanoutCard({ range }: { range: Range }) {
               <span className="flex-1 truncate font-mono text-muted-foreground text-xs">
                 {s.title ?? (
                   <span className="text-muted-foreground">
-                    session:{s.session_id.slice(0, 8)}
+                    session:{shortId(s.session_id)}
                   </span>
                 )}
               </span>

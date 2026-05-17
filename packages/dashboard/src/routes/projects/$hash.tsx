@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { Card } from '@/components/ui/Card'
 import { ProjectCacheCard } from '@/components/panels/projects/ProjectCacheCard'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
+import { lastProjectHash, projectMemoryOpen } from '@/lib/storage-keys'
 import { ProjectHeader } from '@/components/panels/projects/ProjectHeader'
 import { ProjectKpiStrip } from '@/components/panels/projects/ProjectKpiStrip'
 import { ProjectMemoryCard } from '@/components/panels/projects/ProjectMemoryCard'
@@ -40,9 +41,6 @@ export const Route = createFileRoute('/projects/$hash')({
   component: ProjectDetailPage,
 })
 
-const MEMORY_OPEN_KEY = 'cc:project:memory-open'
-const LAST_PROJECT_KEY = 'cc:project:last-selected'
-
 function ProjectDetailPage() {
   const { range } = Route.useSearch()
   const { hash } = Route.useParams()
@@ -52,9 +50,7 @@ function ProjectDetailPage() {
   // navigation path — URL bar, picker modal, redirect — without each call
   // site having to remember.
   useEffect(() => {
-    try {
-      localStorage.setItem(LAST_PROJECT_KEY, hash)
-    } catch {}
+    lastProjectHash.set(hash)
   }, [hash])
 
   // Mirror the active range into shared persistence so other pages open in
@@ -65,20 +61,13 @@ function ProjectDetailPage() {
   // Memory card is 600+ lines of content; collapsed by default so the rest
   // of the page renders without waiting on it. Preference is persisted —
   // once a user opens it, it stays open across navigations.
-  const [memoryOpen, setMemoryOpen] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return false
-    try {
-      return localStorage.getItem(MEMORY_OPEN_KEY) === 'true'
-    } catch {
-      return false
-    }
-  })
+  const [memoryOpen, setMemoryOpen] = useState<boolean>(
+    () => projectMemoryOpen.get() ?? false,
+  )
   function toggleMemory() {
     setMemoryOpen((prev) => {
       const next = !prev
-      try {
-        localStorage.setItem(MEMORY_OPEN_KEY, String(next))
-      } catch {}
+      projectMemoryOpen.set(next)
       return next
     })
   }
