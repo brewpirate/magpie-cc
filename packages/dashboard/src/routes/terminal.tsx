@@ -1,10 +1,15 @@
-import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { ClipboardAddon } from '@xterm/addon-clipboard'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useRef, useState } from 'react'
+import {
+  useTerminalAuthMode,
+  useTerminalProjectsList,
+} from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
+import { terminalColorTheme, terminalSessionId } from '@/lib/storage-keys'
+import { TOTP_CODE_PATTERN } from '@/lib/totp'
 import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
 import '@xterm/xterm/css/xterm.css'
 import '../css/terminal.css'
@@ -16,12 +21,6 @@ export const Route = createFileRoute('/terminal')({
   }),
 })
 
-interface ProjectListItem {
-  cwd: string
-  session_count: number
-  last_active: string | null
-}
-
 function shortenPath(cwd: string): string {
   // Strip /home/<user> or /Users/<user> → ~ for display
   return cwd.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~')
@@ -32,9 +31,6 @@ function shellQuote(s: string): string {
   return `'${s.replace(/'/g, "'\\''")}'`
 }
 
-const SID_KEY = 'cc-terminal-sid'
-const THEME_KEY = 'cc-terminal-theme'
-
 /** Port the Bun dev server listens on for the dashboard SPA. */
 const DEV_DASHBOARD_PORT = '5173'
 
@@ -43,17 +39,16 @@ const DEV_DASHBOARD_PORT = '5173'
 const DEV_API_HOST = '127.0.0.1:8765'
 
 function getOrCreateSid(): string {
-  let sid = localStorage.getItem(SID_KEY)
-  if (!sid) {
-    sid = crypto.randomUUID()
-    localStorage.setItem(SID_KEY, sid)
-  }
-  return sid
+  const existing = terminalSessionId.get()
+  if (existing !== null) return existing
+  const fresh = crypto.randomUUID()
+  terminalSessionId.set(fresh)
+  return fresh
 }
 
 function loadTheme(): string {
-  const saved = localStorage.getItem(THEME_KEY)
-  return saved && saved in TERMINAL_THEMES ? saved : DEFAULT_THEME
+  const saved = terminalColorTheme.get()
+  return saved !== null && saved in TERMINAL_THEMES ? saved : DEFAULT_THEME
 }
 
 function TotpModal({
@@ -73,7 +68,7 @@ function TotpModal({
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (/^\d{6}$/.test(code)) onSubmit(code)
+    if (TOTP_CODE_PATTERN.test(code)) onSubmit(code)
   }
 
   return (
@@ -108,7 +103,7 @@ function TotpModal({
         <div className="mt-1 flex gap-2">
           <button
             type="submit"
-            disabled={!/^\d{6}$/.test(code)}
+            disabled={!TOTP_CODE_PATTERN.test(code)}
             className="flex-1 rounded bg-[#4d7cff] px-3 py-2 font-mono text-sm text-white transition-colors hover:bg-[#3d6cee] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Connect
@@ -184,24 +179,10 @@ function TerminalPage() {
   const pendingCmdRef = useRef<string | undefined>(cmd)
   const totpRef = useRef<string | null>(null)
 
-  const { data: termConfig } = useQuery({
-    queryKey: ['terminal-config'],
-    queryFn: () =>
-      fetch('/api/terminal/config').then((r) => r.json()) as Promise<{
-        auth: 'totp' | 'none'
-      }>,
-    staleTime: 60_000,
-  })
+  const { data: termConfig } = useTerminalAuthMode()
   const authRequired = termConfig?.auth === 'totp'
 
-  const { data: projectData } = useQuery({
-    queryKey: ['projects-list'],
-    queryFn: () =>
-      fetch('/api/sessions/projects/list').then((r) => r.json()) as Promise<{
-        projects: ProjectListItem[]
-      }>,
-    staleTime: 60_000,
-  })
+  const { data: projectData } = useTerminalProjectsList()
   const projects = projectData?.projects ?? []
 
   function sendCdToProject(targetCwd: string) {
@@ -398,7 +379,7 @@ function TerminalPage() {
     if (!term) return
     term.options.theme =
       TERMINAL_THEMES[themeName] ?? TERMINAL_THEMES[DEFAULT_THEME]
-    localStorage.setItem(THEME_KEY, themeName)
+    terminalColorTheme.set(themeName)
   }, [themeName])
 
   function resetTerminal() {
@@ -416,7 +397,7 @@ function TerminalPage() {
       }
     }
     const fresh = crypto.randomUUID()
-    localStorage.setItem(SID_KEY, fresh)
+    terminalSessionId.set(fresh)
     setSid(fresh)
     setSelectedCwd('')
     setShouldConnect(false) // require explicit reconnect on fresh sid
