@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import type { Session } from '@helios/core'
+import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import type { SessionEvent } from '@/lib/api'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
 
@@ -26,7 +27,7 @@ function CostPieTooltip({
   if (!slice) return null
   const share = totalCost > 0 ? (slice.cost / totalCost) * 100 : 0
   return (
-    <div className="rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md">
+    <ChartTooltip>
       <div className="mb-1 flex items-center gap-2">
         <span
           className="size-2 rounded-sm"
@@ -49,7 +50,7 @@ function CostPieTooltip({
           <span className="text-foreground">{fmtTokens(slice.tokens)}</span>
         </div>
       </div>
-    </div>
+    </ChartTooltip>
   )
 }
 

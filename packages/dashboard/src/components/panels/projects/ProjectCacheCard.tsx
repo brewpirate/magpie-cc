@@ -6,6 +6,7 @@ import {
   Tooltip,
 } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useProjectCache } from '@/hooks/useQueries'
@@ -33,7 +34,7 @@ function SparkTooltip({
   const row = payload[0]?.payload
   if (!row) return null
   return (
-    <div className="rounded-md border border-border bg-popover px-2 py-1.5 text-xs shadow-md">
+    <ChartTooltip>
       <p className="font-mono text-[10px] text-muted-foreground">
         {formatShortDate(row.date)}
       </p>
@@ -45,7 +46,7 @@ function SparkTooltip({
           {fmtBigInt(row.cache_read)} cached
         </span>
       </div>
-    </div>
+    </ChartTooltip>
   )
 }
 

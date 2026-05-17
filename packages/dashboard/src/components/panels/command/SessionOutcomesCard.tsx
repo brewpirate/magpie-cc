@@ -7,6 +7,7 @@ import {
   YAxis,
 } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useSessionOutcomes } from '@/hooks/useQueries'
@@ -45,7 +46,7 @@ function ChartTooltipContent({
   if (!(active && payload) || payload.length === 0) return null
   const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
   return (
-    <div className="rounded-md border border-border bg-popover px-2 py-1.5 text-xs shadow-md">
+    <ChartTooltip>
       <p className="mb-1 font-mono text-xs text-muted-foreground">{label}</p>
       <div className="space-y-0.5">
         {payload
@@ -74,7 +75,7 @@ function ChartTooltipContent({
           </div>
         )}
       </div>
-    </div>
+    </ChartTooltip>
   )
 }
 
