@@ -22,7 +22,7 @@ import {
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useLiveSessions, useSessions, useTags } from '@/hooks/useQueries'
-import { splitCwd } from '@/lib/format'
+import { shortId, splitCwd } from '@/lib/format'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
 type Range = 'today' | '24h' | '7d' | '30d'
@@ -321,7 +321,7 @@ function SessionsListPage() {
       const title =
         session.user_title ??
         session.title ??
-        `session:${session.session_id.slice(0, 8)}`
+        `session:${shortId(session.session_id)}`
       return (
         title.toLowerCase().includes(query) ||
         (session.cwd ?? '').toLowerCase().includes(query) ||

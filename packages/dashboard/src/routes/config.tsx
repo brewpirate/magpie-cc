@@ -22,16 +22,17 @@ import {
   useTerminalConfig,
 } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
-import { TERMINAL_THEMES } from '@/lib/terminal-themes'
+import {
+  terminalColorTheme,
+  totpSessionExpires,
+  totpSessionToken,
+} from '@/lib/storage-keys'
+import { DEFAULT_THEME, TERMINAL_THEMES } from '@/lib/terminal-themes'
+import { TOTP_CODE_PATTERN } from '@/lib/totp'
 
 export const Route = createFileRoute('/config')({
   component: ConfigPage,
 })
-
-const THEME_KEY = 'cc-terminal-theme'
-const TOTP_CODE_PATTERN = /^\d{6}$/
-const TOTP_SESSION_TOKEN_KEY = 'cc-totp-session-token'
-const TOTP_SESSION_EXPIRES_KEY = 'cc-totp-session-expires'
 
 // ─── Terminal Settings ────────────────────────────────────────────────────────
 
@@ -105,8 +106,8 @@ function TotpSection({
     setError(null)
     try {
       await api.totpDisable()
-      localStorage.removeItem(TOTP_SESSION_TOKEN_KEY)
-      localStorage.removeItem(TOTP_SESSION_EXPIRES_KEY)
+      totpSessionToken.remove()
+      totpSessionExpires.remove()
       onToggle()
     } catch {
       setError('Failed to disable TOTP')
@@ -221,9 +222,9 @@ function TerminalSettingsSection() {
   const queryClient = useQueryClient()
   const { data: terminalConfig, isLoading } = useTerminalConfig()
 
-  const [theme, setTheme] = useState<string>(() => {
-    return localStorage.getItem(THEME_KEY) ?? 'Dashboard'
-  })
+  const [theme, setTheme] = useState<string>(
+    () => terminalColorTheme.get() ?? DEFAULT_THEME,
+  )
   const [sessionDurationMinutes, setSessionDurationMinutes] = useState<number>(
     terminalConfig?.sessionDurationMinutes ?? 60,
   )
@@ -243,7 +244,7 @@ function TerminalSettingsSection() {
 
   function handleThemeChange(themeName: string) {
     setTheme(themeName)
-    localStorage.setItem(THEME_KEY, themeName)
+    terminalColorTheme.set(themeName)
   }
 
   async function saveSettings() {

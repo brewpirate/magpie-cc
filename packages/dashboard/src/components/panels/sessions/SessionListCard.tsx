@@ -8,6 +8,7 @@ import {
   fmtTokens,
   relTime,
   shortCwd,
+  shortId,
   shortModel,
   splitCwd,
 } from '@/lib/format'
@@ -228,7 +229,7 @@ export function SessionListCard({
           <span className="text-status-red">{session.error_count} err</span>
         )}
         <span className="text-muted-foreground/60">
-          {session.session_id.slice(0, 8)}
+          {shortId(session.session_id)}
         </span>
       </div>
 

@@ -10,6 +10,7 @@ import {
   fmtTokens,
   relTime,
   shortCwd,
+  shortId,
   shortModel,
   splitCwd,
 } from '@/lib/format'
@@ -77,7 +78,7 @@ export function LiveSessionsCard() {
                   <span className="text-status-red">{s.error_count} err</span>
                 )}
                 <span className="text-muted-foreground/60">
-                  {s.session_id.slice(0, 8)}
+                  {shortId(s.session_id)}
                 </span>
                 {s.current_tool != null && (
                   <Badge color="cyan">{s.current_tool}</Badge>

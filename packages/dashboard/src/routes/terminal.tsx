@@ -1,12 +1,24 @@
-import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { ClipboardAddon } from '@xterm/addon-clipboard'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { z } from 'zod'
 import { SessionStatsBar } from '@/components/terminal/SessionStatsBar'
 import { cn } from '@/components/ui/utils'
+import {
+  useTerminalAuthMode,
+  useTerminalProjectsList,
+} from '@/hooks/useQueries'
+import { shortCwd, shortId } from '@/lib/format'
+import {
+  type TerminalTab,
+  terminalActiveTabId,
+  terminalClaudeSession,
+  terminalColorTheme,
+  terminalSessionId,
+  terminalTabs,
+} from '@/lib/storage-keys'
+import { TOTP_CODE_PATTERN } from '@/lib/totp'
 import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
 import '@xterm/xterm/css/xterm.css'
 import '../css/terminal.css'
@@ -18,48 +30,10 @@ export const Route = createFileRoute('/terminal')({
   }),
 })
 
-interface ProjectListItem {
-  cwd: string
-  session_count: number
-  last_active: string | null
-}
-
-/**
- * One terminal pane: a tab on the page, an isolated PTY on the server, and
- * (when launched) a Claude session linked by `--session-id`. Serialized to
- * localStorage as `cc-terminal-tabs`, so the schema doubles as the validator
- * for legacy / corrupt JSON.
- */
-const TerminalTabSchema = z.object({
-  // Stable tab identity. Independent of `sid` so resetting a tab's PTY (which
-  // mints a new sid) doesn't shuffle the tab order or break focus tracking.
-  id: z.string(),
-  // PTY session id sent to the terminal WS. Maps to a Bun.spawn-ed shell on
-  // the server (terminal_ws.ts: `sessions: Map<sid, Session>`).
-  sid: z.string(),
-  // Pre-generated UUID injected into `claude --session-id <uuid>` at launch.
-  // null until the user picks a project (or types claude themselves).
-  claudeSessionId: z.string().nullable(),
-  // Selected project cwd; drives display label + project-picker remembered state.
-  cwd: z.string(),
-})
-type TerminalTab = z.infer<typeof TerminalTabSchema>
-
-const TerminalTabArraySchema = z.array(TerminalTabSchema).min(1)
-
-function shortenPath(cwd: string): string {
-  return cwd.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~')
-}
-
 function shellQuote(s: string): string {
+  // Single-quote and escape any embedded single quotes
   return `'${s.replace(/'/g, "'\\''")}'`
 }
-
-const TABS_KEY = 'cc-terminal-tabs'
-const ACTIVE_TAB_KEY = 'cc-terminal-active-tab'
-const LEGACY_SID_KEY = 'cc-terminal-sid'
-const LEGACY_CLAUDE_SESSION_KEY = 'cc-terminal-claude-session'
-const THEME_KEY = 'cc-terminal-theme'
 
 /** Port the Bun dev server listens on for the dashboard SPA. */
 const DEV_DASHBOARD_PORT = '5173'
@@ -81,25 +55,18 @@ function makeTab(cwd: string): TerminalTab {
 }
 
 function loadTabs(): TerminalTab[] {
-  // Prefer the multi-tab key; fall back to legacy single-tab keys so an
+  // Prefer the multi-tab key; fall back to the legacy single-tab keys so an
   // existing in-flight session survives the upgrade with its sid + claude
   // session_id preserved.
-  const raw = localStorage.getItem(TABS_KEY)
-  if (raw !== null) {
-    try {
-      const parsed = TerminalTabArraySchema.safeParse(JSON.parse(raw))
-      if (parsed.success) return parsed.data
-    } catch {
-      // JSON.parse error — fall through to legacy migration.
-    }
-  }
-  const legacySid = localStorage.getItem(LEGACY_SID_KEY)
+  const stored = terminalTabs.get()
+  if (stored !== null) return stored
+  const legacySid = terminalSessionId.get()
   if (legacySid !== null) {
     return [
       {
         id: crypto.randomUUID(),
         sid: legacySid,
-        claudeSessionId: localStorage.getItem(LEGACY_CLAUDE_SESSION_KEY),
+        claudeSessionId: terminalClaudeSession.get(),
         cwd: '',
       },
     ]
@@ -108,14 +75,14 @@ function loadTabs(): TerminalTab[] {
 }
 
 function loadActiveTabId(tabs: readonly TerminalTab[]): string {
-  const stored = localStorage.getItem(ACTIVE_TAB_KEY)
+  const stored = terminalActiveTabId.get()
   if (stored !== null && tabs.some((tab) => tab.id === stored)) return stored
   return tabs[0].id
 }
 
 function loadTheme(): string {
-  const saved = localStorage.getItem(THEME_KEY)
-  return saved && saved in TERMINAL_THEMES ? saved : DEFAULT_THEME
+  const saved = terminalColorTheme.get()
+  return saved !== null && saved in TERMINAL_THEMES ? saved : DEFAULT_THEME
 }
 
 function TotpModal(props: {
@@ -132,7 +99,7 @@ function TotpModal(props: {
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
-    if (/^\d{6}$/.test(code)) onSubmit(code)
+    if (TOTP_CODE_PATTERN.test(code)) onSubmit(code)
   }
 
   return (
@@ -167,7 +134,7 @@ function TotpModal(props: {
         <div className="mt-1 flex gap-2">
           <button
             type="submit"
-            disabled={!/^\d{6}$/.test(code)}
+            disabled={!TOTP_CODE_PATTERN.test(code)}
             className="flex-1 rounded bg-[#4d7cff] px-3 py-2 font-mono text-sm text-white transition-colors hover:bg-[#3d6cee] disabled:cursor-not-allowed disabled:opacity-40"
           >
             Connect
@@ -234,7 +201,7 @@ function TabStrip(props: {
       {tabs.map((tab, index) => {
         const isActive = tab.id === activeTabId
         const tabLabel =
-          tab.cwd.length > 0 ? shortenPath(tab.cwd) : `Terminal ${index + 1}`
+          tab.cwd.length > 0 ? shortCwd(tab.cwd) : `Terminal ${index + 1}`
         return (
           <div
             key={tab.id}
@@ -307,33 +274,19 @@ function TerminalPage() {
   const pendingCmdRef = useRef<string | undefined>(cmd)
   const totpRef = useRef<string | null>(null)
 
-  // Persist tabs and active selection. Cheap synchronous writes; no debounce
+  // Persist tabs + active selection. Cheap synchronous writes; no debounce
   // needed because edits are user-driven and infrequent.
   useEffect(() => {
-    localStorage.setItem(TABS_KEY, JSON.stringify(tabs))
+    terminalTabs.set(tabs)
   }, [tabs])
   useEffect(() => {
-    localStorage.setItem(ACTIVE_TAB_KEY, activeTabId)
+    terminalActiveTabId.set(activeTabId)
   }, [activeTabId])
 
-  const { data: termConfig } = useQuery({
-    queryKey: ['terminal-config'],
-    queryFn: () =>
-      fetch('/api/terminal/config').then((r) => r.json()) as Promise<{
-        auth: 'totp' | 'none'
-      }>,
-    staleTime: 60_000,
-  })
+  const { data: termConfig } = useTerminalAuthMode()
   const authRequired = termConfig?.auth === 'totp'
 
-  const { data: projectData } = useQuery({
-    queryKey: ['projects-list'],
-    queryFn: () =>
-      fetch('/api/sessions/projects/list').then((r) => r.json()) as Promise<{
-        projects: ProjectListItem[]
-      }>,
-    staleTime: 60_000,
-  })
+  const { data: projectData } = useTerminalProjectsList()
   const projects = projectData?.projects ?? []
 
   function updateTab(
@@ -359,10 +312,10 @@ function TerminalPage() {
     // If we're closing the active tab, focus the neighbour on its left
     // (or right, if it was the leftmost) before removing — keeps the
     // user oriented.
-    const idx = tabs.findIndex((tab) => tab.id === id)
+    const index = tabs.findIndex((tab) => tab.id === id)
     const nextActiveId =
       activeTabId === id
-        ? (tabs[idx - 1]?.id ?? tabs[idx + 1]?.id)
+        ? (tabs[index - 1]?.id ?? tabs[index + 1]?.id)
         : activeTabId
     setTabs((prev) => prev.filter((tab) => tab.id !== id))
     if (nextActiveId !== undefined && nextActiveId !== activeTabId) {
@@ -457,7 +410,7 @@ function TerminalPage() {
     // Welcome text references the active tab's short sid; this is also what
     // keeps `activeTab.sid` a real (used) dep so the effect re-runs on switch.
     term.write(
-      `\x1b[2;37m── ${activeTab.sid.slice(0, 8)}: click [Connect] to attach a shell ──\x1b[0m\r\n`,
+      `\x1b[2;37m── ${shortId(activeTab.sid)}: click [Connect] to attach a shell ──\x1b[0m\r\n`,
     )
     term.focus()
 
@@ -577,7 +530,7 @@ function TerminalPage() {
     if (!term) return
     term.options.theme =
       TERMINAL_THEMES[themeName] ?? TERMINAL_THEMES[DEFAULT_THEME]
-    localStorage.setItem(THEME_KEY, themeName)
+    terminalColorTheme.set(themeName)
   }, [themeName])
 
   function resetTerminal(): void {
@@ -645,7 +598,7 @@ function TerminalPage() {
               <option value="">— pick a project —</option>
               {projects.map((p) => (
                 <option key={p.cwd} value={p.cwd} title={p.cwd}>
-                  {shortenPath(p.cwd)} ({p.session_count})
+                  {shortCwd(p.cwd)} ({p.session_count})
                 </option>
               ))}
             </select>
@@ -669,7 +622,7 @@ function TerminalPage() {
           <span className="text-[#5a5a70]">·</span>
           <span className="text-[#5a5a70]">
             session:{' '}
-            <code className="text-[#8888a0]">{activeTab.sid.slice(0, 8)}</code>
+            <code className="text-[#8888a0]">{shortId(activeTab.sid)}</code>
           </span>
           <button
             type="button"
@@ -695,7 +648,7 @@ function TerminalPage() {
           <SessionStatsBar
             key={tab.id}
             sessionId={tab.claudeSessionId}
-            label={tab.cwd.length > 0 ? shortenPath(tab.cwd) : undefined}
+            label={tab.cwd.length > 0 ? shortCwd(tab.cwd) : undefined}
             isActive={tab.id === activeTab.id}
             onClick={
               tab.id === activeTab.id ? undefined : () => selectTab(tab.id)

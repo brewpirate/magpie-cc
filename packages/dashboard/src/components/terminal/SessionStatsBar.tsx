@@ -1,15 +1,8 @@
-import { useQuery } from '@tanstack/react-query'
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
-import { api } from '@/lib/api'
+import { useTerminalSessionStats } from '@/hooks/useQueries'
+import { fmtCost, fmtSpan, fmtTokens, shortId } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
-
-const SECONDS_PER_MINUTE = 60
-const SECONDS_PER_HOUR = 3600
-const TOKENS_THOUSAND = 1_000
-const TOKENS_MILLION = 1_000_000
-const STATS_POLL_MS = 5_000
-const COST_DISPLAY_THRESHOLD = 0.01
 
 type SessionStatus = 'starting' | 'running' | 'ended'
 
@@ -37,31 +30,6 @@ interface SessionStatsBarProps {
    * strip renders as a button-row; when omitted, it's a plain status panel.
    */
   onClick?: () => void
-}
-
-function formatDuration(milliseconds: number): string {
-  const totalSeconds = Math.max(0, Math.floor(milliseconds / 1000))
-  const hours = Math.floor(totalSeconds / SECONDS_PER_HOUR)
-  const minutes = Math.floor(
-    (totalSeconds % SECONDS_PER_HOUR) / SECONDS_PER_MINUTE,
-  )
-  const seconds = totalSeconds % SECONDS_PER_MINUTE
-  if (hours > 0) return `${hours}h ${minutes}m`
-  if (minutes > 0) return `${minutes}m ${seconds}s`
-  return `${seconds}s`
-}
-
-function formatTokens(count: number): string {
-  if (count >= TOKENS_MILLION) return `${(count / TOKENS_MILLION).toFixed(1)}M`
-  if (count >= TOKENS_THOUSAND)
-    return `${(count / TOKENS_THOUSAND).toFixed(1)}k`
-  return String(count)
-}
-
-function formatCost(usd: number | null | undefined): string {
-  if (usd === null || usd === undefined) return '—'
-  if (usd < COST_DISPLAY_THRESHOLD) return '<$0.01'
-  return `$${usd.toFixed(2)}`
 }
 
 function StatusBadge({ status }: { status: SessionStatus }) {
@@ -96,6 +64,36 @@ function Tile({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 /**
+ * Outer row wrapper for the stats strip. Renders a `<button>` when an
+ * `onClick` is supplied (clickable to focus a tab) and a `<div>` otherwise.
+ * Active rows render a left accent stripe so they're visible in a stack of
+ * many strips.
+ */
+function StatsRow(props: {
+  isActive?: boolean
+  onClick?: (() => void) | undefined
+  children: React.ReactNode
+}) {
+  const { isActive, onClick, children } = props
+  const className = cn(
+    'flex w-full flex-wrap items-center gap-4 border-[#2a2a3d] border-t bg-[#0a0a0f] px-4 py-2 text-left font-mono text-xs',
+    isActive
+      ? 'border-l-2 border-l-[#4d7cff] text-[#e8e8f0]'
+      : 'text-[#8888a0]',
+    onClick !== undefined && 'cursor-pointer hover:bg-[#12121a]',
+  )
+
+  if (onClick !== undefined) {
+    return (
+      <button type="button" onClick={onClick} className={className}>
+        {children}
+      </button>
+    )
+  }
+  return <div className={className}>{children}</div>
+}
+
+/**
  * Live stats strip rendered below the xterm on the terminal page. Tracks the
  * Claude session launched by the dashboard via `claude --session-id <uuid>` —
  * the UUID is generated client-side at launch so the link is deterministic,
@@ -104,13 +102,7 @@ function Tile({ label, value }: { label: string; value: React.ReactNode }) {
  */
 export function SessionStatsBar(props: SessionStatsBarProps) {
   const { sessionId, label, isActive, onClick } = props
-  const { data, isError, isLoading } = useQuery({
-    queryKey: ['terminal-session-stats', sessionId],
-    queryFn: () => api.sessionDetails(sessionId ?? ''),
-    enabled: sessionId !== null && sessionId.length > 0,
-    refetchInterval: STATS_POLL_MS,
-    retry: false,
-  })
+  const { data, isError, isLoading } = useTerminalSessionStats(sessionId)
 
   const session = useMemo(() => {
     if (data === undefined) return null
@@ -125,7 +117,7 @@ export function SessionStatsBar(props: SessionStatsBarProps) {
     return () => clearInterval(intervalId)
   }, [session])
   // setTickCount in the interval above forces a re-render every second so
-  // durationLabel recomputes live; tickCount itself is unused — `void`
+  // the live duration label recomputes; tickCount itself is unused — `void`
   // silences the unused-var lint without disabling the rule.
   void tickCount
 
@@ -154,69 +146,36 @@ export function SessionStatsBar(props: SessionStatsBarProps) {
   else if (sessionEnded) status = 'ended'
   else status = 'running'
 
-  const durationLabel =
-    sessionLoaded && session.started_at !== null
-      ? formatDuration(
-          new Date(session.ended_at ?? new Date().toISOString()).getTime() -
-            new Date(session.started_at).getTime(),
-        )
-      : '—'
-
   return (
     <StatsRow isActive={isActive} onClick={onClick}>
       <StatusBadge status={status} />
       <Tile
         label="session"
-        value={<code className="text-[#e8e8f0]">{sessionId.slice(0, 8)}</code>}
+        value={<code className="text-[#e8e8f0]">{shortId(sessionId)}</code>}
       />
       {label !== undefined && label.length > 0 && (
         <Tile label="cwd" value={label} />
       )}
       <Tile label="model" value={session?.model ?? '—'} />
-      <Tile label="duration" value={durationLabel} />
+      <Tile
+        label="duration"
+        value={
+          sessionLoaded ? fmtSpan(session.started_at, session.ended_at) : '—'
+        }
+      />
       <Tile
         label="tokens"
-        value={sessionLoaded ? formatTokens(session.total_tokens) : '—'}
+        value={sessionLoaded ? fmtTokens(session.total_tokens) : '—'}
       />
       <Tile
         label="effective"
-        value={sessionLoaded ? formatTokens(session.effective_tokens) : '—'}
+        value={sessionLoaded ? fmtTokens(session.effective_tokens) : '—'}
       />
-      <Tile label="cost" value={formatCost(session?.cost_usd)} />
+      <Tile label="cost" value={fmtCost(session?.cost_usd)} />
       <Tile
         label="errors"
         value={sessionLoaded ? String(session.error_count) : '—'}
       />
     </StatsRow>
   )
-}
-
-/**
- * Outer row wrapper for the stats strip. Renders a `<button>` when an
- * `onClick` is supplied (clickable to focus a tab) and a `<div>` otherwise.
- * Active rows render a left accent stripe so they're visible in a stack of
- * many strips.
- */
-function StatsRow(props: {
-  isActive?: boolean
-  onClick?: (() => void) | undefined
-  children: React.ReactNode
-}) {
-  const { isActive, onClick, children } = props
-  const className = cn(
-    'flex w-full flex-wrap items-center gap-4 border-[#2a2a3d] border-t bg-[#0a0a0f] px-4 py-2 text-left font-mono text-xs',
-    isActive
-      ? 'border-l-2 border-l-[#4d7cff] text-[#e8e8f0]'
-      : 'text-[#8888a0]',
-    onClick !== undefined && 'cursor-pointer hover:bg-[#12121a]',
-  )
-
-  if (onClick !== undefined) {
-    return (
-      <button type="button" onClick={onClick} className={className}>
-        {children}
-      </button>
-    )
-  }
-  return <div className={className}>{children}</div>
 }

@@ -3,21 +3,11 @@ import { FolderOpen } from 'lucide-react'
 import { useEffect } from 'react'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useProjects } from '@/hooks/useQueries'
+import { lastProjectHash } from '@/lib/storage-keys'
 
 export const Route = createFileRoute('/projects/')({
   component: ProjectsIndex,
 })
-
-const LAST_PROJECT_KEY = 'cc:project:last-selected'
-
-function readLastSelected(): string | null {
-  if (typeof window === 'undefined') return null
-  try {
-    return localStorage.getItem(LAST_PROJECT_KEY)
-  } catch {
-    return null
-  }
-}
 
 /**
  * Lands on `/projects` with no hash — restores the user's last-selected
@@ -34,7 +24,7 @@ function ProjectsIndex() {
   // Validate the saved hash against the live list — a stale entry (project
   // purged or hash format changed) should fall through to most-recent
   // rather than 404 the user.
-  const lastSelected = readLastSelected()
+  const lastSelected = lastProjectHash.get()
   const savedExists =
     lastSelected != null && projects.some((p) => p.hash === lastSelected)
   const targetHash = savedExists ? lastSelected : (projects[0]?.hash ?? null)

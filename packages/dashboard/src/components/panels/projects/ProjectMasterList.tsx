@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { Input } from '@/components/ui/Input'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useProjects } from '@/hooks/useQueries'
+import { fmtTokens, relTime, shortCwd } from '@/lib/format'
 import type { ProjectListItem } from '@/lib/schemas'
 
 type SortKey = 'recent' | 'tokens' | 'cost' | 'errors' | 'sessions'
@@ -16,29 +17,12 @@ const SORT_LABELS: Record<SortKey, string> = {
   sessions: 'Sessions',
 }
 
-/** Strip `/home/<user>` or `/Users/<user>` prefix → `~` */
-function stripHome(cwd: string): string {
-  return cwd.replace(/^\/(?:home|Users)\/[^/]+/, '~')
-}
-
-function fmtTokens(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1000) return `${(n / 1000).toFixed(0)}K`
-  return String(n)
-}
-
-function fmtCost(n: number): string {
+// Project costs in this view can be sub-dollar; render with 4-decimal
+// precision below $1 so per-project breakdowns don't collapse to "$0.00".
+// Differs from the canonical `fmtCost` in lib/format.ts (2-decimal floor).
+function fmtCostPrecise(n: number): string {
   if (n >= 1) return `$${n.toFixed(2)}`
   return `$${n.toFixed(4)}`
-}
-
-function relTime(ts: string | null): string {
-  if (!ts) return '—'
-  const delta = Date.now() - new Date(ts).getTime()
-  if (delta < 60_000) return `${Math.floor(delta / 1000)}s ago`
-  if (delta < 3_600_000) return `${Math.floor(delta / 60_000)}m ago`
-  if (delta < 86_400_000) return `${Math.floor(delta / 3_600_000)}h ago`
-  return `${Math.floor(delta / 86_400_000)}d ago`
 }
 
 function ProjectRow({
@@ -57,7 +41,7 @@ function ProjectRow({
   const displayCwd =
     project.display_cwd === '(no cwd)'
       ? project.display_cwd
-      : stripHome(project.display_cwd)
+      : shortCwd(project.display_cwd)
 
   return (
     <Link
@@ -94,7 +78,7 @@ function ProjectRow({
         {project.error_count > 0 && (
           <span className="text-status-red">{project.error_count} err</span>
         )}
-        <span className="ml-auto">{fmtCost(project.cost_usd)}</span>
+        <span className="ml-auto">{fmtCostPrecise(project.cost_usd)}</span>
       </div>
     </Link>
   )
