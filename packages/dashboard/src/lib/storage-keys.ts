@@ -53,9 +53,52 @@ export const terminalSessionId = createStorageKey({
  * by the terminal page's project picker. Persisted so the stats strip survives
  * page reloads while the PTY is still alive. Null when no tracked claude
  * session is associated with the current terminal.
+ *
+ * Single-tab legacy key; the multi-tab successor is {@link terminalTabs}.
  */
 export const terminalClaudeSession = createStorageKey({
   key: 'cc-terminal-claude-session',
+  schema: z.string().min(1),
+})
+
+/**
+ * One terminal pane: a tab on the page, an isolated PTY on the server, and
+ * (when launched) a Claude session linked by `--session-id`.
+ */
+export const TerminalTabSchema = z.object({
+  /**
+   * Stable tab identity. Independent of `sid` so resetting a tab's PTY (which
+   * mints a new sid) doesn't shuffle the tab order or break focus tracking.
+   */
+  id: z.string(),
+  /**
+   * PTY session id sent to the terminal WS. Maps to a Bun.spawn-ed shell on
+   * the server (`terminal_ws.ts: sessions: Map<sid, Session>`).
+   */
+  sid: z.string(),
+  /**
+   * Pre-generated UUID injected into `claude --session-id <uuid>` at launch.
+   * `null` until the user picks a project (or types `claude` themselves).
+   */
+  claudeSessionId: z.string().nullable(),
+  /** Selected project cwd; drives display label + remembered picker state. */
+  cwd: z.string(),
+})
+export type TerminalTab = z.infer<typeof TerminalTabSchema>
+
+/**
+ * Open terminal tabs on the page. Replaces {@link terminalSessionId} +
+ * {@link terminalClaudeSession} for the multi-tab UI; the legacy single-tab
+ * keys remain for one-way migration on first load.
+ */
+export const terminalTabs = createStorageKey({
+  key: 'cc-terminal-tabs',
+  schema: z.array(TerminalTabSchema).min(1),
+})
+
+/** Tab id of the currently focused terminal pane. */
+export const terminalActiveTabId = createStorageKey({
+  key: 'cc-terminal-active-tab',
   schema: z.string().min(1),
 })
 

@@ -2,17 +2,21 @@ import { createFileRoute } from '@tanstack/react-router'
 import { ClipboardAddon } from '@xterm/addon-clipboard'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { SessionStatsBar } from '@/components/terminal/SessionStatsBar'
+import { cn } from '@/components/ui/utils'
 import {
   useTerminalAuthMode,
   useTerminalProjectsList,
 } from '@/hooks/useQueries'
-import { shortId } from '@/lib/format'
+import { shortCwd, shortId } from '@/lib/format'
 import {
+  type TerminalTab,
+  terminalActiveTabId,
   terminalClaudeSession,
   terminalColorTheme,
   terminalSessionId,
+  terminalTabs,
 } from '@/lib/storage-keys'
 import { TOTP_CODE_PATTERN } from '@/lib/totp'
 import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
@@ -26,11 +30,6 @@ export const Route = createFileRoute('/terminal')({
   }),
 })
 
-function shortenPath(cwd: string): string {
-  // Strip /home/<user> or /Users/<user> → ~ for display
-  return cwd.replace(/^\/Users\/[^/]+/, '~').replace(/^\/home\/[^/]+/, '~')
-}
-
 function shellQuote(s: string): string {
   // Single-quote and escape any embedded single quotes
   return `'${s.replace(/'/g, "'\\''")}'`
@@ -43,12 +42,42 @@ const DEV_DASHBOARD_PORT = '5173'
  *  server's proxy and connects to the API directly. */
 const DEV_API_HOST = '127.0.0.1:8765'
 
-function getOrCreateSid(): string {
-  const existing = terminalSessionId.get()
-  if (existing !== null) return existing
-  const fresh = crypto.randomUUID()
-  terminalSessionId.set(fresh)
-  return fresh
+/** Caps the tab count to prevent rapid-click PTY fan-out. */
+const MAX_TABS = 8
+
+function makeTab(cwd: string): TerminalTab {
+  return {
+    id: crypto.randomUUID(),
+    sid: crypto.randomUUID(),
+    claudeSessionId: null,
+    cwd,
+  }
+}
+
+function loadTabs(): TerminalTab[] {
+  // Prefer the multi-tab key; fall back to the legacy single-tab keys so an
+  // existing in-flight session survives the upgrade with its sid + claude
+  // session_id preserved.
+  const stored = terminalTabs.get()
+  if (stored !== null) return stored
+  const legacySid = terminalSessionId.get()
+  if (legacySid !== null) {
+    return [
+      {
+        id: crypto.randomUUID(),
+        sid: legacySid,
+        claudeSessionId: terminalClaudeSession.get(),
+        cwd: '',
+      },
+    ]
+  }
+  return [makeTab('')]
+}
+
+function loadActiveTabId(tabs: readonly TerminalTab[]): string {
+  const stored = terminalActiveTabId.get()
+  if (stored !== null && tabs.some((tab) => tab.id === stored)) return stored
+  return tabs[0].id
 }
 
 function loadTheme(): string {
@@ -56,19 +85,12 @@ function loadTheme(): string {
   return saved !== null && saved in TERMINAL_THEMES ? saved : DEFAULT_THEME
 }
 
-function loadClaudeSessionId(): string | null {
-  return terminalClaudeSession.get()
-}
-
-function TotpModal({
-  error,
-  onSubmit,
-  onCancel,
-}: {
+function TotpModal(props: {
   error?: string
   onSubmit: (code: string) => void
   onCancel: () => void
 }) {
+  const { error, onSubmit, onCancel } = props
   const [code, setCode] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
@@ -130,15 +152,12 @@ function TotpModal({
   )
 }
 
-function ConnButton({
-  state,
-  onConnect,
-  onDisconnect,
-}: {
+function ConnButton(props: {
   state: 'idle' | 'connecting' | 'connected' | 'disconnected'
   onConnect: () => void
   onDisconnect: () => void
 }) {
+  const { state, onConnect, onDisconnect } = props
   if (state === 'connecting') {
     return (
       <span className="rounded border border-[#f59e0b]/30 bg-[#f59e0b]/10 px-2 py-0.5 font-mono text-[#f59e0b] text-xs">
@@ -158,7 +177,6 @@ function ConnButton({
       </button>
     )
   }
-  // idle or disconnected
   return (
     <button
       type="button"
@@ -170,16 +188,81 @@ function ConnButton({
   )
 }
 
+function TabStrip(props: {
+  tabs: readonly TerminalTab[]
+  activeTabId: string
+  onSelect: (id: string) => void
+  onCreate: () => void
+  onClose: (id: string) => void
+}) {
+  const { tabs, activeTabId, onSelect, onCreate, onClose } = props
+  return (
+    <div className="flex items-center gap-1 overflow-x-auto border-[#2a2a3d] border-b bg-[#0a0a0f] px-3 py-1 font-mono text-xs">
+      {tabs.map((tab, index) => {
+        const isActive = tab.id === activeTabId
+        const tabLabel =
+          tab.cwd.length > 0 ? shortCwd(tab.cwd) : `Terminal ${index + 1}`
+        return (
+          <div
+            key={tab.id}
+            className={cn(
+              'flex shrink-0 items-center gap-2 rounded px-2 py-1',
+              isActive
+                ? 'bg-[#12121a] text-[#e8e8f0]'
+                : 'text-[#8888a0] hover:text-[#e8e8f0]',
+            )}
+          >
+            <button
+              type="button"
+              onClick={() => onSelect(tab.id)}
+              className="max-w-56 truncate text-left"
+              title={tab.cwd.length > 0 ? tab.cwd : `Terminal ${index + 1}`}
+            >
+              {tabLabel}
+            </button>
+            {tabs.length > 1 && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onClose(tab.id)
+                }}
+                className="text-[#5a5a70] transition-colors hover:text-[#ef4444]"
+                title="Close tab"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        )
+      })}
+      {tabs.length < MAX_TABS && (
+        <button
+          type="button"
+          onClick={onCreate}
+          className="shrink-0 rounded px-2 py-1 text-[#5a5a70] transition-colors hover:bg-[#12121a] hover:text-[#e8e8f0]"
+          title="New terminal"
+        >
+          +
+        </button>
+      )}
+    </div>
+  )
+}
+
 function TerminalPage() {
   const containerRef = useRef<HTMLDivElement>(null)
   const wsRef = useRef<WebSocket | null>(null)
   const { cmd } = Route.useSearch()
-  const [selectedCwd, setSelectedCwd] = useState<string>('')
-  const [sid, setSid] = useState<string>(getOrCreateSid)
-  const [themeName, setThemeName] = useState<string>(loadTheme)
-  const [claudeSessionId, setClaudeSessionId] = useState<string | null>(
-    loadClaudeSessionId,
+  const [tabs, setTabs] = useState<TerminalTab[]>(loadTabs)
+  const [activeTabId, setActiveTabId] = useState<string>(() =>
+    loadActiveTabId(tabs),
   )
+  const activeTab = useMemo(
+    () => tabs.find((tab) => tab.id === activeTabId) ?? tabs[0],
+    [tabs, activeTabId],
+  )
+  const [themeName, setThemeName] = useState<string>(loadTheme)
   const [connState, setConnState] = useState<
     'idle' | 'connecting' | 'connected' | 'disconnected'
   >('idle')
@@ -191,31 +274,81 @@ function TerminalPage() {
   const pendingCmdRef = useRef<string | undefined>(cmd)
   const totpRef = useRef<string | null>(null)
 
+  // Persist tabs + active selection. Cheap synchronous writes; no debounce
+  // needed because edits are user-driven and infrequent.
+  useEffect(() => {
+    terminalTabs.set(tabs)
+  }, [tabs])
+  useEffect(() => {
+    terminalActiveTabId.set(activeTabId)
+  }, [activeTabId])
+
   const { data: termConfig } = useTerminalAuthMode()
   const authRequired = termConfig?.auth === 'totp'
 
   const { data: projectData } = useTerminalProjectsList()
   const projects = projectData?.projects ?? []
 
-  function sendCdToProject(targetCwd: string) {
-    if (!targetCwd) return
+  function updateTab(
+    id: string,
+    patch: Partial<Omit<TerminalTab, 'id'>>,
+  ): void {
+    setTabs((prev) =>
+      prev.map((tab) => (tab.id === id ? { ...tab, ...patch } : tab)),
+    )
+  }
+
+  function createTab(): void {
+    if (tabs.length >= MAX_TABS) return
+    const fresh = makeTab('')
+    setTabs((prev) => [...prev, fresh])
+    setActiveTabId(fresh.id)
+    setShouldConnect(false)
+    setConnState('idle')
+  }
+
+  function closeTab(id: string): void {
+    if (tabs.length <= 1) return
+    // If we're closing the active tab, focus the neighbour on its left
+    // (or right, if it was the leftmost) before removing — keeps the
+    // user oriented.
+    const index = tabs.findIndex((tab) => tab.id === id)
+    const nextActiveId =
+      activeTabId === id
+        ? (tabs[index - 1]?.id ?? tabs[index + 1]?.id)
+        : activeTabId
+    setTabs((prev) => prev.filter((tab) => tab.id !== id))
+    if (nextActiveId !== undefined && nextActiveId !== activeTabId) {
+      setActiveTabId(nextActiveId)
+      setShouldConnect(false)
+      setConnState('idle')
+    }
+  }
+
+  function selectTab(id: string): void {
+    if (id === activeTabId) return
+    setActiveTabId(id)
+    setShouldConnect(false)
+    setConnState('idle')
+  }
+
+  function sendCdToProject(targetCwd: string): void {
+    if (targetCwd.length === 0) return
     // Pre-generate the Claude session UUID so the dashboard owns the link
-    // between this terminal and the JSONL row populated by sync. `claude
+    // between this tab's PTY and the JSONL row populated by sync. `claude
     // --session-id <uuid>` accepts a caller-supplied UUID and uses it as
-    // the session ID for the new conversation (CLI v2.1.x). Persist to
-    // localStorage so the stats bar survives page reloads while the PTY
-    // is still alive.
+    // the session ID for the new conversation (CLI v2.1.x).
     const newClaudeSessionId = crypto.randomUUID()
-    terminalClaudeSession.set(newClaudeSessionId)
-    setClaudeSessionId(newClaudeSessionId)
+    updateTab(activeTab.id, {
+      cwd: targetCwd,
+      claudeSessionId: newClaudeSessionId,
+    })
     const cmdLine = `cd ${shellQuote(targetCwd)} && claude --session-id ${newClaudeSessionId}\r`
-    setSelectedCwd(targetCwd)
     const ws = wsRef.current
     if (ws && ws.readyState === WebSocket.OPEN) {
       ws.send(JSON.stringify({ type: 'input', data: cmdLine }))
       return
     }
-    // Defer until next connect (and route through auth modal if required)
     pendingCmdRef.current = cmdLine.replace(/\r$/, '')
     if (authRequired) {
       setTotpModal({ open: true })
@@ -224,7 +357,8 @@ function TerminalPage() {
     }
   }
 
-  // ──── xterm mount (once on page load, no WS yet) ─────────────────────────
+  // ──── xterm mount — re-runs when the active tab's PTY id changes so each
+  //       tab gets a fresh Terminal seeded by its own server buffer replay.
   useEffect(() => {
     const el = containerRef.current
     if (!el) return
@@ -273,7 +407,11 @@ function TerminalPage() {
     })
     resizeObserver.observe(el)
 
-    term.write('\x1b[2;37m── click [Connect] to attach a shell ──\x1b[0m\r\n')
+    // Welcome text references the active tab's short sid; this is also what
+    // keeps `activeTab.sid` a real (used) dep so the effect re-runs on switch.
+    term.write(
+      `\x1b[2;37m── ${shortId(activeTab.sid)}: click [Connect] to attach a shell ──\x1b[0m\r\n`,
+    )
     term.focus()
 
     return () => {
@@ -282,10 +420,9 @@ function TerminalPage() {
       termRef.current = null
       term.dispose()
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [activeTab.sid])
 
-  // ──── WS lifecycle (only when user requests connect) ─────────────────────
+  // ──── WS lifecycle — re-runs on connect intent or active-tab change ──────
   useEffect(() => {
     if (!shouldConnect) return
     const term = termRef.current
@@ -295,17 +432,13 @@ function TerminalPage() {
     const totpParam = totpRef.current
       ? `&totp=${encodeURIComponent(totpRef.current)}`
       : ''
-    totpRef.current = null // single-use; never reused on reconnect
-    // Dev: the dashboard runs on :5173 (Bun dev server) but only `/api/*` and
-    // `/v1/*` are proxied through to the API on :8765 — the WebSocket has to
-    // bypass the proxy and connect directly. In production both are served
-    // from the same origin, so `window.location.host` is correct.
+    totpRef.current = null
     const wsHost =
       window.location.port === DEV_DASHBOARD_PORT
         ? DEV_API_HOST
         : window.location.host
     const wsScheme = window.location.protocol === 'https:' ? 'wss:' : 'ws:'
-    const wsUrl = `${wsScheme}//${wsHost}/ws/terminal?sid=${encodeURIComponent(sid)}${totpParam}`
+    const wsUrl = `${wsScheme}//${wsHost}/ws/terminal?sid=${encodeURIComponent(activeTab.sid)}${totpParam}`
     const ws = new WebSocket(wsUrl)
     ws.binaryType = 'arraybuffer'
     wsRef.current = ws
@@ -339,7 +472,6 @@ function TerminalPage() {
       everOpened = true
     })
     ws.addEventListener('close', (ev) => {
-      // close without ever opening + auth required ⇒ totp rejection — re-prompt
       if (!everOpened && authRequired) {
         setShouldConnect(false)
         setConnState('idle')
@@ -375,26 +507,24 @@ function TerminalPage() {
       }
       wsRef.current = null
     }
-  }, [shouldConnect, sid, authRequired])
+  }, [shouldConnect, activeTab.sid, authRequired])
 
-  function connect() {
+  function connect(): void {
     if (authRequired) {
       setTotpModal({ open: true })
       return
     }
     setShouldConnect(true)
   }
-  function submitTotp(code: string) {
+  function submitTotp(code: string): void {
     totpRef.current = code.replace(/\s+/g, '')
     setTotpModal({ open: false })
     setShouldConnect(true)
   }
-  function disconnect() {
+  function disconnect(): void {
     setShouldConnect(false)
-    // The effect cleanup closes the ws; setConnState updates via close handler
   }
 
-  // Hot-swap theme without re-creating the terminal/PTY
   useEffect(() => {
     const term = termRef.current
     if (!term) return
@@ -403,7 +533,7 @@ function TerminalPage() {
     terminalColorTheme.set(themeName)
   }, [themeName])
 
-  function resetTerminal() {
+  function resetTerminal(): void {
     const ws = wsRef.current
     if (ws && ws.readyState === WebSocket.OPEN) {
       try {
@@ -417,13 +547,14 @@ function TerminalPage() {
         /* ignore */
       }
     }
-    const fresh = crypto.randomUUID()
-    terminalSessionId.set(fresh)
-    setSid(fresh)
-    setSelectedCwd('')
-    terminalClaudeSession.remove()
-    setClaudeSessionId(null)
-    setShouldConnect(false) // require explicit reconnect on fresh sid
+    // Mint a fresh sid + drop the claude session for this tab only — sibling
+    // tabs keep their PTYs.
+    updateTab(activeTab.id, {
+      sid: crypto.randomUUID(),
+      claudeSessionId: null,
+      cwd: '',
+    })
+    setShouldConnect(false)
     setConnState('idle')
   }
 
@@ -458,7 +589,7 @@ function TerminalPage() {
           <label className="flex items-center gap-2">
             <span className="text-[#5a5a70]">start claude in:</span>
             <select
-              value={selectedCwd}
+              value={activeTab.cwd}
               onChange={(e) => sendCdToProject(e.target.value)}
               className="min-w-[260px] cursor-pointer rounded border border-[#2a2a3d] bg-[#12121a] px-2 py-1 font-mono text-[#e8e8f0] text-xs hover:border-[#3d3d5c] focus:border-[#4d7cff] focus:outline-none disabled:opacity-50"
               disabled={projects.length === 0}
@@ -467,7 +598,7 @@ function TerminalPage() {
               <option value="">— pick a project —</option>
               {projects.map((p) => (
                 <option key={p.cwd} value={p.cwd} title={p.cwd}>
-                  {shortenPath(p.cwd)} ({p.session_count})
+                  {shortCwd(p.cwd)} ({p.session_count})
                 </option>
               ))}
             </select>
@@ -490,21 +621,41 @@ function TerminalPage() {
           </label>
           <span className="text-[#5a5a70]">·</span>
           <span className="text-[#5a5a70]">
-            session: <code className="text-[#8888a0]">{shortId(sid)}</code>
+            session:{' '}
+            <code className="text-[#8888a0]">{shortId(activeTab.sid)}</code>
           </span>
           <button
             type="button"
             onClick={resetTerminal}
             className="text-[#8888a0] transition-colors hover:text-[#ef4444]"
-            title="Kill the current session and start fresh"
+            title="Kill this tab's PTY and start fresh"
           >
             reset
           </button>
           <span className="text-[#5a5a70]">⌘C / ⌘V · OSC 52</span>
         </div>
       </div>
+      <TabStrip
+        tabs={tabs}
+        activeTabId={activeTab.id}
+        onSelect={selectTab}
+        onCreate={createTab}
+        onClose={closeTab}
+      />
       <div ref={containerRef} className="flex-1 overflow-hidden p-2" />
-      <SessionStatsBar sessionId={claudeSessionId} />
+      <div className="flex flex-col">
+        {tabs.map((tab) => (
+          <SessionStatsBar
+            key={tab.id}
+            sessionId={tab.claudeSessionId}
+            label={tab.cwd.length > 0 ? shortCwd(tab.cwd) : undefined}
+            isActive={tab.id === activeTab.id}
+            onClick={
+              tab.id === activeTab.id ? undefined : () => selectTab(tab.id)
+            }
+          />
+        ))}
+      </div>
     </div>
   )
 }
