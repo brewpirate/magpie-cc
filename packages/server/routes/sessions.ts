@@ -1062,7 +1062,8 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     db
       .prepare(
         `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
-                s.started_at, s.ended_at, s.total_tokens, s.effective_tokens,
+                s.started_at, s.ended_at, s.last_event_ts,
+                s.total_tokens, s.effective_tokens,
                 s.cost_usd, s.error_count, s.stop_reason, s.title,
                 o.user_title AS user_title
          FROM sessions s

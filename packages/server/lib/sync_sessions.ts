@@ -13,8 +13,9 @@ const OffsetRowSchema = z.object({
   mtime: z.number(),
 })
 
-const SessionEndedAtRowSchema = z.object({
+const SessionGateRowSchema = z.object({
   ended_at: z.string().nullable(),
+  last_event_ts: z.string().nullable(),
 })
 
 const logger = createLogger('sync-sessions')
@@ -63,7 +64,19 @@ interface SessionAccum {
   gitBranch: string | null
   model: string | null
   startedAt: string | null
-  endedAt: string | null
+  /**
+   * MAX of event timestamps seen so far. Was previously `endedAt`, but that
+   * conflated "last activity" with "session is over" — issue #154. Always
+   * advances per event; never indicates the session ended.
+   */
+  lastEventTs: string | null
+  /**
+   * True end-of-session timestamp. Set only by signals that mean "this
+   * session won't produce more events" — today only `type:'result'` events
+   * from `claude -p`. Stays null for interactive sessions until an
+   * explicit end marker is added (future work, not P1).
+   */
+  resultEndedAt: string | null
   inputTokens: number
   outputTokens: number
   cacheReadTokens: number
@@ -90,7 +103,8 @@ function emptyAccum(sessionId: string): SessionAccum {
     gitBranch: null,
     model: null,
     startedAt: null,
-    endedAt: null,
+    lastEventTs: null,
+    resultEndedAt: null,
     inputTokens: 0,
     outputTokens: 0,
     cacheReadTokens: 0,
@@ -150,11 +164,12 @@ export function accumulateLines(
     const rawTs = event.timestamp as string | undefined
     const ts = rawTs ?? new Date().toISOString()
 
-    // Only use real timestamps for start/end bounds — synthetic fallback timestamps
-    // (e.g. last-prompt events that lack a timestamp field) would corrupt ended_at.
+    // Only use real timestamps for start/last-event bounds — synthetic fallback
+    // timestamps (e.g. last-prompt events that lack a timestamp field) would
+    // corrupt these values.
     if (rawTs) {
       if (!acc.startedAt || ts < acc.startedAt) acc.startedAt = ts
-      if (!acc.endedAt || ts > acc.endedAt) acc.endedAt = ts
+      if (!acc.lastEventTs || ts > acc.lastEventTs) acc.lastEventTs = ts
     }
     if (event.cwd && !acc.cwd) acc.cwd = event.cwd as string
     if (event.gitBranch && !acc.gitBranch)
@@ -256,7 +271,7 @@ export function accumulateLines(
       acc.stopReason = (event.stop_reason as string) ?? null
       if (event.is_error === true) acc.errorCount++
       const endedAt = event.ended_at as string | undefined
-      if (endedAt) acc.endedAt = endedAt
+      if (endedAt) acc.resultEndedAt = endedAt
     } else if (type === 'ai-title') {
       acc.title = (event.title as string) ?? null
     }
@@ -332,30 +347,38 @@ export async function syncSessions(
           .get(fullPath)
         const offsetRow = offsetRaw ? OffsetRowSchema.parse(offsetRaw) : null
 
-        // Session row — need re-parse if ended_at IS NULL (active session) or mtime changed
-        const sessionRaw = db
-          .prepare('SELECT ended_at FROM sessions WHERE session_id = ?')
-          .get(sessionId)
-        const sessionRow = sessionRaw
-          ? SessionEndedAtRowSchema.parse(sessionRaw)
-          : null
-
         const mtimeChanged =
           !offsetRow || Math.abs(offsetRow.mtime - stat.mtimeMs) > 100
-        const sessionOpen = !sessionRow || sessionRow.ended_at === null
 
-        if (!(mtimeChanged || sessionOpen) && offsetRow) continue // nothing new
+        // R1: mtime is the authoritative "did this file change" signal.
+        // The previous `sessionOpen = ended_at IS NULL` gate was a workaround
+        // for the old MAX-ts-into-ended_at sync — under new semantics every
+        // live interactive session has `ended_at IS NULL`, so leaving it in
+        // the skip-check meant every poll cycle re-stat'd every JSONL.
+        if (!mtimeChanged && offsetRow) continue
 
-        // Determine read start position.
-        // Re-read from 0 when: no offset exists, file changed without offset, or
-        // session is open (ended_at IS NULL) — needed when ended_at was cleared after a bad sync.
-        const sessionNeedsEndedAt =
-          sessionOpen && sessionRow?.ended_at === null && offsetRow !== null
-        const offsetFromRow =
-          (mtimeChanged && offsetRow) || (sessionOpen && offsetRow)
-            ? offsetRow.offset
-            : 0
-        const startOffset = sessionNeedsEndedAt ? 0 : offsetFromRow
+        // Session row — only consulted past this point to detect the narrow
+        // placeholder case (issue #154 / #155: a row with neither `ended_at`
+        // nor `last_event_ts` populated, about to receive its first events).
+        // Queried after the mtime gate so skipped files don't pay the extra
+        // SELECT.
+        const sessionRaw = db
+          .prepare(
+            'SELECT ended_at, last_event_ts FROM sessions WHERE session_id = ?',
+          )
+          .get(sessionId)
+        const sessionRow = sessionRaw
+          ? SessionGateRowSchema.parse(sessionRaw)
+          : null
+
+        // Re-read from 0 only for the narrow placeholder case described above.
+        // For all other rows the offset is trusted.
+        const placeholderNeedsFullRead =
+          sessionRow !== null &&
+          sessionRow.ended_at === null &&
+          sessionRow.last_event_ts === null
+        const startOffset =
+          placeholderNeedsFullRead || !offsetRow ? 0 : offsetRow.offset
 
         const fd = openSync(fullPath, 'r')
         const fileSize = stat.size
@@ -394,7 +417,8 @@ export async function syncSessions(
                 a.gitBranch = row.git_branch
                 a.model = row.model
                 a.startedAt = row.started_at
-                a.endedAt = row.ended_at
+                a.lastEventTs = row.last_event_ts
+                a.resultEndedAt = row.ended_at
                 a.inputTokens = row.input_tokens
                 a.outputTokens = row.output_tokens
                 a.cacheReadTokens = row.cache_read_tokens
@@ -432,14 +456,18 @@ export async function syncSessions(
         const syncedAt = new Date().toISOString()
 
         execWrite(db, () => {
-          // Upsert session — ended_at is only written forward (never cleared once set)
+          // Upsert session — `ended_at` is write-forward (only set by real
+          // end signals; preservation prevents a later sync with no new
+          // result event from clobbering it). `last_event_ts` is always
+          // overwritten because MAX-ts is monotonically increasing per
+          // sync, so excluded.last_event_ts is always ≥ the stored value.
           db.prepare(`
             INSERT INTO sessions (
-              session_id, source, cwd, git_branch, model, started_at, ended_at,
+              session_id, source, cwd, git_branch, model, started_at, ended_at, last_event_ts,
               input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
               total_tokens, effective_tokens, cost_usd, duration_ms, error_count,
               rate_limit_hit, stop_reason, title, synced_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(session_id) DO UPDATE SET
               source = excluded.source,
               cwd = excluded.cwd,
@@ -447,6 +475,7 @@ export async function syncSessions(
               model = excluded.model,
               started_at = excluded.started_at,
               ended_at = CASE WHEN excluded.ended_at IS NOT NULL THEN excluded.ended_at ELSE sessions.ended_at END,
+              last_event_ts = excluded.last_event_ts,
               input_tokens = excluded.input_tokens,
               output_tokens = excluded.output_tokens,
               cache_read_tokens = excluded.cache_read_tokens,
@@ -467,7 +496,8 @@ export async function syncSessions(
             acc.gitBranch,
             acc.model,
             acc.startedAt,
-            acc.endedAt,
+            acc.resultEndedAt,
+            acc.lastEventTs,
             acc.inputTokens,
             acc.outputTokens,
             acc.cacheReadTokens,

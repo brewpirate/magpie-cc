@@ -25,7 +25,7 @@ describe("schema init", () => {
     const row = db
       .prepare("SELECT MAX(version) AS v FROM schema_version")
       .get() as { v: number };
-    expect(row.v).toBe(4);
+    expect(row.v).toBe(5);
   });
 
   test("second initSchema call stamps each migration exactly once", () => {
@@ -37,7 +37,47 @@ describe("schema init", () => {
     const row = db
       .prepare("SELECT COUNT(*) AS n FROM schema_version")
       .get() as { n: number };
-    expect(row.n).toBe(4);
+    expect(row.n).toBe(5);
+  });
+
+  test("migration 005 adds last_event_ts and backfills from ended_at without clobbering", () => {
+    // Issue #154. The migration is intentionally minimal — it copies the
+    // legacy MAX-ts value into last_event_ts but leaves ended_at alone (the
+    // resync script is responsible for restoring true-end semantics). This
+    // test pins both halves of that contract.
+    //
+    // Setup: pretend the DB is pre-migration-005 by deleting the version
+    // row, dropping the column, and inserting a row with the old shape.
+    db.exec("DELETE FROM schema_version WHERE version = 5");
+    // SQLite cannot drop columns in older versions; recreate the table
+    // without last_event_ts to simulate the pre-migration state.
+    db.exec("ALTER TABLE sessions DROP COLUMN last_event_ts");
+    const preMigrationCols = db
+      .prepare("PRAGMA table_info(sessions)")
+      .all() as Array<{ name: string }>;
+    expect(preMigrationCols.find((c) => c.name === "last_event_ts")).toBeUndefined();
+
+    db.prepare(`
+      INSERT INTO sessions (session_id, source, cwd, started_at, ended_at, synced_at)
+      VALUES (?, 'ide', '/tmp/x', '2024-01-01T10:00:00.000Z', '2024-01-01T10:05:00.000Z', '2024-01-01T10:05:01.000Z')
+    `).run("legacy-row");
+
+    initSchema(db);
+
+    const cols = db
+      .prepare("PRAGMA table_info(sessions)")
+      .all() as Array<{ name: string; type: string }>;
+    const lastEventTsCol = cols.find((c) => c.name === "last_event_ts");
+    expect(lastEventTsCol).toMatchObject({ type: "TEXT" });
+
+    const row = db
+      .prepare("SELECT ended_at, last_event_ts FROM sessions WHERE session_id = ?")
+      .get("legacy-row") as { ended_at: string; last_event_ts: string };
+    expect(row.last_event_ts).toBe("2024-01-01T10:05:00.000Z");
+    // ended_at must NOT be cleared by the migration (per V1 review — the
+    // resync script handles that explicitly to avoid heuristically nulling
+    // a legitimate claude -p end).
+    expect(row.ended_at).toBe("2024-01-01T10:05:00.000Z");
   });
 
   test("ops_tasks DDL has expected columns and types", () => {

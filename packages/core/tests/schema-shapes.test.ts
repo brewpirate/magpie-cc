@@ -52,6 +52,9 @@ type ExpectedSession = {
   model: string | null
   started_at: string | null
   ended_at: string | null
+  // MAX of event timestamps observed. Separated from `ended_at` in issue
+  // #154 so live interactive sessions no longer look ended.
+  last_event_ts: string | null
   total_tokens: number
   effective_tokens: number
   cost_usd: number | null
@@ -73,6 +76,7 @@ type ExpectedLiveSession = {
   model: string | null
   started_at: string | null
   ended_at: string | null
+  last_event_ts: string | null
   total_tokens: number
   effective_tokens: number
   cost_usd: number | null
@@ -242,6 +246,7 @@ describe('domain schema parse semantics', () => {
       model: null,
       started_at: null,
       ended_at: null,
+      last_event_ts: null,
       total_tokens: 0,
       effective_tokens: 0,
       cost_usd: null,

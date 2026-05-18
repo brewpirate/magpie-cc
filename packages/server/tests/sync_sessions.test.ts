@@ -90,7 +90,8 @@ interface TestAccum {
   gitBranch: string | null;
   model: string | null;
   startedAt: string | null;
-  endedAt: string | null;
+  lastEventTs: string | null;
+  resultEndedAt: string | null;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -113,7 +114,8 @@ function emptyAccumForTest(sessionId: string): TestAccum {
     gitBranch: null,
     model: null,
     startedAt: null,
-    endedAt: null,
+    lastEventTs: null,
+    resultEndedAt: null,
     inputTokens: 0,
     outputTokens: 0,
     cacheReadTokens: 0,
@@ -288,5 +290,115 @@ describe("syncSessions end-to-end", () => {
     expect(result.sessionsSynced).toBe(0);
     expect(result.errorCount).toBe(0);
     expect(result.errors).toHaveLength(0);
+  });
+
+  // Issue #154 — last_event_ts vs ended_at semantics.
+  test("interactive stream: last_event_ts advances, ended_at stays NULL", async () => {
+    const sessionId = "live-001";
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:05:00.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 2, output_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
+
+    await syncSessions(db);
+
+    const row = db.prepare("SELECT ended_at, last_event_ts FROM sessions WHERE session_id=?").get(sessionId) as { ended_at: string | null; last_event_ts: string | null };
+    expect(row.ended_at).toBeNull();
+    expect(row.last_event_ts).toBe("2024-01-01T10:05:00.000Z");
+  });
+
+  test("type:result event populates ended_at while last_event_ts tracks MAX(ts)", async () => {
+    const sessionId = "ended-002";
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+      JSON.stringify({
+        type: "result",
+        timestamp: "2024-01-01T10:00:05.000Z",
+        ended_at: "2024-01-01T10:00:05.500Z",
+        stop_reason: "end_turn",
+        total_cost_usd: 0.01,
+        duration_ms: 5000,
+      }),
+    ];
+    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
+
+    await syncSessions(db);
+
+    const row = db.prepare("SELECT ended_at, last_event_ts FROM sessions WHERE session_id=?").get(sessionId) as { ended_at: string; last_event_ts: string };
+    expect(row.ended_at).toBe("2024-01-01T10:00:05.500Z");
+    expect(row.last_event_ts).toBe("2024-01-01T10:00:05.000Z");
+  });
+
+  // R2 — perf regression test pinning the mtime skip-check.
+  //
+  // What this prevents (twice over):
+  //   1. The original PR-draft bug: every interactive session had
+  //      `ended_at IS NULL`, so a `sessionOpen` clause in the skip-check
+  //      always evaluated true and the `continue` never fired. Every poll
+  //      cycle re-stat'd, re-SELECTed, and re-read every JSONL.
+  //   2. The follow-up reviewer-caught bug: querying `sessionRow` BEFORE
+  //      the `continue` meant every skipped file still paid an extra
+  //      `SELECT ended_at, last_event_ts FROM sessions WHERE session_id`.
+  //      Sessions count grows, queries grow with it.
+  //
+  // The test instruments db.prepare to count "session-row" SELECTs by SQL
+  // shape. On a second sync of an unchanged file the count must stay at 0
+  // — the `continue` has to fire before any session-row lookup happens.
+  test("unchanged file is fully skipped on second sync (R2 perf gate)", async () => {
+    const sessionId = "noop-003";
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+    const filePath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(filePath, lines.join("\n"));
+
+    const first = await syncSessions(db);
+    expect(first.sessionsSynced).toBe(1);
+    const firstOffset = (db.prepare("SELECT offset FROM jsonl_offsets WHERE path=?").get(filePath) as { offset: number }).offset;
+    expect(firstOffset).toBeGreaterThan(0);
+
+    // No file mutation between syncs. Wrap db.prepare so we can prove the
+    // second sync's skip path didn't touch the sessions table at all.
+    const originalPrepare = db.prepare.bind(db);
+    let sessionRowSelectCount = 0;
+    (db as { prepare: typeof db.prepare }).prepare = ((sql: string) => {
+      if (
+        sql.includes("FROM sessions WHERE session_id") &&
+        sql.includes("ended_at")
+      ) {
+        sessionRowSelectCount++;
+      }
+      return originalPrepare(sql);
+    }) as typeof db.prepare;
+    try {
+      const second = await syncSessions(db);
+      expect(second.sessionsSynced).toBe(0);
+      expect(second.errorCount).toBe(0);
+      // The skip-check must fire BEFORE the session-row lookup. Any value
+      // other than 0 means a refactor placed the SELECT above the
+      // `continue` again — the exact regression the reviewer caught.
+      expect(sessionRowSelectCount).toBe(0);
+    } finally {
+      (db as { prepare: typeof db.prepare }).prepare = originalPrepare;
+    }
+    const secondOffset = (db.prepare("SELECT offset FROM jsonl_offsets WHERE path=?").get(filePath) as { offset: number }).offset;
+    expect(secondOffset).toBe(firstOffset);
   });
 });

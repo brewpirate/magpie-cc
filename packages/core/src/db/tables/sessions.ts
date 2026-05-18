@@ -18,6 +18,16 @@ export const SessionRowSchema = z.object({
   model: z.string().nullable(),
   started_at: z.iso.datetime().nullable(),
   ended_at: z.iso.datetime().nullable(),
+  /**
+   * MAX of event timestamps observed in this session's JSONL so far. Tracks
+   * "last activity" for live sessions where `ended_at` is null. Separated
+   * from `ended_at` (issue #154) — previously the sync set `ended_at` from
+   * MAX(ts) on every event, which made every live interactive session look
+   * ended. Now `ended_at` reflects only true end signals (currently only
+   * `type:'result'` events from `claude -p`); `last_event_ts` covers the
+   * "when did this session last move" query.
+   */
+  last_event_ts: z.iso.datetime().nullable(),
   input_tokens: z.number().int().default(0),
   output_tokens: z.number().int().default(0),
   cache_read_tokens: z.number().int().default(0),
