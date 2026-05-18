@@ -24,6 +24,7 @@ interface SessionLinkBase {
   title: string | null
   started_at: string | null
   ended_at: string | null
+  last_event_ts: string | null
 }
 
 export type SessionLink =
@@ -108,6 +109,7 @@ const SessionRowSchema = z.object({
   title: z.string().nullable(),
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
+  last_event_ts: z.string().nullable(),
 })
 
 const SessionRowWithEffectiveEndSchema = SessionRowSchema.extend({
@@ -135,7 +137,7 @@ export function findSessionsForTime(
   const active = z.array(SessionRowSchema).parse(
     db
       .prepare(`
-      SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at
+      SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at, s.last_event_ts
       FROM sessions s
       WHERE s.started_at IS NOT NULL
         AND datetime(s.started_at) <= datetime(?)
@@ -158,7 +160,7 @@ export function findSessionsForTime(
   const adjacentRows = z.array(SessionRowWithEffectiveEndSchema).parse(
     db
       .prepare(`
-      SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at,
+      SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at, s.last_event_ts,
              COALESCE(
                s.ended_at,
                (SELECT MAX(ts) FROM tool_calls WHERE session_id = s.session_id),
@@ -191,6 +193,7 @@ export function findSessionsForTime(
         title: r.title,
         started_at: r.started_at,
         ended_at: r.ended_at,
+        last_event_ts: r.last_event_ts,
         tier: 'adjacent',
         delta_seconds: Math.round(delta),
       })
@@ -208,7 +211,7 @@ export function findSessionsForTime(
   const sameDay = z.array(SessionRowSchema).parse(
     db
       .prepare(`
-      SELECT session_id, cwd, title, started_at, ended_at
+      SELECT session_id, cwd, title, started_at, ended_at, last_event_ts
       FROM sessions
       WHERE started_at IS NOT NULL
         AND DATE(started_at, 'localtime') = DATE(?)

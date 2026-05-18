@@ -225,11 +225,22 @@ function SessionDetailPage() {
               <StruggleCard events={data.events} />
             </div>
             <SignalEvidence sessionId={id} />
+            {/* Timeline `endedAt` is the *data-ends-here* bound for the
+                rendered active region, NOT a duration formula. For a
+                running interactive session `ended_at` is null indefinitely
+                (post-#154), so we fall back to `last_event_ts`: that's
+                where the recorded data actually stops. The duration tiles
+                elsewhere keep `fmtSpan(started_at, ended_at)` so their
+                `Date.now()` fallback drives the live tick — the principle
+                is "where does the data end?" vs "how long has this been
+                going?" and those answer to different fields. */}
             <SessionVerticalTimeline
               sessionId={id}
               events={data.events}
               startedAt={sessionMeta?.started_at ?? null}
-              endedAt={sessionMeta?.ended_at ?? null}
+              endedAt={
+                sessionMeta?.ended_at ?? sessionMeta?.last_event_ts ?? null
+              }
             />
             <div className="flex justify-end">
               <Link

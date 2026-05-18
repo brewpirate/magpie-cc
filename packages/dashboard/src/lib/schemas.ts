@@ -118,6 +118,10 @@ const DiarySessionLinkBaseSchema = z.object({
   title: z.string().nullable(),
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
+  // P1/#154 — last activity timestamp. Used by consumers that need to
+  // bound rendering at "data ends here" rather than treating a null
+  // ended_at as "still running indefinitely."
+  last_event_ts: z.string().nullable(),
 })
 
 export const DiarySessionLinkSchema = z.discriminatedUnion('tier', [

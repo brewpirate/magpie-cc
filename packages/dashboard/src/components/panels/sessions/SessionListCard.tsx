@@ -20,16 +20,23 @@ import {
 export type SessionStatus = 'active' | 'errored' | 'completed' | 'unknown'
 
 /**
- * Maps a {@link Session} to a single visual lifecycle bucket. Active wins
- * over Errored because Active is about *lifecycle* (still running vs ended),
- * not quality — a long-running session that logged a recoverable error is
- * still the live thing the operator cares about. Once a session ends we
- * then classify it as Errored (had errors or an `error*` stop_reason) or
- * Completed.
+ * Maps a {@link Session} to a single visual lifecycle bucket.
  *
- * `liveIds` comes from `useLiveSessions()` — the dashboard's heartbeat-backed
- * truth for what's still alive in Claude Code right now. Falling back on
- * `ended_at == null` alone would mark crashed sessions as Active forever.
+ * Post-#154, `ended_at` is set only by true end signals (today only
+ * `claude -p` `type:'result'` events) — never by the MAX-event-timestamp
+ * heuristic. That makes it the authoritative "completed" signal: a session
+ * with `ended_at` set is definitively over regardless of any stale
+ * heartbeat. This check fires *before* the `liveIds` lookup so a `claude -p`
+ * session that just ended shows as Completed immediately, not Active for
+ * one more heartbeat cycle.
+ *
+ * For interactive sessions, `ended_at` stays NULL indefinitely (no idle
+ * heuristic in scope per #156); `liveIds` is the dashboard's heartbeat-
+ * backed truth for what's still alive right now.
+ *
+ * Active wins over Errored because Active is about *lifecycle* (still
+ * running vs ended), not quality — a long-running session that logged a
+ * recoverable error is still the live thing the operator cares about.
  *
  * @param opts.session - Session row to classify
  * @param opts.liveIds - Set of session ids reported alive by the live endpoint
@@ -39,13 +46,20 @@ export function deriveSessionStatus(opts: {
   liveIds: ReadonlySet<string>
 }): SessionStatus {
   const { session, liveIds } = opts
+  if (session.ended_at != null) {
+    // True end signal trumps heartbeat staleness. Errored-on-completion
+    // still routes through the same definitive-end check.
+    if (session.error_count > 0) return 'errored'
+    if (session.stop_reason?.includes('error')) return 'errored'
+    return 'completed'
+  }
   if (liveIds.has(session.session_id)) return 'active'
   if (session.error_count > 0) return 'errored'
-  if (session.stop_reason?.includes('error')) {
-    return 'errored'
-  }
-  if (session.ended_at != null) return 'completed'
+  if (session.stop_reason?.includes('error')) return 'errored'
   if (session.started_at == null) return 'unknown'
+  // Interactive session that's not in liveIds — heartbeat ran out, no
+  // result event yet. Until an idle heuristic ships, classify as Completed
+  // rather than guess at staleness.
   return 'completed'
 }
 
@@ -64,6 +78,12 @@ export function lastActiveAt(opts: {
 }): number {
   const { session, liveIds } = opts
   if (liveIds.has(session.session_id)) return Date.now()
+  // Post-#154 `last_event_ts` is the natural "last activity" timestamp —
+  // present whenever the session has produced any JSONL event. `ended_at`
+  // and `started_at` remain as graceful degradations for legacy rows the
+  // operator hasn't re-synced yet.
+  if (session.last_event_ts != null)
+    return new Date(session.last_event_ts).getTime()
   if (session.ended_at != null) return new Date(session.ended_at).getTime()
   if (session.started_at != null) return new Date(session.started_at).getTime()
   return 0
@@ -156,12 +176,18 @@ export function SessionListCard({
             <span className="text-muted-foreground/60">started </span>
             {relTime(session.started_at)}
           </span>
-          {status !== 'active' && session.ended_at != null && (
-            <span className="text-muted-foreground">
-              <span className="text-muted-foreground/60">active </span>
-              {relTime(session.ended_at)}
-            </span>
-          )}
+          {/* Show "active <relTime>" whenever there's a real last-activity
+              timestamp. Pre-#154 this gated on `ended_at` because that was
+              the only signal sync ever set; post-#154 interactive sessions
+              have `ended_at == null` indefinitely so we'd lose the badge
+              for them. `last_event_ts` is the natural replacement. */}
+          {status !== 'active' &&
+            (session.last_event_ts != null || session.ended_at != null) && (
+              <span className="text-muted-foreground">
+                <span className="text-muted-foreground/60">active </span>
+                {relTime(session.last_event_ts ?? session.ended_at)}
+              </span>
+            )}
         </div>
       </div>
 

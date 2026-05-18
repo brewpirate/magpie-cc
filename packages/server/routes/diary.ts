@@ -210,6 +210,7 @@ const sessionLinkBase = {
   title: z.string().nullable(),
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
+  last_event_ts: z.string().nullable(),
 }
 const SessionLinkSchema = z.discriminatedUnion('tier', [
   z.object({ ...sessionLinkBase, tier: z.literal('active-during') }),
