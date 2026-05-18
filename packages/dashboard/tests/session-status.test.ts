@@ -107,6 +107,20 @@ describe('deriveSessionStatus (SessionListCard)', () => {
       'completed',
     )
   })
+
+  test('unknown when started_at is null, not in liveIds, no ended_at', () => {
+    // Closes the only deriveSessionStatus branch the original suite missed.
+    // A row that has never been started AND never produced events AND isn't
+    // heartbeat-live is genuinely unknown — neither active nor completed.
+    const session = makeSession({
+      session_id: 's-unstarted',
+      started_at: null,
+      ended_at: null,
+    })
+    expect(deriveSessionStatus({ session, liveIds: liveIds([]) })).toBe(
+      'unknown',
+    )
+  })
 })
 
 describe('lastActiveAt (SessionListCard)', () => {

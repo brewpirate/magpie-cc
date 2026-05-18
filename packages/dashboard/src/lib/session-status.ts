@@ -1,7 +1,7 @@
 import type { Session } from '@helios/core'
 
 /**
- * Three-state model for a Claude session as it appears in the terminal
+ * Four-state model for a Claude session as it appears in the terminal
  * strip. `starting` is the pre-load state (placeholder POST hasn't landed
  * yet, or the dashboard is offline). `provisioned` is the row-exists-but-
  * no-events-yet state introduced by issue #155's launch-time POST.
