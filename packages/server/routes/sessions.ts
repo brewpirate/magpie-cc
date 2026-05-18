@@ -506,6 +506,47 @@ const postSync = createRoute({
   },
 })
 
+/**
+ * Body for `POST /sessions/:id`. Issue #155 — dashboard provisions a
+ * placeholder row at claude-launch time so the 5 s `/api/sessions/:id`
+ * poll stops returning 404 while claude waits for its first message.
+ * Only `cwd` is variable; `source` is hardcoded to `'ide'` in the
+ * handler because the dashboard is the only provisioner today.
+ */
+const CreatePlaceholderBodySchema = z.object({
+  cwd: z.string().min(1),
+})
+
+const createSessionPlaceholder = createRoute({
+  method: 'post',
+  path: '/{id}',
+  tags: ['Sessions'],
+  summary: 'Provision a placeholder session row before its JSONL exists',
+  request: {
+    params: z.object({ id: z.string() }),
+    body: {
+      content: {
+        'application/json': { schema: CreatePlaceholderBodySchema },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: SessionSchema } },
+      description: 'Placeholder row (or pre-existing row if idempotent)',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid UUID or body',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Insert succeeded but post-insert SELECT failed',
+    },
+  },
+})
+
 const patchSessionTitle = createRoute({
   method: 'patch',
   path: '/{id}/title',
@@ -1071,6 +1112,50 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
          WHERE s.session_id = ?`,
       )
       .get(id) as { session_id: string } | undefined
+
+  // Issue #155 — placeholder provisioning so the dashboard's 5 s
+  // `/api/sessions/:id` poll has something to render between
+  // `claude --session-id` launch and the first user message that creates
+  // the JSONL. `ON CONFLICT DO NOTHING` plus the post-insert SELECT make
+  // the route idempotent: a second POST for the same UUID is a no-op
+  // write followed by a normal read.
+  app.openapi(createSessionPlaceholder, async (c) => {
+    const { id } = c.req.valid('param')
+    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
+    const { cwd } = c.req.valid('json')
+
+    const now = new Date().toISOString()
+    execWrite(db, () => {
+      db.prepare(`
+        INSERT INTO sessions (
+          session_id, source, cwd, synced_at,
+          total_tokens, effective_tokens,
+          input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
+          error_count, rate_limit_hit
+        ) VALUES (?, 'ide', ?, ?, 0, 0, 0, 0, 0, 0, 0, 0)
+        ON CONFLICT(session_id) DO NOTHING
+      `).run(id, cwd, now)
+    })
+
+    const row = findSessionById(id)
+    if (!row) return c.json({ error: 'insert succeeded but row missing' }, 500)
+    const [withTags] = attachTagsToSessions(db, [row])
+    try {
+      return c.json(SessionSchema.parse(withTags), 200)
+    } catch (err) {
+      // Short tagged error to clients; full detail to the structured log so
+      // an operator can find the schema mismatch without it leaking through
+      // the HTTP response.
+      logger.warn(
+        {
+          sessionId: id,
+          error: err instanceof Error ? err.message : String(err),
+        },
+        'placeholder schema validation failed',
+      )
+      return c.json({ error: 'placeholder validation failed' }, 500)
+    }
+  })
 
   app.openapi(patchSessionTitle, async (c) => {
     const { id } = c.req.valid('param')

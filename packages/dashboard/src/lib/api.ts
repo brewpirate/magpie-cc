@@ -302,6 +302,19 @@ export const api = {
     }),
   sessionDetails: (id: string) => apiFetch(`/api/sessions/${id}`),
 
+  // Issue #155 — provision a placeholder row at claude-launch time so the
+  // 5 s `/api/sessions/:id` poll stops returning 404 between `claude
+  // --session-id` and the first user message that creates the JSONL.
+  // Idempotent server-side, so safe to fire-and-forget from the dashboard.
+  createSession: (opts: { id: string; cwd: string }) =>
+    apiFetch<Session>(`/api/sessions/${opts.id}`, {
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cwd: opts.cwd }),
+      },
+    }),
+
   // Session rename + tag bridge (issue #113 Phase 2).
   renameSession: (id: string, userTitle: string | null) =>
     apiFetch<Session>(`/api/sessions/${id}/title`, {
