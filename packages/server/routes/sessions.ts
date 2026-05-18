@@ -510,13 +510,11 @@ const postSync = createRoute({
  * Body for `POST /sessions/:id`. Issue #155 — dashboard provisions a
  * placeholder row at claude-launch time so the 5 s `/api/sessions/:id`
  * poll stops returning 404 while claude waits for its first message.
- * `source` defaults to `'ide'` matching every other interactive caller;
- * accepting it as a body field keeps the door open for non-dashboard
- * provisioners without a schema break.
+ * Only `cwd` is variable; `source` is hardcoded to `'ide'` in the
+ * handler because the dashboard is the only provisioner today.
  */
 const CreatePlaceholderBodySchema = z.object({
   cwd: z.string().min(1),
-  source: z.string().default('ide'),
 })
 
 const createSessionPlaceholder = createRoute({
@@ -1124,7 +1122,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   app.openapi(createSessionPlaceholder, async (c) => {
     const { id } = c.req.valid('param')
     if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
-    const { cwd, source } = c.req.valid('json')
+    const { cwd } = c.req.valid('json')
 
     const now = new Date().toISOString()
     execWrite(db, () => {
@@ -1134,9 +1132,9 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
           total_tokens, effective_tokens,
           input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
           error_count, rate_limit_hit
-        ) VALUES (?, ?, ?, ?, 0, 0, 0, 0, 0, 0, 0, 0)
+        ) VALUES (?, 'ide', ?, ?, 0, 0, 0, 0, 0, 0, 0, 0)
         ON CONFLICT(session_id) DO NOTHING
-      `).run(id, source, cwd, now)
+      `).run(id, cwd, now)
     })
 
     const row = findSessionById(id)
@@ -1145,12 +1143,17 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     try {
       return c.json(SessionSchema.parse(withTags), 200)
     } catch (err) {
-      return c.json(
+      // Short tagged error to clients; full detail to the structured log so
+      // an operator can find the schema mismatch without it leaking through
+      // the HTTP response.
+      logger.warn(
         {
-          error: `sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          sessionId: id,
+          error: err instanceof Error ? err.message : String(err),
         },
-        500,
+        'placeholder schema validation failed',
       )
+      return c.json({ error: 'placeholder validation failed' }, 500)
     }
   })
 
