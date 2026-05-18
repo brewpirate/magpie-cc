@@ -401,4 +401,97 @@ describe("syncSessions end-to-end", () => {
     const secondOffset = (db.prepare("SELECT offset FROM jsonl_offsets WHERE path=?").get(filePath) as { offset: number }).offset;
     expect(secondOffset).toBe(firstOffset);
   });
+
+  // Issue #155 — placeholder rows from POST /api/sessions/:id need to
+  // survive a subsequent sync run that reads the JSONL written by claude.
+  // P1's `placeholderNeedsFullRead` gate plus the `cwd` CASE WHEN
+  // preservation in the upsert are the two cooperating mechanisms.
+  function seedPlaceholder(sessionId: string, cwd: string): void {
+    const now = new Date().toISOString();
+    execWrite(db, () => {
+      db.prepare(`
+        INSERT INTO sessions (
+          session_id, source, cwd, synced_at,
+          total_tokens, effective_tokens,
+          input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
+          error_count, rate_limit_hit
+        ) VALUES (?, 'ide', ?, ?, 0, 0, 0, 0, 0, 0, 0, 0)
+      `).run(sessionId, cwd, now);
+    });
+  }
+
+  test("placeholder + JSONL with matching cwd: row populated, cwd survives", async () => {
+    const sessionId = "ph-001";
+    const cwd = "/tmp/projects/abc";
+    seedPlaceholder(sessionId, cwd);
+
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        cwd,
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 11, output_tokens: 7, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
+
+    await syncSessions(db);
+
+    const row = db.prepare("SELECT cwd, model, input_tokens, last_event_ts FROM sessions WHERE session_id=?").get(sessionId) as { cwd: string; model: string; input_tokens: number; last_event_ts: string };
+    expect(row.cwd).toBe(cwd);
+    expect(row.model).toBe("claude-opus-4-7");
+    expect(row.input_tokens).toBe(11);
+    expect(row.last_event_ts).toBe("2024-01-01T10:00:00.000Z");
+  });
+
+  test("placeholder + JSONL with no cwd-bearing event: cwd preserved by CASE WHEN", async () => {
+    // This is the protective case the CASE WHEN was added for. The JSONL
+    // never carries cwd; without the preservation pattern the upsert
+    // would null the placeholder cwd.
+    const sessionId = "ph-002";
+    const placeholderCwd = "/tmp/projects/no-cwd-events";
+    seedPlaceholder(sessionId, placeholderCwd);
+
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        // intentionally no cwd field
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 3, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
+
+    await syncSessions(db);
+
+    const row = db.prepare("SELECT cwd FROM sessions WHERE session_id=?").get(sessionId) as { cwd: string | null };
+    expect(row.cwd).toBe(placeholderCwd);
+  });
+
+  test("placeholder + JSONL with different cwd: JSONL wins (upsert is NOT write-forward)", async () => {
+    // Confirms cwd preservation kicks in ONLY when the incoming value is
+    // null — when the JSONL carries a real cwd, it overrides the
+    // placeholder. Without this assertion a future refactor could
+    // accidentally make cwd write-forward like ended_at and nobody
+    // would notice.
+    const sessionId = "ph-003";
+    const placeholderCwd = "/tmp/projects/a";
+    const jsonlCwd = "/tmp/projects/b-actual";
+    seedPlaceholder(sessionId, placeholderCwd);
+
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        cwd: jsonlCwd,
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
+
+    await syncSessions(db);
+
+    const row = db.prepare("SELECT cwd FROM sessions WHERE session_id=?").get(sessionId) as { cwd: string };
+    expect(row.cwd).toBe(jsonlCwd);
+  });
 });

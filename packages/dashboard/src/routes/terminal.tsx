@@ -9,6 +9,7 @@ import {
   useTerminalAuthMode,
   useTerminalProjectsList,
 } from '@/hooks/useQueries'
+import { api } from '@/lib/api'
 import { shortCwd, shortId } from '@/lib/format'
 import {
   type TerminalTab,
@@ -339,6 +340,14 @@ function TerminalPage() {
     // --session-id <uuid>` accepts a caller-supplied UUID and uses it as
     // the session ID for the new conversation (CLI v2.1.x).
     const newClaudeSessionId = crypto.randomUUID()
+    // Issue #155 — provision a placeholder row so the SessionStatsBar
+    // poll has something to render between launch and the first user
+    // message that creates the JSONL. Fire-and-forget; failure degrades
+    // to the pre-P2 behaviour (one or two 404s until sync inserts the
+    // row from JSONL).
+    api
+      .createSession({ id: newClaudeSessionId, cwd: targetCwd })
+      .catch(() => {})
     updateTab(activeTab.id, {
       cwd: targetCwd,
       claudeSessionId: newClaudeSessionId,

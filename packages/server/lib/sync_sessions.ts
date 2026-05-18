@@ -469,8 +469,16 @@ export async function syncSessions(
               rate_limit_hit, stop_reason, title, synced_at
             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(session_id) DO UPDATE SET
+              -- source is unconditional because every writer normalises to
+              -- 'ide'. If a future provisioner sets a different value the
+              -- placeholder protection here will need the same CASE WHEN
+              -- backstop that cwd got in #155.
               source = excluded.source,
-              cwd = excluded.cwd,
+              -- Placeholder rows from #155 set cwd before any JSONL exists.
+              -- Preserve it if a later sync encounters a partial JSONL whose
+              -- first events lack a cwd field — matches the ended_at /
+              -- stop_reason / title preservation pattern below.
+              cwd = CASE WHEN excluded.cwd IS NOT NULL THEN excluded.cwd ELSE sessions.cwd END,
               git_branch = excluded.git_branch,
               model = excluded.model,
               started_at = excluded.started_at,
