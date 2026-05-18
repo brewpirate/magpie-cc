@@ -347,19 +347,6 @@ export async function syncSessions(
           .get(fullPath)
         const offsetRow = offsetRaw ? OffsetRowSchema.parse(offsetRaw) : null
 
-        // Session row — issue #154 split `ended_at` (true end) from
-        // `last_event_ts` (MAX of event timestamps). A placeholder row with
-        // neither populated (e.g. from #155's launch-time provisioning) needs
-        // a full-file re-read so the accumulator sees every event.
-        const sessionRaw = db
-          .prepare(
-            'SELECT ended_at, last_event_ts FROM sessions WHERE session_id = ?',
-          )
-          .get(sessionId)
-        const sessionRow = sessionRaw
-          ? SessionGateRowSchema.parse(sessionRaw)
-          : null
-
         const mtimeChanged =
           !offsetRow || Math.abs(offsetRow.mtime - stat.mtimeMs) > 100
 
@@ -370,9 +357,22 @@ export async function syncSessions(
         // the skip-check meant every poll cycle re-stat'd every JSONL.
         if (!mtimeChanged && offsetRow) continue
 
-        // Re-read from 0 only for the narrow case of a placeholder row with
-        // no events ever recorded — e.g. a #155 row that's about to receive
-        // its first JSONL writes. For all other rows the offset is trusted.
+        // Session row — only consulted past this point to detect the narrow
+        // placeholder case (issue #154 / #155: a row with neither `ended_at`
+        // nor `last_event_ts` populated, about to receive its first events).
+        // Queried after the mtime gate so skipped files don't pay the extra
+        // SELECT.
+        const sessionRaw = db
+          .prepare(
+            'SELECT ended_at, last_event_ts FROM sessions WHERE session_id = ?',
+          )
+          .get(sessionId)
+        const sessionRow = sessionRaw
+          ? SessionGateRowSchema.parse(sessionRaw)
+          : null
+
+        // Re-read from 0 only for the narrow placeholder case described above.
+        // For all other rows the offset is trusted.
         const placeholderNeedsFullRead =
           sessionRow !== null &&
           sessionRow.ended_at === null &&

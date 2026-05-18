@@ -342,13 +342,21 @@ describe("syncSessions end-to-end", () => {
     expect(row.last_event_ts).toBe("2024-01-01T10:00:05.000Z");
   });
 
-  // R2 — perf regression test pinning the line-347 skip-check.
-  // The bug it prevents: under the original PR draft, every interactive
-  // session had `ended_at IS NULL`, so `sessionOpen` was always true and
-  // the `if (!(mtimeChanged || sessionOpen) && offsetRow) continue` gate
-  // never fired. Every poll cycle re-stat'd, re-SELECTed, and re-read
-  // every JSONL. If a future refactor reintroduces sessionOpen into the
-  // gate, this test fails.
+  // R2 — perf regression test pinning the mtime skip-check.
+  //
+  // What this prevents (twice over):
+  //   1. The original PR-draft bug: every interactive session had
+  //      `ended_at IS NULL`, so a `sessionOpen` clause in the skip-check
+  //      always evaluated true and the `continue` never fired. Every poll
+  //      cycle re-stat'd, re-SELECTed, and re-read every JSONL.
+  //   2. The follow-up reviewer-caught bug: querying `sessionRow` BEFORE
+  //      the `continue` meant every skipped file still paid an extra
+  //      `SELECT ended_at, last_event_ts FROM sessions WHERE session_id`.
+  //      Sessions count grows, queries grow with it.
+  //
+  // The test instruments db.prepare to count "session-row" SELECTs by SQL
+  // shape. On a second sync of an unchanged file the count must stay at 0
+  // — the `continue` has to fire before any session-row lookup happens.
   test("unchanged file is fully skipped on second sync (R2 perf gate)", async () => {
     const sessionId = "noop-003";
     const lines = [
@@ -366,11 +374,30 @@ describe("syncSessions end-to-end", () => {
     const firstOffset = (db.prepare("SELECT offset FROM jsonl_offsets WHERE path=?").get(filePath) as { offset: number }).offset;
     expect(firstOffset).toBeGreaterThan(0);
 
-    // No file mutation between syncs. Second sync must hit the skip-check
-    // continue at line 347 before reading anything.
-    const second = await syncSessions(db);
-    expect(second.sessionsSynced).toBe(0);
-    expect(second.errorCount).toBe(0);
+    // No file mutation between syncs. Wrap db.prepare so we can prove the
+    // second sync's skip path didn't touch the sessions table at all.
+    const originalPrepare = db.prepare.bind(db);
+    let sessionRowSelectCount = 0;
+    (db as { prepare: typeof db.prepare }).prepare = ((sql: string) => {
+      if (
+        sql.includes("FROM sessions WHERE session_id") &&
+        sql.includes("ended_at")
+      ) {
+        sessionRowSelectCount++;
+      }
+      return originalPrepare(sql);
+    }) as typeof db.prepare;
+    try {
+      const second = await syncSessions(db);
+      expect(second.sessionsSynced).toBe(0);
+      expect(second.errorCount).toBe(0);
+      // The skip-check must fire BEFORE the session-row lookup. Any value
+      // other than 0 means a refactor placed the SELECT above the
+      // `continue` again — the exact regression the reviewer caught.
+      expect(sessionRowSelectCount).toBe(0);
+    } finally {
+      (db as { prepare: typeof db.prepare }).prepare = originalPrepare;
+    }
     const secondOffset = (db.prepare("SELECT offset FROM jsonl_offsets WHERE path=?").get(filePath) as { offset: number }).offset;
     expect(secondOffset).toBe(firstOffset);
   });
