@@ -3,8 +3,10 @@ import { cn } from '@/components/ui/utils'
 import { useTerminalSessionStats } from '@/hooks/useQueries'
 import { fmtCost, fmtSpan, fmtTokens, shortId } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
-
-type SessionStatus = 'starting' | 'running' | 'ended'
+import {
+  deriveTerminalSessionStatus,
+  type TerminalSessionStatus,
+} from '@/lib/session-status'
 
 interface SessionStatsBarProps {
   /**
@@ -32,11 +34,21 @@ interface SessionStatsBarProps {
   onClick?: () => void
 }
 
-function StatusBadge({ status }: { status: SessionStatus }) {
+function StatusBadge({ status }: { status: TerminalSessionStatus }) {
   if (status === 'starting') {
     return (
       <span className="rounded border border-[#f59e0b]/30 bg-[#f59e0b]/10 px-2 py-0.5 text-[#f59e0b]">
         starting…
+      </span>
+    )
+  }
+  if (status === 'provisioned') {
+    // Less alarming than "starting…": the row exists (placeholder POST
+    // succeeded, #155), claude is launched, just hasn't produced any
+    // events yet. Amber palette matches the existing "yet to settle" tone.
+    return (
+      <span className="rounded border border-[#f59e0b]/30 bg-[#f59e0b]/10 px-2 py-0.5 text-[#f59e0b]">
+        no events yet
       </span>
     )
   }
@@ -102,7 +114,7 @@ function StatsRow(props: {
  */
 export function SessionStatsBar(props: SessionStatsBarProps) {
   const { sessionId, label, isActive, onClick } = props
-  const { data, isError, isLoading } = useTerminalSessionStats(sessionId)
+  const { data } = useTerminalSessionStats(sessionId)
 
   const session = useMemo(() => {
     if (data === undefined) return null
@@ -133,18 +145,11 @@ export function SessionStatsBar(props: SessionStatsBarProps) {
   }
 
   const sessionLoaded = session !== null
-  const sessionEnded = sessionLoaded && session.ended_at !== null
-  // `data` arrived but failed schema validation: a stale "running" badge with
-  // all-dash tiles would lie. Treat as not-yet-ready so the badge stays in
-  // the "starting…" state until a parseable payload comes back.
-  const hasParseFailure = data !== undefined && !sessionLoaded
-  const sessionStarting =
-    !sessionLoaded && (isLoading || isError || hasParseFailure)
-
-  let status: SessionStatus
-  if (sessionStarting) status = 'starting'
-  else if (sessionEnded) status = 'ended'
-  else status = 'running'
+  // P3 / #156 — four-state derivation lives in `lib/session-status.ts`. Pure
+  // function so it's testable without React Testing Library; covers the
+  // loading-failure cases through `session === null` because TanStack Query
+  // with retry: false collapses a 404 to `data: undefined → session null`.
+  const status = deriveTerminalSessionStatus(session)
 
   return (
     <StatsRow isActive={isActive} onClick={onClick}>
