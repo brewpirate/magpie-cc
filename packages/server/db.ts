@@ -6,6 +6,7 @@ import { baseline } from './migrations/001_baseline'
 import { sessionOverridesTags } from './migrations/002_session_overrides_tags'
 import { struggleLabels } from './migrations/003_struggle_labels'
 import { signalLabels } from './migrations/004_signal_labels'
+import { lastEventTs } from './migrations/005_last_event_ts'
 
 /**
  * Default on-disk path for the SQLite database. Overridable via the
@@ -25,6 +26,7 @@ const migrations = [
   sessionOverridesTags,
   struggleLabels,
   signalLabels,
+  lastEventTs,
 ]
 
 let _db: Database | null = null

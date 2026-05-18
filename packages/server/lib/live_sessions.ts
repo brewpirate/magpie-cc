@@ -24,10 +24,19 @@ const LiveSessionStateProjectionSchema = LiveSessionStateRowSchema.pick({
  */
 export function getLiveSessions(db: Database): unknown[] {
   const cutoff = new Date(Date.now() - LIVE_WINDOW_MS).toISOString()
+  // The three-OR WHERE clause is intentionally kept after issue #154.
+  // Each clause covers one state under the new ended_at semantics:
+  //   1. `s.ended_at > cutoff` — recent `claude -p` ends (ended_at is now
+  //      only set by `type:'result'` events)
+  //   2. `l.session_id IS NOT NULL` — live heartbeat reported by the dashboard
+  //   3. `s.ended_at IS NULL AND s.synced_at > cutoff` — recent interactive
+  //      activity (the dominant path for live sessions post-#154)
+  // No overlap, no gaps. Further simplification waits for P2/P3 (#155/#156)
+  // once the live-state model is finalised.
   const raw = db
     .prepare(`
       SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
-             s.started_at, s.ended_at, s.total_tokens, s.effective_tokens,
+             s.started_at, s.ended_at, s.last_event_ts, s.total_tokens, s.effective_tokens,
              s.cost_usd, s.error_count, s.stop_reason, s.title,
              o.user_title AS user_title,
              l.state, l.current_tool

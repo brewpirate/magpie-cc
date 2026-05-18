@@ -124,14 +124,14 @@ export interface ByProjectResult {
  *
  *  Duration is computed from `started_at` / `ended_at` rather than the
  *  `duration_ms` column — the latter exists in the schema but is never
- *  populated by sync. NULL-ended (still-running) sessions get 0 so they
- *  sink under any completed session. */
+ *  populated by sync. After issue #154, live sessions have `ended_at IS
+ *  NULL` indefinitely; falling back to `last_event_ts` (then CURRENT_TIMESTAMP
+ *  for the placeholder-row case) keeps still-running sessions sortable on
+ *  their actual elapsed time instead of pinning them to 0. */
 const SORT_CLAUSES: Record<SessionSort, string> = {
   recent: 'ORDER BY s.started_at DESC',
   duration_desc: `ORDER BY (
-    CASE WHEN s.ended_at IS NULL THEN 0
-         ELSE julianday(s.ended_at) - julianday(s.started_at)
-    END
+    julianday(COALESCE(s.ended_at, s.last_event_ts, CURRENT_TIMESTAMP)) - julianday(s.started_at)
   ) DESC`,
   tokens_desc: 'ORDER BY s.total_tokens DESC',
 }
@@ -193,7 +193,7 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
   const rawSessions = db
     .prepare(
       `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
-              s.started_at, s.ended_at, s.total_tokens, s.effective_tokens,
+              s.started_at, s.ended_at, s.last_event_ts, s.total_tokens, s.effective_tokens,
               s.cost_usd, s.error_count, s.stop_reason, s.title,
               o.user_title AS user_title
        FROM sessions s

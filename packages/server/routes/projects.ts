@@ -641,7 +641,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
 
     const sessions = db
       .prepare(
-        `SELECT session_id, source, cwd, git_branch, model, started_at, ended_at,
+        `SELECT session_id, source, cwd, git_branch, model, started_at, ended_at, last_event_ts,
           total_tokens, effective_tokens, cost_usd, error_count, stop_reason, title
         FROM sessions
         WHERE ${cwdClause} AND ${dateFilter}

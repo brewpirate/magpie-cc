@@ -90,7 +90,8 @@ interface TestAccum {
   gitBranch: string | null;
   model: string | null;
   startedAt: string | null;
-  endedAt: string | null;
+  lastEventTs: string | null;
+  resultEndedAt: string | null;
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -113,7 +114,8 @@ function emptyAccumForTest(sessionId: string): TestAccum {
     gitBranch: null,
     model: null,
     startedAt: null,
-    endedAt: null,
+    lastEventTs: null,
+    resultEndedAt: null,
     inputTokens: 0,
     outputTokens: 0,
     cacheReadTokens: 0,
@@ -288,5 +290,88 @@ describe("syncSessions end-to-end", () => {
     expect(result.sessionsSynced).toBe(0);
     expect(result.errorCount).toBe(0);
     expect(result.errors).toHaveLength(0);
+  });
+
+  // Issue #154 — last_event_ts vs ended_at semantics.
+  test("interactive stream: last_event_ts advances, ended_at stays NULL", async () => {
+    const sessionId = "live-001";
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:05:00.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 2, output_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
+
+    await syncSessions(db);
+
+    const row = db.prepare("SELECT ended_at, last_event_ts FROM sessions WHERE session_id=?").get(sessionId) as { ended_at: string | null; last_event_ts: string | null };
+    expect(row.ended_at).toBeNull();
+    expect(row.last_event_ts).toBe("2024-01-01T10:05:00.000Z");
+  });
+
+  test("type:result event populates ended_at while last_event_ts tracks MAX(ts)", async () => {
+    const sessionId = "ended-002";
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+      JSON.stringify({
+        type: "result",
+        timestamp: "2024-01-01T10:00:05.000Z",
+        ended_at: "2024-01-01T10:00:05.500Z",
+        stop_reason: "end_turn",
+        total_cost_usd: 0.01,
+        duration_ms: 5000,
+      }),
+    ];
+    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
+
+    await syncSessions(db);
+
+    const row = db.prepare("SELECT ended_at, last_event_ts FROM sessions WHERE session_id=?").get(sessionId) as { ended_at: string; last_event_ts: string };
+    expect(row.ended_at).toBe("2024-01-01T10:00:05.500Z");
+    expect(row.last_event_ts).toBe("2024-01-01T10:00:05.000Z");
+  });
+
+  // R2 — perf regression test pinning the line-347 skip-check.
+  // The bug it prevents: under the original PR draft, every interactive
+  // session had `ended_at IS NULL`, so `sessionOpen` was always true and
+  // the `if (!(mtimeChanged || sessionOpen) && offsetRow) continue` gate
+  // never fired. Every poll cycle re-stat'd, re-SELECTed, and re-read
+  // every JSONL. If a future refactor reintroduces sessionOpen into the
+  // gate, this test fails.
+  test("unchanged file is fully skipped on second sync (R2 perf gate)", async () => {
+    const sessionId = "noop-003";
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+    const filePath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(filePath, lines.join("\n"));
+
+    const first = await syncSessions(db);
+    expect(first.sessionsSynced).toBe(1);
+    const firstOffset = (db.prepare("SELECT offset FROM jsonl_offsets WHERE path=?").get(filePath) as { offset: number }).offset;
+    expect(firstOffset).toBeGreaterThan(0);
+
+    // No file mutation between syncs. Second sync must hit the skip-check
+    // continue at line 347 before reading anything.
+    const second = await syncSessions(db);
+    expect(second.sessionsSynced).toBe(0);
+    expect(second.errorCount).toBe(0);
+    const secondOffset = (db.prepare("SELECT offset FROM jsonl_offsets WHERE path=?").get(filePath) as { offset: number }).offset;
+    expect(secondOffset).toBe(firstOffset);
   });
 });
