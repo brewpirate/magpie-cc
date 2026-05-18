@@ -6,7 +6,7 @@ import { SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useTokensByProject } from '@/hooks/useQueries'
 import type { TokensByProjectRow, TokensQuery } from '@/lib/api'
-import { fmtCost, fmtTokens, splitCwd } from '@/lib/format'
+import { fmtCost, fmtTokens, projectFolder, splitCwd } from '@/lib/format'
 
 const PROJECT_PALETTE = [
   'var(--primary)',
@@ -210,7 +210,7 @@ export function TokensByProject({
             const color = isOther
               ? 'var(--muted-foreground)'
               : hashColor(colorSeed(project.cwd))
-            const { parent, name } = splitCwd(project.cwd)
+            const folder = projectFolder(project.cwd)
             const leverage = cacheLeverage(
               project.tokens,
               project.effective_tokens,
@@ -222,6 +222,7 @@ export function TokensByProject({
                 key={project.cwd}
                 onClick={() => !isOther && onSelectCwd(project.cwd)}
                 disabled={isOther}
+                title={isOther ? undefined : project.cwd}
                 className={cn(
                   'group block w-full rounded-md px-2 py-1.5 text-left transition-colors',
                   isOther
@@ -241,12 +242,7 @@ export function TokensByProject({
                       {isOther ? (
                         <span className="text-muted-foreground">other</span>
                       ) : (
-                        <>
-                          <span className="text-muted-foreground">
-                            {parent}
-                          </span>
-                          <span className="text-foreground">{name}</span>
-                        </>
+                        <span className="text-foreground">{folder}</span>
                       )}
                     </span>
                   </div>
