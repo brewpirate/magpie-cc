@@ -79,8 +79,7 @@ export function otelRouter(db: Database): OpenAPIHono {
     // /config) governs two operator-visible behaviours: (1) pino logs the
     // raw payload at debug level, (2) the parsed body is appended to a
     // daily JSONL under data/otlp-debug/. The file capture happens BEFORE
-    // validation so malformed payloads are visible to operators too
-    // (issue #171).
+    // validation so malformed payloads are visible to operators too.
     appendOtlpDebugDump({ db, kind: 'logs', body })
     if (readLogDebugEnabled(db)) {
       logger.debug({ payload: body }, 'OTLP raw payload received')

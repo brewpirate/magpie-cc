@@ -8,9 +8,9 @@ import { readLogDebugEnabled } from './logging-config'
 const logger = createLogger('otlp-debug')
 
 /**
- * Operator-toggled raw-OTLP capture (issue #171). When the **Debug mode**
- * toggle is on (`system_state.log_debug_enabled`, exposed in the dashboard's
- * `/config` panel and shared with the pino raw-payload logger), every OTLP
+ * Operator-toggled raw-OTLP capture. When the **Debug mode** toggle is on
+ * (`system_state.log_debug_enabled`, exposed in the dashboard's `/config`
+ * panel and shared with the pino raw-payload logger), every OTLP
  * `POST /v1/logs` and `POST /v1/metrics` batch is appended as one JSONL
  * line to a daily file under `<data-dir>/otlp-debug/`.
  *
@@ -19,7 +19,7 @@ const logger = createLogger('otlp-debug')
  * "what attribute names is Claude actually emitting" investigations.
  *
  * Filenames are daily (e.g. `logs-2026-05-18.jsonl`) so files stay bounded.
- * Operators rotate / delete manually for now (out of scope per the issue).
+ * Operators rotate / delete manually.
  *
  * When the toggle is off (the default), this function is a near-no-op: one
  * single-row SELECT, one comparison, then return. No filesystem syscalls.
@@ -44,13 +44,14 @@ export function appendOtlpDebugDump(opts: AppendOtlpDebugDumpOpts): void {
   const { db, kind, body, dataDir, now } = opts
   if (!readLogDebugEnabled(db)) return
 
+  const nowDate = now ?? new Date()
+  const isoTimestamp = nowDate.toISOString()
   const dir = join(dataDir ?? defaultDataDir(), 'otlp-debug')
-  const dateStamp = (now ?? new Date()).toISOString().slice(0, 10)
-  const path = join(dir, `${kind}-${dateStamp}.jsonl`)
+  const path = join(dir, `${kind}-${isoTimestamp.slice(0, 10)}.jsonl`)
 
   try {
     mkdirSync(dir, { recursive: true })
-    const line = `${JSON.stringify({ ts: (now ?? new Date()).toISOString(), body })}\n`
+    const line = `${JSON.stringify({ ts: isoTimestamp, body })}\n`
     appendFileSync(path, line)
   } catch (err) {
     // Debug capture must never break the ingest path. Log and move on.
