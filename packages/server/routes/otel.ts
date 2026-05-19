@@ -75,9 +75,13 @@ export function otelRouter(db: Database): OpenAPIHono {
 
   app.openapi(postLogs, (c) => {
     const body = c.req.valid('json')
-    // Captures the raw body BEFORE validation/parsing (issue #171) so
-    // malformed payloads are visible to operators when debugging.
-    appendOtlpDebugDump({ kind: 'logs', body })
+    // The Debug-mode toggle (system_state.log_debug_enabled, surfaced in
+    // /config) governs two operator-visible behaviours: (1) pino logs the
+    // raw payload at debug level, (2) the parsed body is appended to a
+    // daily JSONL under data/otlp-debug/. The file capture happens BEFORE
+    // validation so malformed payloads are visible to operators too
+    // (issue #171).
+    appendOtlpDebugDump({ db, kind: 'logs', body })
     if (readLogDebugEnabled(db)) {
       logger.debug({ payload: body }, 'OTLP raw payload received')
     }
@@ -88,7 +92,7 @@ export function otelRouter(db: Database): OpenAPIHono {
 
   app.openapi(postMetrics, (c) => {
     const body = c.req.valid('json')
-    appendOtlpDebugDump({ kind: 'metrics', body })
+    appendOtlpDebugDump({ db, kind: 'metrics', body })
     if (readLogDebugEnabled(db)) {
       logger.debug({ payload: body }, 'OTLP raw payload received')
     }
