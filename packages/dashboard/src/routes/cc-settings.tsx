@@ -775,12 +775,12 @@ function MarketplaceEntry({
       : (marketplace.path ?? '')
   return (
     <div className="mb-2 overflow-hidden rounded-lg border border-border">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
-      >
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between bg-muted/50 transition-colors hover:bg-muted">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex flex-1 items-center gap-3 px-4 py-3 text-left"
+        >
           {open ? (
             <ChevronDown size={13} className="text-muted-foreground" />
           ) : (
@@ -794,19 +794,16 @@ function MarketplaceEntry({
               {marketplace.sourceType}/{sourceLabel}
             </span>
           )}
-        </div>
+        </button>
         <button
           type="button"
-          onClick={(event) => {
-            event.stopPropagation()
-            onRemove()
-          }}
-          className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
+          onClick={onRemove}
+          className="shrink-0 p-1 pr-4 text-muted-foreground transition-colors hover:text-status-red"
           aria-label="Remove marketplace"
         >
           <Trash2 size={14} />
         </button>
-      </button>
+      </div>
       {open && (
         <div className="space-y-3 border-border border-t bg-card p-4">
           <div className="grid grid-cols-2 gap-3">
