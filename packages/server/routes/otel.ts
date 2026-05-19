@@ -8,6 +8,7 @@ import {
   insertMetricBatch,
   recordLastOtlpIngest,
 } from '../lib/otlp'
+import { appendOtlpDebugDump } from '../lib/otlp_debug'
 
 const logger = createLogger('otel-route')
 
@@ -74,6 +75,9 @@ export function otelRouter(db: Database): OpenAPIHono {
 
   app.openapi(postLogs, (c) => {
     const body = c.req.valid('json')
+    // Captures the raw body BEFORE validation/parsing (issue #171) so
+    // malformed payloads are visible to operators when debugging.
+    appendOtlpDebugDump({ kind: 'logs', body })
     if (readLogDebugEnabled(db)) {
       logger.debug({ payload: body }, 'OTLP raw payload received')
     }
@@ -84,6 +88,7 @@ export function otelRouter(db: Database): OpenAPIHono {
 
   app.openapi(postMetrics, (c) => {
     const body = c.req.valid('json')
+    appendOtlpDebugDump({ kind: 'metrics', body })
     if (readLogDebugEnabled(db)) {
       logger.debug({ payload: body }, 'OTLP raw payload received')
     }
