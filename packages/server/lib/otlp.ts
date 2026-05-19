@@ -267,6 +267,19 @@ type RecordOutcome = PreparedRow | DropReason
  * by the `otel_events` insert statement, or a {@link DropReason} explaining
  * why the record could not be parsed.
  */
+/**
+ * Coerce an OTLP boolean-shaped attribute to 1 / 0 / null. Claude Code v2.1.x
+ * emits `success` as a string `"true"` / `"false"`; older clients and other
+ * OTLP producers may send a native boolean under `tool.success`. The string
+ * form needs literal comparison because `Boolean("false")` is `true` (any
+ * non-empty string is truthy).
+ */
+function coerceOtlpBool(value: unknown): number | null {
+  if (value === true || value === 'true') return 1
+  if (value === false || value === 'false') return 0
+  return null
+}
+
 function parseLogRecord(
   record: z.infer<typeof LogRecord>,
   receivedAt: string,
@@ -304,10 +317,19 @@ function parseLogRecord(
     timestamp,
     String(attrs.model ?? '') || null,
     toolName || null,
-    attrs['tool.success'] != null
-      ? Number(Boolean(attrs['tool.success']))
-      : null,
-    Number(attrs['tool.duration_ms'] ?? attrs.tool_duration_ms ?? NaN) || null,
+    // Claude Code v2.1.x emits `success` (flat string), not `tool.success`;
+    // the bool-coerce helper handles both shapes and the literal-string form
+    // ("false" being truthy as a string had previously been a silent bug).
+    coerceOtlpBool(
+      attrs['tool.success'] ?? attrs.tool_success ?? attrs.success,
+    ),
+    // Same drift: Claude sends `duration_ms` (flat) on tool_result events.
+    Number(
+      attrs['tool.duration_ms'] ??
+        attrs.tool_duration_ms ??
+        attrs.duration_ms ??
+        NaN,
+    ) || null,
     String(attrs['tool.error'] ?? attrs.tool_error ?? '') || null,
     Number(attrs.cost_usd ?? NaN) || null,
     Number(attrs['api.duration_ms'] ?? attrs.api_duration_ms ?? NaN) || null,
@@ -322,7 +344,8 @@ function parseLogRecord(
     String(attrs['skill.name'] ?? attrs.skill_name ?? '') || null,
     String(attrs['skill.source'] ?? attrs.skill_source ?? '') || null,
     Number(attrs['prompt.length'] ?? attrs.prompt_length ?? NaN) || null,
-    String(attrs.decision ?? '') || null,
+    // Claude tool_decision events send `decision_type` rather than `decision`.
+    String(attrs.decision ?? attrs.decision_type ?? '') || null,
     String(attrs['decision.source'] ?? attrs.decision_source ?? '') || null,
     String(attrs['request.id'] ?? attrs.request_id ?? '') || null,
     Number(attrs.tool_result_size_bytes ?? NaN) || null,

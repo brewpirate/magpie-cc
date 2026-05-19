@@ -304,6 +304,106 @@ describe('insertLogBatch', () => {
     expect(rows.map((row) => row.event_name)).toEqual(['api_request'])
   })
 
+  // Issue #170 — Claude Code v2.1.x emits flat attribute names on tool_result
+  // events (`success`, `duration_ms`, `decision_type`) instead of the dotted
+  // forms older OTLP producers used. Without these fallbacks the corresponding
+  // columns silently stayed NULL for every event from a modern Claude.
+  describe('Claude v2.1 flat-key fallbacks (#170)', () => {
+    test('flat `success` string "true" populates tool_success=1', () => {
+      const payload = makeLogPayload([
+        makeAttr('event.name', 'tool_result'),
+        makeAttr('tool_name', 'Bash'),
+        makeAttr('success', 'true'),
+      ])
+      const result = insertLogBatch(db, payload)
+      expect(result.inserted).toBe(1)
+      const row = db
+        .prepare('SELECT tool_success FROM otel_events')
+        .get() as { tool_success: number | null }
+      expect(row.tool_success).toBe(1)
+    })
+
+    test('flat `success` string "false" populates tool_success=0 (not 1 from truthy string)', () => {
+      // Regression guard: pre-fix the parser did `Number(Boolean("false"))`
+      // which is `1` because any non-empty string is truthy. The literal-string
+      // comparison in coerceOtlpBool is the fix.
+      const payload = makeLogPayload([
+        makeAttr('event.name', 'tool_result'),
+        makeAttr('tool_name', 'Bash'),
+        makeAttr('success', 'false'),
+      ])
+      insertLogBatch(db, payload)
+      const row = db
+        .prepare('SELECT tool_success FROM otel_events')
+        .get() as { tool_success: number | null }
+      expect(row.tool_success).toBe(0)
+    })
+
+    test('dotted `tool.success` boolean still works (back-compat)', () => {
+      const payload = makeLogPayload([
+        makeAttr('event.name', 'tool_result'),
+        makeAttr('tool.name', 'Read'),
+        boolAttr('tool.success', true),
+      ])
+      insertLogBatch(db, payload)
+      const row = db
+        .prepare('SELECT tool_success FROM otel_events')
+        .get() as { tool_success: number | null }
+      expect(row.tool_success).toBe(1)
+    })
+
+    test('flat `duration_ms` populates tool_duration_ms', () => {
+      const payload = makeLogPayload([
+        makeAttr('event.name', 'tool_result'),
+        makeAttr('tool_name', 'Bash'),
+        makeAttr('duration_ms', 6047),
+      ])
+      insertLogBatch(db, payload)
+      const row = db
+        .prepare('SELECT tool_duration_ms FROM otel_events')
+        .get() as { tool_duration_ms: number | null }
+      expect(row.tool_duration_ms).toBe(6047)
+    })
+
+    test('dotted `tool.duration_ms` still works (back-compat)', () => {
+      const payload = makeLogPayload([
+        makeAttr('event.name', 'tool_result'),
+        makeAttr('tool.name', 'Read'),
+        makeAttr('tool.duration_ms', 250),
+      ])
+      insertLogBatch(db, payload)
+      const row = db
+        .prepare('SELECT tool_duration_ms FROM otel_events')
+        .get() as { tool_duration_ms: number | null }
+      expect(row.tool_duration_ms).toBe(250)
+    })
+
+    test('flat `decision_type` populates decision column', () => {
+      const payload = makeLogPayload([
+        makeAttr('event.name', 'tool_decision'),
+        makeAttr('tool_name', 'Bash'),
+        makeAttr('decision_type', 'accept'),
+      ])
+      insertLogBatch(db, payload)
+      const row = db
+        .prepare('SELECT decision FROM otel_events')
+        .get() as { decision: string | null }
+      expect(row.decision).toBe('accept')
+    })
+
+    test('dotted `decision` still works (back-compat)', () => {
+      const payload = makeLogPayload([
+        makeAttr('event.name', 'tool_decision'),
+        makeAttr('decision', 'reject'),
+      ])
+      insertLogBatch(db, payload)
+      const row = db
+        .prepare('SELECT decision FROM otel_events')
+        .get() as { decision: string | null }
+      expect(row.decision).toBe('reject')
+    })
+  })
+
   test('extractBodyText output populates error_message when no error attr present', () => {
     const payload = {
       resourceLogs: [
