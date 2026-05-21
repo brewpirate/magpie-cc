@@ -941,6 +941,47 @@ describe("syncSessions end-to-end", () => {
     expect(rows).toEqual([{ pr_number: 99 }]);
   });
 
+  test("PR backfill self-extinguishes for a session with zero PR events (issue #179)", async () => {
+    // The blocking bug from PR #182 review: a session with no pr-link
+    // events would re-scan the whole file every sync cycle because the
+    // old `NOT EXISTS(session_prs)` gate stays true forever for it. The
+    // `prs_scanned` sentinel must flip to 1 after the first scan so the
+    // gate goes false.
+    const sessionId = "no-prs";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    );
+    const stat = (await import("node:fs")).statSync(jsonlPath);
+
+    // Pre-008-style row: prs_scanned defaults to 0, offset at EOF.
+    execWrite(db, () => {
+      db.prepare(
+        `INSERT INTO sessions (session_id, source, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
+         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
+      ).run(sessionId);
+      db.prepare(
+        "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
+      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
+    });
+
+    await syncSessions(db);
+
+    const scanned = db
+      .prepare("SELECT prs_scanned FROM sessions WHERE session_id = ?")
+      .get(sessionId) as { prs_scanned: number };
+    expect(scanned.prs_scanned).toBe(1);
+    const prRows = db
+      .prepare("SELECT COUNT(*) AS n FROM session_prs WHERE session_id = ?")
+      .get(sessionId) as { n: number };
+    expect(prRows.n).toBe(0);
+  });
+
   test("does not re-populate session_prs when rows already exist (issue #179)", async () => {
     const sessionId = "settled-prs";
     const jsonlPath = join(projDir, `${sessionId}.jsonl`);
@@ -956,10 +997,12 @@ describe("syncSessions end-to-end", () => {
     );
     const stat = (await import("node:fs")).statSync(jsonlPath);
 
+    // `prs_scanned = 1` marks the session already examined — the backfill
+    // gate goes false, so #111 in the file is never read.
     execWrite(db, () => {
       db.prepare(
-        `INSERT INTO sessions (session_id, source, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
-         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
+        `INSERT INTO sessions (session_id, source, synced_at, prs_scanned, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
+         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 1, 0, 0, 0, 0, 0, 0, 0, 0)`,
       ).run(sessionId);
       db.prepare(
         "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
@@ -975,8 +1018,8 @@ describe("syncSessions end-to-end", () => {
     const rows = db
       .prepare("SELECT pr_number FROM session_prs WHERE session_id = ? ORDER BY pr_number")
       .all(sessionId) as Array<{ pr_number: number }>;
-    // Only the pre-seeded #222 — the backfill self-extinguished, so #111
-    // from the file was never inserted.
+    // Only the pre-seeded #222 — the backfill self-extinguished (sentinel
+    // already 1), so #111 from the file was never inserted.
     expect(rows).toEqual([{ pr_number: 222 }]);
   });
 });

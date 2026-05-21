@@ -15,6 +15,10 @@ export const SessionPrRowSchema = z.object({
   session_id: z.string(),
   pr_repository: z.string(),
   pr_number: z.number().int(),
+  // Plain string at the storage layer — `zodToSqliteDDL` maps ZodString
+  // → TEXT and doesn't understand `z.url()`. The http(s) protocol guard
+  // lives on the API projection (`SessionPrSchema`), which is what feeds
+  // the rendered anchor href.
   pr_url: z.string(),
   first_seen_at: z.iso.datetime(),
 })

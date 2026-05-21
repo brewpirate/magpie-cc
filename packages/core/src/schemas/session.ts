@@ -54,7 +54,10 @@ export type SessionGitBranch = z.infer<typeof SessionGitBranchSchema>
 export const SessionPrSchema = z.object({
   pr_repository: z.string(),
   pr_number: z.number().int(),
-  pr_url: z.string(),
+  // Restrict to http(s) so a malformed value can't become a
+  // `javascript:` href when rendered as a link. Real values are always
+  // GitHub https URLs from Claude Code's `pr-link` events.
+  pr_url: z.url({ protocol: /^https?$/ }),
   first_seen_at: z.string(),
 })
 export type SessionPr = z.infer<typeof SessionPrSchema>

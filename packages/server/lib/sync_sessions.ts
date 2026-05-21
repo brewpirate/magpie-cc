@@ -536,10 +536,16 @@ function backfillGitBranchesIfMissing(opts: {
 /**
  * One-shot backfill for `session_prs` on rows that pre-date migration 008
  * (issue #179). Like the git-branches backfill, this fires from the
- * mtime-skip path and is self-extinguishing — gated on
- * `NOT EXISTS (... session_prs ...)` for the session. Reads the full file
- * because `pr-link` events can appear anywhere in the stream. Writes only
- * to `session_prs`; never touches the sessions row or any rollup table.
+ * mtime-skip path. Gated on the `sessions.prs_scanned` sentinel (set to 1
+ * exactly once per session, by either the main sync path on a fresh read
+ * or by this helper after scanning). Without that sentinel, sessions
+ * that legitimately have zero PRs would re-scan every cycle because
+ * `NOT EXISTS(session_prs ...)` stays true forever for them.
+ *
+ * Reads the full file because `pr-link` events can appear anywhere in
+ * the stream. Writes to `session_prs` (any PRs found) and to
+ * `sessions.prs_scanned = 1`; never touches tokens / tool_calls /
+ * token_usage.
  */
 function backfillPrsIfMissing(opts: {
   db: Database
@@ -549,11 +555,7 @@ function backfillPrsIfMissing(opts: {
   const { db, fullPath, sessionId } = opts
   const needsBackfill = db
     .prepare(
-      `SELECT 1 AS x FROM sessions s
-       WHERE s.session_id = ?
-         AND NOT EXISTS (
-           SELECT 1 FROM session_prs p WHERE p.session_id = s.session_id
-         )`,
+      'SELECT 1 AS x FROM sessions WHERE session_id = ? AND prs_scanned = 0',
     )
     .get(sessionId)
   if (!needsBackfill) return
@@ -603,8 +605,10 @@ function backfillPrsIfMissing(opts: {
       seen.set(key, { repository, number, url, firstTs: rawTs })
     }
   }
-  if (seen.size === 0) return
 
+  // Always flip the sentinel after a successful read — even when zero PRs
+  // were found — so a PR-less session is examined exactly once and never
+  // re-scanned. The PR inserts and the sentinel flip share one transaction.
   execWrite(db, () => {
     for (const pr of seen.values()) {
       db.prepare(`
@@ -614,6 +618,9 @@ function backfillPrsIfMissing(opts: {
         ON CONFLICT(session_id, pr_repository, pr_number) DO NOTHING
       `).run(sessionId, pr.repository, pr.number, pr.url, pr.firstTs)
     }
+    db.prepare('UPDATE sessions SET prs_scanned = 1 WHERE session_id = ?').run(
+      sessionId,
+    )
   })
   logger.debug({ sessionId, prCount: seen.size }, 'session prs backfilled')
 }
@@ -932,6 +939,16 @@ export async function syncSessions(
               VALUES (?, ?, ?, ?, ?)
               ON CONFLICT(session_id, pr_repository, pr_number) DO NOTHING
             `).run(sessionId, pr.repository, pr.number, pr.url, pr.firstTs)
+          }
+          // Mark PRs scanned (issue #179) when this was a full read — the
+          // accumulator saw every line, so the PR backfill never needs to
+          // touch this file. Incremental reads (startOffset > 0) leave the
+          // sentinel alone so the backfill still examines the head, which
+          // the tail-only main pass didn't see.
+          if (startOffset === 0) {
+            db.prepare(
+              'UPDATE sessions SET prs_scanned = 1 WHERE session_id = ?',
+            ).run(sessionId)
           }
 
           // tool_calls writes (moved out of accumulateLines so they participate

@@ -911,15 +911,17 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       })),
     )
 
-    // PR references (issue #179). Sorted by pr_number DESC so the most
-    // recent PRs lead. State-less — the UI links each `#NNN` to its url.
+    // PR references (issue #179). Sorted by first_seen_at DESC — the order
+    // the session actually referenced them. (pr_number is a repo-scoped
+    // counter, so it doesn't order reliably across repositories.)
+    // State-less — the UI links each `#NNN` to its url.
     const prs = z.array(SessionPrSchema).parse(
       db
         .prepare(
           `SELECT pr_repository, pr_number, pr_url, first_seen_at
            FROM session_prs
            WHERE session_id = ?
-           ORDER BY pr_number DESC`,
+           ORDER BY first_seen_at DESC`,
         )
         .all(id),
     )
