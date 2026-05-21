@@ -2,6 +2,7 @@ import {
   SessionBranchSchema,
   SessionForkInfoSchema,
   SessionGitBranchSchema,
+  SessionPrSchema,
   SessionSchema,
   SignalLabelJudgmentSchema,
 } from '@helios/core'
@@ -103,6 +104,11 @@ export const SessionDetailResponseSchema = z.object({
    * the rest.
    */
   git_branches: z.array(SessionGitBranchSchema).default([]),
+  /**
+   * Pull requests referenced by this session's `pr-link` events (issue
+   * #179). State-less; the UI renders `#NNN` pills linking to `pr_url`.
+   */
+  prs: z.array(SessionPrSchema).default([]),
 })
 export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>
 

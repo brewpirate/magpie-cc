@@ -120,6 +120,7 @@ function SessionDetailPage() {
   const forkedFrom = detailParsed.success ? detailParsed.data.forked_from : null
   const branches = detailParsed.success ? detailParsed.data.branches : []
   const gitBranches = detailParsed.success ? detailParsed.data.git_branches : []
+  const prs = detailParsed.success ? detailParsed.data.prs : []
 
   // Derive a readable title from the first user-authored prompt when the
   // session carries neither a `user_title` nor an ai-title. Beats showing
@@ -143,6 +144,7 @@ function SessionDetailPage() {
             forkedFrom={forkedFrom}
             branches={branches}
             gitBranches={gitBranches}
+            prs={prs}
             titleSlot={
               <EditableTitle
                 sessionId={id}

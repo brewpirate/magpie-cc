@@ -103,6 +103,15 @@ interface SessionAccum {
    * UI.
    */
   gitBranchesSeen: Map<string, { firstTs: string; lastTs: string }>
+  /**
+   * Unique pull requests referenced via `pr-link` events, keyed by
+   * `${repository}#${number}`. Persisted into `session_prs` at upsert
+   * time. Issue #179.
+   */
+  prsSeen: Map<
+    string,
+    { repository: string; number: number; url: string; firstTs: string }
+  >
   toolUseMap: Map<string, ToolUseStash>
   // daily rollup: key = "date|model"
   tokensByDay: Map<
@@ -134,6 +143,7 @@ function emptyAccum(sessionId: string): SessionAccum {
     forkedFromSessionId: null,
     forkedFromMessageUuid: null,
     gitBranchesSeen: new Map(),
+    prsSeen: new Map(),
     toolUseMap: new Map(),
     tokensByDay: new Map(),
   }
@@ -320,6 +330,23 @@ export function accumulateLines(
       if (endedAt) acc.resultEndedAt = endedAt
     } else if (type === 'ai-title') {
       acc.title = (event.title as string) ?? null
+    } else if (type === 'pr-link') {
+      // PR reference (issue #179). Keyed by repo#number so the same PR
+      // linked twice in a session collapses to one row; first-seen
+      // timestamp wins.
+      const repository = event.prRepository
+      const number = event.prNumber
+      const url = event.prUrl
+      if (
+        typeof repository === 'string' &&
+        typeof number === 'number' &&
+        typeof url === 'string'
+      ) {
+        const key = `${repository}#${number}`
+        if (!acc.prsSeen.has(key)) {
+          acc.prsSeen.set(key, { repository, number, url, firstTs: ts })
+        }
+      }
     }
   }
 
@@ -507,6 +534,91 @@ function backfillGitBranchesIfMissing(opts: {
 }
 
 /**
+ * One-shot backfill for `session_prs` on rows that pre-date migration 008
+ * (issue #179). Like the git-branches backfill, this fires from the
+ * mtime-skip path and is self-extinguishing — gated on
+ * `NOT EXISTS (... session_prs ...)` for the session. Reads the full file
+ * because `pr-link` events can appear anywhere in the stream. Writes only
+ * to `session_prs`; never touches the sessions row or any rollup table.
+ */
+function backfillPrsIfMissing(opts: {
+  db: Database
+  fullPath: string
+  sessionId: string
+}): void {
+  const { db, fullPath, sessionId } = opts
+  const needsBackfill = db
+    .prepare(
+      `SELECT 1 AS x FROM sessions s
+       WHERE s.session_id = ?
+         AND NOT EXISTS (
+           SELECT 1 FROM session_prs p WHERE p.session_id = s.session_id
+         )`,
+    )
+    .get(sessionId)
+  if (!needsBackfill) return
+
+  let raw: string
+  try {
+    const fd = openSync(fullPath, 'r')
+    try {
+      const stat = statSync(fullPath)
+      const buf = Buffer.allocUnsafe(stat.size)
+      const bytes = readSync(fd, buf, 0, stat.size, 0)
+      raw = buf.subarray(0, bytes).toString('utf8')
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return
+  }
+
+  const seen = new Map<
+    string,
+    { repository: string; number: number; url: string; firstTs: string }
+  >()
+  for (const line of raw.split('\n')) {
+    if (!line.includes('pr-link')) continue
+    let event: Record<string, unknown>
+    try {
+      event = JSON.parse(line) as Record<string, unknown>
+    } catch {
+      continue
+    }
+    if (event.type !== 'pr-link') continue
+    const repository = event.prRepository
+    const number = event.prNumber
+    const url = event.prUrl
+    const rawTs = event.timestamp
+    if (
+      typeof repository !== 'string' ||
+      typeof number !== 'number' ||
+      typeof url !== 'string' ||
+      typeof rawTs !== 'string'
+    ) {
+      continue
+    }
+    const key = `${repository}#${number}`
+    if (!seen.has(key)) {
+      seen.set(key, { repository, number, url, firstTs: rawTs })
+    }
+  }
+  if (seen.size === 0) return
+
+  execWrite(db, () => {
+    for (const pr of seen.values()) {
+      db.prepare(`
+        INSERT INTO session_prs
+          (session_id, pr_repository, pr_number, pr_url, first_seen_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(session_id, pr_repository, pr_number) DO NOTHING
+      `).run(sessionId, pr.repository, pr.number, pr.url, pr.firstTs)
+    }
+  })
+  logger.debug({ sessionId, prCount: seen.size }, 'session prs backfilled')
+}
+
+/**
  * Scans `~/.claude/projects/*​/*.jsonl` (or `$CC_CLAUDE_PROJECTS`) for new
  * session activity, accumulates per-session and per-day totals, and upserts
  * into `sessions`, `token_usage`, `tool_calls`, and `jsonl_offsets`.
@@ -587,6 +699,7 @@ export async function syncSessions(
         if (!mtimeChanged && offsetRow) {
           backfillForkLineageIfMissing({ db, fullPath, sessionId })
           backfillGitBranchesIfMissing({ db, fullPath, sessionId })
+          backfillPrsIfMissing({ db, fullPath, sessionId })
           continue
         }
 
@@ -808,6 +921,17 @@ export async function syncSessions(
             db.prepare(
               'UPDATE session_git_branches SET is_last_active = CASE WHEN git_branch = ? THEN 1 ELSE 0 END WHERE session_id = ?',
             ).run(acc.gitBranch, sessionId)
+          }
+
+          // session_prs writes (issue #179). One row per unique PR seen;
+          // first-seen timestamp is preserved on conflict (DO NOTHING).
+          for (const pr of acc.prsSeen.values()) {
+            db.prepare(`
+              INSERT INTO session_prs
+                (session_id, pr_repository, pr_number, pr_url, first_seen_at)
+              VALUES (?, ?, ?, ?, ?)
+              ON CONFLICT(session_id, pr_repository, pr_number) DO NOTHING
+            `).run(sessionId, pr.repository, pr.number, pr.url, pr.firstTs)
           }
 
           // tool_calls writes (moved out of accumulateLines so they participate

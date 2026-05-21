@@ -9,6 +9,7 @@ import { signalLabels } from './migrations/004_signal_labels'
 import { lastEventTs } from './migrations/005_last_event_ts'
 import { sessionForkLineage } from './migrations/006_session_fork_lineage'
 import { sessionGitBranches } from './migrations/007_session_git_branches'
+import { sessionPrs } from './migrations/008_session_prs'
 
 /**
  * Default on-disk path for the SQLite database. Overridable via the
@@ -31,6 +32,7 @@ const migrations = [
   lastEventTs,
   sessionForkLineage,
   sessionGitBranches,
+  sessionPrs,
 ]
 
 let _db: Database | null = null

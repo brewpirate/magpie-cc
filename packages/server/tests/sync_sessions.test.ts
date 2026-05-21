@@ -105,6 +105,7 @@ interface TestAccum {
   forkedFromSessionId: string | null;
   forkedFromMessageUuid: string | null;
   gitBranchesSeen: Map<string, { firstTs: string; lastTs: string }>;
+  prsSeen: Map<string, { repository: string; number: number; url: string; firstTs: string }>;
   toolUseMap: Map<string, { name: string; ts: string }>;
   tokensByDay: Map<string, { input: number; output: number; cacheRead: number; cacheCreate: number }>;
 }
@@ -132,6 +133,7 @@ function emptyAccumForTest(sessionId: string): TestAccum {
     forkedFromSessionId: null,
     forkedFromMessageUuid: null,
     gitBranchesSeen: new Map(),
+    prsSeen: new Map(),
     toolUseMap: new Map(),
     tokensByDay: new Map(),
   };
@@ -279,6 +281,45 @@ describe("accumulateLines (pure)", () => {
     // 10:00:02 (last); feat/bar at 10:00:01 in between. Final
     // observation overall is feat/foo at 10:00:02.
     expect(acc.gitBranch).toBe("feat/foo");
+  });
+
+  test("collects unique PR refs from pr-link events (issue #179)", () => {
+    const acc = emptyAccumForTest("s-prs");
+    const lines = [
+      JSON.stringify({
+        type: "pr-link",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        prRepository: "Owner/repo",
+        prNumber: 42,
+        prUrl: "https://github.com/Owner/repo/pull/42",
+      }),
+      JSON.stringify({
+        type: "pr-link",
+        timestamp: "2024-01-01T10:00:05.000Z",
+        prRepository: "Owner/repo",
+        prNumber: 7,
+        prUrl: "https://github.com/Owner/repo/pull/7",
+      }),
+      // Duplicate of #42 later — must collapse, keeping first-seen ts.
+      JSON.stringify({
+        type: "pr-link",
+        timestamp: "2024-01-01T10:00:09.000Z",
+        prRepository: "Owner/repo",
+        prNumber: 42,
+        prUrl: "https://github.com/Owner/repo/pull/42",
+      }),
+    ];
+
+    accumulateLines({ sessionId: "s-prs", lines, acc });
+
+    expect(acc.prsSeen.size).toBe(2);
+    expect(acc.prsSeen.get("Owner/repo#42")).toEqual({
+      repository: "Owner/repo",
+      number: 42,
+      url: "https://github.com/Owner/repo/pull/42",
+      firstTs: "2024-01-01T10:00:00.000Z",
+    });
+    expect(acc.prsSeen.get("Owner/repo#7")?.number).toBe(7);
   });
 
   test("ignores malformed forkedFrom payloads", () => {
@@ -827,5 +868,115 @@ describe("syncSessions end-to-end", () => {
       )
       .all(sessionId) as Array<{ git_branch: string }>;
     expect(rows).toEqual([{ git_branch: "pre-existing" }]);
+  });
+
+  test("syncSessions populates session_prs from pr-link events (issue #179)", async () => {
+    const sessionId = "fresh-prs";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      [
+        JSON.stringify({
+          type: "assistant",
+          timestamp: "2024-01-01T10:00:00.000Z",
+          cwd: "/tmp/x",
+          message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+        }),
+        JSON.stringify({
+          type: "pr-link",
+          timestamp: "2024-01-01T10:00:01.000Z",
+          prRepository: "Owner/repo",
+          prNumber: 42,
+          prUrl: "https://github.com/Owner/repo/pull/42",
+        }),
+      ].join("\n"),
+    );
+
+    await syncSessions(db);
+
+    const rows = db
+      .prepare(
+        "SELECT pr_repository, pr_number, pr_url FROM session_prs WHERE session_id = ?",
+      )
+      .all(sessionId) as Array<{ pr_repository: string; pr_number: number; pr_url: string }>;
+    expect(rows).toEqual([
+      {
+        pr_repository: "Owner/repo",
+        pr_number: 42,
+        pr_url: "https://github.com/Owner/repo/pull/42",
+      },
+    ]);
+  });
+
+  test("backfills session_prs on an unchanged file (issue #179)", async () => {
+    const sessionId = "stale-prs";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      JSON.stringify({
+        type: "pr-link",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        prRepository: "Owner/repo",
+        prNumber: 99,
+        prUrl: "https://github.com/Owner/repo/pull/99",
+      }),
+    );
+    const stat = (await import("node:fs")).statSync(jsonlPath);
+
+    execWrite(db, () => {
+      db.prepare(
+        `INSERT INTO sessions (session_id, source, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
+         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
+      ).run(sessionId);
+      db.prepare(
+        "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
+      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
+    });
+
+    await syncSessions(db);
+
+    const rows = db
+      .prepare("SELECT pr_number FROM session_prs WHERE session_id = ?")
+      .all(sessionId) as Array<{ pr_number: number }>;
+    expect(rows).toEqual([{ pr_number: 99 }]);
+  });
+
+  test("does not re-populate session_prs when rows already exist (issue #179)", async () => {
+    const sessionId = "settled-prs";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      JSON.stringify({
+        type: "pr-link",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        prRepository: "Owner/repo",
+        prNumber: 111,
+        prUrl: "https://github.com/Owner/repo/pull/111",
+      }),
+    );
+    const stat = (await import("node:fs")).statSync(jsonlPath);
+
+    execWrite(db, () => {
+      db.prepare(
+        `INSERT INTO sessions (session_id, source, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
+         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
+      ).run(sessionId);
+      db.prepare(
+        "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
+      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
+      db.prepare(`
+        INSERT INTO session_prs (session_id, pr_repository, pr_number, pr_url, first_seen_at)
+        VALUES (?, 'Owner/repo', 222, 'https://github.com/Owner/repo/pull/222', '2024-01-01T10:00:00.000Z')
+      `).run(sessionId);
+    });
+
+    await syncSessions(db);
+
+    const rows = db
+      .prepare("SELECT pr_number FROM session_prs WHERE session_id = ? ORDER BY pr_number")
+      .all(sessionId) as Array<{ pr_number: number }>;
+    // Only the pre-seeded #222 — the backfill self-extinguished, so #111
+    // from the file was never inserted.
+    expect(rows).toEqual([{ pr_number: 222 }]);
   });
 });
