@@ -844,13 +844,23 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     // Fork lineage (issue #175). `forked_from` is the immediate parent
     // pointer; `branches` is every session pointing back to this one. Both
     // shapes are stable Zod schemas in `@helios/core` so the dashboard
-    // parses-not-casts.
+    // parses-not-casts. `root_exists` is computed by a correlated point
+    // SELECT — cheap because the `sessions` PK is indexed — and tells the
+    // dashboard whether to link the parent or show "(no longer available)"
+    // when the root row has been cleaned up (30-day JSONL retention).
+    const rootExists =
+      sessionRaw.forked_from_session_id !== null
+        ? db
+            .prepare('SELECT 1 AS x FROM sessions WHERE session_id = ?')
+            .get(sessionRaw.forked_from_session_id) !== null
+        : false
     const forkedFrom: z.infer<typeof SessionForkInfoSchema> | null =
       sessionRaw.forked_from_session_id !== null &&
       sessionRaw.forked_from_message_uuid !== null
         ? {
             session_id: sessionRaw.forked_from_session_id,
             message_uuid: sessionRaw.forked_from_message_uuid,
+            root_exists: rootExists,
           }
         : null
     const branches = z.array(SessionBranchSchema).parse(
@@ -1159,7 +1169,23 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       .get(id) as
       | {
           session_id: string
+          source: string | null
+          cwd: string | null
+          git_branch: string | null
+          model: string | null
+          started_at: string | null
+          ended_at: string | null
+          last_event_ts: string | null
+          total_tokens: number
+          effective_tokens: number
+          cost_usd: number | null
+          error_count: number
+          stop_reason: string | null
+          title: string | null
+          forked_from_session_id: string | null
+          forked_from_message_uuid: string | null
           has_branches: number
+          user_title: string | null
         }
       | undefined
     if (!raw) return undefined

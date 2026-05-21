@@ -253,6 +253,86 @@ describe("GET /:id/subagents", () => {
   });
 });
 
+describe("GET /:id — fork lineage (#175)", () => {
+  const ROOT_ID = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee";
+  const BRANCH_ID = "ffffffff-eeee-dddd-cccc-bbbbbbbbbbbb";
+  const MSG_UUID = "msg-cut-uuid-12345";
+
+  function seedRow(db: Database, opts: {
+    sid: string;
+    forkedFromSessionId?: string | null;
+    forkedFromMessageUuid?: string | null;
+  }): void {
+    db.prepare(`
+      INSERT INTO sessions (
+        session_id, source, started_at, synced_at,
+        forked_from_session_id, forked_from_message_uuid
+      ) VALUES (?, 'ide', ?, ?, ?, ?)
+    `).run(
+      opts.sid,
+      NOW,
+      NOW,
+      opts.forkedFromSessionId ?? null,
+      opts.forkedFromMessageUuid ?? null,
+    );
+  }
+
+  test("forked_from.root_exists is true when the parent row exists", async () => {
+    const db = newMemoryDb();
+    seedRow(db, { sid: ROOT_ID });
+    seedRow(db, {
+      sid: BRANCH_ID,
+      forkedFromSessionId: ROOT_ID,
+      forkedFromMessageUuid: MSG_UUID,
+    });
+    const app = sessionsRouter(db, noopDispatcher());
+    const res = await get(app, `/${BRANCH_ID}`);
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      forked_from: { session_id: string; message_uuid: string; root_exists: boolean } | null;
+    };
+    expect(body.forked_from).toEqual({
+      session_id: ROOT_ID,
+      message_uuid: MSG_UUID,
+      root_exists: true,
+    });
+  });
+
+  test("forked_from.root_exists is false when the parent row was cleaned up", async () => {
+    // Reproduce the 30-day-retention scenario: branch row points at a
+    // session id that no longer has a row in `sessions`. The detail route
+    // must surface this so the dashboard renders "(no longer available)"
+    // instead of a broken link.
+    const db = newMemoryDb();
+    seedRow(db, {
+      sid: BRANCH_ID,
+      forkedFromSessionId: ROOT_ID,
+      forkedFromMessageUuid: MSG_UUID,
+    });
+    const app = sessionsRouter(db, noopDispatcher());
+    const res = await get(app, `/${BRANCH_ID}`);
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      forked_from: { session_id: string; message_uuid: string; root_exists: boolean } | null;
+    };
+    expect(body.forked_from).toEqual({
+      session_id: ROOT_ID,
+      message_uuid: MSG_UUID,
+      root_exists: false,
+    });
+  });
+
+  test("forked_from is null for a root session (no provenance)", async () => {
+    const db = newMemoryDb();
+    seedRow(db, { sid: ROOT_ID });
+    const app = sessionsRouter(db, noopDispatcher());
+    const res = await get(app, `/${ROOT_ID}`);
+    expect(res.status).toBe(200);
+    const body = await res.json() as { forked_from: unknown };
+    expect(body.forked_from).toBeNull();
+  });
+});
+
 describe("GET /live", () => {
   test("500 when a live session row has total_tokens as a non-number", async () => {
     const db = newMemoryDb();

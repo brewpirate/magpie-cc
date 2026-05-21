@@ -47,7 +47,7 @@ export function deriveSessionStatus(opts: {
   liveIds: ReadonlySet<string>
 }): SessionStatus {
   const { session, liveIds } = opts
-  if (session.ended_at != null) {
+  if (session.ended_at !== null) {
     // True end signal trumps heartbeat staleness. Errored-on-completion
     // still routes through the same definitive-end check.
     if (session.error_count > 0) return 'errored'
@@ -57,7 +57,7 @@ export function deriveSessionStatus(opts: {
   if (liveIds.has(session.session_id)) return 'active'
   if (session.error_count > 0) return 'errored'
   if (session.stop_reason?.includes('error')) return 'errored'
-  if (session.started_at == null) return 'unknown'
+  if (session.started_at === null) return 'unknown'
   // Interactive session that's not in liveIds — heartbeat ran out, no
   // result event yet. Until an idle heuristic ships, classify as Completed
   // rather than guess at staleness.
@@ -83,10 +83,10 @@ export function lastActiveAt(opts: {
   // present whenever the session has produced any JSONL event. `ended_at`
   // and `started_at` remain as graceful degradations for legacy rows the
   // operator hasn't re-synced yet.
-  if (session.last_event_ts != null)
+  if (session.last_event_ts !== null)
     return new Date(session.last_event_ts).getTime()
-  if (session.ended_at != null) return new Date(session.ended_at).getTime()
-  if (session.started_at != null) return new Date(session.started_at).getTime()
+  if (session.ended_at !== null) return new Date(session.ended_at).getTime()
+  if (session.started_at !== null) return new Date(session.started_at).getTime()
   return 0
 }
 
@@ -143,7 +143,7 @@ function StatusPill({ status }: StatusPillProps) {
  * strip — no color, no pill — so it reads as another fact, not a CTA.
  */
 function LineageIndicator({ session }: { session: Session }) {
-  if (session.forked_from_session_id != null) {
+  if (session.forked_from_session_id !== null) {
     return (
       <span
         className="inline-flex items-center gap-1"
@@ -221,10 +221,10 @@ export function SessionListCard({
           {/* Show "active <relTime>" whenever there's a real last-activity
               timestamp. Pre-#154 this gated on `ended_at` because that was
               the only signal sync ever set; post-#154 interactive sessions
-              have `ended_at == null` indefinitely so we'd lose the badge
+              have `ended_at === null` indefinitely so we'd lose the badge
               for them. `last_event_ts` is the natural replacement. */}
           {status !== 'active' &&
-            (session.last_event_ts != null || session.ended_at != null) && (
+            (session.last_event_ts !== null || session.ended_at !== null) && (
               <span className="text-muted-foreground">
                 <span className="text-muted-foreground/60">active </span>
                 {relTime(session.last_event_ts ?? session.ended_at)}
@@ -242,7 +242,7 @@ export function SessionListCard({
         >
           {session.git_branch ?? 'HEAD'}
         </span>
-        {title != null && (
+        {title !== null && (
           <span className="truncate text-foreground text-sm group-hover:text-primary">
             {title}
           </span>
@@ -292,7 +292,7 @@ export function SessionListCard({
         </span>
         <span>{fmtTokens(session.total_tokens)} tok</span>
         <span>{shortModel(session.model)}</span>
-        {session.cost_usd != null && <span>{fmtCost(session.cost_usd)}</span>}
+        {session.cost_usd !== null && <span>{fmtCost(session.cost_usd)}</span>}
         {session.error_count > 0 && (
           <span className="text-status-red">{session.error_count} err</span>
         )}

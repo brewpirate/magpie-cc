@@ -18,10 +18,17 @@ export type ForkedFrom = z.infer<typeof ForkedFromSchema>
 /**
  * API-side projection of fork provenance — snake_case to match the rest of the
  * session payload. Issue #175.
+ *
+ * `root_exists` reflects whether the parent session row still exists in
+ * `sessions` at query time — JSONL retention defaults to 30 days, so a
+ * branch can outlive its root. The dashboard renders a link when
+ * `root_exists` is true and a "(no longer available)" plain text fallback
+ * otherwise, matching spec acceptance criterion 5.
  */
 export const SessionForkInfoSchema = z.object({
   session_id: z.string(),
   message_uuid: z.string(),
+  root_exists: z.boolean(),
 })
 export type SessionForkInfo = z.infer<typeof SessionForkInfoSchema>
 

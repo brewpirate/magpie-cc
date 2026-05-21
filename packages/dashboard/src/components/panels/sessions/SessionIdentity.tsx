@@ -13,7 +13,7 @@ import { cn } from '@/components/ui/utils'
 import { relTime, shortCwd, shortId, shortModel, splitCwd } from '@/lib/format'
 
 function formatStartedAt(startedAt: string | null): string {
-  if (startedAt == null) return '—'
+  if (startedAt === null) return '—'
   const date = new Date(startedAt)
   return date.toLocaleString(undefined, {
     month: 'short',
@@ -23,7 +23,7 @@ function formatStartedAt(startedAt: string | null): string {
 }
 
 function parentScopeOf(cwd: string | null): string | null {
-  if (cwd == null) return null
+  if (cwd === null) return null
   const parts = cwd.split('/').filter(Boolean)
   if (parts.length < 2) return null
   return parts[parts.length - 2] ?? null
@@ -45,11 +45,39 @@ function lineageStatusOf(opts: {
   endedAt: string | null
   lastEventTs: string | null
 }): LineageStatus {
-  if (opts.endedAt != null) return 'ended'
-  if (opts.lastEventTs == null) return 'ended'
+  if (opts.endedAt !== null) return 'ended'
+  if (opts.lastEventTs === null) return 'ended'
   const age = Date.now() - new Date(opts.lastEventTs).getTime()
   if (age <= LIVE_WINDOW_MS) return 'live'
   return 'idle'
+}
+
+const COPY_FEEDBACK_MS = 1500
+
+/**
+ * Returns transient clipboard-copy state for a button. After a successful
+ * write the indicator stays `'copied'` for ~1.5 s; on failure it surfaces
+ * `'failed'` for the same window so the user knows the action didn't take
+ * effect (rather than the prior silent `.catch(() => {})`).
+ */
+function useClipboardCopy(): {
+  state: 'idle' | 'copied' | 'failed'
+  copy: (text: string) => void
+} {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
+  const copy = (text: string) => {
+    navigator.clipboard
+      .writeText(text)
+      .then(() => {
+        setState('copied')
+        setTimeout(() => setState('idle'), COPY_FEEDBACK_MS)
+      })
+      .catch(() => {
+        setState('failed')
+        setTimeout(() => setState('idle'), COPY_FEEDBACK_MS)
+      })
+  }
+  return { state, copy }
 }
 
 export interface SessionIdentityProps {
@@ -100,7 +128,7 @@ export function SessionIdentity({
   titleSlot,
   tagSlot,
 }: SessionIdentityProps) {
-  const hasLineage = forkedFrom != null || branches.length > 0
+  const hasLineage = forkedFrom !== null || branches.length > 0
 
   // Lineage tree expands by default when something is live (the urgency
   // cue v5 calls out), otherwise stays collapsed. Manual toggle overrides.
@@ -228,7 +256,7 @@ function StatusPill({
         aria-hidden
       />
       <span>{label}</span>
-      {sinceTs != null && (
+      {sinceTs !== null && (
         <>
           <span className="text-muted-foreground/40">·</span>
           <span>{relTime(sinceTs)}</span>
@@ -265,7 +293,7 @@ function FactsGrid({
   const projectLeaf = splitCwd(session.cwd).name
   const scope = parentScopeOf(session.cwd)
   const gitBranchName = session.git_branch ?? 'HEAD'
-  const hasLineage = forkedFrom != null || branches.length > 0
+  const hasLineage = forkedFrom !== null || branches.length > 0
 
   return (
     <dl className="grid grid-cols-[72px_minmax(0,1fr)] items-baseline gap-x-3.5 gap-y-1.5">
@@ -274,7 +302,7 @@ function FactsGrid({
         <span className="font-medium text-foreground text-[13px]">
           {projectLeaf === '—' ? 'unknown' : projectLeaf}
         </span>
-        {scope != null && (
+        {scope !== null && (
           <span className="text-muted-foreground/70">· {scope}</span>
         )}
         <CopyIcon text={projectLeaf} title="Copy project name" />
@@ -283,7 +311,7 @@ function FactsGrid({
       <FactLabel>Path</FactLabel>
       <FactValue>
         <span className="truncate">{shortCwd(session.cwd)}</span>
-        {session.cwd != null && (
+        {session.cwd !== null && (
           <CopyIcon text={session.cwd} title="Copy path" />
         )}
       </FactValue>
@@ -294,7 +322,7 @@ function FactsGrid({
           <GitBranch size={10} aria-hidden />
           <span className="truncate">{gitBranchName}</span>
         </span>
-        {session.model != null && (
+        {session.model !== null && (
           <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
             <Sparkles size={10} aria-hidden />
             {shortModel(session.model)}
@@ -355,29 +383,25 @@ function FactValue({ children }: { children: React.ReactNode }) {
 }
 
 function CopyIcon({ text, title }: { text: string; title: string }) {
-  const [copied, setCopied] = useState(false)
+  const { state, copy } = useClipboardCopy()
   return (
     <button
       type="button"
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()
-        navigator.clipboard
-          .writeText(text)
-          .then(() => {
-            setCopied(true)
-            setTimeout(() => setCopied(false), 1200)
-          })
-          .catch(() => {})
+        copy(text)
       }}
       className="inline-flex items-center px-1 text-muted-foreground/50 transition-colors hover:text-foreground"
       title={title}
     >
-      {copied ? (
+      {state === 'copied' && (
         <span className="font-mono text-[10px] text-status-green">copied</span>
-      ) : (
-        <Copy size={11} aria-hidden />
       )}
+      {state === 'failed' && (
+        <span className="font-mono text-[10px] text-status-red">failed</span>
+      )}
+      {state === 'idle' && <Copy size={11} aria-hidden />}
     </button>
   )
 }
@@ -399,17 +423,27 @@ function LineageSummary({
 }) {
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
-      {forkedFrom != null && (
+      {forkedFrom !== null && (
         <SummaryChip>
           <span className="text-muted-foreground/70">branched</span>
-          <Link
-            to="/sessions/$id"
-            params={{ id: forkedFrom.session_id }}
-            className="font-semibold text-primary hover:underline"
-            title={`Branch cut at message ${forkedFrom.message_uuid}`}
-          >
-            {shortId(forkedFrom.session_id)}
-          </Link>
+          {forkedFrom.root_exists ? (
+            <Link
+              to="/sessions/$id"
+              params={{ id: forkedFrom.session_id }}
+              className="font-semibold text-primary hover:underline"
+              title={`Branch cut at message ${forkedFrom.message_uuid}`}
+            >
+              {shortId(forkedFrom.session_id)}
+            </Link>
+          ) : (
+            <span
+              className="font-semibold text-muted-foreground"
+              title={`Branch cut at message ${forkedFrom.message_uuid}`}
+            >
+              {shortId(forkedFrom.session_id)}
+              <span className="text-[10px]"> (no longer available)</span>
+            </span>
+          )}
         </SummaryChip>
       )}
       {branches.length > 0 && (
@@ -492,30 +526,25 @@ function CopyCommandButton({
   icon: React.ReactNode
   variant: 'primary' | 'ghost'
 }) {
-  const [copied, setCopied] = useState(false)
+  const { state, copy } = useClipboardCopy()
   const baseClass =
     'inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 font-sans text-[12px] font-medium transition-colors'
   const variantClass =
     variant === 'primary'
       ? 'bg-primary text-primary-foreground hover:bg-primary/90'
       : 'border border-border text-muted-foreground hover:border-primary/40 hover:text-foreground'
+  let displayLabel = label
+  if (state === 'copied') displayLabel = 'Copied'
+  else if (state === 'failed') displayLabel = 'Copy failed'
   return (
     <button
       type="button"
-      onClick={() => {
-        navigator.clipboard
-          .writeText(command)
-          .then(() => {
-            setCopied(true)
-            setTimeout(() => setCopied(false), 1500)
-          })
-          .catch(() => {})
-      }}
+      onClick={() => copy(command)}
       className={cn(baseClass, variantClass)}
       title={`Copies: ${command}`}
     >
       {icon}
-      <span>{copied ? 'Copied' : label}</span>
+      <span>{displayLabel}</span>
     </button>
   )
 }
@@ -565,7 +594,7 @@ function LineageTreeBlock({
         </div>
 
         <ul className="space-y-px px-2 py-1.5">
-          {forkedFrom != null && <ParentRow forkedFrom={forkedFrom} />}
+          {forkedFrom !== null && <ParentRow forkedFrom={forkedFrom} />}
 
           <SelfRow
             sessionId={sessionId}
@@ -641,7 +670,9 @@ function ParentRow({ forkedFrom }: { forkedFrom: SessionForkInfo }) {
         <span aria-hidden className="ml-2 h-px flex-1 bg-border/40" />
       </li>
       <TreeRow
-        href={`/sessions/${forkedFrom.session_id}`}
+        href={
+          forkedFrom.root_exists ? `/sessions/${forkedFrom.session_id}` : null
+        }
         hash={shortId(forkedFrom.session_id)}
         title={null}
         positionTag="parent"
@@ -649,6 +680,9 @@ function ParentRow({ forkedFrom }: { forkedFrom: SessionForkInfo }) {
         statusPill={null}
         when={null}
         titleTooltip={`Branch cut at message ${forkedFrom.message_uuid}`}
+        trailingNote={
+          forkedFrom.root_exists ? undefined : '(no longer available)'
+        }
       />
     </>
   )
@@ -671,7 +705,7 @@ function SelfRow({
       <span className="flex min-w-0 items-baseline gap-2 truncate font-mono text-[11px]">
         <TreeDot status="self" />
         <span className="font-semibold text-primary">{shortId(sessionId)}</span>
-        {title != null && (
+        {title !== null && (
           <span className="truncate text-foreground">{title}</span>
         )}
         <PositionTag>this</PositionTag>
@@ -721,8 +755,10 @@ function TreeRow({
   statusPill,
   when,
   titleTooltip,
+  trailingNote,
 }: {
-  href: string
+  /** When null, the row renders as a non-link span — used for missing-root parents. */
+  href: string | null
   hash: string
   title: string | null
   positionTag: string | null
@@ -731,28 +767,57 @@ function TreeRow({
   statusPill: React.ReactNode
   when: string | null
   titleTooltip: string
+  /** Optional muted text appended after the hash — e.g. "(no longer available)". */
+  trailingNote?: string
 }) {
+  const body = (
+    <>
+      <span className="text-center text-muted-foreground/50 text-[10px]">
+        {indentGlyph ?? ''}
+      </span>
+      <span className="flex min-w-0 items-baseline gap-2 truncate">
+        {statusDot}
+        <span
+          className={cn(
+            href === null ? 'text-muted-foreground' : 'text-primary',
+          )}
+        >
+          {hash}
+        </span>
+        {title !== null && (
+          <span className="truncate text-muted-foreground">{title}</span>
+        )}
+        {positionTag !== null && <PositionTag>{positionTag}</PositionTag>}
+        {trailingNote !== undefined && (
+          <span className="text-[10px] text-muted-foreground/60">
+            {trailingNote}
+          </span>
+        )}
+      </span>
+      <span className="text-right">{statusPill}</span>
+      <When ts={when} />
+    </>
+  )
+  const rowClass =
+    'grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md px-3 py-1 font-mono text-[11px]'
   return (
     <li>
-      <Link
-        to={href}
-        className="grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md px-3 py-1 font-mono text-[11px] transition-colors hover:bg-foreground/[0.03]"
-        title={titleTooltip}
-      >
-        <span className="text-center text-muted-foreground/50 text-[10px]">
-          {indentGlyph ?? ''}
-        </span>
-        <span className="flex min-w-0 items-baseline gap-2 truncate">
-          {statusDot}
-          <span className="text-primary">{hash}</span>
-          {title != null && (
-            <span className="truncate text-muted-foreground">{title}</span>
+      {href !== null ? (
+        <Link
+          to={href}
+          className={cn(
+            rowClass,
+            'transition-colors hover:bg-foreground/[0.03]',
           )}
-          {positionTag != null && <PositionTag>{positionTag}</PositionTag>}
-        </span>
-        <span className="text-right">{statusPill}</span>
-        <When ts={when} />
-      </Link>
+          title={titleTooltip}
+        >
+          {body}
+        </Link>
+      ) : (
+        <div className={rowClass} title={titleTooltip}>
+          {body}
+        </div>
+      )}
     </li>
   )
 }
@@ -804,7 +869,7 @@ function PositionTag({ children }: { children: React.ReactNode }) {
 }
 
 function When({ ts }: { ts: string | null }) {
-  if (ts == null) return <span />
+  if (ts === null) return <span />
   return (
     <span className="text-right font-mono text-[10px] text-muted-foreground/70">
       {relTime(ts)}
@@ -822,7 +887,7 @@ function FooterBand({ session }: { session: Session }) {
     <div className="flex flex-wrap items-center justify-between gap-3 border-border/60 border-t bg-background/40 px-6 py-2.5 font-mono text-[10.5px] text-muted-foreground">
       <CopyableUuid uuid={session.session_id} />
       <div className="flex items-center gap-3">
-        {session.model != null && (
+        {session.model !== null && (
           <>
             <span className="font-semibold text-muted-foreground/60 text-[9px] uppercase tracking-widest">
               model
@@ -841,19 +906,11 @@ function FooterBand({ session }: { session: Session }) {
 }
 
 function CopyableUuid({ uuid }: { uuid: string }) {
-  const [copied, setCopied] = useState(false)
+  const { state, copy } = useClipboardCopy()
   return (
     <button
       type="button"
-      onClick={() => {
-        navigator.clipboard
-          .writeText(uuid)
-          .then(() => {
-            setCopied(true)
-            setTimeout(() => setCopied(false), 1500)
-          })
-          .catch(() => {})
-      }}
+      onClick={() => copy(uuid)}
       className="inline-flex items-center gap-2 text-muted-foreground/70 transition-colors hover:text-foreground"
       title="Copy session id"
     >
@@ -861,11 +918,9 @@ function CopyableUuid({ uuid }: { uuid: string }) {
         session id
       </span>
       <span className="truncate">{uuid}</span>
-      {copied ? (
-        <span className="text-status-green">copied</span>
-      ) : (
-        <Copy size={11} aria-hidden />
-      )}
+      {state === 'copied' && <span className="text-status-green">copied</span>}
+      {state === 'failed' && <span className="text-status-red">failed</span>}
+      {state === 'idle' && <Copy size={11} aria-hidden />}
     </button>
   )
 }
