@@ -860,6 +860,8 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
                   b.started_at,
                   b.forked_from_message_uuid AS message_uuid,
                   b.title,
+                  b.last_event_ts,
+                  b.ended_at,
                   o.user_title AS user_title
            FROM sessions b
            LEFT JOIN ops_session_overrides o ON o.session_id = b.session_id

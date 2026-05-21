@@ -36,6 +36,18 @@ export const SessionBranchSchema = z.object({
   message_uuid: z.string(),
   title: z.string().nullable(),
   user_title: z.string().nullable(),
+  /**
+   * MAX(event timestamp) for the branch — drives the live/idle/ended dot
+   * in the lineage tree client-side. Issue #175.
+   */
+  last_event_ts: z.string().nullable(),
+  /**
+   * Branch's own end timestamp (set only by `claude -p` `type:'result'`
+   * events; null for interactive sessions). Used together with
+   * {@link SessionBranchSchema.shape.last_event_ts} to classify lifecycle
+   * state. Issue #175.
+   */
+  ended_at: z.string().nullable(),
 })
 export type SessionBranch = z.infer<typeof SessionBranchSchema>
 
