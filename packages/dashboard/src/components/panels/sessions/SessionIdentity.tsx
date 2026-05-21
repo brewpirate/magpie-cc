@@ -3,6 +3,7 @@ import type {
   SessionBranch,
   SessionForkInfo,
   SessionGitBranch,
+  SessionLineageSummary,
   SessionPr,
 } from '@helios/core'
 import { Link } from '@tanstack/react-router'
@@ -112,6 +113,13 @@ export interface SessionIdentityProps {
    * #179). Empty array hides the PRs row entirely.
    */
   prs?: readonly SessionPr[]
+  /**
+   * Recursive ancestor/descendant counts + max depth across the fork tree
+   * (issue #180). NULL when the detail response hasn't parsed yet; in
+   * that state the summary chips fall back to the immediate-hop counts
+   * we already have via {@link branches}.
+   */
+  lineageSummary?: SessionLineageSummary | null
   titleSlot: React.ReactNode
   tagSlot: React.ReactNode
 }
@@ -145,6 +153,7 @@ export function SessionIdentity({
   branches = [],
   gitBranches = [],
   prs = [],
+  lineageSummary = null,
   titleSlot,
   tagSlot,
 }: SessionIdentityProps) {
@@ -190,6 +199,7 @@ export function SessionIdentity({
             branches={branches}
             gitBranches={gitBranches}
             prs={prs}
+            lineageSummary={lineageSummary}
             liveBranchCount={liveBranchCount}
             isTreeExpanded={isTreeExpanded}
             onToggleTree={() =>
@@ -301,6 +311,7 @@ function FactsGrid({
   branches,
   gitBranches,
   prs,
+  lineageSummary,
   liveBranchCount,
   isTreeExpanded,
   onToggleTree,
@@ -311,6 +322,7 @@ function FactsGrid({
   branches: readonly SessionBranch[]
   gitBranches: readonly SessionGitBranch[]
   prs: readonly SessionPr[]
+  lineageSummary: SessionLineageSummary | null
   liveBranchCount: number
   isTreeExpanded: boolean
   onToggleTree: () => void
@@ -372,6 +384,7 @@ function FactsGrid({
               forkedFrom={forkedFrom}
               branches={branches}
               liveBranchCount={liveBranchCount}
+              lineageSummary={lineageSummary}
             />
             <button
               type="button"
@@ -565,11 +578,22 @@ function LineageSummary({
   forkedFrom,
   branches,
   liveBranchCount,
+  lineageSummary,
 }: {
   forkedFrom: SessionForkInfo | null
   branches: readonly SessionBranch[]
   liveBranchCount: number
+  lineageSummary: SessionLineageSummary | null
 }) {
+  // Prefer the recursive counts when available (issue #180). `forks` shows
+  // total descendants (subtree size) rather than just the immediate-children
+  // count, which matches what the v5 design calls for. The `parents N` and
+  // `max depth +N` chips are gated to only render when they carry new info
+  // beyond what the existing chips already convey.
+  const totalForks = lineageSummary?.descendant_count ?? branches.length
+  const ancestorCount = lineageSummary?.ancestor_count ?? 0
+  const maxDepth = lineageSummary?.max_depth ?? 0
+
   return (
     <span className="inline-flex flex-wrap items-center gap-1.5">
       {forkedFrom !== null && (
@@ -595,12 +619,22 @@ function LineageSummary({
           )}
         </SummaryChip>
       )}
-      {branches.length > 0 && (
+      {ancestorCount > 1 && (
+        <SummaryChip>
+          <span className="text-muted-foreground/70">parents</span>
+          <span className="font-semibold text-foreground">{ancestorCount}</span>
+        </SummaryChip>
+      )}
+      {totalForks > 0 && (
         <SummaryChip>
           <span className="text-muted-foreground/70">forks</span>
-          <span className="font-semibold text-foreground">
-            {branches.length}
-          </span>
+          <span className="font-semibold text-foreground">{totalForks}</span>
+        </SummaryChip>
+      )}
+      {maxDepth > 1 && (
+        <SummaryChip>
+          <span className="text-muted-foreground/70">max depth</span>
+          <span className="font-semibold text-foreground">+{maxDepth}</span>
         </SummaryChip>
       )}
       {liveBranchCount > 0 && (
@@ -879,6 +913,18 @@ function BranchRow({
   const label = branch.user_title ?? branch.title
   const when = branch.last_event_ts ?? branch.started_at
   const indent = isLast ? '└─' : '├─'
+  // The status column shows lifecycle (live/idle/ended) by default but
+  // swaps to "+N nested" when this branch has its own descendants (issue
+  // #180). The status dot beside the hash still conveys lifecycle, so the
+  // pill swap loses no information. Click-to-expand-inline is a future
+  // refinement; today the row itself navigates to the branch where its
+  // own subtree can be explored.
+  const statusSlot =
+    branch.nested_count > 0 ? (
+      <NestedCountChip count={branch.nested_count} />
+    ) : (
+      <StatusPillSmall status={status} />
+    )
   return (
     <TreeRow
       href={`/sessions/${branch.session_id}`}
@@ -887,10 +933,21 @@ function BranchRow({
       positionTag={null}
       indentGlyph={indent}
       statusDot={<TreeDot status={status} />}
-      statusPill={<StatusPillSmall status={status} />}
+      statusPill={statusSlot}
       when={when}
       titleTooltip={`Branched at message ${branch.message_uuid}`}
     />
+  )
+}
+
+function NestedCountChip({ count }: { count: number }) {
+  return (
+    <span
+      className="rounded px-1.5 py-px font-mono font-bold text-[9px] text-primary uppercase tracking-widest"
+      title={`${count} descendant${count === 1 ? '' : 's'} below this branch`}
+    >
+      +{count} nested
+    </span>
   )
 }
 

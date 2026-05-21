@@ -2,6 +2,7 @@ import {
   SessionBranchSchema,
   SessionForkInfoSchema,
   SessionGitBranchSchema,
+  SessionLineageSummarySchema,
   SessionPrSchema,
   SessionSchema,
   SignalLabelJudgmentSchema,
@@ -109,6 +110,16 @@ export const SessionDetailResponseSchema = z.object({
    * #179). State-less; the UI renders `#NNN` pills linking to `pr_url`.
    */
   prs: z.array(SessionPrSchema).default([]),
+  /**
+   * Recursive ancestor/descendant counts + max depth (issue #180). Defaults
+   * to all-zero so older server deployments without the summary don't
+   * break the parse.
+   */
+  lineage_summary: SessionLineageSummarySchema.default({
+    ancestor_count: 0,
+    descendant_count: 0,
+    max_depth: 0,
+  }),
 })
 export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>
 

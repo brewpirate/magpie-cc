@@ -121,6 +121,9 @@ function SessionDetailPage() {
   const branches = detailParsed.success ? detailParsed.data.branches : []
   const gitBranches = detailParsed.success ? detailParsed.data.git_branches : []
   const prs = detailParsed.success ? detailParsed.data.prs : []
+  const lineageSummary = detailParsed.success
+    ? detailParsed.data.lineage_summary
+    : null
 
   // Derive a readable title from the first user-authored prompt when the
   // session carries neither a `user_title` nor an ai-title. Beats showing
@@ -145,6 +148,7 @@ function SessionDetailPage() {
             branches={branches}
             gitBranches={gitBranches}
             prs={prs}
+            lineageSummary={lineageSummary}
             titleSlot={
               <EditableTitle
                 sessionId={id}
