@@ -5,6 +5,7 @@ import {
   RenameSessionBody,
   SessionBranchSchema,
   SessionForkInfoSchema,
+  SessionGitBranchSchema,
   SessionSchema,
   SubagentSchema,
   ToolCallSchema,
@@ -249,6 +250,8 @@ const getSessionDetail = createRoute({
             forked_from: SessionForkInfoSchema.nullable(),
             /** Issue #175 — sessions that were forked from this one. */
             branches: z.array(SessionBranchSchema),
+            /** Issue #178 — every unique gitBranch value seen in this session's events. */
+            git_branches: z.array(SessionGitBranchSchema),
           }),
         },
       },
@@ -881,7 +884,40 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
         .all(id),
     )
 
-    return c.json({ session, tools, forked_from: forkedFrom, branches }, 200)
+    // Multi-branch list (issue #178). Sorted last-active first so the
+    // primary chip in the UI lands at index 0; explicit `is_last_active`
+    // flag lets the renderer distinguish it without comparing strings.
+    // SQLite returns the bool as 0/1; coerce at the boundary.
+    const gitBranchRows = db
+      .prepare(
+        `SELECT git_branch, first_seen_at, last_seen_at, is_last_active
+         FROM session_git_branches
+         WHERE session_id = ?
+         ORDER BY is_last_active DESC, last_seen_at DESC`,
+      )
+      .all(id) as Array<{
+      git_branch: string
+      first_seen_at: string
+      last_seen_at: string
+      is_last_active: number
+    }>
+    const gitBranches = z.array(SessionGitBranchSchema).parse(
+      gitBranchRows.map((row) => ({
+        ...row,
+        is_last_active: row.is_last_active === 1,
+      })),
+    )
+
+    return c.json(
+      {
+        session,
+        tools,
+        forked_from: forkedFrom,
+        branches,
+        git_branches: gitBranches,
+      },
+      200,
+    )
   })
 
   app.openapi(getSessionSubagents, (c) => {

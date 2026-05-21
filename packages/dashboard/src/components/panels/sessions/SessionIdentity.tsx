@@ -1,4 +1,9 @@
-import type { Session, SessionBranch, SessionForkInfo } from '@helios/core'
+import type {
+  Session,
+  SessionBranch,
+  SessionForkInfo,
+  SessionGitBranch,
+} from '@helios/core'
 import { Link } from '@tanstack/react-router'
 import {
   ChevronDown,
@@ -94,6 +99,12 @@ export interface SessionIdentityProps {
    * Sessions branched off this one. Issue #175.
    */
   branches?: readonly SessionBranch[]
+  /**
+   * Every unique gitBranch value seen in this session's events (issue
+   * #178). Sorted last-active first by the server. Empty array on
+   * sessions that pre-date migration 007 until the backfill runs.
+   */
+  gitBranches?: readonly SessionGitBranch[]
   titleSlot: React.ReactNode
   tagSlot: React.ReactNode
 }
@@ -125,6 +136,7 @@ export function SessionIdentity({
   liveState,
   forkedFrom = null,
   branches = [],
+  gitBranches = [],
   titleSlot,
   tagSlot,
 }: SessionIdentityProps) {
@@ -168,6 +180,7 @@ export function SessionIdentity({
             session={session}
             forkedFrom={forkedFrom}
             branches={branches}
+            gitBranches={gitBranches}
             liveBranchCount={liveBranchCount}
             isTreeExpanded={isTreeExpanded}
             onToggleTree={() =>
@@ -277,6 +290,7 @@ function FactsGrid({
   session,
   forkedFrom,
   branches,
+  gitBranches,
   liveBranchCount,
   isTreeExpanded,
   onToggleTree,
@@ -285,6 +299,7 @@ function FactsGrid({
   session: Session
   forkedFrom: SessionForkInfo | null
   branches: readonly SessionBranch[]
+  gitBranches: readonly SessionGitBranch[]
   liveBranchCount: number
   isTreeExpanded: boolean
   onToggleTree: () => void
@@ -292,7 +307,6 @@ function FactsGrid({
 }) {
   const projectLeaf = splitCwd(session.cwd).name
   const scope = parentScopeOf(session.cwd)
-  const gitBranchName = session.git_branch ?? 'HEAD'
   const hasLineage = forkedFrom !== null || branches.length > 0
 
   return (
@@ -318,10 +332,10 @@ function FactsGrid({
 
       <FactLabel>Branch</FactLabel>
       <FactValue>
-        <span className="inline-flex max-w-[260px] items-center gap-1.5 truncate rounded-md border border-primary/40 bg-primary/5 px-2 py-0.5 font-mono text-[11px] text-primary">
-          <GitBranch size={10} aria-hidden />
-          <span className="truncate">{gitBranchName}</span>
-        </span>
+        <GitBranchChips
+          gitBranches={gitBranches}
+          fallbackBranch={session.git_branch}
+        />
         {session.model !== null && (
           <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
             <Sparkles size={10} aria-hidden />
@@ -379,6 +393,95 @@ function FactValue({ children }: { children: React.ReactNode }) {
     <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px] text-muted-foreground/90">
       {children}
     </dd>
+  )
+}
+
+const GIT_BRANCH_VISIBLE_COUNT = 3
+
+/**
+ * Multi-chip git branch row (issue #178). The first
+ * {@link GIT_BRANCH_VISIBLE_COUNT} branches render unconditionally with
+ * the `is_last_active` row marked primary; the rest are tucked behind a
+ * "+N more" toggle that expands inline. Falls back to the legacy single
+ * chip from `session.git_branch` when `gitBranches` is empty — relevant
+ * during the window between migration 007 and the first sync that
+ * populates the new table.
+ */
+function GitBranchChips({
+  gitBranches,
+  fallbackBranch,
+}: {
+  gitBranches: readonly SessionGitBranch[]
+  fallbackBranch: string | null
+}) {
+  const [expanded, setExpanded] = useState(false)
+
+  if (gitBranches.length === 0) {
+    const name = fallbackBranch ?? 'HEAD'
+    return <GitBranchChip name={name} primary />
+  }
+
+  const visible = expanded
+    ? gitBranches
+    : gitBranches.slice(0, GIT_BRANCH_VISIBLE_COUNT)
+  const hidden = gitBranches.length - visible.length
+
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
+      {visible.map((branch) => (
+        <GitBranchChip
+          key={branch.git_branch}
+          name={branch.git_branch}
+          primary={branch.is_last_active}
+          title={`Last seen ${branch.last_seen_at}`}
+        />
+      ))}
+      {hidden > 0 && (
+        <button
+          type="button"
+          onClick={() => setExpanded(true)}
+          className="inline-flex items-center rounded border border-transparent px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+          title={`Show ${hidden} more branch${hidden === 1 ? '' : 'es'}`}
+        >
+          +{hidden} more
+        </button>
+      )}
+      {expanded && gitBranches.length > GIT_BRANCH_VISIBLE_COUNT && (
+        <button
+          type="button"
+          onClick={() => setExpanded(false)}
+          className="inline-flex items-center rounded border border-transparent px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+        >
+          collapse
+        </button>
+      )}
+    </span>
+  )
+}
+
+function GitBranchChip({
+  name,
+  primary,
+  title,
+}: {
+  name: string
+  primary: boolean
+  title?: string
+}) {
+  const className = primary
+    ? 'border-primary/40 bg-primary/5 text-primary'
+    : 'border-border bg-background/30 text-muted-foreground'
+  return (
+    <span
+      className={cn(
+        'inline-flex max-w-[260px] items-center gap-1.5 truncate rounded-md border px-2 py-0.5 font-mono text-[11px]',
+        className,
+      )}
+      title={title}
+    >
+      <GitBranch size={10} aria-hidden />
+      <span className="truncate">{name}</span>
+    </span>
   )
 }
 
