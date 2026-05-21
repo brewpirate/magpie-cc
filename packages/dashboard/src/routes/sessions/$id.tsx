@@ -8,7 +8,6 @@ import {
 } from '@/components/panels/sessions/ConversationPane'
 import { ContextWindowCard } from '@/components/panels/sessions/ContextWindowCard'
 import { GitStatsCard } from '@/components/panels/sessions/GitStatsCard'
-import { LineageCard } from '@/components/panels/sessions/LineageCard'
 import { SessionDiagnostics } from '@/components/panels/sessions/SessionDiagnostics'
 import {
   SessionIdentity,
@@ -155,6 +154,8 @@ function SessionDetailPage() {
             session={sessionMeta}
             eventCount={data?.total}
             liveState={liveState}
+            forkedFrom={forkedFrom}
+            branches={branches}
             titleSlot={
               <EditableTitle
                 sessionId={id}
@@ -183,13 +184,6 @@ function SessionDetailPage() {
             }}
           />
         )}
-
-        <LineageCard
-          sessionId={id}
-          startedAt={sessionMeta?.started_at ?? null}
-          forkedFrom={forkedFrom}
-          branches={branches}
-        />
 
         {isLoading && (
           <div className="font-mono text-muted-foreground text-sm">

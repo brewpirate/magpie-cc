@@ -1,5 +1,6 @@
-import type { Session } from '@helios/core'
-import { ChevronDown, Copy } from 'lucide-react'
+import type { Session, SessionBranch, SessionForkInfo } from '@helios/core'
+import { Link } from '@tanstack/react-router'
+import { ChevronDown, Copy, GitBranch } from 'lucide-react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { cn } from '@/components/ui/utils'
@@ -7,6 +8,7 @@ import {
   fmtCost,
   fmtSpan,
   fmtTokens,
+  relTime,
   shortCwd,
   shortId,
   shortModel,
@@ -29,6 +31,17 @@ export interface SessionIdentityProps {
   session: Session
   eventCount: number | undefined
   liveState: 'connecting' | 'live' | 'idle' | 'off'
+  /**
+   * Immediate-parent pointer if this session was branched from another via
+   * `/branch`, `/rewind`, or `claude --resume <id> --fork-session`. Issue
+   * #175. NULL for root sessions; the lineage row is omitted in that case.
+   */
+  forkedFrom?: SessionForkInfo | null
+  /**
+   * Sessions branched off this one. Issue #175. Empty array for sessions
+   * with no branches; the lineage row is omitted in that case.
+   */
+  branches?: readonly SessionBranch[]
   /** Slot for the inline-editable title component (kept where it already lives) */
   titleSlot: React.ReactNode
   /** Slot for the tag row + add-tag picker (kept where it already lives) */
@@ -52,6 +65,8 @@ export function SessionIdentity({
   session,
   eventCount,
   liveState,
+  forkedFrom = null,
+  branches = [],
   titleSlot,
   tagSlot,
   sessionPickerSlot,
@@ -124,7 +139,18 @@ export function SessionIdentity({
             )}
           </div>
 
-          <SessionIdLine sessionId={session.session_id} />
+          {forkedFrom != null && (
+            <BranchedFromLine
+              forkedFrom={forkedFrom}
+              startedAt={session.started_at}
+            />
+          )}
+          {branches.length > 0 && <BranchesLine branches={branches} />}
+
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1">
+            <SessionIdLine sessionId={session.session_id} />
+            <BranchSessionButton sessionId={session.session_id} />
+          </div>
         </div>
 
         <div className="shrink-0">
@@ -132,6 +158,102 @@ export function SessionIdentity({
         </div>
       </div>
     </div>
+  )
+}
+
+/**
+ * "↰ Branched from <root> · <when>" — single line, same muted-mono rhythm
+ * as the metadata strip above. The branch-point message uuid lives in the
+ * link's tooltip; surfacing it inline would be visual noise without a
+ * reader-actionable meaning. Issue #175.
+ */
+function BranchedFromLine({
+  forkedFrom,
+  startedAt,
+}: {
+  forkedFrom: SessionForkInfo
+  startedAt: string | null
+}) {
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-muted-foreground text-xs">
+      <GitBranch size={11} aria-hidden className="-rotate-180 self-center" />
+      <span>Branched from</span>
+      <Link
+        to="/sessions/$id"
+        params={{ id: forkedFrom.session_id }}
+        className="text-primary hover:underline"
+        title={`Branch cut at message ${forkedFrom.message_uuid}`}
+      >
+        {shortId(forkedFrom.session_id)}
+      </Link>
+      <span aria-hidden>·</span>
+      <span>{relTime(startedAt)}</span>
+    </p>
+  )
+}
+
+/**
+ * "↳ N branches: <a> · <b> · …" — inline list. Each branch shows its
+ * resolved title (user override > ai title > short id) and links to its
+ * detail page; the branch-point message uuid lives in the link tooltip.
+ * Wraps naturally for sessions with many branches. Issue #175.
+ */
+function BranchesLine({ branches }: { branches: readonly SessionBranch[] }) {
+  return (
+    <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 font-mono text-muted-foreground text-xs">
+      <GitBranch size={11} aria-hidden className="self-center" />
+      <span>
+        {branches.length === 1 ? '1 branch' : `${branches.length} branches`}:
+      </span>
+      {branches.map((branch, index) => (
+        <span key={branch.session_id} className="inline-flex items-baseline">
+          <Link
+            to="/sessions/$id"
+            params={{ id: branch.session_id }}
+            className="text-foreground hover:text-primary"
+            title={`Branched at message ${branch.message_uuid}`}
+          >
+            {branch.user_title ?? branch.title ?? shortId(branch.session_id)}
+          </Link>
+          {index < branches.length - 1 && (
+            <span aria-hidden className="ml-1.5">
+              ·
+            </span>
+          )}
+        </span>
+      ))}
+    </p>
+  )
+}
+
+/**
+ * Action chip — copies `claude --resume <id> --fork-session` so the user
+ * can paste it in a terminal to branch this session. Labelled in the
+ * user's vocabulary ("Branch session"); the `--fork-session` flag is
+ * exposed only via the tooltip because Claude Code's docs and slash
+ * command both use "branch" for the same concept. Issue #175.
+ */
+function BranchSessionButton({ sessionId }: { sessionId: string }) {
+  const [copied, setCopied] = useState(false)
+  const command = `claude --resume ${sessionId} --fork-session`
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        navigator.clipboard
+          .writeText(command)
+          .then(() => {
+            setCopied(true)
+            setTimeout(() => setCopied(false), 1500)
+          })
+          .catch(() => {})
+      }}
+      className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+      title={`Copies: ${command}`}
+    >
+      <GitBranch size={11} aria-hidden />
+      <span>{copied ? 'Copied' : 'Branch session'}</span>
+    </button>
   )
 }
 
