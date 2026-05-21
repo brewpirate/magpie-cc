@@ -186,6 +186,7 @@ function SessionDetailPage() {
 
         <LineageCard
           sessionId={id}
+          startedAt={sessionMeta?.started_at ?? null}
           forkedFrom={forkedFrom}
           branches={branches}
         />

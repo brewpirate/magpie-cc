@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { Session } from '@helios/core'
+import { GitBranch } from 'lucide-react'
 import { Badge } from '@/components/ui/Badge'
 import { cn } from '@/components/ui/utils'
 import {
@@ -127,26 +128,41 @@ function StatusPill({ status }: StatusPillProps) {
 }
 
 /**
- * Compact lineage chip for the sessions list (issue #175). Two states only:
- * "Branch" if this row was forked from another, "Root" if some other row
- * was forked from this one. Mutually exclusive in v1 — a row that is both a
- * branch *and* a root (i.e. a branched session that was itself branched)
- * renders "Branch" because the upstream link is the more actionable signal.
- * The detail page exposes the full picture.
+ * Inline lineage indicator for the sessions list metadata strip (issue
+ * #175). Two mutually exclusive states:
+ *
+ * - **Branch**: this row was branched from another session. Renders as
+ *   "branched" — the verb communicates the relationship; the parent link
+ *   lives on the detail page.
+ * - **Has branches**: some other session was branched from this row.
+ *   Renders the count because going from 1 to 7 branches is meaningful.
+ *
+ * Deliberately lives in the metadata strip (next to tokens / model /
+ * short-id) rather than as a top-row pill so it doesn't compete with
+ * StatusPill. Uses the same muted monospace treatment as the rest of the
+ * strip — no color, no pill — so it reads as another fact, not a CTA.
  */
-function LineagePill({ session }: { session: Session }) {
+function LineageIndicator({ session }: { session: Session }) {
   if (session.forked_from_session_id != null) {
     return (
-      <Badge color="neutral" className="font-mono text-[10px]">
-        Branch
-      </Badge>
+      <span
+        className="inline-flex items-center gap-1"
+        title="Branched from another session"
+      >
+        <GitBranch size={11} aria-hidden />
+        <span>branched</span>
+      </span>
     )
   }
   if (session.has_branches) {
     return (
-      <Badge color="primary" className="font-mono text-[10px]">
-        Root
-      </Badge>
+      <span
+        className="inline-flex items-center gap-1"
+        title="Other sessions were branched from this one"
+      >
+        <GitBranch size={11} aria-hidden />
+        <span>has branches</span>
+      </span>
     )
   }
   return null
@@ -196,7 +212,6 @@ export function SessionListCard({
             {projectLeaf}
           </span>
           <StatusPill status={status} />
-          <LineagePill session={session} />
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5 font-mono text-[11px]">
           <span className="text-muted-foreground">
@@ -281,6 +296,7 @@ export function SessionListCard({
         {session.error_count > 0 && (
           <span className="text-status-red">{session.error_count} err</span>
         )}
+        <LineageIndicator session={session} />
         <span className="text-muted-foreground/60">
           {shortId(session.session_id)}
         </span>

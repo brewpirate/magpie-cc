@@ -1,38 +1,41 @@
 import type { SessionBranch, SessionForkInfo } from '@helios/core'
 import { Link } from '@tanstack/react-router'
-import { Copy, GitBranch, GitMerge } from 'lucide-react'
+import { GitBranch } from 'lucide-react'
 import { useState } from 'react'
-import { shortId } from '@/lib/format'
+import { relTime } from '@/lib/format'
 
 export interface LineageCardProps {
+  /** The session whose lineage we're rendering */
   sessionId: string
+  /**
+   * The session's own `started_at` — used to label "when this branch began"
+   * on the branched-from line. Null is rendered as an em-dash.
+   */
+  startedAt: string | null
   forkedFrom: SessionForkInfo | null
   branches: readonly SessionBranch[]
-}
-
-function relativeStarted(startedAt: string | null): string {
-  if (startedAt == null) return ''
-  return new Date(startedAt).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: 'numeric',
-    minute: '2-digit',
-  })
 }
 
 function branchLabel(branch: SessionBranch): string {
   return branch.user_title ?? branch.title ?? shortId(branch.session_id)
 }
 
+function shortId(id: string): string {
+  return id.slice(0, 8)
+}
+
 /**
- * Session fork-lineage panel (issue #175). Renders nothing when the session
- * is neither a branch nor a root — the page stays compact for the common
- * case. When a branched-from pointer exists we link to the root, gracefully
- * degrading to plain text if the root row is gone (30-day cleanup, per
- * Claude Code's session retention).
+ * Session branch-lineage card (issue #175). Renders nothing for sessions
+ * that are neither branches nor roots — keeps the page compact for the
+ * common case. The card visually matches {@link SessionIdentity} so it
+ * reads as a continuation of the session header rather than a separate
+ * widget. Terminology is unified around "branch" (verb and noun) to
+ * match Claude Code's `/branch` slash command and documentation; the
+ * `--fork-session` CLI flag is hidden behind the action button.
  */
 export function LineageCard({
   sessionId,
+  startedAt,
   forkedFrom,
   branches,
 }: LineageCardProps) {
@@ -40,52 +43,72 @@ export function LineageCard({
   if (forkedFrom == null && !hasBranches) return null
 
   return (
-    <div className="rounded-xl border border-border bg-card p-4">
-      <div className="mb-2 flex items-center gap-2 font-mono text-[11px] text-muted-foreground uppercase tracking-widest">
-        <GitMerge size={12} aria-hidden />
-        <span>Lineage</span>
-      </div>
+    <section className="rounded-xl border border-border bg-card p-5">
+      <header className="mb-3 flex items-center justify-between gap-4">
+        <h2 className="flex items-center gap-2 font-mono text-[11px] text-muted-foreground uppercase tracking-widest">
+          <GitBranch size={12} aria-hidden />
+          <span>Branches</span>
+        </h2>
+        <BranchThisSessionButton sessionId={sessionId} />
+      </header>
 
       <div className="space-y-3">
-        {forkedFrom != null && <BranchedFromLine forkedFrom={forkedFrom} />}
+        {forkedFrom != null && (
+          <BranchedFromRow forkedFrom={forkedFrom} startedAt={startedAt} />
+        )}
         {hasBranches && <BranchesList branches={branches} />}
       </div>
-
-      <div className="mt-3 border-border border-t pt-3">
-        <CopyForkButton sessionId={sessionId} />
-      </div>
-    </div>
+    </section>
   )
 }
 
-function BranchedFromLine({ forkedFrom }: { forkedFrom: SessionForkInfo }) {
+/**
+ * "Branched from <root> · <when>" sentence-style row. The root link uses a
+ * tooltip to expose the full message uuid the branch was cut at — kept out
+ * of the visible line because the uuid is opaque to readers.
+ */
+function BranchedFromRow({
+  forkedFrom,
+  startedAt,
+}: {
+  forkedFrom: SessionForkInfo
+  startedAt: string | null
+}) {
   return (
-    <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm">
-      <span className="font-mono text-[11px] text-muted-foreground uppercase">
-        Branched from
-      </span>
+    <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-foreground text-sm">
+      <span className="text-muted-foreground">Branched from</span>
       <Link
         to="/sessions/$id"
         params={{ id: forkedFrom.session_id }}
         className="font-mono text-primary hover:underline"
+        title={`Cut at message ${forkedFrom.message_uuid}`}
       >
         {shortId(forkedFrom.session_id)}
       </Link>
-      <span className="font-mono text-muted-foreground text-xs">at</span>
+      <span className="text-muted-foreground/70">·</span>
       <span className="font-mono text-muted-foreground text-xs">
-        {shortId(forkedFrom.message_uuid)}
+        {relTime(startedAt)}
       </span>
-    </div>
+    </p>
   )
 }
 
+/**
+ * Renders the branches of this session as a list of links with relative
+ * timing. Each row is a sentence fragment that reads cleanly — title (or
+ * short id) followed by when the branch began. The branch-point message
+ * uuid is metadata, not surfaced here; the parent session's timeline is
+ * where it belongs.
+ */
 function BranchesList({ branches }: { branches: readonly SessionBranch[] }) {
   return (
     <div>
-      <div className="mb-1.5 flex items-center gap-2 font-mono text-[11px] text-muted-foreground uppercase">
-        <GitBranch size={11} aria-hidden />
-        <span>Branches ({branches.length})</span>
-      </div>
+      <p className="mb-1.5 text-muted-foreground text-xs">
+        Branches off this session
+        <span className="ml-1.5 font-mono text-muted-foreground/60">
+          ({branches.length})
+        </span>
+      </p>
       <ul className="space-y-1">
         {branches.map((branch) => (
           <li
@@ -96,17 +119,13 @@ function BranchesList({ branches }: { branches: readonly SessionBranch[] }) {
               to="/sessions/$id"
               params={{ id: branch.session_id }}
               className="text-foreground hover:text-primary"
+              title={`Branched at message ${branch.message_uuid}`}
             >
               {branchLabel(branch)}
             </Link>
-            <span className="font-mono text-muted-foreground text-xs">
-              at {shortId(branch.message_uuid)}
+            <span className="font-mono text-muted-foreground/70 text-xs">
+              {relTime(branch.started_at)}
             </span>
-            {branch.started_at != null && (
-              <span className="font-mono text-muted-foreground/70 text-xs">
-                · {relativeStarted(branch.started_at)}
-              </span>
-            )}
           </li>
         ))}
       </ul>
@@ -114,7 +133,14 @@ function BranchesList({ branches }: { branches: readonly SessionBranch[] }) {
   )
 }
 
-function CopyForkButton({ sessionId }: { sessionId: string }) {
+/**
+ * Action button — copies `claude --resume <id> --fork-session` to the
+ * clipboard. Labelled in the user's vocabulary ("Branch this session")
+ * with the literal command exposed via tooltip; the `--fork-session` flag
+ * stays out of the user-facing copy because Claude Code's documentation
+ * and slash command both use "branch" for the same concept.
+ */
+function BranchThisSessionButton({ sessionId }: { sessionId: string }) {
   const [copied, setCopied] = useState(false)
   const command = `claude --resume ${sessionId} --fork-session`
   return (
@@ -129,12 +155,11 @@ function CopyForkButton({ sessionId }: { sessionId: string }) {
           })
           .catch(() => {})
       }}
-      className="inline-flex items-center gap-2 rounded bg-muted px-2.5 py-1 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-border hover:text-foreground"
-      title="Copy claude --resume <id> --fork-session to clipboard"
+      className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-border px-2.5 py-1 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+      title={`Copies: ${command}`}
     >
-      <Copy size={11} aria-hidden />
-      <span>Copy fork command</span>
-      {copied && <span className="text-status-green">copied</span>}
+      <GitBranch size={11} aria-hidden />
+      <span>{copied ? 'Copied' : 'Branch this session'}</span>
     </button>
   )
 }

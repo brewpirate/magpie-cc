@@ -350,7 +350,8 @@ function backfillForkLineageIfMissing(
   if (bytesRead === 0) return
 
   const firstNewline = buf.indexOf(0x0a, 0)
-  const end = firstNewline === -1 ? bytesRead : Math.min(firstNewline, bytesRead)
+  const end =
+    firstNewline === -1 ? bytesRead : Math.min(firstNewline, bytesRead)
   const line = buf.subarray(0, end).toString('utf8').trim()
   if (!line) return
 
