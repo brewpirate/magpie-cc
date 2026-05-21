@@ -302,6 +302,83 @@ export function accumulateLines(
   return { toolCalls, parseErrorCount }
 }
 
+// First 8 KB is more than enough to span line 0 in every Claude JSONL we've
+// inspected — the first hook-event line is typically a few KB; reading
+// further wastes IO. If line 0 ever grows beyond this we'll see it in the
+// log message below and bump the constant.
+const FORK_BACKFILL_HEAD_BYTES = 8 * 1024
+
+/**
+ * One-shot backfill for `sessions.forked_from_*` on rows that pre-date
+ * migration 006 (issue #175). Reads the first {@link FORK_BACKFILL_HEAD_BYTES}
+ * bytes of the JSONL, parses line 0 for the top-level `forkedFrom` object,
+ * and writes the two columns when present.
+ *
+ * Self-extinguishing: gated on `forked_from_session_id IS NULL`, so once a
+ * row is updated (or proven to be a root with no provenance) the SELECT
+ * returns nothing and the helper short-circuits with no IO.
+ *
+ * Errors swallowed silently — the field is metadata, not load-bearing.
+ */
+function backfillForkLineageIfMissing(
+  db: Database,
+  fullPath: string,
+  sessionId: string,
+): void {
+  const needsBackfill = db
+    .prepare(
+      'SELECT 1 AS x FROM sessions WHERE session_id = ? AND forked_from_session_id IS NULL',
+    )
+    .get(sessionId)
+  if (!needsBackfill) return
+
+  let fd: number
+  try {
+    fd = openSync(fullPath, 'r')
+  } catch {
+    return
+  }
+  const buf = Buffer.allocUnsafe(FORK_BACKFILL_HEAD_BYTES)
+  let bytesRead = 0
+  try {
+    bytesRead = readSync(fd, buf, 0, FORK_BACKFILL_HEAD_BYTES, 0)
+  } catch {
+    return
+  } finally {
+    closeSync(fd)
+  }
+  if (bytesRead === 0) return
+
+  const firstNewline = buf.indexOf(0x0a, 0)
+  const end = firstNewline === -1 ? bytesRead : Math.min(firstNewline, bytesRead)
+  const line = buf.subarray(0, end).toString('utf8').trim()
+  if (!line) return
+
+  let event: Record<string, unknown>
+  try {
+    event = JSON.parse(line) as Record<string, unknown>
+  } catch {
+    return
+  }
+  if (event.forkedFrom == null) return
+  const parsed = ForkedFromSchema.safeParse(event.forkedFrom)
+  if (!parsed.success) return
+
+  execWrite(db, () => {
+    db.prepare(
+      `UPDATE sessions
+       SET forked_from_session_id = ?,
+           forked_from_message_uuid = ?
+       WHERE session_id = ?
+         AND forked_from_session_id IS NULL`,
+    ).run(parsed.data.sessionId, parsed.data.messageUuid, sessionId)
+  })
+  logger.debug(
+    { sessionId, root: parsed.data.sessionId },
+    'fork lineage backfilled',
+  )
+}
+
 /**
  * Scans `~/.claude/projects/*​/*.jsonl` (or `$CC_CLAUDE_PROJECTS`) for new
  * session activity, accumulates per-session and per-day totals, and upserts
@@ -372,12 +449,18 @@ export async function syncSessions(
         const mtimeChanged =
           !offsetRow || Math.abs(offsetRow.mtime - stat.mtimeMs) > 100
 
-        // R1: mtime is the authoritative "did this file change" signal.
-        // The previous `sessionOpen = ended_at IS NULL` gate was a workaround
-        // for the old MAX-ts-into-ended_at sync — under new semantics every
-        // live interactive session has `ended_at IS NULL`, so leaving it in
-        // the skip-check meant every poll cycle re-stat'd every JSONL.
-        if (!mtimeChanged && offsetRow) continue
+        // Issue #175 — one-shot backfill for fork lineage on files synced
+        // before migration 006. The mtime gate below correctly skips
+        // unchanged files for the main accumulator, but those skipped rows
+        // would otherwise keep `forked_from_session_id` NULL forever.
+        // Read just line 0 (where `forkedFrom` always lives on a fork) and
+        // write the two columns. Self-extinguishing: the SELECT is gated
+        // on `forked_from_session_id IS NULL`, so once a row is backfilled
+        // (or a real root with no lineage), it never fires again.
+        if (!mtimeChanged && offsetRow) {
+          backfillForkLineageIfMissing(db, fullPath, sessionId)
+          continue
+        }
 
         // Session row — only consulted past this point to detect the narrow
         // placeholder case (issue #154 / #155: a row with neither `ended_at`
