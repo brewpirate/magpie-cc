@@ -9,7 +9,7 @@ import { appendOtlpDebugDump } from '../lib/otlp_debug'
 import { writeSystemStateValue } from '../lib/system-state'
 
 /**
- * Issue #171 — operator-toggled raw OTLP capture. The toggle is the same
+ * Operator-toggled raw OTLP capture. The toggle is the same
  * `system_state.log_debug_enabled` row that controls the pino raw-payload
  * logger (surfaced in /config as "Debug mode"). Tests use the optional
  * `dataDir` override + a temp directory so the production data/ path is
@@ -32,7 +32,7 @@ afterEach(() => {
   rmSync(dataDir, { recursive: true, force: true })
 })
 
-describe('appendOtlpDebugDump (issue #171)', () => {
+describe('appendOtlpDebugDump', () => {
   test('writes one JSONL line per call when Debug mode is enabled', () => {
     setDebugEnabled(true)
     const body = { resourceLogs: [{ scopeLogs: [{ logRecords: [] }] }] }
