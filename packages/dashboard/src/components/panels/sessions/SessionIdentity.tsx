@@ -68,7 +68,6 @@ export interface SessionIdentityProps {
   branches?: readonly SessionBranch[]
   titleSlot: React.ReactNode
   tagSlot: React.ReactNode
-  sessionPickerSlot: React.ReactNode
 }
 
 /**
@@ -100,7 +99,6 @@ export function SessionIdentity({
   branches = [],
   titleSlot,
   tagSlot,
-  sessionPickerSlot,
 }: SessionIdentityProps) {
   const hasLineage = forkedFrom != null || branches.length > 0
 
@@ -148,7 +146,6 @@ export function SessionIdentity({
               setTreeExpanded((prev) => !(prev ?? isTreeExpanded))
             }
             tagSlot={tagSlot}
-            sessionPickerSlot={sessionPickerSlot}
           />
         </div>
 
@@ -256,7 +253,6 @@ function FactsGrid({
   isTreeExpanded,
   onToggleTree,
   tagSlot,
-  sessionPickerSlot,
 }: {
   session: Session
   forkedFrom: SessionForkInfo | null
@@ -265,7 +261,6 @@ function FactsGrid({
   isTreeExpanded: boolean
   onToggleTree: () => void
   tagSlot: React.ReactNode
-  sessionPickerSlot: React.ReactNode
 }) {
   const projectLeaf = splitCwd(session.cwd).name
   const scope = parentScopeOf(session.cwd)
@@ -339,9 +334,6 @@ function FactsGrid({
           <FactValue>{tagSlot}</FactValue>
         </>
       )}
-
-      <FactLabel>Picker</FactLabel>
-      <FactValue>{sessionPickerSlot}</FactValue>
     </dl>
   )
 }
@@ -875,82 +867,5 @@ function CopyableUuid({ uuid }: { uuid: string }) {
         <Copy size={11} aria-hidden />
       )}
     </button>
-  )
-}
-
-/**
- * Compact session-picker button — chevron + short id. Click handler is
- * supplied by the parent route so the recent-sessions list opens/closes
- * from that scope.
- */
-export function SessionPickerButton({
-  sessionId,
-  open,
-  onClick,
-}: {
-  sessionId: string
-  open: boolean
-  onClick: () => void
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="flex items-center gap-1 rounded bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs transition-colors hover:bg-border"
-    >
-      {shortId(sessionId)}…
-      <ChevronDown
-        size={12}
-        className={
-          open ? 'rotate-180 transition-transform' : 'transition-transform'
-        }
-      />
-    </button>
-  )
-}
-
-/**
- * Recent-sessions dropdown body — the picker list that hangs off the
- * SessionPickerButton. Lives in the identity strip but the data fetch
- * stays on the route.
- */
-export function SessionPickerList({
-  recentSessions,
-  onPick,
-}: {
-  recentSessions: Array<{
-    session_id: string
-    cwd: string | null
-    started_at: string | null
-    total_tokens: number
-  }>
-  onPick: (sessionId: string) => void
-}) {
-  return (
-    <div className="mt-3 border-border border-t pt-3">
-      <div className="mb-2 font-mono text-muted-foreground text-xs">
-        Recent sessions
-      </div>
-      <div className="max-h-64 space-y-1 overflow-y-auto">
-        {recentSessions.length === 0 && (
-          <div className="text-muted-foreground text-xs">Loading…</div>
-        )}
-        {recentSessions.map((session) => (
-          <button
-            type="button"
-            key={session.session_id}
-            onClick={() => onPick(session.session_id)}
-            className="flex w-full items-center gap-3 rounded px-2 py-1.5 text-left font-mono text-xs transition-colors hover:bg-muted"
-          >
-            <span className="shrink-0 text-muted-foreground">
-              {shortId(session.session_id)}
-            </span>
-            <span className="flex-1 truncate text-muted-foreground">
-              {shortCwd(session.cwd)}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
   )
 }

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { Check, Pencil, Plus, X } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -9,11 +9,7 @@ import {
 import { ContextWindowCard } from '@/components/panels/sessions/ContextWindowCard'
 import { GitStatsCard } from '@/components/panels/sessions/GitStatsCard'
 import { SessionDiagnostics } from '@/components/panels/sessions/SessionDiagnostics'
-import {
-  SessionIdentity,
-  SessionPickerButton,
-  SessionPickerList,
-} from '@/components/panels/sessions/SessionIdentity'
+import { SessionIdentity } from '@/components/panels/sessions/SessionIdentity'
 import { SessionVerticalTimeline } from '@/components/panels/sessions/SessionVerticalTimeline'
 import { SkillsCard } from '@/components/panels/sessions/SkillsCard'
 import { SignalEvidence } from '@/components/panels/sessions/SignalEvidence'
@@ -28,7 +24,6 @@ import {
   useLiveSessions,
   useRenameSession,
   useSessionDetails,
-  useSessions,
   useTags,
 } from '@/hooks/useQueries'
 import { api, type Subagent, type Tag } from '@/lib/api'
@@ -96,8 +91,6 @@ function deriveTitleFromEvents(
 
 function SessionDetailPage() {
   const { id } = Route.useParams()
-  const navigate = useNavigate()
-  const [pickerOpen, setPickerOpen] = useState(false)
   const [openAgent, setOpenAgent] = useState<Subagent | null>(null)
 
   const queryKey = useMemo(() => ['session-conversation', id], [id])
@@ -114,14 +107,6 @@ function SessionDetailPage() {
     liveData?.sessions.some((session) => session.session_id === id) === true
       ? 'live'
       : 'off'
-
-  // Recent sessions back the picker dropdown in the identity strip.
-  // Going through `useSessions` instead of a hand-rolled fetch keeps the
-  // response shape validated by SessionsResponseSchema upstream — the
-  // earlier hand-typed `{ projects: ... }` generic disagreed with the actual
-  // `{ sessions: ... }` payload and silently emptied the picker at runtime.
-  const { data: recentResponse } = useSessions({ limit: '20' })
-  const recentSessions = recentResponse?.sessions ?? []
 
   // Session metadata (title / user_title / tags) — drives the inline rename
   // and tag picker in SessionHeader. Kept separate from the conversation
@@ -165,23 +150,6 @@ function SessionDetailPage() {
               />
             }
             tagSlot={<TagRow sessionId={id} tags={sessionMeta.tags} />}
-            sessionPickerSlot={
-              <SessionPickerButton
-                sessionId={id}
-                open={pickerOpen}
-                onClick={() => setPickerOpen((current) => !current)}
-              />
-            }
-          />
-        )}
-
-        {pickerOpen && (
-          <SessionPickerList
-            recentSessions={recentSessions}
-            onPick={(sid) => {
-              setPickerOpen(false)
-              navigate({ to: '/sessions/$id', params: { id: sid } })
-            }}
           />
         )}
 
