@@ -157,11 +157,8 @@ function KeyValueEditor({
     })),
   )
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rows` is read for comparison only; including it would re-trigger the very reset this guard prevents (clicking "Add row" → onChange → parent value update → effect → rows reset → empty row vanishes).
   useEffect(() => {
-    // Only resync from parent when the incoming `value` differs from what
-    // our current rows already emit. Without this guard, clicking "Add row"
-    // (which inserts an empty-key row) triggers an onChange → parent state
-    // update → effect → rows reset → empty row vanishes.
     const emitted: Record<string, string> = {}
     for (const row of rows)
       if (row.key.trim()) emitted[row.key.trim()] = row.value
@@ -176,7 +173,6 @@ function KeyValueEditor({
         value: v,
       })),
     )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
 
   function update(next: KVEntry[]) {
@@ -260,7 +256,6 @@ function StringListEditor({
 
   useEffect(() => {
     setRows(value.map((v, i) => ({ id: String(i), value: v })))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value.map])
 
   function update(next: SLEntry[]) {
@@ -337,7 +332,6 @@ function HookRulesEditor({
         command: r.hooks[0]?.command ?? '',
       })),
     )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rules.map])
 
   function update(next: HookEntry[]) {
