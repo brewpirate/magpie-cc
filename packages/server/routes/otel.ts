@@ -8,6 +8,7 @@ import {
   insertMetricBatch,
   recordLastOtlpIngest,
 } from '../lib/otlp'
+import { appendOtlpDebugDump } from '../lib/otlp_debug'
 
 const logger = createLogger('otel-route')
 
@@ -74,6 +75,12 @@ export function otelRouter(db: Database): OpenAPIHono {
 
   app.openapi(postLogs, (c) => {
     const body = c.req.valid('json')
+    // The Debug-mode toggle (system_state.log_debug_enabled, surfaced in
+    // /config) governs two operator-visible behaviours: (1) pino logs the
+    // raw payload at debug level, (2) the parsed body is appended to a
+    // daily JSONL under data/otlp-debug/. The file capture happens BEFORE
+    // validation so malformed payloads are visible to operators too.
+    appendOtlpDebugDump({ db, kind: 'logs', body })
     if (readLogDebugEnabled(db)) {
       logger.debug({ payload: body }, 'OTLP raw payload received')
     }
@@ -84,6 +91,7 @@ export function otelRouter(db: Database): OpenAPIHono {
 
   app.openapi(postMetrics, (c) => {
     const body = c.req.valid('json')
+    appendOtlpDebugDump({ db, kind: 'metrics', body })
     if (readLogDebugEnabled(db)) {
       logger.debug({ payload: body }, 'OTLP raw payload received')
     }

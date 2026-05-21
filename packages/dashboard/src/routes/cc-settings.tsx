@@ -157,7 +157,15 @@ function KeyValueEditor({
     })),
   )
 
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `rows` is read for comparison only; including it would re-trigger the very reset this guard prevents (clicking "Add row" → onChange → parent value update → effect → rows reset → empty row vanishes).
   useEffect(() => {
+    const emitted: Record<string, string> = {}
+    for (const row of rows)
+      if (row.key.trim()) emitted[row.key.trim()] = row.value
+    const sameKeys =
+      Object.keys(emitted).length === Object.keys(value).length &&
+      Object.keys(emitted).every((k) => emitted[k] === value[k])
+    if (sameKeys) return
     setRows(
       Object.entries(value).map(([k, v], i) => ({
         id: String(i),
@@ -165,7 +173,6 @@ function KeyValueEditor({
         value: v,
       })),
     )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value])
 
   function update(next: KVEntry[]) {
@@ -249,7 +256,6 @@ function StringListEditor({
 
   useEffect(() => {
     setRows(value.map((v, i) => ({ id: String(i), value: v })))
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [value.map])
 
   function update(next: SLEntry[]) {
@@ -326,7 +332,6 @@ function HookRulesEditor({
         command: r.hooks[0]?.command ?? '',
       })),
     )
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rules.map])
 
   function update(next: HookEntry[]) {
@@ -775,12 +780,12 @@ function MarketplaceEntry({
       : (marketplace.path ?? '')
   return (
     <div className="mb-2 overflow-hidden rounded-lg border border-border">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
-      >
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between bg-muted/50 transition-colors hover:bg-muted">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          className="flex flex-1 items-center gap-3 px-4 py-3 text-left"
+        >
           {open ? (
             <ChevronDown size={13} className="text-muted-foreground" />
           ) : (
@@ -794,19 +799,16 @@ function MarketplaceEntry({
               {marketplace.sourceType}/{sourceLabel}
             </span>
           )}
-        </div>
+        </button>
         <button
           type="button"
-          onClick={(event) => {
-            event.stopPropagation()
-            onRemove()
-          }}
-          className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
+          onClick={onRemove}
+          className="shrink-0 p-1 pr-4 text-muted-foreground transition-colors hover:text-status-red"
           aria-label="Remove marketplace"
         >
           <Trash2 size={14} />
         </button>
-      </button>
+      </div>
       {open && (
         <div className="space-y-3 border-border border-t bg-card p-4">
           <div className="grid grid-cols-2 gap-3">
