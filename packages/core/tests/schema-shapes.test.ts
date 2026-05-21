@@ -66,6 +66,15 @@ type ExpectedSession = {
   user_title: string | null
   // N:N tags attached to this session. Empty array when no tags. Issue #113.
   tags: ExpectedTag[]
+  // Fork provenance. Both nullable; both set together when the row was forked
+  // from another session (`/branch`, `/rewind`, or `--fork-session`). Issue
+  // #175.
+  forked_from_session_id: string | null
+  forked_from_message_uuid: string | null
+  // Derived flag — true iff some other session points at this one via
+  // forked_from_session_id. Computed at query time, defaulted in schema so
+  // routes that don't compute it still satisfy the contract. Issue #175.
+  has_branches: boolean
 }
 
 type ExpectedLiveSession = {
@@ -85,6 +94,9 @@ type ExpectedLiveSession = {
   title: string | null
   user_title: string | null
   tags: ExpectedTag[]
+  forked_from_session_id: string | null
+  forked_from_message_uuid: string | null
+  has_branches: boolean
   state: string | null
   current_tool: string | null
 }
@@ -255,11 +267,15 @@ describe('domain schema parse semantics', () => {
       title: null,
       user_title: null,
       tags: [],
+      forked_from_session_id: null,
+      forked_from_message_uuid: null,
     })
     expect(parsed.source).toBeNull()
     expect(parsed.title).toBeNull()
     expect(parsed.user_title).toBeNull()
     expect(parsed.tags).toEqual([])
+    expect(parsed.forked_from_session_id).toBeNull()
+    expect(parsed.has_branches).toBe(false)
   })
 
   test('SkillSchema accepts a row missing autonomy_level (defaults to review)', () => {

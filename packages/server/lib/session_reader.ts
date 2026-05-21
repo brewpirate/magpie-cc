@@ -32,8 +32,13 @@ export interface ParsedEvent {
   timestamp?: string
   /** Computed: ms since epoch (for fast range filtering) */
   ts_ms?: number
-  /** Forked-from session id — populated when Claude Code created this session via --fork-session */
-  forkedFrom?: string | null
+  /**
+   * Fork provenance pointer — populated by Claude Code on every line of a
+   * forked session that was copied from its root at branch time
+   * (`/branch`, `/rewind`, or `--fork-session`). `messageUuid` is the
+   * branch-point uuid in the root session. Issue #175.
+   */
+  forkedFrom?: { sessionId: string; messageUuid: string } | null
   /** Per-line message payload — present on user/assistant lines */
   message?: {
     role?: string

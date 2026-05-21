@@ -190,11 +190,17 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
     db.prepare(`SELECT COUNT(*) AS n FROM sessions s ${where}`).get(...args),
   ).n
 
+  // `has_branches` is a correlated EXISTS — cheap because
+  // `idx_sessions_forked_from` covers the lookup column. Surfaces as `0`/`1`
+  // from SQLite; the route boundary parses it through SessionSchema which
+  // coerces via `z.boolean()` after attachTags shapes the row. Issue #175.
   const rawSessions = db
     .prepare(
       `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
               s.started_at, s.ended_at, s.last_event_ts, s.total_tokens, s.effective_tokens,
               s.cost_usd, s.error_count, s.stop_reason, s.title,
+              s.forked_from_session_id, s.forked_from_message_uuid,
+              EXISTS(SELECT 1 FROM sessions b WHERE b.forked_from_session_id = s.session_id) AS has_branches,
               o.user_title AS user_title
        FROM sessions s
        LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
@@ -202,9 +208,19 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
        ${orderBy}
        LIMIT ? OFFSET ?`,
     )
-    .all(...args, limit, offset) as Array<{ session_id: string }>
+    .all(...args, limit, offset) as Array<{
+    session_id: string
+    has_branches: number
+  }>
 
-  const sessions = attachTagsToSessions(db, rawSessions)
+  // SQLite returns the EXISTS column as 0/1; SessionSchema declares
+  // `has_branches: boolean`. Coerce at the query boundary so the route
+  // doesn't have to know the row was a number originally. Issue #175.
+  const coerced = rawSessions.map((row) => ({
+    ...row,
+    has_branches: row.has_branches === 1,
+  }))
+  const sessions = attachTagsToSessions(db, coerced)
   return { total, page, limit, sessions }
 }
 

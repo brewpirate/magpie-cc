@@ -5,6 +5,60 @@ import { ToolCallRowSchema } from '../db/tables/tool-calls'
 import { TagSchema } from './tag'
 
 /**
+ * Shape of the top-level `forkedFrom` field Claude Code writes to a forked
+ * session's JSONL lines. Issue #175. Used by sync to parse-not-cast when
+ * reading line 0 of each JSONL.
+ */
+export const ForkedFromSchema = z.object({
+  sessionId: z.string(),
+  messageUuid: z.string(),
+})
+export type ForkedFrom = z.infer<typeof ForkedFromSchema>
+
+/**
+ * API-side projection of fork provenance — snake_case to match the rest of the
+ * session payload. Issue #175.
+ *
+ * `root_exists` reflects whether the parent session row still exists in
+ * `sessions` at query time — JSONL retention defaults to 30 days, so a
+ * branch can outlive its root. The dashboard renders a link when
+ * `root_exists` is true and a "(no longer available)" plain text fallback
+ * otherwise, matching spec acceptance criterion 5.
+ */
+export const SessionForkInfoSchema = z.object({
+  session_id: z.string(),
+  message_uuid: z.string(),
+  root_exists: z.boolean(),
+})
+export type SessionForkInfo = z.infer<typeof SessionForkInfoSchema>
+
+/**
+ * One branch (child fork) of a session, surfaced on session detail. Issue
+ * #175. `message_uuid` is the branch-point in this session (i.e. the branch's
+ * `forkedFrom.messageUuid`), not the branch's own uuid.
+ */
+export const SessionBranchSchema = z.object({
+  session_id: z.string(),
+  started_at: z.string().nullable(),
+  message_uuid: z.string(),
+  title: z.string().nullable(),
+  user_title: z.string().nullable(),
+  /**
+   * MAX(event timestamp) for the branch — drives the live/idle/ended dot
+   * in the lineage tree client-side. Issue #175.
+   */
+  last_event_ts: z.string().nullable(),
+  /**
+   * Branch's own end timestamp (set only by `claude -p` `type:'result'`
+   * events; null for interactive sessions). Used together with
+   * {@link SessionBranchSchema.shape.last_event_ts} to classify lifecycle
+   * state. Issue #175.
+   */
+  ended_at: z.string().nullable(),
+})
+export type SessionBranch = z.infer<typeof SessionBranchSchema>
+
+/**
  * Core session record returned by the sessions API. Derived from
  * {@link SessionRowSchema} by dropping internal accounting columns
  * (per-segment token counts, sync metadata, retry/duration fields). Adding a
@@ -34,6 +88,13 @@ export const SessionSchema = SessionRowSchema.omit({
   user_title: z.string().nullable(),
   /** Tags attached to this session via `ops_session_tags`. Issue #113. */
   tags: z.array(TagSchema),
+  /**
+   * Derived flag: `true` iff some other session row points at this one via
+   * `forked_from_session_id`. Computed at query time via a correlated EXISTS;
+   * not stored. Default `false` so non-list endpoints that don't compute it
+   * still satisfy this schema. Issue #175.
+   */
+  has_branches: z.boolean().default(false),
 })
 export type Session = z.infer<typeof SessionSchema>
 

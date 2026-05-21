@@ -3,6 +3,8 @@ import {
   ErrorSchema,
   LiveSessionSchema,
   RenameSessionBody,
+  SessionBranchSchema,
+  SessionForkInfoSchema,
   SessionSchema,
   SubagentSchema,
   ToolCallSchema,
@@ -234,7 +236,7 @@ const getSessionDetail = createRoute({
   method: 'get',
   path: '/{id}',
   tags: ['Sessions'],
-  summary: 'Session detail with tool timeline',
+  summary: 'Session detail with tool timeline and fork lineage',
   request: { params: z.object({ id: z.string() }) },
   responses: {
     200: {
@@ -243,6 +245,10 @@ const getSessionDetail = createRoute({
           schema: z.object({
             session: z.record(z.string(), z.unknown()),
             tools: z.array(z.record(z.string(), z.unknown())),
+            /** Issue #175 — immediate-parent pointer; NULL for root sessions. */
+            forked_from: SessionForkInfoSchema.nullable(),
+            /** Issue #175 — sessions that were forked from this one. */
+            branches: z.array(SessionBranchSchema),
           }),
         },
       },
@@ -816,7 +822,13 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
          LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
          WHERE s.session_id = ?`,
       )
-      .get(id) as { session_id: string } | undefined
+      .get(id) as
+      | {
+          session_id: string
+          forked_from_session_id: string | null
+          forked_from_message_uuid: string | null
+        }
+      | undefined
     if (!sessionRaw) return c.json({ error: 'not found' }, 404)
     const [withTags] = attachTagsToSessions(db, [sessionRaw])
     const session = z.record(z.string(), z.unknown()).parse(withTags)
@@ -828,7 +840,48 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     `)
         .all(id),
     )
-    return c.json({ session, tools }, 200)
+
+    // Fork lineage (issue #175). `forked_from` is the immediate parent
+    // pointer; `branches` is every session pointing back to this one. Both
+    // shapes are stable Zod schemas in `@helios/core` so the dashboard
+    // parses-not-casts. `root_exists` is computed by a correlated point
+    // SELECT — cheap because the `sessions` PK is indexed — and tells the
+    // dashboard whether to link the parent or show "(no longer available)"
+    // when the root row has been cleaned up (30-day JSONL retention).
+    const rootExists =
+      sessionRaw.forked_from_session_id !== null
+        ? db
+            .prepare('SELECT 1 AS x FROM sessions WHERE session_id = ?')
+            .get(sessionRaw.forked_from_session_id) !== null
+        : false
+    const forkedFrom: z.infer<typeof SessionForkInfoSchema> | null =
+      sessionRaw.forked_from_session_id !== null &&
+      sessionRaw.forked_from_message_uuid !== null
+        ? {
+            session_id: sessionRaw.forked_from_session_id,
+            message_uuid: sessionRaw.forked_from_message_uuid,
+            root_exists: rootExists,
+          }
+        : null
+    const branches = z.array(SessionBranchSchema).parse(
+      db
+        .prepare(
+          `SELECT b.session_id,
+                  b.started_at,
+                  b.forked_from_message_uuid AS message_uuid,
+                  b.title,
+                  b.last_event_ts,
+                  b.ended_at,
+                  o.user_title AS user_title
+           FROM sessions b
+           LEFT JOIN ops_session_overrides o ON o.session_id = b.session_id
+           WHERE b.forked_from_session_id = ?
+           ORDER BY b.started_at ASC`,
+        )
+        .all(id),
+    )
+
+    return c.json({ session, tools, forked_from: forkedFrom, branches }, 200)
   })
 
   app.openapi(getSessionSubagents, (c) => {
@@ -1099,19 +1152,48 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   // Tag attachment uses the `ops_session_tags` N:N bridge. All three handlers
   // 404 when the session doesn't exist so callers can't seed orphan rows.
 
-  const findSessionById = (id: string) =>
-    db
+  const findSessionById = (id: string) => {
+    const raw = db
       .prepare(
         `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
                 s.started_at, s.ended_at, s.last_event_ts,
                 s.total_tokens, s.effective_tokens,
                 s.cost_usd, s.error_count, s.stop_reason, s.title,
+                s.forked_from_session_id, s.forked_from_message_uuid,
+                EXISTS(SELECT 1 FROM sessions b WHERE b.forked_from_session_id = s.session_id) AS has_branches,
                 o.user_title AS user_title
          FROM sessions s
          LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
          WHERE s.session_id = ?`,
       )
-      .get(id) as { session_id: string } | undefined
+      .get(id) as
+      | {
+          session_id: string
+          source: string | null
+          cwd: string | null
+          git_branch: string | null
+          model: string | null
+          started_at: string | null
+          ended_at: string | null
+          last_event_ts: string | null
+          total_tokens: number
+          effective_tokens: number
+          cost_usd: number | null
+          error_count: number
+          stop_reason: string | null
+          title: string | null
+          forked_from_session_id: string | null
+          forked_from_message_uuid: string | null
+          has_branches: number
+          user_title: string | null
+        }
+      | undefined
+    if (!raw) return undefined
+    // SQLite returns the EXISTS column as 0/1; SessionSchema expects a real
+    // boolean. Coerce here so the routes that parse through SessionSchema
+    // don't have to. Issue #175.
+    return { ...raw, has_branches: raw.has_branches === 1 }
+  }
 
   // Issue #155 — placeholder provisioning so the dashboard's 5 s
   // `/api/sessions/:id` poll has something to render between

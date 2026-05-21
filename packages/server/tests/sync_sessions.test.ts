@@ -102,6 +102,8 @@ interface TestAccum {
   rateLimitHit: number;
   stopReason: string | null;
   title: string | null;
+  forkedFromSessionId: string | null;
+  forkedFromMessageUuid: string | null;
   toolUseMap: Map<string, { name: string; ts: string }>;
   tokensByDay: Map<string, { input: number; output: number; cacheRead: number; cacheCreate: number }>;
 }
@@ -126,6 +128,8 @@ function emptyAccumForTest(sessionId: string): TestAccum {
     rateLimitHit: 0,
     stopReason: null,
     title: null,
+    forkedFromSessionId: null,
+    forkedFromMessageUuid: null,
     toolUseMap: new Map(),
     tokensByDay: new Map(),
   };
@@ -201,6 +205,59 @@ describe("accumulateLines (pure)", () => {
     expect(parseErrorCount).toBe(1);
     expect(acc.inputTokens).toBe(5);
     expect(toolCalls).toHaveLength(0);
+  });
+
+  test("captures forkedFrom from any line that carries it (issue #175)", () => {
+    // The forkedFrom object appears on every line of a forked session that
+    // was copied from its root. Capture it once on first sight; later lines
+    // reaffirm the same value.
+    const acc = emptyAccumForTest("s-branch-1");
+    const lines = [
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        forkedFrom: { sessionId: "root-1", messageUuid: "msg-cut-uuid" },
+      }),
+      JSON.stringify({
+        type: "user",
+        timestamp: "2024-01-01T10:00:01.000Z",
+        forkedFrom: { sessionId: "root-1", messageUuid: "msg-other-uuid" },
+        message: { role: "user", content: [] },
+      }),
+    ];
+
+    accumulateLines({ sessionId: "s-branch-1", lines, acc });
+
+    expect(acc.forkedFromSessionId).toBe("root-1");
+    // Captured from the first sight only; subsequent forkedFrom values on
+    // other lines are ignored (they all point at the same root by
+    // construction, so this is a clarity choice, not a correctness one).
+    expect(acc.forkedFromMessageUuid).toBe("msg-cut-uuid");
+  });
+
+  test("ignores malformed forkedFrom payloads", () => {
+    // Real Claude Code data is well-formed, but the field is metadata, not
+    // load-bearing — a bad value must not break the rest of the
+    // accumulator.
+    const acc = emptyAccumForTest("s-bad-fork");
+    const lines = [
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        forkedFrom: "not-an-object",
+      }),
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:01.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+
+    accumulateLines({ sessionId: "s-bad-fork", lines, acc });
+
+    expect(acc.forkedFromSessionId).toBeNull();
+    expect(acc.forkedFromMessageUuid).toBeNull();
+    expect(acc.inputTokens).toBe(1);
   });
 });
 
@@ -493,5 +550,99 @@ describe("syncSessions end-to-end", () => {
 
     const row = db.prepare("SELECT cwd FROM sessions WHERE session_id=?").get(sessionId) as { cwd: string };
     expect(row.cwd).toBe(jsonlCwd);
+  });
+
+  test("backfills fork lineage on an unchanged file synced before migration 006 (issue #175)", async () => {
+    // Reproduce the live-DB hazard: a session existed in `sessions` with
+    // forked_from_session_id = NULL and an EOF offset in jsonl_offsets, so
+    // the mtime gate would skip the file forever and the new columns would
+    // stay NULL despite the JSONL carrying real forkedFrom data on line 0.
+    const sessionId = "branch-1111";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    const lines = [
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        forkedFrom: { sessionId: "root-1111", messageUuid: "msg-cut" },
+        cwd: "/tmp/x",
+      }),
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:01.000Z",
+        forkedFrom: { sessionId: "root-1111", messageUuid: "msg-cut" },
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+    writeFileSync(jsonlPath, lines.join("\n"));
+
+    // Pre-state: row already exists with NULL fork columns and offset = EOF
+    // — exactly what an upgrade from a pre-migration-006 DB looks like.
+    const stat = (await import("node:fs")).statSync(jsonlPath);
+    const fileSize = stat.size;
+    const mtime = stat.mtimeMs;
+    execWrite(db, () => {
+      db.prepare(
+        `INSERT INTO sessions (session_id, source, cwd, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
+         VALUES (?, 'ide', '/tmp/x', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
+      ).run(sessionId);
+      db.prepare(
+        'INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)',
+      ).run(jsonlPath, fileSize, mtime, sessionId);
+    });
+
+    await syncSessions(db);
+
+    const row = db
+      .prepare(
+        'SELECT forked_from_session_id, forked_from_message_uuid FROM sessions WHERE session_id = ?',
+      )
+      .get(sessionId) as {
+      forked_from_session_id: string | null;
+      forked_from_message_uuid: string | null;
+    };
+    expect(row.forked_from_session_id).toBe("root-1111");
+    expect(row.forked_from_message_uuid).toBe("msg-cut");
+  });
+
+  test("does not touch sessions whose fork lineage is already set", async () => {
+    // Self-extinguishing check: the backfill SELECT is gated on
+    // forked_from_session_id IS NULL, so an already-populated row must not
+    // be rewritten on every sync cycle (would generate spurious writes and
+    // mask real corruption).
+    const sessionId = "branch-2222";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        // Different sessionId than what's stored — proves the helper
+        // doesn't overwrite when the column is already populated.
+        forkedFrom: { sessionId: "different-root", messageUuid: "different-msg" },
+      }),
+    );
+    const stat = (await import("node:fs")).statSync(jsonlPath);
+    execWrite(db, () => {
+      db.prepare(
+        `INSERT INTO sessions (session_id, source, cwd, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit, forked_from_session_id, forked_from_message_uuid)
+         VALUES (?, 'ide', '/tmp/x', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0, 'original-root', 'original-msg')`,
+      ).run(sessionId);
+      db.prepare(
+        'INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)',
+      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
+    });
+
+    await syncSessions(db);
+
+    const row = db
+      .prepare(
+        'SELECT forked_from_session_id, forked_from_message_uuid FROM sessions WHERE session_id = ?',
+      )
+      .get(sessionId) as {
+      forked_from_session_id: string;
+      forked_from_message_uuid: string;
+    };
+    expect(row.forked_from_session_id).toBe("original-root");
+    expect(row.forked_from_message_uuid).toBe("original-msg");
   });
 });

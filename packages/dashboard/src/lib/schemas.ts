@@ -1,4 +1,9 @@
-import { SessionSchema, SignalLabelJudgmentSchema } from '@helios/core'
+import {
+  SessionBranchSchema,
+  SessionForkInfoSchema,
+  SessionSchema,
+  SignalLabelJudgmentSchema,
+} from '@helios/core'
 
 export {
   SignalLabelJudgmentSchema,
@@ -82,6 +87,14 @@ export type SessionsResponse = z.infer<typeof SessionsResponseSchema>
 export const SessionDetailResponseSchema = z.object({
   session: SessionSchema,
   tools: z.array(z.unknown()),
+  /**
+   * Fork lineage (issue #175). `forked_from` is the immediate-parent pointer
+   * (NULL for root sessions); `branches` is sessions pointing back to this
+   * one. Both default-tolerant on the dashboard side so older server
+   * deployments without the lineage fields don't break the parse.
+   */
+  forked_from: SessionForkInfoSchema.nullable().default(null),
+  branches: z.array(SessionBranchSchema).default([]),
 })
 export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>
 
@@ -203,7 +216,10 @@ export const SessionEventSchema = z
     type: z.string(),
     timestamp: z.string().optional(),
     ts_ms: z.number().optional(),
-    forkedFrom: z.string().nullable().optional(),
+    forkedFrom: z
+      .object({ sessionId: z.string(), messageUuid: z.string() })
+      .nullable()
+      .optional(),
     message: z
       .object({
         role: z.string().optional(),
