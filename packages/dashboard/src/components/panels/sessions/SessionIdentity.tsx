@@ -99,31 +99,29 @@ export function SessionIdentity({
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       {/* Zone 1 — Identity heading */}
-      <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4">
+      <div className="flex items-start justify-between gap-4 border-border/60 border-b px-6 pt-5 pb-5">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <h1 className="truncate font-semibold text-foreground text-xl tracking-tight">
+            <h1 className="truncate font-semibold text-2xl text-foreground tracking-tight">
               {projectLeaf === '—' ? 'unknown' : projectLeaf}
             </h1>
-            <span className="font-mono text-muted-foreground/60 text-sm">
+            <span className="font-mono text-muted-foreground/40 text-base">
               /
             </span>
-            <span className="font-mono text-primary text-sm">
+            <span className="font-mono text-base text-primary">
               {gitBranchName}
             </span>
-            {session.model != null && (
-              <>
-                <span className="font-mono text-muted-foreground/60 text-sm">
-                  ·
-                </span>
-                <span className="inline-flex items-center gap-1 font-mono text-muted-foreground text-xs">
-                  <Sparkles size={11} aria-hidden />
-                  {shortModel(session.model)}
-                </span>
-              </>
-            )}
           </div>
-          <div className="mt-1 flex items-center gap-2">
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-muted-foreground/80 text-xs">
+            {session.model != null && (
+              <span className="inline-flex items-center gap-1">
+                <Sparkles size={11} aria-hidden />
+                {shortModel(session.model)}
+              </span>
+            )}
+            <span className="text-muted-foreground/40">·</span>
+            <span>started {startedAtLabel}</span>
+            <span className="text-muted-foreground/40">·</span>
             {sessionPickerSlot}
           </div>
         </div>
@@ -133,25 +131,39 @@ export function SessionIdentity({
         </div>
       </div>
 
-      {/* Zone 2 — Body */}
-      <div className="space-y-3 px-6 pb-5">
-        <div className="text-foreground text-base">{titleSlot}</div>
+      {/* Zone 2 — Body. Two-column grid when lineage is present, single
+          column otherwise. Lineage gets ~340px on the right; identity
+          content fills the rest. Stacks on narrow viewports. */}
+      <div
+        className={cn(
+          'grid gap-6 px-6 py-5',
+          hasLineage
+            ? 'grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(280px,340px)]'
+            : 'grid-cols-1',
+        )}
+      >
+        <div className="min-w-0 space-y-4">
+          <div className="text-foreground text-lg leading-snug">
+            {titleSlot}
+          </div>
 
-        <div className="flex items-center gap-2 font-mono text-muted-foreground/80 text-xs">
-          <Folder size={12} aria-hidden className="shrink-0" />
-          <span className="truncate">{shortCwd(session.cwd)}</span>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 font-mono text-muted-foreground/80 text-xs">
+            <span className="inline-flex items-center gap-1.5">
+              <Folder size={12} aria-hidden />
+              <span className="truncate">{shortCwd(session.cwd)}</span>
+            </span>
+          </div>
+
+          {tagSlot}
+
+          <StatGrid
+            span={span}
+            eventCount={eventCount}
+            totalTokens={session.total_tokens}
+            costUsd={session.cost_usd}
+            errorCount={session.error_count}
+          />
         </div>
-
-        {tagSlot}
-
-        <StatsRow
-          startedAtLabel={startedAtLabel}
-          span={span}
-          eventCount={eventCount}
-          totalTokens={session.total_tokens}
-          costUsd={session.cost_usd}
-          errorCount={session.error_count}
-        />
 
         {hasLineage && (
           <LineageTree
@@ -163,7 +175,7 @@ export function SessionIdentity({
       </div>
 
       {/* Zone 3 — Action band */}
-      <div className="flex flex-wrap items-center justify-between gap-3 border-border border-t bg-background/30 px-6 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-border/60 border-t bg-background/40 px-6 py-3">
         <SessionIdLine sessionId={session.session_id} />
         <BranchSessionButton sessionId={session.session_id} />
       </div>
@@ -172,20 +184,21 @@ export function SessionIdentity({
 }
 
 /**
- * Stats row — icon-prefixed chips instead of `·`-separated text. Each
- * chip is one visual unit, so the eye can scan by glyph rather than by
- * counting separators. Items with no value are omitted to keep the row
- * compact on placeholder rows.
+ * Stat grid — auto-fit columns of bordered tiles. Each tile is one fact:
+ * icon (top-left), value (large mono), label (tracked uppercase micro).
+ * Auto-fit lets the grid pack neatly regardless of how many stats render
+ * (placeholder sessions only show duration; finished sessions show all).
+ *
+ * Tiles use a soft inset background and 1px hairline so they read as
+ * grouped units without competing with the card's outer border.
  */
-function StatsRow({
-  startedAtLabel,
+function StatGrid({
   span,
   eventCount,
   totalTokens,
   costUsd,
   errorCount,
 }: {
-  startedAtLabel: string
   span: string
   eventCount: number | undefined
   totalTokens: number
@@ -193,55 +206,54 @@ function StatsRow({
   errorCount: number
 }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
-      <Stat
-        icon={<Clock size={11} aria-hidden />}
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-3 xl:grid-cols-5">
+      <StatTile
+        icon={<Clock size={12} aria-hidden />}
         value={span}
         label="duration"
       />
       {eventCount != null && (
-        <Stat
-          icon={<Zap size={11} aria-hidden />}
+        <StatTile
+          icon={<Zap size={12} aria-hidden />}
           value={eventCount.toLocaleString()}
           label="events"
         />
       )}
       {totalTokens > 0 && (
-        <Stat
-          icon={<Coins size={11} aria-hidden />}
+        <StatTile
+          icon={<Coins size={12} aria-hidden />}
           value={fmtTokens(totalTokens)}
           label="tokens"
         />
       )}
       {costUsd != null && (
-        <Stat
-          icon={<DollarSign size={11} aria-hidden />}
+        <StatTile
+          icon={<DollarSign size={12} aria-hidden />}
           value={fmtCost(costUsd).replace('$', '')}
           label="spend"
           accent="green"
         />
       )}
       {errorCount > 0 && (
-        <Stat
-          icon={<Zap size={11} aria-hidden className="text-status-red" />}
+        <StatTile
+          icon={<Zap size={12} aria-hidden />}
           value={String(errorCount)}
           label={errorCount === 1 ? 'error' : 'errors'}
           accent="red"
         />
       )}
-      <span className="font-mono text-muted-foreground/60 text-xs">
-        started {startedAtLabel}
-      </span>
     </div>
   )
 }
 
 /**
- * One stat chip — icon + value + tiny label below. Values are mono so
- * digits align across chips; labels are tracked uppercase so they read as
- * meta, not as part of the number.
+ * One stat tile — bordered card with icon, value, label stack. The
+ * value is the visual hero (mono, semibold, text-lg); the label is
+ * demoted to tracked-uppercase micro-text. Accent colour applies to both
+ * value and icon when set, so success and error states are readable at
+ * a glance.
  */
-function Stat({
+function StatTile({
   icon,
   value,
   label,
@@ -252,20 +264,26 @@ function Stat({
   label: string
   accent?: 'green' | 'red'
 }) {
-  const valueClass = cn(
-    'font-mono font-semibold text-sm leading-none',
+  const accentClass = cn(
     accent === 'green' && 'text-status-green',
     accent === 'red' && 'text-status-red',
     !accent && 'text-foreground',
   )
   return (
-    <div className="flex items-center gap-2">
-      <span className="text-muted-foreground/60">{icon}</span>
-      <div className="flex flex-col gap-0.5">
-        <span className={valueClass}>{value}</span>
-        <span className="font-mono text-[10px] text-muted-foreground/60 uppercase tracking-wider">
-          {label}
+    <div className="rounded-lg border border-border/60 bg-background/40 px-3 py-2.5">
+      <div className="flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground/70 uppercase tracking-widest">
+        <span className={cn(accent ? accentClass : 'text-muted-foreground/60')}>
+          {icon}
         </span>
+        <span>{label}</span>
+      </div>
+      <div
+        className={cn(
+          'mt-1 font-mono font-semibold text-lg leading-none',
+          accentClass,
+        )}
+      >
+        {value}
       </div>
     </div>
   )
@@ -288,11 +306,11 @@ function LineageTree({
   branches: readonly SessionBranch[]
 }) {
   return (
-    <div className="rounded-lg border border-border/60 bg-background/40 p-4">
-      <div className="mb-3 flex items-center gap-2 font-mono text-[10px] text-muted-foreground/80 uppercase tracking-widest">
+    <aside className="self-start rounded-lg border border-border/60 bg-background/40 px-4 py-4">
+      <header className="mb-3 flex items-center gap-2 font-mono text-[10px] text-muted-foreground/70 uppercase tracking-widest">
         <GitBranch size={11} aria-hidden />
         <span>Lineage</span>
-      </div>
+      </header>
 
       <ul className="space-y-0">
         {forkedFrom != null && (
@@ -310,7 +328,7 @@ function LineageTree({
           />
         ))}
       </ul>
-    </div>
+    </aside>
   )
 }
 
