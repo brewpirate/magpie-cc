@@ -8,6 +8,7 @@ import {
 } from '@/components/panels/sessions/ConversationPane'
 import { ContextWindowCard } from '@/components/panels/sessions/ContextWindowCard'
 import { GitStatsCard } from '@/components/panels/sessions/GitStatsCard'
+import { LineageCard } from '@/components/panels/sessions/LineageCard'
 import { SessionDiagnostics } from '@/components/panels/sessions/SessionDiagnostics'
 import {
   SessionIdentity,
@@ -132,6 +133,8 @@ function SessionDetailPage() {
   const sessionMeta = detailParsed.success
     ? detailParsed.data.session
     : undefined
+  const forkedFrom = detailParsed.success ? detailParsed.data.forked_from : null
+  const branches = detailParsed.success ? detailParsed.data.branches : []
 
   // Derive a readable title from the first user-authored prompt when the
   // session carries neither a `user_title` nor an ai-title. Beats showing
@@ -180,6 +183,12 @@ function SessionDetailPage() {
             }}
           />
         )}
+
+        <LineageCard
+          sessionId={id}
+          forkedFrom={forkedFrom}
+          branches={branches}
+        />
 
         {isLoading && (
           <div className="font-mono text-muted-foreground text-sm">

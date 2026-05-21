@@ -45,16 +45,22 @@ export {
   ToolSequencesResponseSchema,
 } from './schemas/observability'
 export type {
+  ForkedFrom,
   LiveSession,
   RenameSession,
   Session,
+  SessionBranch,
+  SessionForkInfo,
   Subagent,
   ToolCall,
 } from './schemas/session'
 // Schemas — session
 export {
+  ForkedFromSchema,
   LiveSessionSchema,
   RenameSessionBody,
+  SessionBranchSchema,
+  SessionForkInfoSchema,
   SessionSchema,
   SubagentSchema,
   ToolCallSchema,

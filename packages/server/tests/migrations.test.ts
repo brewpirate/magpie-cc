@@ -25,7 +25,7 @@ describe("schema init", () => {
     const row = db
       .prepare("SELECT MAX(version) AS v FROM schema_version")
       .get() as { v: number };
-    expect(row.v).toBe(5);
+    expect(row.v).toBe(6);
   });
 
   test("second initSchema call stamps each migration exactly once", () => {
@@ -37,7 +37,7 @@ describe("schema init", () => {
     const row = db
       .prepare("SELECT COUNT(*) AS n FROM schema_version")
       .get() as { n: number };
-    expect(row.n).toBe(5);
+    expect(row.n).toBe(6);
   });
 
   test("migration 005 adds last_event_ts and backfills from ended_at without clobbering", () => {
@@ -46,9 +46,11 @@ describe("schema init", () => {
     // resync script is responsible for restoring true-end semantics). This
     // test pins both halves of that contract.
     //
-    // Setup: pretend the DB is pre-migration-005 by deleting the version
-    // row, dropping the column, and inserting a row with the old shape.
-    db.exec("DELETE FROM schema_version WHERE version = 5");
+    // Setup: pretend the DB is pre-migration-005 by clearing the version
+    // rows from 5 upward (migrate uses MAX(version) as the gate, so leaving
+    // any later version present would short-circuit re-runs of 5), dropping
+    // the column, and inserting a row with the old shape.
+    db.exec("DELETE FROM schema_version WHERE version >= 5");
     // SQLite cannot drop columns in older versions; recreate the table
     // without last_event_ts to simulate the pre-migration state.
     db.exec("ALTER TABLE sessions DROP COLUMN last_event_ts");

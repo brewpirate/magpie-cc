@@ -40,6 +40,19 @@ export const SessionRowSchema = z.object({
   rate_limit_hit: zSqliteBool(0),
   stop_reason: z.string().nullable(),
   title: z.string().nullable(),
+  /**
+   * Root session id this row was forked from (issue #175). Set from the
+   * JSONL's top-level `forkedFrom.sessionId` field, populated by Claude Code
+   * when a session is created via `/branch`, `/rewind`, or
+   * `--fork-session`. NULL for non-forked (root) sessions.
+   */
+  forked_from_session_id: z.string().nullable(),
+  /**
+   * Message uuid in the root session where the branch was cut (issue #175).
+   * Sourced from `forkedFrom.messageUuid`. Always co-set with
+   * {@link SessionRowSchema.shape.forked_from_session_id}.
+   */
+  forked_from_message_uuid: z.string().nullable(),
   synced_at: z.iso.datetime(),
 })
 
@@ -61,4 +74,5 @@ export const CREATE_SESSIONS_DDL = zodToSqliteDDL({
 export const SESSIONS_INDEX_DDL = [
   'CREATE INDEX IF NOT EXISTS idx_sessions_started ON sessions(started_at DESC)',
   'CREATE INDEX IF NOT EXISTS idx_sessions_cwd ON sessions(cwd)',
+  'CREATE INDEX IF NOT EXISTS idx_sessions_forked_from ON sessions(forked_from_session_id)',
 ]

@@ -126,6 +126,32 @@ function StatusPill({ status }: StatusPillProps) {
   return <Badge color="neutral">—</Badge>
 }
 
+/**
+ * Compact lineage chip for the sessions list (issue #175). Two states only:
+ * "Branch" if this row was forked from another, "Root" if some other row
+ * was forked from this one. Mutually exclusive in v1 — a row that is both a
+ * branch *and* a root (i.e. a branched session that was itself branched)
+ * renders "Branch" because the upstream link is the more actionable signal.
+ * The detail page exposes the full picture.
+ */
+function LineagePill({ session }: { session: Session }) {
+  if (session.forked_from_session_id != null) {
+    return (
+      <Badge color="neutral" className="font-mono text-[10px]">
+        Branch
+      </Badge>
+    )
+  }
+  if (session.has_branches) {
+    return (
+      <Badge color="primary" className="font-mono text-[10px]">
+        Root
+      </Badge>
+    )
+  }
+  return null
+}
+
 export interface SessionListCardProps {
   session: Session
   status: SessionStatus
@@ -170,6 +196,7 @@ export function SessionListCard({
             {projectLeaf}
           </span>
           <StatusPill status={status} />
+          <LineagePill session={session} />
         </div>
         <div className="flex shrink-0 flex-col items-end gap-0.5 font-mono text-[11px]">
           <span className="text-muted-foreground">

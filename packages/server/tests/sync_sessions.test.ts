@@ -102,6 +102,8 @@ interface TestAccum {
   rateLimitHit: number;
   stopReason: string | null;
   title: string | null;
+  forkedFromSessionId: string | null;
+  forkedFromMessageUuid: string | null;
   toolUseMap: Map<string, { name: string; ts: string }>;
   tokensByDay: Map<string, { input: number; output: number; cacheRead: number; cacheCreate: number }>;
 }
@@ -126,6 +128,8 @@ function emptyAccumForTest(sessionId: string): TestAccum {
     rateLimitHit: 0,
     stopReason: null,
     title: null,
+    forkedFromSessionId: null,
+    forkedFromMessageUuid: null,
     toolUseMap: new Map(),
     tokensByDay: new Map(),
   };
@@ -201,6 +205,59 @@ describe("accumulateLines (pure)", () => {
     expect(parseErrorCount).toBe(1);
     expect(acc.inputTokens).toBe(5);
     expect(toolCalls).toHaveLength(0);
+  });
+
+  test("captures forkedFrom from any line that carries it (issue #175)", () => {
+    // The forkedFrom object appears on every line of a forked session that
+    // was copied from its root. Capture it once on first sight; later lines
+    // reaffirm the same value.
+    const acc = emptyAccumForTest("s-branch-1");
+    const lines = [
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        forkedFrom: { sessionId: "root-1", messageUuid: "msg-cut-uuid" },
+      }),
+      JSON.stringify({
+        type: "user",
+        timestamp: "2024-01-01T10:00:01.000Z",
+        forkedFrom: { sessionId: "root-1", messageUuid: "msg-other-uuid" },
+        message: { role: "user", content: [] },
+      }),
+    ];
+
+    accumulateLines({ sessionId: "s-branch-1", lines, acc });
+
+    expect(acc.forkedFromSessionId).toBe("root-1");
+    // Captured from the first sight only; subsequent forkedFrom values on
+    // other lines are ignored (they all point at the same root by
+    // construction, so this is a clarity choice, not a correctness one).
+    expect(acc.forkedFromMessageUuid).toBe("msg-cut-uuid");
+  });
+
+  test("ignores malformed forkedFrom payloads", () => {
+    // Real Claude Code data is well-formed, but the field is metadata, not
+    // load-bearing — a bad value must not break the rest of the
+    // accumulator.
+    const acc = emptyAccumForTest("s-bad-fork");
+    const lines = [
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        forkedFrom: "not-an-object",
+      }),
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:01.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+
+    accumulateLines({ sessionId: "s-bad-fork", lines, acc });
+
+    expect(acc.forkedFromSessionId).toBeNull();
+    expect(acc.forkedFromMessageUuid).toBeNull();
+    expect(acc.inputTokens).toBe(1);
   });
 });
 

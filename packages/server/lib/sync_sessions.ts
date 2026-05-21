@@ -2,7 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
-import { createLogger, SessionRowSchema } from '@helios/core'
+import { createLogger, ForkedFromSchema, SessionRowSchema } from '@helios/core'
 import { z } from 'zod'
 import { execWrite } from 'zqlite'
 import { getDb } from '../db'
@@ -87,6 +87,14 @@ interface SessionAccum {
   rateLimitHit: number
   stopReason: string | null
   title: string | null
+  /**
+   * Root session id captured from `forkedFrom.sessionId`. Set once on first
+   * sight; later lines reaffirm the same value (every copied line carries
+   * it). Issue #175.
+   */
+  forkedFromSessionId: string | null
+  /** Branch-point message uuid in the root session. Issue #175. */
+  forkedFromMessageUuid: string | null
   toolUseMap: Map<string, ToolUseStash>
   // daily rollup: key = "date|model"
   tokensByDay: Map<
@@ -115,6 +123,8 @@ function emptyAccum(sessionId: string): SessionAccum {
     rateLimitHit: 0,
     stopReason: null,
     title: null,
+    forkedFromSessionId: null,
+    forkedFromMessageUuid: null,
     toolUseMap: new Map(),
     tokensByDay: new Map(),
   }
@@ -174,6 +184,18 @@ export function accumulateLines(
     if (event.cwd && !acc.cwd) acc.cwd = event.cwd as string
     if (event.gitBranch && !acc.gitBranch)
       acc.gitBranch = event.gitBranch as string
+
+    // Fork provenance (issue #175). `forkedFrom` is present on every line
+    // copied from the root session at branch time; new-to-branch lines omit
+    // it. Capture once; tolerate malformed values silently — the field is
+    // metadata, not load-bearing for the rest of the accumulator.
+    if (acc.forkedFromSessionId === null && event.forkedFrom != null) {
+      const parsed = ForkedFromSchema.safeParse(event.forkedFrom)
+      if (parsed.success) {
+        acc.forkedFromSessionId = parsed.data.sessionId
+        acc.forkedFromMessageUuid = parsed.data.messageUuid
+      }
+    }
 
     if (type === 'assistant') {
       const message = event.message as Record<string, unknown> | undefined
@@ -429,6 +451,8 @@ export async function syncSessions(
                 a.rateLimitHit = row.rate_limit_hit
                 a.stopReason = row.stop_reason
                 a.title = row.title
+                a.forkedFromSessionId = row.forked_from_session_id
+                a.forkedFromMessageUuid = row.forked_from_message_uuid
                 return a
               })()
 
@@ -466,8 +490,10 @@ export async function syncSessions(
               session_id, source, cwd, git_branch, model, started_at, ended_at, last_event_ts,
               input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
               total_tokens, effective_tokens, cost_usd, duration_ms, error_count,
-              rate_limit_hit, stop_reason, title, synced_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+              rate_limit_hit, stop_reason, title,
+              forked_from_session_id, forked_from_message_uuid,
+              synced_at
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(session_id) DO UPDATE SET
               -- source is unconditional because every writer normalises to
               -- 'ide'. If a future provisioner sets a different value the
@@ -496,6 +522,13 @@ export async function syncSessions(
               rate_limit_hit = excluded.rate_limit_hit,
               stop_reason = CASE WHEN excluded.stop_reason IS NOT NULL THEN excluded.stop_reason ELSE sessions.stop_reason END,
               title = CASE WHEN excluded.title IS NOT NULL THEN excluded.title ELSE sessions.title END,
+              -- Fork provenance is immutable once set: a session's root never
+              -- changes mid-life. Preserve any existing non-NULL value so an
+              -- incremental sync that reads past the copied prefix (where
+              -- forkedFrom no longer appears on each line) doesn't NULL it
+              -- out. Issue #175.
+              forked_from_session_id = CASE WHEN excluded.forked_from_session_id IS NOT NULL THEN excluded.forked_from_session_id ELSE sessions.forked_from_session_id END,
+              forked_from_message_uuid = CASE WHEN excluded.forked_from_message_uuid IS NOT NULL THEN excluded.forked_from_message_uuid ELSE sessions.forked_from_message_uuid END,
               synced_at = excluded.synced_at
           `).run(
             acc.sessionId,
@@ -518,6 +551,8 @@ export async function syncSessions(
             acc.rateLimitHit,
             acc.stopReason,
             acc.title,
+            acc.forkedFromSessionId,
+            acc.forkedFromMessageUuid,
             syncedAt,
           )
 

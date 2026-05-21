@@ -28,6 +28,9 @@ function makeSession(partial: Partial<Session> = {}): Session {
     title: null,
     user_title: null,
     tags: [],
+    forked_from_session_id: null,
+    forked_from_message_uuid: null,
+    has_branches: false,
     ...partial,
   }
 }
