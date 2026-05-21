@@ -95,6 +95,14 @@ interface SessionAccum {
   forkedFromSessionId: string | null
   /** Branch-point message uuid in the root session. Issue #175. */
   forkedFromMessageUuid: string | null
+  /**
+   * Every unique `gitBranch` value seen, with first/last timestamps.
+   * Persisted into `session_git_branches` at upsert time. Issue #178.
+   * `acc.gitBranch` (singular) remains the **last** value seen — drives
+   * the existing `sessions.git_branch` column and the primary chip in the
+   * UI.
+   */
+  gitBranchesSeen: Map<string, { firstTs: string; lastTs: string }>
   toolUseMap: Map<string, ToolUseStash>
   // daily rollup: key = "date|model"
   tokensByDay: Map<
@@ -125,6 +133,7 @@ function emptyAccum(sessionId: string): SessionAccum {
     title: null,
     forkedFromSessionId: null,
     forkedFromMessageUuid: null,
+    gitBranchesSeen: new Map(),
     toolUseMap: new Map(),
     tokensByDay: new Map(),
   }
@@ -182,8 +191,23 @@ export function accumulateLines(
       if (!acc.lastEventTs || ts > acc.lastEventTs) acc.lastEventTs = ts
     }
     if (event.cwd && !acc.cwd) acc.cwd = event.cwd as string
-    if (event.gitBranch && !acc.gitBranch)
-      acc.gitBranch = event.gitBranch as string
+    // Multi-branch tracking (issue #178). `acc.gitBranch` switches from
+    // first-sight to last-sight semantics so it ends up as whichever
+    // branch the user's terminal showed at session end — drives the
+    // existing single `sessions.git_branch` column. The `gitBranchesSeen`
+    // map records first/last timestamps for every unique value so the
+    // sync can emit one row per branch into `session_git_branches`.
+    if (event.gitBranch) {
+      const branchName = event.gitBranch as string
+      acc.gitBranch = branchName
+      const existing = acc.gitBranchesSeen.get(branchName)
+      if (existing === undefined) {
+        acc.gitBranchesSeen.set(branchName, { firstTs: ts, lastTs: ts })
+      } else {
+        if (ts < existing.firstTs) existing.firstTs = ts
+        if (ts > existing.lastTs) existing.lastTs = ts
+      }
+    }
 
     // Fork provenance (issue #175). `forkedFrom` is present on every line
     // copied from the root session at branch time; new-to-branch lines omit
@@ -381,6 +405,106 @@ function backfillForkLineageIfMissing(
 }
 
 /**
+ * One-shot backfill for `session_git_branches` on rows that pre-date
+ * migration 007 (issue #178). The mtime gate correctly skips files that
+ * haven't changed, but sessions synced before this migration have zero
+ * rows in `session_git_branches` despite their JSONL holding every
+ * `gitBranch` value seen.
+ *
+ * Self-extinguishing: gated on `NOT EXISTS (... session_git_branches ...)`
+ * for this session. Once any rows exist (which happens on first sync
+ * through this helper or via the main accumulator), the SELECT returns
+ * nothing and the helper short-circuits.
+ *
+ * Unlike fork-lineage backfill (which reads only the first 8 KB), this
+ * needs the full file because `gitBranch` values can appear on any
+ * event. One-time cost per pre-007 session; subsequent syncs no-op.
+ */
+function backfillGitBranchesIfMissing(
+  db: Database,
+  fullPath: string,
+  sessionId: string,
+): void {
+  const needsBackfill = db
+    .prepare(
+      `SELECT 1 AS x FROM sessions s
+       WHERE s.session_id = ?
+         AND s.git_branch IS NOT NULL
+         AND NOT EXISTS (
+           SELECT 1 FROM session_git_branches b WHERE b.session_id = s.session_id
+         )`,
+    )
+    .get(sessionId)
+  if (!needsBackfill) return
+
+  let raw: string
+  try {
+    const fd = openSync(fullPath, 'r')
+    try {
+      const stat = statSync(fullPath)
+      const buf = Buffer.allocUnsafe(stat.size)
+      const bytes = readSync(fd, buf, 0, stat.size, 0)
+      raw = buf.subarray(0, bytes).toString('utf8')
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return
+  }
+
+  const seen = new Map<string, { firstTs: string; lastTs: string }>()
+  let lastBranch: string | null = null
+  for (const line of raw.split('\n')) {
+    if (!line) continue
+    let event: Record<string, unknown>
+    try {
+      event = JSON.parse(line) as Record<string, unknown>
+    } catch {
+      continue
+    }
+    const branch = event.gitBranch
+    if (typeof branch !== 'string' || !branch) continue
+    const rawTs = event.timestamp
+    if (typeof rawTs !== 'string') continue
+    lastBranch = branch
+    const existing = seen.get(branch)
+    if (existing === undefined) {
+      seen.set(branch, { firstTs: rawTs, lastTs: rawTs })
+    } else {
+      if (rawTs < existing.firstTs) existing.firstTs = rawTs
+      if (rawTs > existing.lastTs) existing.lastTs = rawTs
+    }
+  }
+  if (seen.size === 0) return
+
+  execWrite(db, () => {
+    for (const [branchName, ts] of seen) {
+      db.prepare(`
+        INSERT INTO session_git_branches
+          (session_id, git_branch, first_seen_at, last_seen_at, is_last_active)
+        VALUES (?, ?, ?, ?, 0)
+        ON CONFLICT(session_id, git_branch) DO UPDATE SET
+          first_seen_at = MIN(first_seen_at, excluded.first_seen_at),
+          last_seen_at  = MAX(last_seen_at,  excluded.last_seen_at)
+      `).run(sessionId, branchName, ts.firstTs, ts.lastTs)
+    }
+    if (lastBranch !== null) {
+      db.prepare(
+        'UPDATE session_git_branches SET is_last_active = CASE WHEN git_branch = ? THEN 1 ELSE 0 END WHERE session_id = ?',
+      ).run(lastBranch, sessionId)
+      // Correct `sessions.git_branch` for pre-007 rows that captured the
+      // first-sight value instead of the last-sight one. Without this the
+      // primary chip in the UI (sourced from sessions.git_branch) would
+      // disagree with the `is_last_active` row in the join table.
+      db.prepare(
+        'UPDATE sessions SET git_branch = ? WHERE session_id = ? AND git_branch IS NOT NULL AND git_branch != ?',
+      ).run(lastBranch, sessionId, lastBranch)
+    }
+  })
+  logger.debug({ sessionId, branchCount: seen.size }, 'git branches backfilled')
+}
+
+/**
  * Scans `~/.claude/projects/*​/*.jsonl` (or `$CC_CLAUDE_PROJECTS`) for new
  * session activity, accumulates per-session and per-day totals, and upserts
  * into `sessions`, `token_usage`, `tool_calls`, and `jsonl_offsets`.
@@ -460,6 +584,7 @@ export async function syncSessions(
         // (or a real root with no lineage), it never fires again.
         if (!mtimeChanged && offsetRow) {
           backfillForkLineageIfMissing(db, fullPath, sessionId)
+          backfillGitBranchesIfMissing(db, fullPath, sessionId)
           continue
         }
 
@@ -660,6 +785,27 @@ export async function syncSessions(
               val.cacheRead,
               val.cacheCreate,
             )
+          }
+
+          // session_git_branches writes (issue #178). Upsert one row per
+          // unique gitBranch value seen in this sync batch; merge
+          // first/last timestamps with any pre-existing row. After the
+          // batch, flip `is_last_active` so exactly the row matching
+          // `acc.gitBranch` is marked — matches `sessions.git_branch`.
+          for (const [branchName, ts] of acc.gitBranchesSeen) {
+            db.prepare(`
+              INSERT INTO session_git_branches
+                (session_id, git_branch, first_seen_at, last_seen_at, is_last_active)
+              VALUES (?, ?, ?, ?, 0)
+              ON CONFLICT(session_id, git_branch) DO UPDATE SET
+                first_seen_at = MIN(first_seen_at, excluded.first_seen_at),
+                last_seen_at  = MAX(last_seen_at,  excluded.last_seen_at)
+            `).run(sessionId, branchName, ts.firstTs, ts.lastTs)
+          }
+          if (acc.gitBranch !== null) {
+            db.prepare(
+              'UPDATE session_git_branches SET is_last_active = CASE WHEN git_branch = ? THEN 1 ELSE 0 END WHERE session_id = ?',
+            ).run(acc.gitBranch, sessionId)
           }
 
           // tool_calls writes (moved out of accumulateLines so they participate

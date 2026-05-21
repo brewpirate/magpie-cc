@@ -51,6 +51,7 @@ export type {
   Session,
   SessionBranch,
   SessionForkInfo,
+  SessionGitBranch,
   Subagent,
   ToolCall,
 } from './schemas/session'
@@ -61,6 +62,7 @@ export {
   RenameSessionBody,
   SessionBranchSchema,
   SessionForkInfoSchema,
+  SessionGitBranchSchema,
   SessionSchema,
   SubagentSchema,
   ToolCallSchema,
@@ -256,6 +258,15 @@ export {
   SubagentSessionRowSchema,
   SubagentSessionRowUpdateSchema,
 } from './db/tables/subagent-sessions'
+
+// session_git_branches (issue #178)
+export type { SessionGitBranchRow } from './db/tables/session-git-branches'
+export {
+  CREATE_SESSION_GIT_BRANCHES_DDL,
+  SESSION_GIT_BRANCHES_INDEX_DDL,
+  SessionGitBranchRowInsertSchema,
+  SessionGitBranchRowSchema,
+} from './db/tables/session-git-branches'
 
 // system, live_session_state, jsonl_offsets, activities
 export type {

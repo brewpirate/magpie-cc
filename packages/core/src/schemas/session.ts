@@ -37,6 +37,20 @@ export type SessionForkInfo = z.infer<typeof SessionForkInfoSchema>
  * #175. `message_uuid` is the branch-point in this session (i.e. the branch's
  * `forkedFrom.messageUuid`), not the branch's own uuid.
  */
+/**
+ * One git branch observed in a session's JSONL events (issue #178). The
+ * primary chip in the UI is the row with `is_last_active: true` — matches
+ * what the user's terminal showed at session end. Other rows surface in
+ * the multi-chip list sorted by `last_seen_at` DESC.
+ */
+export const SessionGitBranchSchema = z.object({
+  git_branch: z.string(),
+  first_seen_at: z.string(),
+  last_seen_at: z.string(),
+  is_last_active: z.boolean(),
+})
+export type SessionGitBranch = z.infer<typeof SessionGitBranchSchema>
+
 export const SessionBranchSchema = z.object({
   session_id: z.string(),
   started_at: z.string().nullable(),

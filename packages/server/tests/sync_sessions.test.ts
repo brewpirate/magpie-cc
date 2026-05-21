@@ -104,6 +104,7 @@ interface TestAccum {
   title: string | null;
   forkedFromSessionId: string | null;
   forkedFromMessageUuid: string | null;
+  gitBranchesSeen: Map<string, { firstTs: string; lastTs: string }>;
   toolUseMap: Map<string, { name: string; ts: string }>;
   tokensByDay: Map<string, { input: number; output: number; cacheRead: number; cacheCreate: number }>;
 }
@@ -130,6 +131,7 @@ function emptyAccumForTest(sessionId: string): TestAccum {
     title: null,
     forkedFromSessionId: null,
     forkedFromMessageUuid: null,
+    gitBranchesSeen: new Map(),
     toolUseMap: new Map(),
     tokensByDay: new Map(),
   };
@@ -233,6 +235,50 @@ describe("accumulateLines (pure)", () => {
     // other lines are ignored (they all point at the same root by
     // construction, so this is a clarity choice, not a correctness one).
     expect(acc.forkedFromMessageUuid).toBe("msg-cut-uuid");
+  });
+
+  test("tracks every unique gitBranch with first/last timestamps (issue #178)", () => {
+    // Multi-branch tracking — `acc.gitBranchesSeen` records every unique
+    // value with the timestamp window it spanned. `acc.gitBranch`
+    // becomes the LAST value seen (matches what the user's terminal
+    // showed at session end), not the first.
+    const acc = emptyAccumForTest("s-multi-branch");
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        gitBranch: "feat/foo",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:01.000Z",
+        gitBranch: "feat/bar",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:02.000Z",
+        gitBranch: "feat/foo",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    ];
+
+    accumulateLines({ sessionId: "s-multi-branch", lines, acc });
+
+    expect(acc.gitBranchesSeen.size).toBe(2);
+    expect(acc.gitBranchesSeen.get("feat/foo")).toEqual({
+      firstTs: "2024-01-01T10:00:00.000Z",
+      lastTs: "2024-01-01T10:00:02.000Z",
+    });
+    expect(acc.gitBranchesSeen.get("feat/bar")).toEqual({
+      firstTs: "2024-01-01T10:00:01.000Z",
+      lastTs: "2024-01-01T10:00:01.000Z",
+    });
+    // Last-sight semantics — feat/foo appears at 10:00:00 and again at
+    // 10:00:02 (last); feat/bar at 10:00:01 in between. Final
+    // observation overall is feat/foo at 10:00:02.
+    expect(acc.gitBranch).toBe("feat/foo");
   });
 
   test("ignores malformed forkedFrom payloads", () => {
@@ -644,5 +690,142 @@ describe("syncSessions end-to-end", () => {
     };
     expect(row.forked_from_session_id).toBe("original-root");
     expect(row.forked_from_message_uuid).toBe("original-msg");
+  });
+
+  test("syncSessions populates session_git_branches from every event (issue #178)", async () => {
+    // End-to-end check that the main accumulator path writes one row per
+    // unique gitBranch, sets is_last_active on the final value, and
+    // merges first/last timestamps with subsequent syncs.
+    const sessionId = "fresh-multi-branch";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      [
+        JSON.stringify({
+          type: "assistant",
+          timestamp: "2024-01-01T10:00:00.000Z",
+          gitBranch: "feat/foo",
+          cwd: "/tmp/x",
+          message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+        }),
+        JSON.stringify({
+          type: "assistant",
+          timestamp: "2024-01-01T10:00:01.000Z",
+          gitBranch: "feat/bar",
+          message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+        }),
+      ].join("\n"),
+    );
+
+    await syncSessions(db);
+
+    const rows = db
+      .prepare(
+        "SELECT git_branch, is_last_active FROM session_git_branches WHERE session_id = ? ORDER BY git_branch",
+      )
+      .all(sessionId) as Array<{ git_branch: string; is_last_active: number }>;
+    expect(rows).toEqual([
+      { git_branch: "feat/bar", is_last_active: 1 },
+      { git_branch: "feat/foo", is_last_active: 0 },
+    ]);
+  });
+
+  test("backfills session_git_branches on an unchanged file (issue #178)", async () => {
+    // Mirror the pre-migration-007 hazard. Pre-state: sessions.git_branch
+    // is set but session_git_branches has no rows; jsonl_offsets is at
+    // EOF so the mtime gate skips the file. The backfill must scan the
+    // whole file and populate the join table without touching the
+    // sessions row's tokens / cost / etc.
+    const sessionId = "stale-multi-branch";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      [
+        JSON.stringify({
+          type: "assistant",
+          timestamp: "2024-01-01T10:00:00.000Z",
+          gitBranch: "feat/foo",
+          message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+        }),
+        JSON.stringify({
+          type: "assistant",
+          timestamp: "2024-01-01T10:00:01.000Z",
+          gitBranch: "feat/bar",
+          message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+        }),
+      ].join("\n"),
+    );
+    const stat = (await import("node:fs")).statSync(jsonlPath);
+
+    execWrite(db, () => {
+      db.prepare(
+        `INSERT INTO sessions (session_id, source, git_branch, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
+         VALUES (?, 'ide', 'feat/bar', '2024-01-01T10:00:02.000Z', 99, 99, 0, 0, 0, 0, 0, 0)`,
+      ).run(sessionId);
+      db.prepare(
+        'INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)',
+      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
+    });
+
+    await syncSessions(db);
+
+    const rows = db
+      .prepare(
+        "SELECT git_branch, is_last_active FROM session_git_branches WHERE session_id = ? ORDER BY git_branch",
+      )
+      .all(sessionId) as Array<{ git_branch: string; is_last_active: number }>;
+    expect(rows).toEqual([
+      { git_branch: "feat/bar", is_last_active: 1 },
+      { git_branch: "feat/foo", is_last_active: 0 },
+    ]);
+
+    // Sanity: the sessions row's pre-existing tokens are untouched —
+    // backfill writes only to session_git_branches, not to sessions or
+    // token_usage.
+    const sessionRow = db
+      .prepare("SELECT total_tokens FROM sessions WHERE session_id = ?")
+      .get(sessionId) as { total_tokens: number };
+    expect(sessionRow.total_tokens).toBe(99);
+  });
+
+  test("does not re-populate session_git_branches when rows already exist (issue #178)", async () => {
+    // Self-extinguishing — once the join table has any rows for this
+    // session, the backfill SELECT returns no candidates and the helper
+    // short-circuits with no IO.
+    const sessionId = "settled-multi-branch";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        gitBranch: "feat/should-not-appear",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    );
+    const stat = (await import("node:fs")).statSync(jsonlPath);
+
+    execWrite(db, () => {
+      db.prepare(
+        `INSERT INTO sessions (session_id, source, git_branch, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
+         VALUES (?, 'ide', 'pre-existing', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
+      ).run(sessionId);
+      db.prepare(
+        'INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)',
+      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
+      db.prepare(`
+        INSERT INTO session_git_branches (session_id, git_branch, first_seen_at, last_seen_at, is_last_active)
+        VALUES (?, 'pre-existing', ?, ?, 1)
+      `).run(sessionId, "2024-01-01T10:00:00.000Z", "2024-01-01T10:00:00.000Z");
+    });
+
+    await syncSessions(db);
+
+    const rows = db
+      .prepare(
+        "SELECT git_branch FROM session_git_branches WHERE session_id = ? ORDER BY git_branch",
+      )
+      .all(sessionId) as Array<{ git_branch: string }>;
+    expect(rows).toEqual([{ git_branch: "pre-existing" }]);
   });
 });

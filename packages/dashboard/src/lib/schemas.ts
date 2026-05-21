@@ -1,6 +1,7 @@
 import {
   SessionBranchSchema,
   SessionForkInfoSchema,
+  SessionGitBranchSchema,
   SessionSchema,
   SignalLabelJudgmentSchema,
 } from '@helios/core'
@@ -95,6 +96,13 @@ export const SessionDetailResponseSchema = z.object({
    */
   forked_from: SessionForkInfoSchema.nullable().default(null),
   branches: z.array(SessionBranchSchema).default([]),
+  /**
+   * Every unique gitBranch value seen in this session's JSONL events (issue
+   * #178). Sorted last-active first by the server; the dashboard uses
+   * `is_last_active` to mark the primary chip and `last_seen_at` to order
+   * the rest.
+   */
+  git_branches: z.array(SessionGitBranchSchema).default([]),
 })
 export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>
 
