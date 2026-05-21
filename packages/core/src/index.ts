@@ -52,6 +52,7 @@ export type {
   SessionBranch,
   SessionForkInfo,
   SessionGitBranch,
+  SessionPr,
   Subagent,
   ToolCall,
 } from './schemas/session'
@@ -63,6 +64,7 @@ export {
   SessionBranchSchema,
   SessionForkInfoSchema,
   SessionGitBranchSchema,
+  SessionPrSchema,
   SessionSchema,
   SubagentSchema,
   ToolCallSchema,
@@ -267,6 +269,15 @@ export {
   SessionGitBranchRowInsertSchema,
   SessionGitBranchRowSchema,
 } from './db/tables/session-git-branches'
+
+// session_prs (issue #179)
+export type { SessionPrRow } from './db/tables/session-prs'
+export {
+  CREATE_SESSION_PRS_DDL,
+  SESSION_PRS_INDEX_DDL,
+  SessionPrRowInsertSchema,
+  SessionPrRowSchema,
+} from './db/tables/session-prs'
 
 // system, live_session_state, jsonl_offsets, activities
 export type {

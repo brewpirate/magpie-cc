@@ -47,6 +47,22 @@ export const SessionGitBranchSchema = z.object({
 export type SessionGitBranch = z.infer<typeof SessionGitBranchSchema>
 
 /**
+ * One pull request referenced by a session's `pr-link` events (issue #179).
+ * State-less by design — the UI renders `#NNN` pills linking to `pr_url`;
+ * PR open/merged/draft state is not stored because it drifts server-side.
+ */
+export const SessionPrSchema = z.object({
+  pr_repository: z.string(),
+  pr_number: z.number().int(),
+  // Restrict to http(s) so a malformed value can't become a
+  // `javascript:` href when rendered as a link. Real values are always
+  // GitHub https URLs from Claude Code's `pr-link` events.
+  pr_url: z.url({ protocol: /^https?$/ }),
+  first_seen_at: z.string(),
+})
+export type SessionPr = z.infer<typeof SessionPrSchema>
+
+/**
  * One branch (child fork) of a session, surfaced on session detail. Issue
  * #175. `message_uuid` is the branch-point in this session (i.e. the branch's
  * `forkedFrom.messageUuid`), not the branch's own uuid.

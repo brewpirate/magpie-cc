@@ -6,6 +6,7 @@ import {
   SessionBranchSchema,
   SessionForkInfoSchema,
   SessionGitBranchSchema,
+  SessionPrSchema,
   SessionSchema,
   SubagentSchema,
   ToolCallSchema,
@@ -252,6 +253,8 @@ const getSessionDetail = createRoute({
             branches: z.array(SessionBranchSchema),
             /** Issue #178 — every unique gitBranch value seen in this session's events. */
             git_branches: z.array(SessionGitBranchSchema),
+            /** Issue #179 — pull requests referenced via `pr-link` events. */
+            prs: z.array(SessionPrSchema),
           }),
         },
       },
@@ -908,6 +911,21 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       })),
     )
 
+    // PR references (issue #179). Sorted by first_seen_at DESC — the order
+    // the session actually referenced them. (pr_number is a repo-scoped
+    // counter, so it doesn't order reliably across repositories.)
+    // State-less — the UI links each `#NNN` to its url.
+    const prs = z.array(SessionPrSchema).parse(
+      db
+        .prepare(
+          `SELECT pr_repository, pr_number, pr_url, first_seen_at
+           FROM session_prs
+           WHERE session_id = ?
+           ORDER BY first_seen_at DESC`,
+        )
+        .all(id),
+    )
+
     return c.json(
       {
         session,
@@ -915,6 +933,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
         forked_from: forkedFrom,
         branches,
         git_branches: gitBranches,
+        prs,
       },
       200,
     )

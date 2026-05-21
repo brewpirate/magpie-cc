@@ -3,6 +3,7 @@ import type {
   SessionBranch,
   SessionForkInfo,
   SessionGitBranch,
+  SessionPr,
 } from '@helios/core'
 import { Link } from '@tanstack/react-router'
 import {
@@ -10,6 +11,7 @@ import {
   ChevronUp,
   Copy,
   GitBranch,
+  GitPullRequest,
   Play,
   Sparkles,
 } from 'lucide-react'
@@ -105,6 +107,11 @@ export interface SessionIdentityProps {
    * sessions that pre-date migration 007 until the backfill runs.
    */
   gitBranches?: readonly SessionGitBranch[]
+  /**
+   * Pull requests referenced by this session's `pr-link` events (issue
+   * #179). Empty array hides the PRs row entirely.
+   */
+  prs?: readonly SessionPr[]
   titleSlot: React.ReactNode
   tagSlot: React.ReactNode
 }
@@ -137,6 +144,7 @@ export function SessionIdentity({
   forkedFrom = null,
   branches = [],
   gitBranches = [],
+  prs = [],
   titleSlot,
   tagSlot,
 }: SessionIdentityProps) {
@@ -181,6 +189,7 @@ export function SessionIdentity({
             forkedFrom={forkedFrom}
             branches={branches}
             gitBranches={gitBranches}
+            prs={prs}
             liveBranchCount={liveBranchCount}
             isTreeExpanded={isTreeExpanded}
             onToggleTree={() =>
@@ -291,6 +300,7 @@ function FactsGrid({
   forkedFrom,
   branches,
   gitBranches,
+  prs,
   liveBranchCount,
   isTreeExpanded,
   onToggleTree,
@@ -300,6 +310,7 @@ function FactsGrid({
   forkedFrom: SessionForkInfo | null
   branches: readonly SessionBranch[]
   gitBranches: readonly SessionGitBranch[]
+  prs: readonly SessionPr[]
   liveBranchCount: number
   isTreeExpanded: boolean
   onToggleTree: () => void
@@ -343,6 +354,15 @@ function FactsGrid({
           </span>
         )}
       </FactValue>
+
+      {prs.length > 0 && (
+        <>
+          <FactLabel>PRs</FactLabel>
+          <FactValue>
+            <PrChips prs={prs} />
+          </FactValue>
+        </>
+      )}
 
       {hasLineage && (
         <>
@@ -481,6 +501,32 @@ function GitBranchChip({
     >
       <GitBranch size={10} aria-hidden />
       <span className="truncate">{name}</span>
+    </span>
+  )
+}
+
+/**
+ * PR chips (issue #179). State-less `#NNN` pills linking to each PR. State
+ * colours (merged / open / draft) are deferred — they require a GitHub
+ * API call with caching, tracked separately. Opens in a new tab; click
+ * doesn't bubble to any enclosing navigation.
+ */
+function PrChips({ prs }: { prs: readonly SessionPr[] }) {
+  return (
+    <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
+      {prs.map((pr) => (
+        <a
+          key={`${pr.pr_repository}#${pr.pr_number}`}
+          href={pr.pr_url}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={(event) => event.stopPropagation()}
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-background/30 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+          title={`${pr.pr_repository}#${pr.pr_number}`}
+        >
+          <GitPullRequest size={10} aria-hidden />#{pr.pr_number}
+        </a>
+      ))}
     </span>
   )
 }
