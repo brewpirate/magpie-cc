@@ -158,6 +158,17 @@ function KeyValueEditor({
   )
 
   useEffect(() => {
+    // Only resync from parent when the incoming `value` differs from what
+    // our current rows already emit. Without this guard, clicking "Add row"
+    // (which inserts an empty-key row) triggers an onChange → parent state
+    // update → effect → rows reset → empty row vanishes.
+    const emitted: Record<string, string> = {}
+    for (const row of rows)
+      if (row.key.trim()) emitted[row.key.trim()] = row.value
+    const sameKeys =
+      Object.keys(emitted).length === Object.keys(value).length &&
+      Object.keys(emitted).every((k) => emitted[k] === value[k])
+    if (sameKeys) return
     setRows(
       Object.entries(value).map(([k, v], i) => ({
         id: String(i),
