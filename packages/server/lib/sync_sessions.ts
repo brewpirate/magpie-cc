@@ -344,11 +344,12 @@ const FORK_BACKFILL_HEAD_BYTES = 8 * 1024
  *
  * Errors swallowed silently — the field is metadata, not load-bearing.
  */
-function backfillForkLineageIfMissing(
-  db: Database,
-  fullPath: string,
-  sessionId: string,
-): void {
+function backfillForkLineageIfMissing(opts: {
+  db: Database
+  fullPath: string
+  sessionId: string
+}): void {
+  const { db, fullPath, sessionId } = opts
   const needsBackfill = db
     .prepare(
       'SELECT 1 AS x FROM sessions WHERE session_id = ? AND forked_from_session_id IS NULL',
@@ -420,11 +421,12 @@ function backfillForkLineageIfMissing(
  * needs the full file because `gitBranch` values can appear on any
  * event. One-time cost per pre-007 session; subsequent syncs no-op.
  */
-function backfillGitBranchesIfMissing(
-  db: Database,
-  fullPath: string,
-  sessionId: string,
-): void {
+function backfillGitBranchesIfMissing(opts: {
+  db: Database
+  fullPath: string
+  sessionId: string
+}): void {
+  const { db, fullPath, sessionId } = opts
   const needsBackfill = db
     .prepare(
       `SELECT 1 AS x FROM sessions s
@@ -583,8 +585,8 @@ export async function syncSessions(
         // on `forked_from_session_id IS NULL`, so once a row is backfilled
         // (or a real root with no lineage), it never fires again.
         if (!mtimeChanged && offsetRow) {
-          backfillForkLineageIfMissing(db, fullPath, sessionId)
-          backfillGitBranchesIfMissing(db, fullPath, sessionId)
+          backfillForkLineageIfMissing({ db, fullPath, sessionId })
+          backfillGitBranchesIfMissing({ db, fullPath, sessionId })
           continue
         }
 
