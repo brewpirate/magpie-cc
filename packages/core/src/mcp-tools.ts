@@ -1,3 +1,7 @@
+/**
+ * The parts of an `mcp__<server>__<tool>` wire name. `tool` is the empty
+ * string (never null) for a bare `mcp__<server>` with no tool segment.
+ */
 export interface McpToolName {
   server: string
   tool: string
@@ -24,7 +28,7 @@ export function splitMcpToolName(name: string): McpToolName | null {
   if (!name.startsWith(MCP_PREFIX)) return null
   const segments = name.slice(MCP_PREFIX.length).split(MCP_SEGMENT_SEPARATOR)
   const server = segments[0] ?? ''
-  if (!server) return null
+  if (server === '') return null
   const tool = segments.slice(1).join(MCP_SEGMENT_SEPARATOR)
   return { server, tool }
 }

@@ -17,6 +17,7 @@ export const ModelPricingSchema = z.object({
   cacheRead: z.number(),
 })
 
+/** Per-MTok USD rate set for one model, inferred from {@link ModelPricingSchema}. */
 export type ModelPricing = z.infer<typeof ModelPricingSchema>
 
 /**
@@ -95,6 +96,12 @@ export function lookupModelPricing(model: string): ModelPricing | null {
   return MODEL_PRICING[canonicalizeModelId(model)] ?? null
 }
 
+/**
+ * Inputs to {@link computeModelCostUsd}. `model` is `null` when the source row
+ * carried no model id, which yields a `null` cost. Token fields are named after
+ * the Anthropic API usage fields; the `cacheCreateTokens` count is priced at
+ * the `cacheWrite` rate (see {@link ModelPricing}).
+ */
 export interface ComputeModelCostUsdOpts {
   model: string | null
   inputTokens: number
@@ -129,9 +136,9 @@ export function computeModelCostUsd(
     cacheCreateTokens,
     cacheReadTokens,
   } = opts
-  if (!model) return null
+  if (model === null || model === '') return null
   const pricing = lookupModelPricing(model)
-  if (!pricing) return null
+  if (pricing === null) return null
   const cost =
     (inputTokens * pricing.input +
       outputTokens * pricing.output +
