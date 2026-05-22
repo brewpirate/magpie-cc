@@ -27,8 +27,11 @@ export interface RelativeTimeOpts {
   justNowLabel?: string
   /**
    * Threshold below which {@link justNowLabel} is returned. Set to `0` to
-   * disable the "just now" tier so small deltas render as seconds (e.g.
-   * `'5s ago'`). Default `60_000`.
+   * skip the tier for non-negative deltas so small deltas render as seconds
+   * (e.g. `'5s ago'`). Negative deltas (future timestamps) always satisfy
+   * `deltaMs < threshold` and therefore always render as {@link justNowLabel}
+   * — pass a sentinel or guard upstream if "in the future" is a distinct
+   * case that needs different copy. Default `60_000`.
    */
   justNowThresholdMs?: number
   /** Suffix appended to numeric labels (e.g. `' ago'` or `''`). Default `' ago'`. */
