@@ -1,5 +1,6 @@
 import { createLogger } from '@helios/core'
 import type { ServerWebSocket, Subprocess } from 'bun'
+import { config } from '../config'
 
 const logger = createLogger('terminal')
 
@@ -21,7 +22,6 @@ type Session = {
 
 const BUFFER_MAX = 256 * 1024 // 256KB rolling output buffer for reattach replay
 const DISCONNECT_GRACE_MS = 10 * 60 * 1000 // keep PTY alive 10 min after WS disconnect
-const SHELL = process.env.SHELL ?? '/bin/bash'
 
 const sessions = new Map<string, Session>()
 
@@ -62,10 +62,10 @@ function spawnSession(sid: string): Session {
     ws: null,
     killTimer: null,
   }
-  s.proc = Bun.spawn([SHELL], {
-    cwd: process.env.HOME ?? '/',
+  s.proc = Bun.spawn([config.shell], {
+    cwd: config.terminalHome,
     env: {
-      ...process.env,
+      ...config.inheritEnv,
       TERM: 'xterm-256color',
       COLORTERM: 'truecolor',
       FORCE_COLOR: '3',

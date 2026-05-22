@@ -441,7 +441,7 @@ function TaskComposerSheet({
           </Select>
         </div>
         <div className="flex gap-6">
-          <label className="flex cursor-pointer items-center gap-2 text-sm text-foreground">
+          <label className="flex cursor-pointer items-center gap-2 text-foreground text-sm">
             <input
               type="checkbox"
               checked={requiresApproval}
@@ -451,7 +451,7 @@ function TaskComposerSheet({
             <span>Requires approval before running</span>
           </label>
           <label
-            className="flex cursor-pointer items-center gap-2 text-sm text-foreground"
+            className="flex cursor-pointer items-center gap-2 text-foreground text-sm"
             title="Runs the task but skips any destructive actions"
           >
             <input

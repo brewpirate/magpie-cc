@@ -24,11 +24,11 @@ import {
   readSync,
   statSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, sep as pathSep, resolve } from 'node:path'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { resolveEntry } from '../lib/diary_links'
 import { ErrorSchema } from '@helios/core'
+import { config } from '../config'
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -38,7 +38,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
  * takes precedence — tests use it to skip touching the real ~/.claude tree.
  */
 function diaryDir(): string {
-  return process.env.HELIOS_DIARY_DIR ?? join(homedir(), '.claude', 'diary')
+  return config.heliosDiaryDir
 }
 
 function ensureDir(): void {
@@ -458,7 +458,7 @@ export function diaryRouter(db: Database) {
     } else if (process.platform === 'linux') {
       launchers.push({ cmd: 'xdg-open', preArgs: [] })
     }
-    const editorEnv = process.env.EDITOR
+    const editorEnv = config.editor
     if (editorEnv) {
       const parsed = parseEditor(editorEnv)
       if (parsed) launchers.push(parsed)

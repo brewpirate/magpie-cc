@@ -24,7 +24,7 @@ export function EmptyState({
 }) {
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
-      <p className="text-sm text-muted-foreground">{message}</p>
+      <p className="text-muted-foreground text-sm">{message}</p>
       {detail && (
         <p className="mt-1 max-w-xs text-muted-foreground text-xs">{detail}</p>
       )}

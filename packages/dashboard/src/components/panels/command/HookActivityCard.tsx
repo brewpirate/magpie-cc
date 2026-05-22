@@ -72,17 +72,17 @@ export function HookActivityCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Hook Activity</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               {uniqueSessions > 0
                 ? `${uniqueSessions} session${uniqueSessions === 1 ? '' : 's'}`
                 : 'aggregated'}
             </p>
           </div>
           <div className="text-right">
-            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+            <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
               {totalFires.toLocaleString()}
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               fires
             </p>
           </div>

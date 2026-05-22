@@ -170,7 +170,7 @@ export function GitStatsCard({ events, branch }: GitStatsCardProps) {
             <div className="mt-4 space-y-1">
               <div className="font-semibold text-2xl text-foreground tabular-nums">
                 {stats.editOps.toLocaleString()}
-                <span className="ml-1.5 font-normal font-mono text-muted-foreground text-xs">
+                <span className="ml-1.5 font-mono font-normal text-muted-foreground text-xs">
                   edits
                 </span>
               </div>

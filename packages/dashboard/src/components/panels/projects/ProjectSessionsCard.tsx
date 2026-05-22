@@ -83,7 +83,7 @@ export function ProjectSessionsCard({
             <div className="text-right">
               <p
                 className={cn(
-                  'font-bold font-mono text-3xl leading-none tabular-nums',
+                  'font-bold font-mono text-3xl tabular-nums leading-none',
                   effectiveTokensTone(top.effective_tokens ?? 0),
                 )}
               >
@@ -105,19 +105,19 @@ export function ProjectSessionsCard({
             <table className="w-full caption-bottom border-separate border-spacing-0 text-xs tabular-nums">
               <thead>
                 <tr>
-                  <th className="sticky top-0 z-10 bg-card px-2 pb-2 text-left font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider">
+                  <th className="sticky top-0 z-10 bg-card px-2 pb-2 text-left font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider">
                     Session
                   </th>
-                  <th className="sticky top-0 z-10 hidden whitespace-nowrap bg-card px-2 pb-2 text-left font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider sm:table-cell">
+                  <th className="sticky top-0 z-10 hidden whitespace-nowrap bg-card px-2 pb-2 text-left font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider sm:table-cell">
                     Model
                   </th>
-                  <th className="sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 text-right font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider">
+                  <th className="sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 text-right font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider">
                     Effective
                   </th>
-                  <th className="sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 text-right font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider">
+                  <th className="sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 text-right font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider">
                     Outcome
                   </th>
-                  <th className="sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 text-right font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider">
+                  <th className="sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 text-right font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider">
                     When
                   </th>
                 </tr>

@@ -27,7 +27,7 @@ function StatTile({
       <span className="kicker">{label}</span>
       <p
         className={cn(
-          'mt-0.5 font-bold font-mono text-lg leading-none tabular-nums',
+          'mt-0.5 font-bold font-mono text-lg tabular-nums leading-none',
           tone ?? 'text-foreground',
         )}
       >
@@ -71,7 +71,7 @@ export function ProjectKpiStrip({
           <div className="text-right">
             <p
               className={cn(
-                'font-bold font-mono text-3xl leading-none tabular-nums',
+                'font-bold font-mono text-3xl tabular-nums leading-none',
                 effectiveTokensTone(data.effective_tokens),
               )}
             >

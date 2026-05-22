@@ -204,7 +204,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
     return c.json({ decisions }, 200)
   })
 
-  app.openapi(createDecision, async (c) => {
+  app.openapi(createDecision, (c) => {
     const { session_id, prompt } = c.req.valid('json')
     const inserted = execWrite(db, () =>
       insertDecision.one({
@@ -224,7 +224,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
     return c.json({ decision_id: existing.decision_id, created: false }, 200)
   })
 
-  app.openapi(answerDecision, async (c) => {
+  app.openapi(answerDecision, (c) => {
     const { id } = c.req.valid('param')
     const dec = findDecisionById.one({ decision_id: id })
     if (!dec) return c.json({ error: 'not found' }, 404)

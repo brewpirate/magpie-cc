@@ -123,7 +123,7 @@ function SessionEventsPage() {
           </div>
         )}
         {error && (
-          <div className="font-mono text-status-red text-sm">
+          <div className="font-mono text-sm text-status-red">
             Failed to load:{' '}
             {error instanceof Error ? error.message : String(error)}
           </div>

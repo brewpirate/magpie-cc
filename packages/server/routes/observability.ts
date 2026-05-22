@@ -12,6 +12,7 @@ import {
   ToolSequencesResponseSchema,
   TokenUsageResponseSchema,
 } from '@helios/core'
+import { config } from '../config'
 import { dateFilterFor, parseRange } from '../lib/daybucket'
 import { getCacheMetrics } from '../lib/queries/cache-metrics'
 import { CountRowSchema } from '../lib/queries/common'
@@ -584,8 +585,7 @@ export function observabilityRouter(db: Database) {
   })
 
   app.openapi(getPressure, (c) => {
-    const maxRetries =
-      parseInt(process.env.CLAUDE_CODE_MAX_RETRIES ?? '10', 10) || 10
+    const maxRetries = config.claudeCodeMaxRetries
     const exhausted = CountRowSchema.parse(
       db
         .prepare(

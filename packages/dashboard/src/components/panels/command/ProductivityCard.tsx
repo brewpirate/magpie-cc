@@ -104,15 +104,15 @@ export function ProductivityCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Productivity</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               {commits} commits · {prs} PRs
             </p>
           </div>
           <div className="text-right">
-            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+            <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
               {formatNumber(lines)}
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               lines of code
             </p>
           </div>

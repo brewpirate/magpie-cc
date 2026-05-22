@@ -54,7 +54,7 @@ export function CollapsibleSection({
         )}
         <span className="ml-2 flex-1 border-border border-t" />
       </CollapsiblePrimitive.Trigger>
-      <CollapsiblePrimitive.Content className="overflow-hidden data-[state=open]:animate-collapsible-down data-[state=closed]:animate-collapsible-up">
+      <CollapsiblePrimitive.Content className="overflow-hidden data-[state=closed]:animate-collapsible-up data-[state=open]:animate-collapsible-down">
         <div className="pt-2">{children}</div>
       </CollapsiblePrimitive.Content>
     </CollapsiblePrimitive.Root>

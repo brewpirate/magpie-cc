@@ -124,7 +124,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>By model</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               {visible.length} model{visible.length === 1 ? '' : 's'}
               {dominant && (
                 <>
@@ -138,10 +138,10 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
             </p>
           </div>
           <div className="text-right">
-            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+            <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
               {fmtTokens(totalEffective)}
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               effective tokens
             </p>
           </div>
@@ -174,10 +174,10 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="font-bold font-mono text-foreground text-lg leading-none tabular-nums">
+              <span className="font-bold font-mono text-foreground text-lg tabular-nums leading-none">
                 {visible.length}
               </span>
-              <span className="font-mono text-xs text-muted-foreground uppercase tracking-wider">
+              <span className="font-mono text-muted-foreground text-xs uppercase tracking-wider">
                 models
               </span>
             </div>
@@ -213,7 +213,7 @@ export function TokensByModel({ query }: { query: TokensQuery }) {
                     }}
                   />
                 </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-0 font-mono text-xs text-muted-foreground">
+                <div className="flex flex-wrap gap-x-3 gap-y-0 font-mono text-muted-foreground text-xs">
                   <span>{fmtTokens(row.effective_tokens)} eff</span>
                   <span>{fmtTokens(row.tokens)} raw</span>
                   {row.cost_usd != null && <span>{fmtCost(row.cost_usd)}</span>}

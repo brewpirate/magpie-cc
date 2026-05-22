@@ -51,7 +51,7 @@ function CustomTooltip({
   if (!point) return null
   return (
     <ChartTooltip>
-      <p className="mb-1 font-mono text-xs text-muted-foreground">
+      <p className="mb-1 font-mono text-muted-foreground text-xs">
         {label}
         {point.is_spike && (
           <span className="ml-2 rounded-sm bg-status-amber/15 px-1.5 py-0.5 text-status-amber">
@@ -121,7 +121,7 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Cache leverage</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               Hit rate = cache_read / (cache_read + input) · spikes =
               cache_create &gt;3× median
               {data.create_spikes.length > 0 && (
@@ -139,14 +139,14 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
           <div className="text-right">
             <p
               className={cn(
-                'font-bold font-mono text-3xl leading-none tabular-nums',
+                'font-bold font-mono text-3xl tabular-nums leading-none',
                 hitRateTone(avgHitRate),
               )}
             >
               {avgHitRate.toFixed(1)}
               <span className="text-muted-foreground text-xl">%</span>
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               avg hit rate
             </p>
           </div>
@@ -178,7 +178,7 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
         )}
       </CardHeader>
       {chartData.length === 0 ? (
-        <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
+        <div className="flex h-48 items-center justify-center text-muted-foreground text-sm">
           No data
         </div>
       ) : (

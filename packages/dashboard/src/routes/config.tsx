@@ -160,7 +160,7 @@ function TotpSection({
             <p className="mb-1 text-muted-foreground text-xs">
               Or paste this secret:
             </p>
-            <code className="block break-all rounded bg-muted px-2 py-1 font-mono text-xs text-foreground">
+            <code className="block break-all rounded bg-muted px-2 py-1 font-mono text-foreground text-xs">
               {pending.secret}
             </code>
           </div>
@@ -505,7 +505,7 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
           type="button"
           onClick={onClose}
           disabled={importAccount.isPending}
-          className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className="rounded-lg px-4 py-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground"
         >
           Cancel
         </button>
@@ -620,7 +620,7 @@ function EditAccountModal({
           type="button"
           onClick={onClose}
           disabled={patchAccount.isPending}
-          className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+          className="rounded-lg px-4 py-1.5 text-muted-foreground text-sm transition-colors hover:text-foreground"
         >
           Cancel
         </button>
@@ -874,9 +874,9 @@ function LoggingSettingsSection() {
             type="checkbox"
             checked={debugEnabled}
             onChange={(e) => setDebugEnabled(e.target.checked)}
-            className="h-4 w-4 rounded border-border primary-primary"
+            className="primary-primary h-4 w-4 rounded border-border"
           />
-          <span className="text-sm text-foreground">Debug mode</span>
+          <span className="text-foreground text-sm">Debug mode</span>
         </label>
         <p className="text-muted-foreground text-xs">
           Logs raw OTLP payloads at debug level on every ingest. Takes effect

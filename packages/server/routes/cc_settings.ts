@@ -9,17 +9,14 @@ import {
   unlinkSync,
   writeFileSync,
 } from 'fs'
-import { homedir } from 'os'
 import { dirname, join } from 'path'
 import { ErrorSchema, OkSchema } from '@helios/core'
+import { config } from '../config'
 
 const MAX_BACKUPS = 10
 
 function settingsPath(): string {
-  return (
-    process.env.CLAUDE_SETTINGS_PATH ??
-    join(homedir(), '.claude', 'settings.json')
-  )
+  return config.claudeSettingsPath
 }
 
 function backupDir(): string {

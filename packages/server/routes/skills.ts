@@ -125,7 +125,7 @@ export function skillsRouter(db: Database) {
 
   app.openapi(postSkillsSync, (c) => c.json({ synced: syncSkills(db) }, 200))
 
-  app.openapi(patchSkillAutonomy, async (c) => {
+  app.openapi(patchSkillAutonomy, (c) => {
     const { name } = c.req.valid('param')
     const { autonomy_level } = c.req.valid('json')
     if (!skillExists.one({ name })) return c.json({ error: 'not found' }, 404)

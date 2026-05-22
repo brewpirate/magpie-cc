@@ -77,7 +77,7 @@ export function ProjectMemoryCard({ hash }: { hash: string }) {
   }
 
   const saveMutation = useMutation({
-    mutationFn: async (state: EditorState) => {
+    mutationFn: (state: EditorState) => {
       if (state.filename === null) {
         return api.projectMemoryCreate(hash, {
           name: state.name,
@@ -429,24 +429,24 @@ function MemoryViewer({
           </span>
         )}
       </div>
-      <div className="text-sm text-foreground leading-relaxed">
+      <div className="text-foreground text-sm leading-relaxed">
         {detail.body.length > 0 ? (
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
               p: ({ children }) => <p className="my-1.5">{children}</p>,
               h1: ({ children }) => (
-                <h1 className="mb-1.5 mt-3 font-semibold text-base text-foreground">
+                <h1 className="mt-3 mb-1.5 font-semibold text-base text-foreground">
                   {children}
                 </h1>
               ),
               h2: ({ children }) => (
-                <h2 className="mb-1.5 mt-3 font-semibold text-sm text-foreground">
+                <h2 className="mt-3 mb-1.5 font-semibold text-foreground text-sm">
                   {children}
                 </h2>
               ),
               h3: ({ children }) => (
-                <h3 className="mb-1 mt-2 font-semibold text-sm text-muted-foreground">
+                <h3 className="mt-2 mb-1 font-semibold text-muted-foreground text-sm">
                   {children}
                 </h3>
               ),
@@ -477,10 +477,10 @@ function MemoryViewer({
                 </strong>
               ),
               em: ({ children }) => (
-                <em className="italic text-muted-foreground">{children}</em>
+                <em className="text-muted-foreground italic">{children}</em>
               ),
               blockquote: ({ children }) => (
-                <blockquote className="my-2 border-border border-l-2 pl-3 italic text-muted-foreground">
+                <blockquote className="my-2 border-border border-l-2 pl-3 text-muted-foreground italic">
                   {children}
                 </blockquote>
               ),
@@ -527,7 +527,7 @@ function MemoryViewer({
             {detail.body}
           </ReactMarkdown>
         ) : (
-          <p className="italic text-muted-foreground">No body content</p>
+          <p className="text-muted-foreground italic">No body content</p>
         )}
       </div>
       <p className="text-muted-foreground text-xs">{detail.filename}</p>
@@ -572,7 +572,7 @@ function MemoryRow({
         onClick={onView}
         className="min-w-0 flex-1 text-left"
       >
-        <p className="truncate text-sm text-foreground hover:text-primary">
+        <p className="truncate text-foreground text-sm hover:text-primary">
           {item.name || item.filename}
         </p>
         {item.description.length > 0 && (

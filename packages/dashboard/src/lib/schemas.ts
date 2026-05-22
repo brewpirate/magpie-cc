@@ -9,9 +9,10 @@ import {
 } from '@helios/core'
 
 export {
-  SignalLabelJudgmentSchema,
   type SignalLabelJudgment,
+  SignalLabelJudgmentSchema,
 } from '@helios/core'
+
 import { z } from 'zod'
 
 export type {

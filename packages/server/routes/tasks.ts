@@ -245,7 +245,7 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
     return c.json({ total, tasks }, 200)
   })
 
-  app.openapi(createTask, async (c) => {
+  app.openapi(createTask, (c) => {
     const {
       title,
       prompt,

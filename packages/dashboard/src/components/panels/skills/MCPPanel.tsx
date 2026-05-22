@@ -117,7 +117,7 @@ function ServerRow({
           size={14}
           className={`shrink-0 text-muted-foreground transition-transform duration-200 ${open ? 'rotate-90' : ''}`}
         />
-        <span className="flex-1 truncate font-mono text-sm text-foreground">
+        <span className="flex-1 truncate font-mono text-foreground text-sm">
           {server.server}
         </span>
         <span className="mr-2 font-mono text-muted-foreground text-xs">

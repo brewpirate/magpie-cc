@@ -1,10 +1,10 @@
 import type { Database } from 'bun:sqlite'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { createLogger, ForkedFromSchema, SessionRowSchema } from '@helios/core'
 import { z } from 'zod'
 import { execWrite } from 'zqlite'
+import { config } from '../config'
 import { getDb } from '../db'
 import { CountRowSchema } from './queries/common'
 
@@ -21,7 +21,6 @@ const SessionGateRowSchema = z.object({
 const logger = createLogger('sync-sessions')
 
 const TEN_MINUTES_MS = 10 * 60 * 1000
-const DEFAULT_PROJECTS_PATH = join(homedir(), '.claude', 'projects')
 
 const SyncErrorSchema = z.object({
   file: z.string(),
@@ -733,10 +732,7 @@ function backfillLifecycleCountsIfMissing(opts: {
  * Per-file errors (parse failures, write failures) are collected into the
  * result rather than aborting the whole sync.
  */
-export async function syncSessions(
-  db: Database,
-  _once = false,
-): Promise<SyncResult> {
+export function syncSessions(db: Database, _once = false): SyncResult {
   const result: SyncResult = {
     sessionsSynced: 0,
     tokenRecordsSynced: 0,
@@ -745,12 +741,7 @@ export async function syncSessions(
     errors: [],
   }
 
-  const projectsPath = resolve(
-    (process.env.CC_CLAUDE_PROJECTS ?? DEFAULT_PROJECTS_PATH).replace(
-      '~',
-      homedir(),
-    ),
-  )
+  const projectsPath = resolve(config.claudeProjectsDir)
 
   let projectDirs: string[]
   try {

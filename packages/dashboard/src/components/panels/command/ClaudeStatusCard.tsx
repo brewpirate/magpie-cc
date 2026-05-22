@@ -82,7 +82,7 @@ function StatusComponentList({
           key={component.id}
           className="flex items-center justify-between gap-2"
         >
-          <span className="min-w-0 truncate text-xs text-muted-foreground">
+          <span className="min-w-0 truncate text-muted-foreground text-xs">
             {component.name}
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
@@ -92,7 +92,7 @@ function StatusComponentList({
                 componentStatusDot(component.status),
               )}
             />
-            <span className="font-mono text-xs text-muted-foreground">
+            <span className="font-mono text-muted-foreground text-xs">
               {component.status.replace(/_/g, ' ')}
             </span>
           </div>

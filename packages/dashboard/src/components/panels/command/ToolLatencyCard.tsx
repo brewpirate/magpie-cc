@@ -45,7 +45,7 @@ function SortHeader({
   return (
     <th
       className={cn(
-        'sticky top-0 z-10 whitespace-nowrap bg-card pb-2 font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider',
+        'sticky top-0 z-10 whitespace-nowrap bg-card pb-2 font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider',
         align === 'right' ? 'pl-3 text-right' : 'w-full text-left',
       )}
     >
@@ -143,7 +143,7 @@ export function ToolLatencyCard({
         <div className="flex items-baseline justify-between gap-3">
           <CardTitle>Tool Latency</CardTitle>
           {summary && (
-            <div className="flex items-center gap-4 font-mono text-xs text-muted-foreground">
+            <div className="flex items-center gap-4 font-mono text-muted-foreground text-xs">
               <span>
                 <span className="text-foreground">{summary.toolCount}</span>{' '}
                 tools
@@ -166,7 +166,7 @@ export function ToolLatencyCard({
           )}
         </div>
         {summary?.slowest && (
-          <p className="font-mono text-xs text-muted-foreground">
+          <p className="font-mono text-muted-foreground text-xs">
             slowest p95:{' '}
             <span className="text-foreground">
               {cleanToolName(summary.slowest.tool_name).display}

@@ -40,14 +40,14 @@ function SparkTooltip({
   if (!row) return null
   return (
     <ChartTooltip>
-      <p className="font-mono text-xs text-muted-foreground">
+      <p className="font-mono text-muted-foreground text-xs">
         {formatShortDate(row.date)}
       </p>
       <div className="mt-1 flex items-baseline gap-2 font-mono">
         <span className={ratioTone(row.hit_rate)}>
           {(row.hit_rate * 100).toFixed(1)}%
         </span>
-        <span className="text-xs text-muted-foreground">
+        <span className="text-muted-foreground text-xs">
           {fmtBigInt(row.billable_tokens)} tokens
         </span>
       </div>
@@ -92,7 +92,7 @@ export function CacheEfficiencyCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <CardTitle>Cache Efficiency</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               {fmtBigInt(billable)} billable tokens
               {cache.low_sample && (
                 <span className="ml-1 text-status-amber">· low sample</span>
@@ -102,14 +102,14 @@ export function CacheEfficiencyCard({ range }: { range: Range }) {
           <div className="text-right">
             <p
               className={cn(
-                'font-bold font-mono text-3xl leading-none tabular-nums',
+                'font-bold font-mono text-3xl tabular-nums leading-none',
                 ratioTone(cache.hit_rate),
               )}
             >
               {hitPct}
               <span className="text-muted-foreground text-xl">%</span>
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               hit rate
             </p>
           </div>
