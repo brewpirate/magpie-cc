@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 
-import { projectFolder } from '../src/lib/format'
+import { projectFolder, relativeTime } from '../src/lib/format'
 
 describe('projectFolder', () => {
   test('returns the leaf folder name from an absolute path', () => {
@@ -30,3 +30,92 @@ describe('projectFolder', () => {
     expect(projectFolder('/a/b/c/d/e')).toBe('e')
   })
 })
+
+const SECOND = 1_000
+const MINUTE = 60 * SECOND
+const HOUR = 60 * MINUTE
+const DAY = 24 * HOUR
+
+describe('relativeTime', () => {
+  test('returns the default zeroLabel for null and undefined', () => {
+    expect(relativeTime(null)).toBe('—')
+    expect(relativeTime(undefined)).toBe('—')
+  })
+
+  test('returns a custom zeroLabel when provided', () => {
+    expect(relativeTime(null, { zeroLabel: 'never' })).toBe('never')
+  })
+
+  test('returns justNowLabel for deltas below the default threshold', () => {
+    expect(relativeTime(0)).toBe('just now')
+    expect(relativeTime(30 * SECOND)).toBe('just now')
+    expect(relativeTime(MINUTE - 1)).toBe('just now')
+  })
+
+  test('formats seconds when justNowThresholdMs is 0', () => {
+    expect(relativeTime(5 * SECOND, { justNowThresholdMs: 0 })).toBe('5s ago')
+    expect(relativeTime(0, { justNowThresholdMs: 0 })).toBe('0s ago')
+  })
+
+  test('formats minutes, hours, and days at the default tier boundaries', () => {
+    expect(relativeTime(MINUTE)).toBe('1m ago')
+    expect(relativeTime(5 * MINUTE)).toBe('5m ago')
+    expect(relativeTime(HOUR)).toBe('1h ago')
+    expect(relativeTime(3 * HOUR)).toBe('3h ago')
+    expect(relativeTime(DAY)).toBe('1d ago')
+    expect(relativeTime(2 * DAY)).toBe('2d ago')
+  })
+
+  test('maxUnit:"hour" renders multi-day deltas in hours', () => {
+    expect(relativeTime(2 * DAY, { maxUnit: 'hour' })).toBe('48h ago')
+  })
+
+  test('maxUnit:"minute" renders multi-hour deltas in minutes', () => {
+    expect(relativeTime(2 * HOUR, { maxUnit: 'minute' })).toBe('120m ago')
+  })
+
+  test('omits the suffix when empty', () => {
+    expect(
+      relativeTime(5 * SECOND, { suffix: '', justNowThresholdMs: 0 }),
+    ).toBe('5s')
+    expect(relativeTime(2 * MINUTE, { suffix: '' })).toBe('2m')
+  })
+
+  test('SystemHealthStrip combo (maxUnit hour, default just-now)', () => {
+    expect(relativeTime(30 * SECOND, { maxUnit: 'hour' })).toBe('just now')
+    expect(relativeTime(5 * MINUTE, { maxUnit: 'hour' })).toBe('5m ago')
+    expect(relativeTime(2 * DAY, { maxUnit: 'hour' })).toBe('48h ago')
+  })
+
+  test('ClaudeStatusCard combo (never / just now <5s / max minute)', () => {
+    const opts = {
+      zeroLabel: 'never',
+      justNowThresholdMs: 5 * SECOND,
+      maxUnit: 'minute' as const,
+    }
+    expect(relativeTime(null, opts)).toBe('never')
+    expect(relativeTime(3 * SECOND, opts)).toBe('just now')
+    expect(relativeTime(10 * SECOND, opts)).toBe('10s ago')
+    expect(relativeTime(3 * HOUR, opts)).toBe('180m ago')
+  })
+
+  test('TopSessionsTable combo (no suffix, no just-now tier)', () => {
+    const opts = { suffix: '', justNowThresholdMs: 0 }
+    expect(relativeTime(null, opts)).toBe('—')
+    expect(relativeTime(5 * SECOND, opts)).toBe('5s')
+    expect(relativeTime(5 * MINUTE, opts)).toBe('5m')
+    expect(relativeTime(5 * HOUR, opts)).toBe('5h')
+    expect(relativeTime(5 * DAY, opts)).toBe('5d')
+  })
+
+  test('negative deltas (future timestamps) always hit the just-now tier', () => {
+    // Documented edge case: deltaMs < justNowThresholdMs is true for any
+    // negative delta regardless of threshold, including threshold = 0.
+    expect(relativeTime(-1)).toBe('just now')
+    expect(relativeTime(-1, { justNowThresholdMs: 0 })).toBe('just now')
+    expect(relativeTime(-1_000_000, { justNowLabel: 'in the future' })).toBe(
+      'in the future',
+    )
+  })
+})
+

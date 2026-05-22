@@ -7,16 +7,80 @@ import { splitMcpToolName } from '@helios/core'
 /**
  * Formats a timestamp as a human-readable relative time string.
  *
+ * Thin convenience over {@link relativeTime} for callers that already hold an
+ * ISO string. New code with non-default copy or non-ISO inputs should call
+ * {@link relativeTime} directly.
+ *
  * @param ts - ISO timestamp string or null
  * @returns Relative time string like "5m ago" or an em dash for null input
  */
 export function relTime(ts: string | null): string {
-  if (!ts) return '—'
-  const d = Date.now() - new Date(ts).getTime()
-  if (d < 60_000) return `${Math.floor(d / 1000)}s ago`
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)}m ago`
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h ago`
-  return `${Math.floor(d / 86_400_000)}d ago`
+  return relativeTime(ts ? Date.now() - new Date(ts).getTime() : null, {
+    justNowThresholdMs: 0,
+  })
+}
+
+export interface RelativeTimeOpts {
+  /** Label returned when `deltaMs` is null or undefined. Default `'—'`. */
+  zeroLabel?: string
+  /** Label returned when `deltaMs < justNowThresholdMs`. Default `'just now'`. */
+  justNowLabel?: string
+  /**
+   * Threshold below which {@link justNowLabel} is returned. Set to `0` to
+   * skip the tier for non-negative deltas so small deltas render as seconds
+   * (e.g. `'5s ago'`). Negative deltas (future timestamps) always satisfy
+   * `deltaMs < threshold` and therefore always render as {@link justNowLabel}
+   * — pass a sentinel or guard upstream if "in the future" is a distinct
+   * case that needs different copy. Default `60_000`.
+   */
+  justNowThresholdMs?: number
+  /** Suffix appended to numeric labels (e.g. `' ago'` or `''`). Default `' ago'`. */
+  suffix?: string
+  /**
+   * Largest unit to use. With `maxUnit: 'hour'`, a 2-day delta renders as
+   * `'48h ago'` instead of `'2d ago'`. Default `'day'`.
+   */
+  maxUnit?: 'second' | 'minute' | 'hour' | 'day'
+}
+
+/**
+ * Format a "X ago"-style relative time string from a millisecond delta, with
+ * each label customizable so call sites can preserve their exact copy.
+ *
+ * Designed to unify the variant inline reimplementations across the dashboard
+ * (#192 F2): some sites take ISO inputs, others take `Date.getTime()` deltas;
+ * some show `'just now'`, others show `'never'`; some omit the `' ago'`
+ * suffix entirely. Callers compute the delta themselves and pass `null` to
+ * mean "absent" (e.g. `lastChecked === 0`) so the helper never has to guess
+ * which sentinel value means "no data yet."
+ *
+ * @param deltaMs - Milliseconds since the event, or null/undefined for "absent"
+ * @param opts - Optional label/threshold overrides
+ * @returns Formatted string honoring the caller's copy and unit cap
+ */
+export function relativeTime(
+  deltaMs: number | null | undefined,
+  opts?: RelativeTimeOpts,
+): string {
+  const {
+    zeroLabel = '—',
+    justNowLabel = 'just now',
+    justNowThresholdMs = 60_000,
+    suffix = ' ago',
+    maxUnit = 'day',
+  } = opts ?? {}
+  if (deltaMs == null) return zeroLabel
+  if (deltaMs < justNowThresholdMs) return justNowLabel
+  if (maxUnit === 'second' || deltaMs < MS_PER_MINUTE) {
+    return `${Math.floor(deltaMs / MS_PER_SECOND)}s${suffix}`
+  }
+  if (maxUnit === 'minute' || deltaMs < MS_PER_HOUR) {
+    return `${Math.floor(deltaMs / MS_PER_MINUTE)}m${suffix}`
+  }
+  if (maxUnit === 'hour' || deltaMs < MS_PER_DAY) {
+    return `${Math.floor(deltaMs / MS_PER_HOUR)}h${suffix}`
+  }
+  return `${Math.floor(deltaMs / MS_PER_DAY)}d${suffix}`
 }
 
 /**
@@ -88,6 +152,7 @@ export function fmtMs(ms: number | null | undefined): string {
 const MS_PER_SECOND = 1_000
 const MS_PER_MINUTE = 60 * MS_PER_SECOND
 export const MS_PER_HOUR = 60 * MS_PER_MINUTE
+const MS_PER_DAY = 24 * MS_PER_HOUR
 
 /**
  * Formats a millisecond duration with minute/second breakdown for values
