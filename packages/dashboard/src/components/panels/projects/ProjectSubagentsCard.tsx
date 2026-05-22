@@ -44,7 +44,7 @@ export function ProjectSubagentsCard({
             </p>
           </div>
           <div className="text-right">
-            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+            <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
               {totalCount}
             </p>
             <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
@@ -70,7 +70,7 @@ export function ProjectSubagentsCard({
                 >
                   {row.agent_type}
                 </span>
-                <span className="shrink-0 tabular-nums text-foreground">
+                <span className="shrink-0 text-foreground tabular-nums">
                   {row.count}×
                 </span>
               </div>

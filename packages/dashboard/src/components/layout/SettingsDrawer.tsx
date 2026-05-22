@@ -90,7 +90,7 @@ export function SettingsDrawer({
               <AccountAvatar label={displayName ?? displayEmail} />
               <div className="min-w-0 flex-1">
                 {displayName && displayName !== displayEmail && (
-                  <p className="truncate text-sm text-foreground">
+                  <p className="truncate text-foreground text-sm">
                     {displayName}
                   </p>
                 )}
@@ -126,7 +126,7 @@ export function SettingsDrawer({
                     <div className="flex min-w-0 items-center gap-2.5">
                       <AccountAvatar label={label} />
                       <div className="min-w-0">
-                        <p className="truncate text-sm text-foreground">
+                        <p className="truncate text-foreground text-sm">
                           {label}
                         </p>
                         {account.description && (

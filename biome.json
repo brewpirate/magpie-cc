@@ -53,22 +53,27 @@
         "noUselessTernary": "error",
         "noUselessTypeConstraint": "error",
         "noExcessiveNestedTestSuites": "error",
-        "useSimplifiedLogicExpression": "error"
+        "useSimplifiedLogicExpression": "error",
+        "useMaxParams": "error"
       },
       "recommended": true,
       "suspicious": {
         "noConsole": "warn",
-        "noUnknownAtRules": "error"
+        "noUnknownAtRules": "error",
+        "useAwait": "error"
       },
       "style": {
         "noNestedTernary": "error",
         "useNodejsImportProtocol": "off",
         "useNumericSeparators": "error",
-        "useThrowOnlyError": "error"
+        "useThrowOnlyError": "error",
+        "noProcessEnv": "error",
+        "useThrowNewError": "error"
       },
       "nursery": {
-        "useSortedClasses": "off",
-        "noFloatingPromises": "error"
+        "useSortedClasses": "error",
+        "noFloatingPromises": "error",
+        "useExhaustiveSwitchCases": "error"
       },
       "performance": {
         "noReExportAll": "error"
@@ -80,12 +85,29 @@
       "includes": [
         "**/scripts/*.ts",
         "packages/server/index.ts",
+        "packages/server/config.ts",
         "packages/*/examples/*.ts"
       ],
       "linter": {
         "rules": {
           "suspicious": {
             "noConsole": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/server/config.ts",
+        "packages/server/scripts/**",
+        "packages/dashboard/scripts/**",
+        "packages/dashboard/playwright.config.ts",
+        "packages/core/src/logger/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noProcessEnv": "off"
           }
         }
       }

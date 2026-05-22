@@ -253,7 +253,7 @@ export function SchedulesCard() {
                 className="flex items-center gap-3 rounded-lg border border-border/50 bg-muted px-3 py-2.5"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm text-foreground">{s.title}</p>
+                  <p className="truncate text-foreground text-sm">{s.title}</p>
                   <p className="font-mono text-muted-foreground text-xs">
                     {s.cron} · next {relTime(s.next_fire_at)}
                   </p>

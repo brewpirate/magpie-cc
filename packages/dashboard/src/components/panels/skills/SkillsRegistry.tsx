@@ -31,7 +31,7 @@ function SkillRow({
   return (
     <div className="flex items-start gap-3 border-border/40 border-b py-3 last:border-0">
       <div className="min-w-0 flex-1">
-        <p className="truncate font-mono text-sm text-foreground">
+        <p className="truncate font-mono text-foreground text-sm">
           {skill.name}
         </p>
         {skill.description && (

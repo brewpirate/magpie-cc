@@ -200,7 +200,7 @@ function SortHeader({ col, current, onSort }: SortHeaderProps) {
   return (
     <th
       className={cn(
-        'sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider',
+        'sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider',
         col.align === 'right' ? 'text-right' : 'text-left',
         isActive && 'text-foreground',
       )}
@@ -249,7 +249,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
           <div className="flex items-start justify-between gap-3">
             <div>
               <CardTitle>Top sessions</CardTitle>
-              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              <p className="mt-0.5 font-mono text-muted-foreground text-xs">
                 {data
                   ? `${data.total.toLocaleString()} sessions · sorted by ${sort}`
                   : 'loading…'}
@@ -268,13 +268,13 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
               <div className="text-right">
                 <p
                   className={cn(
-                    'font-bold font-mono text-3xl leading-none tabular-nums',
+                    'font-bold font-mono text-3xl tabular-nums leading-none',
                     effectiveTokensTone(top.effective_tokens),
                   )}
                 >
                   {fmtTokens(top.effective_tokens)}
                 </p>
-                <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+                <p className="mt-0.5 font-mono text-muted-foreground text-xs">
                   top session eff
                 </p>
               </div>
@@ -297,16 +297,16 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
               <table className="w-full caption-bottom border-separate border-spacing-0 text-xs tabular-nums">
                 <thead>
                   <tr>
-                    <th className="sticky top-0 z-10 bg-card px-2 pb-2 text-left font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider">
+                    <th className="sticky top-0 z-10 bg-card px-2 pb-2 text-left font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider">
                       Title / CWD
                     </th>
-                    <th className="sticky top-0 z-10 hidden whitespace-nowrap bg-card px-2 pb-2 text-left font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider sm:table-cell">
+                    <th className="sticky top-0 z-10 hidden whitespace-nowrap bg-card px-2 pb-2 text-left font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider sm:table-cell">
                       Model
                     </th>
-                    <th className="sticky top-0 z-10 hidden whitespace-nowrap bg-card px-2 pb-2 text-right font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider lg:table-cell">
+                    <th className="sticky top-0 z-10 hidden whitespace-nowrap bg-card px-2 pb-2 text-right font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider lg:table-cell">
                       Cache ROI
                     </th>
-                    <th className="sticky top-0 z-10 hidden whitespace-nowrap bg-card px-2 pb-2 text-right font-mono font-medium text-muted-foreground text-xs uppercase tracking-wider lg:table-cell">
+                    <th className="sticky top-0 z-10 hidden whitespace-nowrap bg-card px-2 pb-2 text-right font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider lg:table-cell">
                       Output %
                     </th>
                     {COLS.map((col) => (
@@ -343,7 +343,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
                         className={cn(
                           'cursor-pointer transition-colors hover:bg-muted/40',
                           zebra && 'bg-background/40',
-                          isTop && 'ring-1 ring-inset ring-primary/20',
+                          isTop && 'ring-1 ring-primary/20 ring-inset',
                         )}
                       >
                         <td className="max-w-xs px-2 py-1.5 align-top">

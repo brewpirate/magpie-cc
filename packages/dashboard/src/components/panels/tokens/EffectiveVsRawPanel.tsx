@@ -42,7 +42,7 @@ function CustomTooltip({
   if (!point) return null
   return (
     <ChartTooltip>
-      <p className="mb-1 font-mono text-xs text-muted-foreground">{label}</p>
+      <p className="mb-1 font-mono text-muted-foreground text-xs">{label}</p>
       <div className="space-y-0.5 font-mono">
         <div className="flex items-center gap-2">
           <span className="size-1.5 rounded-sm bg-secondary" />
@@ -121,18 +121,18 @@ export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Effective vs raw</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               Effective = input + output + cache_create. Gap = cache_read saved.
             </p>
           </div>
           <div className="text-right">
             <p
-              className={`font-bold font-mono text-3xl leading-none tabular-nums ${savingsTone(overallSavingsPct)}`}
+              className={`font-bold font-mono text-3xl tabular-nums leading-none ${savingsTone(overallSavingsPct)}`}
             >
               {overallSavingsPct.toFixed(0)}
               <span className="text-muted-foreground text-xl">%</span>
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               cache savings
             </p>
           </div>
@@ -169,7 +169,7 @@ export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
         )}
       </CardHeader>
       {chartData.length === 0 ? (
-        <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
+        <div className="flex h-48 items-center justify-center text-muted-foreground text-sm">
           No data
         </div>
       ) : (

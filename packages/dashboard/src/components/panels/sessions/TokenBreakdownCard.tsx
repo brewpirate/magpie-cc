@@ -277,7 +277,7 @@ export function TokenBreakdownCard({
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
-        <div className="relative mx-auto h-[180px] w-[180px] md:mx-0">
+        <div className="relative mx-auto h-45 w-45 md:mx-0">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
               <Pie
@@ -302,7 +302,7 @@ export function TokenBreakdownCard({
             </PieChart>
           </ResponsiveContainer>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-bold font-mono text-2xl text-foreground leading-none tabular-nums">
+            <span className="font-bold font-mono text-2xl text-foreground tabular-nums leading-none">
               {fmtCost(headlineCost)}
             </span>
             <span className="mt-0.5 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">

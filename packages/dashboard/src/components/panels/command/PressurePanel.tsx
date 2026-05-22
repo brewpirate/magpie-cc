@@ -109,7 +109,7 @@ function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
         <span className="font-mono text-foreground text-xs">
           {relativeTime(row.timestamp)}
         </span>
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="font-mono text-muted-foreground text-xs">
           {formatClock(row.timestamp)}
         </span>
       </div>
@@ -120,7 +120,7 @@ function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
         >
           {label}
         </span>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-0 font-mono text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-0 font-mono text-muted-foreground text-xs">
           {row.tool_name && <span>tool: {row.tool_name}</span>}
           {model && <span>{model}</span>}
           {row.speed && row.speed !== 'normal' && <span>{row.speed}</span>}
@@ -140,7 +140,7 @@ function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
           )}
           {row.attempt_count != null && (
             <span
-              className="rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-xs text-muted-foreground"
+              className="rounded-md border border-border bg-muted/40 px-1.5 py-0.5 font-mono text-muted-foreground text-xs"
               title="retry attempts"
             >
               ×{row.attempt_count}
@@ -149,7 +149,7 @@ function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
         </div>
         {!hasMeta && (
           <span
-            className="font-mono text-xs text-muted-foreground"
+            className="font-mono text-muted-foreground text-xs"
             title="OTEL emitter did not include status_code, attempt_count, or tool_name for this event"
           >
             no detail
@@ -242,7 +242,7 @@ export function PressurePanel({ range }: { range: Range }) {
             <div className="rounded-card border border-border bg-muted/20 p-3">
               <div className="mb-2 flex items-baseline justify-between">
                 <p className="kicker">Recent API errors</p>
-                <p className="font-mono text-xs text-muted-foreground">
+                <p className="font-mono text-muted-foreground text-xs">
                   showing {errors.length} most recent
                 </p>
               </div>

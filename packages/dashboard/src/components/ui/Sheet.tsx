@@ -26,20 +26,20 @@ export function Sheet({
       }}
     >
       <SheetPrimitive.Portal>
-        <SheetPrimitive.Overlay className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0" />
+        <SheetPrimitive.Overlay className="data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 fixed inset-0 z-50 bg-black/50 backdrop-blur-sm data-[state=closed]:animate-out data-[state=open]:animate-in" />
         <SheetPrimitive.Content
           aria-describedby={undefined}
           style={{ width }}
           className={cn(
             'fixed inset-y-0 right-0 z-50 flex h-full flex-col border-border border-l bg-card',
             'transition ease-in-out',
-            'data-[state=open]:animate-in data-[state=closed]:animate-out',
+            'data-[state=closed]:animate-out data-[state=open]:animate-in',
             'data-[state=closed]:slide-out-to-right data-[state=open]:slide-in-from-right',
             'data-[state=closed]:duration-300 data-[state=open]:duration-500',
           )}
         >
           <div className="flex shrink-0 items-center justify-between border-border border-b px-6 py-4">
-            <SheetPrimitive.Title className="font-semibold text-sm text-foreground">
+            <SheetPrimitive.Title className="font-semibold text-foreground text-sm">
               {title}
             </SheetPrimitive.Title>
             <SheetPrimitive.Close className="rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus:outline-none focus:ring-2 focus:ring-primary/50">

@@ -62,21 +62,21 @@ export function CompactionCliffPanel({ query }: { query: TokensQuery }) {
         <TableBody>
           {data.sessions.map((session) => (
             <TableRow key={session.session_id}>
-              <TableCell className="max-w-48 truncate font-mono text-xs text-muted-foreground">
+              <TableCell className="max-w-48 truncate font-mono text-muted-foreground text-xs">
                 {session.title ?? shortId(session.session_id)}
               </TableCell>
               <TableCell className="text-right">
-                <span className="inline-flex items-center rounded-full bg-status-amber/20 px-2 py-0.5 text-xs font-medium text-status-amber">
+                <span className="inline-flex items-center rounded-full bg-status-amber/20 px-2 py-0.5 font-medium text-status-amber text-xs">
                   {session.compaction_count}×
                 </span>
               </TableCell>
-              <TableCell className="text-right font-mono text-xs text-muted-foreground">
+              <TableCell className="text-right font-mono text-muted-foreground text-xs">
                 {fmtTokens(session.total_tokens)}
               </TableCell>
-              <TableCell className="text-right font-mono text-xs text-foreground">
+              <TableCell className="text-right font-mono text-foreground text-xs">
                 {fmtCost(session.cost_usd)}
               </TableCell>
-              <TableCell className="text-right font-mono text-xs text-muted-foreground">
+              <TableCell className="text-right font-mono text-muted-foreground text-xs">
                 {session.tool_count}
               </TableCell>
             </TableRow>

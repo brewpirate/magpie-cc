@@ -802,7 +802,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const memoryDir = projectMemoryDir(cwd)
     const backupDir = projectMemoryBackupDir(cwd)
 
-    const readDir = async (dir: string, enabled: boolean) => {
+    const readDir = (dir: string, enabled: boolean) => {
       if (!existsSync(dir)) return []
       const files = readdirSync(dir).filter(
         (file) => file.endsWith('.md') && file !== 'MEMORY.md',

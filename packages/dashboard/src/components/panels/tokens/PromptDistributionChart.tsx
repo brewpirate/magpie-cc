@@ -58,14 +58,14 @@ function StatTile({
       <span className="kicker">{label}</span>
       <p
         className={cn(
-          'mt-0.5 font-bold font-mono text-lg leading-none tabular-nums',
+          'mt-0.5 font-bold font-mono text-lg tabular-nums leading-none',
           tone ?? 'text-foreground',
         )}
       >
         {value != null ? fmtTokens(value) : '—'}
       </p>
       {sublabel && (
-        <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+        <p className="mt-0.5 font-mono text-muted-foreground text-xs">
           {sublabel}
         </p>
       )}
@@ -85,7 +85,7 @@ function CustomTooltip({
   if (!bucket) return null
   return (
     <ChartTooltip>
-      <p className="mb-1 font-mono text-xs text-muted-foreground">
+      <p className="mb-1 font-mono text-muted-foreground text-xs">
         {bucket.label} tokens
       </p>
       <p className="font-mono text-foreground">
@@ -140,7 +140,7 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <CardTitle>Prompt size distribution</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               Per-prompt input_tokens · {data.n.toLocaleString()} sample
               {data.n === 1 ? '' : 's'}
               {data.low_sample && (
@@ -151,13 +151,13 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
           <div className="text-right">
             <p
               className={cn(
-                'font-bold font-mono text-3xl leading-none tabular-nums',
+                'font-bold font-mono text-3xl tabular-nums leading-none',
                 promptSizeTone(data.p95 ?? null),
               )}
             >
               {data.p95 != null ? fmtTokens(data.p95) : '—'}
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               p95 tokens
             </p>
           </div>

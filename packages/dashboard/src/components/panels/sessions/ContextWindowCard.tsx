@@ -398,7 +398,7 @@ export function ContextWindowCard({ events, modelId }: ContextWindowCardProps) {
           </ResponsiveContainer>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
             <span
-              className={`font-bold font-mono text-2xl leading-none tabular-nums ${
+              className={`font-bold font-mono text-2xl tabular-nums leading-none ${
                 isOverThreshold ? 'text-status-red' : 'text-foreground'
               }`}
             >

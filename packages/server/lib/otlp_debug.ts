@@ -1,8 +1,8 @@
 import type { Database } from 'bun:sqlite'
 import { appendFileSync, mkdirSync } from 'node:fs'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join } from 'node:path'
 import { createLogger } from '@helios/core'
-import { DEFAULT_DB_PATH } from '../db'
+import { config } from '../config'
 import { readLogDebugEnabled } from './logging-config'
 
 const logger = createLogger('otlp-debug')
@@ -63,5 +63,5 @@ export function appendOtlpDebugDump(opts: AppendOtlpDebugDumpOpts): void {
 }
 
 function defaultDataDir(): string {
-  return dirname(resolve(process.env.CC_DB_PATH ?? DEFAULT_DB_PATH))
+  return dirname(config.dbPath)
 }
