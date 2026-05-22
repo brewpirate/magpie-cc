@@ -43,7 +43,7 @@ const TerminalConfigResponseSchema = z.object({
 })
 
 const TerminalConfigBodySchema = z.object({
-  sessionDurationMinutes: z.number().int().min(1).max(10080).optional(),
+  sessionDurationMinutes: z.number().int().min(1).max(10_080).optional(),
   corsOrigins: z.string().optional(),
 })
 

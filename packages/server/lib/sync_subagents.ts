@@ -37,7 +37,7 @@ const DEFAULT_PROJECTS_ROOT = join(homedir(), '.claude', 'projects')
 // Subagent first-event must fall within this window of a parent Task tool_use
 // to be considered a candidate match. Observed deltas are <10ms in practice;
 // 2s gives a generous margin for clock skew or buffered writes.
-export const SUBAGENT_MATCH_WINDOW_MS = 2_000
+export const SUBAGENT_MATCH_WINDOW_MS = 2000
 // Validate the conventional Claude Code subagent filename shape.
 const AGENT_FILENAME_RE = /^agent-[0-9a-f]+\.jsonl$/i
 

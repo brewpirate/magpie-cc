@@ -158,7 +158,9 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
           'stdout reader failed',
         )
       }
-    })()
+    })().catch((_e) => {
+      /* IIFE's try/catch already handles; this satisfies noFloatingPromises */
+    })
 
     // Wait for exit — onTaskExit drains the queue. Catch errors so a failing
     // execWrite inside onTaskExit doesn't surface as an unhandled rejection.

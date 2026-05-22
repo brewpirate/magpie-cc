@@ -545,7 +545,7 @@ export function tokensRouter(db: Database) {
 
     // Fixed log-bin boundaries — chosen so a "normal" prompt sits in the
     // middle bins and the silent-killer 80k+ MCP-stuffer lands in the top.
-    const edges = [0, 500, 1_000, 2_000, 5_000, 10_000, 20_000, 50_000, 100_000]
+    const edges = [0, 500, 1000, 2000, 5000, 10_000, 20_000, 50_000, 100_000]
     const histogram: Array<{
       bucket_lo: number
       bucket_hi: number

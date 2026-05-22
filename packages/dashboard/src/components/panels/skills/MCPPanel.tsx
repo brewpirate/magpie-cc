@@ -31,7 +31,7 @@ function ToolRow({
 }) {
   const p95Val = tool.p95Ms ?? 0
   let p95Color = 'text-foreground'
-  if (p95Val >= 10000) p95Color = 'text-status-red'
+  if (p95Val >= 10_000) p95Color = 'text-status-red'
   else if (p95Val < 500) p95Color = 'text-status-green'
   return (
     <TableRow>
@@ -125,7 +125,7 @@ function ServerRow({
         </span>
         {server.p95LatencyMs != null && (
           <span
-            className={`mr-2 font-mono text-xs ${server.p95LatencyMs >= 10000 ? 'text-status-red' : 'text-muted-foreground'}`}
+            className={`mr-2 font-mono text-xs ${server.p95LatencyMs >= 10_000 ? 'text-status-red' : 'text-muted-foreground'}`}
           >
             p95 {fmtMs(server.p95LatencyMs)}
           </span>

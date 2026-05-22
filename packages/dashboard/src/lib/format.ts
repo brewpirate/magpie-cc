@@ -104,7 +104,7 @@ export function fmtK(n: number): string {
 export function fmtTokens(n: number | null | undefined): string {
   if (n == null) return '—'
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${(n / 1_000).toFixed(0)}K`
+  if (n >= 1000) return `${(n / 1000).toFixed(0)}K`
   return String(n)
 }
 
@@ -133,7 +133,7 @@ export function fmtCost(n: number | null | undefined): string {
 export function fmtBigInt(value: number): string {
   if (value >= 1_000_000_000) return `${(value / 1_000_000_000).toFixed(2)}B`
   if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
-  if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`
+  if (value >= 1000) return `${(value / 1000).toFixed(1)}k`
   return value.toLocaleString()
 }
 
@@ -145,11 +145,11 @@ export function fmtBigInt(value: number): string {
  */
 export function fmtMs(ms: number | null | undefined): string {
   if (ms == null) return '—'
-  if (ms >= 1_000) return `${(ms / 1_000).toFixed(1)}s`
+  if (ms >= 1000) return `${(ms / 1000).toFixed(1)}s`
   return `${Math.round(ms)}ms`
 }
 
-const MS_PER_SECOND = 1_000
+const MS_PER_SECOND = 1000
 const MS_PER_MINUTE = 60 * MS_PER_SECOND
 export const MS_PER_HOUR = 60 * MS_PER_MINUTE
 const MS_PER_DAY = 24 * MS_PER_HOUR

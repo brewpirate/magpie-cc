@@ -707,8 +707,8 @@ function truncate(s: string, n: number): string {
 function niceRound(ms: number): number {
   // Round to a sensible time stride so axis ticks are readable.
   const candidates = [
-    1_000,
-    5_000,
+    1000,
+    5000,
     10_000,
     15_000,
     30_000,

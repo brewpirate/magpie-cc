@@ -12,7 +12,7 @@ import { api, type SessionEvent } from '@/lib/api'
 
 type LiveState = 'connecting' | 'live' | 'idle' | 'off'
 
-const SESSION_CONVERSATION_LIMIT = 5_000
+const SESSION_CONVERSATION_LIMIT = 5000
 
 export const Route = createFileRoute('/sessions/$id_/events')({
   component: SessionEventsPage,

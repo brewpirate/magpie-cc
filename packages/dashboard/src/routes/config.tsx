@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useCallback, useEffect, useState } from 'react'
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
 import { Input } from '@/components/ui/Input'
+import { Modal } from '@/components/ui/Modal'
 import {
   Select,
   SelectContent,
@@ -294,7 +295,7 @@ function TerminalSettingsSection() {
             id="session-duration"
             type="number"
             min={1}
-            max={10080}
+            max={10_080}
             value={sessionDurationMinutes}
             onChange={(e) =>
               setSessionDurationMinutes(Number(e.target.value) || 60)
@@ -415,119 +416,109 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
   }
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: backdrop dismiss is supplementary to the Cancel button
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-    >
-      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl">
-        <h2 className="mb-4 font-semibold text-sm text-foreground">
-          Import Session
-        </h2>
-        <div className="space-y-3">
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label
-                htmlFor="import-id"
-                className="text-muted-foreground text-xs"
-              >
-                ID <span className="text-status-red">*</span>
-              </label>
-              <Input
-                id="import-id"
-                value={accountId}
-                onChange={(e) => setAccountId(e.target.value)}
-                placeholder="work-account"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="import-identifier"
-                className="text-muted-foreground text-xs"
-              >
-                Identifier <span className="text-status-red">*</span>
-              </label>
-              <Input
-                id="import-identifier"
-                value={identifier}
-                onChange={(e) => setIdentifier(e.target.value)}
-                placeholder="user@example.com"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label
-                htmlFor="import-username"
-                className="text-muted-foreground text-xs"
-              >
-                Username
-              </label>
-              <Input
-                id="import-username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Jane Doe"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="import-description"
-                className="text-muted-foreground text-xs"
-              >
-                Description
-              </label>
-              <Input
-                id="import-description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Work account"
-              />
-            </div>
+    <Modal open onClose={onClose} title="Import Session" className="max-w-lg">
+      <div className="space-y-3">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label
+              htmlFor="import-id"
+              className="text-muted-foreground text-xs"
+            >
+              ID <span className="text-status-red">*</span>
+            </label>
+            <Input
+              id="import-id"
+              value={accountId}
+              onChange={(e) => setAccountId(e.target.value)}
+              placeholder="work-account"
+            />
           </div>
           <div className="space-y-1">
             <label
-              htmlFor="import-credentials"
+              htmlFor="import-identifier"
               className="text-muted-foreground text-xs"
             >
-              Credentials JSON <span className="text-status-red">*</span>
+              Identifier <span className="text-status-red">*</span>
             </label>
-            <Textarea
-              id="import-credentials"
-              value={credentialsJson}
-              onChange={(e) => setCredentialsJson(e.target.value)}
-              rows={6}
-              placeholder='{"claudeAiOauth":{"accessToken":"..."}}'
-              className="font-mono text-xs"
+            <Input
+              id="import-identifier"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="user@example.com"
             />
           </div>
-          {(validationError ?? importAccount.error) && (
-            <p className="font-mono text-status-red text-xs">
-              {validationError ?? importAccount.error?.message}
-            </p>
-          )}
         </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={importAccount.isPending}
-            className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={submit}
-            disabled={importAccount.isPending}
-            className="rounded-lg bg-primary px-4 py-1.5 text-sm text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
-          >
-            {importAccount.isPending ? 'Importing…' : 'Import'}
-          </button>
+        <div className="grid grid-cols-2 gap-3">
+          <div className="space-y-1">
+            <label
+              htmlFor="import-username"
+              className="text-muted-foreground text-xs"
+            >
+              Username
+            </label>
+            <Input
+              id="import-username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Jane Doe"
+            />
+          </div>
+          <div className="space-y-1">
+            <label
+              htmlFor="import-description"
+              className="text-muted-foreground text-xs"
+            >
+              Description
+            </label>
+            <Input
+              id="import-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Work account"
+            />
+          </div>
         </div>
+        <div className="space-y-1">
+          <label
+            htmlFor="import-credentials"
+            className="text-muted-foreground text-xs"
+          >
+            Credentials JSON <span className="text-status-red">*</span>
+          </label>
+          <Textarea
+            id="import-credentials"
+            value={credentialsJson}
+            onChange={(e) => setCredentialsJson(e.target.value)}
+            rows={6}
+            placeholder='{"claudeAiOauth":{"accessToken":"..."}}'
+            className="font-mono text-xs"
+          />
+        </div>
+        {(validationError ?? importAccount.error) && (
+          <p className="font-mono text-status-red text-xs">
+            {validationError ?? importAccount.error?.message}
+          </p>
+        )}
       </div>
-    </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={importAccount.isPending}
+          className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={importAccount.isPending}
+          className="rounded-lg bg-primary px-4 py-1.5 text-sm text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
+        >
+          {importAccount.isPending ? 'Importing…' : 'Import'}
+        </button>
+      </div>
+    </Modal>
   )
 }
 
@@ -569,90 +560,80 @@ function EditAccountModal({
   }
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: backdrop dismiss is supplementary to the Cancel button
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-background/80 backdrop-blur-sm"
-      onClick={(e) => e.target === e.currentTarget && onClose()}
-      onKeyDown={(e) => e.key === 'Escape' && onClose()}
-    >
-      <div className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-xl">
-        <h2 className="mb-1 font-semibold text-sm text-foreground">
-          Edit Account
-        </h2>
-        <p className="mb-4 font-mono text-muted-foreground text-xs">
-          {account.id}
-        </p>
-        <div className="space-y-3">
+    <Modal open onClose={onClose} title="Edit Account" className="max-w-lg">
+      <p className="mb-4 font-mono text-muted-foreground text-xs">
+        {account.id}
+      </p>
+      <div className="space-y-3">
+        <div className="space-y-1">
+          <label
+            htmlFor="edit-identifier"
+            className="text-muted-foreground text-xs"
+          >
+            Identifier <span className="text-status-red">*</span>
+          </label>
+          <Input
+            id="edit-identifier"
+            value={identifier}
+            onChange={(e) => setIdentifier(e.target.value)}
+            placeholder="user@example.com"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-3">
           <div className="space-y-1">
             <label
-              htmlFor="edit-identifier"
+              htmlFor="edit-username"
               className="text-muted-foreground text-xs"
             >
-              Identifier <span className="text-status-red">*</span>
+              Username
             </label>
             <Input
-              id="edit-identifier"
-              value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
-              placeholder="user@example.com"
+              id="edit-username"
+              value={username}
+              onChange={(e) => setUsername(e.target.value)}
+              placeholder="Jane Doe"
             />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="space-y-1">
-              <label
-                htmlFor="edit-username"
-                className="text-muted-foreground text-xs"
-              >
-                Username
-              </label>
-              <Input
-                id="edit-username"
-                value={username}
-                onChange={(e) => setUsername(e.target.value)}
-                placeholder="Jane Doe"
-              />
-            </div>
-            <div className="space-y-1">
-              <label
-                htmlFor="edit-description"
-                className="text-muted-foreground text-xs"
-              >
-                Description
-              </label>
-              <Input
-                id="edit-description"
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Work account"
-              />
-            </div>
+          <div className="space-y-1">
+            <label
+              htmlFor="edit-description"
+              className="text-muted-foreground text-xs"
+            >
+              Description
+            </label>
+            <Input
+              id="edit-description"
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Work account"
+            />
           </div>
-          {(validationError ?? patchAccount.error) && (
-            <p className="font-mono text-status-red text-xs">
-              {validationError ?? patchAccount.error?.message}
-            </p>
-          )}
         </div>
-        <div className="mt-4 flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={patchAccount.isPending}
-            className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            onClick={submit}
-            disabled={patchAccount.isPending}
-            className="rounded-lg bg-primary px-4 py-1.5 text-sm text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
-          >
-            {patchAccount.isPending ? 'Saving…' : 'Save'}
-          </button>
-        </div>
+        {(validationError ?? patchAccount.error) && (
+          <p className="font-mono text-status-red text-xs">
+            {validationError ?? patchAccount.error?.message}
+          </p>
+        )}
       </div>
-    </div>
+      <div className="mt-4 flex justify-end gap-2">
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={patchAccount.isPending}
+          className="rounded-lg px-4 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={submit}
+          disabled={patchAccount.isPending}
+          className="rounded-lg bg-primary px-4 py-1.5 text-sm text-white transition-colors hover:bg-primary/90 disabled:opacity-50"
+        >
+          {patchAccount.isPending ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </Modal>
   )
 }
 

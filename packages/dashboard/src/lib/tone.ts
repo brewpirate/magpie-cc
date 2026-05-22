@@ -71,7 +71,7 @@ export function errorRateTone(
 export function latencyTone(ms: number | null | undefined): string {
   if (ms == null) return 'text-muted-foreground'
   if (ms >= 30_000) return 'text-status-red'
-  if (ms >= 5_000) return 'text-status-amber'
+  if (ms >= 5000) return 'text-status-amber'
   if (ms < 500) return 'text-status-green'
   return 'text-foreground'
 }
@@ -118,7 +118,7 @@ export function effectiveTokensTone(value: number): string {
 export function promptSizeTone(value: number | null | undefined): string {
   if (value == null) return 'text-muted-foreground'
   if (value >= 10_000) return 'text-status-red'
-  if (value >= 2_000) return 'text-status-amber'
+  if (value >= 2000) return 'text-status-amber'
   if (value >= 500) return 'text-foreground'
   return 'text-status-green'
 }

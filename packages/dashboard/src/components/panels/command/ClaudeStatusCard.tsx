@@ -45,7 +45,7 @@ function formatLastChecked(dataUpdatedAt: number): string {
   const deltaMs = dataUpdatedAt === 0 ? null : Date.now() - dataUpdatedAt
   return relativeTime(deltaMs, {
     zeroLabel: 'never',
-    justNowThresholdMs: 5_000,
+    justNowThresholdMs: 5000,
     maxUnit: 'minute',
   })
 }

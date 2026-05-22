@@ -213,7 +213,7 @@ export function AccountSwitcherCard() {
     }
     if (version !== seenVersion.current) {
       seenVersion.current = version
-      handleRefresh()
+      handleRefresh().catch((_e) => {})
     }
   }, [versionData?.version, handleRefresh])
 
@@ -233,7 +233,7 @@ export function AccountSwitcherCard() {
     try {
       await switchAccount.mutateAsync(id)
       setSwitched(true)
-      setTimeout(() => setSwitched(false), 8_000)
+      setTimeout(() => setSwitched(false), 8000)
     } catch {
       // switchAccount.error carries the error; no local state needed
     }

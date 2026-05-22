@@ -75,7 +75,7 @@ export function QuickCaptureModal({
     // ⌘Enter / Ctrl+Enter saves
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault()
-      handleSave()
+      handleSave().catch((_e) => {})
       return
     }
     if (e.key === 'Escape') {
