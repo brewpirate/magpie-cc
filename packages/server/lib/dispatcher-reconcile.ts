@@ -40,9 +40,9 @@ export interface ReconcilePendingTasksOpts {
  * server begins accepting requests so the queue reflects DB truth from the
  * first request.
  *
- * Scope is deliberately narrow (issue #50): only `pending` orphans. Tasks
- * stranded as `running` after a mid-execution crash are a separate recovery
- * problem tracked elsewhere.
+ * Scope is deliberately narrow: only `pending` orphans. Tasks stranded as
+ * `running` after a mid-execution crash are a separate recovery problem
+ * tracked elsewhere.
  *
  * @param opts.db - SQLite connection to read pending tasks from
  * @param opts.dispatcher - Dispatcher whose queue is reconciled against the DB

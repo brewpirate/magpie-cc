@@ -84,8 +84,9 @@ if (logFilePath) {
 
 const dispatcher = createDispatcher({ db })
 
-// Recover tasks the previous process approved-but-never-enqueued (issue #50).
-// Runs before Bun.serve so the queue reflects DB truth from the first request.
+// Recover tasks the previous process approved but never enqueued (the commit
+// of status='pending' and the in-memory enqueue are not atomic). Runs before
+// Bun.serve so the queue reflects DB truth from the first request.
 // The function logs its own count + task-id audit trail when it acts.
 reconcilePendingTasks({ db, dispatcher })
 
