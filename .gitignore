@@ -8,3 +8,4 @@ dist/
 *.tsbuildinfo
 .tanstack/
 .playwright-mcp/
+.claude/worktrees/

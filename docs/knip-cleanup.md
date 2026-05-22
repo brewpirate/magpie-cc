@@ -288,11 +288,10 @@ In `.github/workflows/ci.yml`, the step runs in the **quality** job after
 `bun run check`. Failures emit as `::error` annotations; configuration hints
 emit as `::notice` and do NOT fail CI.
 
-**Current state:** the gate is **not** wired into CI yet. The initial knip run
-on this tree reports a baseline of pre-existing findings (unused
-dependencies, exports, and one unused file). Acting on those is downstream
-triage. The CI step in `ci.yml` carries a TODO referencing the tracking issue
-for that triage; the gate gets wired once the baseline reaches zero.
+**Current state:** the gate **is** wired. The Quality job runs
+`bun run knip:ci` after `bun run check`. The baseline reached zero findings in
+PR #198 (the cleanup that introduced this doc); from here, any new finding
+fails CI with annotations on the offending line.
 
 ### Triaging a CI gate failure (once wired)
 

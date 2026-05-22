@@ -42,12 +42,8 @@ jobs:
       - name: Type check
         run: bun run check
 
-      # knip is installed and configured (`knip.jsonc`, `bun run knip`). The CI
-      # gate stays parked until the baseline reaches zero findings — currently
-      # 1 unused file + 3 unused devDeps + several unused exports. Triage list
-      # and wire-up steps in #197.
-      # - name: Dead-code detection (knip)
-      #   run: bun run knip:ci
+      - name: Dead-code detection (knip)
+        run: bun run knip:ci
 
   test:
     name: Tests

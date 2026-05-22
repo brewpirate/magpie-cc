@@ -193,6 +193,8 @@ function formatTag(tag: PreserveTag): string {
   return `${tag.file}:${tag.line}  reason="${tag.reason}"  primary=${primary}  historical=[${historical}]  files=[${files}]`
 }
 
+const RATIONALE_DISPLAY_WIDTH = 120
+
 async function main(): Promise<void> {
   const tags = await findTags()
   if (tags.length === 0) {
@@ -258,9 +260,9 @@ async function main(): Promise<void> {
       if (historicalStates.length > 0) {
         console.log(`    historical: ${historicalStates.join(', ')}`)
       }
-      console.log(
-        `    rationale:  ${tag.rawRationale.slice(0, 120)}${tag.rawRationale.length > 120 ? '…' : ''}`,
-      )
+      const rationale = tag.rawRationale.slice(0, RATIONALE_DISPLAY_WIDTH)
+      const truncated = tag.rawRationale.length > RATIONALE_DISPLAY_WIDTH
+      console.log(`    rationale:  ${rationale}${truncated ? '…' : ''}`)
       console.log('')
     }
   }
