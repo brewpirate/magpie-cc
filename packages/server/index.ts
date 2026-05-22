@@ -1,11 +1,11 @@
 import { statSync } from 'node:fs'
-import { resolve } from 'node:path'
-import { PinoAdapter, createLogger, setDefaultAdapter } from '@helios/core'
+import { createLogger, PinoAdapter, setDefaultAdapter } from '@helios/core'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
 import { serveStatic } from 'hono/bun'
 import { cors } from 'hono/cors'
-import { DEFAULT_DB_PATH, getDb } from './db'
+import { config } from './config'
+import { getDb } from './db'
 import { createDispatcher } from './lib/dispatcher'
 import { reconcilePendingTasks } from './lib/dispatcher-reconcile'
 import { readLogFilePath } from './lib/logging-config'
@@ -46,16 +46,12 @@ import { otelRouter } from './routes/otel'
 import { projectsRouter } from './routes/projects'
 import { schedulesRouter } from './routes/schedules'
 import { sessionsRouter } from './routes/sessions'
-import { statusRouter } from './routes/status'
-import { triageRouter } from './routes/triage'
 import { skillsRouter } from './routes/skills'
+import { statusRouter } from './routes/status'
 import { tagsRouter } from './routes/tags'
 import { tasksRouter } from './routes/tasks'
 import { tokensRouter } from './routes/tokens'
-
-const PORT = parseInt(process.env.PORT ?? '8765', 10)
-const HOST = process.env.HOST ?? '127.0.0.1'
-const SYNC_INTERVAL = parseInt(process.env.CC_SYNC_INTERVAL ?? '120', 10) * 1000
+import { triageRouter } from './routes/triage'
 
 // Create logger before opening the DB so any throw out of initSchema (e.g.
 // MissingTableError, ColumnTypeMismatchError, TransactionRollbackError from
@@ -63,8 +59,7 @@ const SYNC_INTERVAL = parseInt(process.env.CC_SYNC_INTERVAL ?? '120', 10) * 1000
 // the resolved path. The proxy logger picks up the file adapter once the
 // DB is open and we read the configured destination.
 const serverLogger = createLogger('server')
-const dbPath = resolve(process.env.CC_DB_PATH ?? DEFAULT_DB_PATH)
-serverLogger.info({ dbPath }, 'opening database')
+serverLogger.info({ dbPath: config.dbPath }, 'opening database')
 const db = getDb()
 
 // Configure log destination before any request handler runs. The proxy
@@ -273,7 +268,7 @@ app.doc('/api/openapi.json', {
     version: '0.1.0',
     description: 'Local Claude Code observability + mission control dashboard',
   },
-  servers: [{ url: `http://${HOST}:${PORT}` }],
+  servers: [{ url: `http://${config.host}:${config.port}` }],
 })
 app.get(
   '/api/docs',
@@ -298,11 +293,11 @@ app.notFound(async (c) => {
 
 // ---- Background loops ----
 let syncRunning = false
-setInterval(async () => {
+setInterval(() => {
   if (syncRunning) return
   syncRunning = true
   try {
-    const syncResult = await syncSessions(db)
+    const syncResult = syncSessions(db)
     db.prepare(
       `INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES (?,?,?)`,
     ).run(
@@ -324,7 +319,7 @@ setInterval(async () => {
   } finally {
     syncRunning = false
   }
-}, SYNC_INTERVAL)
+}, config.syncIntervalMs)
 
 // Schedule materializer — runs every 60s. Errors (incl. zqlite's
 // TransactionRollbackError signalling DB indeterminate state) are logged but
@@ -387,8 +382,8 @@ try {
 }
 
 const httpServer = Bun.serve<{ sid: string }, never>({
-  port: PORT,
-  hostname: HOST,
+  port: config.port,
+  hostname: config.host,
   fetch(req, server) {
     const url = new URL(req.url)
     if (url.pathname === '/ws/terminal') {

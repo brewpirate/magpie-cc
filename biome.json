@@ -85,6 +85,7 @@
       "includes": [
         "**/scripts/*.ts",
         "packages/server/index.ts",
+        "packages/server/config.ts",
         "packages/*/examples/*.ts"
       ],
       "linter": {
@@ -97,7 +98,8 @@
     },
     {
       "includes": [
-        "packages/server/**",
+        "packages/server/config.ts",
+        "packages/server/scripts/**",
         "packages/dashboard/scripts/**",
         "packages/dashboard/playwright.config.ts",
         "packages/core/src/logger/**"

@@ -1,7 +1,8 @@
 import { Database } from 'bun:sqlite'
 import { mkdirSync } from 'node:fs'
-import { dirname, resolve } from 'node:path'
+import { dirname } from 'node:path'
 import { migrate } from 'zqlite'
+import { DEFAULT_DB_PATH as CONFIG_DEFAULT_DB_PATH, config } from './config'
 import { baseline } from './migrations/001_baseline'
 import { sessionOverridesTags } from './migrations/002_session_overrides_tags'
 import { struggleLabels } from './migrations/003_struggle_labels'
@@ -15,9 +16,10 @@ import { sessionLifecycleCounts } from './migrations/009_session_lifecycle_count
 /**
  * Default on-disk path for the SQLite database. Overridable via the
  * `CC_DB_PATH` environment variable. Resolved (to absolute) inside
- * {@link getDb}.
+ * {@link getDb}. Re-exported from `./config` so server-internal callers
+ * have a single import surface for env-derived paths.
  */
-export const DEFAULT_DB_PATH = './data/command-centre.db'
+export const DEFAULT_DB_PATH = CONFIG_DEFAULT_DB_PATH
 
 /**
  * Versioned migrations applied in order on every {@link initSchema} call.
@@ -50,7 +52,7 @@ let _db: Database | null = null
  */
 export function getDb(): Database {
   if (_db) return _db
-  const dbPath = resolve(process.env.CC_DB_PATH ?? DEFAULT_DB_PATH)
+  const dbPath = config.dbPath
   mkdirSync(dirname(dbPath), { recursive: true })
   const db = new Database(dbPath, { create: true })
   db.exec('PRAGMA journal_mode = WAL')

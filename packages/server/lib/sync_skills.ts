@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { execWrite } from 'zqlite'
+import { config } from '../config'
 import { getDb } from '../db'
 
 interface SkillEntry {
@@ -122,7 +123,7 @@ export function syncSkills(db: Database): number {
   ]
 
   // Also scan the project's own .claude/skills if CC_PROJECT_ROOT is set
-  const projectRoot = process.env.CC_PROJECT_ROOT
+  const projectRoot = config.projectRoot
   if (projectRoot) {
     sources.push({
       dir: join(projectRoot, '.claude', 'skills'),

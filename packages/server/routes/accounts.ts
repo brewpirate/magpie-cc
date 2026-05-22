@@ -1,23 +1,20 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { promises as fs } from 'fs'
-import { homedir } from 'os'
 import { join } from 'path'
 import { ErrorSchema, createLogger } from '@helios/core'
+import { config } from '../config'
 
 const logger = createLogger('accounts')
 
 // Allow tests to redirect file I/O away from the real ~/.claude-switch
 function switchDir(): string {
-  return process.env.CLAUDE_SWITCH_DIR ?? join(homedir(), '.claude-switch')
+  return config.claudeSwitchDir
 }
 function claudeCredsPath(): string {
-  return (
-    process.env.CLAUDE_CREDS_PATH ??
-    join(homedir(), '.claude', '.credentials.json')
-  )
+  return config.claudeCredsPath
 }
 function claudeJsonPath(): string {
-  return process.env.CLAUDE_JSON_PATH ?? join(homedir(), '.claude.json')
+  return config.claudeJsonPath
 }
 
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/

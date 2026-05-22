@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
 import { defineQuery, execWrite } from 'zqlite'
+import { config } from '../config'
 import {
   CreateScheduleBody,
   ErrorSchema,
@@ -332,7 +333,7 @@ export function schedulesRouter(db: Database) {
   })
 
   app.openapi(parseNl, async (c) => {
-    const apiKey = process.env.ANTHROPIC_API_KEY
+    const apiKey = config.anthropicApiKey
     if (!apiKey)
       return c.json(
         { error: 'ANTHROPIC_API_KEY not set — cannot use NL parsing' },
