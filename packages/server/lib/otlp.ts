@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { createLogger } from '@helios/core'
+import { createLogger, splitMcpToolName } from '@helios/core'
 import { z } from 'zod'
 import { execWrite } from 'zqlite'
 
@@ -173,10 +173,12 @@ export function parseMcpToolName(
     if (!tool) tool = String(attrs.mcp_tool_name ?? '')
   }
 
-  if (!server && toolName.startsWith('mcp__')) {
-    const parts = toolName.split('__')
-    server = parts[1] ?? ''
-    tool = parts.slice(2).join('__')
+  if (!server) {
+    const split = splitMcpToolName(toolName)
+    if (split) {
+      server = split.server
+      tool = split.tool
+    }
   }
 
   if (!server) return null

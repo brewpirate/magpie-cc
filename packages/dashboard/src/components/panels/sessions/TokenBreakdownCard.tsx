@@ -1,6 +1,11 @@
+import {
+  DEFAULT_MODEL_PRICING,
+  lookupModelPricing,
+  type ModelPricing,
+  type Session,
+} from '@helios/core'
 import { useMemo } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
-import type { Session } from '@helios/core'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import type { SessionEvent } from '@/lib/api'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
@@ -54,47 +59,6 @@ function CostPieTooltip({
   )
 }
 
-/**
- * Approximate USD-per-million-tokens table for the models the dashboard
- * sees today. Used only as a fallback when {@link Session.cost_usd} is
- * absent — the persisted value is authoritative for the headline number
- * because the API may have surfaced a different effective price than ours.
- */
-interface ModelPricing {
-  input: number
-  output: number
-  cacheRead: number
-  cacheWrite: number
-}
-
-const PRICING_PER_MILLION_TOKENS: Record<string, ModelPricing> = {
-  'claude-opus-4-7': {
-    input: 15,
-    output: 75,
-    cacheRead: 1.5,
-    cacheWrite: 18.75,
-  },
-  'claude-sonnet-4-6': {
-    input: 3,
-    output: 15,
-    cacheRead: 0.3,
-    cacheWrite: 3.75,
-  },
-  'claude-haiku-4-5': {
-    input: 1,
-    output: 5,
-    cacheRead: 0.1,
-    cacheWrite: 1.25,
-  },
-}
-
-const DEFAULT_PRICING: ModelPricing = {
-  input: 3,
-  output: 15,
-  cacheRead: 0.3,
-  cacheWrite: 3.75,
-}
-
 interface ModelTotals {
   model: string
   inputTokens: number
@@ -114,9 +78,9 @@ interface Breakdown {
 }
 
 function pricingFor(model: string): ModelPricing {
-  // Trim datestamp suffixes like '-20251001' so canonical lookups hit.
-  const canonical = model.replace(/-\d{8}$/u, '')
-  return PRICING_PER_MILLION_TOKENS[canonical] ?? DEFAULT_PRICING
+  // Shared core table + canonicalization (strips datestamp AND `[1m]`-style
+  // instance suffix). Falls back to the sonnet-tier estimate for unknown ids.
+  return lookupModelPricing(model) ?? DEFAULT_MODEL_PRICING
 }
 
 function priceCost(
@@ -251,7 +215,7 @@ export function TokenBreakdownCard({
   const referenceModel = session?.model ?? breakdown.byModel[0]?.model ?? null
   const refPricing = referenceModel
     ? pricingFor(referenceModel)
-    : DEFAULT_PRICING
+    : DEFAULT_MODEL_PRICING
 
   const inputCost = (breakdown.inputTokens * refPricing.input) / 1_000_000
   const outputCost = (breakdown.outputTokens * refPricing.output) / 1_000_000

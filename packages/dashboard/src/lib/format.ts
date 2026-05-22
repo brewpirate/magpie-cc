@@ -2,6 +2,8 @@
  * Shared formatting utilities used across multiple panel components.
  */
 
+import { splitMcpToolName } from '@helios/core'
+
 /**
  * Formats a timestamp as a human-readable relative time string.
  *
@@ -248,9 +250,7 @@ export function shortModel(model: string | null | undefined): string {
  * @returns Readable name like `mcp/playwright/browser_click`
  */
 export function shortenToolName(name: string): string {
-  if (!name.startsWith('mcp__')) return name
-  const parts = name.slice('mcp__'.length).split('__')
-  if (parts.length < 2) return name
-  const [server, ...rest] = parts
-  return `mcp/${server}/${rest.join('__')}`
+  const parsed = splitMcpToolName(name)
+  if (parsed === null || parsed.tool === '') return name
+  return `mcp/${parsed.server}/${parsed.tool}`
 }
