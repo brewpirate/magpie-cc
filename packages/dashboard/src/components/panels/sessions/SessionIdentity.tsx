@@ -569,10 +569,12 @@ function CopyIcon({ text, title }: { text: string; title: string }) {
 }
 
 /**
- * Lineage summary chips — one line, three facts at most. "branched · forks
- * N · X live now". v5's spec also calls for `max depth +N` and `parents N`
- * counts; those require multi-level traversal which we don't have yet, so
- * they're omitted today rather than mocked.
+ * Lineage summary chips — one line of v5 facts: "branched · parents N ·
+ * forks N · max depth +N · X live now". `parents` and `max depth` render
+ * only when ≥ 2 (singular parent is implied by the branched-from chip;
+ * depth 1 is implied by the `forks` count). `forks` shows
+ * `descendant_count` from the recursive CTE so multi-level trees
+ * surface the full subtree size, not just immediate children.
  */
 function LineageSummary({
   forkedFrom,
@@ -941,7 +943,7 @@ function BranchRow({
 function NestedCountChip({ count }: { count: number }) {
   return (
     <span
-      className="rounded px-1.5 py-px font-mono font-bold text-[9px] text-primary uppercase tracking-widest"
+      className="rounded px-1.5 py-px font-mono font-bold text-xs text-primary uppercase tracking-widest"
       title={`${count} descendant${count === 1 ? '' : 's'} below this branch`}
     >
       +{count} nested
