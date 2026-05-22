@@ -15,6 +15,11 @@ const MAX_LOGGED_RECONCILED_IDS = 20
 
 const PendingTaskIdRowSchema = z.object({ task_id: z.string() })
 
+/**
+ * Options for {@link reconcilePendingTasks}. Both fields are required: the
+ * function reads `pending` rows from `db` and reconciles them against the
+ * in-memory queue owned by `dispatcher`.
+ */
 export interface ReconcilePendingTasksOpts {
   db: Database
   dispatcher: Dispatcher

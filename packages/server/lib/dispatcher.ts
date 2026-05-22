@@ -256,10 +256,9 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
   }
 
   function enqueue(taskId: string): void {
-    // Idempotent: a task already running or queued must not be admitted twice.
-    // This is the single point that enforces no-double-execution for every
-    // caller (approve, create, rerun, manual trigger, and startup reconcile),
-    // closing the double-enqueue window described in issue #50.
+    // Idempotent: skip any task already running or queued so concurrent
+    // callers and startup recovery can never admit — and double-execute —
+    // the same task twice.
     if (running.has(taskId) || queue.includes(taskId)) return
 
     if (running.size < maxConcurrent) {
