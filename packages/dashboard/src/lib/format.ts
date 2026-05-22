@@ -251,6 +251,6 @@ export function shortModel(model: string | null | undefined): string {
  */
 export function shortenToolName(name: string): string {
   const parsed = splitMcpToolName(name)
-  if (!parsed?.tool) return name
+  if (parsed === null || parsed.tool === '') return name
   return `mcp/${parsed.server}/${parsed.tool}`
 }
