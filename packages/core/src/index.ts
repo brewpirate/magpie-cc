@@ -372,3 +372,16 @@ export type {
   StruggleSignalKind,
   StruggleSourceEvent,
 } from './struggle'
+// Model pricing + id canonicalization (shared by server ingest + dashboard estimate)
+export {
+  canonicalizeModelId,
+  computeModelCostUsd,
+  DEFAULT_MODEL_PRICING,
+  lookupModelPricing,
+  MODEL_PRICING,
+  ModelPricingSchema,
+} from './models'
+export type { ComputeModelCostUsdOpts, ModelPricing } from './models'
+// MCP tool-name wire-format parsing
+export { splitMcpToolName } from './mcp-tools'
+export type { McpToolName } from './mcp-tools'

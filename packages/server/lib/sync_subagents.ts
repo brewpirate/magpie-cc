@@ -23,7 +23,7 @@ import type { Database } from 'bun:sqlite'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { createLogger } from '@helios/core'
+import { computeModelCostUsd, createLogger } from '@helios/core'
 import { z } from 'zod'
 
 const ExistingMtimeRowSchema = z.object({
@@ -189,73 +189,6 @@ export function assignParentToolUseIds(
   return assignments
 }
 
-interface ModelPricing {
-  input_per_mtok: number
-  output_per_mtok: number
-  cache_create_per_mtok: number
-  cache_read_per_mtok: number
-}
-
-// Per-MTok USD pricing snapshot for headline Claude models. Sourced from
-// public Anthropic pricing as of writing; intentionally conservative — the
-// dashboard surfaces rough cost, not invoice-grade truth. Unknown models
-// return null; UI can decide to show "—".
-const PRICING: Record<string, ModelPricing> = {
-  'claude-opus-4-7': {
-    input_per_mtok: 15,
-    output_per_mtok: 75,
-    cache_create_per_mtok: 18.75,
-    cache_read_per_mtok: 1.5,
-  },
-  'claude-opus-4-6': {
-    input_per_mtok: 15,
-    output_per_mtok: 75,
-    cache_create_per_mtok: 18.75,
-    cache_read_per_mtok: 1.5,
-  },
-  'claude-sonnet-4-6': {
-    input_per_mtok: 3,
-    output_per_mtok: 15,
-    cache_create_per_mtok: 3.75,
-    cache_read_per_mtok: 0.3,
-  },
-  'claude-sonnet-4-5': {
-    input_per_mtok: 3,
-    output_per_mtok: 15,
-    cache_create_per_mtok: 3.75,
-    cache_read_per_mtok: 0.3,
-  },
-  'claude-haiku-4-5': {
-    input_per_mtok: 0.8,
-    output_per_mtok: 4,
-    cache_create_per_mtok: 1,
-    cache_read_per_mtok: 0.08,
-  },
-}
-
-function computeCostUsd(
-  model: string | null,
-  inp: number,
-  out: number,
-  cc: number,
-  cr: number,
-): number | null {
-  if (!model) return null
-  // Strip date suffix and instance suffix ("claude-sonnet-4-6-20250101" → "claude-sonnet-4-6")
-  const key = model
-    .replace(/-\d{8}$/, '')
-    .replace(/\[[^\]]+\]$/, '')
-    .trim()
-  const p = PRICING[key]
-  if (!p) return null
-  const cost =
-    (inp * p.input_per_mtok +
-      out * p.output_per_mtok +
-      cc * p.cache_create_per_mtok +
-      cr * p.cache_read_per_mtok) /
-    1_000_000
-  return Math.round(cost * 10000) / 10000 // 4 decimal precision
-}
 
 /**
  * Parse a single subagent JSONL into a rollup. Returns null if the file
@@ -387,13 +320,13 @@ export function parseSubagentFile(
     cache_create_tokens: cacheCreateTokens,
     total_tokens: totalTokens,
     effective_tokens: effectiveTokens,
-    cost_usd: computeCostUsd(
+    cost_usd: computeModelCostUsd({
       model,
       inputTokens,
       outputTokens,
       cacheCreateTokens,
       cacheReadTokens,
-    ),
+    }),
     duration_ms: durationMs,
     event_count: eventCount,
     jsonl_path: jsonlPath,
