@@ -776,11 +776,3 @@ export function accountsRouter() {
 
   return app
 }
-
-// Exported for unit tests
-export const _internals = {
-  switchDir,
-  claudeCredsPath,
-  claudeJsonPath,
-  SAFE_ID,
-}

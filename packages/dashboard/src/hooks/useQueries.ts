@@ -8,11 +8,6 @@ import {
 import type { ImportAccountBody } from '@/lib/schemas'
 import { hookFor } from './use-query-factory'
 
-export const useHealth = hookFor({
-  queryKey: 'health',
-  queryFn: api.health,
-  refetchInterval: 30_000,
-})
 export const useClaudeStatus = hookFor({
   queryKey: 'claudeStatus',
   queryFn: api.claudeStatus,

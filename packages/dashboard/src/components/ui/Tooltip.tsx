@@ -3,8 +3,6 @@ import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 import { cn } from './utils'
 
 export const TooltipProvider = TooltipPrimitive.Provider
-export const TooltipRoot = TooltipPrimitive.Root
-export const TooltipTrigger = TooltipPrimitive.Trigger
 
 export const TooltipContent = React.forwardRef<
   React.ElementRef<typeof TooltipPrimitive.Content>,

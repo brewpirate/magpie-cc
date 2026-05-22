@@ -9,14 +9,6 @@ export const OUTCOME_CHART_CONFIG = {
   errored: { label: 'Errored', color: 'var(--color-status-red)' },
 } satisfies ChartConfig
 
-/** Shared color config for token usage charts (input/output/cache). */
-export const TOKEN_CHART_CONFIG = {
-  input: { label: 'Input', color: 'var(--primary)' },
-  output: { label: 'Output', color: 'var(--secondary)' },
-  cacheRead: { label: 'Cache Read', color: 'var(--accent)' },
-  cacheCreate: { label: 'Cache Create', color: 'var(--color-status-green)' },
-} satisfies ChartConfig
-
 /**
  * Config for the session detail timeline chart. Covers both `counts` and
  * `tokens` modes — same chart container, different `<Bar dataKey>`. Required

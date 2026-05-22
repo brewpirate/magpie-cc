@@ -311,14 +311,3 @@ export function readSubagent(
   const { jsonl_path } = JsonlPathRowSchema.parse(raw)
   return readByFilepath(jsonl_path, options)
 }
-
-/** For tests / diagnostics. */
-export function _resetCache(): void {
-  cache.clear()
-}
-
-export function _cacheStats(): { entries: number; total_events: number } {
-  let total = 0
-  for (const e of cache.values()) total += e.events.length
-  return { entries: cache.size, total_events: total }
-}

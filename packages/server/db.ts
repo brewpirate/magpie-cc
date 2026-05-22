@@ -89,12 +89,3 @@ export function newMemoryDb(): Database {
   initSchema(db)
   return db
 }
-
-/**
- * Closes and clears the process-wide DB singleton. Test-only — never call
- * from production code or you will tear down the live connection mid-request.
- */
-export function _resetForTests(): void {
-  _db?.close()
-  _db = null
-}

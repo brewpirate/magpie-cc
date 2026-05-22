@@ -73,8 +73,6 @@ mock.module('../lib/session_reader', () => ({
     }
   },
   readSubagent: () => null,
-  _resetCache: () => {},
-  _cacheStats: () => ({ entries: 0, total_events: 0 }),
 }))
 
 const { newMemoryDb } = await import('../db')

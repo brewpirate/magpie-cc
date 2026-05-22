@@ -1,5 +1,5 @@
 import type React from 'react'
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useState } from 'react'
 
 type SetFilterBar = (content: React.ReactNode) => void
 
@@ -23,20 +23,4 @@ function FilterBarSlot({ content }: { content: React.ReactNode }) {
       {content}
     </div>
   )
-}
-
-/**
- * Mounts `content` into the AppShell filter bar while the calling component
- * is mounted. Pass a memoized node to avoid update loops:
- *
- * @example
- * const bar = useMemo(() => <MyFilters range={range} />, [range])
- * useFilterBar(bar)
- */
-export function useFilterBar(content: React.ReactNode): void {
-  const setFilterBar = useContext(FilterBarContext)
-  useEffect(() => {
-    setFilterBar(content)
-    return () => setFilterBar(null)
-  }, [content, setFilterBar])
 }
