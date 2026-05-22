@@ -62,10 +62,16 @@
       },
       "style": {
         "noNestedTernary": "error",
-        "useNodejsImportProtocol": "off"
+        "useNodejsImportProtocol": "off",
+        "useNumericSeparators": "error",
+        "useThrowOnlyError": "error"
       },
       "nursery": {
-        "useSortedClasses": "off"
+        "useSortedClasses": "off",
+        "noFloatingPromises": "error"
+      },
+      "performance": {
+        "noReExportAll": "error"
       }
     }
   },

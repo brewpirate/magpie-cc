@@ -31,7 +31,7 @@ export const useAttention = hookFor({
 export const useLiveSessions = hookFor({
   queryKey: 'liveSessions',
   queryFn: api.liveSessions,
-  refetchInterval: 5_000,
+  refetchInterval: 5000,
 })
 export const useSessionDetails = hookFor({
   queryKey: 'session',
@@ -53,7 +53,7 @@ export const useTerminalSessionStats = (sessionId: string | null) =>
     queryKey: ['terminalSessionStats', sessionId],
     queryFn: () => api.sessionDetails(sessionId ?? ''),
     enabled: sessionId !== null && sessionId.length > 0,
-    refetchInterval: 5_000,
+    refetchInterval: 5000,
     retry: false,
   })
 
@@ -322,7 +322,7 @@ const tasksQuery = hookFor<
 >({
   queryKey: 'tasks',
   queryFn: (params) => api.tasks(params),
-  refetchInterval: 5_000,
+  refetchInterval: 5000,
 })
 export const useTasks = (params?: Record<string, string>) => tasksQuery(params)
 
@@ -332,7 +332,7 @@ export const useTask = (id: string) =>
   useQuery({
     queryKey: ['task', id],
     queryFn: () => api.task(id),
-    refetchInterval: 5_000,
+    refetchInterval: 5000,
     enabled: !!id,
   })
 export const useSchedules = hookFor({
@@ -363,7 +363,7 @@ export const useInbox = (unreadOnly?: boolean) => inboxQuery(unreadOnly)
 export const useEmergencyStatus = hookFor({
   queryKey: 'emergencyStatus',
   queryFn: api.emergencyStopStatus,
-  refetchInterval: 5_000,
+  refetchInterval: 5000,
 })
 
 export const useCcSettings = hookFor({
@@ -381,7 +381,7 @@ export const useAccounts = hookFor({
 export const useAccountsVersion = hookFor({
   queryKey: 'accountsVersion',
   queryFn: api.accountsVersion,
-  refetchInterval: 2_000,
+  refetchInterval: 2000,
 })
 
 export const useTerminalConfig = hookFor({

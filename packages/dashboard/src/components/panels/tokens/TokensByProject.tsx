@@ -22,10 +22,10 @@ const PROJECT_PALETTE = [
 function hashColor(seed: string): string {
   // FNV-1a 32-bit — much better distribution than the previous `* 31` hash,
   // which collided on the specific paths in our project list.
-  let hash = 0x811c9dc5
+  let hash = 0x81_1c_9d_c5
   for (let i = 0; i < seed.length; i++) {
     hash ^= seed.charCodeAt(i)
-    hash = Math.imul(hash, 0x01000193) >>> 0
+    hash = Math.imul(hash, 0x01_00_01_93) >>> 0
   }
   return PROJECT_PALETTE[hash % PROJECT_PALETTE.length]
 }

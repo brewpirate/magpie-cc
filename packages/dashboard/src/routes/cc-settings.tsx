@@ -138,6 +138,14 @@ interface KVEntry {
   value: string
 }
 
+function deriveRowsFromValue(value: Record<string, string>): KVEntry[] {
+  return Object.entries(value).map(([k, v], i) => ({
+    id: String(i),
+    key: k,
+    value: v,
+  }))
+}
+
 function KeyValueEditor({
   value,
   onChange,
@@ -149,31 +157,27 @@ function KeyValueEditor({
   keyPlaceholder?: string
   valuePlaceholder?: string
 }) {
-  const [rows, setRows] = useState<KVEntry[]>(() =>
-    Object.entries(value).map(([k, v], i) => ({
-      id: String(i),
-      key: k,
-      value: v,
-    })),
-  )
+  const [rows, setRows] = useState<KVEntry[]>(() => deriveRowsFromValue(value))
+  const [valueSnapshot, setValueSnapshot] = useState(value)
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `rows` is read for comparison only; including it would re-trigger the very reset this guard prevents (clicking "Add row" → onChange → parent value update → effect → rows reset → empty row vanishes).
-  useEffect(() => {
+  // Reset `rows` when the parent's `value` changes externally. Uses React's
+  // "Adjusting state when a prop changes" state-during-render pattern
+  // (react.dev/learn/you-might-not-need-an-effect) instead of useEffect — an
+  // effect needs `rows` in its deps to read them honestly, but including it
+  // would re-trigger the very reset this guard prevents (clicking "Add row" →
+  // onChange → parent value update → effect → rows reset → empty row vanishes).
+  if (value !== valueSnapshot) {
+    setValueSnapshot(value)
     const emitted: Record<string, string> = {}
     for (const row of rows)
       if (row.key.trim()) emitted[row.key.trim()] = row.value
     const sameKeys =
       Object.keys(emitted).length === Object.keys(value).length &&
       Object.keys(emitted).every((k) => emitted[k] === value[k])
-    if (sameKeys) return
-    setRows(
-      Object.entries(value).map(([k, v], i) => ({
-        id: String(i),
-        key: k,
-        value: v,
-      })),
-    )
-  }, [value])
+    if (!sameKeys) {
+      setRows(deriveRowsFromValue(value))
+    }
+  }
 
   function update(next: KVEntry[]) {
     setRows(next)
@@ -2418,7 +2422,7 @@ function ClaudeSettingsPage() {
             }
             saveSection('hooks', {
               hooks: Object.keys(hooks).length > 0 ? hooks : undefined,
-            })
+            }).catch((_e) => {})
           }}
         >
           <div className="-mx-1">
@@ -3126,7 +3130,7 @@ function ClaudeSettingsPage() {
                 Object.keys(extraKnownMarketplaces).length > 0
                   ? extraKnownMarketplaces
                   : undefined,
-            })
+            }).catch((_e) => {})
           }}
         >
           <div className="space-y-6">
