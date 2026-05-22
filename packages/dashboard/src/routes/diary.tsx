@@ -11,7 +11,7 @@ import {
   type DiaryEntrySummary,
   type DiarySessionLink,
 } from '@/lib/api'
-import { shortId } from '@/lib/format'
+import { projectFolder, shortId } from '@/lib/format'
 import { MOD_KEY } from '@/lib/platform'
 
 export const Route = createFileRoute('/diary')({ component: DiaryPage })
@@ -325,7 +325,7 @@ function SessionFooter({ sessions }: { sessions: DiarySessionLink[] }) {
             {shortId(s.session_id)}
             {s.cwd && (
               <span className="text-muted-foreground">
-                ·{s.cwd.split('/').pop()}
+                ·{projectFolder(s.cwd)}
               </span>
             )}
             <ArrowUpRight size={10} />

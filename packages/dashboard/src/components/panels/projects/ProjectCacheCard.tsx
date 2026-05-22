@@ -10,8 +10,7 @@ import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useProjectCache } from '@/hooks/useQueries'
-import { fmtBigInt } from '@/lib/format'
-import { formatShortDate } from '@/lib/formatters'
+import { fmtBigInt, formatShortDate } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
 
 interface CacheDailyRow {

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type SessionTimeline } from '@/lib/api'
+import { fmtTokens } from '@/lib/format'
 
 type SelectedEvent =
   | { kind: 'main'; idx: number }
@@ -60,12 +61,6 @@ function fmtRel(ms: number): string {
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`
   if (ms < 3_600_000) return `${(ms / 60_000).toFixed(1)}m`
   return `${(ms / 3_600_000).toFixed(1)}h`
-}
-function fmtTokens(n: number | null): string {
-  if (n == null) return '—'
-  if (n < 1000) return String(n)
-  if (n < 1_000_000) return `${Math.round(n / 1000)}K`
-  return `${(n / 1_000_000).toFixed(1)}M`
 }
 function agentColor(agentType: string | null): string {
   return AGENT_BG[agentType ?? ''] ?? AGENT_DEFAULT

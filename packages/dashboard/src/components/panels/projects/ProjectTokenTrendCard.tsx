@@ -12,8 +12,7 @@ import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useProjectTokenTrend } from '@/hooks/useQueries'
-import { fmtTokens } from '@/lib/format'
-import { formatShortDate } from '@/lib/formatters'
+import { fmtTokens, formatShortDate } from '@/lib/format'
 import { effectiveTokensTone } from '@/lib/tone'
 
 interface TrendDay {

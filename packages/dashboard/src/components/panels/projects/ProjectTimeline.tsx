@@ -12,7 +12,7 @@ import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useProjectTimeline } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
-import { formatShortDate } from '@/lib/formatters'
+import { formatShortDate } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
 
 interface OutcomeDay {
