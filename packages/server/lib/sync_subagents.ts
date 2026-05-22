@@ -189,7 +189,6 @@ export function assignParentToolUseIds(
   return assignments
 }
 
-
 /**
  * Parse a single subagent JSONL into a rollup. Returns null if the file
  * is unreadable or the filename doesn't match the conventional shape.
