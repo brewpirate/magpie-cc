@@ -6,6 +6,7 @@ import { SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useClaudeStatus } from '@/hooks/useQueries'
 import type { ClaudeStatus } from '@/lib/api'
+import { relativeTime } from '@/lib/format'
 
 const INDICATOR_BADGE_COLOR = {
   none: 'green',
@@ -39,12 +40,14 @@ const COMPONENT_STATUS_DOT = {
 } as const satisfies Record<string, string>
 
 function formatLastChecked(dataUpdatedAt: number): string {
-  if (dataUpdatedAt === 0) return 'never'
-  const secondsAgo = Math.floor((Date.now() - dataUpdatedAt) / 1000)
-  if (secondsAgo < 5) return 'just now'
-  if (secondsAgo < 60) return `${secondsAgo}s ago`
-  const minutesAgo = Math.floor(secondsAgo / 60)
-  return `${minutesAgo}m ago`
+  // `dataUpdatedAt === 0` is TanStack Query's "no fetch yet" sentinel; map it
+  // to null so `relativeTime`'s `zeroLabel` renders the literal "never".
+  const deltaMs = dataUpdatedAt === 0 ? null : Date.now() - dataUpdatedAt
+  return relativeTime(deltaMs, {
+    zeroLabel: 'never',
+    justNowThresholdMs: 5_000,
+    maxUnit: 'minute',
+  })
 }
 
 function indicatorBadgeColor(

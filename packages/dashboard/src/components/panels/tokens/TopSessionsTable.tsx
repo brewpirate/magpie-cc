@@ -11,6 +11,7 @@ import type { TokensQuery, TokensSessionRow, TokensSort } from '@/lib/api'
 import {
   fmtCost,
   fmtTokens,
+  relativeTime,
   shortCwd,
   shortId,
   shortModel,
@@ -34,14 +35,12 @@ const PAGE_SIZE = 10
 const OUTLIER_COST_MULTIPLIER = 3
 
 // Compact "when" — bare unit, no "ago" suffix (the column header carries the
-// meaning). Distinct from the shared `relTime` which appends " ago".
+// meaning) and no "just now" tier (small deltas render as `'5s'`).
 function fmtWhen(ts: string | null): string {
-  if (!ts) return '—'
-  const d = Date.now() - new Date(ts).getTime()
-  if (d < 60_000) return `${Math.floor(d / 1000)}s`
-  if (d < 3_600_000) return `${Math.floor(d / 60_000)}m`
-  if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h`
-  return `${Math.floor(d / 86_400_000)}d`
+  return relativeTime(ts ? Date.now() - new Date(ts).getTime() : null, {
+    suffix: '',
+    justNowThresholdMs: 0,
+  })
 }
 
 function cacheRoiValue(

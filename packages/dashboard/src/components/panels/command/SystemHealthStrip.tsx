@@ -1,6 +1,7 @@
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useSystemHealth } from '@/hooks/useQueries'
+import { relativeTime } from '@/lib/format'
 
 const OTEL_WARNING_THRESHOLD_MS = 5 * 60 * 1000
 const MEMORY_WARNING_THRESHOLD_MB = 500
@@ -12,12 +13,10 @@ function formatUptime(ms: number) {
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`
 }
 
-function formatEventAge(ts: string | null) {
-  if (!ts) return null
-  const diff = Date.now() - new Date(ts).getTime()
-  if (diff < 60_000) return 'just now'
-  if (diff < 3600_000) return `${Math.floor(diff / 60_000)}m ago`
-  return `${Math.floor(diff / 3600_000)}h ago`
+function formatEventAge(ts: string | null): string {
+  return relativeTime(ts ? Date.now() - new Date(ts).getTime() : null, {
+    maxUnit: 'hour',
+  })
 }
 
 function Pill({
@@ -75,7 +74,7 @@ export function SystemHealthStrip() {
       <Tooltip content={data.otel_last_event_at ?? 'no events yet'}>
         <Pill
           label="otel"
-          value={formatEventAge(data.otel_last_event_at) ?? '—'}
+          value={formatEventAge(data.otel_last_event_at)}
           isWarning={otelWarn}
         />
       </Tooltip>
