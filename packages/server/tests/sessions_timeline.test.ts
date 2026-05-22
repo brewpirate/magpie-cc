@@ -331,6 +331,76 @@ describe("GET /:id — fork lineage (#175)", () => {
     const body = await res.json() as { forked_from: unknown };
     expect(body.forked_from).toBeNull();
   });
+
+  test("lineage_summary computes ancestor / descendant counts + max depth (#180)", async () => {
+    // Build a 3-level chain:
+    //   root → mid → leafA, leafB
+    //                leafA → grandchild
+    // For `mid`: ancestors = 1 (root), descendants = 3 (leafA, leafB,
+    // grandchild), max depth = 2 (grandchild is 2 levels below mid),
+    // leafA.nested_count = 1, leafB.nested_count = 0.
+    const ROOT = "11111111-1111-1111-1111-111111111111";
+    const MID = "22222222-2222-2222-2222-222222222222";
+    const LEAF_A = "33333333-3333-3333-3333-333333333333";
+    const LEAF_B = "44444444-4444-4444-4444-444444444444";
+    const GRANDCHILD = "55555555-5555-5555-5555-555555555555";
+    const db = newMemoryDb();
+    seedRow(db, { sid: ROOT });
+    seedRow(db, {
+      sid: MID,
+      forkedFromSessionId: ROOT,
+      forkedFromMessageUuid: "msg-root-mid",
+    });
+    seedRow(db, {
+      sid: LEAF_A,
+      forkedFromSessionId: MID,
+      forkedFromMessageUuid: "msg-mid-leafA",
+    });
+    seedRow(db, {
+      sid: LEAF_B,
+      forkedFromSessionId: MID,
+      forkedFromMessageUuid: "msg-mid-leafB",
+    });
+    seedRow(db, {
+      sid: GRANDCHILD,
+      forkedFromSessionId: LEAF_A,
+      forkedFromMessageUuid: "msg-leafA-grand",
+    });
+
+    const app = sessionsRouter(db, noopDispatcher());
+    const res = await get(app, `/${MID}`);
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      lineage_summary: { ancestor_count: number; descendant_count: number; max_depth: number };
+      branches: Array<{ session_id: string; nested_count: number }>;
+    };
+
+    expect(body.lineage_summary).toEqual({
+      ancestor_count: 1,
+      descendant_count: 3,
+      max_depth: 2,
+    });
+    const leafA = body.branches.find((b) => b.session_id === LEAF_A);
+    const leafB = body.branches.find((b) => b.session_id === LEAF_B);
+    expect(leafA?.nested_count).toBe(1);
+    expect(leafB?.nested_count).toBe(0);
+  });
+
+  test("lineage_summary is all zeros for a session with no lineage (#180)", async () => {
+    const db = newMemoryDb();
+    seedRow(db, { sid: ROOT_ID });
+    const app = sessionsRouter(db, noopDispatcher());
+    const res = await get(app, `/${ROOT_ID}`);
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      lineage_summary: { ancestor_count: number; descendant_count: number; max_depth: number };
+    };
+    expect(body.lineage_summary).toEqual({
+      ancestor_count: 0,
+      descendant_count: 0,
+      max_depth: 0,
+    });
+  });
 });
 
 describe("GET /live", () => {

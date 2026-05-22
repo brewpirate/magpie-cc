@@ -50,14 +50,13 @@ describe('GET /triage/sessions', () => {
 
   test('skips sessions whose JSONL is missing on disk', async () => {
     const db = newMemoryDb()
+    // Use a relative timestamp — fixed dates would drift past the 7-day
+    // window over time and produce flaky scanned=0 results.
+    const oneDayAgo = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()
     db.prepare(`
       INSERT INTO sessions (session_id, source, started_at, synced_at)
       VALUES (?, 'ide', ?, ?)
-    `).run(
-      '11111111-2222-3333-4444-555555555555',
-      '2026-05-14T10:00:00.000Z',
-      '2026-05-14T10:00:00.000Z',
-    )
+    `).run('11111111-2222-3333-4444-555555555555', oneDayAgo, oneDayAgo)
     const app = triageRouter(db)
     const response = await app.fetch(
       new Request('http://localhost/sessions?range=7d'),

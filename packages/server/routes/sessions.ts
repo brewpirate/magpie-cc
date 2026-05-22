@@ -6,6 +6,7 @@ import {
   SessionBranchSchema,
   SessionForkInfoSchema,
   SessionGitBranchSchema,
+  SessionLineageSummarySchema,
   SessionPrSchema,
   SessionSchema,
   SubagentSchema,
@@ -48,6 +49,15 @@ const UUID_RE =
 // `agent-` prefix is stripped at ingest in sync_subagents.ts, so the regex
 // matches the bare hex.
 const AGENT_ID_RE = /^[0-9a-f]{1,64}$/i
+
+/**
+ * Cycle guard on the recursive ancestor / descendant CTEs in the session
+ * detail route (issue #180). Claude Code's CLI never produces cyclic
+ * `forked_from_session_id` chains in practice; this bound exists so a
+ * corrupt row pair can't drive the recursion to fill memory. Deep enough
+ * to cover any realistic fork tree.
+ */
+const MAX_LINEAGE_DEPTH = 16
 
 const RangeQ = z.object({
   range: z.enum(['today', '24h', '7d', '30d']).optional().default('7d'),
@@ -255,6 +265,8 @@ const getSessionDetail = createRoute({
             git_branches: z.array(SessionGitBranchSchema),
             /** Issue #179 — pull requests referenced via `pr-link` events. */
             prs: z.array(SessionPrSchema),
+            /** Issue #180 — recursive ancestor/descendant counts + max depth. */
+            lineage_summary: SessionLineageSummarySchema,
           }),
         },
       },
@@ -869,22 +881,76 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
             root_exists: rootExists,
           }
         : null
-    const branches = z.array(SessionBranchSchema).parse(
-      db
-        .prepare(
-          `SELECT b.session_id,
-                  b.started_at,
-                  b.forked_from_message_uuid AS message_uuid,
-                  b.title,
-                  b.last_event_ts,
-                  b.ended_at,
-                  o.user_title AS user_title
-           FROM sessions b
-           LEFT JOIN ops_session_overrides o ON o.session_id = b.session_id
-           WHERE b.forked_from_session_id = ?
-           ORDER BY b.started_at ASC`,
+    // Recursive descendant CTE (issue #180). One scan over the
+    // session forest, capped at MAX_LINEAGE_DEPTH as a cycle guard
+    // (Claude Code's CLI never creates cycles, but a corrupt row pair
+    // could). `first_branch_id` carries each row's immediate-branch
+    // ancestor so nested_count groups cleanly without a second pass.
+    const descendantRows = db
+      .prepare(
+        `WITH RECURSIVE descendants(session_id, depth, first_branch_id) AS (
+           SELECT session_id, 1, session_id
+           FROM sessions
+           WHERE forked_from_session_id = ?
+           UNION ALL
+           SELECT s.session_id, d.depth + 1, d.first_branch_id
+           FROM sessions s
+           JOIN descendants d ON s.forked_from_session_id = d.session_id
+           WHERE d.depth < ${MAX_LINEAGE_DEPTH}
+         )
+         SELECT session_id, depth, first_branch_id FROM descendants`,
+      )
+      .all(id) as Array<{
+      session_id: string
+      depth: number
+      first_branch_id: string
+    }>
+
+    // nested_count per immediate branch = descendants at depth >= 2 grouped
+    // by their level-1 ancestor.
+    const nestedCounts = new Map<string, number>()
+    let descendantCount = 0
+    let maxDepth = 0
+    for (const row of descendantRows) {
+      descendantCount++
+      if (row.depth > maxDepth) maxDepth = row.depth
+      if (row.depth >= 2) {
+        nestedCounts.set(
+          row.first_branch_id,
+          (nestedCounts.get(row.first_branch_id) ?? 0) + 1,
         )
-        .all(id),
+      }
+    }
+
+    const branchRows = db
+      .prepare(
+        `SELECT b.session_id,
+                b.started_at,
+                b.forked_from_message_uuid AS message_uuid,
+                b.title,
+                b.last_event_ts,
+                b.ended_at,
+                o.user_title AS user_title
+         FROM sessions b
+         LEFT JOIN ops_session_overrides o ON o.session_id = b.session_id
+         WHERE b.forked_from_session_id = ?
+         ORDER BY b.started_at ASC`,
+      )
+      .all(id) as Array<{
+      session_id: string
+      started_at: string | null
+      message_uuid: string
+      title: string | null
+      last_event_ts: string | null
+      ended_at: string | null
+      user_title: string | null
+    }>
+
+    const branches = z.array(SessionBranchSchema).parse(
+      branchRows.map((row) => ({
+        ...row,
+        nested_count: nestedCounts.get(row.session_id) ?? 0,
+      })),
     )
 
     // Multi-branch list (issue #178). Sorted last-active first so the
@@ -926,6 +992,32 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
         .all(id),
     )
 
+    // Ancestor recursive CTE (issue #180). Walks `forked_from_session_id`
+    // up from this session to the root. Same MAX_LINEAGE_DEPTH cycle
+    // guard as the descendant CTE. `descendant_count` + `max_depth`
+    // come from the descendant CTE computed above.
+    const ancestorRow = db
+      .prepare(
+        `WITH RECURSIVE ancestors(session_id, depth) AS (
+           SELECT forked_from_session_id, 1
+           FROM sessions
+           WHERE session_id = ? AND forked_from_session_id IS NOT NULL
+           UNION ALL
+           SELECT s.forked_from_session_id, a.depth + 1
+           FROM sessions s
+           JOIN ancestors a ON s.session_id = a.session_id
+           WHERE s.forked_from_session_id IS NOT NULL AND a.depth < ${MAX_LINEAGE_DEPTH}
+         )
+         SELECT COUNT(*) AS n FROM ancestors`,
+      )
+      .get(id) as { n: number }
+
+    const lineageSummary = SessionLineageSummarySchema.parse({
+      ancestor_count: ancestorRow.n,
+      descendant_count: descendantCount,
+      max_depth: maxDepth,
+    })
+
     return c.json(
       {
         session,
@@ -934,6 +1026,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
         branches,
         git_branches: gitBranches,
         prs,
+        lineage_summary: lineageSummary,
       },
       200,
     )

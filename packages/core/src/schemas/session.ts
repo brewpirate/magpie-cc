@@ -47,6 +47,27 @@ export const SessionGitBranchSchema = z.object({
 export type SessionGitBranch = z.infer<typeof SessionGitBranchSchema>
 
 /**
+ * Aggregate counts describing this session's place in its fork tree (issue
+ * #180). Computed by recursive CTEs over `sessions.forked_from_session_id`
+ * at query time.
+ *
+ * - `ancestor_count`: number of sessions on the chain from this session up
+ *   to the root (exclusive of this session). 0 for sessions that were never
+ *   forked from anything.
+ * - `descendant_count`: total sessions in the subtree below this one
+ *   (children, grandchildren, …). 0 for leaves.
+ * - `max_depth`: deepest generation under this session. 0 when there are
+ *   no descendants, 1 when only immediate children, 2+ when grandchildren
+ *   exist. Drives the v5 "max depth +N" chip which renders only when ≥ 2.
+ */
+export const SessionLineageSummarySchema = z.object({
+  ancestor_count: z.number().int().nonnegative(),
+  descendant_count: z.number().int().nonnegative(),
+  max_depth: z.number().int().nonnegative(),
+})
+export type SessionLineageSummary = z.infer<typeof SessionLineageSummarySchema>
+
+/**
  * One pull request referenced by a session's `pr-link` events (issue #179).
  * State-less by design — the UI renders `#NNN` pills linking to `pr_url`;
  * PR open/merged/draft state is not stored because it drifts server-side.
@@ -85,6 +106,12 @@ export const SessionBranchSchema = z.object({
    * state. Issue #175.
    */
   ended_at: z.string().nullable(),
+  /**
+   * Number of sessions in the subtree under this branch — grandchildren,
+   * great-grandchildren, etc. 0 when the branch is itself a leaf. Drives
+   * the v5 "+N nested" chip on branch rows. Issue #180.
+   */
+  nested_count: z.number().int().nonnegative().default(0),
 })
 export type SessionBranch = z.infer<typeof SessionBranchSchema>
 
