@@ -53,22 +53,27 @@
         "noUselessTernary": "error",
         "noUselessTypeConstraint": "error",
         "noExcessiveNestedTestSuites": "error",
-        "useSimplifiedLogicExpression": "error"
+        "useSimplifiedLogicExpression": "error",
+        "useMaxParams": "error"
       },
       "recommended": true,
       "suspicious": {
         "noConsole": "warn",
-        "noUnknownAtRules": "error"
+        "noUnknownAtRules": "error",
+        "useAwait": "error"
       },
       "style": {
         "noNestedTernary": "error",
         "useNodejsImportProtocol": "off",
         "useNumericSeparators": "error",
-        "useThrowOnlyError": "error"
+        "useThrowOnlyError": "error",
+        "noProcessEnv": "error",
+        "useThrowNewError": "error"
       },
       "nursery": {
-        "useSortedClasses": "off",
-        "noFloatingPromises": "error"
+        "useSortedClasses": "error",
+        "noFloatingPromises": "error",
+        "useExhaustiveSwitchCases": "error"
       },
       "performance": {
         "noReExportAll": "error"
@@ -86,6 +91,21 @@
         "rules": {
           "suspicious": {
             "noConsole": "off"
+          }
+        }
+      }
+    },
+    {
+      "includes": [
+        "packages/server/**",
+        "packages/dashboard/scripts/**",
+        "packages/dashboard/playwright.config.ts",
+        "packages/core/src/logger/**"
+      ],
+      "linter": {
+        "rules": {
+          "style": {
+            "noProcessEnv": "off"
           }
         }
       }

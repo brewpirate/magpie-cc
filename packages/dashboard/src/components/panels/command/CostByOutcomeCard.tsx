@@ -52,7 +52,7 @@ function ChartTooltipContent({
   const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
   return (
     <ChartTooltip>
-      <p className="mb-1 font-mono text-xs text-muted-foreground">{label}</p>
+      <p className="mb-1 font-mono text-muted-foreground text-xs">{label}</p>
       <div className="space-y-0.5">
         {payload
           .filter((p) => (p.value ?? 0) > 0)
@@ -111,17 +111,17 @@ export function CostByOutcomeCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Cost by Outcome</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               {hasSessions
                 ? `${totalSessions} sessions${hasCost ? '' : ' · no cost recorded'}`
                 : 'no sessions in range'}
             </p>
           </div>
           <div className="text-right">
-            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+            <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
               {formatCost(totalCost, 2)}
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               {hasCost ? 'spent' : 'recorded'}
             </p>
           </div>

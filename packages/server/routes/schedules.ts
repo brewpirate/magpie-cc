@@ -216,7 +216,7 @@ export function schedulesRouter(db: Database) {
     return c.json({ schedules }, 200)
   })
 
-  app.openapi(createSchedule, async (c) => {
+  app.openapi(createSchedule, (c) => {
     const { title, cron, prompt, cwd, model } = c.req.valid('json')
     if (!parseCron(cron))
       return c.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
@@ -255,7 +255,7 @@ export function schedulesRouter(db: Database) {
     return c.json(created, 201)
   })
 
-  app.openapi(patchSchedule, async (c) => {
+  app.openapi(patchSchedule, (c) => {
     const { id } = c.req.valid('param')
     const existing = findScheduleById.one({ id })
     if (!existing) return c.json({ error: 'not found' }, 404)

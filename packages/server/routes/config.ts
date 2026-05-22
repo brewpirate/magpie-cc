@@ -143,7 +143,7 @@ export function configRouter(db: Database): OpenAPIHono {
     return c.json({ totpEnabled, sessionDurationMinutes, corsOrigins }, 200)
   })
 
-  app.openapi(putTerminalConfig, async (c) => {
+  app.openapi(putTerminalConfig, (c) => {
     const body = c.req.valid('json')
     if (body.sessionDurationMinutes !== undefined) {
       writeSystemStateValue(
@@ -164,7 +164,7 @@ export function configRouter(db: Database): OpenAPIHono {
     return c.json({ debugEnabled, filePath }, 200)
   })
 
-  app.openapi(putLoggingConfig, async (c) => {
+  app.openapi(putLoggingConfig, (c) => {
     const body = c.req.valid('json')
     if (body.debugEnabled !== undefined) {
       writeSystemStateValue(

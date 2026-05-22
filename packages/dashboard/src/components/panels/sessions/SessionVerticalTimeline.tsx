@@ -474,7 +474,7 @@ function TimelineRow({
     <li className="relative">
       <span
         className={cn(
-          '-translate-x-[14px] absolute top-1.5 size-2.5 rounded-full border border-border',
+          'absolute top-1.5 size-2.5 -translate-x-[14px] rounded-full border border-border',
           completedLook != null ? 'bg-status-green' : LANE_DOT[item.lane],
         )}
         aria-hidden

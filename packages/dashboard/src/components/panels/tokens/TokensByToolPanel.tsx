@@ -33,16 +33,16 @@ export function TokensByToolPanel({ query }: { query: TokensQuery }) {
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <CardTitle>Top tools by input tokens</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               Which tools inflate prompts most · requires{' '}
               <span className="text-foreground">OTEL_LOG_TOOL_DETAILS=1</span>
             </p>
           </div>
           <div className="text-right">
-            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+            <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
               {fmtTokens(totalInput)}
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               total input tokens
             </p>
           </div>
@@ -89,7 +89,7 @@ export function TokensByToolPanel({ query }: { query: TokensQuery }) {
                     style={{ width: `${barPct.toFixed(1)}%` }}
                   />
                 </div>
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0 font-mono text-xs text-muted-foreground">
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0 font-mono text-muted-foreground text-xs">
                   <span>
                     {tool.call_count.toLocaleString()} call
                     {tool.call_count === 1 ? '' : 's'}

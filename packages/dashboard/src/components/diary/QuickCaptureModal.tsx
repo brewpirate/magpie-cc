@@ -129,7 +129,7 @@ export function QuickCaptureModal({
             placeholder={
               "What's on your mind?\n\nTip: mention @session:abcd123 or @project:command-center to cross-link."
             }
-            className="max-h-[60vh] min-h-[8rem] bg-card font-mono placeholder:text-muted-foreground/60"
+            className="max-h-[60vh] min-h-32 bg-card font-mono placeholder:text-muted-foreground/60"
             disabled={saving}
           />
 
@@ -140,7 +140,7 @@ export function QuickCaptureModal({
           )}
 
           <div className="mt-3 flex items-center justify-between">
-            <div className="font-mono text-xs text-muted-foreground">
+            <div className="font-mono text-muted-foreground text-xs">
               <kbd className="rounded border border-border bg-muted px-1.5 py-0.5">
                 {MOD_KEY}+{ENTER_KEY}
               </kbd>{' '}

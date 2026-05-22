@@ -10,6 +10,17 @@
   "editor.defaultFormatter": "biomejs.biome",
   "js/ts.preferences.importModuleSpecifier": "non-relative",
 
+  "files.associations": {
+    "*.css": "tailwindcss"
+  },
+  "editor.quickSuggestions": {
+    "strings": "on"
+  },
+  "tailwindCSS.lint.suggestCanonicalClasses": "error",
+  
+
+
+
   // The path to the `bun` executable.
   // "bun.runtime": "/path/to/bun",
 

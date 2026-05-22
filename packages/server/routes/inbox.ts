@@ -188,7 +188,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
     return c.json({ messages, unread_count }, 200)
   })
 
-  app.openapi(createMessage, async (c) => {
+  app.openapi(createMessage, (c) => {
     const { session_id, body } = c.req.valid('json')
     const messageId = randomUUID()
     execWrite(db, () => {
@@ -208,7 +208,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
     return c.json({ ok: true as const }, 200)
   })
 
-  app.openapi(replyMessage, async (c) => {
+  app.openapi(replyMessage, (c) => {
     const { id } = c.req.valid('param')
     const msg = findInboxSession.one({ id })
     if (!msg) return c.json({ error: 'not found' }, 404)

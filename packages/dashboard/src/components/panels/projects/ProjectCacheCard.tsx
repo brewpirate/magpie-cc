@@ -88,7 +88,7 @@ export function ProjectCacheCard({
           <div className="text-right">
             <p
               className={cn(
-                'font-bold font-mono text-3xl leading-none tabular-nums',
+                'font-bold font-mono text-3xl tabular-nums leading-none',
                 ratioTone(overall),
               )}
             >

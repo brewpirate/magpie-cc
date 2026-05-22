@@ -733,10 +733,7 @@ function backfillLifecycleCountsIfMissing(opts: {
  * Per-file errors (parse failures, write failures) are collected into the
  * result rather than aborting the whole sync.
  */
-export async function syncSessions(
-  db: Database,
-  _once = false,
-): Promise<SyncResult> {
+export function syncSessions(db: Database, _once = false): SyncResult {
   const result: SyncResult = {
     sessionsSynced: 0,
     tokenRecordsSynced: 0,

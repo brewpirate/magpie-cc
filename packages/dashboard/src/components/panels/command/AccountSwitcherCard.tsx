@@ -74,7 +74,7 @@ function AccountRow({
   return (
     <div className="flex items-center justify-between rounded-lg bg-muted px-3 py-2.5 transition-colors hover:bg-border">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm text-foreground">
+        <p className="truncate text-foreground text-sm">
           {account.username || account.identifier}
         </p>
         {account.username && (
@@ -133,7 +133,7 @@ function AccountSwitcherModal({
           <div className="rounded-lg border border-primary/20 bg-primary/10 p-3">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <p className="truncate font-medium text-sm text-foreground">
+                <p className="truncate font-medium text-foreground text-sm">
                   {active.username || active.identifier}
                 </p>
                 {active.username && (
@@ -289,7 +289,7 @@ export function AccountSwitcherCard() {
             <div className="mx-6 rounded-lg border border-primary/20 bg-primary/10 p-3">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate font-medium text-sm text-foreground">
+                  <p className="truncate font-medium text-foreground text-sm">
                     {displayName}
                   </p>
                   {displayEmail && (

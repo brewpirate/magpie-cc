@@ -161,7 +161,11 @@ api.get('/summary', (c) => {
   })
 })
 api.post('/sync', (c) => {
-  syncSessions(db).catch((_e) => {})
+  try {
+    syncSessions(db)
+  } catch (_e) {
+    // background sync — swallow per the existing fire-and-forget contract
+  }
   return c.json({ started: true })
 })
 // Tokens (/api/tokens/*) — paths already include full prefix
@@ -375,9 +379,12 @@ setInterval(
 )
 
 // Initial sync on startup
-syncSessions(db)
-  .then(() => syncSkills(db))
-  .catch((_e) => {})
+try {
+  syncSessions(db)
+  syncSkills(db)
+} catch (_e) {
+  // startup sync — swallow per the existing fire-and-forget contract
+}
 
 const httpServer = Bun.serve<{ sid: string }, never>({
   port: PORT,
