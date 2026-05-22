@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import { createLogger, OpsTaskRowSchema } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, execWrite } from 'zqlite'
+import { config } from '../config'
 import { processHeartbeatLine } from './heartbeat'
 
 const logger = createLogger('dispatcher')
@@ -27,7 +28,7 @@ export interface CreateDispatcherOpts {
   spawnProcess?: typeof Bun.spawn
   /** Override the `.tmp` root. Defaults to `join(process.cwd(), '.tmp')`. */
   tmpDir?: string
-  /** Concurrency cap. Defaults to `parseInt(process.env.CC_MAX_CONCURRENT ?? '3', 10)`. */
+  /** Concurrency cap. Defaults to `config.maxConcurrent` (`CC_MAX_CONCURRENT` env, default 3). */
   maxConcurrent?: number
 }
 
@@ -67,8 +68,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
   const { db } = opts
   const spawnProcess = opts.spawnProcess ?? Bun.spawn
   const tmpDir = opts.tmpDir ?? join(process.cwd(), '.tmp')
-  const maxConcurrent =
-    opts.maxConcurrent ?? parseInt(process.env.CC_MAX_CONCURRENT ?? '3', 10)
+  const maxConcurrent = opts.maxConcurrent ?? config.maxConcurrent
 
   const pidsDir = join(tmpDir, 'pids')
   const logsDir = join(tmpDir, 'logs')

@@ -187,7 +187,7 @@ export function SessionIdentity({
             startedAt={session.started_at}
           />
 
-          <div className="flex items-baseline gap-3 min-w-0">
+          <div className="flex min-w-0 items-baseline gap-3">
             <div className="min-w-0 flex-1 truncate font-semibold text-2xl text-foreground tracking-tight">
               {titleSlot}
             </div>
@@ -336,7 +336,7 @@ function FactsGrid({
     <dl className="grid grid-cols-[72px_minmax(0,1fr)] items-baseline gap-x-3.5 gap-y-1.5">
       <FactLabel>Project</FactLabel>
       <FactValue>
-        <span className="font-medium text-foreground text-[13px]">
+        <span className="font-medium text-[13px] text-foreground">
           {projectLeaf === '—' ? 'unknown' : projectLeaf}
         </span>
         {scope !== null && (
@@ -469,7 +469,7 @@ function LifecycleCounts({
 
 function FactLabel({ children }: { children: React.ReactNode }) {
   return (
-    <dt className="select-none pt-1 font-mono text-[10px] font-semibold text-muted-foreground uppercase tracking-widest">
+    <dt className="select-none pt-1 font-mono font-semibold text-[10px] text-muted-foreground uppercase tracking-widest">
       {children}
     </dt>
   )
@@ -822,7 +822,7 @@ function LineageTreeBlock({
       <Legend />
 
       <div className="rounded-md border border-border/40 bg-card/30">
-        <div className="grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 border-border/40 border-b px-3 py-1.5 font-mono text-[9px] font-bold text-muted-foreground/70 uppercase tracking-widest">
+        <div className="grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 border-border/40 border-b px-3 py-1.5 font-bold font-mono text-[9px] text-muted-foreground/70 uppercase tracking-widest">
           <span />
           <span className="flex items-center gap-3">
             <span>id</span>
@@ -860,8 +860,8 @@ function LineageTreeBlock({
 
 function Legend() {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-dashed border-border/50 bg-background/30 px-2.5 py-1 font-mono text-[10px] text-muted-foreground">
-      <span className="font-semibold uppercase tracking-widest text-muted-foreground/80">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border/50 border-dashed bg-background/30 px-2.5 py-1 font-mono text-[10px] text-muted-foreground">
+      <span className="font-semibold text-muted-foreground/80 uppercase tracking-widest">
         Legend
       </span>
       <LegendItem dotClass="bg-status-green">live (≤5m)</LegendItem>
@@ -939,7 +939,7 @@ function SelfRow({
   sinceTs: string | null
 }) {
   return (
-    <li className="my-1 grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md border border-dashed border-primary/30 bg-primary/5 px-3 py-1">
+    <li className="my-1 grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md border border-primary/30 border-dashed bg-primary/5 px-3 py-1">
       <span />
       <span className="flex min-w-0 items-baseline gap-2 truncate font-mono text-[11px]">
         <TreeDot status="self" />
@@ -997,7 +997,7 @@ function BranchRow({
 function NestedCountChip({ count }: { count: number }) {
   return (
     <span
-      className="rounded px-1.5 py-px font-mono font-bold text-xs text-primary uppercase tracking-widest"
+      className="rounded px-1.5 py-px font-bold font-mono text-primary text-xs uppercase tracking-widest"
       title={`${count} descendant${count === 1 ? '' : 's'} below this branch`}
     >
       +{count} nested
@@ -1032,7 +1032,7 @@ function TreeRow({
 }) {
   const body = (
     <>
-      <span className="text-center text-muted-foreground/50 text-[10px]">
+      <span className="text-center text-[10px] text-muted-foreground/50">
         {indentGlyph ?? ''}
       </span>
       <span className="flex min-w-0 items-baseline gap-2 truncate">
@@ -1111,7 +1111,7 @@ function StatusPillSmall({ status }: { status: LineageStatus }) {
   return (
     <span
       className={cn(
-        'rounded px-1.5 py-px font-mono text-[9px] font-bold uppercase tracking-widest',
+        'rounded px-1.5 py-px font-bold font-mono text-[9px] uppercase tracking-widest',
         STATUS_PILL_SMALL_CLASS[status],
       )}
     >
@@ -1149,14 +1149,14 @@ function FooterBand({ session }: { session: Session }) {
       <div className="flex items-center gap-3">
         {session.model !== null && (
           <>
-            <span className="font-semibold text-muted-foreground/60 text-[9px] uppercase tracking-widest">
+            <span className="font-semibold text-[9px] text-muted-foreground/60 uppercase tracking-widest">
               model
             </span>
             <span>{shortModel(session.model)}</span>
             <span className="text-border">|</span>
           </>
         )}
-        <span className="font-semibold text-muted-foreground/60 text-[9px] uppercase tracking-widest">
+        <span className="font-semibold text-[9px] text-muted-foreground/60 uppercase tracking-widest">
           started
         </span>
         <span>{formatStartedAt(session.started_at)}</span>
@@ -1174,7 +1174,7 @@ function CopyableUuid({ uuid }: { uuid: string }) {
       className="inline-flex items-center gap-2 text-muted-foreground/70 transition-colors hover:text-foreground"
       title="Copy session id"
     >
-      <span className="font-semibold text-muted-foreground/60 text-[9px] uppercase tracking-widest">
+      <span className="font-semibold text-[9px] text-muted-foreground/60 uppercase tracking-widest">
         session id
       </span>
       <span className="truncate">{uuid}</span>

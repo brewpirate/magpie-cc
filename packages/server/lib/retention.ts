@@ -1,16 +1,14 @@
 import type { Database } from 'bun:sqlite'
 import { execWrite } from 'zqlite'
+import { config } from '../config'
 import { buildOlderThanFilter } from './date-range-filter'
 
 export function runRetention(db: Database): {
   otelDeleted: number
   toolCallsDeleted: number
 } {
-  const otelDays = parseInt(process.env.CC_RETENTION_OTEL_DAYS ?? '0', 10)
-  const toolCallsDays = parseInt(
-    process.env.CC_RETENTION_TOOL_CALLS_DAYS ?? '0',
-    10,
-  )
+  const otelDays = config.retentionOtelDays
+  const toolCallsDays = config.retentionToolCallsDays
 
   let otelDeleted = 0
   let toolCallsDeleted = 0

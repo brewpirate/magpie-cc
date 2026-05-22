@@ -167,7 +167,7 @@ function SessionDetailPage() {
           </div>
         )}
         {error && (
-          <div className="font-mono text-status-red text-sm">
+          <div className="font-mono text-sm text-status-red">
             Failed to load:{' '}
             {error instanceof Error ? error.message : String(error)}
           </div>
@@ -364,7 +364,7 @@ function SubagentsSection({
                 </span>
               )}
             </div>
-            <div className="mt-1.5 font-mono text-xs text-muted-foreground">
+            <div className="mt-1.5 font-mono text-muted-foreground text-xs">
               {sa.event_count} events ·{' '}
               {sa.started_at
                 ? new Date(sa.started_at).toLocaleTimeString()
@@ -443,10 +443,10 @@ function SubagentDrawer({
                 {subagent.agent_id.slice(0, 12)}…
               </span>
             </div>
-            <div id={headerId} className="truncate text-sm text-foreground">
+            <div id={headerId} className="truncate text-foreground text-sm">
               {subagent.description ?? 'no description'}
             </div>
-            <div className="mt-1 font-mono text-xs text-muted-foreground">
+            <div className="mt-1 font-mono text-muted-foreground text-xs">
               {subagent.event_count} events ·{' '}
               {fmtDuration(subagent.duration_ms)} ·{' '}
               {fmtTokens(subagent.total_tokens)} tokens
@@ -473,7 +473,7 @@ function SubagentDrawer({
         {/* Body */}
         <div className="flex-1 overflow-y-auto px-4 py-3">
           {isLoading && (
-            <div className="font-mono text-sm text-muted-foreground">
+            <div className="font-mono text-muted-foreground text-sm">
               Loading subagent's events…
             </div>
           )}
@@ -484,7 +484,7 @@ function SubagentDrawer({
             </div>
           )}
           {data && data.events.length === 0 && (
-            <div className="font-mono text-sm text-muted-foreground">
+            <div className="font-mono text-muted-foreground text-sm">
               No events.
             </div>
           )}

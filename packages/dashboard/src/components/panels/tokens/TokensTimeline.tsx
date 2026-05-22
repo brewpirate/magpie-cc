@@ -79,7 +79,7 @@ function CustomTooltip({
   if (!point) return null
   return (
     <ChartTooltip>
-      <p className="mb-1.5 font-mono text-xs text-muted-foreground">{label}</p>
+      <p className="mb-1.5 font-mono text-muted-foreground text-xs">{label}</p>
       <div className="space-y-0.5">
         {SERIES.map((series) => {
           const value = point[series.key]
@@ -175,10 +175,10 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
           </div>
           <div className="flex items-baseline gap-3">
             <div className="text-right">
-              <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+              <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
                 {fmtTokens(grandTotal)}
               </p>
-              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              <p className="mt-0.5 font-mono text-muted-foreground text-xs">
                 {data.bucket === 'hour' ? 'hourly' : 'daily'} ·{' '}
                 {chartData.length} buckets
               </p>
@@ -213,7 +213,7 @@ export function TokensTimeline({ query }: { query: TokensQuery }) {
         )}
       </CardHeader>
       {chartData.length === 0 ? (
-        <div className="flex h-64 items-center justify-center text-sm text-muted-foreground">
+        <div className="flex h-64 items-center justify-center text-muted-foreground text-sm">
           No data in this window
         </div>
       ) : (

@@ -1278,7 +1278,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     }
   })
 
-  app.openapi(postLiveMessage, async (c) => {
+  app.openapi(postLiveMessage, (c) => {
     const { sid } = c.req.valid('param')
     if (!UUID_RE.test(sid)) return c.json({ error: 'invalid session id' }, 400)
     const { text } = c.req.valid('json')
@@ -1289,7 +1289,11 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   })
 
   app.openapi(postSync, (c) => {
-    syncSessions(db).catch((_e) => {})
+    try {
+      syncSessions(db)
+    } catch (_e) {
+      // background sync — swallow per the existing fire-and-forget contract
+    }
     return c.json({ started: true }, 200)
   })
 
@@ -1349,7 +1353,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   // the JSONL. `ON CONFLICT DO NOTHING` plus the post-insert SELECT make
   // the route idempotent: a second POST for the same UUID is a no-op
   // write followed by a normal read.
-  app.openapi(createSessionPlaceholder, async (c) => {
+  app.openapi(createSessionPlaceholder, (c) => {
     const { id } = c.req.valid('param')
     if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
     const { cwd } = c.req.valid('json')
@@ -1387,7 +1391,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     }
   })
 
-  app.openapi(patchSessionTitle, async (c) => {
+  app.openapi(patchSessionTitle, (c) => {
     const { id } = c.req.valid('param')
     if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
     const { user_title } = c.req.valid('json')

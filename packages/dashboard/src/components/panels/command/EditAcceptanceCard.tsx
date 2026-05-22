@@ -119,21 +119,21 @@ export function EditAcceptanceCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Edit Acceptance</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               {accepted.toLocaleString()} of {total.toLocaleString()} accepted
             </p>
           </div>
           <div className="text-right">
             <p
               className={cn(
-                'font-bold font-mono text-3xl leading-none tabular-nums',
+                'font-bold font-mono text-3xl tabular-nums leading-none',
                 acceptRateTone(acceptRate),
               )}
             >
               {acceptPct}
               <span className="text-muted-foreground text-xl">%</span>
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               accept rate
             </p>
           </div>

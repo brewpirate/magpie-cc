@@ -125,7 +125,7 @@ export function ProjectModelsCard({
             </p>
           </div>
           <div className="text-right">
-            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+            <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
               {fmtTokens(totalTokens)}
             </p>
             <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
@@ -161,7 +161,7 @@ export function ProjectModelsCard({
               </PieChart>
             </ResponsiveContainer>
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              <span className="font-bold font-mono text-base text-foreground leading-none tabular-nums">
+              <span className="font-bold font-mono text-base text-foreground tabular-nums leading-none">
                 {visible.length}
               </span>
               <span className="font-mono text-[9px] text-muted-foreground uppercase tracking-wider">

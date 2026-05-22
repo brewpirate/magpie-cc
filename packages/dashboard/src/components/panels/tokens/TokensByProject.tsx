@@ -130,7 +130,7 @@ export function TokensByProject({
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>By project</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               {projects.length} project{projects.length === 1 ? '' : 's'} ·
               click to filter
               {activeCwd && (
@@ -149,10 +149,10 @@ export function TokensByProject({
             </p>
           </div>
           <div className="text-right">
-            <p className="font-bold font-mono text-3xl text-foreground leading-none tabular-nums">
+            <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
               {fmtTokens(totalEffective)}
             </p>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               effective tokens
             </p>
           </div>
@@ -195,10 +195,10 @@ export function TokensByProject({
             </PieChart>
           </ResponsiveContainer>
           <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-bold font-mono text-foreground text-lg leading-none tabular-nums">
+            <span className="font-bold font-mono text-foreground text-lg tabular-nums leading-none">
               {projects.length}
             </span>
-            <span className="font-mono text-xs text-muted-foreground uppercase tracking-wider">
+            <span className="font-mono text-muted-foreground text-xs uppercase tracking-wider">
               projects
             </span>
           </div>
@@ -259,7 +259,7 @@ export function TokensByProject({
                     }}
                   />
                 </div>
-                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0 font-mono text-xs text-muted-foreground">
+                <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0 font-mono text-muted-foreground text-xs">
                   <span>{fmtTokens(project.effective_tokens)} eff</span>
                   <span>{fmtTokens(project.tokens)} raw</span>
                   {leverage != null && leverage > 1 && (

@@ -1,3 +1,4 @@
+import { createFileRoute } from '@tanstack/react-router'
 import {
   ArchiveRestore,
   Box,
@@ -23,9 +24,7 @@ import {
 } from 'lucide-react'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { createFileRoute } from '@tanstack/react-router'
 import { Button } from '@/components/ui/Button'
-import { cn } from '@/components/ui/utils'
 import {
   Card,
   CardContent,
@@ -45,6 +44,7 @@ import {
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Textarea } from '@/components/ui/Textarea'
 import { Tooltip } from '@/components/ui/Tooltip'
+import { cn } from '@/components/ui/utils'
 import { useCcSettings } from '@/hooks/useQueries'
 import {
   api,
@@ -75,7 +75,7 @@ function FieldRow({
   return (
     <div className="grid grid-cols-[13rem_1fr] items-start gap-6 border-border border-b py-4 last:border-0">
       <div className="flex items-center gap-1.5 pt-1.5">
-        <span className="font-medium text-sm text-foreground">{label}</span>
+        <span className="font-medium text-foreground text-sm">{label}</span>
         <Tooltip content={tooltip}>
           <HelpCircle
             size={13}
@@ -122,7 +122,7 @@ function ToggleField({
         />
       </button>
       {label && (
-        <span className="select-none text-sm text-muted-foreground">
+        <span className="select-none text-muted-foreground text-sm">
           {label}
         </span>
       )}
@@ -455,7 +455,7 @@ function McpServerEntry({
           ) : (
             <ChevronRight size={13} className="text-muted-foreground" />
           )}
-          <span className="font-medium font-mono text-sm text-foreground">
+          <span className="font-medium font-mono text-foreground text-sm">
             {name || '(unnamed)'}
           </span>
           <span className="rounded bg-muted px-1.5 py-0.5 font-mono text-muted-foreground text-xs">
@@ -656,7 +656,7 @@ function SshConfigEntry({
           ) : (
             <ChevronRight size={13} className="text-muted-foreground" />
           )}
-          <span className="font-medium text-sm text-foreground">
+          <span className="font-medium text-foreground text-sm">
             {config.name || '(unnamed)'}
           </span>
           {config.sshHost && (
@@ -795,7 +795,7 @@ function MarketplaceEntry({
           ) : (
             <ChevronRight size={13} className="text-muted-foreground" />
           )}
-          <span className="font-medium text-sm text-foreground">
+          <span className="font-medium text-foreground text-sm">
             {marketplace.name || '(unnamed)'}
           </span>
           {sourceLabel && (
@@ -1002,7 +1002,7 @@ function HookSubSection({
           ) : (
             <ChevronRight size={13} className="text-muted-foreground" />
           )}
-          <span className="font-medium text-sm text-foreground">{type}</span>
+          <span className="font-medium text-foreground text-sm">{type}</span>
           {rules.length > 0 ? (
             <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-primary text-xs">
               {rules.length} rule{rules.length !== 1 ? 's' : ''}
@@ -1139,7 +1139,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                 className="flex items-center justify-between gap-4 border-border border-b py-2.5 last:border-0"
               >
                 <div className="min-w-0 flex-1">
-                  <span className="text-sm text-foreground">
+                  <span className="text-foreground text-sm">
                     {formatTs(b.ts)}
                   </span>
                   <span className="ml-3 font-mono text-muted-foreground text-xs">
@@ -1556,7 +1556,7 @@ function ClaudeSettingsPage() {
       <div className="min-w-0 flex-1 space-y-6">
         {/* Page header */}
         <div>
-          <h2 className="font-semibold text-lg text-foreground">
+          <h2 className="font-semibold text-foreground text-lg">
             Claude Settings
           </h2>
           <p className="mt-1 text-muted-foreground text-xs">
@@ -3135,7 +3135,7 @@ function ClaudeSettingsPage() {
         >
           <div className="space-y-6">
             <div>
-              <p className="mb-3 font-medium text-sm text-foreground">
+              <p className="mb-3 font-medium text-foreground text-sm">
                 Installed plugins
               </p>
               {Object.keys(enabledPlugins).length === 0 ? (
@@ -3154,7 +3154,7 @@ function ClaudeSettingsPage() {
                         key={pluginName}
                         className="flex items-center justify-between rounded-lg border border-border px-4 py-2.5"
                       >
-                        <span className="font-mono text-sm text-foreground">
+                        <span className="font-mono text-foreground text-sm">
                           {pluginName}
                         </span>
                         <ToggleField
@@ -3175,7 +3175,7 @@ function ClaudeSettingsPage() {
             </div>
 
             <div>
-              <p className="mb-1 font-medium text-sm text-foreground">
+              <p className="mb-1 font-medium text-foreground text-sm">
                 Extra marketplaces
               </p>
               <p className="mb-3 text-muted-foreground text-xs">

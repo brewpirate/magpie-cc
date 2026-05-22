@@ -166,18 +166,18 @@ function DiaryPage() {
                   >
                     {fmtRelDate(e.date)}
                   </span>
-                  <span className="font-mono text-xs text-muted-foreground">
+                  <span className="font-mono text-muted-foreground text-xs">
                     {e.entry_count} {e.entry_count === 1 ? 'entry' : 'entries'}
                   </span>
                 </div>
                 <div
-                  className="mt-0.5 truncate font-mono text-xs text-muted-foreground"
+                  className="mt-0.5 truncate font-mono text-muted-foreground text-xs"
                   title={e.date}
                 >
                   {e.date}
                 </div>
                 {e.preview && (
-                  <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
+                  <div className="mt-1 line-clamp-2 text-muted-foreground text-xs">
                     {e.preview}
                   </div>
                 )}
@@ -190,7 +190,7 @@ function DiaryPage() {
       {/* Entry pane */}
       <main className="min-h-[60vh] rounded-xl border border-border bg-card p-4 lg:min-h-[80vh]">
         {!(effectiveDate || listLoading) && (
-          <p className="font-mono text-sm text-muted-foreground">
+          <p className="font-mono text-muted-foreground text-sm">
             Select a date from the sidebar, or click Quick capture ({MOD_KEY}
             +D) to write a new entry.
           </p>
@@ -203,7 +203,7 @@ function DiaryPage() {
                 <div className="font-mono text-muted-foreground text-xs">
                   {fmtRelDate(effectiveDate)}
                 </div>
-                <div className="font-mono text-sm text-foreground">
+                <div className="font-mono text-foreground text-sm">
                   {effectiveDate}
                 </div>
               </div>
@@ -220,7 +220,7 @@ function DiaryPage() {
             </div>
 
             {entryLoading && (
-              <p className="font-mono text-sm text-muted-foreground">
+              <p className="font-mono text-muted-foreground text-sm">
                 Loading…
               </p>
             )}
@@ -272,7 +272,7 @@ function EntryBody({ entry }: { entry: DiaryEntry }) {
 function BlockView({ block }: { block: DiaryBlock }) {
   return (
     <section className="-ml-3 border-border border-l-2 pl-3">
-      <h3 className="mb-2 font-mono text-sm text-muted-foreground">
+      <h3 className="mb-2 font-mono text-muted-foreground text-sm">
         ## {block.time}
       </h3>
       <article className="prose prose-invert prose-sm max-w-none font-mono">
@@ -303,7 +303,7 @@ function fmtDelta(seconds?: number): string {
 
 function SessionFooter({ sessions }: { sessions: DiarySessionLink[] }) {
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
+    <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-muted-foreground text-xs">
       <span>↳</span>
       {sessions.map((s, i) => (
         <span key={s.session_id} className="inline-flex items-center gap-1">

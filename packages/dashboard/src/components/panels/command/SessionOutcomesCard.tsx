@@ -47,7 +47,7 @@ function ChartTooltipContent({
   const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
   return (
     <ChartTooltip>
-      <p className="mb-1 font-mono text-xs text-muted-foreground">{label}</p>
+      <p className="mb-1 font-mono text-muted-foreground text-xs">{label}</p>
       <div className="space-y-0.5">
         {payload
           .filter((p) => (p.value ?? 0) > 0)
@@ -103,7 +103,7 @@ export function SessionOutcomesCard({ range }: { range: Range }) {
         <div className="flex items-start justify-between gap-3">
           <div>
             <CardTitle>Session Outcomes</CardTitle>
-            <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
               {hasData
                 ? `${totalSessions} sessions · success rate ${(successRate * 100).toFixed(0)}%`
                 : 'no sessions in range'}
@@ -113,14 +113,14 @@ export function SessionOutcomesCard({ range }: { range: Range }) {
             <div className="text-right">
               <p
                 className={cn(
-                  'font-bold font-mono text-3xl leading-none tabular-nums',
+                  'font-bold font-mono text-3xl tabular-nums leading-none',
                   ratioTone(successRate),
                 )}
               >
                 {Math.round(successRate * 100)}
                 <span className="text-muted-foreground text-xl">%</span>
               </p>
-              <p className="mt-0.5 font-mono text-xs text-muted-foreground">
+              <p className="mt-0.5 font-mono text-muted-foreground text-xs">
                 {totals.ok} ok / {totalSessions}
               </p>
             </div>

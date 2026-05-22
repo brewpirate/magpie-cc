@@ -94,7 +94,7 @@ function TagsNavSection() {
         </ul>
       )}
       {open && tags.length === 0 && (
-        <p className="ml-7 pl-2 py-1 font-mono text-sidebar-foreground/40 text-xs">
+        <p className="ml-7 py-1 pl-2 font-mono text-sidebar-foreground/40 text-xs">
           no tags yet
         </p>
       )}
