@@ -388,6 +388,30 @@ export function accumulateLines(
 const FORK_BACKFILL_HEAD_BYTES = 8 * 1024
 
 /**
+ * Reads a file's full contents as UTF-8. Returns null on any IO error
+ * (missing file, permission denied, mid-read failure) — callers treat
+ * null as "skip this file this cycle." Extracted from the three
+ * full-file backfill helpers per `broken-windows.md`'s "extract at #3"
+ * DRY rule — the open/stat/alloc/read/close dance was duplicated across
+ * #175, #178, and #179 backfills.
+ */
+function readFullFile(path: string): string | null {
+  try {
+    const fd = openSync(path, 'r')
+    try {
+      const stat = statSync(path)
+      const buf = Buffer.allocUnsafe(stat.size)
+      const bytes = readSync(fd, buf, 0, stat.size, 0)
+      return buf.subarray(0, bytes).toString('utf8')
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return null
+  }
+}
+
+/**
  * One-shot backfill for `sessions.forked_from_*` on rows that pre-date
  * migration 006 (issue #175). Reads the first {@link FORK_BACKFILL_HEAD_BYTES}
  * bytes of the JSONL, parses line 0 for the top-level `forkedFrom` object,
@@ -494,20 +518,8 @@ function backfillGitBranchesIfMissing(opts: {
     .get(sessionId)
   if (!needsBackfill) return
 
-  let raw: string
-  try {
-    const fd = openSync(fullPath, 'r')
-    try {
-      const stat = statSync(fullPath)
-      const buf = Buffer.allocUnsafe(stat.size)
-      const bytes = readSync(fd, buf, 0, stat.size, 0)
-      raw = buf.subarray(0, bytes).toString('utf8')
-    } finally {
-      closeSync(fd)
-    }
-  } catch {
-    return
-  }
+  const raw = readFullFile(fullPath)
+  if (raw === null) return
 
   const seen = new Map<string, { firstTs: string; lastTs: string }>()
   let lastBranch: string | null = null
@@ -588,20 +600,8 @@ function backfillPrsIfMissing(opts: {
     .get(sessionId)
   if (!needsBackfill) return
 
-  let raw: string
-  try {
-    const fd = openSync(fullPath, 'r')
-    try {
-      const stat = statSync(fullPath)
-      const buf = Buffer.allocUnsafe(stat.size)
-      const bytes = readSync(fd, buf, 0, stat.size, 0)
-      raw = buf.subarray(0, bytes).toString('utf8')
-    } finally {
-      closeSync(fd)
-    }
-  } catch {
-    return
-  }
+  const raw = readFullFile(fullPath)
+  if (raw === null) return
 
   const seen = new Map<
     string,
@@ -678,20 +678,8 @@ function backfillLifecycleCountsIfMissing(opts: {
     .get(sessionId)
   if (!needsBackfill) return
 
-  let raw: string
-  try {
-    const fd = openSync(fullPath, 'r')
-    try {
-      const stat = statSync(fullPath)
-      const buf = Buffer.allocUnsafe(stat.size)
-      const bytes = readSync(fd, buf, 0, stat.size, 0)
-      raw = buf.subarray(0, bytes).toString('utf8')
-    } finally {
-      closeSync(fd)
-    }
-  } catch {
-    return
-  }
+  const raw = readFullFile(fullPath)
+  if (raw === null) return
 
   let resumeCount = 0
   let compactCount = 0
