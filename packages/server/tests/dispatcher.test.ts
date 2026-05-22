@@ -265,4 +265,62 @@ describe('createDispatcher', () => {
     )
     expect(afterExit.status).toBe('cancelled')
   })
+
+  test('enqueue is idempotent for a task already running', async () => {
+    const db = newMemoryDb()
+    const fake = makeFakeSpawn()
+    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
+    const dispatcher = createDispatcher({
+      db,
+      spawnProcess: fake.spawn,
+      tmpDir: tmp,
+    })
+
+    const taskId = seedTask(db)
+    dispatcher.enqueue(taskId)
+    await tick()
+    expect(dispatcher.runningCount()).toBe(1)
+
+    // Re-enqueue the same task — the dispatcher must not spawn it a second time
+    // (issue #50: the recovery path and a manual re-approve must not double-run).
+    dispatcher.enqueue(taskId)
+    await tick()
+    expect(fake.calls).toHaveLength(1)
+    expect(dispatcher.runningCount()).toBe(1)
+    expect(dispatcher.queueDepth()).toBe(0)
+
+    fake.procs[0]!.finish(0)
+  })
+
+  test('enqueue is idempotent for a task already queued', async () => {
+    const db = newMemoryDb()
+    const fake = makeFakeSpawn()
+    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
+    const dispatcher = createDispatcher({
+      db,
+      spawnProcess: fake.spawn,
+      tmpDir: tmp,
+      maxConcurrent: 1,
+    })
+
+    const running = seedTask(db)
+    const queued = seedTask(db)
+    dispatcher.enqueue(running)
+    dispatcher.enqueue(queued)
+    await tick()
+    expect(dispatcher.runningCount()).toBe(1)
+    expect(dispatcher.queueDepth()).toBe(1)
+
+    // Second enqueue of the already-queued task must not grow the queue.
+    dispatcher.enqueue(queued)
+    expect(dispatcher.queueDepth()).toBe(1)
+
+    fake.procs[0]!.finish(0)
+    await tick()
+    // The queued task drains exactly once — total spawns is 2, not 3.
+    expect(fake.calls).toHaveLength(2)
+
+    fake.procs[1]!.finish(0)
+    await tick()
+  })
 })

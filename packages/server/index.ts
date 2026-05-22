@@ -7,6 +7,7 @@ import { serveStatic } from 'hono/bun'
 import { cors } from 'hono/cors'
 import { DEFAULT_DB_PATH, getDb } from './db'
 import { createDispatcher } from './lib/dispatcher'
+import { reconcilePendingTasks } from './lib/dispatcher-reconcile'
 import { readLogFilePath } from './lib/logging-config'
 import { runRetention } from './lib/retention'
 import { materializeSchedules } from './lib/scheduler'
@@ -82,6 +83,12 @@ if (logFilePath) {
 }
 
 const dispatcher = createDispatcher({ db })
+
+// Recover tasks the previous process approved-but-never-enqueued (issue #50).
+// Runs before Bun.serve so the queue reflects DB truth from the first request.
+// The function logs its own count + task-id audit trail when it acts.
+reconcilePendingTasks({ db, dispatcher })
+
 const app = new OpenAPIHono()
 
 app.onError((error, c) => {
