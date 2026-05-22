@@ -916,9 +916,7 @@ function BranchRow({
   // The status column shows lifecycle (live/idle/ended) by default but
   // swaps to "+N nested" when this branch has its own descendants (issue
   // #180). The status dot beside the hash still conveys lifecycle, so the
-  // pill swap loses no information. Click-to-expand-inline is a future
-  // refinement; today the row itself navigates to the branch where its
-  // own subtree can be explored.
+  // pill swap loses no information.
   const statusSlot =
     branch.nested_count > 0 ? (
       <NestedCountChip count={branch.nested_count} />

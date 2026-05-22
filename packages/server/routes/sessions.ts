@@ -50,6 +50,15 @@ const UUID_RE =
 // matches the bare hex.
 const AGENT_ID_RE = /^[0-9a-f]{1,64}$/i
 
+/**
+ * Cycle guard on the recursive ancestor / descendant CTEs in the session
+ * detail route (issue #180). Claude Code's CLI never produces cyclic
+ * `forked_from_session_id` chains in practice; this bound exists so a
+ * corrupt row pair can't drive the recursion to fill memory. Deep enough
+ * to cover any realistic fork tree.
+ */
+const MAX_LINEAGE_DEPTH = 16
+
 const RangeQ = z.object({
   range: z.enum(['today', '24h', '7d', '30d']).optional().default('7d'),
 })
@@ -873,10 +882,10 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
           }
         : null
     // Recursive descendant CTE (issue #180). One scan over the
-    // session forest, capped at depth 16 as a cycle guard (Claude
-    // Code's CLI never creates cycles, but a corrupt row pair could).
-    // `first_branch_id` carries each row's immediate-branch ancestor so
-    // nested_count groups cleanly without a second pass.
+    // session forest, capped at MAX_LINEAGE_DEPTH as a cycle guard
+    // (Claude Code's CLI never creates cycles, but a corrupt row pair
+    // could). `first_branch_id` carries each row's immediate-branch
+    // ancestor so nested_count groups cleanly without a second pass.
     const descendantRows = db
       .prepare(
         `WITH RECURSIVE descendants(session_id, depth, first_branch_id) AS (
@@ -887,7 +896,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
            SELECT s.session_id, d.depth + 1, d.first_branch_id
            FROM sessions s
            JOIN descendants d ON s.forked_from_session_id = d.session_id
-           WHERE d.depth < 16
+           WHERE d.depth < ${MAX_LINEAGE_DEPTH}
          )
          SELECT session_id, depth, first_branch_id FROM descendants`,
       )
@@ -927,7 +936,15 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
          WHERE b.forked_from_session_id = ?
          ORDER BY b.started_at ASC`,
       )
-      .all(id) as Array<{ session_id: string }>
+      .all(id) as Array<{
+      session_id: string
+      started_at: string | null
+      message_uuid: string
+      title: string | null
+      last_event_ts: string | null
+      ended_at: string | null
+      user_title: string | null
+    }>
 
     const branches = z.array(SessionBranchSchema).parse(
       branchRows.map((row) => ({
@@ -976,9 +993,9 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     )
 
     // Ancestor recursive CTE (issue #180). Walks `forked_from_session_id`
-    // up from this session to the root. Capped at depth 16 as a cycle
-    // guard. `descendant_count` + `max_depth` come from the descendant
-    // CTE computed above for the branches/nested counts.
+    // up from this session to the root. Same MAX_LINEAGE_DEPTH cycle
+    // guard as the descendant CTE. `descendant_count` + `max_depth`
+    // come from the descendant CTE computed above.
     const ancestorRow = db
       .prepare(
         `WITH RECURSIVE ancestors(session_id, depth) AS (
@@ -989,7 +1006,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
            SELECT s.forked_from_session_id, a.depth + 1
            FROM sessions s
            JOIN ancestors a ON s.session_id = a.session_id
-           WHERE s.forked_from_session_id IS NOT NULL AND a.depth < 16
+           WHERE s.forked_from_session_id IS NOT NULL AND a.depth < ${MAX_LINEAGE_DEPTH}
          )
          SELECT COUNT(*) AS n FROM ancestors`,
       )
