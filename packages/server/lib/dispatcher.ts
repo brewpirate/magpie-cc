@@ -256,6 +256,11 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
   }
 
   function enqueue(taskId: string): void {
+    // Idempotent: skip any task already running or queued so concurrent
+    // callers and startup recovery can never admit — and double-execute —
+    // the same task twice.
+    if (running.has(taskId) || queue.includes(taskId)) return
+
     if (running.size < maxConcurrent) {
       spawnTask(taskId)
     } else {
