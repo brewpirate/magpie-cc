@@ -281,8 +281,7 @@ describe('createDispatcher', () => {
     await tick()
     expect(dispatcher.runningCount()).toBe(1)
 
-    // Re-enqueue the same task — the dispatcher must not spawn it a second time
-    // (issue #50: the recovery path and a manual re-approve must not double-run).
+    // Re-enqueue the same task — the dispatcher must not spawn it a second time.
     dispatcher.enqueue(taskId)
     await tick()
     expect(fake.calls).toHaveLength(1)
