@@ -106,6 +106,9 @@ interface TestAccum {
   forkedFromMessageUuid: string | null;
   gitBranchesSeen: Map<string, { firstTs: string; lastTs: string }>;
   prsSeen: Map<string, { repository: string; number: number; url: string; firstTs: string }>;
+  resumeCount: number;
+  compactCount: number;
+  clearCount: number;
   toolUseMap: Map<string, { name: string; ts: string }>;
   tokensByDay: Map<string, { input: number; output: number; cacheRead: number; cacheCreate: number }>;
 }
@@ -134,6 +137,9 @@ function emptyAccumForTest(sessionId: string): TestAccum {
     forkedFromMessageUuid: null,
     gitBranchesSeen: new Map(),
     prsSeen: new Map(),
+    resumeCount: 0,
+    compactCount: 0,
+    clearCount: 0,
     toolUseMap: new Map(),
     tokensByDay: new Map(),
   };
@@ -281,6 +287,50 @@ describe("accumulateLines (pure)", () => {
     // 10:00:02 (last); feat/bar at 10:00:01 in between. Final
     // observation overall is feat/foo at 10:00:02.
     expect(acc.gitBranch).toBe("feat/foo");
+  });
+
+  test("counts SessionStart hook subtypes (issue #176)", () => {
+    // Only the suffixed subtypes count — the bare `SessionStart` fires
+    // on every session start and carries no signal.
+    const acc = emptyAccumForTest("s-lifecycle");
+    const lines = [
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        attachment: { hookEvent: "SessionStart", hookName: "SessionStart:startup" },
+      }),
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:01:00.000Z",
+        attachment: { hookEvent: "SessionStart", hookName: "SessionStart" },
+      }),
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:02:00.000Z",
+        attachment: { hookEvent: "SessionStart", hookName: "SessionStart:resume" },
+      }),
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:03:00.000Z",
+        attachment: { hookEvent: "SessionStart", hookName: "SessionStart:compact" },
+      }),
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:04:00.000Z",
+        attachment: { hookEvent: "SessionStart", hookName: "SessionStart:resume" },
+      }),
+      JSON.stringify({
+        type: "attachment",
+        timestamp: "2024-01-01T10:05:00.000Z",
+        attachment: { hookEvent: "SessionStart", hookName: "SessionStart:clear" },
+      }),
+    ];
+
+    accumulateLines({ sessionId: "s-lifecycle", lines, acc });
+
+    expect(acc.resumeCount).toBe(2);
+    expect(acc.compactCount).toBe(1);
+    expect(acc.clearCount).toBe(1);
   });
 
   test("collects unique PR refs from pr-link events (issue #179)", () => {
@@ -1021,5 +1071,136 @@ describe("syncSessions end-to-end", () => {
     // Only the pre-seeded #222 — the backfill self-extinguished (sentinel
     // already 1), so #111 from the file was never inserted.
     expect(rows).toEqual([{ pr_number: 222 }]);
+  });
+
+  test("syncSessions populates lifecycle counts from SessionStart hooks (issue #176)", async () => {
+    const sessionId = "fresh-lifecycle";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      [
+        JSON.stringify({
+          type: "attachment",
+          timestamp: "2024-01-01T10:00:00.000Z",
+          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:startup" },
+        }),
+        JSON.stringify({
+          type: "attachment",
+          timestamp: "2024-01-01T10:01:00.000Z",
+          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:resume" },
+        }),
+        JSON.stringify({
+          type: "attachment",
+          timestamp: "2024-01-01T10:02:00.000Z",
+          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:compact" },
+        }),
+      ].join("\n"),
+    );
+
+    await syncSessions(db);
+
+    const row = db
+      .prepare("SELECT resume_count, compact_count, clear_count, lifecycle_scanned FROM sessions WHERE session_id = ?")
+      .get(sessionId) as {
+      resume_count: number;
+      compact_count: number;
+      clear_count: number;
+      lifecycle_scanned: number;
+    };
+    expect(row).toEqual({
+      resume_count: 1,
+      compact_count: 1,
+      clear_count: 0,
+      lifecycle_scanned: 1,
+    });
+  });
+
+  test("backfills lifecycle counts on an unchanged file (issue #176)", async () => {
+    const sessionId = "stale-lifecycle";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      [
+        JSON.stringify({
+          type: "attachment",
+          timestamp: "2024-01-01T10:00:00.000Z",
+          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:resume" },
+        }),
+        JSON.stringify({
+          type: "attachment",
+          timestamp: "2024-01-01T10:01:00.000Z",
+          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:resume" },
+        }),
+        JSON.stringify({
+          type: "attachment",
+          timestamp: "2024-01-01T10:02:00.000Z",
+          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:clear" },
+        }),
+      ].join("\n"),
+    );
+    const stat = (await import("node:fs")).statSync(jsonlPath);
+
+    execWrite(db, () => {
+      db.prepare(
+        `INSERT INTO sessions (session_id, source, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
+         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
+      ).run(sessionId);
+      db.prepare(
+        "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
+      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
+    });
+
+    await syncSessions(db);
+
+    const row = db
+      .prepare("SELECT resume_count, compact_count, clear_count, lifecycle_scanned FROM sessions WHERE session_id = ?")
+      .get(sessionId) as {
+      resume_count: number;
+      compact_count: number;
+      clear_count: number;
+      lifecycle_scanned: number;
+    };
+    expect(row).toEqual({
+      resume_count: 2,
+      compact_count: 0,
+      clear_count: 1,
+      lifecycle_scanned: 1,
+    });
+  });
+
+  test("lifecycle backfill self-extinguishes after one scan (issue #176)", async () => {
+    // Reproduces the perf failure mode the #182 review flagged: gate
+    // must not stay true forever for sessions with zero matching hook
+    // events. Pre-seed a session with zero hook events + lifecycle_scanned=0
+    // (default). After one sync the sentinel flips to 1 even though the
+    // counters stay zero.
+    const sessionId = "no-lifecycle";
+    const jsonlPath = join(projDir, `${sessionId}.jsonl`);
+    writeFileSync(
+      jsonlPath,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
+      }),
+    );
+    const stat = (await import("node:fs")).statSync(jsonlPath);
+
+    execWrite(db, () => {
+      db.prepare(
+        `INSERT INTO sessions (session_id, source, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
+         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
+      ).run(sessionId);
+      db.prepare(
+        "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
+      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
+    });
+
+    await syncSessions(db);
+
+    const row = db
+      .prepare("SELECT resume_count, lifecycle_scanned FROM sessions WHERE session_id = ?")
+      .get(sessionId) as { resume_count: number; lifecycle_scanned: number };
+    expect(row).toEqual({ resume_count: 0, lifecycle_scanned: 1 });
   });
 });

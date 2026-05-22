@@ -112,6 +112,16 @@ interface SessionAccum {
     string,
     { repository: string; number: number; url: string; firstTs: string }
   >
+  /**
+   * Within-session lifecycle counts (issue #176). Each fires once per
+   * matching `attachment.hookEvent === 'SessionStart'` event with the
+   * appropriate `hookName` suffix. The bare unsuffixed `SessionStart`
+   * fires on every session start regardless and isn't counted — it
+   * carries no signal on its own.
+   */
+  resumeCount: number
+  compactCount: number
+  clearCount: number
   toolUseMap: Map<string, ToolUseStash>
   // daily rollup: key = "date|model"
   tokensByDay: Map<
@@ -144,6 +154,9 @@ function emptyAccum(sessionId: string): SessionAccum {
     forkedFromMessageUuid: null,
     gitBranchesSeen: new Map(),
     prsSeen: new Map(),
+    resumeCount: 0,
+    compactCount: 0,
+    clearCount: 0,
     toolUseMap: new Map(),
     tokensByDay: new Map(),
   }
@@ -346,6 +359,21 @@ export function accumulateLines(
         if (!acc.prsSeen.has(key)) {
           acc.prsSeen.set(key, { repository, number, url, firstTs: ts })
         }
+      }
+    } else if (type === 'attachment') {
+      // Within-session lifecycle counters (issue #176). The `SessionStart`
+      // hook fires with subtype suffixes — `:resume`, `:compact`, `:clear`
+      // — each time the user resumes / compacts / clears the session. The
+      // bare unsuffixed `SessionStart` is intentionally ignored; it fires
+      // on every session start and carries no signal on its own.
+      const attachment = event.attachment as
+        | { hookEvent?: unknown; hookName?: unknown }
+        | undefined
+      if (attachment?.hookEvent === 'SessionStart') {
+        const hookName = attachment.hookName
+        if (hookName === 'SessionStart:resume') acc.resumeCount++
+        else if (hookName === 'SessionStart:compact') acc.compactCount++
+        else if (hookName === 'SessionStart:clear') acc.clearCount++
       }
     }
   }
@@ -626,6 +654,86 @@ function backfillPrsIfMissing(opts: {
 }
 
 /**
+ * One-shot backfill for the lifecycle counters (issue #176) on rows that
+ * pre-date migration 009. Same shape as `backfillPrsIfMissing`: gated on
+ * the `lifecycle_scanned` sentinel, full-file scan because hook events
+ * can appear anywhere, writes counters + flips sentinel in one
+ * transaction (even when zero matches are found so the backfill
+ * self-extinguishes on the first scan).
+ *
+ * Counts only the three suffixed `SessionStart` subtypes (`:resume`,
+ * `:compact`, `:clear`). The bare unsuffixed `SessionStart` fires on
+ * every session start and carries no signal.
+ */
+function backfillLifecycleCountsIfMissing(opts: {
+  db: Database
+  fullPath: string
+  sessionId: string
+}): void {
+  const { db, fullPath, sessionId } = opts
+  const needsBackfill = db
+    .prepare(
+      'SELECT 1 AS x FROM sessions WHERE session_id = ? AND lifecycle_scanned = 0',
+    )
+    .get(sessionId)
+  if (!needsBackfill) return
+
+  let raw: string
+  try {
+    const fd = openSync(fullPath, 'r')
+    try {
+      const stat = statSync(fullPath)
+      const buf = Buffer.allocUnsafe(stat.size)
+      const bytes = readSync(fd, buf, 0, stat.size, 0)
+      raw = buf.subarray(0, bytes).toString('utf8')
+    } finally {
+      closeSync(fd)
+    }
+  } catch {
+    return
+  }
+
+  let resumeCount = 0
+  let compactCount = 0
+  let clearCount = 0
+  for (const line of raw.split('\n')) {
+    // Cheap prefilter — full JSON.parse only on lines that mention the
+    // hook event we care about.
+    if (!line.includes('SessionStart')) continue
+    let event: Record<string, unknown>
+    try {
+      event = JSON.parse(line) as Record<string, unknown>
+    } catch {
+      continue
+    }
+    if (event.type !== 'attachment') continue
+    const attachment = event.attachment as
+      | { hookEvent?: unknown; hookName?: unknown }
+      | undefined
+    if (attachment?.hookEvent !== 'SessionStart') continue
+    const hookName = attachment.hookName
+    if (hookName === 'SessionStart:resume') resumeCount++
+    else if (hookName === 'SessionStart:compact') compactCount++
+    else if (hookName === 'SessionStart:clear') clearCount++
+  }
+
+  execWrite(db, () => {
+    db.prepare(
+      `UPDATE sessions
+       SET resume_count = ?,
+           compact_count = ?,
+           clear_count = ?,
+           lifecycle_scanned = 1
+       WHERE session_id = ?`,
+    ).run(resumeCount, compactCount, clearCount, sessionId)
+  })
+  logger.debug(
+    { sessionId, resumeCount, compactCount, clearCount },
+    'session lifecycle counts backfilled',
+  )
+}
+
+/**
  * Scans `~/.claude/projects/*​/*.jsonl` (or `$CC_CLAUDE_PROJECTS`) for new
  * session activity, accumulates per-session and per-day totals, and upserts
  * into `sessions`, `token_usage`, `tool_calls`, and `jsonl_offsets`.
@@ -707,6 +815,7 @@ export async function syncSessions(
           backfillForkLineageIfMissing({ db, fullPath, sessionId })
           backfillGitBranchesIfMissing({ db, fullPath, sessionId })
           backfillPrsIfMissing({ db, fullPath, sessionId })
+          backfillLifecycleCountsIfMissing({ db, fullPath, sessionId })
           continue
         }
 
@@ -784,6 +893,9 @@ export async function syncSessions(
                 a.title = row.title
                 a.forkedFromSessionId = row.forked_from_session_id
                 a.forkedFromMessageUuid = row.forked_from_message_uuid
+                a.resumeCount = row.resume_count
+                a.compactCount = row.compact_count
+                a.clearCount = row.clear_count
                 return a
               })()
 
@@ -823,8 +935,9 @@ export async function syncSessions(
               total_tokens, effective_tokens, cost_usd, duration_ms, error_count,
               rate_limit_hit, stop_reason, title,
               forked_from_session_id, forked_from_message_uuid,
+              resume_count, compact_count, clear_count,
               synced_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ON CONFLICT(session_id) DO UPDATE SET
               -- source is unconditional because every writer normalises to
               -- 'ide'. If a future provisioner sets a different value the
@@ -860,6 +973,13 @@ export async function syncSessions(
               -- out. Issue #175.
               forked_from_session_id = CASE WHEN excluded.forked_from_session_id IS NOT NULL THEN excluded.forked_from_session_id ELSE sessions.forked_from_session_id END,
               forked_from_message_uuid = CASE WHEN excluded.forked_from_message_uuid IS NOT NULL THEN excluded.forked_from_message_uuid ELSE sessions.forked_from_message_uuid END,
+              -- Lifecycle counters (issue #176). Always write — the
+              -- accumulator reconstructs from the existing row + tails new
+              -- events, so excluded.* already contains the cumulative
+              -- total, never a delta to add.
+              resume_count = excluded.resume_count,
+              compact_count = excluded.compact_count,
+              clear_count = excluded.clear_count,
               synced_at = excluded.synced_at
           `).run(
             acc.sessionId,
@@ -884,6 +1004,9 @@ export async function syncSessions(
             acc.title,
             acc.forkedFromSessionId,
             acc.forkedFromMessageUuid,
+            acc.resumeCount,
+            acc.compactCount,
+            acc.clearCount,
             syncedAt,
           )
 
@@ -940,14 +1063,15 @@ export async function syncSessions(
               ON CONFLICT(session_id, pr_repository, pr_number) DO NOTHING
             `).run(sessionId, pr.repository, pr.number, pr.url, pr.firstTs)
           }
-          // Mark PRs scanned (issue #179) when this was a full read — the
-          // accumulator saw every line, so the PR backfill never needs to
-          // touch this file. Incremental reads (startOffset > 0) leave the
-          // sentinel alone so the backfill still examines the head, which
-          // the tail-only main pass didn't see.
+          // Mark PRs + lifecycle scanned (issues #179 / #176) when this
+          // was a full read — the accumulator saw every line, so the
+          // respective backfills never need to touch this file.
+          // Incremental reads (startOffset > 0) leave both sentinels
+          // alone so the backfills still examine the head, which the
+          // tail-only main pass didn't see.
           if (startOffset === 0) {
             db.prepare(
-              'UPDATE sessions SET prs_scanned = 1 WHERE session_id = ?',
+              'UPDATE sessions SET prs_scanned = 1, lifecycle_scanned = 1 WHERE session_id = ?',
             ).run(sessionId)
           }
 

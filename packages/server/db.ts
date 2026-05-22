@@ -10,6 +10,7 @@ import { lastEventTs } from './migrations/005_last_event_ts'
 import { sessionForkLineage } from './migrations/006_session_fork_lineage'
 import { sessionGitBranches } from './migrations/007_session_git_branches'
 import { sessionPrs } from './migrations/008_session_prs'
+import { sessionLifecycleCounts } from './migrations/009_session_lifecycle_counts'
 
 /**
  * Default on-disk path for the SQLite database. Overridable via the
@@ -33,6 +34,7 @@ const migrations = [
   sessionForkLineage,
   sessionGitBranches,
   sessionPrs,
+  sessionLifecycleCounts,
 ]
 
 let _db: Database | null = null

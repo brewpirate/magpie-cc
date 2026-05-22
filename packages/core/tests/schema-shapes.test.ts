@@ -75,6 +75,12 @@ type ExpectedSession = {
   // forked_from_session_id. Computed at query time, defaulted in schema so
   // routes that don't compute it still satisfy the contract. Issue #175.
   has_branches: boolean
+  // Lifecycle counters: how many times this session has been resumed /
+  // compacted / cleared via Claude Code's `/resume`, `/compact`,
+  // `/clear`. Derived from SessionStart hook subtypes. Issue #176.
+  resume_count: number
+  compact_count: number
+  clear_count: number
 }
 
 type ExpectedLiveSession = {
@@ -97,6 +103,9 @@ type ExpectedLiveSession = {
   forked_from_session_id: string | null
   forked_from_message_uuid: string | null
   has_branches: boolean
+  resume_count: number
+  compact_count: number
+  clear_count: number
   state: string | null
   current_tool: string | null
 }

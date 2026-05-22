@@ -396,7 +396,61 @@ function FactsGrid({
           <FactValue>{tagSlot}</FactValue>
         </>
       )}
+
+      {(session.resume_count > 0 ||
+        session.compact_count > 0 ||
+        session.clear_count > 0) && (
+        <>
+          <FactLabel>Lifecycle</FactLabel>
+          <FactValue>
+            <LifecycleCounts
+              resume={session.resume_count}
+              compact={session.compact_count}
+              clear={session.clear_count}
+            />
+          </FactValue>
+        </>
+      )}
     </dl>
+  )
+}
+
+/**
+ * Within-session lifecycle counters (issue #176). Renders the three
+ * suffixed `SessionStart` hook subtypes — resume / compact / clear —
+ * each as a small `Nx label` chip. Counts of zero are omitted entirely
+ * so the row reads only the events that actually happened.
+ */
+function LifecycleCounts({
+  resume,
+  compact,
+  clear,
+}: {
+  resume: number
+  compact: number
+  clear: number
+}) {
+  return (
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px] text-muted-foreground">
+      {resume > 0 && (
+        <span title="Times this session was reopened via /resume">
+          <span className="font-semibold text-foreground">{resume}×</span>{' '}
+          resumed
+        </span>
+      )}
+      {compact > 0 && (
+        <span title="Times this session was compacted via /compact (auto or manual)">
+          <span className="font-semibold text-foreground">{compact}×</span>{' '}
+          compacted
+        </span>
+      )}
+      {clear > 0 && (
+        <span title="Times this session was cleared via /clear">
+          <span className="font-semibold text-foreground">{clear}×</span>{' '}
+          cleared
+        </span>
+      )}
+    </span>
   )
 }
 
