@@ -26,7 +26,8 @@
     "lint:fix": "bun x @biomejs/biome lint --fix",
     "fix": "bun run format:fix && bun run lint:fix",
     "check": "tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.test.json && tsc --noEmit -p packages/zqlite/tsconfig.json",
-    "tailwind-fix": "cd packages/dashboard && bun x @tailwindcss/upgrade --force src/app.css src/routes/terminal.css"
+    "tailwind-fix": "cd packages/dashboard && bun x @tailwindcss/upgrade --force src/app.css src/routes/terminal.css",
+    "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.14",
