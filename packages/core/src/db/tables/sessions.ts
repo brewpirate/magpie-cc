@@ -41,6 +41,23 @@ export const SessionRowSchema = z.object({
   stop_reason: z.string().nullable(),
   title: z.string().nullable(),
   /**
+   * Number of times this session has been resumed via `/resume`. Derived
+   * from `attachment.hookName === 'SessionStart:resume'` events in the
+   * JSONL. Issue #176.
+   */
+  resume_count: z.number().int().default(0),
+  /**
+   * Number of times this session has been compacted via `/compact` (auto
+   * or manual). Derived from `SessionStart:compact` hook events. Issue
+   * #176.
+   */
+  compact_count: z.number().int().default(0),
+  /**
+   * Number of times this session has been cleared via `/clear`. Derived
+   * from `SessionStart:clear` hook events. Issue #176.
+   */
+  clear_count: z.number().int().default(0),
+  /**
    * Root session id this row was forked from (issue #175). Set from the
    * JSONL's top-level `forkedFrom.sessionId` field, populated by Claude Code
    * when a session is created via `/branch`, `/rewind`, or

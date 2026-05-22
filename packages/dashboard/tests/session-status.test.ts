@@ -31,6 +31,9 @@ function makeSession(partial: Partial<Session> = {}): Session {
     forked_from_session_id: null,
     forked_from_message_uuid: null,
     has_branches: false,
+    resume_count: 0,
+    compact_count: 0,
+    clear_count: 0,
     ...partial,
   }
 }
