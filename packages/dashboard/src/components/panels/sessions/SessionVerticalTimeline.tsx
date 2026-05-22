@@ -13,7 +13,7 @@ import {
 import { useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
 import { api, type SessionEvent } from '@/lib/api'
-import { shortenToolName } from '@/lib/format'
+import { fmtTokens, shortenToolName } from '@/lib/format'
 import {
   COMPACTION_MIN_DROP_FRACTION,
   COMPACTION_MIN_DROP_TOKENS,
@@ -171,14 +171,11 @@ function buildItems(opts: BuildItemsOpts): TimelineItem[] {
       dropAmount >= COMPACTION_MIN_DROP_TOKENS &&
       dropAmount >= prev.total * COMPACTION_MIN_DROP_FRACTION
     ) {
-      const peakLabel =
-        prev.total >= 1_000_000
-          ? `${(prev.total / 1_000_000).toFixed(1)}M`
-          : `${Math.round(prev.total / 1000)}K`
-      const droppedLabel =
-        dropAmount >= 1_000_000
-          ? `${(dropAmount / 1_000_000).toFixed(1)}M`
-          : `${Math.round(dropAmount / 1000)}K`
+      // Both values are gated by COMPACTION_MIN_DROP_TOKENS (50_000), so
+      // fmtTokens' `<1000` branch is unreachable here — it always lands in K
+      // or M tier with the same precision as the previous inline formatter.
+      const peakLabel = fmtTokens(prev.total)
+      const droppedLabel = fmtTokens(dropAmount)
       items.push({
         key: `compaction-${curr.eventIndex}`,
         tsMs: curr.tsMs,

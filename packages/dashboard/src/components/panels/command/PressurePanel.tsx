@@ -63,11 +63,6 @@ function shortModel(model: string | null): string | null {
   return model.replace(/^claude-/, '').replace(/-\d{8}$/, '')
 }
 
-function shortSession(id: string | null): string | null {
-  if (!id) return null
-  return id.slice(0, 8)
-}
-
 function statusTone(status: string | null): string {
   if (!status) return 'border-border bg-muted/40 text-muted-foreground'
   const code = parseInt(status, 10)
@@ -86,7 +81,7 @@ function statusTone(status: string | null): string {
 function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
   const label = cleanLabel(row.error_message, row.event_name)
   const model = shortModel(row.model)
-  const session = shortSession(row.session_id)
+  const session = row.session_id ? shortId(row.session_id) : null
   const statusMeaning = row.status_code
     ? (STATUS_MEANING[row.status_code] ?? null)
     : null

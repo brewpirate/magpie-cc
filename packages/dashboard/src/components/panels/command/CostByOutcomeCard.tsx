@@ -11,7 +11,7 @@ import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
-import { formatShortDate } from '@/lib/formatters'
+import { formatShortDate } from '@/lib/format'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 

@@ -13,7 +13,7 @@ import { cn } from '@/components/ui/utils'
 import { useSessionOutcomes } from '@/hooks/useQueries'
 import { ratioTone } from '@/lib/tone'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
-import { formatShortDate } from '@/lib/formatters'
+import { formatShortDate } from '@/lib/format'
 import type { OutcomeDay } from '@/lib/schemas'
 
 type Range = 'today' | '24h' | '7d' | '30d'

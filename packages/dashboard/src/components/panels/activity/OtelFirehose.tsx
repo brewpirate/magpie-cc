@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/Skeleton'
 import type { OtelEvent } from '@/lib/api'
-import { shortId } from '@/lib/format'
+import { projectFolder, shortId } from '@/lib/format'
 
 const EVENT_COLORS: Record<string, string> = {
   tool_use: 'text-primary',
@@ -87,7 +87,7 @@ export function OtelFirehose() {
               )}
               {ev.cwd && (
                 <span className="text-muted-foreground/60">
-                  {ev.cwd.split('/').pop()}
+                  {projectFolder(ev.cwd)}
                 </span>
               )}
               {ev.session_id && (

@@ -20,7 +20,13 @@ import {
   useToolLatency,
 } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-import { fmtTokens, shortenToolName, shortId, shortModel } from '@/lib/format'
+import {
+  fmtTokens,
+  projectFolder,
+  shortenToolName,
+  shortId,
+  shortModel,
+} from '@/lib/format'
 
 type GroupBy = 'project' | 'model' | 'sessions' | 'tools'
 type Metric = 'effective' | 'total'
@@ -30,11 +36,6 @@ interface TreemapItem {
   size: number
   sublabel?: string
   [key: string]: unknown
-}
-
-function shortName(path: string | null | undefined): string {
-  if (!path) return '(unknown)'
-  return path.split('/').pop() ?? path
 }
 
 interface ProjectData {
@@ -83,7 +84,7 @@ function useTreemapData(
     const projects = (projectResult.data?.projects ?? []) as ProjectData[]
     return {
       data: projects.map((p) => ({
-        name: shortName(p.cwd),
+        name: projectFolder(p.cwd),
         size:
           metric === 'effective'
             ? (p.effective_tokens ?? 0)
@@ -122,7 +123,7 @@ function useTreemapData(
       data: items.map((s) => ({
         name: s.title ?? shortId(s.session_id),
         size: metric === 'effective' ? s.effective_tokens : s.total_tokens,
-        sublabel: shortName(s.cwd),
+        sublabel: projectFolder(s.cwd),
       })),
       isLoading: false,
       isError: false,
