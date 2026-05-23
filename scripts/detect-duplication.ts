@@ -46,7 +46,7 @@ const KNOWN_PATTERNS: Array<{ label: string; pattern: string }> = [
   },
   {
     label:
-      'raw SQL row cast — use zqlite defineQuery() with a result schema instead of `.all()/.get(...) as <Type>` (issue #236)',
+      'raw SQL row cast — use zqlite defineQuery() with a result schema instead of `.all()/.get(...) as <Type>` (issue #236; also matches `Promise.all([...]) as T` — verify hits before consolidating)',
     pattern: '\\.(all|get)\\([^)]*\\)\\s*as\\s+[A-Z]',
   },
 ]
