@@ -345,11 +345,19 @@ export function accountsRouter() {
     const dir = switchDir()
     const accountsFile = Bun.file(join(dir, 'accounts.json'))
     const activeFile = Bun.file(join(dir, 'active'))
+    // `.catch(() => null)` guards a TOCTOU race where the file is deleted
+    // between `.exists()` and `.text()`. The original `fs.readFile(...).catch(() => null)`
+    // collapsed both branches; the two-call Bun pattern needs the explicit
+    // catch to preserve the graceful "no accounts available" response.
     const [accountsRaw, activeId] = await Promise.all([
-      accountsFile.exists().then((ok) => (ok ? accountsFile.text() : null)),
+      accountsFile
+        .exists()
+        .then((ok) => (ok ? accountsFile.text() : null))
+        .catch(() => null),
       activeFile
         .exists()
-        .then((ok) => (ok ? activeFile.text().then((s) => s.trim()) : null)),
+        .then((ok) => (ok ? activeFile.text().then((s) => s.trim()) : null))
+        .catch(() => null),
     ])
     if (accountsRaw === null) {
       return c.json({ accounts: [], active: null, available: false }, 200)
@@ -762,12 +770,12 @@ export function accountsRouter() {
   })
 
   app.openapi(getVersion, async (c) => {
-    const file = Bun.file(join(switchDir(), 'accounts.json'))
-    if (!(await file.exists())) return c.json({ version: 0 }, 200)
+    const accountsFile = Bun.file(join(switchDir(), 'accounts.json'))
+    if (!(await accountsFile.exists())) return c.json({ version: 0 }, 200)
     // `Bun.file.lastModified` returns ms since epoch — same units as
     // `fs.stat.mtimeMs`, so version monotonicity carries over for any
     // operator watching this endpoint.
-    return c.json({ version: file.lastModified }, 200)
+    return c.json({ version: accountsFile.lastModified }, 200)
   })
 
   return app
