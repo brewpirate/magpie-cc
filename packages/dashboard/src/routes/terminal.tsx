@@ -20,9 +20,9 @@ import {
   terminalTabs,
 } from '@/lib/storage-keys'
 import { TOTP_CODE_PATTERN } from '@/lib/totp'
-import { DEFAULT_THEME, TERMINAL_THEMES } from '../lib/terminal-themes'
+import { DEFAULT_THEME, TERMINAL_THEMES } from '@/lib/terminal-themes'
 import '@xterm/xterm/css/xterm.css'
-import '../css/terminal.css'
+import '@/css/terminal.css'
 
 export const Route = createFileRoute('/terminal')({
   component: TerminalPage,
