@@ -11,6 +11,7 @@ import {
   readFileSync,
   statSync,
 } from '@helios/core/fs'
+import { localDayString } from './daybucket'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { execWrite } from 'zqlite'
@@ -176,8 +177,7 @@ function emptyAccum(sessionId: string): SessionAccum {
 }
 
 function localDateOf(iso: string): string {
-  // Extract YYYY-MM-DD in local time from an ISO 8601 string
-  return new Date(iso).toLocaleDateString('en-CA') // "YYYY-MM-DD"
+  return localDayString(new Date(iso))
 }
 
 interface AccumulateLinesOpts {
