@@ -1,10 +1,10 @@
-import { statSync } from 'node:fs'
 import {
   createLogger,
   errorMessage,
   PinoAdapter,
   setDefaultAdapter,
 } from '@helios/core'
+import { statSync } from '@helios/core/fs'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
 import { serveStatic } from 'hono/bun'
@@ -76,11 +76,15 @@ const logFilePath = readLogFilePath(db)
 if (logFilePath) {
   let resolvedLogPath = logFilePath
   try {
-    if (statSync(logFilePath).isDirectory()) {
+    // facade.statSync returns null on ENOENT (treat as "path doesn't exist
+    // yet, pino will create it"); throws on other errors which the catch
+    // below handles the same way.
+    if (statSync(logFilePath)?.isDirectory) {
       resolvedLogPath = `${logFilePath}/server.log`
     }
   } catch {
-    // path doesn't exist yet — treat as a file path, pino will create it
+    // permission / IO errors — treat as a file path, pino will surface
+    // the real problem when it tries to open the file
   }
   setDefaultAdapter(new PinoAdapter({ destinationFile: resolvedLogPath }))
 }

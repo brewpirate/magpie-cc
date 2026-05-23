@@ -1,13 +1,13 @@
 import type { Database } from 'bun:sqlite'
+import { createLogger, errorMessage, OpsTaskRowSchema } from '@helios/core'
 import {
   appendFileSync,
+  ensureDirSync,
   existsSync,
-  mkdirSync,
   readFileSync,
   writeFileSync,
-} from 'node:fs'
+} from '@helios/core/fs'
 import { join } from 'node:path'
-import { createLogger, errorMessage, OpsTaskRowSchema } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, execWrite } from 'zqlite'
 import { config } from '../config'
@@ -75,10 +75,8 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
   const queueDir = join(tmpDir, 'queue')
 
   // One-time setup: ensure the three directories exist so that Bun.file(...)
-  // used as Bun.spawn's stderr target has a parent at open time. Bun has no
-  // native mkdir, so node:fs is acceptable here per bun-native-apis.md.
-  for (const dir of [pidsDir, logsDir, queueDir])
-    mkdirSync(dir, { recursive: true })
+  // used as Bun.spawn's stderr target has a parent at open time.
+  for (const dir of [pidsDir, logsDir, queueDir]) ensureDirSync(dir)
 
   const running = new Map<string, RunningTask>() // taskId → RunningTask
   const queue: string[] = [] // pending taskIds waiting for a slot
@@ -277,14 +275,16 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     const sessionId = entry.sessionId ?? taskId
     const line = `${JSON.stringify({ type: 'human', text })}\n`
 
-    // Use sync node:fs ops here — `appendFileSync` is a single atomic syscall.
-    // The Bun-native `Bun.file().exists() / .text() / Bun.write` sequence has
-    // a TOCTOU window that loses one append under concurrent calls.
+    // appendFileSync is the *sync* facade op on purpose — it's a single
+    // O_APPEND syscall, atomic across concurrent callers. The async form
+    // loses that property (see the facade's atomicity note); the
+    // Bun-native Bun.file().exists()/text()/write sequence has the same
+    // TOCTOU problem.
     appendFileSync(queueFile(sessionId), line)
 
     const offsetPath = injectedFile(sessionId)
     const previousOffset = existsSync(offsetPath)
-      ? parseInt(readFileSync(offsetPath, 'utf8'), 10)
+      ? parseInt(readFileSync(offsetPath), 10)
       : 0
     writeFileSync(offsetPath, String(previousOffset + Buffer.byteLength(line)))
 

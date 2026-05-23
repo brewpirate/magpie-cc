@@ -13,28 +13,21 @@
 
 import { Glob } from 'bun'
 import type { Database } from 'bun:sqlite'
-import { type ChildProcess, spawn } from 'node:child_process'
-// Three documented node:fs carve-outs (per bun-native-apis.md):
-//   - low-level FD ops (`openSync`/`readSync`/`closeSync`/`statSync`) for
-//     `readTailBytes` — Bun has no API for partial reads from a specific
-//     byte offset
-//   - `appendFileSync` — atomic single-syscall append; the multi-step
-//     Bun.write equivalent has a TOCTOU window under concurrent writers
-//   - The rest of the file uses `Bun.file` and `mkdir` from
-//     `node:fs/promises`.
+import { ErrorSchema } from '@helios/core'
 import {
   appendFileSync,
-  closeSync,
-  openSync,
-  readSync,
+  ensureDir,
+  readBytesRangeSync,
   statSync,
-} from 'node:fs'
-import { mkdir } from 'node:fs/promises'
-import { join, sep as pathSep, resolve } from 'node:path'
+} from '@helios/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import { type ChildProcess, spawn } from 'node:child_process'
+import { join, sep as pathSep, resolve } from 'node:path'
 import { resolveEntry } from '../lib/diary_links'
-import { ErrorSchema } from '@helios/core'
 import { config } from '../config'
+
+// Reused decoder for byte-range → UTF-8 conversion in readTailBytes.
+const utf8Decoder = new TextDecoder()
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
@@ -45,12 +38,6 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
  */
 function diaryDir(): string {
   return config.heliosDiaryDir
-}
-
-async function ensureDir(): Promise<void> {
-  // `mkdir` with `recursive: true` is idempotent — collapses the previous
-  // `existsSync ? : mkdirSync` pair into one call.
-  await mkdir(diaryDir(), { recursive: true })
 }
 
 /**
@@ -74,25 +61,15 @@ function safeFilePath(date: string): string | null {
  * Returns "" if the file is shorter than n bytes or unreadable.
  */
 function readTailBytes(path: string, n: number): string {
-  let fd = -1
   try {
-    fd = openSync(path, 'r')
-    const size = statSync(path).size
-    const start = Math.max(0, size - n)
-    const len = Math.min(n, size)
-    const buf = Buffer.alloc(len)
-    readSync(fd, buf, 0, len, start)
-    return buf.toString('utf8')
+    const fileStat = statSync(path)
+    if (!fileStat) return '' // file doesn't exist yet
+    const start = Math.max(0, fileStat.size - n)
+    const len = Math.min(n, fileStat.size)
+    const buf = readBytesRangeSync(path, start, len)
+    return utf8Decoder.decode(buf)
   } catch {
     return ''
-  } finally {
-    if (fd >= 0) {
-      try {
-        closeSync(fd)
-      } catch {
-        /* ignore */
-      }
-    }
   }
 }
 
@@ -344,7 +321,7 @@ export function diaryRouter(db: Database) {
   const app = new OpenAPIHono()
 
   app.openapi(listEntries, async (c) => {
-    await ensureDir().catch(() => {
+    await ensureDir(diaryDir()).catch(() => {
       // If we can't create the dir we likely can't read it either —
       // the scan below will catch that and we'll return an empty list.
     })
@@ -429,7 +406,7 @@ export function diaryRouter(db: Database) {
     const trimmed = text.trim()
     if (!trimmed) return c.json({ error: 'empty text' }, 400)
 
-    await ensureDir()
+    await ensureDir(diaryDir())
     const date = todayDateLocal()
     const time = nowHHMM()
     const path = safeFilePath(date) as string
@@ -451,11 +428,10 @@ export function diaryRouter(db: Database) {
       else prefix = '\n\n'
     }
     const block = `## ${time}\n\n${trimmed}\n`
-    // appendFileSync uses O_APPEND under the hood — atomic across concurrent
-    // writers. Bun.write has no append mode; a read-then-write replacement
-    // would lose this property. Documented carve-out (see file-header
-    // comment).
-    appendFileSync(path, prefix + block, { encoding: 'utf8' })
+    // facade.appendFileSync = O_APPEND single-syscall append, atomic across
+    // concurrent writers (sync form is the only one with this property —
+    // see the facade's atomicity note).
+    appendFileSync(path, prefix + block)
 
     // size_bytes is the new total file size, returned so a caller can detect
     // future writes. NOT a byte offset to the appended block — that would
