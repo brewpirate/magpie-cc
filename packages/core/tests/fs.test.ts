@@ -128,21 +128,21 @@ describe('@helios/core/fs', () => {
   })
 
   test('copyFile duplicates source content to destination', async () => {
-    const src = join(tmpRoot, 'src.txt')
-    const dst = join(tmpRoot, 'dst.txt')
-    await writeFile(src, 'snapshot')
-    await copyFile(src, dst)
-    expect(await readFile(dst)).toBe('snapshot')
+    const sourcePath = join(tmpRoot, 'source.txt')
+    const destinationPath = join(tmpRoot, 'destination.txt')
+    await writeFile(sourcePath, 'snapshot')
+    await copyFile(sourcePath, destinationPath)
+    expect(await readFile(destinationPath)).toBe('snapshot')
     // Source must still be intact — copy, not move.
-    expect(await readFile(src)).toBe('snapshot')
+    expect(await readFile(sourcePath)).toBe('snapshot')
   })
 
   test('copyFile overwrites an existing destination', async () => {
-    const src = join(tmpRoot, 'src.txt')
-    const dst = join(tmpRoot, 'dst.txt')
-    await writeFile(src, 'new')
-    await writeFile(dst, 'old')
-    await copyFile(src, dst)
-    expect(await readFile(dst)).toBe('new')
+    const sourcePath = join(tmpRoot, 'source.txt')
+    const destinationPath = join(tmpRoot, 'destination.txt')
+    await writeFile(sourcePath, 'new')
+    await writeFile(destinationPath, 'old')
+    await copyFile(sourcePath, destinationPath)
+    expect(await readFile(destinationPath)).toBe('new')
   })
 })

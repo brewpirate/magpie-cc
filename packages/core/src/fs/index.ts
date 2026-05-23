@@ -108,20 +108,23 @@ export async function unlink(path: string): Promise<void> {
 }
 
 /**
- * Copy a file from `src` to `dst`, overwriting `dst` if it exists.
- * Does NOT create parent directories — use {@link ensureDir} first if
- * `dst`'s parent might not exist.
+ * Copy a file from `source` to `destination`, overwriting `destination`
+ * if it exists. Does NOT create parent directories — use {@link ensureDir}
+ * first if `destination`'s parent might not exist.
  *
- * Implementation note: under the hood this is `Bun.write(dst, Bun.file(src))`,
- * which reads the source and writes it to the destination. Differs from
- * POSIX `sendfile(2)` (the underlying syscall for `fs.copyFileSync`) in
- * that the content passes through user-space rather than being copied
- * kernel-to-kernel. Acceptable for small files (settings, credentials,
- * backups); a future swap might add a `streaming: true` option for
- * large-file callers.
+ * Implementation note: under the hood this is
+ * `Bun.write(destination, Bun.file(source))`, which reads the source and
+ * writes it to the destination. Differs from POSIX `sendfile(2)` (the
+ * underlying syscall for `fs.copyFileSync`) in that the content passes
+ * through user-space rather than being copied kernel-to-kernel. Acceptable
+ * for small files (settings, credentials, backups); a future swap might
+ * add a `streaming: true` option for large-file callers.
  */
-export async function copyFile(src: string, dst: string): Promise<void> {
-  await Bun.write(dst, Bun.file(src))
+export async function copyFile(
+  source: string,
+  destination: string,
+): Promise<void> {
+  await Bun.write(destination, Bun.file(source))
 }
 
 /**
