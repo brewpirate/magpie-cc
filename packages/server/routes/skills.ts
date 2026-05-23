@@ -123,7 +123,9 @@ export function skillsRouter(db: Database) {
     return c.json({ skills }, 200)
   })
 
-  app.openapi(postSkillsSync, (c) => c.json({ synced: syncSkills(db) }, 200))
+  app.openapi(postSkillsSync, async (c) =>
+    c.json({ synced: await syncSkills(db) }, 200),
+  )
 
   app.openapi(patchSkillAutonomy, (c) => {
     const { name } = c.req.valid('param')

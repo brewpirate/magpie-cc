@@ -257,7 +257,7 @@ interface SignalFireWithLabel {
 export function triageRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  app.openapi(getTriageSessions, (c) => {
+  app.openapi(getTriageSessions, async (c) => {
     const { range, limit } = c.req.valid('query')
     const dateClause = dateClauseFor[range]
 
@@ -278,7 +278,7 @@ export function triageRouter(db: Database): OpenAPIHono {
       scorePerHour: number
     }> = []
     for (const row of sessions) {
-      const result = readSession(db, row.session_id)
+      const result = await readSession(db, row.session_id)
       if (!result) continue
       const score = computeStruggleScore(
         result.events.map((event) => {
@@ -327,9 +327,9 @@ export function triageRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getSessionSignals, (c) => {
+  app.openapi(getSessionSignals, async (c) => {
     const { id } = c.req.valid('param')
-    const result = readSession(db, id)
+    const result = await readSession(db, id)
     if (!result) return c.json({ error: 'session JSONL not found' }, 404)
 
     // Index events by uuid for the ts_ms lookup. Per-fire rows want the

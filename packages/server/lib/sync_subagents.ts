@@ -20,12 +20,18 @@
  */
 
 import type { Database } from 'bun:sqlite'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { computeModelCostUsd, createLogger, errorMessage } from '@helios/core'
+import { listEntries, readBytes, readFile, stat } from '@helios/core/fs'
 import { z } from 'zod'
 import { defineQuery } from 'zqlite'
 import { config } from '../config'
+
+// Single decoder reused per parse for byte-range UTF-8 slicing. Uint8Array
+// has no `.toString('utf8', start, end)` (that's Buffer-specific), so
+// `new TextDecoder().decode(bytes.subarray(start, end))` is the replacement
+// for the per-line decode loop in parseSubagentFile.
+const utf8Decoder = new TextDecoder()
 
 const ExistingMtimeRowSchema = z.object({
   agent_id: z.string(),
@@ -210,19 +216,19 @@ export function assignParentToolUseIds(
  * Parse a single subagent JSONL into a rollup. Returns null if the file
  * is unreadable or the filename doesn't match the conventional shape.
  */
-export function parseSubagentFile(
+export async function parseSubagentFile(
   jsonlPath: string,
   parentSessionId: string,
   fileMtimeMs: number,
-): SubagentRollup | null {
+): Promise<SubagentRollup | null> {
   const filename = jsonlPath.split('/').pop() ?? ''
   if (!AGENT_FILENAME_RE.test(filename)) return null
   const agentId = filename.replace(/^agent-/i, '').replace(/\.jsonl$/i, '')
   if (!agentId) return null
 
-  let bytes: Buffer
+  let bytes: Uint8Array
   try {
-    bytes = readFileSync(jsonlPath)
+    bytes = await readBytes(jsonlPath)
   } catch {
     return null
   }
@@ -232,7 +238,7 @@ export function parseSubagentFile(
   let description: string | null = null
   const metaPath = jsonlPath.replace(/\.jsonl$/i, '.meta.json')
   try {
-    const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as {
+    const meta = JSON.parse(await readFile(metaPath)) as {
       agentType?: string
       description?: string
     }
@@ -257,7 +263,7 @@ export function parseSubagentFile(
   while (cursor < bytes.length) {
     const nl = bytes.indexOf(0x0a, cursor)
     if (nl === -1) break
-    const line = bytes.toString('utf8', cursor, nl)
+    const line = utf8Decoder.decode(bytes.subarray(cursor, nl))
     cursor = nl + 1
     if (!line) continue
 
@@ -357,16 +363,16 @@ export function parseSubagentFile(
  * Idempotent — safe to run repeatedly. mtime-skip avoids re-parsing files
  * that haven't changed since the last sync (steady-state cost approaches 0).
  */
-export function syncSubagents(
+export async function syncSubagents(
   db: Database,
   // Optional override for tests; production code calls without this arg.
   projectsRoot: string = config.claudeProjectsDir,
-): {
+): Promise<{
   upserted: number
   skipped_unchanged: number
   skipped_invalid: number
   errors: number
-} {
+}> {
   let upserted = 0
   let skippedUnchanged = 0
   let skippedInvalid = 0
@@ -386,17 +392,9 @@ export function syncSubagents(
           ORDER BY ts ASC`,
   })
 
-  let projectDirs: string[]
-  try {
-    projectDirs = readdirSync(projectsRoot)
-  } catch {
-    return {
-      upserted,
-      skipped_unchanged: skippedUnchanged,
-      skipped_invalid: skippedInvalid,
-      errors,
-    } // no projects dir
-  }
+  // listEntries returns [] for a missing dir, matching the old readdirSync
+  // try/catch contract — the early-return-when-missing branch is implicit.
+  const projectDirs = await listEntries(projectsRoot)
 
   // Existing rows' mtimes — used to skip files that haven't changed
   const existingMtimes = new Map<string, number>()
@@ -416,28 +414,24 @@ export function syncSubagents(
   >()
 
   for (const projDir of projectDirs) {
-    const projPath = join(projectsRoot, projDir)
-    let projEntries: string[]
-    try {
-      projEntries = readdirSync(projPath)
-    } catch {
-      continue
-    }
+    const projPath = join(projectsRoot, projDir.name)
+    const projEntries = await listEntries(projPath)
 
     for (const entry of projEntries) {
-      const sessionDir = join(projPath, entry)
-      let sub: string[]
-      try {
-        const sessStat = statSync(sessionDir)
-        if (!sessStat.isDirectory()) continue
-        sub = readdirSync(join(sessionDir, 'subagents'))
-      } catch {
-        continue
-      }
+      const sessionDir = join(projPath, entry.name)
+      // Stat with link-following — the pre-migration code used statSync which
+      // follows symlinks; listEntries' isDirectory is link-itself-only and
+      // would skip a symlinked session dir.
+      const sessStat = await stat(sessionDir)
+      if (!sessStat?.isDirectory) continue
+      const subagentsDir = join(sessionDir, 'subagents')
+      const sub = await listEntries(subagentsDir)
+      if (sub.length === 0) continue
 
-      const parentSessionId = entry
+      const parentSessionId = entry.name
 
-      for (const agentFile of sub) {
+      for (const agentEntry of sub) {
+        const agentFile = agentEntry.name
         // Silent skip for non-jsonl siblings (.meta.json, etc.) — these aren't
         // attempts at being subagent files, just data Claude Code writes alongside.
         if (!agentFile.endsWith('.jsonl')) continue
@@ -445,18 +439,17 @@ export function syncSubagents(
           skippedInvalid++
           continue
         }
-        const fullPath = join(sessionDir, 'subagents', agentFile)
+        const fullPath = join(subagentsDir, agentFile)
         const agentId = agentFile
           .replace(/^agent-/i, '')
           .replace(/\.jsonl$/i, '')
 
-        let mtimeMs: number
-        try {
-          mtimeMs = statSync(fullPath).mtimeMs
-        } catch {
+        const fileStat = await stat(fullPath)
+        if (!fileStat) {
           errors++
           continue
         }
+        const mtimeMs = fileStat.mtimeMs
 
         // mtime-skip: if the row already reflects this mtime, don't reparse
         const known = existingMtimes.get(agentId)
@@ -520,7 +513,7 @@ export function syncSubagents(
   for (const [parentSessionId, files] of toParseByParent) {
     const rollups: SubagentRollup[] = []
     for (const f of files) {
-      const r = parseSubagentFile(f.filepath, parentSessionId, f.mtime_ms)
+      const r = await parseSubagentFile(f.filepath, parentSessionId, f.mtime_ms)
       if (!r) {
         skippedInvalid++
         continue

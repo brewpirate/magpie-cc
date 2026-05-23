@@ -10,10 +10,11 @@
  * `feedback_isolate_dependency_boundaries` memory and
  * [#220](https://github.com/brewpirate/helios/issues/220).
  *
- * **What's covered.** Eight async ops that map cleanly onto both Bun's
- * `Bun.file` API and (potentially) `node:fs/promises`:
+ * **What's covered.** Async ops that map cleanly onto Bun's `Bun.file` API
+ * and (where Bun has no equivalent) `node:fs/promises`:
  *
  * - {@link readFile} — UTF-8 text read
+ * - {@link readBytes} — raw-bytes read (binary content, byte-level parsing)
  * - {@link writeFile} — string-content write
  * - {@link exists} — file-existence check
  * - {@link unlink} — delete a file (rejects if missing — pair with
@@ -21,7 +22,12 @@
  * - {@link copyFile} — copy a file (overwrites destination)
  * - {@link fileSize} — size in bytes
  * - {@link lastModifiedMs} — mtime as ms since epoch
- * - {@link globFiles} — directory scan against a glob pattern
+ * - {@link stat} — combined mtime/size/directory-ness, distinguishes
+ *   missing (returns null) from other errors (throws)
+ * - {@link globFiles} — directory scan against a glob pattern (files only)
+ * - {@link listEntries} — shallow directory list with entry-type metadata
+ *   (use when you need to distinguish files from subdirectories;
+ *   {@link globFiles} is files-only)
  * - {@link ensureDir} — idempotent recursive mkdir
  *
  * **What's NOT covered** (carve-outs — the call site keeps `node:fs`
@@ -42,13 +48,19 @@
  * The eventual `biome:noRestrictedImports` rule will allow-list those
  * files and ban `node:fs` everywhere else.
  *
- * **API shape.** All ops are async. Strings only (no Buffer/Blob);
- * UTF-8 only. Errors propagate — callers catch and translate to their
- * domain (e.g. 404 vs 500) rather than the facade deciding.
+ * **API shape.** All ops are async. Text content is UTF-8 strings;
+ * binary content is `Uint8Array` (see {@link readBytes}). Errors
+ * propagate — callers catch and translate to their domain (e.g. 404 vs
+ * 500) rather than the facade deciding.
  */
 
 import { Glob } from 'bun'
-import { access, mkdir } from 'node:fs/promises'
+import {
+  access,
+  mkdir,
+  readdir,
+  stat as fsPromisesStat,
+} from 'node:fs/promises'
 
 /**
  * Read a UTF-8 text file. Throws if the file doesn't exist; callers
@@ -60,6 +72,22 @@ import { access, mkdir } from 'node:fs/promises'
  */
 export async function readFile(path: string): Promise<string> {
   return await Bun.file(path).text()
+}
+
+/**
+ * Read a file's raw bytes. Use for binary content (compressed data,
+ * byte-level parsing of newline-delimited streams, etc.) — for UTF-8 text,
+ * prefer {@link readFile} which decodes for you. Throws if the file is
+ * missing; pair with {@link exists} or `.catch(...)` if missing-is-fine.
+ *
+ * Returns `Uint8Array` rather than Node's `Buffer`. `indexOf(byte)` and
+ * `subarray(start, end)` work on both, but Buffer-specific APIs
+ * (`toString('utf8', start, end)`, slice-with-encoding) are not on
+ * `Uint8Array` — decode with `new TextDecoder().decode(bytes.subarray(a, b))`,
+ * or `Buffer.from(result)` at the call site if the Buffer API is required.
+ */
+export async function readBytes(path: string): Promise<Uint8Array> {
+  return await Bun.file(path).bytes()
 }
 
 /**
@@ -154,6 +182,48 @@ export function lastModifiedMs(path: string): Promise<number> {
 }
 
 /**
+ * Shape returned by {@link stat}. Mirrors the subset of `node:fs.Stats`
+ * that callers in this codebase actually consume — mtime in milliseconds,
+ * size in bytes, and a `isDirectory` flag for entries returned by
+ * directory scans.
+ */
+export interface StatResult {
+  mtimeMs: number
+  size: number
+  isDirectory: boolean
+}
+
+/**
+ * Combined-syscall stat. Returns `null` if the path does not exist
+ * (`ENOENT`); throws on other errors (permission denied, IO failure).
+ * The null-vs-throw split lets callers distinguish "missing → 404" from
+ * "broken → 5xx" without inspecting `errno` themselves.
+ *
+ * Use this when you need ≥2 of `{mtime, size, isDirectory}` from the
+ * same inode snapshot, or when ENOENT must be distinguishable from
+ * other failures. For single-metric lookups, {@link lastModifiedMs} and
+ * {@link fileSize} remain lighter (they swallow errors and return 0 for
+ * missing).
+ *
+ * Implementation note: uses `node:fs/promises.stat`. `Bun.file().stat()`
+ * does not surface the same `errno` codes through its catch path, so the
+ * 404 vs 5xx discriminator would be lost.
+ */
+export async function stat(path: string): Promise<StatResult | null> {
+  try {
+    const result = await fsPromisesStat(path)
+    return {
+      mtimeMs: result.mtimeMs,
+      size: result.size,
+      isDirectory: result.isDirectory(),
+    }
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
+    throw err
+  }
+}
+
+/**
  * Walk a directory matching a glob pattern. Returns an async iterable
  * of relative names (not full paths) — callers must `join(dir, name)`
  * if they need absolute paths.
@@ -167,6 +237,54 @@ export function lastModifiedMs(path: string): Promise<number> {
  */
 export function globFiles(dir: string, pattern: string): AsyncIterable<string> {
   return new Glob(pattern).scan(dir)
+}
+
+/**
+ * A single entry returned by {@link listEntries}. Mirrors `node:fs.Dirent`
+ * for the fields callers reach for — name and entry-type — without
+ * exposing the full Dirent interface that brings the `node:fs` surface
+ * into consumers.
+ */
+export interface DirEntry {
+  name: string
+  isDirectory: boolean
+}
+
+/**
+ * Shallow list of a directory's immediate children with entry-type
+ * metadata. Use this when {@link globFiles} is not enough — specifically
+ * when you need to distinguish files from subdirectories in a single
+ * scan. Bun's `Glob.scan()` yields files only and never directories, so
+ * directory-walking code (skill registries, project scans) that needs
+ * both has to call this op instead.
+ *
+ * Returns an empty array if `dir` does not exist. Other errors
+ * (permission denied, IO failure) propagate — callers handle them or
+ * translate to their domain (e.g. 404 vs 500).
+ *
+ * Uses `node:fs/promises.readdir({ withFileTypes: true })` under the
+ * hood because Bun has no equivalent shallow-list-with-types as of this
+ * writing. Documented carve-out — see the module header.
+ *
+ * @param dir - Directory to list (must be a directory, not a file)
+ * @returns Entries with `{ name, isDirectory }`. Empty if `dir` is missing.
+ */
+export async function listEntries(dir: string): Promise<DirEntry[]> {
+  try {
+    // encoding pin keeps the overload selection on string-named Dirents
+    // rather than the Buffer-named variant tsc would otherwise pick.
+    const entries = await readdir(dir, {
+      withFileTypes: true,
+      encoding: 'utf-8',
+    })
+    return entries.map((entry) => ({
+      name: entry.name,
+      isDirectory: entry.isDirectory(),
+    }))
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
+    throw err
+  }
 }
 
 /**
