@@ -42,7 +42,13 @@ interface Pattern {
 const PATTERNS: Pattern[] = [
   {
     label: 'TODO/FIXME/HACK comment',
-    regex: /(?:\/\/|\/\*)\s*(?:TODO|FIXME|HACK)\b/,
+    // Three comment-marker forms:
+    //   `// TODO`                  — single-line
+    //   `/* TODO`                  — block-comment opener
+    //   `^   * TODO`               — block-comment continuation (anchored to
+    //                                start-of-line so `multiply * TODO` doesn't
+    //                                false-positive)
+    regex: /(?:^\s*\*|\/\/|\/\*)\s*(?:TODO|FIXME|HACK)\b/,
     guidance:
       'File a follow-up issue with the unfinished work. See agent-discipline.md.',
   },

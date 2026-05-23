@@ -10,7 +10,7 @@ This is how you work. Not a style preference — the operating posture every tas
 
 ## Enforcement
 
-review-only — operating posture. The rule blocks behavioural failure modes (confident-sounding claims without receipts, surprise-and-continue, parallel speculative work) that no static tool can detect. Reviewers should weigh this rule heavier than mechanical rules when a PR shows signs of haste.
+- review-only — operating posture. The rule blocks behavioural failure modes (confident-sounding claims without receipts, surprise-and-continue, parallel speculative work) that no static tool can detect. Reviewers should weigh this rule heavier than mechanical rules when a PR shows signs of haste.
 
 ## The rule
 
