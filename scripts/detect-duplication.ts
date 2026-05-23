@@ -33,7 +33,7 @@ const FILE_GLOB = `${TARGET_DIR}/**/*.{ts,tsx}`
  */
 const KNOWN_PATTERNS: Array<{ label: string; pattern: string }> = [
   {
-    label: "errorMessage(err) — see packages/server/lib/otlp.ts (local helper, not yet exported)",
+    label: 'inline error-message coercion — use errorMessage() from @helios/core instead of inlining',
     pattern: 'instanceof\\s+Error\\s*\\?\\s*\\w+\\.message\\s*:\\s*String\\(\\w+\\)',
   },
   {

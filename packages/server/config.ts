@@ -148,9 +148,14 @@ export const config = {
    * prefix for {@link claudeProjectsDir}, the memory dirs the dashboard reads,
    * and the doctor/setup scripts' state files. Migrate inline
    * `join(homedir(), '.claude', ...)` constructions to compose from this.
+   *
+   * A leading `~/` in the env value expands to the operator's home — same
+   * reasoning as `claudeProjectsDir`: operators set tilde-prefixed paths in
+   * `.env` files, and shell expansion doesn't apply there.
    */
   get claudeDir(): string {
-    return envString('CC_DIR', join(userHome, '.claude'))
+    const raw = envString('CC_DIR', join(userHome, '.claude'))
+    return raw.startsWith('~') ? raw.replace(/^~/, userHome) : raw
   },
   /**
    * Source root for Claude Code JSONL sessions (`CC_CLAUDE_PROJECTS`, defaults
