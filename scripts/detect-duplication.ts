@@ -2,13 +2,18 @@
  * General-purpose inline duplication scanner.
  *
  * Usage:
- *   bun scripts/detect-duplication.ts 'resolve\(\w+, config\.barfDir\)'
+ *   bun scripts/detect-duplication.ts 'err instanceof Error \? err\.message'
  *   bun scripts/detect-duplication.ts 'resolve\(\w+, config\.\w+\)'
  *   bun scripts/detect-duplication.ts                          # runs built-in known patterns
  *
- * Scans all .ts files under packages/ for a regex pattern and reports
- * occurrences grouped by file. Use this to confirm a suspected duplication
- * before extracting a helper.
+ * Scans all `.ts`/`.tsx` files under `packages/` for a regex pattern and
+ * reports occurrences grouped by file. Use this to confirm a suspected
+ * duplication before extracting a helper.
+ *
+ * Patterns listed in {@link KNOWN_PATTERNS} are tracked for this repo;
+ * each entry is a snapshot of a real consolidation opportunity. When you
+ * remove an inline copy, *do not delete the entry* — leaving it in place
+ * makes the scanner gate against the pattern's return.
  *
  * Exit codes:
  *   0 — no duplication above threshold
@@ -19,15 +24,26 @@ import { Glob } from 'bun'
 
 const THRESHOLD = 3
 const TARGET_DIR = 'packages'
+const FILE_GLOB = `${TARGET_DIR}/**/*.{ts,tsx}`
 
+/**
+ * Repo-specific repeated patterns worth extracting (or already extracted but
+ * still proliferating inline). Each label is the helper name (current or
+ * proposed); each pattern is the inline form to grep for.
+ */
 const KNOWN_PATTERNS: Array<{ label: string; pattern: string }> = [
   {
-    label: 'resolve(cwd, config.*)',
+    label: "errorMessage(err) — see packages/server/lib/otlp.ts (local helper, not yet exported)",
+    pattern: 'instanceof\\s+Error\\s*\\?\\s*\\w+\\.message\\s*:\\s*String\\(\\w+\\)',
+  },
+  {
+    label: "join(homedir(), '.claude', ...) — use config.* gateway instead",
+    pattern: "join\\(homedir\\(\\)\\s*,\\s*['\"]\\.claude['\"]",
+  },
+  {
+    label: 'resolve(cwd, config.*) — consider a path helper',
     pattern: 'resolve\\(\\w+,\\s*config\\.\\w+\\)',
   },
-  { label: "join(*, 'journals')", pattern: "join\\([^)]*'journals'" },
-  { label: "join(*, 'streams')", pattern: "join\\([^)]*'streams'" },
-  { label: "join(*, 'sessions')", pattern: "join\\([^)]*'sessions'" },
 ]
 
 interface Match {
@@ -45,7 +61,7 @@ async function scanPattern(
   const matches: Match[] = []
   const files = new Set<string>()
 
-  const glob = new Glob(`${TARGET_DIR}/**/*.ts`)
+  const glob = new Glob(FILE_GLOB)
   for await (const filePath of glob.scan('.')) {
     if (filePath.includes('node_modules') || filePath.includes('.test.'))
       continue
