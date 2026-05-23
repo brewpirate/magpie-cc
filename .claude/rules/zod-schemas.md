@@ -13,7 +13,7 @@ trigger_phrase:
 
 - `tsc strict` — Zod-inferred types must match consumers; `as` casts (which this rule bans) tend to surface as `tsc` errors when schemas evolve
 - `package.json` — Zod 4.x peer dep pin (structural, not lint-gated)
-- `scanner:duplication` — bans `.all()/.get(...) as <Type>` casts that bypass `defineQuery` + a validated row schema (per #236)
+- `scanner:duplication` — bans `.all()/.get(...) as <Type>` casts that bypass `defineQuery` + a validated row schema (per #236); also bans bare `z.string()` (or Zod-3 `z.string().datetime()`) on timestamp-named fields — use `z.iso.datetime()` (per #238)
 - review-only — "schema-first" pattern (no parallel interface), discriminated-union usage, parsing-at-boundary discipline (`.parse()` vs cast at API/JSON boundaries)
 
 ## Rule: Schema-First Development
