@@ -11,19 +11,25 @@
  *   same-day fallback). See lib/diary_links.ts for the matching algorithm.
  */
 
+import { Glob } from 'bun'
 import type { Database } from 'bun:sqlite'
 import { type ChildProcess, spawn } from 'node:child_process'
+// Three documented node:fs carve-outs (per bun-native-apis.md):
+//   - low-level FD ops (`openSync`/`readSync`/`closeSync`/`statSync`) for
+//     `readTailBytes` — Bun has no API for partial reads from a specific
+//     byte offset
+//   - `appendFileSync` — atomic single-syscall append; the multi-step
+//     Bun.write equivalent has a TOCTOU window under concurrent writers
+//   - The rest of the file uses `Bun.file` and `mkdir` from
+//     `node:fs/promises`.
 import {
   appendFileSync,
   closeSync,
-  existsSync,
-  mkdirSync,
   openSync,
-  readdirSync,
-  readFileSync,
   readSync,
   statSync,
 } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
 import { join, sep as pathSep, resolve } from 'node:path'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { resolveEntry } from '../lib/diary_links'
@@ -41,8 +47,10 @@ function diaryDir(): string {
   return config.heliosDiaryDir
 }
 
-function ensureDir(): void {
-  if (!existsSync(diaryDir())) mkdirSync(diaryDir(), { recursive: true })
+async function ensureDir(): Promise<void> {
+  // `mkdir` with `recursive: true` is idempotent — collapses the previous
+  // `existsSync ? : mkdirSync` pair into one call.
+  await mkdir(diaryDir(), { recursive: true })
 }
 
 /**
@@ -335,52 +343,65 @@ const openInEditor = createRoute({
 export function diaryRouter(db: Database) {
   const app = new OpenAPIHono()
 
-  app.openapi(listEntries, (c) => {
-    ensureDir()
-    let names: string[]
-    try {
-      names = readdirSync(diaryDir())
-    } catch {
-      return c.json({ entries: [] }, 200)
-    }
+  app.openapi(listEntries, async (c) => {
+    await ensureDir().catch(() => {
+      // If we can't create the dir we likely can't read it either —
+      // the scan below will catch that and we'll return an empty list.
+    })
     const entries: z.infer<typeof EntrySummary>[] = []
-    for (const name of names) {
-      const m = name.match(/^(\d{4}-\d{2}-\d{2})\.md$/)
-      if (!m?.[1]) continue
-      const date = m[1]
-      const fullPath = join(diaryDir(), name)
-      try {
-        const stat = statSync(fullPath)
-        const content = readFileSync(fullPath, 'utf8')
-        entries.push({
-          date,
-          entry_count: countEntries(content),
-          preview: previewSnippet(content),
-          size_bytes: stat.size,
-          modified_at: stat.mtime.toISOString(),
-        })
-      } catch {
-        // Skip unreadable files silently
+    // `Bun.Glob('*.md').scan(dir)` is the Bun-native replacement for
+    // `readdirSync(dir)` filtered to `.md` extensions. Returns names
+    // relative to `dir`.
+    const glob = new Glob('*.md')
+    try {
+      for await (const name of glob.scan(diaryDir())) {
+        const dateMatch = name.match(/^(\d{4}-\d{2}-\d{2})\.md$/)
+        if (!dateMatch?.[1]) continue
+        const date = dateMatch[1]
+        const fullPath = join(diaryDir(), name)
+        const file = Bun.file(fullPath)
+        try {
+          const content = await file.text()
+          entries.push({
+            date,
+            entry_count: countEntries(content),
+            preview: previewSnippet(content),
+            size_bytes: file.size,
+            modified_at: new Date(file.lastModified).toISOString(),
+          })
+        } catch {
+          // Skip unreadable files silently
+        }
       }
+    } catch {
+      // Diary dir doesn't exist or is unreadable — return empty.
     }
     entries.sort((a, b) => (a.date < b.date ? 1 : -1))
     return c.json({ entries }, 200)
   })
 
-  app.openapi(readEntry, (c) => {
+  app.openapi(readEntry, async (c) => {
     const { date } = c.req.valid('param')
     const path = safeFilePath(date)
     if (!path) return c.json({ error: 'invalid date' }, 400)
+    const file = Bun.file(path)
+    if (!(await file.exists())) {
+      return c.json({ error: 'no entry for that date' }, 404)
+    }
     let content: string
-    let stat: ReturnType<typeof statSync>
     try {
-      stat = statSync(path)
-      content = readFileSync(path, 'utf8')
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'ENOENT') {
-        return c.json({ error: 'no entry for that date' }, 404)
-      }
-      throw err
+      content = await file.text()
+    } catch {
+      // Race or permission error after the `.exists()` check — same
+      // user-facing response as a missing file. NB: this is a subtle
+      // contract change from the previous `statSync`+`readFileSync`
+      // path which re-threw non-ENOENT errors as 500s. Permission
+      // failures on an existing file now look the same as "no file"
+      // to the client. Acceptable for a single-user personal diary
+      // (the operator owns the disk); document the flattening here
+      // so a future reader doesn't restore the 500-throw thinking
+      // it's a regression.
+      return c.json({ error: 'no entry for that date' }, 404)
     }
     let preamble = ''
     let blocks: ReturnType<typeof resolveEntry>['blocks'] = []
@@ -394,8 +415,8 @@ export function diaryRouter(db: Database) {
         date,
         content,
         entry_count: countEntries(content),
-        size_bytes: stat.size,
-        modified_at: stat.mtime.toISOString(),
+        size_bytes: file.size,
+        modified_at: new Date(file.lastModified).toISOString(),
         preamble,
         blocks,
       },
@@ -403,12 +424,12 @@ export function diaryRouter(db: Database) {
     )
   })
 
-  app.openapi(appendEntry, (c) => {
+  app.openapi(appendEntry, async (c) => {
     const { text } = c.req.valid('json')
     const trimmed = text.trim()
     if (!trimmed) return c.json({ error: 'empty text' }, 400)
 
-    ensureDir()
+    await ensureDir()
     const date = todayDateLocal()
     const time = nowHHMM()
     const path = safeFilePath(date) as string
@@ -417,7 +438,7 @@ export function diaryRouter(db: Database) {
     // between the check and the append, we'll re-create it WITHOUT the
     // `# YYYY-MM-DD` header. Self-healing — the next entry that day fixes
     // the header. Acceptable for personal-diary semantics.
-    const isNewFile = !existsSync(path)
+    const isNewFile = !(await Bun.file(path).exists())
     let prefix = ''
     if (isNewFile) {
       prefix = `# ${date}\n\n`
@@ -430,13 +451,16 @@ export function diaryRouter(db: Database) {
       else prefix = '\n\n'
     }
     const block = `## ${time}\n\n${trimmed}\n`
-    // appendFileSync uses O_APPEND under the hood — atomic across concurrent writers
+    // appendFileSync uses O_APPEND under the hood — atomic across concurrent
+    // writers. Bun.write has no append mode; a read-then-write replacement
+    // would lose this property. Documented carve-out (see file-header
+    // comment).
     appendFileSync(path, prefix + block, { encoding: 'utf8' })
 
     // size_bytes is the new total file size, returned so a caller can detect
     // future writes. NOT a byte offset to the appended block — that would
     // require recording size before the write.
-    const sizeBytes = statSync(path).size
+    const sizeBytes = Bun.file(path).size
     return c.json({ date, time, size_bytes: sizeBytes }, 200)
   })
 
@@ -444,7 +468,7 @@ export function diaryRouter(db: Database) {
     const { date } = c.req.valid('json')
     const path = safeFilePath(date)
     if (!path) return c.json({ error: 'invalid date' }, 400)
-    if (!existsSync(path))
+    if (!(await Bun.file(path).exists()))
       return c.json({ error: 'no file for that date' }, 404)
 
     // Build an ordered list of launcher attempts. Each entry has the binary
