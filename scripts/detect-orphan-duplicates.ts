@@ -1,13 +1,12 @@
 #!/usr/bin/env bun
 /**
- * Orphaned-duplicate-source scanner (issue #206, companion to #205).
+ * Orphaned-duplicate-source scanner.
  *
  * Detects the class of bug where one workspace package's source tree
  * contains a file with the same basename as a canonical implementation
  * in another workspace package, drifts silently, and still type-checks.
- * The #205 case: `packages/server/src/workers/barf-worker.ts` was a
- * 364-LOC orphan of `packages/worker/src/barf-worker.ts` that hadn't
- * been loaded at runtime since the #111 package extraction.
+ * (Ported from a sister repo where this pattern caught a 364-LOC orphan
+ * left behind after a package extraction.)
  *
  * ## What counts as a duplicate
  *
@@ -43,29 +42,27 @@ export interface DirectoryPair {
   a: string
   /** Absolute or repo-relative path to directory B. */
   b: string
-  /** Human-readable label printed in the report (e.g. `@barf/server ↔ @barf/worker`). */
+  /** Human-readable label printed in the report (e.g. `@helios/server ↔ @helios/core`). */
   label: string
 }
 
-/** Default pair set. Extend when new package extractions land. */
-export const DEFAULT_PAIRS: DirectoryPair[] = [
-  // No active package-extraction pairs post-#220 (the @barf/server workers ↔
-  // @barf/worker pair retired with the worker package itself).
-  //
-  // Adding new pairs requires per-pair judgment — not every basename
-  // collision is an orphan. Known coincidental collisions that must NOT
-  // be added here:
-  //
-  // - `packages/server/src/mastra/index.ts` (server Mastra singleton
-  //   lifecycle, ~160 LOC) ↔ `packages/mastra/src/index.ts` (the
-  //   `createBarfMastra()` factory, ~439 LOC). Same basename,
-  //   different purposes, both load-bearing implementations. Not an
-  //   extraction pair.
-  //
-  // Rule of thumb: a directory pair belongs here only when one side is
-  // expected to be deleted or shimmed as part of a package extraction
-  // (#111 pattern). Coincidental-basename pairs belong nowhere.
-]
+/**
+ * Default pair set. Extend when a package extraction lands and one
+ * side is expected to be deleted or shimmed.
+ *
+ * **No active pairs in helios as of writing.** The four workspace
+ * packages (`core`, `dashboard`, `server`, `zqlite`) have no in-flight
+ * extraction — the canonical bridge between them is the `@helios/core`
+ * re-export pattern, which is shim-based and would be classified
+ * correctly if any pair were added.
+ *
+ * Rule of thumb: a directory pair belongs here only when one side is
+ * expected to be deleted or shimmed as part of a package extraction.
+ * Coincidental basename collisions across unrelated packages (same
+ * filename, different purposes) do **not** belong here — the scanner
+ * has no way to tell them apart from drift orphans.
+ */
+export const DEFAULT_PAIRS: DirectoryPair[] = []
 
 /**
  * A candidate pair — same basename appears under both directories.
