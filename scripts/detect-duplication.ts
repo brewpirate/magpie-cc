@@ -44,6 +44,11 @@ const KNOWN_PATTERNS: Array<{ label: string; pattern: string }> = [
     label: 'resolve(cwd, config.*) — consider a path helper',
     pattern: 'resolve\\(\\w+,\\s*config\\.\\w+\\)',
   },
+  {
+    label:
+      'raw SQL row cast — use zqlite defineQuery() with a result schema instead of `.all()/.get(...) as <Type>` (issue #236; also matches `Promise.all([...]) as T` — verify hits before consolidating)',
+    pattern: '\\.(all|get)\\([^)]*\\)\\s*as\\s+[A-Z]',
+  },
 ]
 
 interface Match {
