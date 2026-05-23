@@ -9,6 +9,10 @@ trigger_phrase:
 
 # Dependency Injection
 
+## Enforcement
+
+- review-only — "db as primary injectable" is an architectural pattern with no static gate. Tests would fail loudly if a route bypassed the seam and called `getDb()` directly under `newMemoryDb()` swaps, but no rule prevents it preemptively.
+
 ## Pattern: `db` as the Primary Injectable
 
 Routes and lib functions receive a `Database` instance as a parameter rather than importing a singleton. This allows tests to substitute `newMemoryDb()` without patching globals.

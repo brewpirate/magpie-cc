@@ -35,6 +35,12 @@ echo "==> Scanning for known duplications..."
 # becomes the next 40-site cleanup. See scripts/detect-duplication.ts.
 bun scripts/detect-duplication.ts
 
+echo "==> Scanning for discipline violations..."
+# Grep-gate for rules Biome 2.4.14 can't enforce: no TODO/FIXME/HACK breadcrumbs,
+# no @ts-ignore (use @ts-expect-error with a reason). See scripts/detect-discipline.ts
+# and agent-discipline.md / typescript-patterns.md.
+bun scripts/detect-discipline.ts
+
 # Frontend bundle regression ratchet (#176): statically importing any module
 # that pulls a Node-only builtin (e.g. `async_hooks` via `@mastra/core/observability`)
 # into the browser bundle fails `target: 'browser'`. CI already gates on this,

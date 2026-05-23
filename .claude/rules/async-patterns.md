@@ -9,6 +9,12 @@ trigger_phrase:
 
 # Async Patterns
 
+## Enforcement
+
+- `biome:noFloatingPromises` — every Promise must be awaited or `.catch()`-ed
+- `biome:useAwait` — `async` functions must contain at least one `await`
+- review-only — `Promise.all` for independent ops, SSE streaming shape, SQLite write serialisation, background-interval guard variable
+
 ## Rule: Always Await Promises
 
 Never fire-and-forget without explicit error handling.

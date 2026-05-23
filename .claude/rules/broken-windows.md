@@ -7,6 +7,12 @@ trigger_phrase:
 
 # Broken Windows
 
+## Enforcement
+
+This is a meta-rule — it directs agents to fix violations of *other* rules whenever they're encountered. Each "broken window" is gated by its own rule's enforcement: biome / tsc / knip / one of the duplication or discipline scanners / review.
+
+review-only — the meta-decision "is this a window I should fix now, file a follow-up for, or leave alone?"
+
 ## The Principle
 
 Every agent owns codebase quality. If you encounter something broken — fix it. No "pre-existing issue" dismissals. No "out of scope" hand-waving. The ratchet only turns one direction: cleaner.

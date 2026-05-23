@@ -9,6 +9,11 @@ trigger_phrase:
 
 # Options Objects Over Positional Parameters
 
+## Enforcement
+
+- `biome:useMaxParams` (≤2) — flags any function with 3+ positional parameters; forces the options-object rewrite
+- review-only — interface *shape* (flat vs nested), `*Opts` naming convention, destructuring location (function body, not parameter list)
+
 Functions with more than 2 parameters MUST use a single options object instead of positional arguments.
 
 ## Rule

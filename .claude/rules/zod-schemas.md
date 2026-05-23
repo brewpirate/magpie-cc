@@ -9,6 +9,12 @@ trigger_phrase:
 
 # Zod Schemas
 
+## Enforcement
+
+- `tsc strict` — Zod-inferred types must match consumers; `as` casts (which this rule bans) tend to surface as `tsc` errors when schemas evolve
+- `package.json` — Zod 4.x peer dep pin (structural, not lint-gated)
+- review-only — "schema-first" pattern (no parallel interface), discriminated-union usage, parsing-at-boundary discipline (`.parse()` vs cast at API/JSON boundaries)
+
 ## Rule: Schema-First Development
 
 Zod schemas are the **single source of truth** for data types. Never define TypeScript interfaces separately for data that crosses API or module boundaries.

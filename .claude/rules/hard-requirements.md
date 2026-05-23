@@ -9,6 +9,15 @@ trigger_phrase:
 
 These requirements are **non-negotiable**. Violations must be flagged and corrected immediately.
 
+## Enforcement
+
+- `tsc` — TypeScript 6.x `strict: true` (covers no-`any`, explicit return types, etc.)
+- `biome:noConsole` — `createLogger()` enforced; explicit overrides in `biome.json` for exempt paths
+- `biome:noNestedTernary` / `noUselessTernary` / `noUselessTypeConstraint` — auto-fixable
+- `scanner:discipline` — no commented-out code (TODO/FIXME/HACK + `@ts-ignore` substring; commented-out *blocks* remain review-only because the heuristic isn't reliable)
+- `package.json` peerDeps lock — Zod 4.x (not lint-gated; structural)
+- review-only — TSDoc presence on exported symbols (`useTsdoc` not in Biome 2.4.14)
+
 ## Technology Versions
 
 ### Zod 4.x (MANDATORY)
