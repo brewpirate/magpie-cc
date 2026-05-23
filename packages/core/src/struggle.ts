@@ -834,7 +834,7 @@ export function computeStruggleScore(
   // re-writes events with the same uuid across resume/compact (different
   // `promptId`, same `uuid`); without this collapse step the detectors
   // would emit N fires for the same anchor and the labels table could only
-  // judge one of them. See #241.
+  // judge one of them.
   const seen = new Set<string>()
   const all: StruggleSignalEvent[] = []
   for (const signal of raw) {

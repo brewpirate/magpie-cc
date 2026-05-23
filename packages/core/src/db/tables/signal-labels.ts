@@ -20,7 +20,7 @@ import { createInsertSchema, zodToSqliteDDL } from 'zqlite'
  *
  * The composite PK `(session_id, signal_kind, anchor_uuid)` is the
  * load-bearing contract: one judgment per (kind, anchor). The struggle
- * engine collapses duplicate fires to match this shape — see #241 and
+ * engine collapses duplicate fires to match this shape — see
  * `computeStruggleScore` in `../../struggle.ts`.
  */
 export const SignalLabelJudgmentSchema = z.enum([
