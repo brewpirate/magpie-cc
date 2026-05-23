@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
-import { appendFileSync, mkdirSync } from 'node:fs'
-import { dirname, join } from 'node:path'
 import { createLogger, errorMessage } from '@helios/core'
+import { appendFileSync, ensureDirSync } from '@helios/core/fs'
+import { dirname, join } from 'node:path'
 import { config } from '../config'
 import { readLogDebugEnabled } from './logging-config'
 
@@ -50,7 +50,7 @@ export function appendOtlpDebugDump(opts: AppendOtlpDebugDumpOpts): void {
   const path = join(dir, `${kind}-${isoTimestamp.slice(0, 10)}.jsonl`)
 
   try {
-    mkdirSync(dir, { recursive: true })
+    ensureDirSync(dir)
     const line = `${JSON.stringify({ ts: isoTimestamp, body })}\n`
     appendFileSync(path, line)
   } catch (err) {

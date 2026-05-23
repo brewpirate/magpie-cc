@@ -1,13 +1,14 @@
 import type { Database } from 'bun:sqlite'
-import { createHash } from 'node:crypto'
-// `renameSync` is a documented carve-out — it's an atomic POSIX
-// operation we use for safe write-then-replace; Bun has no equivalent
-// (read-then-write-then-delete would race). Everything else routes
-// through `@helios/core/fs`.
-import { renameSync } from 'node:fs'
-import { join, resolve, sep } from 'node:path'
+import {
+  ensureDir,
+  exists,
+  globFiles,
+  renameFileSync,
+  unlink,
+} from '@helios/core/fs'
 import { OpenAPIHono } from '@hono/zod-openapi'
-import { ensureDir, exists, globFiles, unlink } from '@helios/core/fs'
+import { createHash } from 'node:crypto'
+import { join, resolve, sep } from 'node:path'
 import { z } from 'zod'
 import { config } from '../config'
 import { dateFilterFor, type Range } from '../lib/daybucket'
@@ -123,7 +124,7 @@ async function regenerateMemoryIndex(memoryDir: string): Promise<void> {
 
   const tmpPath = join(memoryDir, 'MEMORY.md.tmp')
   await Bun.write(tmpPath, index)
-  renameSync(tmpPath, join(memoryDir, 'MEMORY.md'))
+  renameFileSync(tmpPath, join(memoryDir, 'MEMORY.md'))
 }
 
 const MemoryCreateBodySchema = z.object({
@@ -958,7 +959,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     })
 
     await Bun.write(tmpPath, fileContent)
-    renameSync(tmpPath, filePath)
+    renameFileSync(tmpPath, filePath)
     await regenerateMemoryIndex(memoryDir)
 
     return c.json({ filename, ok: true }, 201)
@@ -1015,7 +1016,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
 
     const tmpPath = `${filePath}.tmp`
     await Bun.write(tmpPath, fileContent)
-    renameSync(tmpPath, filePath)
+    renameFileSync(tmpPath, filePath)
 
     // Only regenerate index when updating an active file (name/description may have changed)
     if (isActive) await regenerateMemoryIndex(memoryDir)
@@ -1080,7 +1081,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return c.json({ error: 'memory file not found' }, 404)
 
     await ensureDir(backupDir)
-    renameSync(activePath, backupPath)
+    renameFileSync(activePath, backupPath)
     await regenerateMemoryIndex(memoryDir)
 
     return c.json({ ok: true })
@@ -1110,7 +1111,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return c.json({ error: 'memory file not found in backup' }, 404)
 
     await ensureDir(memoryDir)
-    renameSync(backupPath, activePath)
+    renameFileSync(backupPath, activePath)
     await regenerateMemoryIndex(memoryDir)
 
     return c.json({ ok: true })

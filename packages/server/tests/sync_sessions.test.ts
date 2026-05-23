@@ -486,6 +486,37 @@ describe("syncSessions end-to-end", () => {
     expect(result.errors).toHaveLength(0);
   });
 
+  // Regression pin (#235 review): pre-migration `readdirSync` was wrapped in
+  // a catch-all try/catch that swallowed ENOTDIR if `~/.claude/projects/`
+  // contained a stray non-directory file (.DS_Store, .gitignore, etc).
+  // facade.listEntriesSync only catches ENOENT, so the sync must explicitly
+  // skip non-directory entries to preserve the old robustness.
+  test("skips stray non-directory entries in the projects root (.DS_Store etc)", async () => {
+    const sessionId = "regression-235";
+    const lines = [
+      JSON.stringify({
+        type: "assistant",
+        timestamp: "2024-01-01T10:00:00.000Z",
+        message: {
+          model: "claude-opus-4-7",
+          usage: { input_tokens: 5, output_tokens: 5, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 },
+        },
+      }),
+    ];
+    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
+    // Stray non-directory siblings alongside the real project dir. Without
+    // the isDirectory guard, listEntriesSync on these would throw ENOTDIR
+    // and abort the entire sync.
+    writeFileSync(join(tmpDir, ".DS_Store"), "garbage");
+    writeFileSync(join(tmpDir, "stray.log"), "more garbage");
+
+    const result = await syncSessions(db);
+
+    expect(result.sessionsSynced).toBe(1);
+    expect(result.errorCount).toBe(0);
+    expect(result.errors).toHaveLength(0);
+  });
+
   // Issue #154 — last_event_ts vs ended_at semantics.
   test("interactive stream: last_event_ts advances, ended_at stays NULL", async () => {
     const sessionId = "live-001";

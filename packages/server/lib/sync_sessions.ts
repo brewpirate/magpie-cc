@@ -1,17 +1,26 @@
 import type { Database } from 'bun:sqlite'
-import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
-import { join, resolve } from 'node:path'
 import {
   createLogger,
   errorMessage,
   ForkedFromSchema,
   SessionRowSchema,
 } from '@helios/core'
+import {
+  listEntriesSync,
+  readBytesRangeSync,
+  readFileSync,
+  statSync,
+} from '@helios/core/fs'
+import { join, resolve } from 'node:path'
 import { z } from 'zod'
 import { execWrite } from 'zqlite'
 import { config } from '../config'
 import { getDb } from '../db'
 import { CountRowSchema } from './queries/common'
+
+// Reused decoder for byte-range → UTF-8 string conversion. Uint8Array
+// has no `.toString('utf8', start, end)` — that's Buffer-specific.
+const utf8Decoder = new TextDecoder()
 
 const OffsetRowSchema = z.object({
   offset: z.number().int(),
@@ -401,15 +410,7 @@ const FORK_BACKFILL_HEAD_BYTES = 8 * 1024
  */
 function readFullFile(path: string): string | null {
   try {
-    const fd = openSync(path, 'r')
-    try {
-      const stat = statSync(path)
-      const buf = Buffer.allocUnsafe(stat.size)
-      const bytes = readSync(fd, buf, 0, stat.size, 0)
-      return buf.subarray(0, bytes).toString('utf8')
-    } finally {
-      closeSync(fd)
-    }
+    return readFileSync(path)
   } catch {
     return null
   }
@@ -440,27 +441,17 @@ function backfillForkLineageIfMissing(opts: {
     .get(sessionId)
   if (!needsBackfill) return
 
-  let fd: number
+  let buf: Uint8Array
   try {
-    fd = openSync(fullPath, 'r')
+    buf = readBytesRangeSync(fullPath, 0, FORK_BACKFILL_HEAD_BYTES)
   } catch {
     return
   }
-  const buf = Buffer.allocUnsafe(FORK_BACKFILL_HEAD_BYTES)
-  let bytesRead = 0
-  try {
-    bytesRead = readSync(fd, buf, 0, FORK_BACKFILL_HEAD_BYTES, 0)
-  } catch {
-    return
-  } finally {
-    closeSync(fd)
-  }
-  if (bytesRead === 0) return
+  if (buf.length === 0) return
 
   const firstNewline = buf.indexOf(0x0a, 0)
-  const end =
-    firstNewline === -1 ? bytesRead : Math.min(firstNewline, bytesRead)
-  const line = buf.subarray(0, end).toString('utf8').trim()
+  const end = firstNewline === -1 ? buf.length : firstNewline
+  const line = utf8Decoder.decode(buf.subarray(0, end)).trim()
   if (!line) return
 
   let event: Record<string, unknown>
@@ -748,35 +739,32 @@ export function syncSessions(db: Database, _once = false): SyncResult {
 
   const projectsPath = resolve(config.claudeProjectsDir)
 
-  let projectDirs: string[]
-  try {
-    projectDirs = readdirSync(projectsPath)
-  } catch {
-    return result // ~/.claude/projects not found — nothing to sync
-  }
+  // listEntriesSync returns [] on missing — matches the old try/catch
+  // "no projects dir → return early" contract implicitly.
+  const projectEntries = listEntriesSync(projectsPath)
 
-  logger.debug({ fileCount: projectDirs.length }, 'sync-sessions started')
+  logger.debug({ fileCount: projectEntries.length }, 'sync-sessions started')
 
-  for (const projDir of projectDirs) {
-    const projPath = join(projectsPath, projDir)
-    let jsonlFiles: string[]
-    try {
-      jsonlFiles = readdirSync(projPath).filter((f) => f.endsWith('.jsonl'))
-    } catch {
-      continue
-    }
+  for (const projEntry of projectEntries) {
+    // Skip stray non-directory entries in ~/.claude/projects/ (e.g. .DS_Store,
+    // .gitignore). Pre-migration `readdirSync(projPath)` would throw ENOTDIR
+    // here and the outer try/catch swallowed it; the facade's listEntriesSync
+    // only catches ENOENT, so we have to gate explicitly.
+    if (!projEntry.isDirectory) continue
+    const projPath = join(projectsPath, projEntry.name)
+    const jsonlFiles = listEntriesSync(projPath)
+      .filter((entry) => !entry.isDirectory && entry.name.endsWith('.jsonl'))
+      .map((entry) => entry.name)
 
     for (const file of jsonlFiles) {
       const fullPath = join(projPath, file)
       const sessionId = file.replace('.jsonl', '')
 
       try {
-        let stat: ReturnType<typeof statSync>
-        try {
-          stat = statSync(fullPath)
-        } catch {
-          continue
-        }
+        // facade.statSync returns null on ENOENT (file removed mid-scan);
+        // throws on permission errors which the outer catch handles.
+        const fileStat = statSync(fullPath)
+        if (!fileStat) continue
 
         // Check offset record
         const offsetRaw = db
@@ -785,7 +773,7 @@ export function syncSessions(db: Database, _once = false): SyncResult {
         const offsetRow = offsetRaw ? OffsetRowSchema.parse(offsetRaw) : null
 
         const mtimeChanged =
-          !offsetRow || Math.abs(offsetRow.mtime - stat.mtimeMs) > 100
+          !offsetRow || Math.abs(offsetRow.mtime - fileStat.mtimeMs) > 100
 
         // Issue #175 — one-shot backfill for fork lineage on files synced
         // before migration 006. The mtime gate below correctly skips
@@ -826,26 +814,17 @@ export function syncSessions(db: Database, _once = false): SyncResult {
         const startOffset =
           placeholderNeedsFullRead || !offsetRow ? 0 : offsetRow.offset
 
-        const fd = openSync(fullPath, 'r')
-        const fileSize = stat.size
+        const fileSize = fileStat.size
         const chunkSize = fileSize - startOffset
+        if (chunkSize <= 0) continue
 
-        if (chunkSize <= 0) {
-          closeSync(fd)
-          continue
-        }
+        // readBytesRangeSync returns Uint8Array clamped to bytes actually
+        // read — fewer than `chunkSize` if the file shrank between the
+        // stat above and this read.
+        const buf = readBytesRangeSync(fullPath, startOffset, chunkSize)
+        if (buf.length === 0) continue
 
-        const buf = Buffer.allocUnsafe(chunkSize)
-        let bytesRead = 0
-        try {
-          bytesRead = readSync(fd, buf, 0, chunkSize, startOffset)
-        } finally {
-          closeSync(fd)
-        }
-
-        if (bytesRead === 0) continue
-
-        const newLines = buf.subarray(0, bytesRead).toString('utf8').split('\n')
+        const newLines = utf8Decoder.decode(buf).split('\n')
 
         // Build or update accumulator
         const acc =
@@ -1080,7 +1059,12 @@ export function syncSessions(db: Database, _once = false): SyncResult {
           db.prepare(`
             INSERT OR REPLACE INTO jsonl_offsets (path, offset, mtime, session_id)
             VALUES (?,?,?,?)
-          `).run(fullPath, startOffset + bytesRead, stat.mtimeMs, sessionId)
+          `).run(
+            fullPath,
+            startOffset + buf.length,
+            fileStat.mtimeMs,
+            sessionId,
+          )
         })
 
         result.sessionsSynced++

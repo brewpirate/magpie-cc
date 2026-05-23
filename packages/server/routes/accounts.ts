@@ -1,10 +1,7 @@
-import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-// `mkdir` and `chmod` have no Bun-native equivalents (per bun-native-apis.md);
-// the rest of the file uses `Bun.file` / `Bun.write`. Mixed-but-explicit:
-// Bun where it covers, node:fs where Bun has no API.
-import { chmod, mkdir } from 'node:fs/promises'
-import { join } from 'node:path'
 import { createLogger, ErrorSchema, errorMessage } from '@helios/core'
+import { chmodFile, ensureDir } from '@helios/core/fs'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import { join } from 'node:path'
 import { config } from '../config'
 
 const logger = createLogger('accounts')
@@ -435,13 +432,13 @@ export function accountsRouter() {
             `account${currentActiveId}.credentials.json`,
           )
           await Bun.write(outgoingSlot, liveCreds)
-          await chmod(outgoingSlot, 0o600)
+          await chmodFile(outgoingSlot, 0o600)
         }
       }
 
       const targetCreds = await Bun.file(targetCredsPath).text()
       await Bun.write(credsPath, targetCreds)
-      await chmod(credsPath, 0o600)
+      await chmodFile(credsPath, 0o600)
       await Bun.write(join(dir, 'active'), targetId)
     } catch (e) {
       return c.json({ error: String(e) }, 500)
@@ -528,11 +525,10 @@ export function accountsRouter() {
 
     const dir = switchDir()
 
-    // Ensure accounts dir exists — Bun has no native mkdir, node:fs/promises
-    // is the documented carve-out per bun-native-apis.md.
-    await mkdir(dir, { recursive: true }).catch(() => {
-      // directory already exists
-    })
+    // Ensure accounts dir exists. ensureDir is idempotent — the catch
+    // covers genuine permission/IO failures, which we let the import
+    // continue past since the next steps will surface the real error.
+    await ensureDir(dir).catch(() => {})
 
     // Check id is not already taken
     const accountsFile = Bun.file(join(dir, 'accounts.json'))
@@ -552,7 +548,7 @@ export function accountsRouter() {
     try {
       const credsTarget = join(dir, `account${id}.credentials.json`)
       await Bun.write(credsTarget, credentials)
-      await chmod(credsTarget, 0o600)
+      await chmodFile(credsTarget, 0o600)
       accountsMap[id] = {
         identifier,
         username,
