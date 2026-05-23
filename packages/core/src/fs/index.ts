@@ -18,6 +18,7 @@
  * - {@link exists} — file-existence check
  * - {@link unlink} — delete a file (rejects if missing — pair with
  *   {@link exists} or `.catch(() => {})` if missing-is-fine)
+ * - {@link copyFile} — copy a file (overwrites destination)
  * - {@link fileSize} — size in bytes
  * - {@link lastModifiedMs} — mtime as ms since epoch
  * - {@link globFiles} — directory scan against a glob pattern
@@ -47,7 +48,7 @@
  */
 
 import { Glob } from 'bun'
-import { mkdir } from 'node:fs/promises'
+import { access, mkdir } from 'node:fs/promises'
 
 /**
  * Read a UTF-8 text file. Throws if the file doesn't exist; callers
@@ -75,12 +76,25 @@ export async function writeFile(path: string, content: string): Promise<void> {
 }
 
 /**
- * Returns `true` iff the path exists and is a regular file. Returns
- * `false` for missing paths or directories. Does not throw on
- * permission errors — those also return `false`.
+ * Returns `true` if the path exists — file *or* directory — `false`
+ * otherwise. Matches `fs.existsSync` semantics so callers migrating
+ * from `node:fs` get the same behaviour without rethinking each
+ * `existsSync(dir)` check.
+ *
+ * Implementation note: this is `fs/promises.access(path, F_OK)` rather
+ * than `Bun.file(path).exists()`. Bun's variant returns `false` for
+ * directories (it asks "is this a readable file?"), which would break
+ * the most common existsSync use case — checking whether a backup or
+ * memory dir exists before scanning it. Does not throw on permission
+ * errors — those also return `false`.
  */
 export async function exists(path: string): Promise<boolean> {
-  return await Bun.file(path).exists()
+  try {
+    await access(path)
+    return true
+  } catch {
+    return false
+  }
 }
 
 /**
@@ -91,6 +105,26 @@ export async function exists(path: string): Promise<boolean> {
  */
 export async function unlink(path: string): Promise<void> {
   await Bun.file(path).delete()
+}
+
+/**
+ * Copy a file from `source` to `destination`, overwriting `destination`
+ * if it exists. Does NOT create parent directories — use {@link ensureDir}
+ * first if `destination`'s parent might not exist.
+ *
+ * Implementation note: under the hood this is
+ * `Bun.write(destination, Bun.file(source))`, which reads the source and
+ * writes it to the destination. Differs from POSIX `sendfile(2)` (the
+ * underlying syscall for `fs.copyFileSync`) in that the content passes
+ * through user-space rather than being copied kernel-to-kernel. Acceptable
+ * for small files (settings, credentials, backups); a future swap might
+ * add a `streaming: true` option for large-file callers.
+ */
+export async function copyFile(
+  source: string,
+  destination: string,
+): Promise<void> {
+  await Bun.write(destination, Bun.file(source))
 }
 
 /**

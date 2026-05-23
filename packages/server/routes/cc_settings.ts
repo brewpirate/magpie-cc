@@ -1,16 +1,17 @@
-import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import {
-  copyFileSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  statSync,
-  unlinkSync,
-  writeFileSync,
-} from 'fs'
-import { dirname, join } from 'path'
 import { ErrorSchema, OkSchema } from '@helios/core'
+import {
+  copyFile,
+  ensureDir,
+  exists,
+  fileSize,
+  globFiles,
+  lastModifiedMs,
+  readFile,
+  unlink,
+  writeFile,
+} from '@helios/core/fs'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import { dirname, join } from 'node:path'
 import { config } from '../config'
 
 const MAX_BACKUPS = 10
@@ -23,27 +24,30 @@ function backupDir(): string {
   return join(dirname(settingsPath()), 'settings_backups')
 }
 
-function saveBackup(currentPath: string): void {
-  if (!existsSync(currentPath)) return
+async function saveBackup(currentPath: string): Promise<void> {
+  if (!(await exists(currentPath))) return
   const dir = backupDir()
-  mkdirSync(dir, { recursive: true })
+  await ensureDir(dir)
   const ts = new Date().toISOString().replace(/[:.]/g, '-')
-  copyFileSync(currentPath, join(dir, `settings.${ts}.json`))
-  pruneBackups(dir)
+  await copyFile(currentPath, join(dir, `settings.${ts}.json`))
+  await pruneBackups(dir)
 }
 
-function pruneBackups(dir: string): void {
+async function pruneBackups(dir: string): Promise<void> {
   try {
-    const files = readdirSync(dir)
-      .filter((f) => f.startsWith('settings.') && f.endsWith('.json'))
-      .map((f) => ({ name: f, mtime: statSync(join(dir, f)).mtimeMs }))
-      .sort((a, b) => b.mtime - a.mtime)
-    for (const f of files.slice(MAX_BACKUPS)) {
-      try {
-        unlinkSync(join(dir, f.name))
-      } catch {}
+    const entries: { name: string; mtime: number }[] = []
+    for await (const name of globFiles(dir, 'settings.*.json')) {
+      entries.push({ name, mtime: await lastModifiedMs(join(dir, name)) })
     }
-  } catch {}
+    entries.sort((a, b) => b.mtime - a.mtime)
+    for (const entry of entries.slice(MAX_BACKUPS)) {
+      await unlink(join(dir, entry.name)).catch(() => {
+        // Missing file — already gone, fine.
+      })
+    }
+  } catch {
+    // Backup dir doesn't exist or is unreadable — nothing to prune.
+  }
 }
 
 function safeFilename(filename: string): boolean {
@@ -170,11 +174,11 @@ const deleteBackup = createRoute({
 export function ccSettingsRouter() {
   const app = new OpenAPIHono()
 
-  app.openapi(getSettings, (c) => {
+  app.openapi(getSettings, async (c) => {
     const p = settingsPath()
-    if (!existsSync(p)) return c.json({ settings: {} }, 200)
+    if (!(await exists(p))) return c.json({ settings: {} }, 200)
     try {
-      const raw = readFileSync(p, 'utf-8')
+      const raw = await readFile(p)
       const parsed = JSON.parse(raw) as Record<string, unknown>
       return c.json({ settings: parsed }, 200)
     } catch {
@@ -183,75 +187,79 @@ export function ccSettingsRouter() {
     }
   })
 
-  app.openapi(putSettings, (c) => {
+  app.openapi(putSettings, async (c) => {
     const body = c.req.valid('json')
     const p = settingsPath()
     try {
-      mkdirSync(dirname(p), { recursive: true })
-      saveBackup(p)
-      writeFileSync(p, `${JSON.stringify(body, null, 2)}\n`, 'utf-8')
+      await ensureDir(dirname(p))
+      await saveBackup(p)
+      await writeFile(p, `${JSON.stringify(body, null, 2)}\n`)
       return c.json({ ok: true as const }, 200)
     } catch (e) {
       return c.json({ error: String(e) }, 500)
     }
   })
 
-  app.openapi(listBackups, (c) => {
+  app.openapi(listBackups, async (c) => {
     const dir = backupDir()
-    if (!existsSync(dir)) return c.json({ backups: [] }, 200)
+    if (!(await exists(dir))) return c.json({ backups: [] }, 200)
     try {
-      const backups = readdirSync(dir)
-        .filter((f) => f.startsWith('settings.') && f.endsWith('.json'))
-        .map((f) => {
-          const stat = statSync(join(dir, f))
-          // filename format: settings.2026-01-02T12-34-56-789Z.json
-          const ts = f
-            .replace(/^settings\./, '')
-            .replace(/\.json$/, '')
-            .replace(/-(\d{3})Z$/, '.$1Z')
-            .replace(/T(\d{2})-(\d{2})-(\d{2})/, 'T$1:$2:$3')
-          return { filename: f, ts, size_bytes: stat.size }
+      const backups: { filename: string; ts: string; size_bytes: number }[] = []
+      for await (const filename of globFiles(dir, 'settings.*.json')) {
+        const fullPath = join(dir, filename)
+        // filename format: settings.2026-01-02T12-34-56-789Z.json
+        const ts = filename
+          .replace(/^settings\./, '')
+          .replace(/\.json$/, '')
+          .replace(/-(\d{3})Z$/, '.$1Z')
+          .replace(/T(\d{2})-(\d{2})-(\d{2})/, 'T$1:$2:$3')
+        backups.push({
+          filename,
+          ts,
+          size_bytes: await fileSize(fullPath),
         })
-        .sort((a, b) => b.ts.localeCompare(a.ts))
+      }
+      backups.sort((a, b) => b.ts.localeCompare(a.ts))
       return c.json({ backups }, 200)
     } catch {
       return c.json({ backups: [] }, 200)
     }
   })
 
-  app.openapi(restoreBackup, (c) => {
+  app.openapi(restoreBackup, async (c) => {
     const { filename } = c.req.valid('param')
     const dir = backupDir()
     const src = join(dir, filename)
     if (!safeFilename(filename))
       return c.json({ error: 'invalid filename' }, 404)
-    if (!existsSync(src)) return c.json({ error: 'backup not found' }, 404)
+    if (!(await exists(src))) return c.json({ error: 'backup not found' }, 404)
     // Reject corrupted backups before overwriting current settings.
     try {
-      JSON.parse(readFileSync(src, 'utf-8'))
+      JSON.parse(await readFile(src))
     } catch {
       return c.json({ error: 'backup file contains invalid JSON' }, 500)
     }
     const p = settingsPath()
     try {
-      mkdirSync(dirname(p), { recursive: true })
-      saveBackup(p)
-      copyFileSync(src, p)
+      await ensureDir(dirname(p))
+      await saveBackup(p)
+      await copyFile(src, p)
       return c.json({ ok: true as const }, 200)
     } catch (e) {
       return c.json({ error: String(e) }, 500)
     }
   })
 
-  app.openapi(deleteBackup, (c) => {
+  app.openapi(deleteBackup, async (c) => {
     const { filename } = c.req.valid('param')
     const dir = backupDir()
     const target = join(dir, filename)
     if (!safeFilename(filename))
       return c.json({ error: 'invalid filename' }, 404)
-    if (!existsSync(target)) return c.json({ error: 'backup not found' }, 404)
+    if (!(await exists(target)))
+      return c.json({ error: 'backup not found' }, 404)
     try {
-      unlinkSync(target)
+      await unlink(target)
       return c.json({ ok: true as const }, 200)
     } catch (e) {
       return c.json({ error: String(e) }, 500)

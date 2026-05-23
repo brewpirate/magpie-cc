@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
 import {
+  copyFile,
   ensureDir,
   exists,
   fileSize,
@@ -57,6 +58,14 @@ describe('@helios/core/fs', () => {
 
   test('exists returns false for a missing path', async () => {
     expect(await exists(join(tmpRoot, 'nope.txt'))).toBe(false)
+  })
+
+  test('exists returns true for a directory (matches existsSync)', async () => {
+    const subdir = join(tmpRoot, 'sub')
+    await ensureDir(subdir)
+    expect(await exists(subdir)).toBe(true)
+    // And for the root we created in beforeEach
+    expect(await exists(tmpRoot)).toBe(true)
   })
 
   test('fileSize returns the byte count', async () => {
@@ -116,5 +125,24 @@ describe('@helios/core/fs', () => {
       rejected = true
     }
     expect(rejected).toBe(true)
+  })
+
+  test('copyFile duplicates source content to destination', async () => {
+    const sourcePath = join(tmpRoot, 'source.txt')
+    const destinationPath = join(tmpRoot, 'destination.txt')
+    await writeFile(sourcePath, 'snapshot')
+    await copyFile(sourcePath, destinationPath)
+    expect(await readFile(destinationPath)).toBe('snapshot')
+    // Source must still be intact — copy, not move.
+    expect(await readFile(sourcePath)).toBe('snapshot')
+  })
+
+  test('copyFile overwrites an existing destination', async () => {
+    const sourcePath = join(tmpRoot, 'source.txt')
+    const destinationPath = join(tmpRoot, 'destination.txt')
+    await writeFile(sourcePath, 'new')
+    await writeFile(destinationPath, 'old')
+    await copyFile(sourcePath, destinationPath)
+    expect(await readFile(destinationPath)).toBe('new')
   })
 })

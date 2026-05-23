@@ -1,14 +1,13 @@
 import type { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
-import {
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  renameSync,
-  unlinkSync,
-} from 'node:fs'
+// `renameSync` is a documented carve-out — it's an atomic POSIX
+// operation we use for safe write-then-replace; Bun has no equivalent
+// (read-then-write-then-delete would race). Everything else routes
+// through `@helios/core/fs`.
+import { renameSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
 import { OpenAPIHono } from '@hono/zod-openapi'
+import { ensureDir, exists, globFiles, unlink } from '@helios/core/fs'
 import { z } from 'zod'
 import { config } from '../config'
 import { dateFilterFor, type Range } from '../lib/daybucket'
@@ -100,11 +99,13 @@ function serializeMemoryFile(options: {
  * Writes atomically via a .tmp file + rename.
  */
 async function regenerateMemoryIndex(memoryDir: string): Promise<void> {
-  const activeFiles = existsSync(memoryDir)
-    ? readdirSync(memoryDir)
-        .filter((file) => file.endsWith('.md') && file !== 'MEMORY.md')
-        .sort()
-    : []
+  const activeFiles: string[] = []
+  if (await exists(memoryDir)) {
+    for await (const file of globFiles(memoryDir, '*.md')) {
+      if (file !== 'MEMORY.md') activeFiles.push(file)
+    }
+    activeFiles.sort()
+  }
 
   const lines = await Promise.all(
     activeFiles.map(async (file) => {
@@ -802,11 +803,12 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const memoryDir = projectMemoryDir(cwd)
     const backupDir = projectMemoryBackupDir(cwd)
 
-    const readDir = (dir: string, enabled: boolean) => {
-      if (!existsSync(dir)) return []
-      const files = readdirSync(dir).filter(
-        (file) => file.endsWith('.md') && file !== 'MEMORY.md',
-      )
+    const readDir = async (dir: string, enabled: boolean) => {
+      if (!(await exists(dir))) return []
+      const files: string[] = []
+      for await (const file of globFiles(dir, '*.md')) {
+        if (file !== 'MEMORY.md') files.push(file)
+      }
       return Promise.all(
         files.map(async (file) => {
           const content = await Bun.file(join(dir, file)).text()
@@ -837,19 +839,18 @@ export function projectsRouter(db: Database): OpenAPIHono {
 
     const memoryDir = projectMemoryDir(resolved.cwd)
 
-    if (!existsSync(memoryDir)) {
+    if (!(await exists(memoryDir))) {
       return c.json({ missing: [], extra: [], ok: true })
     }
 
-    const activeFiles = new Set(
-      readdirSync(memoryDir).filter(
-        (file) => file.endsWith('.md') && file !== 'MEMORY.md',
-      ),
-    )
+    const activeFiles = new Set<string>()
+    for await (const file of globFiles(memoryDir, '*.md')) {
+      if (file !== 'MEMORY.md') activeFiles.add(file)
+    }
 
     const indexPath = join(memoryDir, 'MEMORY.md')
     const indexedFiles = new Set<string>()
-    if (existsSync(indexPath)) {
+    if (await exists(indexPath)) {
       const content = await Bun.file(indexPath).text()
       for (const match of content.matchAll(/\[.*?\]\(([^)]+\.md)\)/g)) {
         if (match[1]) indexedFiles.add(match[1])
@@ -878,7 +879,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
       )
 
     const memoryDir = projectMemoryDir(resolved.cwd)
-    mkdirSync(memoryDir, { recursive: true })
+    await ensureDir(memoryDir)
     await regenerateMemoryIndex(memoryDir)
     return c.json({ ok: true })
   })
@@ -907,10 +908,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
 
     let content: string
     let enabled: boolean
-    if (existsSync(activePath)) {
+    if (await exists(activePath)) {
       content = await Bun.file(activePath).text()
       enabled = true
-    } else if (existsSync(backupPath)) {
+    } else if (await exists(backupPath)) {
       content = await Bun.file(backupPath).text()
       enabled = false
     } else {
@@ -938,13 +939,12 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const { name, description, type, body: bodyText } = parsed.data
 
     const memoryDir = projectMemoryDir(resolved.cwd)
-    mkdirSync(memoryDir, { recursive: true })
+    await ensureDir(memoryDir)
 
-    const existingFiles = existsSync(memoryDir)
-      ? readdirSync(memoryDir).filter(
-          (file) => file.endsWith('.md') && file !== 'MEMORY.md',
-        )
-      : []
+    const existingFiles: string[] = []
+    for await (const file of globFiles(memoryDir, '*.md')) {
+      if (file !== 'MEMORY.md') existingFiles.push(file)
+    }
 
     const filename = deriveFilename(name, existingFiles)
     const filePath = join(memoryDir, filename)
@@ -987,10 +987,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
 
     let filePath: string
     let isActive: boolean
-    if (existsSync(activePath)) {
+    if (await exists(activePath)) {
       filePath = activePath
       isActive = true
-    } else if (existsSync(backupPath)) {
+    } else if (await exists(backupPath)) {
       filePath = backupPath
       isActive = false
     } else {
@@ -1044,11 +1044,11 @@ export function projectsRouter(db: Database): OpenAPIHono {
     if (!(activePath && backupPath))
       return c.json({ error: 'invalid filename' }, 400)
 
-    if (existsSync(activePath)) {
-      unlinkSync(activePath)
+    if (await exists(activePath)) {
+      await unlink(activePath)
       await regenerateMemoryIndex(memoryDir)
-    } else if (existsSync(backupPath)) {
-      unlinkSync(backupPath)
+    } else if (await exists(backupPath)) {
+      await unlink(backupPath)
     } else {
       return c.json({ error: 'memory file not found' }, 404)
     }
@@ -1076,10 +1076,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const backupPath = safeMemoryPath(backupDir, filename)
     if (!(activePath && backupPath))
       return c.json({ error: 'invalid filename' }, 400)
-    if (!existsSync(activePath))
+    if (!(await exists(activePath)))
       return c.json({ error: 'memory file not found' }, 404)
 
-    mkdirSync(backupDir, { recursive: true })
+    await ensureDir(backupDir)
     renameSync(activePath, backupPath)
     await regenerateMemoryIndex(memoryDir)
 
@@ -1106,10 +1106,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const backupPath = safeMemoryPath(backupDir, filename)
     if (!(activePath && backupPath))
       return c.json({ error: 'invalid filename' }, 400)
-    if (!existsSync(backupPath))
+    if (!(await exists(backupPath)))
       return c.json({ error: 'memory file not found in backup' }, 404)
 
-    mkdirSync(memoryDir, { recursive: true })
+    await ensureDir(memoryDir)
     renameSync(backupPath, activePath)
     await regenerateMemoryIndex(memoryDir)
 

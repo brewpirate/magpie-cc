@@ -324,7 +324,7 @@ describe("DELETE /backups/:filename", () => {
 // ---- Backup pruning ----
 
 describe("backup pruning", () => {
-  test("removes oldest backups when count exceeds 10", () => {
+  test("removes oldest backups when count exceeds 10", async () => {
     const backupDir = join(tmpDir, "settings_backups");
     mkdirSync(backupDir, { recursive: true });
 
@@ -340,7 +340,7 @@ describe("backup pruning", () => {
       files.push(name);
     }
 
-    _internals.pruneBackups(backupDir);
+    await _internals.pruneBackups(backupDir);
 
     const remaining = readdirSync(backupDir).filter((f) => f.endsWith(".json"));
     expect(remaining.length).toBe(10);
@@ -351,7 +351,7 @@ describe("backup pruning", () => {
     expect(existsSync(join(backupDir, files[10]!))).toBe(true);
   });
 
-  test("does nothing when count is exactly 10", () => {
+  test("does nothing when count is exactly 10", async () => {
     const backupDir = join(tmpDir, "settings_backups");
     mkdirSync(backupDir, { recursive: true });
 
@@ -360,7 +360,7 @@ describe("backup pruning", () => {
       writeFileSync(join(backupDir, name), "{}", "utf-8");
     }
 
-    _internals.pruneBackups(backupDir);
+    await _internals.pruneBackups(backupDir);
 
     const remaining = readdirSync(backupDir).filter((f) => f.endsWith(".json"));
     expect(remaining.length).toBe(10);
