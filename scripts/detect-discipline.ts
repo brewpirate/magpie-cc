@@ -75,7 +75,10 @@ async function scan(): Promise<Match[]> {
       filePath.includes('node_modules') ||
       filePath.includes('.test.') ||
       // Scripts dir is tooling — same exemption as detect-duplication.ts.
-      filePath.includes('/scripts/')
+      filePath.includes('/scripts/') ||
+      // Generated files are rewritten by tooling each build.
+      filePath.endsWith('.gen.ts') ||
+      filePath.endsWith('.gen.tsx')
     )
       continue
 
