@@ -56,8 +56,8 @@ export const SystemHealthSchema = z.object({
   ok: z.boolean(),
   uptime_ms: z.number(),
   memory_rss_mb: z.number(),
-  otel_last_event_at: z.string().nullable(),
-  sync_last_at: z.string().nullable(),
+  otel_last_event_at: z.iso.datetime().nullable(),
+  sync_last_at: z.iso.datetime().nullable(),
   otel_drops_total: z.number(),
   tzname: z.string(),
 })
@@ -140,7 +140,7 @@ export const DiaryEntrySummarySchema = z.object({
   entry_count: z.number(),
   preview: z.string(),
   size_bytes: z.number(),
-  modified_at: z.string(),
+  modified_at: z.iso.datetime(),
 })
 export type DiaryEntrySummary = z.infer<typeof DiaryEntrySummarySchema>
 
@@ -155,12 +155,12 @@ const DiarySessionLinkBaseSchema = z.object({
   session_id: z.string(),
   cwd: z.string().nullable(),
   title: z.string().nullable(),
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
   // P1/#154 — last activity timestamp. Used by consumers that need to
   // bound rendering at "data ends here" rather than treating a null
   // ended_at as "still running indefinitely."
-  last_event_ts: z.string().nullable(),
+  last_event_ts: z.iso.datetime().nullable(),
 })
 
 export const DiarySessionLinkSchema = z.discriminatedUnion('tier', [
@@ -185,7 +185,7 @@ export const DiaryEntrySchema = z.object({
   content: z.string(),
   entry_count: z.number(),
   size_bytes: z.number(),
-  modified_at: z.string(),
+  modified_at: z.iso.datetime(),
   preamble: z.string(),
   blocks: z.array(DiaryBlockSchema),
 })
@@ -240,7 +240,7 @@ export const SessionEventSchema = z
     parentUuid: z.string().nullable().optional(),
     parentToolUseId: z.string().nullable().optional(),
     type: z.string(),
-    timestamp: z.string().optional(),
+    timestamp: z.iso.datetime().optional(),
     ts_ms: z.number().optional(),
     forkedFrom: z
       .object({ sessionId: z.string(), messageUuid: z.string() })
@@ -330,7 +330,7 @@ export type ProductivityResponse = z.infer<typeof ProductivityResponseSchema>
 export const ApiErrorRowSchema = z.object({
   event_name: z.string(),
   error_message: z.string().nullable(),
-  timestamp: z.string(),
+  timestamp: z.iso.datetime(),
   attempt_count: z.number().nullable(),
   tool_name: z.string().nullable(),
   status_code: z.string().nullable(),
@@ -354,7 +354,7 @@ export const OtelEventSchema = z.object({
   event_name: z.string(),
   session_id: z.string().nullable(),
   tool_name: z.string().nullable(),
-  timestamp: z.string(),
+  timestamp: z.iso.datetime(),
   mcp_server_name: z.string().nullable(),
   mcp_tool_name: z.string().nullable(),
   error_message: z.string().nullable(),
@@ -571,7 +571,7 @@ export type CurrentIdentity = z.infer<typeof CurrentIdentitySchema>
 const UsageLimitItemSchema = z.object({
   name: z.string(),
   used_pct: z.number(),
-  reset_at: z.string().nullable(),
+  reset_at: z.iso.datetime().nullable(),
   message: z.string().nullable(),
 })
 
@@ -579,7 +579,7 @@ export const UsageLimitsSchema = z.object({
   available: z.boolean(),
   plan: z.string().nullable(),
   session: z
-    .object({ used_pct: z.number(), resets_at: z.string().nullable() })
+    .object({ used_pct: z.number(), resets_at: z.iso.datetime().nullable() })
     .nullable(),
   weekly: z.array(UsageLimitItemSchema),
   extra_usage: z
@@ -587,10 +587,10 @@ export const UsageLimitsSchema = z.object({
       spent_usd: z.number(),
       limit_usd: z.number().nullable(),
       balance_usd: z.number().nullable(),
-      resets_at: z.string().nullable(),
+      resets_at: z.iso.datetime().nullable(),
     })
     .nullable(),
-  fetched_at: z.string(),
+  fetched_at: z.iso.datetime(),
 })
 export type UsageLimits = z.infer<typeof UsageLimitsSchema>
 
@@ -603,7 +603,7 @@ export type TerminalConfig = z.infer<typeof TerminalConfigSchema>
 
 export const TotpSessionSchema = z.object({
   token: z.string(),
-  expiresAt: z.string(),
+  expiresAt: z.iso.datetime(),
 })
 export type TotpSession = z.infer<typeof TotpSessionSchema>
 
@@ -617,7 +617,7 @@ export type TerminalAuthMode = z.infer<typeof TerminalAuthModeSchema>
 export const TerminalProjectListItemSchema = z.object({
   cwd: z.string(),
   session_count: z.number(),
-  last_active: z.string().nullable(),
+  last_active: z.iso.datetime().nullable(),
 })
 export type TerminalProjectListItem = z.infer<
   typeof TerminalProjectListItemSchema
@@ -696,7 +696,7 @@ export const ProjectListItemSchema = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number(),
   error_count: z.number(),
-  last_active_at: z.string().nullable(),
+  last_active_at: z.iso.datetime().nullable(),
   is_active: z.boolean(),
 })
 export type ProjectListItem = z.infer<typeof ProjectListItemSchema>
@@ -714,7 +714,7 @@ export const ProjectDetailSchema = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number(),
   error_count: z.number(),
-  last_active_at: z.string().nullable(),
+  last_active_at: z.iso.datetime().nullable(),
   p95_tool_ms: z.number().nullable(),
 })
 export type ProjectDetail = z.infer<typeof ProjectDetailSchema>
@@ -960,8 +960,8 @@ export type SessionSignalsResponse = z.infer<
 export const TriageSessionSchema = z.object({
   session_id: z.string(),
   cwd: z.string().nullable(),
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
   score: z.number(),
   score_per_hour: z.number(),
   by_kind: z.object({

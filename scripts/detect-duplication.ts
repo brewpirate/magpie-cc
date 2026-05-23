@@ -49,6 +49,12 @@ const KNOWN_PATTERNS: Array<{ label: string; pattern: string }> = [
       'raw SQL row cast — use zqlite defineQuery() with a result schema instead of `.all()/.get(...) as <Type>` (issue #236; also matches `Promise.all([...]) as T` — verify hits before consolidating)',
     pattern: '\\.(all|get)\\([^)]*\\)\\s*as\\s+[A-Z]',
   },
+  {
+    label:
+      'timestamp Zod field — use z.iso.datetime() not z.string() or z.string().datetime() (issue #238)',
+    pattern:
+      '(_at|_ts|At|Ts|timestamp|started|ended|created|updated|fetched|modified|resets|seen):\\s*z\\.string\\(\\)(\\.datetime\\(\\))?',
+  },
 ]
 
 interface Match {
