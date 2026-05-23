@@ -20,8 +20,8 @@ import { type ChildProcess, spawn } from 'node:child_process'
 //     byte offset
 //   - `appendFileSync` — atomic single-syscall append; the multi-step
 //     Bun.write equivalent has a TOCTOU window under concurrent writers
-//   - The rest of the file uses `Bun.file` / `Bun.write` and `mkdir`
-//     from `node:fs/promises`.
+//   - The rest of the file uses `Bun.file` and `mkdir` from
+//     `node:fs/promises`.
 import {
   appendFileSync,
   closeSync,
@@ -355,9 +355,9 @@ export function diaryRouter(db: Database) {
     const glob = new Glob('*.md')
     try {
       for await (const name of glob.scan(diaryDir())) {
-        const m = name.match(/^(\d{4}-\d{2}-\d{2})\.md$/)
-        if (!m?.[1]) continue
-        const date = m[1]
+        const dateMatch = name.match(/^(\d{4}-\d{2}-\d{2})\.md$/)
+        if (!dateMatch?.[1]) continue
+        const date = dateMatch[1]
         const fullPath = join(diaryDir(), name)
         const file = Bun.file(fullPath)
         try {
@@ -393,7 +393,14 @@ export function diaryRouter(db: Database) {
       content = await file.text()
     } catch {
       // Race or permission error after the `.exists()` check — same
-      // user-facing response as a missing file.
+      // user-facing response as a missing file. NB: this is a subtle
+      // contract change from the previous `statSync`+`readFileSync`
+      // path which re-threw non-ENOENT errors as 500s. Permission
+      // failures on an existing file now look the same as "no file"
+      // to the client. Acceptable for a single-user personal diary
+      // (the operator owns the disk); document the flattening here
+      // so a future reader doesn't restore the 500-throw thinking
+      // it's a regression.
       return c.json({ error: 'no entry for that date' }, 404)
     }
     let preamble = ''
