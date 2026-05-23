@@ -29,8 +29,8 @@ const MAX_TRIAGE_SESSIONS = 100
 const TriageSessionSchema = z.object({
   session_id: z.string(),
   cwd: z.string().nullable(),
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
   score: z.number(),
   /**
    * Score per hour of session duration. The triage list ranks by this rather
@@ -97,8 +97,8 @@ interface SessionRow {
 const SessionRowSchema = z.object({
   session_id: z.string(),
   cwd: z.string().nullable(),
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
 })
 
 /** Milliseconds per hour — used by {@link durationHours}. */

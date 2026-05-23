@@ -13,8 +13,8 @@ const SystemHealthResponse = z.object({
   ok: z.boolean(),
   uptime_ms: z.number(),
   memory_rss_mb: z.number(),
-  otel_last_event_at: z.string().nullable(),
-  sync_last_at: z.string().nullable(),
+  otel_last_event_at: z.iso.datetime().nullable(),
+  sync_last_at: z.iso.datetime().nullable(),
   // Drops in the most recent OTLP batch (sourced from system_state.last_otlp_ingest).
   // Previously a process-lifetime counter; switched to per-batch so the warning
   // signal in SystemHealthStrip reflects current ingest health, not historical drift.

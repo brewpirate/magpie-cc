@@ -11,7 +11,7 @@ const ServerAggregateRowSchema = z.object({
   total_calls: z.number().int(),
   error_count: z.number().nullable(),
   avg_ms: z.number().nullable(),
-  last_seen: z.string().nullable(),
+  last_seen: z.iso.datetime().nullable(),
 })
 
 const ToolAggregateRowSchema = z.object({

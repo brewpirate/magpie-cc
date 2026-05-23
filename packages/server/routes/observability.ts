@@ -376,7 +376,7 @@ const ApiErrorRowSchema = z.object({
   error_message: z.string().nullable(),
   status_code: z.string().nullable(),
   attempt_count: z.number().nullable(),
-  timestamp: z.string().nullable(),
+  timestamp: z.iso.datetime().nullable(),
   model: z.string().nullable(),
   speed: z.string().nullable(),
   session_id: z.string().nullable(),
@@ -384,7 +384,7 @@ const ApiErrorRowSchema = z.object({
 
 const StaleSessionRowSchema = z.object({
   session_id: z.string(),
-  started_at: z.string(),
+  started_at: z.iso.datetime(),
 })
 
 const CacheTrendRowSchema = z.object({

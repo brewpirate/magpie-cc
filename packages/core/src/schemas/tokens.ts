@@ -68,7 +68,7 @@ export const TokensSessionRowSchema = z.object({
   total_tokens: z.number(),
   effective_tokens: z.number(),
   cost_usd: z.number().nullable(),
-  started_at: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
   error_count: z.number().nullable(),
   stop_reason: z.string().nullable(),
   output_tokens: z.number().nullable(),

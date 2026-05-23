@@ -100,7 +100,7 @@ const RawErrorRowSchema = z.object({
   session_id: z.string().nullable(),
   tool_name: z.string().nullable(),
   mcp_server_name: z.string().nullable(),
-  timestamp: z.string(),
+  timestamp: z.iso.datetime(),
 })
 
 interface StemBucket {

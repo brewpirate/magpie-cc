@@ -40,8 +40,8 @@ export type SessionForkInfo = z.infer<typeof SessionForkInfoSchema>
  */
 export const SessionGitBranchSchema = z.object({
   git_branch: z.string(),
-  first_seen_at: z.string(),
-  last_seen_at: z.string(),
+  first_seen_at: z.iso.datetime(),
+  last_seen_at: z.iso.datetime(),
   is_last_active: z.boolean(),
 })
 export type SessionGitBranch = z.infer<typeof SessionGitBranchSchema>
@@ -79,7 +79,7 @@ export const SessionPrSchema = z.object({
   // `javascript:` href when rendered as a link. Real values are always
   // GitHub https URLs from Claude Code's `pr-link` events.
   pr_url: z.url({ protocol: /^https?$/ }),
-  first_seen_at: z.string(),
+  first_seen_at: z.iso.datetime(),
 })
 export type SessionPr = z.infer<typeof SessionPrSchema>
 
@@ -90,7 +90,7 @@ export type SessionPr = z.infer<typeof SessionPrSchema>
  */
 export const SessionBranchSchema = z.object({
   session_id: z.string(),
-  started_at: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
   message_uuid: z.string(),
   title: z.string().nullable(),
   user_title: z.string().nullable(),
@@ -98,14 +98,14 @@ export const SessionBranchSchema = z.object({
    * MAX(event timestamp) for the branch — drives the live/idle/ended dot
    * in the lineage tree client-side. Issue #175.
    */
-  last_event_ts: z.string().nullable(),
+  last_event_ts: z.iso.datetime().nullable(),
   /**
    * Branch's own end timestamp (set only by `claude -p` `type:'result'`
    * events; null for interactive sessions). Used together with
    * {@link SessionBranchSchema.shape.last_event_ts} to classify lifecycle
    * state. Issue #175.
    */
-  ended_at: z.string().nullable(),
+  ended_at: z.iso.datetime().nullable(),
   /**
    * Number of sessions in the subtree under this branch — grandchildren,
    * great-grandchildren, etc. 0 when the branch is itself a leaf. Drives

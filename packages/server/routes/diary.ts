@@ -169,7 +169,7 @@ const EntrySummary = z.object({
   entry_count: z.number(),
   preview: z.string(),
   size_bytes: z.number(),
-  modified_at: z.string(),
+  modified_at: z.iso.datetime(),
 })
 
 const listEntries = createRoute({
@@ -193,9 +193,9 @@ const sessionLinkBase = {
   session_id: z.string(),
   cwd: z.string().nullable(),
   title: z.string().nullable(),
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
-  last_event_ts: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
+  last_event_ts: z.iso.datetime().nullable(),
 }
 const SessionLinkSchema = z.discriminatedUnion('tier', [
   z.object({ ...sessionLinkBase, tier: z.literal('active-during') }),
@@ -228,7 +228,7 @@ const readEntry = createRoute({
             content: z.string(),
             entry_count: z.number(),
             size_bytes: z.number(),
-            modified_at: z.string(),
+            modified_at: z.iso.datetime(),
             preamble: z.string(),
             blocks: z.array(DiaryBlockSchema),
           }),

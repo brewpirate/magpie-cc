@@ -32,14 +32,14 @@ import { syncSessions } from '../lib/sync_sessions'
 const ProjectRowSchema = z.object({
   cwd: z.string(),
   session_count: z.number().int(),
-  last_active: z.string().nullable(),
+  last_active: z.iso.datetime().nullable(),
 })
 
 const CwdRowSchema = z.object({ cwd: z.string().nullable() })
 
 const SessionTimelineWindowRowSchema = z.object({
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
 })
 
 /** Row shape for {@link findSessionDescendants} (recursive CTE result). */
@@ -181,7 +181,7 @@ const getLiveState = createRoute({
             session_id: z.string(),
             state: z.string().nullable(),
             current_tool: z.string().nullable(),
-            updated_at: z.string(),
+            updated_at: z.iso.datetime(),
           }),
         },
       },
@@ -268,7 +268,7 @@ const getProjectList = createRoute({
               z.object({
                 cwd: z.string(),
                 session_count: z.number(),
-                last_active: z.string().nullable(),
+                last_active: z.iso.datetime().nullable(),
               }),
             ),
           }),
