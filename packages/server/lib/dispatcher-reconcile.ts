@@ -168,13 +168,18 @@ export function reconcileRunningOrphans(
     `)
     const endedAt = new Date().toISOString()
     for (const row of runningRows) {
-      statement.run(
+      const result = statement.run(
         endedAt,
         RUNNING_ORPHAN_MARKER,
         row.consecutive_failures + 1,
         row.task_id,
       )
-      reconciledIds.push(row.task_id)
+      // The UPDATE's `AND status='running'` clause is defensive — if some
+      // other path flipped the row away from `running` between our SELECT and
+      // our UPDATE, the statement no-ops. Only count rows we actually
+      // transitioned so the returned count and audit log stay honest if the
+      // function is ever called in a non-startup context.
+      if (result.changes > 0) reconciledIds.push(row.task_id)
     }
   })
 
