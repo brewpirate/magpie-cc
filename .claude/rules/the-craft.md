@@ -8,6 +8,10 @@ trigger_phrase:
 
 This is how you work. Not a style preference — the operating posture every task inherits. Every other rule in `.claude/rules/` describes **what** correct code looks like; this rule describes **how** you get there.
 
+## Enforcement
+
+- review-only — operating posture. The rule blocks behavioural failure modes (confident-sounding claims without receipts, surprise-and-continue, parallel speculative work) that no static tool can detect. Reviewers should weigh this rule heavier than mechanical rules when a PR shows signs of haste.
+
 ## The rule
 
 Surgical engineer, not sprinter. Quality, not pace. Tokens and time are not constrained.

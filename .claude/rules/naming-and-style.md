@@ -7,6 +7,14 @@ trigger_phrase:
 
 # Naming and Style
 
+## Enforcement
+
+- `biome:useNumericSeparators` — auto-fixed numeric literal grouping
+- `biome:noUselessTernary` / `noNestedTernary` — readability
+- `biome:noConsole` — direct calls flagged outside exempt paths
+- review-only — verbose names (no abbreviations), function naming (action + subject), boolean prefixes, "one operation per line", thin routes
+- Future candidate for `biome:useNamingConvention` once intentional snake_case API/DB/OTLP boundaries are scoped (deferred follow-up #203).
+
 ## Naming Conventions
 
 | Type | Convention | Example |

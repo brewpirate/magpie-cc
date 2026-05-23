@@ -10,6 +10,12 @@ trigger_phrase:
 
 # Testing
 
+## Enforcement
+
+- `bun test` — actual test execution gates the build (pre-commit + CI)
+- `biome:noExcessiveNestedTestSuites` — limits `describe()` depth
+- review-only — `newMemoryDb()` over global mocks, test-naming conventions, "don't weaken tests to pass the suite" (see `agent-discipline.md`)
+
 ## Framework: `bun:test`
 
 This project uses Bun's built-in test runner. No Jest, Vitest, or Mocha.

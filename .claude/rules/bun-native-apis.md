@@ -9,6 +9,11 @@ trigger_phrase:
 
 # Bun Native APIs
 
+## Enforcement
+
+- review-only — "prefer Bun.file over node:fs in new code", `node:` allowlist
+- Future candidate for `biome:noRestrictedImports` once the path-pattern config lands (deferred follow-up #204).
+
 ## Rule: Use Bun APIs for File Operations in New Code
 
 New code must use Bun's native file APIs instead of `node:fs`:

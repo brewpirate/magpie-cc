@@ -9,6 +9,14 @@ trigger_phrase:
 
 # TypeScript Patterns
 
+## Enforcement
+
+- `tsc strict` — no implicit any, strict null checks, exhaustive return types in some configs
+- `biome:useExhaustiveSwitchCases` — discriminated union switch coverage
+- `scanner:discipline` — bans `@ts-ignore` (use `@ts-expect-error` with reason)
+- review-only — `??` over `||`, `readonly` params, explicit return types on exported functions, `as const` / `satisfies` usage
+- Future candidate for `biome:useExplicitType` once the 990-site annotation pass is scoped (deferred follow-up #202).
+
 ## No `any` Type
 
 Use `unknown` with Zod validation or type guards.

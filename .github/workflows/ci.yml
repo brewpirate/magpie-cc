@@ -48,6 +48,9 @@ jobs:
       - name: Duplication scan
         run: bun scripts/detect-duplication.ts
 
+      - name: Discipline scan
+        run: bun scripts/detect-discipline.ts
+
   test:
     name: Tests
     runs-on: ubuntu-latest

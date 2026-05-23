@@ -9,6 +9,13 @@ trigger_phrase:
 
 # Error Handling
 
+## Enforcement
+
+- `biome:useThrowOnlyError` — `throw` only accepts `Error` (or subclasses)
+- `biome:useThrowNewError` — `throw new Error(...)`, not `throw Error(...)`
+- `scanner:duplication` — `errorMessage()` consolidation (no inline `instanceof Error ? .message : String(...)`)
+- review-only — try-catch *scope* narrowing, inline JSON error shape, fire-and-forget pattern shape, "no Result types"
+
 ## Pattern: Inline JSON Errors in Routes
 
 This codebase does not use a global error handler or typed error classes. Routes return JSON error responses directly:

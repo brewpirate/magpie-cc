@@ -7,6 +7,12 @@ trigger_phrase:
 
 # Agent Discipline
 
+## Enforcement
+
+- `scanner:discipline` — `// TODO`, `// FIXME`, `// HACK`, `@ts-ignore` (`bun scripts/detect-discipline.ts`)
+- `scanner:duplication` — magic-value / inline-duplication tracking (`bun scripts/detect-duplication.ts`)
+- review-only — "No Gold Plating", "No Test Weakening", STUCK criteria (no static gate possible)
+
 ## Output Anti-Patterns
 
 These are red flags that indicate a task was not completed correctly. Avoid them.

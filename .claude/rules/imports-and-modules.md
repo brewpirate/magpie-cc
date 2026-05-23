@@ -9,6 +9,13 @@ trigger_phrase:
 
 # Imports and Modules
 
+## Enforcement
+
+- `biome:noReExportAll` — disallows `export *`
+- `knip` — surfaces unused exports + dead modules across the package graph
+- `tsc` — module resolution for `@helios/core`, `@/` alias, relative paths
+- review-only — `node:` allowlist, `mock.module()` path-string matching, group ordering of imports
+
 ## Monorepo Structure
 
 Three packages:

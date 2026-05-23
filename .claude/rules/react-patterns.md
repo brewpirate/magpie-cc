@@ -9,6 +9,13 @@ trigger_phrase:
 
 # React Patterns
 
+## Enforcement
+
+- `biome:useSortedClasses` — Tailwind class ordering, auto-fixed
+- `tsc` — TanStack Router auto-generated `routeTree.gen.ts` typings, component prop types
+- `react-doctor` — UX-level regression score (CI gate, see `hard-requirements.md`)
+- review-only — query-hook centralisation in `useQueries.ts`, design-token usage (no arbitrary Tailwind values), `cn()` helper usage, `@/` alias preference
+
 ## Stack
 
 React 19 + TanStack Router v1 + TanStack Query v5 + Tailwind v4 + Recharts. No Zustand, no DaisyUI, no CodeMirror, no MUI.
