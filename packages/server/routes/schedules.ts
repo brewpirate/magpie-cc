@@ -6,6 +6,7 @@ import { config } from '../config'
 import {
   CreateScheduleBody,
   ErrorSchema,
+  errorMessage,
   nextFireAt,
   OkSchema,
   OpsScheduleRowSchema,
@@ -209,7 +210,7 @@ export function schedulesRouter(db: Database) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_schedules row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_schedules row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
@@ -248,7 +249,7 @@ export function schedulesRouter(db: Database) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_schedules row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_schedules row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
@@ -286,7 +287,7 @@ export function schedulesRouter(db: Database) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_schedules row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_schedules row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
@@ -324,7 +325,7 @@ export function schedulesRouter(db: Database) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_tasks row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_tasks row validation failed: ${errorMessage(err)}`,
         },
         500,
       )

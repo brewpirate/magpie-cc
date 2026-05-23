@@ -7,10 +7,10 @@ import {
   renameSync,
   unlinkSync,
 } from 'node:fs'
-import { homedir } from 'node:os'
 import { join, resolve, sep } from 'node:path'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { z } from 'zod'
+import { config } from '../config'
 import { dateFilterFor, type Range } from '../lib/daybucket'
 import { CountRowSchema } from '../lib/queries/common'
 
@@ -23,11 +23,11 @@ function encodedCwdPath(cwd: string): string {
 }
 
 function projectMemoryDir(cwd: string): string {
-  return join(homedir(), '.claude', 'projects', encodedCwdPath(cwd), 'memory')
+  return join(config.claudeDir, 'projects', encodedCwdPath(cwd), 'memory')
 }
 
 function projectMemoryBackupDir(cwd: string): string {
-  return join(homedir(), '.claude', 'memory-backup', encodedCwdPath(cwd))
+  return join(config.claudeDir, 'memory-backup', encodedCwdPath(cwd))
 }
 
 /** Returns resolved path only if filename passes the safe-filename check and stays within dir. */

@@ -1,5 +1,10 @@
 import { statSync } from 'node:fs'
-import { createLogger, PinoAdapter, setDefaultAdapter } from '@helios/core'
+import {
+  createLogger,
+  errorMessage,
+  PinoAdapter,
+  setDefaultAdapter,
+} from '@helios/core'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
 import { serveStatic } from 'hono/bun'
@@ -312,10 +317,7 @@ setInterval(() => {
       "INSERT INTO activities (event_type, detail, created_at) VALUES ('sync_loop_heartbeat','',?)",
     ).run(new Date().toISOString())
   } catch (error) {
-    serverLogger.warn(
-      { error: error instanceof Error ? error.message : String(error) },
-      'sync loop error',
-    )
+    serverLogger.warn({ error: errorMessage(error) }, 'sync loop error')
   } finally {
     syncRunning = false
   }
@@ -329,7 +331,7 @@ setInterval(() => {
     materializeSchedules(db)
   } catch (error) {
     serverLogger.warn(
-      { error: error instanceof Error ? error.message : String(error) },
+      { error: errorMessage(error) },
       'schedule materialization failed',
     )
   }
@@ -343,7 +345,7 @@ setInterval(() => {
     cleanExpiredTotpSessions(db)
   } catch (error) {
     serverLogger.warn(
-      { error: error instanceof Error ? error.message : String(error) },
+      { error: errorMessage(error) },
       'totp session cleanup failed',
     )
   }
@@ -365,7 +367,7 @@ setInterval(
       }
     } catch (error) {
       serverLogger.warn(
-        { error: error instanceof Error ? error.message : String(error) },
+        { error: errorMessage(error) },
         'retention check failed',
       )
     }

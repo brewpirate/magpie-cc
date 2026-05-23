@@ -1,5 +1,11 @@
 import type { Database } from 'bun:sqlite'
-import { CreateTaskBody, ErrorSchema, OkSchema, TaskSchema } from '@helios/core'
+import {
+  CreateTaskBody,
+  ErrorSchema,
+  errorMessage,
+  OkSchema,
+  TaskSchema,
+} from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
 import { defineQuery, execWrite } from 'zqlite'
@@ -237,7 +243,7 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_tasks row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_tasks row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
@@ -295,7 +301,7 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_tasks row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_tasks row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
@@ -315,7 +321,7 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_tasks row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_tasks row validation failed: ${errorMessage(err)}`,
         },
         500,
       )

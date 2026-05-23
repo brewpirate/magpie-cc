@@ -45,6 +45,9 @@ jobs:
       - name: Dead-code detection (knip)
         run: bun run knip:ci
 
+      - name: Duplication scan
+        run: bun scripts/detect-duplication.ts
+
   test:
     name: Tests
     runs-on: ubuntu-latest

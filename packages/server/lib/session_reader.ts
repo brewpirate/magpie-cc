@@ -12,9 +12,9 @@
 
 import type { Database } from 'bun:sqlite'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { config } from '../config'
 
 const PathRowSchema = z.object({ path: z.string() })
 const JsonlPathRowSchema = z.object({ jsonl_path: z.string() })
@@ -101,7 +101,7 @@ export function findSessionFile(
   }
 
   // Fallback: scan ~/.claude/projects/*/<session>.jsonl
-  const root = join(homedir(), '.claude', 'projects')
+  const root = config.claudeProjectsDir
   let projects: string[]
   try {
     projects = readdirSync(root)

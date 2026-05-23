@@ -1,3 +1,4 @@
+import { errorMessage } from '@helios/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
@@ -124,8 +125,7 @@ function SessionEventsPage() {
         )}
         {error && (
           <div className="font-mono text-sm text-status-red">
-            Failed to load:{' '}
-            {error instanceof Error ? error.message : String(error)}
+            Failed to load: {errorMessage(error)}
           </div>
         )}
         {data && data.events.length === 0 && (

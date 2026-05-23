@@ -63,7 +63,15 @@ async function scanPattern(
 
   const glob = new Glob(FILE_GLOB)
   for await (const filePath of glob.scan('.')) {
-    if (filePath.includes('node_modules') || filePath.includes('.test.'))
+    if (
+      filePath.includes('node_modules') ||
+      filePath.includes('.test.') ||
+      // Per-package scripts/ dirs are tooling — different env-var conventions
+      // (e.g. CC_DIR / DB_PATH vs runtime's CC_CLAUDE_PROJECTS / CC_DB_PATH).
+      // Excluded from duplication scans; they're already exempted from
+      // noConsole / noProcessEnv via biome.json overrides for the same reason.
+      filePath.includes('/scripts/')
+    )
       continue
 
     const content = await Bun.file(filePath).text()

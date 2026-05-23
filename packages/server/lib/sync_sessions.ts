@@ -1,7 +1,12 @@
 import type { Database } from 'bun:sqlite'
 import { closeSync, openSync, readdirSync, readSync, statSync } from 'node:fs'
 import { join, resolve } from 'node:path'
-import { createLogger, ForkedFromSchema, SessionRowSchema } from '@helios/core'
+import {
+  createLogger,
+  errorMessage,
+  ForkedFromSchema,
+  SessionRowSchema,
+} from '@helios/core'
 import { z } from 'zod'
 import { execWrite } from 'zqlite'
 import { config } from '../config'
@@ -1082,7 +1087,7 @@ export function syncSessions(db: Database, _once = false): SyncResult {
         result.toolCallsSynced += toolCalls.length
         result.tokenRecordsSynced += acc.tokensByDay.size
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
+        const message = errorMessage(err)
         result.errorCount++
         result.errors.push({ file: fullPath, message })
         logger.warn(

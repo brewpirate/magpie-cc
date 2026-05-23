@@ -1,3 +1,4 @@
+import { errorMessage } from '@helios/core'
 import { useQuery } from '@tanstack/react-query'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type SessionTimeline } from '@/lib/api'
@@ -111,8 +112,7 @@ export function SessionTimelineChart({
   if (isError) {
     return (
       <div className="rounded border border-status-red/30 bg-status-red/5 px-3 py-2 font-mono text-status-red text-xs">
-        Failed to load timeline:{' '}
-        {error instanceof Error ? error.message : String(error)}
+        Failed to load timeline: {errorMessage(error)}
       </div>
     )
   }

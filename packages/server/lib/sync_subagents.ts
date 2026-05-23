@@ -21,11 +21,11 @@
 
 import type { Database } from 'bun:sqlite'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
-import { homedir } from 'node:os'
 import { join } from 'node:path'
-import { computeModelCostUsd, createLogger } from '@helios/core'
+import { computeModelCostUsd, createLogger, errorMessage } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery } from 'zqlite'
+import { config } from '../config'
 
 const ExistingMtimeRowSchema = z.object({
   agent_id: z.string(),
@@ -53,7 +53,6 @@ const ParentToolUseRowSchema = z.object({
 
 const logger = createLogger('sync-subagents')
 
-const DEFAULT_PROJECTS_ROOT = join(homedir(), '.claude', 'projects')
 // Subagent first-event must fall within this window of a parent Task tool_use
 // to be considered a candidate match. Observed deltas are <10ms in practice;
 // 2s gives a generous margin for clock skew or buffered writes.
@@ -361,7 +360,7 @@ export function parseSubagentFile(
 export function syncSubagents(
   db: Database,
   // Optional override for tests; production code calls without this arg.
-  projectsRoot: string = DEFAULT_PROJECTS_ROOT,
+  projectsRoot: string = config.claudeProjectsDir,
 ): {
   upserted: number
   skipped_unchanged: number
@@ -632,7 +631,7 @@ export function syncSubagents(
         logger.warn(
           {
             agentId: r.agent_id,
-            error: err instanceof Error ? err.message : String(err),
+            error: errorMessage(err),
           },
           'sync-subagents upsert failed',
         )

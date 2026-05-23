@@ -1,3 +1,4 @@
+import { errorMessage } from '@helios/core'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Check, Pencil, Plus, X } from 'lucide-react'
@@ -168,8 +169,7 @@ function SessionDetailPage() {
         )}
         {error && (
           <div className="font-mono text-sm text-status-red">
-            Failed to load:{' '}
-            {error instanceof Error ? error.message : String(error)}
+            Failed to load: {errorMessage(error)}
           </div>
         )}
         {data && data.events.length === 0 && (
@@ -287,8 +287,7 @@ function SubagentsSection({
   if (isError)
     return (
       <div className="rounded-xl border border-status-red/30 bg-status-red/5 px-4 py-3 font-mono text-status-red text-xs">
-        Failed to load subagents:{' '}
-        {error instanceof Error ? error.message : String(error)}
+        Failed to load subagents: {errorMessage(error)}
       </div>
     )
 
@@ -479,8 +478,7 @@ function SubagentDrawer({
           )}
           {isError && (
             <div className="rounded border border-status-red/30 bg-status-red/5 px-3 py-2 font-mono text-status-red text-xs">
-              Failed to load events:{' '}
-              {error instanceof Error ? error.message : String(error)}
+              Failed to load events: {errorMessage(error)}
             </div>
           )}
           {data && data.events.length === 0 && (

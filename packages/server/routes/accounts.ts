@@ -1,7 +1,7 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { promises as fs } from 'fs'
 import { join } from 'path'
-import { ErrorSchema, createLogger } from '@helios/core'
+import { createLogger, ErrorSchema, errorMessage } from '@helios/core'
 import { config } from '../config'
 
 const logger = createLogger('accounts')
@@ -473,10 +473,7 @@ export function accountsRouter() {
         JSON.stringify(accountsMap, null, 2),
       )
     } catch (error) {
-      return c.json(
-        { error: error instanceof Error ? error.message : String(error) },
-        500,
-      )
+      return c.json({ error: errorMessage(error) }, 500)
     }
 
     const activeId = await fs
@@ -552,10 +549,7 @@ export function accountsRouter() {
         JSON.stringify(accountsMap, null, 2),
       )
     } catch (error) {
-      return c.json(
-        { error: error instanceof Error ? error.message : String(error) },
-        500,
-      )
+      return c.json({ error: errorMessage(error) }, 500)
     }
 
     return c.json({ ok: true as const, id }, 200)
@@ -609,10 +603,7 @@ export function accountsRouter() {
         await fs.unlink(join(dir, 'active')).catch(() => {})
       }
     } catch (error) {
-      return c.json(
-        { error: error instanceof Error ? error.message : String(error) },
-        500,
-      )
+      return c.json({ error: errorMessage(error) }, 500)
     }
 
     return c.json({ ok: true as const }, 200)

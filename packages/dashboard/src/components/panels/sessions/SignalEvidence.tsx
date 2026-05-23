@@ -1,4 +1,4 @@
-import type { StruggleSignalKind } from '@helios/core'
+import { errorMessage, type StruggleSignalKind } from '@helios/core'
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
@@ -79,8 +79,7 @@ export function SignalEvidence({ sessionId }: SignalEvidenceProps) {
       <div className="rounded-xl border border-border bg-card p-5">
         <CardKicker>Signals</CardKicker>
         <p className="mt-2 font-mono text-status-red text-xs">
-          Failed to load:{' '}
-          {error instanceof Error ? error.message : String(error)}
+          Failed to load: {errorMessage(error)}
         </p>
       </div>
     )

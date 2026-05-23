@@ -1,6 +1,8 @@
 import type { Database } from 'bun:sqlite'
 import {
+  createLogger,
   ErrorSchema,
+  errorMessage,
   LiveSessionSchema,
   RenameSessionBody,
   SessionBranchSchema,
@@ -11,7 +13,6 @@ import {
   SessionSchema,
   SubagentSchema,
   ToolCallSchema,
-  createLogger,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
@@ -706,7 +707,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     } catch (err) {
       return c.json(
         {
-          error: `sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `sessions row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
@@ -721,7 +722,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     } catch (err) {
       return c.json(
         {
-          error: `live sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `live sessions row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
@@ -1053,7 +1054,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     } catch (err) {
       return c.json(
         {
-          error: `subagent_sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `subagent_sessions row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
@@ -1149,7 +1150,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       } catch (err) {
         return c.json(
           {
-            error: `tool_calls row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+            error: `tool_calls row validation failed: ${errorMessage(err)}`,
           },
           500,
         )
@@ -1168,7 +1169,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       } catch (err) {
         return c.json(
           {
-            error: `subagent_sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+            error: `subagent_sessions row validation failed: ${errorMessage(err)}`,
           },
           500,
         )
@@ -1383,7 +1384,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       logger.warn(
         {
           sessionId: id,
-          error: err instanceof Error ? err.message : String(err),
+          error: errorMessage(err),
         },
         'placeholder schema validation failed',
       )
@@ -1424,7 +1425,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     } catch (err) {
       return c.json(
         {
-          error: `sessions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `sessions row validation failed: ${errorMessage(err)}`,
         },
         500,
       )

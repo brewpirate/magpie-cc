@@ -1,3 +1,4 @@
+import { errorMessage } from '@helios/core'
 import { X } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Textarea } from '@/components/ui/Textarea'
@@ -66,7 +67,7 @@ export function QuickCaptureModal({
       onSaved?.(result)
       onClose()
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err))
+      setError(errorMessage(err))
       setSaving(false)
     }
   }

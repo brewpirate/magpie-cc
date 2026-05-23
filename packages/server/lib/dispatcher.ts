@@ -7,7 +7,7 @@ import {
   writeFileSync,
 } from 'node:fs'
 import { join } from 'node:path'
-import { createLogger, OpsTaskRowSchema } from '@helios/core'
+import { createLogger, errorMessage, OpsTaskRowSchema } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, execWrite } from 'zqlite'
 import { config } from '../config'
@@ -153,7 +153,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
         logger.error(
           {
             taskId,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessage(error),
           },
           'stdout reader failed',
         )
@@ -172,7 +172,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
         logger.error(
           {
             taskId,
-            error: error instanceof Error ? error.message : String(error),
+            error: errorMessage(error),
           },
           'task exit handler failed',
         )
