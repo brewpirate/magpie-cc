@@ -6,6 +6,7 @@
 
 export {
   dateFilterFor,
+  localDayString,
   parseRange,
   type Range,
   tokenUsageDateClause,

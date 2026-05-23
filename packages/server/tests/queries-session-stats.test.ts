@@ -100,6 +100,100 @@ describe('listSessions', () => {
     const [broken] = z.array(SessionSchema).parse(result.sessions)
     expect(broken?.session_id).toBe('broken')
   })
+
+  // Tag-filter coverage for the json_each + AND-semantics path. The
+  // defineQuery migration rewrote the original dynamic-placeholder IN list
+  // (`IN (?, ?, ?)`) into a static `IN (SELECT value FROM json_each($json))`
+  // — these tests pin the behaviour so future schema changes can't drift.
+  describe('tag filter (AND semantics via json_each)', () => {
+    function seedTag(slug: string): string {
+      // tag_id is a TEXT primary key in `ops_tags` (UUID-shaped per
+      // production), so we generate one rather than relying on
+      // lastInsertRowid.
+      const tagId = crypto.randomUUID()
+      execWrite(db, () =>
+        db
+          .prepare(
+            "INSERT INTO ops_tags (tag_id, name, slug, color, created_at) VALUES (?, ?, ?, '#cccccc', ?)",
+          )
+          .run(tagId, slug, slug, new Date().toISOString()),
+      )
+      return tagId
+    }
+    function attachTag(sessionId: string, tagId: string): void {
+      execWrite(db, () => {
+        db.prepare(
+          'INSERT INTO ops_session_tags (session_id, tag_id, created_at) VALUES (?, ?, ?)',
+        ).run(sessionId, tagId, new Date().toISOString())
+      })
+    }
+
+    test('returns only sessions possessing ALL requested tags (AND, not OR)', () => {
+      const alphaId = seedTag('alpha')
+      const betaId = seedTag('beta')
+      seedSession({ sessionId: 'has-alpha-only' })
+      attachTag('has-alpha-only', alphaId)
+      seedSession({ sessionId: 'has-both' })
+      attachTag('has-both', alphaId)
+      attachTag('has-both', betaId)
+      seedSession({ sessionId: 'has-beta-only' })
+      attachTag('has-beta-only', betaId)
+
+      const result = listSessions({
+        db,
+        range: '30d',
+        page: 1,
+        limit: 50,
+        tagSlugs: ['alpha', 'beta'],
+      })
+
+      expect(result.total).toBe(1)
+      const [matched] = z.array(SessionSchema).parse(result.sessions)
+      expect(matched?.session_id).toBe('has-both')
+    })
+
+    test('matches sessions with extra tags beyond the requested set', () => {
+      const alphaId = seedTag('alpha')
+      const gammaId = seedTag('gamma')
+      seedSession({ sessionId: 'superset' })
+      attachTag('superset', alphaId)
+      attachTag('superset', gammaId)
+
+      const result = listSessions({
+        db,
+        range: '30d',
+        page: 1,
+        limit: 50,
+        tagSlugs: ['alpha'],
+      })
+
+      expect(result.total).toBe(1)
+      const [matched] = z.array(SessionSchema).parse(result.sessions)
+      expect(matched?.session_id).toBe('superset')
+    })
+
+    test('empty tagSlugs disables filtering (returns all sessions)', () => {
+      seedSession({ sessionId: 'untagged-1' })
+      seedSession({ sessionId: 'untagged-2' })
+
+      const noTagsParam = listSessions({
+        db,
+        range: '30d',
+        page: 1,
+        limit: 50,
+      })
+      const emptyArray = listSessions({
+        db,
+        range: '30d',
+        page: 1,
+        limit: 50,
+        tagSlugs: [],
+      })
+
+      expect(noTagsParam.total).toBe(2)
+      expect(emptyArray.total).toBe(2)
+    })
+  })
 })
 
 describe('getSessionOutcomes', () => {

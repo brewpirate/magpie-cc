@@ -9,7 +9,15 @@ import {
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { Database } from 'bun:sqlite'
+import { defineQuery } from 'zqlite'
 import { readSession } from '../lib/session_reader'
+
+/** Row shape for {@link findSignalLabelsForSession}. */
+const SignalLabelRowSchema = z.object({
+  signal_kind: z.string(),
+  anchor_uuid: z.string(),
+  judgment: z.string(),
+})
 
 /**
  * Maximum sessions ranked per request. Even with caching, a cold pass means
@@ -257,6 +265,15 @@ interface SignalFireWithLabel {
 export function triageRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
+  const findSignalLabelsForSession = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: SignalLabelRowSchema,
+    sql: `SELECT signal_kind, anchor_uuid, judgment
+          FROM signal_labels
+          WHERE session_id = $session_id`,
+  })
+
   app.openapi(getTriageSessions, async (c) => {
     const { range, limit } = c.req.valid('query')
     const dateClause = dateClauseFor[range]
@@ -363,17 +380,7 @@ export function triageRouter(db: Database): OpenAPIHono {
     )
 
     // Pull every label row for this session in one query, key by (kind, uuid).
-    const labelRows = db
-      .prepare(
-        `SELECT signal_kind, anchor_uuid, judgment
-         FROM signal_labels
-         WHERE session_id = ?`,
-      )
-      .all(id) as Array<{
-      signal_kind: string
-      anchor_uuid: string
-      judgment: string
-    }>
+    const labelRows = findSignalLabelsForSession.all({ session_id: id })
     const judgmentByKey = new Map<string, SignalLabelJudgment>()
     for (const row of labelRows) {
       const parsed = SignalLabelJudgmentSchema.safeParse(row.judgment)

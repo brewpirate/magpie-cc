@@ -18,8 +18,16 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
 import { defineQuery, execWrite } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
+import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
 import { createFindRunningTaskForSession } from '../lib/queries/common'
+import {
+  getSessionOutcomes,
+  getSessionsByProject,
+  listSessions,
+} from '../lib/queries/session-stats'
 import { attachTagsToSessions } from '../lib/queries/session-tags'
+import { readSession, readSubagent } from '../lib/session_reader'
+import { syncSessions } from '../lib/sync_sessions'
 
 const ProjectRowSchema = z.object({
   cwd: z.string(),
@@ -33,14 +41,40 @@ const SessionTimelineWindowRowSchema = z.object({
   started_at: z.string().nullable(),
   ended_at: z.string().nullable(),
 })
-import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
-import {
-  getSessionOutcomes,
-  getSessionsByProject,
-  listSessions,
-} from '../lib/queries/session-stats'
-import { readSession, readSubagent } from '../lib/session_reader'
-import { syncSessions } from '../lib/sync_sessions'
+
+/** Row shape for {@link findSessionDescendants} (recursive CTE result). */
+const SessionDescendantRowSchema = z.object({
+  session_id: z.string(),
+  depth: z.number().int(),
+  first_branch_id: z.string(),
+})
+
+/**
+ * Raw row shape for {@link findSessionBranches} — pre-mapping. The route
+ * adds `nested_count` after the query and re-validates the full shape
+ * through {@link SessionBranchSchema}.
+ */
+const SessionBranchRowSchema = z.object({
+  session_id: z.string(),
+  started_at: z.iso.datetime().nullable(),
+  message_uuid: z.string(),
+  title: z.string().nullable(),
+  last_event_ts: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
+  user_title: z.string().nullable(),
+})
+
+/**
+ * Raw row shape for {@link findSessionGitBranches} — pre-mapping.
+ * `is_last_active` arrives as 0/1 from SQLite; the route coerces it to
+ * boolean before parsing through {@link SessionGitBranchSchema}.
+ */
+const SessionGitBranchRowSchema = z.object({
+  git_branch: z.string(),
+  first_seen_at: z.iso.datetime(),
+  last_seen_at: z.iso.datetime(),
+  is_last_active: z.number().int(),
+})
 
 const logger = createLogger('sessions')
 
@@ -678,6 +712,53 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     sql: 'SELECT started_at, ended_at FROM sessions WHERE session_id = $session_id LIMIT 1',
   })
 
+  // Issue #180 — recursive descendant scan. `MAX_LINEAGE_DEPTH` is a
+  // module-level constant interpolated at setup time; the resulting SQL
+  // string is fixed for the lifetime of the prepared statement.
+  const findSessionDescendants = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: SessionDescendantRowSchema,
+    sql: `WITH RECURSIVE descendants(session_id, depth, first_branch_id) AS (
+            SELECT session_id, 1, session_id
+            FROM sessions
+            WHERE forked_from_session_id = $session_id
+            UNION ALL
+            SELECT s.session_id, d.depth + 1, d.first_branch_id
+            FROM sessions s
+            JOIN descendants d ON s.forked_from_session_id = d.session_id
+            WHERE d.depth < ${MAX_LINEAGE_DEPTH}
+          )
+          SELECT session_id, depth, first_branch_id FROM descendants`,
+  })
+
+  const findSessionBranches = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: SessionBranchRowSchema,
+    sql: `SELECT b.session_id,
+                 b.started_at,
+                 b.forked_from_message_uuid AS message_uuid,
+                 b.title,
+                 b.last_event_ts,
+                 b.ended_at,
+                 o.user_title AS user_title
+          FROM sessions b
+          LEFT JOIN ops_session_overrides o ON o.session_id = b.session_id
+          WHERE b.forked_from_session_id = $session_id
+          ORDER BY b.started_at ASC`,
+  })
+
+  const findSessionGitBranches = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: SessionGitBranchRowSchema,
+    sql: `SELECT git_branch, first_seen_at, last_seen_at, is_last_active
+          FROM session_git_branches
+          WHERE session_id = $session_id
+          ORDER BY is_last_active DESC, last_seen_at DESC`,
+  })
+
   const findRunningTaskForSession = createFindRunningTaskForSession(db)
   const app = new OpenAPIHono()
 
@@ -690,20 +771,21 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
           .map((slug) => slug.trim().toLowerCase())
           .filter((slug) => slug.length > 0)
       : undefined
-    const {
-      total,
-      page,
-      limit,
-      sessions: rawSessions,
-    } = listSessions({
-      db,
-      ...rest,
-      hasErrors,
-      tagSlugs,
-    })
+    // listSessions now validates each row through ListSessionRowSchema
+    // inside defineQuery — a bad column will throw QueryValidationError
+    // here rather than passing through to the SessionSchema parse below.
+    // Both layers convert to the same 500 + "sessions row validation
+    // failed" response so the contract the route exposes is unchanged.
+    let total: number
+    let page: number
+    let limit: number
     let sessions: z.infer<typeof SessionSchema>[]
     try {
-      sessions = z.array(SessionSchema).parse(rawSessions)
+      const result = listSessions({ db, ...rest, hasErrors, tagSlugs })
+      total = result.total
+      page = result.page
+      limit = result.limit
+      sessions = z.array(SessionSchema).parse(result.sessions)
     } catch (err) {
       return c.json(
         {
@@ -890,25 +972,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     // (Claude Code's CLI never creates cycles, but a corrupt row pair
     // could). `first_branch_id` carries each row's immediate-branch
     // ancestor so nested_count groups cleanly without a second pass.
-    const descendantRows = db
-      .prepare(
-        `WITH RECURSIVE descendants(session_id, depth, first_branch_id) AS (
-           SELECT session_id, 1, session_id
-           FROM sessions
-           WHERE forked_from_session_id = ?
-           UNION ALL
-           SELECT s.session_id, d.depth + 1, d.first_branch_id
-           FROM sessions s
-           JOIN descendants d ON s.forked_from_session_id = d.session_id
-           WHERE d.depth < ${MAX_LINEAGE_DEPTH}
-         )
-         SELECT session_id, depth, first_branch_id FROM descendants`,
-      )
-      .all(id) as Array<{
-      session_id: string
-      depth: number
-      first_branch_id: string
-    }>
+    const descendantRows = findSessionDescendants.all({ session_id: id })
 
     // nested_count per immediate branch = descendants at depth >= 2 grouped
     // by their level-1 ancestor.
@@ -926,29 +990,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       }
     }
 
-    const branchRows = db
-      .prepare(
-        `SELECT b.session_id,
-                b.started_at,
-                b.forked_from_message_uuid AS message_uuid,
-                b.title,
-                b.last_event_ts,
-                b.ended_at,
-                o.user_title AS user_title
-         FROM sessions b
-         LEFT JOIN ops_session_overrides o ON o.session_id = b.session_id
-         WHERE b.forked_from_session_id = ?
-         ORDER BY b.started_at ASC`,
-      )
-      .all(id) as Array<{
-      session_id: string
-      started_at: string | null
-      message_uuid: string
-      title: string | null
-      last_event_ts: string | null
-      ended_at: string | null
-      user_title: string | null
-    }>
+    const branchRows = findSessionBranches.all({ session_id: id })
 
     const branches = z.array(SessionBranchSchema).parse(
       branchRows.map((row) => ({
@@ -961,19 +1003,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     // primary chip in the UI lands at index 0; explicit `is_last_active`
     // flag lets the renderer distinguish it without comparing strings.
     // SQLite returns the bool as 0/1; coerce at the boundary.
-    const gitBranchRows = db
-      .prepare(
-        `SELECT git_branch, first_seen_at, last_seen_at, is_last_active
-         FROM session_git_branches
-         WHERE session_id = ?
-         ORDER BY is_last_active DESC, last_seen_at DESC`,
-      )
-      .all(id) as Array<{
-      git_branch: string
-      first_seen_at: string
-      last_seen_at: string
-      is_last_active: number
-    }>
+    const gitBranchRows = findSessionGitBranches.all({ session_id: id })
     const gitBranches = z.array(SessionGitBranchSchema).parse(
       gitBranchRows.map((row) => ({
         ...row,

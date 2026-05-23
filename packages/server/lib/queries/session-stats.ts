@@ -1,8 +1,10 @@
 import type { Database } from 'bun:sqlite'
+import { SessionRowSchema } from '@helios/core'
 import { z } from 'zod'
-import { dateFilterFor, type Range } from '../daybucket'
-import { attachTagsToSessions } from './session-tags'
+import { defineQuery, type QueryHandle } from 'zqlite'
+import { dateFilterFor, localDayString, type Range } from '../daybucket'
 import { CountRowSchema } from './common'
+import { attachTagsToSessions } from './session-tags'
 
 const TOP_PROJECTS_LIMIT = 20
 const OutcomeDailyRowSchema = z.object({
@@ -114,20 +116,115 @@ export interface ByProjectResult {
 }
 
 /**
- * Paginated session list filtered by range + optional source/model/has_errors.
- * Returns the total row count alongside the page slice so callers can render
- * pagination without a follow-up request.
+ * Raw row shape from {@link buildListSessionsQueries}'s SELECT. Derived from
+ * {@link SessionRowSchema} via `.pick(...)` so the field set stays
+ * synchronised with the canonical schema. `source` is widened to nullable
+ * because legacy rows can have it absent (the route boundary's
+ * `SessionSchema` mirrors this override). `has_branches` arrives as 0/1
+ * from SQLite's `EXISTS` and is coerced to boolean after the query.
+ * `user_title` comes from the LEFT JOIN to `ops_session_overrides`.
  */
-/** Whitelist of ORDER BY clauses keyed by {@link SessionSort}. Keeping the
- *  mapping in code (not interpolated) keeps the path safe from SQL injection
- *  even when the caller passes the sort value straight through.
+const ListSessionRowSchema = SessionRowSchema.pick({
+  session_id: true,
+  cwd: true,
+  git_branch: true,
+  model: true,
+  started_at: true,
+  ended_at: true,
+  last_event_ts: true,
+  total_tokens: true,
+  effective_tokens: true,
+  cost_usd: true,
+  error_count: true,
+  stop_reason: true,
+  title: true,
+  forked_from_session_id: true,
+  forked_from_message_uuid: true,
+}).extend({
+  source: z.string().nullable(),
+  has_branches: z.number().int(),
+  user_title: z.string().nullable(),
+})
+
+/**
+ * Parameter shape for {@link buildListSessionsQueries}. All filters are
+ * optional at the caller level but expressed as `null`-or-value here so the
+ * SQL can stay static (`($x IS NULL OR column = $x)`). The two date params
+ * cover the two different comparison modes the original filter used:
  *
- *  Duration is computed from `started_at` / `ended_at` rather than the
- *  `duration_ms` column — the latter exists in the schema but is never
- *  populated by sync. After issue #154, live sessions have `ended_at IS
- *  NULL` indefinitely; falling back to `last_event_ts` (then CURRENT_TIMESTAMP
- *  for the placeholder-row case) keeps still-running sessions sortable on
- *  their actual elapsed time instead of pinning them to 0. */
+ * - `started_at_min` for rolling windows like `24h` (ISO comparison)
+ * - `local_day_min` for calendar-day ranges like `today` / `7d` / `30d`
+ *   (`DATE(started_at, 'localtime') >= $local_day_min` comparison)
+ *
+ * `tag_slugs_json` carries a JSON-encoded array; SQLite's `json_each`
+ * expands it inside the IN clause without dynamic placeholder generation.
+ * `tag_count` is the array length, used by the HAVING clause to enforce
+ * AND semantics (session must possess ALL listed tags).
+ */
+const ListSessionsParamsSchema = z.object({
+  started_at_min: z.string().nullable(),
+  local_day_min: z.string().nullable(),
+  source: z.string().nullable(),
+  model: z.string().nullable(),
+  has_errors_only: z.number().int(),
+  tag_slugs_json: z.string(),
+  tag_count: z.number().int(),
+  limit: z.number().int(),
+  offset: z.number().int(),
+})
+
+/**
+ * Parameter shape for the COUNT(*) sibling — identical to
+ * {@link ListSessionsParamsSchema} minus pagination.
+ */
+const CountListedSessionsParamsSchema = ListSessionsParamsSchema.omit({
+  limit: true,
+  offset: true,
+})
+
+/**
+ * WHERE clause shared by the count and select queries. Each filter
+ * collapses to a no-op (`$param IS NULL OR ...`) when the caller passes
+ * `null`, so the prepared statement stays static across all combinations
+ * of active filters.
+ */
+const FILTER_CLAUSE = `WHERE 1=1
+    AND ($started_at_min IS NULL OR s.started_at >= $started_at_min)
+    AND ($local_day_min IS NULL OR DATE(s.started_at, 'localtime') >= $local_day_min)
+    AND ($source IS NULL OR s.source = $source)
+    AND ($model IS NULL OR s.model = $model)
+    AND ($has_errors_only = 0 OR s.error_count > 0)
+    AND ($tag_count = 0 OR s.session_id IN (
+      SELECT st.session_id FROM ops_session_tags st
+      JOIN ops_tags t ON t.tag_id = st.tag_id
+      WHERE t.slug IN (SELECT value FROM json_each($tag_slugs_json))
+      GROUP BY st.session_id HAVING COUNT(DISTINCT t.slug) = $tag_count
+    ))`
+
+/**
+ * Columns the SELECT projects. `has_branches` is a correlated `EXISTS`
+ * (cheap because `idx_sessions_forked_from` covers the lookup column);
+ * `user_title` comes from the LEFT JOIN to `ops_session_overrides`.
+ */
+const SELECT_COLUMNS = `s.session_id, s.source, s.cwd, s.git_branch, s.model,
+    s.started_at, s.ended_at, s.last_event_ts, s.total_tokens, s.effective_tokens,
+    s.cost_usd, s.error_count, s.stop_reason, s.title,
+    s.forked_from_session_id, s.forked_from_message_uuid,
+    EXISTS(SELECT 1 FROM sessions b WHERE b.forked_from_session_id = s.session_id) AS has_branches,
+    o.user_title AS user_title`
+
+/**
+ * `ORDER BY` fragments keyed by {@link SessionSort}. Each sort gets its
+ * own prepared statement because SQLite cannot parameterise the sort
+ * column / expression.
+ *
+ * Duration is computed from `started_at` / `ended_at` rather than the
+ * `duration_ms` column — the latter exists in the schema but is never
+ * populated by sync. After issue #154, live sessions have `ended_at IS
+ * NULL` indefinitely; falling back to `last_event_ts` (then `CURRENT_TIMESTAMP`
+ * for the placeholder-row case) keeps still-running sessions sortable on
+ * their actual elapsed time instead of pinning them to 0.
+ */
 const SORT_CLAUSES: Record<SessionSort, string> = {
   recent: 'ORDER BY s.started_at DESC',
   duration_desc: `ORDER BY (
@@ -136,86 +233,136 @@ const SORT_CLAUSES: Record<SessionSort, string> = {
   tokens_desc: 'ORDER BY s.total_tokens DESC',
 }
 
+type CountQuery = QueryHandle<
+  typeof CountListedSessionsParamsSchema,
+  typeof CountRowSchema
+>
+type ListQuery = QueryHandle<
+  typeof ListSessionsParamsSchema,
+  typeof ListSessionRowSchema
+>
+
+interface ListSessionsQueries {
+  count: CountQuery
+  bySort: Record<SessionSort, ListQuery>
+}
+
+/**
+ * Lazy per-`db` cache of prepared statements. Tests use `newMemoryDb()` for
+ * each test, so each `db` gets its own set of prepared statements that
+ * vanish with the database. `WeakMap` keeps the cache GC-able when the
+ * caller drops its db reference.
+ */
+const queryCache = new WeakMap<Database, ListSessionsQueries>()
+
+function buildListSessionsQueries(db: Database): ListSessionsQueries {
+  const count = defineQuery({
+    db,
+    params: CountListedSessionsParamsSchema,
+    result: CountRowSchema,
+    sql: `SELECT COUNT(*) AS n FROM sessions s ${FILTER_CLAUSE}`,
+  })
+  const bySort = {} as Record<SessionSort, ListQuery>
+  for (const sort of Object.keys(SORT_CLAUSES) as SessionSort[]) {
+    bySort[sort] = defineQuery({
+      db,
+      params: ListSessionsParamsSchema,
+      result: ListSessionRowSchema,
+      sql: `SELECT ${SELECT_COLUMNS}
+            FROM sessions s
+            LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
+            ${FILTER_CLAUSE}
+            ${SORT_CLAUSES[sort]}
+            LIMIT $limit OFFSET $offset`,
+    })
+  }
+  return { count, bySort }
+}
+
+function getListSessionsQueries(db: Database): ListSessionsQueries {
+  let cached = queryCache.get(db)
+  if (!cached) {
+    cached = buildListSessionsQueries(db)
+    queryCache.set(db, cached)
+  }
+  return cached
+}
+
+/**
+ * Translate a {@link SessionsRange} into the two nullable date params the
+ * unified SQL filter consumes:
+ *
+ * - `started_at_min` (ISO datetime) — for the rolling `24h` window where
+ *   the original SQL used `DATETIME('now', '-24 hours')`.
+ * - `local_day_min` (`YYYY-MM-DD`, local) — for calendar-day ranges
+ *   `today` / `7d` / `30d` where the original SQL used
+ *   `DATE(col, 'localtime') >= DATE('now', '-N days', 'localtime')`.
+ *
+ * The `today` case was originally an equality (`= DATE('now', ...)`) but
+ * `>=` produces the same result for non-future-dated rows — sessions
+ * cannot start in the future, so today's local date as the lower bound is
+ * equivalent.
+ *
+ * Returns both fields null for `range === 'all'` so both filter clauses
+ * short-circuit.
+ */
+function rangeToDateParams(range: SessionsRange): {
+  started_at_min: string | null
+  local_day_min: string | null
+} {
+  if (range === 'all') return { started_at_min: null, local_day_min: null }
+  if (range === '24h') {
+    const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000)
+    return { started_at_min: cutoff.toISOString(), local_day_min: null }
+  }
+  const today = new Date()
+  // Map range presets to days-back. The offsets are off-by-one because
+  // the ranges are *inclusive of today*: `7d` means today plus the six
+  // calendar days before it; `30d` means today plus the twenty-nine
+  // before it. Flattened from a nested ternary to satisfy
+  // biome/noNestedTernary.
+  let daysBack: number
+  if (range === 'today') daysBack = 0
+  else if (range === '7d')
+    daysBack = 6 // 7 days inclusive of today
+  else daysBack = 29 // 30 days inclusive of today
+  const cutoff = new Date(
+    today.getFullYear(),
+    today.getMonth(),
+    today.getDate() - daysBack,
+  )
+  return {
+    started_at_min: null,
+    local_day_min: localDayString(cutoff),
+  }
+}
+
 export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
   const { db, range, page, limit, source, model, hasErrors, tagSlugs, sort } =
     opts
   const offset = (page - 1) * limit
-  const orderBy = SORT_CLAUSES[sort ?? 'recent']
-
-  // Note: every column SELECTed here must end up on a row that satisfies
-  // SessionSchema at the route boundary. user_title comes from the LEFT
-  // JOIN; tags are stitched in by `attachTagsToSessions` below.
-  // All filter columns live on `sessions`, so bare names are unambiguous
-  // even after the LEFT JOIN to ops_session_overrides below. `all` skips
-  // the date filter entirely so highlight tiles can surface lifetime
-  // outliers, not just the recent window.
-  const conditions: string[] =
-    range === 'all' ? [] : [dateFilterFor(range, 'started_at')]
-  const args: (string | number)[] = []
-
-  if (source) {
-    conditions.push('source=?')
-    args.push(source)
+  const queries = getListSessionsQueries(db)
+  const dateParams = rangeToDateParams(range)
+  const sharedFilters = {
+    started_at_min: dateParams.started_at_min,
+    local_day_min: dateParams.local_day_min,
+    source: source ?? null,
+    model: model ?? null,
+    has_errors_only: hasErrors === true ? 1 : 0,
+    tag_slugs_json: JSON.stringify(tagSlugs ?? []),
+    tag_count: tagSlugs?.length ?? 0,
   }
-  if (model) {
-    conditions.push('model=?')
-    args.push(model)
-  }
-  if (hasErrors === true) {
-    conditions.push('error_count > 0')
-  }
-  if (tagSlugs && tagSlugs.length > 0) {
-    // AND semantics — every requested slug must match a tag the session
-    // possesses. `s.session_id` is qualified because the SELECT below
-    // LEFT-joins ops_session_overrides, which also has a `session_id`
-    // column; the COUNT query qualifies too for consistency even though it
-    // doesn't strictly need to.
-    const placeholders = tagSlugs.map(() => '?').join(',')
-    conditions.push(
-      `s.session_id IN (
-         SELECT st.session_id FROM ops_session_tags st
-         JOIN ops_tags t ON t.tag_id = st.tag_id
-         WHERE t.slug IN (${placeholders})
-         GROUP BY st.session_id HAVING COUNT(DISTINCT t.slug) = ?
-       )`,
-    )
-    args.push(...tagSlugs, tagSlugs.length)
-  }
-  // `WHERE 1=1` keeps the clause valid when range='all' with no other
-  // filters — saves a conditional WHERE-vs-no-WHERE branch downstream.
-  const where =
-    conditions.length === 0 ? 'WHERE 1=1' : `WHERE ${conditions.join(' AND ')}`
 
-  const total = CountRowSchema.parse(
-    db.prepare(`SELECT COUNT(*) AS n FROM sessions s ${where}`).get(...args),
-  ).n
-
-  // `has_branches` is a correlated EXISTS — cheap because
-  // `idx_sessions_forked_from` covers the lookup column. Surfaces as `0`/`1`
-  // from SQLite; the route boundary parses it through SessionSchema which
-  // coerces via `z.boolean()` after attachTags shapes the row. Issue #175.
-  const rawSessions = db
-    .prepare(
-      `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
-              s.started_at, s.ended_at, s.last_event_ts, s.total_tokens, s.effective_tokens,
-              s.cost_usd, s.error_count, s.stop_reason, s.title,
-              s.forked_from_session_id, s.forked_from_message_uuid,
-              EXISTS(SELECT 1 FROM sessions b WHERE b.forked_from_session_id = s.session_id) AS has_branches,
-              o.user_title AS user_title
-       FROM sessions s
-       LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
-       ${where}
-       ${orderBy}
-       LIMIT ? OFFSET ?`,
-    )
-    .all(...args, limit, offset) as Array<{
-    session_id: string
-    has_branches: number
-  }>
+  const total = queries.count.one(sharedFilters)?.n ?? 0
 
   // SQLite returns the EXISTS column as 0/1; SessionSchema declares
   // `has_branches: boolean`. Coerce at the query boundary so the route
   // doesn't have to know the row was a number originally. Issue #175.
+  const rawSessions = queries.bySort[sort ?? 'recent'].all({
+    ...sharedFilters,
+    limit,
+    offset,
+  })
   const coerced = rawSessions.map((row) => ({
     ...row,
     has_branches: row.has_branches === 1,
