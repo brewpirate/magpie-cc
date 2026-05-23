@@ -69,13 +69,13 @@ describe('@helios/core/fs', () => {
     const path = join(tmpRoot, 'mtime.txt')
     await writeFile(path, 'a')
     const first = await lastModifiedMs(path)
-    // Sleep ~50ms to guarantee a distinct mtime — Linux ext4 has
-    // ms-granularity but some filesystems round to seconds; sleeping
-    // here is the simplest way to stay portable.
+    // Sleep 50ms — enough for ms-granularity filesystems (Linux ext4,
+    // macOS APFS). Second-granularity filesystems (legacy HFS+, FAT32)
+    // would need 1s+ and aren't targets for helios dev/CI.
     await Bun.sleep(50)
     await writeFile(path, 'b')
     const second = await lastModifiedMs(path)
-    expect(second).toBeGreaterThanOrEqual(first)
+    expect(second).toBeGreaterThan(first)
   })
 
   test('globFiles yields matching names (relative, not absolute)', async () => {

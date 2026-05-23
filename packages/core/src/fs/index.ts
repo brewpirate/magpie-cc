@@ -6,8 +6,9 @@
  * Bun-native pass (#215) had to touch 12 files, and a future swap (Bun
  * deprecates an API, we move off Bun, etc.) would have to touch them
  * again. This module is the single import point so the next swap
- * touches one file instead of N. See {@link feedback_isolate_dependency_boundaries}
- * and [#220](https://github.com/brewpirate/helios/issues/220).
+ * touches one file instead of N. See the
+ * `feedback_isolate_dependency_boundaries` memory and
+ * [#220](https://github.com/brewpirate/helios/issues/220).
  *
  * **What's covered.** Eight async ops that map cleanly onto both Bun's
  * `Bun.file` API and (potentially) `node:fs/promises`:
@@ -15,7 +16,8 @@
  * - {@link readFile} — UTF-8 text read
  * - {@link writeFile} — string-content write
  * - {@link exists} — file-existence check
- * - {@link unlink} — delete a file (no-op if missing)
+ * - {@link unlink} — delete a file (rejects if missing — pair with
+ *   {@link exists} or `.catch(() => {})` if missing-is-fine)
  * - {@link fileSize} — size in bytes
  * - {@link lastModifiedMs} — mtime as ms since epoch
  * - {@link globFiles} — directory scan against a glob pattern
