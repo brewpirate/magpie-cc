@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
-import { chmodSync, mkdtempSync, rmSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdtempSync,
+  rmSync,
+  statSync as nodeStatSync,
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -295,9 +300,10 @@ describe('@helios/core/fs', () => {
     const result = await stat(path)
     expect(result).not.toBeNull()
     if (result === null) return
-    // mode bits include the type bits — mask to permission bits only
-    const { statSync: nodeStatSyncForMode } = await import('node:fs')
-    const mode = nodeStatSyncForMode(path).mode & 0o777
+    // mode bits include the type bits — mask to permission bits only.
+    // Aliased nodeStatSync since the facade exports `statSync` with a
+    // different signature (returns mtime/size/isDir, not raw .mode).
+    const mode = nodeStatSync(path).mode & 0o777
     expect(mode).toBe(0o600)
   })
 

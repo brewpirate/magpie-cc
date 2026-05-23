@@ -132,21 +132,17 @@ export async function readBytes(path: string): Promise<Uint8Array> {
  * {@link stat} to compute offset = size - N), head-reads ("first N
  * bytes of a JSONL file for fork-backfill"), random-access seeks.
  *
- * Implementation note: opens a fresh `FileHandle` per call, reads, and
- * closes. Not optimized for streaming many ranges from the same file;
- * for that pattern, a future facade extension might expose a cursor
- * shape, but the per-call open is fine for the current callers.
+ * Implementation note: `Bun.file(path).slice(start, end)` returns a
+ * sub-region Blob whose `.bytes()` call yields only the bytes in that
+ * window, clamped to file size (`.size` reports the requested span,
+ * `.bytes().length` reports what was actually there). Single Bun call
+ * vs the open/read/close trio the sync sibling has to use.
  */
 export async function readBytesRange(
   path: string,
   offset: number,
   length: number,
 ): Promise<Uint8Array> {
-  // `Bun.file(path).slice(start, end)` returns a sub-region Blob; calling
-  // .bytes() on it yields the actual bytes available (clamped to file
-  // size — `.size` reports the requested span, `.bytes().length` reports
-  // what was actually there). Single Bun call vs the open/read/close
-  // trio that the sync sibling has to do.
   return await Bun.file(path)
     .slice(offset, offset + length)
     .bytes()
@@ -169,12 +165,17 @@ export async function writeFile(path: string, content: string): Promise<void> {
 /**
  * Append a string to a file. Creates the file if it doesn't exist.
  *
- * **Not concurrent-safe.** This is a two-step read-then-write under the
- * hood (`fs/promises.appendFile`); concurrent writers can race and lose
- * data. For hot-path appenders with concurrent writers (queue files,
- * structured logs), use the sync form {@link appendFileSync} which is
- * a single `O_APPEND` syscall and is atomic by kernel guarantee. The
- * async form is for single-writer paths where atomicity isn't required.
+ * **Not concurrent-safe for multi-writer paths.** Under the hood,
+ * `fs/promises.appendFile` opens with `O_APPEND | O_CREAT | O_WRONLY`
+ * (same flag set as the sync form). The danger isn't the syscall —
+ * it's that multiple in-flight promises can interleave their full
+ * `open → write → close` sequences at the event-loop level. O_APPEND
+ * atomicity only covers a single `write(2)`, not the full lifecycle
+ * of a second concurrent call. For hot-path appenders with concurrent
+ * writers (queue files, structured logs), use the sync form
+ * {@link appendFileSync} — the sync syscall completes before any other
+ * code in this process can interpose. The async form is for
+ * single-writer paths where event-loop interleaving can't happen.
  */
 export async function appendFile(path: string, content: string): Promise<void> {
   await fsPromisesAppendFile(path, content, 'utf-8')
@@ -586,8 +587,8 @@ export function listEntriesSync(dir: string): DirEntry[] {
 
 /**
  * Sync variant of {@link renameFile}. Atomic POSIX rename. Same
- * same-filesystem caveat as the async form — cross-filesystem renames
- * fall back to copy+unlink and lose atomicity.
+ * cross-filesystem caveat as the async form — renames across
+ * filesystem boundaries fall back to copy+unlink and lose atomicity.
  */
 export function renameFileSync(source: string, destination: string): void {
   nodeRenameSync(source, destination)
