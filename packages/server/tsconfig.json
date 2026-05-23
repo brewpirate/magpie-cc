@@ -4,13 +4,16 @@
     "module": "ESNext",
     "moduleResolution": "bundler",
     "types": [
-      "bun-types"
+      "bun"
     ],
     "lib": [
       "ESNext"
     ],
     "strict": true,
     "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "moduleDetection": "force",
     "esModuleInterop": true,
     "skipLibCheck": true,
     "allowImportingTsExtensions": false,

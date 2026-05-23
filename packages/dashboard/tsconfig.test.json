@@ -1,7 +1,7 @@
 {
   "extends": "./tsconfig.json",
   "compilerOptions": {
-    "types": ["@playwright/test", "bun-types"]
+    "types": ["@playwright/test", "bun"]
   },
   "include": ["tests"],
   "exclude": []

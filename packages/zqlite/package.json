@@ -9,8 +9,5 @@
   "peerDependencies": {
     "zod": "^4.0.0"
   },
-  "devDependencies": {
-    "bun-types": "latest"
-  },
   "private": true
 }
