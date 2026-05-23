@@ -25,10 +25,30 @@ import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { computeModelCostUsd, createLogger } from '@helios/core'
 import { z } from 'zod'
+import { defineQuery } from 'zqlite'
 
 const ExistingMtimeRowSchema = z.object({
   agent_id: z.string(),
   file_mtime_ms: z.number(),
+})
+
+/**
+ * Validates that a parsed JSONL line is a plain object (not an array, null,
+ * or scalar). Downstream code reads named fields with their own `typeof`
+ * guards, so a permissive shape here is correct — the cast we're replacing
+ * was only narrowing `unknown` to "object" without checking.
+ */
+const JsonObjectSchema = z.record(z.string(), z.unknown())
+
+/**
+ * Shape of a parent-session Task/Agent `tool_use` row used for timestamp-
+ * proximity binding (see {@link ParentToolUse}). Defined as a schema so the
+ * `tool_calls` query in {@link syncSubagents} validates rows at the DB
+ * boundary instead of casting unchecked output to the interface type.
+ */
+const ParentToolUseRowSchema = z.object({
+  tool_use_id: z.string(),
+  ts: z.string(),
 })
 
 const logger = createLogger('sync-subagents')
@@ -54,12 +74,10 @@ export interface SubagentRecord {
 /**
  * A parent-session Task/Agent `tool_use` that is a candidate for binding to a
  * subagent by timestamp proximity. Shape mirrors the `tool_calls` query result
- * that {@link syncSubagents} fetches from the DB.
+ * that {@link syncSubagents} fetches from the DB. Type is derived from
+ * {@link ParentToolUseRowSchema} — the single source of truth for the shape.
  */
-export interface ParentToolUse {
-  tool_use_id: string
-  ts: string
-}
+export type ParentToolUse = z.infer<typeof ParentToolUseRowSchema>
 
 /**
  * The result of pairing one subagent with at most one parent `tool_use_id`.
@@ -246,7 +264,7 @@ export function parseSubagentFile(
 
     let obj: Record<string, unknown>
     try {
-      obj = JSON.parse(line) as Record<string, unknown>
+      obj = JsonObjectSchema.parse(JSON.parse(line))
     } catch {
       continue
     }
@@ -354,6 +372,20 @@ export function syncSubagents(
   let skippedUnchanged = 0
   let skippedInvalid = 0
   let errors = 0
+
+  const findParentToolUses = defineQuery({
+    db,
+    params: z.object({
+      session_id: z.string(),
+      window_start: z.string(),
+      window_end: z.string(),
+    }),
+    result: ParentToolUseRowSchema,
+    sql: `SELECT tool_use_id, ts FROM tool_calls
+          WHERE session_id = $session_id AND tool_name IN ('Agent','Task')
+            AND ts BETWEEN $window_start AND $window_end
+          ORDER BY ts ASC`,
+  })
 
   let projectDirs: string[]
   try {
@@ -528,14 +560,11 @@ export function syncSubagents(
       const windowEnd = new Date(
         latest + SUBAGENT_MATCH_WINDOW_MS,
       ).toISOString()
-      parentToolUses = db
-        .prepare(
-          `SELECT tool_use_id, ts FROM tool_calls
-           WHERE session_id = ? AND tool_name IN ('Agent','Task')
-             AND ts BETWEEN ? AND ?
-           ORDER BY ts ASC`,
-        )
-        .all(parentSessionId, windowStart, windowEnd) as ParentToolUse[]
+      parentToolUses = findParentToolUses.all({
+        session_id: parentSessionId,
+        window_start: windowStart,
+        window_end: windowEnd,
+      })
     }
 
     const assignments = assignParentToolUseIds(
