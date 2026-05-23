@@ -72,6 +72,8 @@ bun scripts/detect-duplication.ts 'resolve\(\w+, config\.\w+\)'  # custom patter
 
 When you find a real duplication and consolidate it (e.g. extract a helper), add the inline pattern to `KNOWN_PATTERNS` in the script so the gate keeps catching the regression.
 
+If you're porting `detect-duplication.ts` (or any other tool) from a sister repo — read `docs/barf-port-retarget.md` first. The checklist exists because the same retarget bug has shipped three times.
+
 ## Conflict with Primary Task
 
 Broken window fixes come **after** the primary task is functionally complete, not before. Do not let cleanup block delivery. Order:
