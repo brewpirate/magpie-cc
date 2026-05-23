@@ -14,6 +14,7 @@ trigger_phrase:
 - `biome:noReExportAll` — disallows `export *`
 - `knip` — surfaces unused exports + dead modules across the package graph
 - `tsc` — module resolution for `@helios/core`, `@/` alias, relative paths
+- `scanner:discipline` — bans cross-directory `from '../...'` imports in `packages/dashboard/src/` (forces `@/` alias usage)
 - review-only — `node:` allowlist, `mock.module()` path-string matching, group ordering of imports
 
 ## Monorepo Structure

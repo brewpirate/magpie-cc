@@ -37,6 +37,12 @@ interface Pattern {
   regex: RegExp
   /** Recommended replacement / action for the next contributor. */
   guidance: string
+  /**
+   * Optional file-path filter. If set, the pattern only fires on files
+   * whose path matches this regex. Used for rules that only apply within
+   * a single package's source (e.g. the `@/` alias rule in `dashboard/src/`).
+   */
+  appliesTo?: RegExp
 }
 
 const PATTERNS: Pattern[] = [
@@ -57,6 +63,15 @@ const PATTERNS: Pattern[] = [
     regex: /@ts-ignore\b/,
     guidance:
       'Use `@ts-expect-error <reason>` instead — it fails when the underlying error is fixed. See typescript-patterns.md.',
+  },
+  {
+    label: 'cross-directory relative import in dashboard/src — use @/ alias',
+    // Matches `import { X } from '../path'` and side-effect `import '../path'`.
+    // Same-directory `'./sibling'` is fine (only the `..` form is banned).
+    regex: /^\s*import\b[^'"]*['"]\.\.\//,
+    guidance:
+      "Replace `../path/to/X` with `@/path/to/X`. The dashboard package configures the `@/` alias for `packages/dashboard/src/`. See imports-and-modules.md.",
+    appliesTo: /^packages\/dashboard\/src\//,
   },
 ]
 
@@ -87,6 +102,7 @@ async function scan(): Promise<Match[]> {
     for (let index = 0; index < lines.length; index++) {
       const line = lines[index]
       for (const pattern of PATTERNS) {
+        if (pattern.appliesTo && !pattern.appliesTo.test(filePath)) continue
         if (pattern.regex.test(line)) {
           matches.push({
             file: filePath,
