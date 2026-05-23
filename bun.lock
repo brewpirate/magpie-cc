@@ -7,7 +7,6 @@
       "devDependencies": {
         "@biomejs/biome": "2.4.14",
         "@types/bun": "^1.3.13",
-        "bun-types": "^1.3.13",
         "knip": "^6.7.0",
         "typescript": "^6.0.3",
       },
@@ -78,9 +77,6 @@
     "packages/zqlite": {
       "name": "zqlite",
       "version": "0.1.0",
-      "devDependencies": {
-        "bun-types": "latest",
-      },
       "peerDependencies": {
         "zod": "^4.0.0",
       },
@@ -954,7 +950,5 @@
     "parse-entities/@types/unist": ["@types/unist@2.0.11", "", {}, "sha512-CmBKiL6NNo/OqgmMn95Fk9Whlp2mtvIv+KNpQKN2F4SjvrEesubTRWGYSg+BnWZOnlCaSTU1sMpsBOzgbYhnsA=="],
 
     "readdirp/picomatch": ["picomatch@2.3.2", "", {}, "sha512-V7+vQEJ06Z+c5tSye8S+nHUfI51xoXIXjHQ99cQtKUkQqqO1kO/KCJUfZXuB47h/YBlDhah2H3hdUGXn8ie0oA=="],
-
-    "zqlite/bun-types": ["bun-types@1.3.14", "", { "dependencies": { "@types/node": "*" } }, "sha512-4N0ig0fEomHt5R0KCFWjovxow98rIoRwKolrYdCcknNwMekCXRnWEUvgu5soYV8QXtVsrUD8B95MBOZGPvr6KQ=="],
   }
 }
