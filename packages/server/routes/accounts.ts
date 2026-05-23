@@ -1,6 +1,9 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { promises as fs } from 'fs'
-import { join } from 'path'
+// `mkdir` and `chmod` have no Bun-native equivalents (per bun-native-apis.md);
+// the rest of the file uses `Bun.file` / `Bun.write`. Mixed-but-explicit:
+// Bun where it covers, node:fs where Bun has no API.
+import { chmod, mkdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { createLogger, ErrorSchema, errorMessage } from '@helios/core'
 import { config } from '../config'
 
@@ -306,9 +309,10 @@ export function accountsRouter() {
     }
     try {
       // Read identity from ~/.claude.json oauthAccount — no API call needed.
-      const claudeJsonRaw = await fs
-        .readFile(claudeJsonPath(), 'utf-8')
-        .catch(() => null)
+      const claudeJsonFile = Bun.file(claudeJsonPath())
+      const claudeJsonRaw = (await claudeJsonFile.exists())
+        ? await claudeJsonFile.text()
+        : null
       if (!claudeJsonRaw) return c.json(notVerified, 200)
 
       const claudeJson = JSON.parse(claudeJsonRaw) as {
@@ -339,11 +343,20 @@ export function accountsRouter() {
 
   app.openapi(getAccounts, async (c) => {
     const dir = switchDir()
+    const accountsFile = Bun.file(join(dir, 'accounts.json'))
+    const activeFile = Bun.file(join(dir, 'active'))
+    // `.catch(() => null)` guards a TOCTOU race where the file is deleted
+    // between `.exists()` and `.text()`. The original `fs.readFile(...).catch(() => null)`
+    // collapsed both branches; the two-call Bun pattern needs the explicit
+    // catch to preserve the graceful "no accounts available" response.
     const [accountsRaw, activeId] = await Promise.all([
-      fs.readFile(join(dir, 'accounts.json'), 'utf-8').catch(() => null),
-      fs
-        .readFile(join(dir, 'active'), 'utf-8')
-        .then((s) => s.trim())
+      accountsFile
+        .exists()
+        .then((ok) => (ok ? accountsFile.text() : null))
+        .catch(() => null),
+      activeFile
+        .exists()
+        .then((ok) => (ok ? activeFile.text().then((s) => s.trim()) : null))
         .catch(() => null),
     ])
     if (accountsRaw === null) {
@@ -379,18 +392,17 @@ export function accountsRouter() {
     const credsPath = claudeCredsPath()
 
     // Verify the target account exists in the metadata map
-    const accountsRaw = await fs
-      .readFile(join(dir, 'accounts.json'), 'utf-8')
-      .catch(() => '{}')
+    const accountsFile = Bun.file(join(dir, 'accounts.json'))
+    const accountsRaw = (await accountsFile.exists())
+      ? await accountsFile.text()
+      : '{}'
     const accountsMap: Record<string, AccountMeta> = JSON.parse(accountsRaw)
     if (!accountsMap[targetId]) {
       return c.json({ error: `account '${targetId}' not found` }, 404)
     }
 
     const targetCredsPath = join(dir, `account${targetId}.credentials.json`)
-    try {
-      await fs.access(targetCredsPath)
-    } catch {
+    if (!(await Bun.file(targetCredsPath).exists())) {
       return c.json(
         { error: `credentials file for account '${targetId}' not found` },
         404,
@@ -398,10 +410,10 @@ export function accountsRouter() {
     }
 
     try {
-      const currentActiveId = await fs
-        .readFile(join(dir, 'active'), 'utf-8')
-        .then((s) => s.trim())
-        .catch(() => null)
+      const activeFile = Bun.file(join(dir, 'active'))
+      const currentActiveId = (await activeFile.exists())
+        ? (await activeFile.text()).trim()
+        : null
 
       // Step 1: Write live credentials back to the outgoing slot (preserves OAuth refreshes).
       // Step 2: Copy target credentials to the live location.
@@ -409,22 +421,28 @@ export function accountsRouter() {
       // NOTE: this is not atomic — a crash between steps 2 and 3 leaves credentials
       // swapped but `active` pointing at the wrong account. Acceptable for a dev tool
       // but callers should not assume consistency without checking both files.
+      //
+      // Mode 0o600 on credentials files: Bun.write has no mode option, so we
+      // chmod immediately after. There's a tiny window between write and
+      // chmod where the file exists at the process umask; acceptable for a
+      // single-user dev tool.
       if (currentActiveId && currentActiveId !== targetId) {
-        const liveCreds = await fs
-          .readFile(credsPath, 'utf-8')
-          .catch(() => null)
-        if (liveCreds) {
-          await fs.writeFile(
-            join(dir, `account${currentActiveId}.credentials.json`),
-            liveCreds,
-            { mode: 0o600 },
+        const liveCredsFile = Bun.file(credsPath)
+        if (await liveCredsFile.exists()) {
+          const liveCreds = await liveCredsFile.text()
+          const outgoingSlot = join(
+            dir,
+            `account${currentActiveId}.credentials.json`,
           )
+          await Bun.write(outgoingSlot, liveCreds)
+          await chmod(outgoingSlot, 0o600)
         }
       }
 
-      const targetCreds = await fs.readFile(targetCredsPath, 'utf-8')
-      await fs.writeFile(credsPath, targetCreds, { mode: 0o600 })
-      await fs.writeFile(join(dir, 'active'), targetId)
+      const targetCreds = await Bun.file(targetCredsPath).text()
+      await Bun.write(credsPath, targetCreds)
+      await chmod(credsPath, 0o600)
+      await Bun.write(join(dir, 'active'), targetId)
     } catch (e) {
       return c.json({ error: String(e) }, 500)
     }
@@ -432,7 +450,7 @@ export function accountsRouter() {
     // Update lastUsed independently — a failure here must not mask a successful switch.
     try {
       accountsMap[targetId].lastUsed = new Date().toISOString()
-      await fs.writeFile(
+      await Bun.write(
         join(dir, 'accounts.json'),
         JSON.stringify(accountsMap, null, 2),
       )
@@ -450,11 +468,10 @@ export function accountsRouter() {
     const { identifier, username, description } = c.req.valid('json')
     const dir = switchDir()
 
-    const accountsRaw = await fs
-      .readFile(join(dir, 'accounts.json'), 'utf-8')
-      .catch(() => null)
-    if (accountsRaw === null)
+    const accountsFile = Bun.file(join(dir, 'accounts.json'))
+    if (!(await accountsFile.exists()))
       return c.json({ error: `account '${id}' not found` }, 404)
+    const accountsRaw = await accountsFile.text()
 
     let accountsMap: Record<string, AccountMeta>
     try {
@@ -468,7 +485,7 @@ export function accountsRouter() {
     accountsMap[id] = { ...accountsMap[id], identifier, username, description }
 
     try {
-      await fs.writeFile(
+      await Bun.write(
         join(dir, 'accounts.json'),
         JSON.stringify(accountsMap, null, 2),
       )
@@ -476,10 +493,10 @@ export function accountsRouter() {
       return c.json({ error: errorMessage(error) }, 500)
     }
 
-    const activeId = await fs
-      .readFile(join(dir, 'active'), 'utf-8')
-      .then((s) => s.trim())
-      .catch(() => null)
+    const activeFile = Bun.file(join(dir, 'active'))
+    const activeId = (await activeFile.exists())
+      ? (await activeFile.text()).trim()
+      : null
 
     return c.json(
       {
@@ -511,17 +528,17 @@ export function accountsRouter() {
 
     const dir = switchDir()
 
-    // Ensure accounts dir exists
-    try {
-      await fs.mkdir(dir, { recursive: true })
-    } catch {
+    // Ensure accounts dir exists — Bun has no native mkdir, node:fs/promises
+    // is the documented carve-out per bun-native-apis.md.
+    await mkdir(dir, { recursive: true }).catch(() => {
       // directory already exists
-    }
+    })
 
     // Check id is not already taken
-    const accountsRaw = await fs
-      .readFile(join(dir, 'accounts.json'), 'utf-8')
-      .catch(() => '{}')
+    const accountsFile = Bun.file(join(dir, 'accounts.json'))
+    const accountsRaw = (await accountsFile.exists())
+      ? await accountsFile.text()
+      : '{}'
     let accountsMap: Record<string, AccountMeta>
     try {
       accountsMap = JSON.parse(accountsRaw)
@@ -533,18 +550,16 @@ export function accountsRouter() {
     }
 
     try {
-      await fs.writeFile(
-        join(dir, `account${id}.credentials.json`),
-        credentials,
-        { mode: 0o600 },
-      )
+      const credsTarget = join(dir, `account${id}.credentials.json`)
+      await Bun.write(credsTarget, credentials)
+      await chmod(credsTarget, 0o600)
       accountsMap[id] = {
         identifier,
         username,
         description,
         lastUsed: null,
       }
-      await fs.writeFile(
+      await Bun.write(
         join(dir, 'accounts.json'),
         JSON.stringify(accountsMap, null, 2),
       )
@@ -564,12 +579,11 @@ export function accountsRouter() {
 
     const dir = switchDir()
 
-    const accountsRaw = await fs
-      .readFile(join(dir, 'accounts.json'), 'utf-8')
-      .catch(() => null)
-    if (accountsRaw === null) {
+    const accountsFile = Bun.file(join(dir, 'accounts.json'))
+    if (!(await accountsFile.exists())) {
       return c.json({ error: `account '${id}' not found` }, 404)
     }
+    const accountsRaw = await accountsFile.text()
 
     let accountsMap: Record<string, AccountMeta>
     try {
@@ -584,23 +598,23 @@ export function accountsRouter() {
 
     try {
       delete accountsMap[id]
-      await fs.writeFile(
+      await Bun.write(
         join(dir, 'accounts.json'),
         JSON.stringify(accountsMap, null, 2),
       )
 
       // Delete credentials file (non-fatal if missing)
-      await fs
-        .unlink(join(dir, `account${id}.credentials.json`))
+      await Bun.file(join(dir, `account${id}.credentials.json`))
+        .delete()
         .catch(() => {})
 
       // Clear active pointer if this account was active
-      const activeId = await fs
-        .readFile(join(dir, 'active'), 'utf-8')
-        .then((content) => content.trim())
-        .catch(() => null)
+      const activeFile = Bun.file(join(dir, 'active'))
+      const activeId = (await activeFile.exists())
+        ? (await activeFile.text()).trim()
+        : null
       if (activeId === id) {
-        await fs.unlink(join(dir, 'active')).catch(() => {})
+        await activeFile.delete().catch(() => {})
       }
     } catch (error) {
       return c.json({ error: errorMessage(error) }, 500)
@@ -621,9 +635,10 @@ export function accountsRouter() {
 
     try {
       // Read Bearer token from credentials file
-      const credsRaw = await fs
-        .readFile(claudeCredsPath(), 'utf-8')
-        .catch(() => null)
+      const credsFile = Bun.file(claudeCredsPath())
+      const credsRaw = (await credsFile.exists())
+        ? await credsFile.text()
+        : null
       if (!credsRaw) return c.json(notAvailable, 200)
 
       const creds = JSON.parse(credsRaw) as {
@@ -633,9 +648,10 @@ export function accountsRouter() {
       if (!token) return c.json(notAvailable, 200)
 
       // Read plan tier from ~/.claude.json oauthAccount (no API call needed)
-      const claudeJsonRaw = await fs
-        .readFile(claudeJsonPath(), 'utf-8')
-        .catch(() => null)
+      const claudeJsonFile = Bun.file(claudeJsonPath())
+      const claudeJsonRaw = (await claudeJsonFile.exists())
+        ? await claudeJsonFile.text()
+        : null
       const claudeJson = claudeJsonRaw
         ? (JSON.parse(claudeJsonRaw) as {
             oauthAccount?: { organizationRateLimitTier?: string }
@@ -754,12 +770,12 @@ export function accountsRouter() {
   })
 
   app.openapi(getVersion, async (c) => {
-    try {
-      const stat = await fs.stat(join(switchDir(), 'accounts.json'))
-      return c.json({ version: stat.mtimeMs }, 200)
-    } catch {
-      return c.json({ version: 0 }, 200)
-    }
+    const accountsFile = Bun.file(join(switchDir(), 'accounts.json'))
+    if (!(await accountsFile.exists())) return c.json({ version: 0 }, 200)
+    // `Bun.file.lastModified` returns ms since epoch — same units as
+    // `fs.stat.mtimeMs`, so version monotonicity carries over for any
+    // operator watching this endpoint.
+    return c.json({ version: accountsFile.lastModified }, 200)
   })
 
   return app
