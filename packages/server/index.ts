@@ -12,7 +12,10 @@ import { cors } from 'hono/cors'
 import { config } from './config'
 import { getDb } from './db'
 import { createDispatcher } from './lib/dispatcher'
-import { reconcilePendingTasks } from './lib/dispatcher-reconcile'
+import {
+  reconcilePendingTasks,
+  reconcileRunningOrphans,
+} from './lib/dispatcher-reconcile'
 import { readLogFilePath } from './lib/logging-config'
 import { runRetention } from './lib/retention'
 import { materializeSchedules } from './lib/scheduler'
@@ -89,6 +92,13 @@ const dispatcher = createDispatcher({ db })
 // Bun.serve so the queue reflects DB truth from the first request.
 // The function logs its own count + task-id audit trail when it acts.
 reconcilePendingTasks({ db, dispatcher })
+
+// Reconcile rows left in status='running' by a previous crash. Any row in
+// that state at startup is by definition orphaned — the in-memory `running`
+// map is empty in a fresh process, and the child subprocess died with the
+// previous server. Each row transitions to status='failed' with a marker so
+// the dashboard doesn't show permanently-"running" tasks. See #190.
+reconcileRunningOrphans({ db })
 
 const app = new OpenAPIHono()
 
