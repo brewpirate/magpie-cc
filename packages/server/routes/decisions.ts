@@ -3,6 +3,7 @@ import {
   AnswerBody,
   DecisionSchema,
   ErrorSchema,
+  errorMessage,
   OkSchema,
   OpsDecisionRowSchema,
 } from '@helios/core'
@@ -196,7 +197,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_decisions row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_decisions row validation failed: ${errorMessage(err)}`,
         },
         500,
       )

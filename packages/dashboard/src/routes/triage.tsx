@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  errorMessage,
   SCORE_PER_HOUR_AMBER_THRESHOLD,
   SCORE_PER_HOUR_RED_THRESHOLD,
   type StruggleSignalKind,
@@ -276,8 +277,7 @@ function TriagePage() {
       )}
       {error && (
         <p className="font-mono text-status-red text-xs">
-          Failed to load triage:{' '}
-          {error instanceof Error ? error.message : String(error)}
+          Failed to load triage: {errorMessage(error)}
         </p>
       )}
 

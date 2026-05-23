@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { createLogger, splitMcpToolName } from '@helios/core'
+import { createLogger, errorMessage, splitMcpToolName } from '@helios/core'
 import { z } from 'zod'
 import { execWrite } from 'zqlite'
 
@@ -192,10 +192,6 @@ function nanoToIso(nano: string | number | undefined): string {
   const ns = typeof nano === 'string' ? BigInt(nano) : BigInt(Math.round(nano))
   const ms = Number(ns / 1_000_000n)
   return new Date(ms).toISOString()
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err)
 }
 
 export function insertLogBatch(

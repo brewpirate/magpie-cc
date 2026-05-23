@@ -55,12 +55,17 @@ The cost of one grep before writing is negligible. The cost of 20 inline copies 
 
 ### Duplication Scanner
 
-Run `bun scripts/detect-duplication.ts` to scan for known repeated patterns. Pass a custom regex to check a specific pattern you suspect:
+`bun scripts/detect-duplication.ts` scans for repo-specific repeated patterns and runs automatically in pre-commit and CI. The repo is currently at zero hits — any new occurrence #3 of a tracked pattern is a CI failure, not a warning.
+
+Pass a custom regex to probe a pattern you suspect:
 
 ```bash
 bun scripts/detect-duplication.ts                              # known patterns
 bun scripts/detect-duplication.ts 'resolve\(\w+, config\.\w+\)'  # custom pattern
 ```
+
+When you find a real duplication and consolidate it (e.g. extract a helper), add the inline pattern to `KNOWN_PATTERNS` in the script so the gate keeps catching the regression.
+
 ## Conflict with Primary Task
 
 Broken window fixes come **after** the primary task is functionally complete, not before. Do not let cleanup block delivery. Order:

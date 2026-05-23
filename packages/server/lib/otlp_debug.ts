@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { appendFileSync, mkdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import { createLogger } from '@helios/core'
+import { createLogger, errorMessage } from '@helios/core'
 import { config } from '../config'
 import { readLogDebugEnabled } from './logging-config'
 
@@ -55,10 +55,7 @@ export function appendOtlpDebugDump(opts: AppendOtlpDebugDumpOpts): void {
     appendFileSync(path, line)
   } catch (err) {
     // Debug capture must never break the ingest path. Log and move on.
-    logger.warn(
-      { err: err instanceof Error ? err.message : String(err), path },
-      'otlp debug dump failed',
-    )
+    logger.warn({ err: errorMessage(err), path }, 'otlp debug dump failed')
   }
 }
 

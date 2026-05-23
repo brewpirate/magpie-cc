@@ -2,6 +2,7 @@ import type { Database } from 'bun:sqlite'
 import {
   CreateTagBody,
   ErrorSchema,
+  errorMessage,
   OkSchema,
   OpsTagRowSchema,
   PatchTagBody,
@@ -157,7 +158,7 @@ export function tagsRouter(db: Database) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_tags row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_tags row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
@@ -194,7 +195,7 @@ export function tagsRouter(db: Database) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_tags row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_tags row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
@@ -242,7 +243,7 @@ export function tagsRouter(db: Database) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_tags row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_tags row validation failed: ${errorMessage(err)}`,
         },
         500,
       )

@@ -135,6 +135,7 @@ export {
 
 // Utils
 export { nextFireAt, parseCron } from './utils/cron'
+export { errorMessage } from './utils/errors'
 
 // DB row schemas — storage shape, per-table. Source of truth for CREATE TABLE
 // DDL (via `zqlite.zodToSqliteDDL`) and for `defineQuery` result typing in

@@ -29,6 +29,12 @@ bun run lint
 echo "==> Type checking..."
 bun run check
 
+echo "==> Scanning for known duplications..."
+# Fast greps for repo-specific repeated patterns (errorMessage(err), inline
+# `.claude` joins, etc.). Catches the next consolidation candidate before it
+# becomes the next 40-site cleanup. See scripts/detect-duplication.ts.
+bun scripts/detect-duplication.ts
+
 # Frontend bundle regression ratchet (#176): statically importing any module
 # that pulls a Node-only builtin (e.g. `async_hooks` via `@mastra/core/observability`)
 # into the browser bundle fails `target: 'browser'`. CI already gates on this,

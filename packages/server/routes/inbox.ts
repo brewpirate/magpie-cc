@@ -1,5 +1,10 @@
 import type { Database } from 'bun:sqlite'
-import { ErrorSchema, InboxMessageSchema, OkSchema } from '@helios/core'
+import {
+  ErrorSchema,
+  errorMessage,
+  InboxMessageSchema,
+  OkSchema,
+} from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { randomUUID } from 'crypto'
 import { defineQuery, execWrite } from 'zqlite'
@@ -179,7 +184,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher) {
     } catch (err) {
       return c.json(
         {
-          error: `ops_inbox row validation failed: ${err instanceof Error ? err.message : String(err)}`,
+          error: `ops_inbox row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
