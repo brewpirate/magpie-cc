@@ -1,10 +1,10 @@
 import type { Database } from 'bun:sqlite'
 import { SessionRowSchema } from '@helios/core'
 import { z } from 'zod'
-import { dateFilterFor, localDayString, type Range } from '../daybucket'
 import { defineQuery, type QueryHandle } from 'zqlite'
-import { attachTagsToSessions } from './session-tags'
+import { dateFilterFor, localDayString, type Range } from '../daybucket'
 import { CountRowSchema } from './common'
+import { attachTagsToSessions } from './session-tags'
 
 const TOP_PROJECTS_LIMIT = 20
 const OutcomeDailyRowSchema = z.object({
@@ -115,11 +115,6 @@ export interface ByProjectResult {
   projects: ByProjectRow[]
 }
 
-/**
- * Paginated session list filtered by range + optional source/model/has_errors.
- * Returns the total row count alongside the page slice so callers can render
- * pagination without a follow-up request.
- */
 /**
  * Raw row shape from {@link buildListSessionsQueries}'s SELECT. Derived from
  * {@link SessionRowSchema} via `.pick(...)` so the field set stays
@@ -321,12 +316,16 @@ function rangeToDateParams(range: SessionsRange): {
     return { started_at_min: cutoff.toISOString(), local_day_min: null }
   }
   const today = new Date()
-  // Map range presets to days-back. Flattened from a nested ternary to
-  // satisfy biome/noNestedTernary.
+  // Map range presets to days-back. The offsets are off-by-one because
+  // the ranges are *inclusive of today*: `7d` means today plus the six
+  // calendar days before it; `30d` means today plus the twenty-nine
+  // before it. Flattened from a nested ternary to satisfy
+  // biome/noNestedTernary.
   let daysBack: number
   if (range === 'today') daysBack = 0
-  else if (range === '7d') daysBack = 6
-  else daysBack = 29
+  else if (range === '7d')
+    daysBack = 6 // 7 days inclusive of today
+  else daysBack = 29 // 30 days inclusive of today
   const cutoff = new Date(
     today.getFullYear(),
     today.getMonth(),

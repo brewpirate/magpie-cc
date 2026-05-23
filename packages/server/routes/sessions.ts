@@ -18,8 +18,16 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
 import { defineQuery, execWrite } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
+import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
 import { createFindRunningTaskForSession } from '../lib/queries/common'
+import {
+  getSessionOutcomes,
+  getSessionsByProject,
+  listSessions,
+} from '../lib/queries/session-stats'
 import { attachTagsToSessions } from '../lib/queries/session-tags'
+import { readSession, readSubagent } from '../lib/session_reader'
+import { syncSessions } from '../lib/sync_sessions'
 
 const ProjectRowSchema = z.object({
   cwd: z.string(),
@@ -67,14 +75,6 @@ const SessionGitBranchRowSchema = z.object({
   last_seen_at: z.iso.datetime(),
   is_last_active: z.number().int(),
 })
-import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
-import {
-  getSessionOutcomes,
-  getSessionsByProject,
-  listSessions,
-} from '../lib/queries/session-stats'
-import { readSession, readSubagent } from '../lib/session_reader'
-import { syncSessions } from '../lib/sync_sessions'
 
 const logger = createLogger('sessions')
 
