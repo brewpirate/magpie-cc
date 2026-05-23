@@ -66,9 +66,13 @@ const PATTERNS: Pattern[] = [
   },
   {
     label: 'cross-directory relative import in dashboard/src — use @/ alias',
-    // Matches `import { X } from '../path'` and side-effect `import '../path'`.
+    // Two forms covered:
+    //   Single-line:  `import { X } from '../path'`  or  `import '../styles.css'`
+    //   Multi-line continuation:  `} from '../path'`  (when the import statement
+    //     spans multiple lines with each named symbol on its own line — Biome
+    //     formats long named-import lists this way)
     // Same-directory `'./sibling'` is fine (only the `..` form is banned).
-    regex: /^\s*import\b[^'"]*['"]\.\.\//,
+    regex: /^\s*(?:import\b[^'"]*|\}\s*from\s+)['"]\.\.\//,
     guidance:
       "Replace `../path/to/X` with `@/path/to/X`. The dashboard package configures the `@/` alias for `packages/dashboard/src/`. See imports-and-modules.md.",
     appliesTo: /^packages\/dashboard\/src\//,
