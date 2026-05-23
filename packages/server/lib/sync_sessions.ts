@@ -746,6 +746,11 @@ export function syncSessions(db: Database, _once = false): SyncResult {
   logger.debug({ fileCount: projectEntries.length }, 'sync-sessions started')
 
   for (const projEntry of projectEntries) {
+    // Skip stray non-directory entries in ~/.claude/projects/ (e.g. .DS_Store,
+    // .gitignore). Pre-migration `readdirSync(projPath)` would throw ENOTDIR
+    // here and the outer try/catch swallowed it; the facade's listEntriesSync
+    // only catches ENOENT, so we have to gate explicitly.
+    if (!projEntry.isDirectory) continue
     const projPath = join(projectsPath, projEntry.name)
     const jsonlFiles = listEntriesSync(projPath)
       .filter((entry) => !entry.isDirectory && entry.name.endsWith('.jsonl'))
