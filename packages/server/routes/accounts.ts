@@ -224,7 +224,7 @@ const switchAccount = createRoute({
 const UsageLimitItemSchema = z.object({
   name: z.string(),
   used_pct: z.number(),
-  reset_at: z.string().nullable(),
+  reset_at: z.iso.datetime().nullable(),
   message: z.string().nullable(),
 })
 
@@ -232,7 +232,7 @@ const UsageLimitsResponseSchema = z.object({
   available: z.boolean(),
   plan: z.string().nullable(),
   session: z
-    .object({ used_pct: z.number(), resets_at: z.string().nullable() })
+    .object({ used_pct: z.number(), resets_at: z.iso.datetime().nullable() })
     .nullable(),
   weekly: z.array(UsageLimitItemSchema),
   extra_usage: z
@@ -240,10 +240,10 @@ const UsageLimitsResponseSchema = z.object({
       spent_usd: z.number(),
       limit_usd: z.number().nullable(),
       balance_usd: z.number().nullable(),
-      resets_at: z.string().nullable(),
+      resets_at: z.iso.datetime().nullable(),
     })
     .nullable(),
-  fetched_at: z.string(),
+  fetched_at: z.iso.datetime(),
 })
 
 const getUsageLimits = createRoute({
@@ -675,7 +675,7 @@ export function accountsRouter() {
 
       const UsageWindowSchema = z.object({
         utilization: z.number().optional(),
-        resets_at: z.string().nullable().optional(),
+        resets_at: z.iso.datetime().nullable().optional(),
       })
       const AnthropicUsageApiSchema = z.object({
         five_hour: UsageWindowSchema.optional(),

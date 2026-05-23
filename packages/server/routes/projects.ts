@@ -258,7 +258,7 @@ const ProjectListRowSchema = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number(),
   error_count: z.number(),
-  last_active_at: z.string().nullable(),
+  last_active_at: z.iso.datetime().nullable(),
   is_active: z.number().int(),
 })
 
@@ -298,7 +298,7 @@ const KpiRowSchema = z.object({
   effective_tokens: z.number(),
   cost_usd: z.number(),
   error_count: z.number(),
-  last_active_at: z.string().nullable(),
+  last_active_at: z.iso.datetime().nullable(),
 })
 
 const DurationRowSchema = z.object({ duration_ms: z.number() })

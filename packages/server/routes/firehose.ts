@@ -8,7 +8,7 @@ const FirehoseRowSchema = z.object({
   event_name: z.string().nullable(),
   session_id: z.string().nullable(),
   tool_name: z.string().nullable(),
-  timestamp: z.string().nullable(),
+  timestamp: z.iso.datetime().nullable(),
   mcp_server_name: z.string().nullable(),
   mcp_tool_name: z.string().nullable(),
   error_message: z.string().nullable(),

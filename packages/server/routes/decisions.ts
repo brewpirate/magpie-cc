@@ -156,7 +156,7 @@ export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
       decision_id: z.string(),
       session_id: z.string(),
       prompt: z.string(),
-      created_at: z.string(),
+      created_at: z.iso.datetime(),
     }),
     result: DecisionIdRowSchema,
     sql: `INSERT INTO ops_decisions (decision_id, session_id, prompt, status, created_at)

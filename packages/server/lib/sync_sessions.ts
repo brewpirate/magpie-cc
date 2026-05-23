@@ -29,8 +29,8 @@ const OffsetRowSchema = z.object({
 })
 
 const SessionGateRowSchema = z.object({
-  ended_at: z.string().nullable(),
-  last_event_ts: z.string().nullable(),
+  ended_at: z.iso.datetime().nullable(),
+  last_event_ts: z.iso.datetime().nullable(),
 })
 
 const logger = createLogger('sync-sessions')

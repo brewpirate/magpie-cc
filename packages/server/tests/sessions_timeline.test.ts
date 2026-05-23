@@ -72,12 +72,19 @@ describe("GET /:id/timeline", () => {
     expect(res.status).toBe(422);
   });
 
-  test("422 when started_at is malformed (Date.parse → NaN)", async () => {
+  test("500 when started_at is malformed (z.iso.datetime contract rejects)", async () => {
+    // Previously returned 422 via the route's `Date.parse → NaN` fallback,
+    // back when `SessionTimelineWindowRowSchema.started_at` was the
+    // permissive `z.string().nullable()`. Under #238's z.iso.datetime()
+    // migration the empty string fails Zod validation at the query
+    // boundary, well before the route's Date.parse check runs — bad DB
+    // data now surfaces as a 500 (caught by the outer catch), matching
+    // the contract every other "row validation failed" path in this file.
     const db = newMemoryDb();
     seedSession(db, { started_at: "" });
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
-    expect(res.status).toBe(422);
+    expect(res.status).toBe(500);
   });
 
   test("500 when a tool_calls row has malformed ts (z.iso.datetime contract)", async () => {

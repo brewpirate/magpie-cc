@@ -107,9 +107,9 @@ const SessionRowSchema = z.object({
   session_id: z.string(),
   cwd: z.string().nullable(),
   title: z.string().nullable(),
-  started_at: z.string().nullable(),
-  ended_at: z.string().nullable(),
-  last_event_ts: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
+  last_event_ts: z.iso.datetime().nullable(),
 })
 
 const SessionRowWithEffectiveEndSchema = SessionRowSchema.extend({
