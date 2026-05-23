@@ -109,6 +109,19 @@ export function fmtTokens(n: number | null | undefined): string {
 }
 
 /**
+ * Like {@link fmtTokens} but keeps one decimal at the K tier — for displays
+ * where `1.5K` reads better than `2K` (e.g. burn-rate gauges where the lost
+ * precision is the meaningful signal). M tier matches `fmtTokens` (already
+ * one decimal there).
+ */
+export function fmtTokensPrecise(n: number | null | undefined): string {
+  if (n == null) return '—'
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
+  return String(n)
+}
+
+/**
  * Formats a USD cost value. Returns '—' for null/undefined.
  * Omits cents for amounts ≥$100 to keep the display compact.
  *

@@ -70,7 +70,12 @@ async function scanPattern(
       // (e.g. CC_DIR / DB_PATH vs runtime's CC_CLAUDE_PROJECTS / CC_DB_PATH).
       // Excluded from duplication scans; they're already exempted from
       // noConsole / noProcessEnv via biome.json overrides for the same reason.
-      filePath.includes('/scripts/')
+      filePath.includes('/scripts/') ||
+      // Generated files (e.g. TanStack Router's routeTree.gen.ts) are
+      // rewritten by tooling on every build; flagging duplication in them
+      // is noise — the next generation overwrites the fix.
+      filePath.endsWith('.gen.ts') ||
+      filePath.endsWith('.gen.tsx')
     )
       continue
 

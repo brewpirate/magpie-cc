@@ -1,6 +1,11 @@
 import { describe, expect, test } from 'bun:test'
 
-import { projectFolder, relativeTime } from '../src/lib/format'
+import {
+  fmtTokens,
+  fmtTokensPrecise,
+  projectFolder,
+  relativeTime,
+} from '../src/lib/format'
 
 describe('projectFolder', () => {
   test('returns the leaf folder name from an absolute path', () => {
@@ -28,6 +33,46 @@ describe('projectFolder', () => {
 
   test('extracts only the final segment when multiple slashes are present', () => {
     expect(projectFolder('/a/b/c/d/e')).toBe('e')
+  })
+})
+
+describe('fmtTokens', () => {
+  test('formats null/undefined as em-dash', () => {
+    expect(fmtTokens(null)).toBe('—')
+    expect(fmtTokens(undefined)).toBe('—')
+  })
+  test('returns raw number for sub-K values', () => {
+    expect(fmtTokens(0)).toBe('0')
+    expect(fmtTokens(42)).toBe('42')
+    expect(fmtTokens(999)).toBe('999')
+  })
+  test('K-tier with no decimals', () => {
+    expect(fmtTokens(1000)).toBe('1K')
+    expect(fmtTokens(1500)).toBe('2K')
+    expect(fmtTokens(999_999)).toBe('1000K')
+  })
+  test('M-tier with one decimal', () => {
+    expect(fmtTokens(1_000_000)).toBe('1.0M')
+    expect(fmtTokens(1_234_567)).toBe('1.2M')
+  })
+})
+
+describe('fmtTokensPrecise', () => {
+  test('formats null/undefined as em-dash', () => {
+    expect(fmtTokensPrecise(null)).toBe('—')
+    expect(fmtTokensPrecise(undefined)).toBe('—')
+  })
+  test('matches fmtTokens for sub-K values', () => {
+    expect(fmtTokensPrecise(0)).toBe('0')
+    expect(fmtTokensPrecise(42)).toBe('42')
+  })
+  test('K-tier keeps one decimal (vs fmtTokens which drops it)', () => {
+    expect(fmtTokensPrecise(1500)).toBe('1.5K')
+    expect(fmtTokensPrecise(1000)).toBe('1.0K')
+    expect(fmtTokens(1500)).toBe('2K') // contrast — the reason this helper exists
+  })
+  test('M-tier matches fmtTokens (already one decimal)', () => {
+    expect(fmtTokensPrecise(1_234_567)).toBe('1.2M')
   })
 })
 

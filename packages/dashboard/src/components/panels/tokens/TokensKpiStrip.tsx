@@ -4,12 +4,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { Tile } from '@/components/ui/Tile'
 import { useTokensSummary } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
-import { fmtCost, fmtTokens } from '@/lib/format'
-
-function fmtBurn(n: number): string {
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K tok/min`
-  return `${n} tok/min`
-}
+import { fmtCost, fmtTokens, fmtTokensPrecise } from '@/lib/format'
 
 function deltaBadge(
   current: number,
@@ -85,7 +80,9 @@ export function TokensKpiStrip({ query }: { query: TokensQuery }) {
       <Tile
         label="peak burn"
         value={
-          data.peak_burn_rate ? fmtBurn(data.peak_burn_rate.tok_per_min) : '—'
+          data.peak_burn_rate
+            ? `${fmtTokensPrecise(data.peak_burn_rate.tok_per_min)} tok/min`
+            : '—'
         }
         sublabel={peakSub}
       />
