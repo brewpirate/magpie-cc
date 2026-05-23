@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
+import { chmodSync, writeFileSync } from 'node:fs'
+
 import {
   copyFile,
   ensureDir,
@@ -10,7 +12,10 @@ import {
   fileSize,
   globFiles,
   lastModifiedMs,
+  listEntries,
+  readBytes,
   readFile,
+  stat,
   unlink,
   writeFile,
 } from '../src/fs'
@@ -144,5 +149,100 @@ describe('@helios/core/fs', () => {
     await writeFile(destinationPath, 'old')
     await copyFile(sourcePath, destinationPath)
     expect(await readFile(destinationPath)).toBe('new')
+  })
+
+  test('readBytes returns raw bytes for binary content', async () => {
+    const path = join(tmpRoot, 'binary.dat')
+    // Mix of printable + NUL + high-byte values to confirm no UTF-8 decode
+    const expected = new Uint8Array([0x00, 0x01, 0x7f, 0x80, 0xff, 0x0a, 0x41])
+    writeFileSync(path, expected)
+    const actual = await readBytes(path)
+    expect(actual).toBeInstanceOf(Uint8Array)
+    expect(actual.length).toBe(expected.length)
+    expect(Array.from(actual)).toEqual(Array.from(expected))
+  })
+
+  test('readBytes preserves newline boundaries for JSONL-style parsing', async () => {
+    const path = join(tmpRoot, 'lines.jsonl')
+    await writeFile(path, '{"a":1}\n{"b":2}\n')
+    const bytes = await readBytes(path)
+    const firstNewline = bytes.indexOf(0x0a)
+    expect(firstNewline).toBe(7)
+    const firstLine = new TextDecoder().decode(bytes.subarray(0, firstNewline))
+    expect(firstLine).toBe('{"a":1}')
+  })
+
+  test('readBytes throws on missing file (caller can .catch)', async () => {
+    const path = join(tmpRoot, 'never-existed.dat')
+    let thrown = false
+    try {
+      await readBytes(path)
+    } catch {
+      thrown = true
+    }
+    expect(thrown).toBe(true)
+  })
+
+  test('stat returns mtimeMs, size, and isDirectory=false for a regular file', async () => {
+    const path = join(tmpRoot, 'sized.txt')
+    await writeFile(path, 'abcde')
+    const result = await stat(path)
+    expect(result).not.toBeNull()
+    if (result === null) return
+    expect(result.size).toBe(5)
+    expect(result.isDirectory).toBe(false)
+    expect(result.mtimeMs).toBeGreaterThan(0)
+  })
+
+  test('stat returns isDirectory=true for a directory', async () => {
+    const subdir = join(tmpRoot, 'sub')
+    await ensureDir(subdir)
+    const result = await stat(subdir)
+    expect(result).not.toBeNull()
+    if (result === null) return
+    expect(result.isDirectory).toBe(true)
+  })
+
+  test('stat returns null for a missing path (ENOENT discriminator)', async () => {
+    const result = await stat(join(tmpRoot, 'nope.txt'))
+    expect(result).toBeNull()
+  })
+
+  test('listEntries returns files and subdirectories with entry-type flags', async () => {
+    await writeFile(join(tmpRoot, 'flat.md'), 'a')
+    await writeFile(join(tmpRoot, 'other.txt'), 'b')
+    await ensureDir(join(tmpRoot, 'subdir'))
+    const entries = await listEntries(tmpRoot)
+    entries.sort((a, b) => a.name.localeCompare(b.name))
+    expect(entries).toEqual([
+      { name: 'flat.md', isDirectory: false },
+      { name: 'other.txt', isDirectory: false },
+      { name: 'subdir', isDirectory: true },
+    ])
+  })
+
+  test('listEntries returns empty array for a missing directory', async () => {
+    const entries = await listEntries(join(tmpRoot, 'does-not-exist'))
+    expect(entries).toEqual([])
+  })
+
+  test('stat propagates non-ENOENT errors (permission denied)', async () => {
+    // Make the tmpRoot itself unreadable so stat-ing a child path fails with
+    // EACCES rather than ENOENT — proves the discriminator passes through.
+    const restricted = join(tmpRoot, 'restricted')
+    await ensureDir(restricted)
+    await writeFile(join(restricted, 'inside.txt'), 'x')
+    chmodSync(restricted, 0o000)
+    let thrown = false
+    try {
+      await stat(join(restricted, 'inside.txt'))
+    } catch (err) {
+      thrown = true
+      expect((err as NodeJS.ErrnoException).code).toBe('EACCES')
+    } finally {
+      // Restore so afterEach can rm the tmpRoot
+      chmodSync(restricted, 0o755)
+    }
+    expect(thrown).toBe(true)
   })
 })

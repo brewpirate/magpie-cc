@@ -308,7 +308,7 @@ app.notFound(async (c) => {
 
 // ---- Background loops ----
 let syncRunning = false
-setInterval(() => {
+setInterval(async () => {
   if (syncRunning) return
   syncRunning = true
   try {
@@ -322,7 +322,7 @@ setInterval(() => {
     )
     // Subagent sync runs after main sync so tool_calls is populated for the
     // parent_tool_use_id correlation.
-    syncSubagents(db)
+    await syncSubagents(db)
     db.prepare(
       "INSERT INTO activities (event_type, detail, created_at) VALUES ('sync_loop_heartbeat','',?)",
     ).run(new Date().toISOString())
@@ -388,7 +388,7 @@ setInterval(
 // Initial sync on startup
 try {
   syncSessions(db)
-  syncSkills(db)
+  await syncSkills(db)
 } catch (_e) {
   // startup sync — swallow per the existing fire-and-forget contract
 }

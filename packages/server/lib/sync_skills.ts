@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
+import { exists, listEntries, readFile, stat } from '@helios/core/fs'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { execWrite } from 'zqlite'
@@ -16,107 +16,114 @@ interface SkillEntry {
   lastModified: string | null
 }
 
-function extractDescription(mdPath: string): string | null {
+async function extractDescription(mdPath: string): Promise<string | null> {
+  let content: string
   try {
-    const content = readFileSync(mdPath, 'utf8')
-    // Look for YAML frontmatter description field
-    const fmMatch = content.match(/^---\n([\s\S]*?)\n---/)
-    if (fmMatch) {
-      const desc = fmMatch[1]?.match(/description:\s*(.+)/)?.[1]?.trim()
-      if (desc) return desc
-    }
-    // Fall back to first non-empty line after any frontmatter
-    const lines = content
-      .replace(/^---[\s\S]*?---\n/, '')
-      .split('\n')
-      .filter((l) => l.trim().length > 0)
-    return lines[0]?.replace(/^#+\s*/, '').trim() ?? null
+    content = await readFile(mdPath)
   } catch {
     return null
   }
+  // Look for YAML frontmatter description field
+  const fmMatch = content.match(/^---\n([\s\S]*?)\n---/)
+  if (fmMatch) {
+    const desc = fmMatch[1]?.match(/description:\s*(.+)/)?.[1]?.trim()
+    if (desc) return desc
+  }
+  // Fall back to first non-empty line after any frontmatter
+  const lines = content
+    .replace(/^---[\s\S]*?---\n/, '')
+    .split('\n')
+    .filter((l) => l.trim().length > 0)
+  return lines[0]?.replace(/^#+\s*/, '').trim() ?? null
 }
 
-function scanSkillsDir(dir: string, environment: string): SkillEntry[] {
+async function scanSkillsDir(
+  dir: string,
+  environment: string,
+): Promise<SkillEntry[]> {
   const entries: SkillEntry[] = []
-  if (!existsSync(dir)) return entries
-
-  let items: string[]
-  try {
-    items = readdirSync(dir)
-  } catch {
-    return entries
-  }
+  // listEntries returns [] for a missing dir, so no separate existence
+  // check is needed. We don't trust its per-entry `isDirectory` flag
+  // here: Dirent.isDirectory() reflects the link-itself's type (false
+  // for a symlink-to-dir), and the pre-migration code stat'd through
+  // links via `statSync`. Per-entry `stat()` below preserves that.
+  const items = await listEntries(dir)
 
   for (const item of items) {
-    const itemPath = join(dir, item)
-    let isDir = false
-    let st: ReturnType<typeof statSync> | null = null
-    try {
-      st = statSync(itemPath)
-      isDir = st.isDirectory()
-    } catch {
-      continue
-    }
+    const itemPath = join(dir, item.name)
+    const itemStat = await stat(itemPath)
+    if (!itemStat) continue // broken symlink, removed mid-scan, etc.
 
-    if (!isDir) {
+    if (!itemStat.isDirectory) {
       // Flat .md skill file
-      if (extname(item) !== '.md') continue
-      const name = basename(item, '.md')
+      if (extname(item.name) !== '.md') continue
+      const name = basename(item.name, '.md')
       if (name.startsWith('.')) continue
-      const desc = extractDescription(itemPath)
-      const userInvocable = desc !== null ? 1 : 0 // heuristic: has description
+      const description = await extractDescription(itemPath)
+      const userInvocable = description !== null ? 1 : 0 // heuristic: has description
       entries.push({
         name,
         environment,
-        description: desc,
+        description,
         path: itemPath,
         userInvocable,
         scriptCount: 0,
-        lastModified: st ? new Date(st.mtimeMs).toISOString() : null,
+        lastModified: new Date(itemStat.mtimeMs).toISOString(),
       })
-    } else {
-      // Skill directory — look for index.md or <name>.md
-      const namedMd = existsSync(join(itemPath, `${item}.md`))
-        ? join(itemPath, `${item}.md`)
-        : null
-      const mdFile = existsSync(join(itemPath, 'index.md'))
-        ? join(itemPath, 'index.md')
-        : namedMd
-
-      const desc = mdFile ? extractDescription(mdFile) : null
-      let scriptCount = 0
-      try {
-        scriptCount = readdirSync(itemPath).filter(
-          (f) =>
-            extname(f) === '.ts' ||
-            extname(f) === '.py' ||
-            extname(f) === '.sh',
-        ).length
-      } catch {}
-
-      let lastMod: string | null = null
-      try {
-        const all = readdirSync(itemPath)
-          .map((f) => statSync(join(itemPath, f)).mtimeMs)
-          .filter((m) => !Number.isNaN(m))
-        if (all.length) lastMod = new Date(Math.max(...all)).toISOString()
-      } catch {}
-
-      entries.push({
-        name: item,
-        environment,
-        description: desc,
-        path: itemPath,
-        userInvocable: desc !== null ? 1 : 0,
-        scriptCount,
-        lastModified: lastMod,
-      })
+      continue
     }
+
+    // Skill directory — look for index.md or <name>.md
+    const namedMdPath = join(itemPath, `${item.name}.md`)
+    const indexMdPath = join(itemPath, 'index.md')
+    const namedMdExists = await exists(namedMdPath)
+    const indexMdExists = await exists(indexMdPath)
+    // Preference order: index.md → <name>.md → none. Flattened from a
+    // nested ternary to satisfy biome/noNestedTernary.
+    let mdFile: string | null = null
+    if (indexMdExists) {
+      mdFile = indexMdPath
+    } else if (namedMdExists) {
+      mdFile = namedMdPath
+    }
+
+    const description = mdFile ? await extractDescription(mdFile) : null
+
+    const skillEntries = await listEntries(itemPath)
+    let scriptCount = 0
+    const mtimes: number[] = []
+    for (const entry of skillEntries) {
+      const entryStat = await stat(join(itemPath, entry.name))
+      if (!entryStat) continue
+      if (
+        !entryStat.isDirectory &&
+        (extname(entry.name) === '.ts' ||
+          extname(entry.name) === '.py' ||
+          extname(entry.name) === '.sh')
+      ) {
+        scriptCount++
+      }
+      if (!Number.isNaN(entryStat.mtimeMs)) {
+        mtimes.push(entryStat.mtimeMs)
+      }
+    }
+    const lastModified =
+      mtimes.length > 0 ? new Date(Math.max(...mtimes)).toISOString() : null
+
+    entries.push({
+      name: item.name,
+      environment,
+      description,
+      path: itemPath,
+      userInvocable: description !== null ? 1 : 0,
+      scriptCount,
+      lastModified,
+    })
   }
   return entries
 }
 
-export function syncSkills(db: Database): number {
+export async function syncSkills(db: Database): Promise<number> {
   const home = homedir()
   const sources: Array<{ dir: string; env: string }> = [
     { dir: join(home, '.claude', 'skills'), env: 'ide:global' },
@@ -133,7 +140,7 @@ export function syncSkills(db: Database): number {
 
   const all: SkillEntry[] = []
   for (const { dir, env } of sources) {
-    all.push(...scanSkillsDir(dir, env))
+    all.push(...(await scanSkillsDir(dir, env)))
   }
 
   execWrite(db, () => {
@@ -165,7 +172,7 @@ export function syncSkills(db: Database): number {
 // CLI entry
 if (import.meta.main) {
   const db = getDb()
-  const _n = syncSkills(db)
+  const _n = await syncSkills(db)
 
   process.exit(0)
 }

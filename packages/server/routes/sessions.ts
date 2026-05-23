@@ -789,7 +789,10 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       })
 
       while (Date.now() - startedAt < HARD_LIMIT_MS) {
-        const result = readSession(db, id, { offset: lastSent, limit: 500 })
+        const result = await readSession(db, id, {
+          offset: lastSent,
+          limit: 500,
+        })
         if (!result) {
           await stream.writeSSE({ event: 'error', data: 'session not found' })
           break
@@ -1062,7 +1065,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     return c.json({ session_id: id, subagents }, 200)
   })
 
-  app.openapi(getSubagentConversation, (c) => {
+  app.openapi(getSubagentConversation, async (c) => {
     const { id, agent_id } = c.req.valid('param')
     if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
     if (!AGENT_ID_RE.test(agent_id))
@@ -1075,7 +1078,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
       parent_session_id: id,
     })
     if (!row) return c.json({ error: 'subagent not found' }, 404)
-    const result = readSubagent(db, agent_id, {
+    const result = await readSubagent(db, agent_id, {
       from_ms: from ? Date.parse(from) : undefined,
       to_ms: to ? Date.parse(to) : undefined,
       limit,
@@ -1094,10 +1097,10 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
     )
   })
 
-  app.openapi(getSessionConversation, (c) => {
+  app.openapi(getSessionConversation, async (c) => {
     const { id } = c.req.valid('param')
     const { from, to, limit, offset } = c.req.valid('query')
-    const result = readSession(db, id, {
+    const result = await readSession(db, id, {
       from_ms: from ? Date.parse(from) : undefined,
       to_ms: to ? Date.parse(to) : undefined,
       limit,

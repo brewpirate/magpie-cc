@@ -11,10 +11,16 @@
  */
 
 import type { Database } from 'bun:sqlite'
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { listEntries, readBytes, stat } from '@helios/core/fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { config } from '../config'
+
+// Single decoder reused per parse for byte-range UTF-8 slicing. Uint8Array
+// has no `.toString('utf8', start, end)` (that's Buffer-specific), so
+// `new TextDecoder().decode(bytes.subarray(start, end))` is the replacement
+// for the per-line decode loop in parseChunk.
+const utf8Decoder = new TextDecoder()
 
 const PathRowSchema = z.object({ path: z.string() })
 const JsonlPathRowSchema = z.object({ jsonl_path: z.string() })
@@ -88,10 +94,10 @@ interface ReadOptions {
  * table (populated by sync) for fast lookup; falls back to a directory scan
  * if the session isn't in the table yet.
  */
-export function findSessionFile(
+export async function findSessionFile(
   db: Database,
   sessionId: string,
-): string | null {
+): Promise<string | null> {
   const raw = db
     .prepare(`SELECT path FROM jsonl_offsets WHERE session_id = ? LIMIT 1`)
     .get(sessionId)
@@ -102,21 +108,15 @@ export function findSessionFile(
 
   // Fallback: scan ~/.claude/projects/*/<session>.jsonl
   const root = config.claudeProjectsDir
-  let projects: string[]
-  try {
-    projects = readdirSync(root)
-  } catch {
-    return null
-  }
+  // listEntries returns [] on a missing root dir, matching the
+  // pre-migration readdirSync try/catch behavior.
+  const projects = await listEntries(root)
   const target = `${sessionId}.jsonl`
   for (const project of projects) {
-    try {
-      const candidate = join(root, project, target)
-      statSync(candidate)
-      return candidate
-    } catch {
-      /* keep looking */
-    }
+    const candidate = join(root, project.name, target)
+    const candidateStat = await stat(candidate)
+    if (candidateStat) return candidate
+    // null = missing, keep looking
   }
   return null
 }
@@ -169,7 +169,7 @@ function buildMinuteIndex(
  * `startByteOffset` for an append/tail.
  */
 function parseChunk(
-  bytes: Buffer,
+  bytes: Uint8Array,
   startEventIndex: number,
   startByteOffset: number,
 ): { events: ParsedEvent[]; nextOffset: number } {
@@ -182,7 +182,7 @@ function parseChunk(
   while (cursor < bytes.length) {
     const newlineAt = bytes.indexOf(0x0a, cursor) // '\n'
     if (newlineAt === -1) break // partial trailing line — skip until next read sees it complete
-    const line = bytes.toString('utf8', cursor, newlineAt)
+    const line = utf8Decoder.decode(bytes.subarray(cursor, newlineAt))
     const ev = parseLine(line, startByteOffset + cursor, eventIndex)
     if (ev) {
       events.push(ev)
@@ -199,22 +199,17 @@ function parseChunk(
  * by agent_id). The cache is keyed on filepath so they share invalidation
  * automatically.
  */
-function readByFilepath(
+async function readByFilepath(
   filepath: string,
   options: ReadOptions = {},
-): { events: ParsedEvent[]; total: number; filepath: string } | null {
-  let stat: ReturnType<typeof statSync>
-  try {
-    stat = statSync(filepath)
-  } catch (err) {
-    // Only treat "file does not exist" as a 404. Permission/IO errors should
-    // propagate so the route layer can return 5xx and signal a real fault.
-    if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null
-    throw err
-  }
+): Promise<{ events: ParsedEvent[]; total: number; filepath: string } | null> {
+  // The facade `stat` returns null on ENOENT and throws on other errors —
+  // exactly the 404 vs 5xx split this layer needs.
+  const fileStat = await stat(filepath)
+  if (fileStat === null) return null
 
-  const mtimeMs = stat.mtimeMs
-  const sizeBytes = stat.size
+  const mtimeMs = fileStat.mtimeMs
+  const sizeBytes = fileStat.size
   let entry = cache.get(filepath)
 
   if (entry && entry.mtime_ms === mtimeMs && entry.size_bytes === sizeBytes) {
@@ -225,7 +220,7 @@ function readByFilepath(
     entry.mtime_ms <= mtimeMs
   ) {
     // Tail-append: file grew, mtime moved forward
-    const fd = readFileSync(filepath)
+    const fd = await readBytes(filepath)
     const tailBytes = fd.subarray(entry.next_offset)
     const { events: tailEvents, nextOffset } = parseChunk(
       tailBytes,
@@ -239,7 +234,7 @@ function readByFilepath(
     entry.minute_index = buildMinuteIndex(entry.events)
   } else {
     // First read OR file rotated/shrank — full re-parse
-    const fd = readFileSync(filepath)
+    const fd = await readBytes(filepath)
     const { events, nextOffset } = parseChunk(fd, 0, 0)
     entry = {
       filepath,
@@ -280,14 +275,14 @@ function readByFilepath(
  * filtering. Cache-aware: full-parse on first hit, tail-append on subsequent
  * hits with advanced mtime.
  */
-export function readSession(
+export async function readSession(
   db: Database,
   sessionId: string,
   options: ReadOptions = {},
-): { events: ParsedEvent[]; total: number; filepath: string } | null {
-  const filepath = findSessionFile(db, sessionId)
+): Promise<{ events: ParsedEvent[]; total: number; filepath: string } | null> {
+  const filepath = await findSessionFile(db, sessionId)
   if (!filepath) return null
-  return readByFilepath(filepath, options)
+  return await readByFilepath(filepath, options)
 }
 
 /**
@@ -297,11 +292,11 @@ export function readSession(
  * so we cannot reuse `readSession(db, sessionId)` for them — agent_id is the
  * unique key.
  */
-export function readSubagent(
+export async function readSubagent(
   db: Database,
   agentId: string,
   options: ReadOptions = {},
-): { events: ParsedEvent[]; total: number; filepath: string } | null {
+): Promise<{ events: ParsedEvent[]; total: number; filepath: string } | null> {
   const raw = db
     .prepare(
       `SELECT jsonl_path FROM subagent_sessions WHERE agent_id = ? LIMIT 1`,
@@ -309,5 +304,5 @@ export function readSubagent(
     .get(agentId)
   if (!raw) return null
   const { jsonl_path } = JsonlPathRowSchema.parse(raw)
-  return readByFilepath(jsonl_path, options)
+  return await readByFilepath(jsonl_path, options)
 }
