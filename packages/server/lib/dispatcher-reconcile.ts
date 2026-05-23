@@ -1,7 +1,7 @@
 import type { Database } from 'bun:sqlite'
 import { createLogger } from '@helios/core'
 import { z } from 'zod'
-import { defineQuery } from 'zqlite'
+import { defineQuery, execWrite } from 'zqlite'
 import type { Dispatcher } from './dispatcher'
 
 const logger = createLogger('dispatcher-reconcile')
@@ -13,7 +13,19 @@ const logger = createLogger('dispatcher-reconcile')
  */
 const MAX_LOGGED_RECONCILED_IDS = 20
 
+/**
+ * Marker written to `output_summary` for rows reconciled by
+ * {@link reconcileRunningOrphans}. The exact string is part of the contract
+ * with operator tooling that distinguishes "task ran and failed" from "task
+ * stranded by a server restart".
+ */
+export const RUNNING_ORPHAN_MARKER = 'orphaned: server restarted mid-execution'
+
 const PendingTaskIdRowSchema = z.object({ task_id: z.string() })
+const RunningTaskRowSchema = z.object({
+  task_id: z.string(),
+  consecutive_failures: z.number().int(),
+})
 
 /**
  * Options for {@link reconcilePendingTasks}. Both fields are required: the
@@ -40,9 +52,9 @@ export interface ReconcilePendingTasksOpts {
  * server begins accepting requests so the queue reflects DB truth from the
  * first request.
  *
- * Scope is deliberately narrow: only `pending` orphans. Tasks stranded as
- * `running` after a mid-execution crash are a separate recovery problem
- * tracked elsewhere.
+ * Scope is deliberately narrow: only `pending` orphans.
+ * {@link reconcileRunningOrphans} handles the sibling failure mode where a
+ * task was mid-execution when the process died.
  *
  * @param opts.db - SQLite connection to read pending tasks from
  * @param opts.dispatcher - Dispatcher whose queue is reconciled against the DB
@@ -81,6 +93,99 @@ export function reconcilePendingTasks(opts: ReconcilePendingTasksOpts): number {
       'reconciled orphaned pending tasks on startup',
     )
   }
+
+  return reconciledIds.length
+}
+
+/**
+ * Options for {@link reconcileRunningOrphans}. Only `db` is required — the
+ * function transitions DB state and does not touch the dispatcher's queue,
+ * because the orphans are by definition tasks no live dispatcher knows about.
+ */
+export interface ReconcileRunningOrphansOpts {
+  db: Database
+}
+
+/**
+ * Reconcile tasks left in `status='running'` by a previous process crash.
+ *
+ * `spawnTask` flips a row to `running` and registers it in the dispatcher's
+ * in-memory `running` map. If the server crashes (SIGKILL, OOM, hard restart)
+ * before {@link onTaskExit} can transition the row to `completed`/`failed`,
+ * the row stays `running` forever — the child subprocess died with the
+ * server, and on restart the in-memory map is empty so nothing ever moves the
+ * row out of `running`. The dashboard shows a permanently-"running" task
+ * that isn't.
+ *
+ * **Policy: fail-and-let-the-operator-rerun.** Auto-rerun risks duplicate
+ * side effects (the original run may have partially completed before the
+ * crash — the whole reason approval→enqueue durability matters). Marking as
+ * `failed` is non-destructive: the existing rerun affordance in the dashboard
+ * lets the operator decide whether to re-dispatch, and `consecutive_failures`
+ * increments so existing throttling applies.
+ *
+ * Each reconciled row gets:
+ * - `status = 'failed'`
+ * - `ended_at = now()`
+ * - `output_summary = {@link RUNNING_ORPHAN_MARKER}` (operator tooling can
+ *   filter on this exact string to distinguish "the task ran and failed"
+ *   from "the task was stranded")
+ * - `consecutive_failures` incremented by 1
+ *
+ * Must run before the HTTP server accepts requests so the dashboard never
+ * shows the stranded-`running` state. Call after {@link reconcilePendingTasks}
+ * — order doesn't affect correctness since the two functions target disjoint
+ * statuses, but the audit log reads more naturally with pending recovery
+ * first (the happy path) then orphan reconciliation (the crash recovery).
+ *
+ * @param opts.db - SQLite connection to reconcile against
+ * @returns Count of rows transitioned to `failed`
+ */
+export function reconcileRunningOrphans(
+  opts: ReconcileRunningOrphansOpts,
+): number {
+  const { db } = opts
+
+  const findRunningTasks = defineQuery({
+    db,
+    params: z.object({}),
+    result: RunningTaskRowSchema,
+    sql: "SELECT task_id, consecutive_failures FROM ops_tasks WHERE status='running' ORDER BY created_at ASC",
+  })
+
+  const runningRows = findRunningTasks.all({})
+  if (runningRows.length === 0) return 0
+
+  const reconciledIds: string[] = []
+  execWrite(db, () => {
+    const statement = db.prepare(`
+      UPDATE ops_tasks
+      SET status='failed',
+          ended_at=?,
+          output_summary=?,
+          consecutive_failures=?
+      WHERE task_id=? AND status='running'
+    `)
+    const endedAt = new Date().toISOString()
+    for (const row of runningRows) {
+      statement.run(
+        endedAt,
+        RUNNING_ORPHAN_MARKER,
+        row.consecutive_failures + 1,
+        row.task_id,
+      )
+      reconciledIds.push(row.task_id)
+    }
+  })
+
+  logger.warn(
+    {
+      reconciled: reconciledIds.length,
+      taskIds: reconciledIds.slice(0, MAX_LOGGED_RECONCILED_IDS),
+      truncated: reconciledIds.length > MAX_LOGGED_RECONCILED_IDS,
+    },
+    'reconciled orphaned running tasks on startup',
+  )
 
   return reconciledIds.length
 }
