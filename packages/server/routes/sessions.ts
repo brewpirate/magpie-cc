@@ -355,8 +355,8 @@ const getSubagentConversation = createRoute({
   request: {
     params: z.object({ id: z.string(), agent_id: z.string() }),
     query: z.object({
-      from: z.string().datetime().optional(),
-      to: z.string().datetime().optional(),
+      from: z.iso.datetime().optional(),
+      to: z.iso.datetime().optional(),
       limit: z.coerce.number().int().min(1).max(5000).optional().default(2000),
       offset: z.coerce.number().int().min(0).optional().default(0),
     }),

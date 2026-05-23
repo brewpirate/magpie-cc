@@ -25,8 +25,8 @@ const MAX_WINDOW_SECONDS = 366 * DAY_SECONDS
 export const RangeQuerySchema = z
   .object({
     range: z.enum(['today', '24h', '7d', '30d', 'all']).optional(),
-    from: z.string().datetime().optional(),
-    to: z.string().datetime().optional(),
+    from: z.iso.datetime().optional(),
+    to: z.iso.datetime().optional(),
   })
   .refine((q) => !((q.from && !q.to) || (q.to && !q.from)), {
     error: 'from and to must be provided together',

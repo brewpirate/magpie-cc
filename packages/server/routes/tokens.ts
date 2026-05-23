@@ -92,8 +92,8 @@ const ToolValueRowSchema = z.object({
 // Flat object (not ZodIntersection) so hono/zod-openapi accepts it as RouteParameter.
 const TokensQ = z.object({
   range: z.enum(['today', '24h', '7d', '30d']).optional(),
-  from: z.string().datetime().optional(),
-  to: z.string().datetime().optional(),
+  from: z.iso.datetime().optional(),
+  to: z.iso.datetime().optional(),
   cwd: z.string().optional(),
 })
 
