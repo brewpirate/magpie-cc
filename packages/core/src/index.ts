@@ -137,6 +137,15 @@ export {
 export { nextFireAt, parseCron } from './utils/cron'
 export { errorMessage } from './utils/errors'
 
+// Filesystem facade — server-only. Import via the sub-path:
+//
+//   import { readFile, writeFile, exists } from '@helios/core/fs'
+//
+// NOT re-exported from this main entry: the facade imports `Bun.Glob`
+// and `node:fs/promises.mkdir`, which would land in the dashboard
+// bundle if exposed here (tree-shaking doesn't reliably drop them).
+// See `packages/core/src/fs/index.ts` for the full API + rationale.
+
 // DB row schemas — storage shape, per-table. Source of truth for CREATE TABLE
 // DDL (via `zqlite.zodToSqliteDDL`) and for `defineQuery` result typing in
 // server code. API-shape domain schemas (e.g. `SessionSchema`, `TaskSchema`)

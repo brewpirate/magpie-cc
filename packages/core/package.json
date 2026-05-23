@@ -7,7 +7,8 @@
     "zqlite": "workspace:*"
   },
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./fs": "./src/fs/index.ts"
   },
   "private": true,
   "type": "module"
