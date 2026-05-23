@@ -2,55 +2,106 @@
 paths:
   - "packages/server/**/*.ts"
 trigger_phrase:
-  haiku: "bun native file api rules"
-  opus: "bun over node fs migration"
-  sonnet: "prefer bun over node fs"
+  haiku: "filesystem facade no node fs imports"
+  opus: "use helios core fs facade no node fs"
+  sonnet: "use facade not node fs"
 ---
 
-# Bun Native APIs
+# Filesystem Access via the Facade
 
 ## Enforcement
 
-- review-only — "prefer Bun.file over node:fs in new code", `node:` allowlist
-- Future candidate for `biome:noRestrictedImports` once the path-pattern config lands (deferred follow-up #204).
+- review-only — "no `node:fs` or `node:fs/promises` imports outside the facade and build scripts"
+- Future candidate for `biome:noRestrictedImports` once the path-pattern config lands (deferred follow-up #204). The allow-list will include `packages/core/src/fs/index.ts`, build scripts, and test files.
 
-## Rule: Use Bun APIs for File Operations in New Code
+## Rule: Use `@helios/core/fs` for All Filesystem Operations
 
-New code must use Bun's native file APIs instead of `node:fs`:
+Every filesystem operation in production code goes through the
+`@helios/core/fs` facade. Direct imports of `node:fs` or
+`node:fs/promises` are not allowed outside the facade itself, build
+tooling, and test setup.
 
 ```typescript
-// WRONG — node:fs
+// WRONG — direct node:fs
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 const content = readFileSync(path, 'utf-8')
 writeFileSync(path, content)
 if (existsSync(path)) { ... }
 
-// CORRECT — Bun native
-const content = await Bun.file(path).text()
-await Bun.write(path, content)
-if (await Bun.file(path).exists()) { ... }
+// WRONG — even one direct import "for one thing"
+import { renameSync } from 'node:fs'
+renameSync(tmp, real)
+
+// CORRECT — facade only
+import {
+  readFileSync,
+  writeFileSync,
+  existsSync,
+  renameFileSync,
+} from '@helios/core/fs'
+const content = readFileSync(path)
+writeFileSync(path, content)
+if (existsSync(path)) { ... }
+renameFileSync(tmp, real)
 ```
 
-## When This Applies
+## Why
 
-- **New files**: Always use Bun native APIs
-- **Existing files**: Use `node:fs` if that's what the file already uses — don't mix patterns within a file
-- **Significant rewrites**: If you're rewriting most of a file, migrate its file ops to Bun native
+The facade is the single seam between the codebase and the underlying
+filesystem runtime. Two recent migrations (#215 `node:fs` → Bun-native;
+#220 facade scaffold) showed that letting `node:fs` sprawl across N
+callers means every future swap touches N files. Centralising the
+imports means the next migration (Bun ships sync APIs, we move off Bun,
+etc.) touches one file.
 
-## Acceptable node: Imports
+See `feedback_isolate_dependency_boundaries` memory.
 
-- `node:path` — Bun has no native replacement; `resolve`, `join`, `basename`, `dirname`, `relative` are all fine
-- `node:child_process` — only for `execFileSync` in startup-only checks (see `async-patterns.md`)
+## What the Facade Covers
 
-## Bun-Specific APIs to Prefer
+Anything filesystem-related. Read the facade module header at
+`packages/core/src/fs/index.ts` for the full op map. Highlights:
 
-| Operation | Bun API | node: equivalent |
-|-----------|---------|-----------------|
-| Read file | `Bun.file(path).text()` | `readFileSync(path, 'utf-8')` |
-| Read JSON | `Bun.file(path).json()` | `JSON.parse(readFileSync(...))` |
-| Write file | `Bun.write(path, content)` | `writeFileSync(path, content)` |
-| File exists | `Bun.file(path).exists()` | `existsSync(path)` |
-| File size | `Bun.file(path).size` | `statSync(path).size` |
-| Glob scan | `new Glob(pattern).scanSync()` | `glob` package |
-| Subprocess | `Bun.spawn(['cmd', arg])` | `child_process.exec` |
-| Test runner | `bun:test` | Jest / Vitest |
+| Need | Facade op |
+|---|---|
+| Read text | `readFile` / `readFileSync` |
+| Read bytes | `readBytes` / `readBytesSync` |
+| Read range of bytes (tail / seek) | `readBytesRange` / `readBytesRangeSync` |
+| Write text | `writeFile` / `writeFileSync` |
+| Write bytes | `writeBytes` / `writeBytesSync` |
+| Atomic concurrent append | `appendFileSync` (sync only — atomicity is a sync-syscall property) |
+| Non-atomic append | `appendFile` (async, single-writer paths only) |
+| Copy file | `copyFile` |
+| Atomic rename | `renameFile` / `renameFileSync` |
+| Set file mode | `chmodFile` |
+| Delete file | `unlink` |
+| File exists | `exists` / `existsSync` |
+| Size only | `fileSize` |
+| Mtime only | `lastModifiedMs` |
+| Combined stat (mtime+size+isDir, ENOENT-aware) | `stat` / `statSync` |
+| Recursive mkdir | `ensureDir` / `ensureDirSync` |
+| Glob scan | `globFiles` |
+| Directory list with entry types | `listEntries` / `listEntriesSync` |
+
+## Sync vs Async
+
+- **Async by default.** Most callers are inside route handlers, lib
+  functions, or sync loops that can use `await`.
+- **Sync variants for module-init paths.** `db.ts` runs at import time;
+  `index.ts` startup checks run before the server starts; these use
+  `*Sync` variants.
+- **Sync `appendFileSync` for atomic appenders.** `O_APPEND`'s atomicity
+  is a sync-syscall property — async wrappers cannot provide it. The
+  dispatcher queue, diary, and OTEL debug sink use `appendFileSync` on
+  purpose.
+
+## Acceptable `node:` Imports
+
+- `node:path` — Bun has no native replacement; `resolve`, `join`,
+  `basename`, `dirname`, `relative` are all fine
+- `node:os` — `homedir`, `tmpdir`, etc.
+- `node:child_process` — for subprocess primitives the facade doesn't
+  cover
+- Tests — `node:fs` is fine for test setup (e.g. `chmodSync` to test
+  EACCES paths); production rule does not apply to `packages/*/tests/`
+- Build scripts — `dashboard/scripts/build*.ts` may use `node:fs/promises`
+  for build-output operations
