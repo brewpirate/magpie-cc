@@ -17,6 +17,11 @@ import { createInsertSchema, zodToSqliteDDL } from 'zqlite'
  * a specific event (S6 plan-mode-no-exit, S7 task-reminder, S20
  * rare-command), `anchor_uuid` is the empty string so the primary key stays
  * uniform.
+ *
+ * The composite PK `(session_id, signal_kind, anchor_uuid)` is the
+ * load-bearing contract: one judgment per (kind, anchor). The struggle
+ * engine collapses duplicate fires to match this shape — see
+ * `computeStruggleScore` in `../../struggle.ts`.
  */
 export const SignalLabelJudgmentSchema = z.enum([
   'correct',

@@ -818,7 +818,7 @@ export function computeStruggleScore(
     'task-reminder': 0,
     'rare-command': 0,
   }
-  const all: StruggleSignalEvent[] = [
+  const raw: StruggleSignalEvent[] = [
     ...detectDuplicateTools(events),
     ...detectOutputCollapse(events),
     ...detectStderrRetry(events),
@@ -828,6 +828,22 @@ export function computeStruggleScore(
     ...detectTaskReminder(events),
     ...detectRareCommand(events),
   ]
+
+  // Match the `signal_labels (session_id, signal_kind, anchor_uuid)` PK
+  // contract — one fire per (kind, anchor). Claude Code's JSONL transcript
+  // re-writes events with the same uuid across resume/compact (different
+  // `promptId`, same `uuid`); without this collapse step the detectors
+  // would emit N fires for the same anchor and the labels table could only
+  // judge one of them.
+  const seen = new Set<string>()
+  const all: StruggleSignalEvent[] = []
+  for (const signal of raw) {
+    const key = `${signal.kind}\0${signal.uuid ?? ''}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    all.push(signal)
+  }
+
   for (const signal of all) byKind[signal.kind] += 1
   let total = 0
   for (const kind of Object.keys(byKind) as StruggleSignalKind[]) {
