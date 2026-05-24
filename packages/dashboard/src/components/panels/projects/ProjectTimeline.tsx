@@ -1,3 +1,4 @@
+import type React from 'react'
 import {
   Bar,
   BarChart,
@@ -49,7 +50,7 @@ function ChartTooltipContent({
   active?: boolean
   payload?: Array<{ value?: number; dataKey?: string }>
   label?: string
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
   return (
@@ -98,7 +99,7 @@ export function ProjectTimeline({
 }: {
   hash: string
   range: string
-}) {
+}): React.ReactElement {
   const { data, isLoading } = useProjectTimeline(hash, range)
   if (isLoading) return <SkeletonCard />
 

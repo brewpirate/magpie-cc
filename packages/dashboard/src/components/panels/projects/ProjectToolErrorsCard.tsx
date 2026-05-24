@@ -1,10 +1,11 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useProjectToolErrors } from '@/hooks/useQueries'
 import { shortenToolName } from '@/lib/format'
-import { errorRateTone } from '@/lib/tone'
 import type { ProjectToolErrorRow } from '@/lib/schemas'
+import { errorRateTone } from '@/lib/tone'
 
 /**
  * Tools ranked by error count for this project. A rarely-used tool with a
@@ -17,7 +18,7 @@ export function ProjectToolErrorsCard({
 }: {
   hash: string
   range: string
-}) {
+}): React.ReactElement {
   const { data, isLoading } = useProjectToolErrors(hash, range)
   if (isLoading) return <SkeletonCard />
 

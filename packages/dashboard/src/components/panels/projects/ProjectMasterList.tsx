@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import type React from 'react'
 import { useState } from 'react'
 import { Input } from '@/components/ui/Input'
 import { SkeletonCard } from '@/components/ui/Skeleton'
@@ -37,7 +38,7 @@ function ProjectRow({
   range: ProjectRange
   sort: SortKey
   onSelect?: () => void
-}) {
+}): React.ReactElement {
   const displayCwd =
     project.display_cwd === '(no cwd)'
       ? project.display_cwd
@@ -102,7 +103,7 @@ export function ProjectMasterList({
   /** Called when a project row link is clicked — used by the picker modal to
    * close itself before the route transition. */
   onSelect?: () => void
-}) {
+}): React.ReactElement {
   const [search, setSearch] = useState('')
   const { data, isLoading } = useProjects(range, sort)
 
@@ -119,7 +120,9 @@ export function ProjectMasterList({
         <Input
           type="text"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+            setSearch(e.target.value)
+          }
           placeholder="Filter projects…"
           className="text-xs"
         />

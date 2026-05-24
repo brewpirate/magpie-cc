@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
@@ -16,7 +17,7 @@ export function ProjectSubagentsCard({
 }: {
   hash: string
   range: string
-}) {
+}): React.ReactElement {
   const { data, isLoading } = useProjectSubagents(hash, range)
   if (isLoading) return <SkeletonCard />
 

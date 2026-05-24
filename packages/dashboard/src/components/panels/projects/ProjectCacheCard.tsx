@@ -1,3 +1,4 @@
+import type React from 'react'
 import {
   Area,
   AreaChart,
@@ -28,7 +29,7 @@ function SparkTooltip({
 }: {
   active?: boolean
   payload?: Array<{ payload?: CacheDailyRow }>
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const row = payload[0]?.payload
   if (!row) return null
@@ -59,7 +60,7 @@ export function ProjectCacheCard({
 }: {
   hash: string
   range: string
-}) {
+}): React.ReactElement {
   const { data, isLoading } = useProjectCache(hash, range)
   if (isLoading) return <SkeletonCard />
 
