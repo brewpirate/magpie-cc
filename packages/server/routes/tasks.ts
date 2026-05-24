@@ -201,7 +201,7 @@ const deleteTask = createRoute({
   },
 })
 
-export function tasksRouter(db: Database, dispatcher: Dispatcher) {
+export function tasksRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const findTaskStatus = defineQuery({

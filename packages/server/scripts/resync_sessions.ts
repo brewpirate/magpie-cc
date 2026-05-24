@@ -30,7 +30,7 @@ execWrite(db, () => {
   db.prepare('UPDATE sessions SET ended_at = NULL').run()
 })
 
-const result = await syncSessions(db)
+const result: Awaited<ReturnType<typeof syncSessions>> = await syncSessions(db)
 
 console.log(
   JSON.stringify(
@@ -45,12 +45,12 @@ console.log(
   ),
 )
 
-const endedCount = (
+const endedCount: number = (
   db
     .prepare('SELECT COUNT(*) AS n FROM sessions WHERE ended_at IS NOT NULL')
     .get() as { n: number }
 ).n
-const lastEventCount = (
+const lastEventCount: number = (
   db
     .prepare(
       'SELECT COUNT(*) AS n FROM sessions WHERE last_event_ts IS NOT NULL',

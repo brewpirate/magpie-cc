@@ -443,7 +443,7 @@ const EditMissesSessionRowSchema = z.object({
   failure_count: z.number().int(),
 })
 
-export function observabilityRouter(db: Database) {
+export function observabilityRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(getTokens, (c) => {
