@@ -7,8 +7,15 @@
 // Scoped per-package via `overrides` in biome.json; widen the glob as each
 // package is swept clean (the ratchet).
 //
-// Allowlist: edit the `not $name <: or { … }` sets below. Single-char counters
-// (i/j/k/n) are exempt per naming-and-style.md (numeric loop counters).
+// The abbreviation set is ported from eslint-plugin-unicorn's prevent-
+// abbreviations dictionary, MINUS this project's sanctioned conventions:
+// `err` (catch binding), `db` (DI injectable), `opts` (options objects),
+// `prev`/`props`/`prop`/`ref`/`refs` (React/TanStack idioms), and the
+// ambiguous/high-false-positive `args`/`params`/`fn`/`env`/`dev`/`prod`/`def`/
+// `rel`. Single letters (`e`/`i`/`j`) are handled by the single-char rule.
+//
+// Allowlist: edit the `not $name <: or { … }` set. Numeric loop counters
+// (i/j/k/n), `_`, and zod's `z` are exempt.
 engine biome(1.0)
 language js(typescript, jsx)
 
@@ -27,30 +34,64 @@ or {
   },
   JsIdentifierBinding() as $name where {
     $name <: or {
+      r"^acc$",
+      r"^amt$",
+      r"^arr$",
+      r"^attr$",
+      r"^attrs$",
+      r"^attType$",
+      r"^btn$",
+      r"^cb$",
       r"^cfg$",
+      r"^cnt$",
+      r"^conf$",
       r"^ctx$",
+      r"^cur$",
+      r"^curr$",
+      r"^dest$",
+      r"^dir$",
+      r"^dirs$",
+      r"^dist$",
+      r"^doc$",
+      r"^docs$",
+      r"^dst$",
+      r"^el$",
+      r"^elem$",
+      r"^elems$",
+      r"^ev$",
+      r"^evt$",
+      r"^ext$",
+      r"^exts$",
+      r"^func$",
+      r"^hdr$",
+      r"^idx$",
+      r"^len$",
+      r"^lib$",
+      r"^mod$",
+      r"^msg$",
+      r"^num$",
+      r"^obj$",
+      r"^pkg$",
+      r"^qs$",
+      r"^qty$",
       r"^req$",
       r"^res$",
-      r"^msg$",
-      r"^cb$",
-      r"^idx$",
-      r"^el$",
-      r"^btn$",
-      r"^evt$",
-      r"^sig$",
+      r"^ret$",
+      r"^retval$",
+      r"^sep$",
+      r"^src$",
+      r"^stdDev$",
+      r"^str$",
+      r"^tbl$",
+      r"^temp$",
+      r"^tit$",
       r"^tmp$",
-      r"^arr$",
-      r"^obj$",
-      r"^hdr$",
-      r"^qs$",
-      r"^cnt$",
-      r"^attr$",
       r"^ts$",
-      r"^len$",
-      r"^amt$",
-      r"^qty$",
-      r"^dest$",
-      r"^attType$"
+      r"^util$",
+      r"^utils$",
+      r"^val$",
+      r"^vars$",
+      r"^ver$"
     },
     register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="warn")
   }
