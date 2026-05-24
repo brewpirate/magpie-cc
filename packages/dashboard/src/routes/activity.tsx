@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import type React from 'react'
 import { useEffect } from 'react'
 import { ChartsStrip } from '@/components/panels/activity/ChartsStrip'
 import { HeatmapGrid } from '@/components/panels/activity/HeatmapGrid'
@@ -28,7 +29,7 @@ export const Route = createFileRoute('/activity')({
   component: ActivityPage,
 })
 
-function ActivityPage() {
+function ActivityPage(): React.ReactElement {
   const { range, tab } = Route.useSearch()
   const navigate = useNavigate({ from: '/activity' })
 
@@ -36,18 +37,26 @@ function ActivityPage() {
     setPersistedRange(range)
   }, [range])
 
-  const setRange = (next: { range: Range } | { from: string; to: string }) => {
+  const setRange = (
+    next: { range: Range } | { from: string; to: string },
+  ): void => {
     if ('range' in next) {
-      navigate({ search: (prev) => ({ ...prev, range: next.range }) }).catch(
-        () => {},
-      )
+      navigate({
+        search: (prev: { range: Range; tab: Tab }) => ({
+          ...prev,
+          range: next.range,
+        }),
+      }).catch(() => {})
     }
   }
 
-  const setTab = (next: string) => {
-    navigate({ search: (prev) => ({ ...prev, tab: next as Tab }) }).catch(
-      () => {},
-    )
+  const setTab = (next: string): void => {
+    navigate({
+      search: (prev: { range: Range; tab: Tab }) => ({
+        ...prev,
+        tab: next as Tab,
+      }),
+    }).catch(() => {})
   }
 
   return (

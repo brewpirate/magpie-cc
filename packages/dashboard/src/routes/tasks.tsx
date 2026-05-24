@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import type React from 'react'
 import { DecisionLatencyCard } from '@/components/panels/command/DecisionLatencyCard'
 import { DecisionsCard } from '@/components/panels/command/DecisionsCard'
 import { EmergencyStopBanner } from '@/components/panels/command/EmergencyStopBanner'
@@ -10,7 +11,7 @@ export const Route = createFileRoute('/tasks')({
   component: TasksPage,
 })
 
-function TasksPage() {
+function TasksPage(): React.ReactElement {
   return (
     <div className="space-y-4">
       <EmergencyStopBanner />

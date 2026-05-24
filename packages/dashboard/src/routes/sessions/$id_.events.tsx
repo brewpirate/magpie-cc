@@ -2,6 +2,7 @@ import { errorMessage } from '@helios/core'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
+import type React from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { ConversationPane } from '@/components/panels/sessions/ConversationPane'
 import {
@@ -25,7 +26,7 @@ export const Route = createFileRoute('/sessions/$id_/events')({
  * fetch, so navigating between the two doesn't refetch — React Query reuses
  * the cached events. The SSE connection only opens while this page is mounted.
  */
-function SessionEventsPage() {
+function SessionEventsPage(): React.ReactElement {
   const { id } = Route.useParams()
   const queryClient = useQueryClient()
   const [liveState, setLiveState] = useState<LiveState>('off')
@@ -90,7 +91,7 @@ function SessionEventsPage() {
       if (eventSource.readyState === EventSource.CLOSED) setLiveState('off')
     })
 
-    return () => {
+    return (): void => {
       eventSource.close()
       setLiveState('off')
     }
@@ -171,7 +172,7 @@ function EventsBody({
   onBrushChange,
   mode,
   onModeChange,
-}: EventsBodyProps) {
+}: EventsBodyProps): React.ReactElement | null {
   const visibleEvents = useMemo(() => {
     if (!brushRange) return events
     return events.slice(brushRange.start, brushRange.end + 1)
@@ -186,7 +187,7 @@ function EventsBody({
         onBrushChange={onBrushChange}
         mode={mode}
         onModeChange={onModeChange}
-        onOpenAgent={() => {
+        onOpenAgent={(): void => {
           /* lanes-mode click is a no-op on this page — the overview owns
              the subagent drawer */
         }}
@@ -199,7 +200,7 @@ function EventsBody({
           </span>
           <button
             type="button"
-            onClick={() => onBrushChange(null)}
+            onClick={(): void => onBrushChange(null)}
             className="text-primary/80 transition-colors hover:text-primary"
           >
             reset
@@ -214,7 +215,11 @@ function EventsBody({
   )
 }
 
-function LiveIndicator({ state }: { state: LiveState }) {
+function LiveIndicator({
+  state,
+}: {
+  state: LiveState
+}): React.ReactElement | null {
   if (state === 'off') return null
   let label = 'idle'
   if (state === 'connecting') label = 'connecting'

@@ -1,10 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { ChevronDown, ChevronRight } from 'lucide-react'
+import type React from 'react'
 import { useEffect, useState } from 'react'
-import { Card } from '@/components/ui/Card'
 import { ProjectCacheCard } from '@/components/panels/projects/ProjectCacheCard'
-import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
-import { lastProjectHash, projectMemoryOpen } from '@/lib/storage-keys'
 import { ProjectHeader } from '@/components/panels/projects/ProjectHeader'
 import { ProjectKpiStrip } from '@/components/panels/projects/ProjectKpiStrip'
 import { ProjectMemoryCard } from '@/components/panels/projects/ProjectMemoryCard'
@@ -15,7 +13,10 @@ import { ProjectTimeline } from '@/components/panels/projects/ProjectTimeline'
 import { ProjectTokenTrendCard } from '@/components/panels/projects/ProjectTokenTrendCard'
 import { ProjectToolErrorsCard } from '@/components/panels/projects/ProjectToolErrorsCard'
 import { ProjectToolsCard } from '@/components/panels/projects/ProjectToolsCard'
+import { Card } from '@/components/ui/Card'
 import { SectionLabel } from '@/components/ui/SectionLabel'
+import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
+import { lastProjectHash, projectMemoryOpen } from '@/lib/storage-keys'
 
 type ProjectRange = 'today' | '24h' | '7d' | '30d' | 'all'
 type SortKey = 'recent' | 'tokens' | 'cost' | 'errors' | 'sessions'
@@ -41,7 +42,7 @@ export const Route = createFileRoute('/projects/$hash')({
   component: ProjectDetailPage,
 })
 
-function ProjectDetailPage() {
+function ProjectDetailPage(): React.ReactElement {
   const { range } = Route.useSearch()
   const { hash } = Route.useParams()
 
@@ -64,7 +65,7 @@ function ProjectDetailPage() {
   const [memoryOpen, setMemoryOpen] = useState<boolean>(
     () => projectMemoryOpen.get() ?? false,
   )
-  function toggleMemory() {
+  function toggleMemory(): void {
     setMemoryOpen((prev) => {
       const next = !prev
       projectMemoryOpen.set(next)

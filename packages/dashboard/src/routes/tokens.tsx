@@ -1,20 +1,21 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
+import type React from 'react'
 import { useEffect } from 'react'
-import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
 import { CompactionCliffPanel } from '@/components/panels/tokens/CompactionCliffPanel'
 import { CostByOutcomePanel } from '@/components/panels/tokens/CostByOutcomePanel'
-import { NestedTreemapCard } from '@/components/panels/tokens/NestedTreemapCard'
 import { EffectiveVsRawPanel } from '@/components/panels/tokens/EffectiveVsRawPanel'
+import { NestedTreemapCard } from '@/components/panels/tokens/NestedTreemapCard'
 import { PromptDistributionChart } from '@/components/panels/tokens/PromptDistributionChart'
 import { TokensByModel } from '@/components/panels/tokens/TokensByModel'
-import { TokensByToolPanel } from '@/components/panels/tokens/TokensByToolPanel'
 import { TokensByProject } from '@/components/panels/tokens/TokensByProject'
+import { TokensByToolPanel } from '@/components/panels/tokens/TokensByToolPanel'
 import { TokensKpiStrip } from '@/components/panels/tokens/TokensKpiStrip'
 import { TokensTimeline } from '@/components/panels/tokens/TokensTimeline'
 import { TopSessionsTable } from '@/components/panels/tokens/TopSessionsTable'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import type { TokensQuery } from '@/lib/api'
+import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
 interface TokensPageSearch {
   range?: 'today' | '24h' | '7d' | '30d'
@@ -64,7 +65,7 @@ export const Route = createFileRoute('/tokens')({
   },
 })
 
-function TokensPage() {
+function TokensPage(): React.ReactElement {
   const search = useSearch({ from: '/tokens' }) as TokensPageSearch
   const navigate = useNavigate({ from: '/tokens' })
   const query = searchToQuery(search)
@@ -75,7 +76,7 @@ function TokensPage() {
     if ('range' in query) setPersistedRange(query.range)
   }, [query])
 
-  const setQuery = (next: TokensQuery) => {
+  const setQuery = (next: TokensQuery): void => {
     const nextSearch: TokensPageSearch = {}
     if ('range' in next) nextSearch.range = next.range
     else {
@@ -101,7 +102,7 @@ function TokensPage() {
         value={query}
         onChange={setQuery}
         cwdFilter={search.cwd}
-        onClearCwd={() => {
+        onClearCwd={(): void => {
           const { cwd: _drop, ...rest } = search
           navigate({ search: rest })
         }}
@@ -127,13 +128,15 @@ function TokensPage() {
         {!search.cwd && (
           <TokensByProject
             query={query}
-            onSelectCwd={(cwd) => navigate({ search: { ...search, cwd } })}
+            onSelectCwd={(cwd: string) =>
+              navigate({ search: { ...search, cwd } })
+            }
           />
         )}
       </div>
       <NestedTreemapCard
         query={query}
-        onSelectCwd={(cwd) => navigate({ search: { ...search, cwd } })}
+        onSelectCwd={(cwd: string) => navigate({ search: { ...search, cwd } })}
       />
       <TopSessionsTable query={query} />
       <TokensByToolPanel query={query} />

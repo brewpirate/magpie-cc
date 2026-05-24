@@ -1,5 +1,6 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import { FolderOpen } from 'lucide-react'
+import type React from 'react'
 import { useEffect } from 'react'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useProjects } from '@/hooks/useQueries'
@@ -15,7 +16,7 @@ export const Route = createFileRoute('/projects/')({
  * list, otherwise falls back to the most-recently-active one. Empty state
  * only when the user has never run a session.
  */
-function ProjectsIndex() {
+function ProjectsIndex(): React.ReactElement {
   const { range, sort } = useSearch({ from: '/projects' })
   const navigate = useNavigate()
   const { data, isLoading } = useProjects(range, sort)
