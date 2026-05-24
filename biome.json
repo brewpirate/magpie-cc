@@ -115,7 +115,8 @@
     },
     {
       "includes": [
-        "packages/core/src/**"
+        "packages/core/src/**",
+        "packages/zqlite/src/**"
       ],
       "plugins": [
         ".biome-plugins/naming.grit"

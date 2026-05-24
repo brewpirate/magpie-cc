@@ -54,7 +54,9 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
     .get() as { v: number | null } | null
   const current = versionResult?.v ?? 0
 
-  const sorted = [...migrations].sort((a, b) => a.version - b.version)
+  const sorted = [...migrations].sort(
+    (first, second) => first.version - second.version,
+  )
   let previous: Migration | undefined
   for (const migration of sorted) {
     if (previous && migration.version === previous.version) {
