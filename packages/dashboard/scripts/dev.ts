@@ -1,12 +1,13 @@
 /// <reference types="bun" />
 // @ts-expect-error — Bun resolves HTML imports for fullstack routes; tsc lacks declaration
-import indexHtml from '../index.html'
+
 import * as nodeHttp from 'node:http'
+import indexHtml from '../index.html'
 
 const rootDir = new URL('..', import.meta.url).pathname.replace(/\/$/, '')
 const DEV_PORT = 5173
 const API_ORIGIN = 'http://127.0.0.1:8765'
-const BUN_EXECUTABLE = process.execPath
+const BUN_EXECUTABLE: string = process.execPath
 
 console.log('[dev] Generating routes...')
 const generateProc = Bun.spawn([BUN_EXECUTABLE, 'x', 'tsr', 'generate'], {
@@ -38,14 +39,14 @@ function proxySSE(request: Request): Promise<Response> {
       },
       (nodeResponse) => {
         const stream = new ReadableStream({
-          start(controller) {
+          start(controller: ReadableStreamDefaultController): void {
             nodeResponse.on('data', (chunk: Buffer) =>
               controller.enqueue(chunk),
             )
             nodeResponse.on('end', () => controller.close())
             nodeResponse.on('error', (error) => controller.error(error))
           },
-          cancel() {
+          cancel(): void {
             nodeResponse.destroy()
           },
         })

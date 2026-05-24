@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import type React from 'react'
 import { useEffect } from 'react'
 import { AccountSwitcherCard } from '@/components/panels/command/AccountSwitcherCard'
 import { AgentFanoutCard } from '@/components/panels/command/AgentFanoutCard'
@@ -10,15 +11,15 @@ import { EditAcceptanceCard } from '@/components/panels/command/EditAcceptanceCa
 import { HookActivityCard } from '@/components/panels/command/HookActivityCard'
 import { KpiRow } from '@/components/panels/command/KpiRow'
 import { LiveSessionsCard } from '@/components/panels/command/LiveSessionsCard'
-import { CleanRunTile } from '@/components/panels/main/CleanRunTile'
-import { HighestTokensTile } from '@/components/panels/main/HighestTokensTile'
-import { LongestSessionTile } from '@/components/panels/main/LongestSessionTile'
 import { PressurePanel } from '@/components/panels/command/PressurePanel'
 import { ProductivityCard } from '@/components/panels/command/ProductivityCard'
 import { ProjectBreakdownCard } from '@/components/panels/command/ProjectBreakdownCard'
 import { SessionOutcomesCard } from '@/components/panels/command/SessionOutcomesCard'
 import { SystemHealthStrip } from '@/components/panels/command/SystemHealthStrip'
 import { ToolLatencyCard } from '@/components/panels/command/ToolLatencyCard'
+import { CleanRunTile } from '@/components/panels/main/CleanRunTile'
+import { HighestTokensTile } from '@/components/panels/main/HighestTokensTile'
+import { LongestSessionTile } from '@/components/panels/main/LongestSessionTile'
 import { TokensTimeline } from '@/components/panels/tokens/TokensTimeline'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { SectionLabel } from '@/components/ui/SectionLabel'
@@ -38,7 +39,7 @@ export const Route = createFileRoute('/')({
   component: CommandPage,
 })
 
-function CommandPage() {
+function CommandPage(): React.ReactElement {
   const { range } = Route.useSearch()
   const navigate = useNavigate({ from: '/' })
 
@@ -47,7 +48,7 @@ function CommandPage() {
     setPersistedRange(range)
   }, [range])
 
-  const onRangeChange = (next: TokensQuery) => {
+  const onRangeChange = (next: TokensQuery): void => {
     if ('range' in next) {
       navigate({ search: { range: next.range } }).catch(() => {})
     }

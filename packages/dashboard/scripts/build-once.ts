@@ -1,11 +1,11 @@
-import tailwindPlugin from 'bun-plugin-tailwind'
 import { cp } from 'node:fs/promises'
 import { resolve } from 'node:path'
+import tailwindPlugin from 'bun-plugin-tailwind'
 
 const rootDir = resolve(import.meta.dir, '..')
 const isProduction = process.env.NODE_ENV === 'production'
 
-const result = await Bun.build({
+const result: Awaited<ReturnType<typeof Bun.build>> = await Bun.build({
   entrypoints: [resolve(rootDir, 'index.html')],
   outdir: resolve(rootDir, 'dist'),
   plugins: [tailwindPlugin],
