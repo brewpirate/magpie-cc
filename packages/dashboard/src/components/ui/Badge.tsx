@@ -30,13 +30,21 @@ export interface BadgeProps
   extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'color'>,
     VariantProps<typeof badgeVariants> {}
 
-export function Badge({ color, className, ...props }: BadgeProps) {
+export function Badge({
+  color,
+  className,
+  ...props
+}: BadgeProps): React.ReactElement {
   return <span className={cn(badgeVariants({ color }), className)} {...props} />
 }
 
 type BadgeColor = NonNullable<VariantProps<typeof badgeVariants>['color']>
 
-export function StatePill({ state }: { state: string | null }) {
+export function StatePill({
+  state,
+}: {
+  state: string | null
+}): React.ReactElement {
   if (!state) return <Badge color="neutral">idle</Badge>
   const map: Record<string, BadgeColor> = {
     running: 'cyan',

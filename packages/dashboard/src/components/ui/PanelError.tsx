@@ -1,4 +1,5 @@
 import { AlertCircle } from 'lucide-react'
+import type React from 'react'
 
 export function PanelError({
   error,
@@ -6,7 +7,7 @@ export function PanelError({
 }: {
   error: unknown
   label?: string
-}) {
+}): React.ReactElement {
   let msg = 'Request failed'
   if (error instanceof Error) msg = error.message
   else if (typeof error === 'string') msg = error
