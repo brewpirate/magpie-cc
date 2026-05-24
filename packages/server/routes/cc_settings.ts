@@ -26,22 +26,22 @@ function backupDir(): string {
 
 async function saveBackup(currentPath: string): Promise<void> {
   if (!(await exists(currentPath))) return
-  const dir = backupDir()
-  await ensureDir(dir)
-  const ts = new Date().toISOString().replace(/[:.]/g, '-')
-  await copyFile(currentPath, join(dir, `settings.${ts}.json`))
-  await pruneBackups(dir)
+  const directory = backupDir()
+  await ensureDir(directory)
+  const timestamp = new Date().toISOString().replace(/[:.]/g, '-')
+  await copyFile(currentPath, join(directory, `settings.${timestamp}.json`))
+  await pruneBackups(directory)
 }
 
-async function pruneBackups(dir: string): Promise<void> {
+async function pruneBackups(directory: string): Promise<void> {
   try {
     const entries: { name: string; mtime: number }[] = []
-    for await (const name of globFiles(dir, 'settings.*.json')) {
-      entries.push({ name, mtime: await lastModifiedMs(join(dir, name)) })
+    for await (const name of globFiles(directory, 'settings.*.json')) {
+      entries.push({ name, mtime: await lastModifiedMs(join(directory, name)) })
     }
-    entries.sort((a, b) => b.mtime - a.mtime)
+    entries.sort((first, second) => second.mtime - first.mtime)
     for (const entry of entries.slice(MAX_BACKUPS)) {
-      await unlink(join(dir, entry.name)).catch(() => {
+      await unlink(join(directory, entry.name)).catch(() => {
         // Missing file — already gone, fine.
       })
     }
@@ -174,95 +174,96 @@ const deleteBackup = createRoute({
 export function ccSettingsRouter(): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  app.openapi(getSettings, async (c) => {
-    const p = settingsPath()
-    if (!(await exists(p))) return c.json({ settings: {} }, 200)
+  app.openapi(getSettings, async (context) => {
+    const path = settingsPath()
+    if (!(await exists(path))) return context.json({ settings: {} }, 200)
     try {
-      const raw = await readFile(p)
+      const raw = await readFile(path)
       const parsed = JSON.parse(raw) as Record<string, unknown>
-      return c.json({ settings: parsed }, 200)
+      return context.json({ settings: parsed }, 200)
     } catch {
       // Return a flag instead of silently masking corruption — UI can warn the user.
-      return c.json({ settings: {}, parseError: true }, 200)
+      return context.json({ settings: {}, parseError: true }, 200)
     }
   })
 
-  app.openapi(putSettings, async (c) => {
-    const body = c.req.valid('json')
-    const p = settingsPath()
+  app.openapi(putSettings, async (context) => {
+    const body = context.req.valid('json')
+    const path = settingsPath()
     try {
-      await ensureDir(dirname(p))
-      await saveBackup(p)
-      await writeFile(p, `${JSON.stringify(body, null, 2)}\n`)
-      return c.json({ ok: true as const }, 200)
-    } catch (e) {
-      return c.json({ error: String(e) }, 500)
+      await ensureDir(dirname(path))
+      await saveBackup(path)
+      await writeFile(path, `${JSON.stringify(body, null, 2)}\n`)
+      return context.json({ ok: true as const }, 200)
+    } catch (error) {
+      return context.json({ error: String(error) }, 500)
     }
   })
 
-  app.openapi(listBackups, async (c) => {
-    const dir = backupDir()
-    if (!(await exists(dir))) return c.json({ backups: [] }, 200)
+  app.openapi(listBackups, async (context) => {
+    const directory = backupDir()
+    if (!(await exists(directory))) return context.json({ backups: [] }, 200)
     try {
       const backups: { filename: string; ts: string; size_bytes: number }[] = []
-      for await (const filename of globFiles(dir, 'settings.*.json')) {
-        const fullPath = join(dir, filename)
+      for await (const filename of globFiles(directory, 'settings.*.json')) {
+        const fullPath = join(directory, filename)
         // filename format: settings.2026-01-02T12-34-56-789Z.json
-        const ts = filename
+        const timestamp = filename
           .replace(/^settings\./, '')
           .replace(/\.json$/, '')
           .replace(/-(\d{3})Z$/, '.$1Z')
           .replace(/T(\d{2})-(\d{2})-(\d{2})/, 'T$1:$2:$3')
         backups.push({
           filename,
-          ts,
+          ts: timestamp,
           size_bytes: await fileSize(fullPath),
         })
       }
-      backups.sort((a, b) => b.ts.localeCompare(a.ts))
-      return c.json({ backups }, 200)
+      backups.sort((first, second) => second.ts.localeCompare(first.ts))
+      return context.json({ backups }, 200)
     } catch {
-      return c.json({ backups: [] }, 200)
+      return context.json({ backups: [] }, 200)
     }
   })
 
-  app.openapi(restoreBackup, async (c) => {
-    const { filename } = c.req.valid('param')
-    const dir = backupDir()
-    const src = join(dir, filename)
+  app.openapi(restoreBackup, async (context) => {
+    const { filename } = context.req.valid('param')
+    const directory = backupDir()
+    const source = join(directory, filename)
     if (!safeFilename(filename))
-      return c.json({ error: 'invalid filename' }, 404)
-    if (!(await exists(src))) return c.json({ error: 'backup not found' }, 404)
+      return context.json({ error: 'invalid filename' }, 404)
+    if (!(await exists(source)))
+      return context.json({ error: 'backup not found' }, 404)
     // Reject corrupted backups before overwriting current settings.
     try {
-      JSON.parse(await readFile(src))
+      JSON.parse(await readFile(source))
     } catch {
-      return c.json({ error: 'backup file contains invalid JSON' }, 500)
+      return context.json({ error: 'backup file contains invalid JSON' }, 500)
     }
-    const p = settingsPath()
+    const path = settingsPath()
     try {
-      await ensureDir(dirname(p))
-      await saveBackup(p)
-      await copyFile(src, p)
-      return c.json({ ok: true as const }, 200)
-    } catch (e) {
-      return c.json({ error: String(e) }, 500)
+      await ensureDir(dirname(path))
+      await saveBackup(path)
+      await copyFile(source, path)
+      return context.json({ ok: true as const }, 200)
+    } catch (error) {
+      return context.json({ error: String(error) }, 500)
     }
   })
 
-  app.openapi(deleteBackup, async (c) => {
-    const { filename } = c.req.valid('param')
-    const dir = backupDir()
-    const target = join(dir, filename)
+  app.openapi(deleteBackup, async (context) => {
+    const { filename } = context.req.valid('param')
+    const directory = backupDir()
+    const target = join(directory, filename)
     if (!safeFilename(filename))
-      return c.json({ error: 'invalid filename' }, 404)
+      return context.json({ error: 'invalid filename' }, 404)
     if (!(await exists(target)))
-      return c.json({ error: 'backup not found' }, 404)
+      return context.json({ error: 'backup not found' }, 404)
     try {
       await unlink(target)
-      return c.json({ ok: true as const }, 200)
-    } catch (e) {
-      return c.json({ error: String(e) }, 500)
+      return context.json({ ok: true as const }, 200)
+    } catch (error) {
+      return context.json({ error: String(error) }, 500)
     }
   })
 

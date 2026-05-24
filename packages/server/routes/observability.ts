@@ -457,23 +457,23 @@ const EditMissesSessionRowSchema = z.object({
 export function observabilityRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  app.openapi(getTokens, (c) => {
-    const range = parseRange(c.req.valid('query').range)
-    return c.json(getTokenUsage(db, range), 200)
+  app.openapi(getTokens, (context) => {
+    const range = parseRange(context.req.valid('query').range)
+    return context.json(getTokenUsage(db, range), 200)
   })
 
-  app.openapi(getCache, (c) => {
-    const range = parseRange(c.req.valid('query').range)
-    return c.json(getCacheMetrics(db, range), 200)
+  app.openapi(getCache, (context) => {
+    const range = parseRange(context.req.valid('query').range)
+    return context.json(getCacheMetrics(db, range), 200)
   })
 
-  app.openapi(getToolLatency, (c) => {
-    const { range, cwd } = c.req.valid('query')
-    return c.json(getToolLatencyQuery(db, parseRange(range), cwd), 200)
+  app.openapi(getToolLatency, (context) => {
+    const { range, cwd } = context.req.valid('query')
+    return context.json(getToolLatencyQuery(db, parseRange(range), cwd), 200)
   })
 
-  app.openapi(getHookActivity, (c) => {
-    const range = parseRange(c.req.valid('query').range)
+  app.openapi(getHookActivity, (context) => {
+    const range = parseRange(context.req.valid('query').range)
     const df = dateFilterFor(range)
     const daily = z.array(FiresRowSchema).parse(
       db
@@ -491,7 +491,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
         )
         .all(),
     )
-    const totalFires = daily.reduce((a, r) => a + r.fires, 0)
+    const totalFires = daily.reduce((sum, row) => sum + row.fires, 0)
     const uniqueSessions = z.object({ n: z.number().int() }).parse(
       db
         .prepare(
@@ -503,11 +503,11 @@ export function observabilityRouter(db: Database): OpenAPIHono {
         )
         .get(),
     ).n
-    return c.json({ totalFires, uniqueSessions, daily }, 200)
+    return context.json({ totalFires, uniqueSessions, daily }, 200)
   })
 
-  app.openapi(getByProject, (c) => {
-    const range = parseRange(c.req.valid('query').range)
+  app.openapi(getByProject, (context) => {
+    const range = parseRange(context.req.valid('query').range)
     const df = dateFilterFor(range, 'started_at')
     const projects = z
       .array(ObsByProjectRowSchema)
@@ -518,11 +518,11 @@ export function observabilityRouter(db: Database): OpenAPIHono {
           )
           .all(),
       )
-    return c.json({ projects }, 200)
+    return context.json({ projects }, 200)
   })
 
-  app.openapi(getAgentFanout, (c) => {
-    const range = parseRange(c.req.valid('query').range)
+  app.openapi(getAgentFanout, (context) => {
+    const range = parseRange(context.req.valid('query').range)
     const df = dateFilterFor(range, 'ts')
     const sessions = z
       .array(AgentFanoutRowSchema)
@@ -533,11 +533,11 @@ export function observabilityRouter(db: Database): OpenAPIHono {
           )
           .all(),
       )
-    return c.json({ sessions }, 200)
+    return context.json({ sessions }, 200)
   })
 
-  app.openapi(getEditDecisions, (c) => {
-    const range = parseRange(c.req.valid('query').range)
+  app.openapi(getEditDecisions, (context) => {
+    const range = parseRange(context.req.valid('query').range)
     const df = dateFilterFor(range)
     const by_tool = z
       .array(EditDecisionRowSchema)
@@ -548,11 +548,11 @@ export function observabilityRouter(db: Database): OpenAPIHono {
           )
           .all(),
       )
-    const total = by_tool.reduce((a, r) => a + r.count, 0)
+    const total = by_tool.reduce((sum, row) => sum + row.count, 0)
     const accepted = by_tool
-      .filter((r) => r.decision === 'accept')
-      .reduce((a, r) => a + r.count, 0)
-    return c.json(
+      .filter((row) => row.decision === 'accept')
+      .reduce((sum, row) => sum + row.count, 0)
+    return context.json(
       {
         total,
         accepted,
@@ -564,8 +564,8 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getProductivity, (c) => {
-    const range = parseRange(c.req.valid('query').range)
+  app.openapi(getProductivity, (context) => {
+    const range = parseRange(context.req.valid('query').range)
     const df = dateFilterFor(range)
     const metrics = [
       'claude_code.commit.count',
@@ -573,15 +573,15 @@ export function observabilityRouter(db: Database): OpenAPIHono {
       'claude_code.lines_of_code.count',
     ]
     const totals: Record<string, number> = {}
-    for (const m of metrics) {
+    for (const metric of metrics) {
       const row = MetricSumRowSchema.parse(
         db
           .prepare(
             `SELECT SUM(value) AS total FROM otel_metrics WHERE metric_name=? AND ${df}`,
           )
-          .get(m),
+          .get(metric),
       )
-      totals[m] = row.total ?? 0
+      totals[metric] = row.total ?? 0
     }
     const daily = z
       .array(MetricDailyRowSchema)
@@ -592,10 +592,10 @@ export function observabilityRouter(db: Database): OpenAPIHono {
           )
           .all(),
       )
-    return c.json({ totals, daily }, 200)
+    return context.json({ totals, daily }, 200)
   })
 
-  app.openapi(getPressure, (c) => {
+  app.openapi(getPressure, (context) => {
     const maxRetries = config.claudeCodeMaxRetries
     const exhausted = CountRowSchema.parse(
       db
@@ -625,7 +625,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
         )
         .all(),
     )
-    return c.json(
+    return context.json(
       {
         retry_exhaustion_count: exhausted,
         retry_threshold: maxRetries,
@@ -636,7 +636,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getAttention, (c) => {
+  app.openapi(getAttention, (context) => {
     const issues: Array<{ type: string; message: string }> = []
     const stale = z
       .array(StaleSessionRowSchema)
@@ -647,10 +647,10 @@ export function observabilityRouter(db: Database): OpenAPIHono {
           )
           .all(),
       )
-    for (const s of stale)
+    for (const session of stale)
       issues.push({
         type: 'stuck_session',
-        message: `Session ${s.session_id.slice(0, 8)} running since ${s.started_at}`,
+        message: `Session ${session.session_id.slice(0, 8)} running since ${session.started_at}`,
       })
     const errorCount = CountRowSchema.parse(
       db
@@ -675,9 +675,13 @@ export function observabilityRouter(db: Database): OpenAPIHono {
             )
             .all(),
         )
-      const cr = cd.map((d) => {
-        const b = (d.input ?? 0) + (d.cache_read ?? 0) + (d.cache_create ?? 0)
-        return { rate: b > 0 ? (d.cache_read ?? 0) / b : 0, billable: b }
+      const cr = cd.map((day) => {
+        const billable =
+          (day.input ?? 0) + (day.cache_read ?? 0) + (day.cache_create ?? 0)
+        return {
+          rate: billable > 0 ? (day.cache_read ?? 0) / billable : 0,
+          billable,
+        }
       })
       const todayCr = cr[cr.length - 1]
       if (todayCr && todayCr.billable >= LOW_SAMPLE_BILLABLE_THRESHOLD) {
@@ -703,11 +707,11 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     } catch {
       /* non-fatal */
     }
-    return c.json({ issues, all_clear: issues.length === 0 }, 200)
+    return context.json({ issues, all_clear: issues.length === 0 }, 200)
   })
 
-  app.openapi(getToolSequences, (c) => {
-    const range = parseRange(c.req.valid('query').range)
+  app.openapi(getToolSequences, (context) => {
+    const range = parseRange(context.req.valid('query').range)
     const dateFilter = dateFilterFor(range, 'ts')
     const rows = z
       .array(ToolSeqRowSchema)
@@ -721,7 +725,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
 
     const { transitions, thrashingSessions } = analyzeToolSequences(rows)
 
-    return c.json(
+    return context.json(
       {
         transitions,
         thrashing_sessions: thrashingSessions,
@@ -731,8 +735,8 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getCacheRegression, (c) => {
-    const win = c.req.valid('query').window
+  app.openapi(getCacheRegression, (context) => {
+    const win = context.req.valid('query').window
     let days: number
     if (win === '30d') days = 30
     else if (win === '14d') days = 14
@@ -746,12 +750,13 @@ export function observabilityRouter(db: Database): OpenAPIHono {
           )
           .all(),
       )
-    const rates = cd.map((d) => {
-      const b = (d.input ?? 0) + (d.cache_read ?? 0) + (d.cache_create ?? 0)
+    const rates = cd.map((day) => {
+      const billable =
+        (day.input ?? 0) + (day.cache_read ?? 0) + (day.cache_create ?? 0)
       return {
-        date: d.date,
-        rate: b > 0 ? (d.cache_read ?? 0) / b : 0,
-        billable: b,
+        date: day.date,
+        rate: billable > 0 ? (day.cache_read ?? 0) / billable : 0,
+        billable,
       }
     })
     const today = rates[rates.length - 1]
@@ -778,7 +783,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
         }
       }
     }
-    return c.json(
+    return context.json(
       {
         today_rate,
         trailing_median,
@@ -791,8 +796,8 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getCostByOutcome, (c) => {
-    const range = parseRange(c.req.valid('query').range)
+  app.openapi(getCostByOutcome, (context) => {
+    const range = parseRange(context.req.valid('query').range)
     const df = dateFilterFor(range, 'started_at')
     const buckets: Array<[string, string]> = [
       ['errored', 'error_count > 0'],
@@ -827,7 +832,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
             )
             .all(),
         )
-        .map((r) => r.cost_usd)
+        .map((row) => row.cost_usd)
       return {
         outcome,
         session_count: row.session_count,
@@ -851,11 +856,11 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     `)
         .all(),
     )
-    return c.json({ by_outcome, daily }, 200)
+    return context.json({ by_outcome, daily }, 200)
   })
 
-  app.openapi(getDecisionLatency, (c) => {
-    const range = parseRange(c.req.valid('query').range)
+  app.openapi(getDecisionLatency, (context) => {
+    const range = parseRange(context.req.valid('query').range)
     const df = dateFilterFor(range, 'created_at')
     const latencies = z
       .array(LatencyRowSchema)
@@ -866,7 +871,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
           )
           .all(),
       )
-      .map((r) => r.lat_min)
+      .map((row) => row.lat_min)
     const n = latencies.length
     const p50_min = n > 0 ? (latencies[Math.floor(n * 0.5)] ?? null) : null
     const p95_min =
@@ -894,10 +899,12 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     const histogram = BUCKETS.map(([bucket, lo, hi]) => ({
       bucket,
       count: latencies.filter(
-        (l) => l >= lo && (hi === Infinity ? true : l < hi),
+        (latencyMinutes) =>
+          latencyMinutes >= lo &&
+          (hi === Infinity ? true : latencyMinutes < hi),
       ).length,
     }))
-    return c.json(
+    return context.json(
       {
         p50_min,
         p95_min,
@@ -910,8 +917,8 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getCompactionCliff, (c) => {
-    const range = parseRange(c.req.valid('query').range)
+  app.openapi(getCompactionCliff, (context) => {
+    const range = parseRange(context.req.valid('query').range)
     const df = dateFilterFor(range)
     const tcDf = dateFilterFor(range, 'tc.ts')
     const result = z.array(CompactionCliffRowSchema).parse(
@@ -928,14 +935,15 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     )
     const sessions = result
       .filter(
-        (r): r is typeof r & { session_id: string } => r.session_id !== null,
+        (row): row is typeof row & { session_id: string } =>
+          row.session_id !== null,
       )
-      .map((r) => r)
-    return c.json({ sessions, low_sample: sessions.length === 0 }, 200)
+      .map((row) => row)
+    return context.json({ sessions, low_sample: sessions.length === 0 }, 200)
   })
 
-  app.openapi(getEditMisses, (c) => {
-    const range = parseRange(c.req.valid('query').range)
+  app.openapi(getEditMisses, (context) => {
+    const range = parseRange(context.req.valid('query').range)
     const df = dateFilterFor(range)
     const totals = EditMissesTotalsRowSchema.parse(
       db
@@ -966,7 +974,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     `)
         .all(),
     )
-    return c.json(
+    return context.json(
       {
         failure_count,
         total_edits,
