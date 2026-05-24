@@ -40,9 +40,9 @@ export function QuickCaptureModal({
     const prevOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     // Focus the textarea after the modal mounts (next tick)
-    const t = setTimeout(() => textareaRef.current?.focus(), 0)
+    const focusTimeoutId = setTimeout(() => textareaRef.current?.focus(), 0)
     return (): void => {
-      clearTimeout(t)
+      clearTimeout(focusTimeoutId)
       document.body.style.overflow = prevOverflow
     }
   }, [open])
