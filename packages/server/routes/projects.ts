@@ -142,7 +142,7 @@ const MemoryPatchBodySchema = z.object({
 })
 
 /**
- * Pick the value at fractional position `p` from a sorted array. Returns
+ * Pick the value at fractional position `fraction` from a sorted array. Returns
  * `null` for empty input. Mirrors the same helper in `tool-latency.ts`.
  */
 function percentile(

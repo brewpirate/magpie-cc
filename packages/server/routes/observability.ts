@@ -933,12 +933,10 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     `)
         .all(),
     )
-    const sessions = result
-      .filter(
-        (row): row is typeof row & { session_id: string } =>
-          row.session_id !== null,
-      )
-      .map((row) => row)
+    const sessions = result.filter(
+      (row): row is typeof row & { session_id: string } =>
+        row.session_id !== null,
+    )
     return context.json({ sessions, low_sample: sessions.length === 0 }, 200)
   })
 
