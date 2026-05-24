@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import type React from 'react'
 import { useState } from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -25,7 +26,7 @@ function stopReasonColor(r: string | null): string {
 /**
  * Paginated table of session history with token counts, model, outcome, and timestamps.
  */
-export function SessionsTable() {
+export function SessionsTable(): React.ReactElement {
   const [page, setPage] = useState(0)
   const limit = 20
   const { data, isLoading } = useSessions({
@@ -97,7 +98,7 @@ export function SessionsTable() {
             <button
               type="button"
               disabled={page === 0}
-              onClick={() => setPage((p) => p - 1)}
+              onClick={(): void => setPage((p) => p - 1)}
               className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               ← prev
@@ -108,7 +109,7 @@ export function SessionsTable() {
             <button
               type="button"
               disabled={(page + 1) * limit >= total}
-              onClick={() => setPage((p) => p + 1)}
+              onClick={(): void => setPage((p) => p + 1)}
               className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               next →

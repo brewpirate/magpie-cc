@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -10,7 +11,11 @@ type Range = 'today' | '24h' | '7d' | '30d'
  * Shows the most common tool-to-tool transition pairs and sessions with
  * thrashing (rapid back-and-forth between the same tool pair).
  */
-export function ToolSequenceCard({ range }: { range: Range }) {
+export function ToolSequenceCard({
+  range,
+}: {
+  range: Range
+}): React.ReactElement {
   const { data, isLoading } = useToolSequences(range)
   if (isLoading) return <SkeletonCard />
   const transitions = data?.transitions ?? []

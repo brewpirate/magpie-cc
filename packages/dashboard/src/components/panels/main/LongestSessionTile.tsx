@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Link } from '@tanstack/react-router'
 import { useSessions } from '@/hooks/useQueries'
 import {
@@ -28,7 +29,9 @@ export interface LongestSessionTileProps {
  * outlier we want to surface. The whole tile is a link into that
  * session's overview.
  */
-export function LongestSessionTile({ range = 'all' }: LongestSessionTileProps) {
+export function LongestSessionTile({
+  range = 'all',
+}: LongestSessionTileProps): React.ReactElement {
   const { data, isLoading } = useSessions({
     sort: 'duration_desc',
     limit: '15',
