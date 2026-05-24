@@ -1,4 +1,10 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  type UseMutationResult,
+  type UseQueryResult,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from '@tanstack/react-query'
 import {
   api,
   type SignalLabelJudgment,
@@ -48,7 +54,9 @@ export const useSessionDetails = hookFor({
  * Hand-written rather than via `hookFor` because the factory does not
  * support `enabled` or `retry`.
  */
-export const useTerminalSessionStats = (sessionId: string | null) =>
+export const useTerminalSessionStats = (
+  sessionId: string | null,
+): UseQueryResult<Awaited<ReturnType<typeof api.sessionDetails>>, Error> =>
   useQuery({
     queryKey: ['terminalSessionStats', sessionId],
     queryFn: () => api.sessionDetails(sessionId ?? ''),
@@ -159,13 +167,16 @@ const tokensSessionsQuery = hookFor<
   Awaited<ReturnType<typeof api.tokensSessions>>
 >({
   queryKey: 'tokensSessions',
-  queryFn: (q, opts) => api.tokensSessions(q, opts),
+  queryFn: (
+    q: TokensQuery,
+    opts: { limit?: number; offset?: number; sort?: TokensSort } | undefined,
+  ) => api.tokensSessions(q, opts),
   staleTime: 60_000,
 })
 export const useTokensSessions = (
   q: TokensQuery,
   opts?: { limit?: number; offset?: number; sort?: TokensSort },
-) => tokensSessionsQuery(q, opts)
+): ReturnType<typeof tokensSessionsQuery> => tokensSessionsQuery(q, opts)
 
 export const useTokensCacheLeverage = hookFor({
   queryKey: 'tokensCacheLeverage',
@@ -198,18 +209,20 @@ const sessionsQuery = hookFor<
   Awaited<ReturnType<typeof api.sessions>>
 >({
   queryKey: 'sessions',
-  queryFn: (params) => api.sessions(params),
+  queryFn: (params: Record<string, string> | undefined) => api.sessions(params),
   staleTime: 30_000,
 })
-export const useSessions = (params?: Record<string, string>) =>
-  sessionsQuery(params)
+export const useSessions = (
+  params?: Record<string, string>,
+): ReturnType<typeof sessionsQuery> => sessionsQuery(params)
 
 const mcpQuery = hookFor<[string], Awaited<ReturnType<typeof api.mcp>>>({
   queryKey: 'mcp',
-  queryFn: (range) => api.mcp(range),
+  queryFn: (range: string) => api.mcp(range),
   staleTime: 60_000,
 })
-export const useMcp = (range = '7d') => mcpQuery(range)
+export const useMcp = (range = '7d'): ReturnType<typeof mcpQuery> =>
+  mcpQuery(range)
 
 // Hand-written: passes `enabled` to useQuery, which the hookFor factory does
 // not support. Inlining keeps the gate behavior obvious at the call site.
@@ -217,7 +230,7 @@ export const useMcpTools = (opts: {
   server: string
   range?: string
   enabled?: boolean
-}) => {
+}): UseQueryResult<Awaited<ReturnType<typeof api.mcpTools>>, Error> => {
   const { server, range = '7d', enabled = true } = opts
   return useQuery({
     queryKey: ['mcpTools', server, range],
@@ -232,30 +245,35 @@ const skillsQuery = hookFor<
   Awaited<ReturnType<typeof api.skills>>
 >({
   queryKey: 'skills',
-  queryFn: (params) => api.skills(params),
+  queryFn: (params: Record<string, string> | undefined) => api.skills(params),
   staleTime: 60_000,
 })
-export const useSkills = (params?: Record<string, string>) =>
-  skillsQuery(params)
+export const useSkills = (
+  params?: Record<string, string>,
+): ReturnType<typeof skillsQuery> => skillsQuery(params)
 
 const triageQuery = hookFor<
   [Record<string, string> | undefined],
   Awaited<ReturnType<typeof api.triageSessions>>
 >({
   queryKey: 'triageSessions',
-  queryFn: (params) => api.triageSessions(params),
+  queryFn: (params: Record<string, string> | undefined) =>
+    api.triageSessions(params),
   // Each call cold-reads up to {limit} JSONLs server-side; revalidate sparingly.
   staleTime: 30_000,
 })
-export const useTriageSessions = (params?: Record<string, string>) =>
-  triageQuery(params)
+export const useTriageSessions = (
+  params?: Record<string, string>,
+): ReturnType<typeof triageQuery> => triageQuery(params)
 
 /**
  * Per-session list of signal fires with attached labels. Drives the
  * `SignalEvidence` panel on `/sessions/$id`. Refetches on label mutations
  * so the judgment buttons reflect the saved state without manual reloads.
  */
-export const useSessionSignals = (sessionId: string) =>
+export const useSessionSignals = (
+  sessionId: string,
+): UseQueryResult<Awaited<ReturnType<typeof api.sessionSignals>>, Error> =>
   useQuery({
     queryKey: ['sessionSignals', sessionId],
     queryFn: () => api.sessionSignals(sessionId),
@@ -269,21 +287,29 @@ export const useSessionSignals = (sessionId: string) =>
  * key the server uses. Invalidates the session's signal list so the
  * judgment button reflects the new state immediately.
  */
-export const useJudgeSignalFire = () => {
+type JudgeSignalVars = {
+  sessionId: string
+  signal_kind: string
+  anchor_uuid: string
+  judgment: SignalLabelJudgment
+}
+export const useJudgeSignalFire = (): UseMutationResult<
+  Awaited<ReturnType<typeof api.judgeSignalFire>>,
+  Error,
+  JudgeSignalVars
+> => {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (opts: {
-      sessionId: string
-      signal_kind: string
-      anchor_uuid: string
-      judgment: SignalLabelJudgment
-    }) =>
+    mutationFn: (opts: JudgeSignalVars) =>
       api.judgeSignalFire(opts.sessionId, {
         signal_kind: opts.signal_kind,
         anchor_uuid: opts.anchor_uuid,
         judgment: opts.judgment,
       }),
-    onSuccess: (_data, variables) => {
+    onSuccess: (
+      _data: Awaited<ReturnType<typeof api.judgeSignalFire>>,
+      variables: JudgeSignalVars,
+    ) => {
       qc.invalidateQueries({
         queryKey: ['sessionSignals', variables.sessionId],
       })
@@ -296,19 +322,27 @@ export const useJudgeSignalFire = () => {
  * server-side (DELETE on an absent key is a no-op). Mirrors
  * {@link useJudgeSignalFire}.
  */
-export const useUnjudgeSignalFire = () => {
+type UnjudgeSignalVars = {
+  sessionId: string
+  signal_kind: string
+  anchor_uuid: string
+}
+export const useUnjudgeSignalFire = (): UseMutationResult<
+  Awaited<ReturnType<typeof api.unjudgeSignalFire>>,
+  Error,
+  UnjudgeSignalVars
+> => {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (opts: {
-      sessionId: string
-      signal_kind: string
-      anchor_uuid: string
-    }) =>
+    mutationFn: (opts: UnjudgeSignalVars) =>
       api.unjudgeSignalFire(opts.sessionId, {
         signal_kind: opts.signal_kind,
         anchor_uuid: opts.anchor_uuid,
       }),
-    onSuccess: (_data, variables) => {
+    onSuccess: (
+      _data: Awaited<ReturnType<typeof api.unjudgeSignalFire>>,
+      variables: UnjudgeSignalVars,
+    ) => {
       qc.invalidateQueries({
         queryKey: ['sessionSignals', variables.sessionId],
       })
@@ -321,14 +355,18 @@ const tasksQuery = hookFor<
   Awaited<ReturnType<typeof api.tasks>>
 >({
   queryKey: 'tasks',
-  queryFn: (params) => api.tasks(params),
+  queryFn: (params: Record<string, string> | undefined) => api.tasks(params),
   refetchInterval: 5000,
 })
-export const useTasks = (params?: Record<string, string>) => tasksQuery(params)
+export const useTasks = (
+  params?: Record<string, string>,
+): ReturnType<typeof tasksQuery> => tasksQuery(params)
 
 // Hand-written: gates the query with `enabled: !!id` so it does not fire
 // during route transitions before an id is bound.
-export const useTask = (id: string) =>
+export const useTask = (
+  id: string,
+): UseQueryResult<Awaited<ReturnType<typeof api.task>>, Error> =>
   useQuery({
     queryKey: ['task', id],
     queryFn: () => api.task(id),
@@ -345,20 +383,23 @@ const decisionsQuery = hookFor<
   Awaited<ReturnType<typeof api.decisions>>
 >({
   queryKey: 'decisions',
-  queryFn: (status) => api.decisions(status),
+  queryFn: (status: string | undefined) => api.decisions(status),
   refetchInterval: 10_000,
 })
-export const useDecisions = (status?: string) => decisionsQuery(status)
+export const useDecisions = (
+  status?: string,
+): ReturnType<typeof decisionsQuery> => decisionsQuery(status)
 
 const inboxQuery = hookFor<
   [boolean | undefined],
   Awaited<ReturnType<typeof api.inbox>>
 >({
   queryKey: 'inbox',
-  queryFn: (unreadOnly) => api.inbox(unreadOnly),
+  queryFn: (unreadOnly: boolean | undefined) => api.inbox(unreadOnly),
   refetchInterval: 10_000,
 })
-export const useInbox = (unreadOnly?: boolean) => inboxQuery(unreadOnly)
+export const useInbox = (unreadOnly?: boolean): ReturnType<typeof inboxQuery> =>
+  inboxQuery(unreadOnly)
 
 export const useEmergencyStatus = hookFor({
   queryKey: 'emergencyStatus',
@@ -496,12 +537,20 @@ export const useTags = hookFor({
  * `user_title`, plus the `sessions` and `liveSessions` list keys because the
  * resolved title (`user_title ?? title`) is rendered in every list row.
  */
-export function useRenameSession() {
+type RenameSessionVars = { sessionId: string; userTitle: string | null }
+export function useRenameSession(): UseMutationResult<
+  Awaited<ReturnType<typeof api.renameSession>>,
+  Error,
+  RenameSessionVars
+> {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (args: { sessionId: string; userTitle: string | null }) =>
+    mutationFn: (args: RenameSessionVars) =>
       api.renameSession(args.sessionId, args.userTitle),
-    onSuccess: (_data, { sessionId }) => {
+    onSuccess: (
+      _data: Awaited<ReturnType<typeof api.renameSession>>,
+      { sessionId }: RenameSessionVars,
+    ) => {
       qc.invalidateQueries({ queryKey: ['session', sessionId] })
       qc.invalidateQueries({ queryKey: ['sessions'] })
       qc.invalidateQueries({ queryKey: ['liveSessions'] })
@@ -515,12 +564,20 @@ export function useRenameSession() {
  * server-derived `tags` array — a list refetch is the only way the new chip
  * appears without a full reload.
  */
-export function useAttachTag() {
+type SessionTagVars = { sessionId: string; tagId: string }
+export function useAttachTag(): UseMutationResult<
+  Awaited<ReturnType<typeof api.attachTag>>,
+  Error,
+  SessionTagVars
+> {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (args: { sessionId: string; tagId: string }) =>
+    mutationFn: (args: SessionTagVars) =>
       api.attachTag(args.sessionId, args.tagId),
-    onSuccess: (_data, { sessionId }) => {
+    onSuccess: (
+      _data: Awaited<ReturnType<typeof api.attachTag>>,
+      { sessionId }: SessionTagVars,
+    ) => {
       qc.invalidateQueries({ queryKey: ['session', sessionId] })
       qc.invalidateQueries({ queryKey: ['sessions'] })
       qc.invalidateQueries({ queryKey: ['liveSessions'] })
@@ -533,12 +590,19 @@ export function useAttachTag() {
  * the per-session key and both list keys so the removed chip disappears from
  * the detail page and every list row's `tags` array.
  */
-export function useDetachTag() {
+export function useDetachTag(): UseMutationResult<
+  Awaited<ReturnType<typeof api.detachTag>>,
+  Error,
+  SessionTagVars
+> {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (args: { sessionId: string; tagId: string }) =>
+    mutationFn: (args: SessionTagVars) =>
       api.detachTag(args.sessionId, args.tagId),
-    onSuccess: (_data, { sessionId }) => {
+    onSuccess: (
+      _data: Awaited<ReturnType<typeof api.detachTag>>,
+      { sessionId }: SessionTagVars,
+    ) => {
       qc.invalidateQueries({ queryKey: ['session', sessionId] })
       qc.invalidateQueries({ queryKey: ['sessions'] })
       qc.invalidateQueries({ queryKey: ['liveSessions'] })
@@ -551,7 +615,11 @@ export function useDetachTag() {
  * existing tag). Only invalidates `tags`: a brand-new tag is attached to no
  * sessions, so the session list keys cannot have changed.
  */
-export function useCreateTag() {
+export function useCreateTag(): UseMutationResult<
+  Awaited<ReturnType<typeof api.createTag>>,
+  Error,
+  string
+> {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (name: string) => api.createTag(name),
@@ -566,7 +634,11 @@ export function useCreateTag() {
  * sidebar, plus `sessions` and `liveSessions` because the renamed tag's `name`
  * is denormalised into every session row's `tags` array.
  */
-export function usePatchTag() {
+export function usePatchTag(): UseMutationResult<
+  Awaited<ReturnType<typeof api.patchTag>>,
+  Error,
+  { id: string; name: string }
+> {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (args: { id: string; name: string }) =>
@@ -584,7 +656,11 @@ export function usePatchTag() {
  * every `ops_session_tags` bridge row, so this invalidates `sessions` and
  * `liveSessions` alongside `tags` to drop the now-removed chip from every row.
  */
-export function useDeleteTag() {
+export function useDeleteTag(): UseMutationResult<
+  Awaited<ReturnType<typeof api.deleteTag>>,
+  Error,
+  string
+> {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => api.deleteTag(id),
@@ -598,13 +674,17 @@ export function useDeleteTag() {
 
 // ── Accounts mutations ─────────────────────────────────────────────────────
 
-function invalidateAccounts(qc: ReturnType<typeof useQueryClient>) {
+function invalidateAccounts(qc: ReturnType<typeof useQueryClient>): void {
   qc.invalidateQueries({ queryKey: ['accounts'] })
   qc.invalidateQueries({ queryKey: ['currentIdentity'] })
 }
 
 /** Switches the active Claude account. Invalidates the accounts list. */
-export function useSwitchAccount() {
+export function useSwitchAccount(): UseMutationResult<
+  Awaited<ReturnType<typeof api.switchAccount>>,
+  Error,
+  string
+> {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => api.switchAccount(id),
@@ -613,7 +693,11 @@ export function useSwitchAccount() {
 }
 
 /** Saves account metadata changes. Invalidates the accounts list. */
-export function usePatchAccount() {
+export function usePatchAccount(): UseMutationResult<
+  Awaited<ReturnType<typeof api.patchAccount>>,
+  Error,
+  { id: string; identifier: string; username: string; description: string }
+> {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (args: {
@@ -630,7 +714,11 @@ export function usePatchAccount() {
 }
 
 /** Deletes an account. Invalidates the accounts list. */
-export function useDeleteAccount() {
+export function useDeleteAccount(): UseMutationResult<
+  Awaited<ReturnType<typeof api.deleteAccount>>,
+  Error,
+  string
+> {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (id: string) => api.deleteAccount(id),
@@ -639,7 +727,11 @@ export function useDeleteAccount() {
 }
 
 /** Imports a new account from raw credentials JSON. Invalidates the accounts list. */
-export function useImportAccount() {
+export function useImportAccount(): UseMutationResult<
+  Awaited<ReturnType<typeof api.importAccount>>,
+  Error,
+  ImportAccountBody
+> {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (body: ImportAccountBody) => api.importAccount(body),
