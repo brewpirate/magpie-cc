@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
 import { z } from 'zod'
-import { defineQuery } from 'zqlite'
+import { defineQuery, type QueryHandle } from 'zqlite'
 
 /**
  * Result shape for `SELECT COUNT(*) AS n` aggregates. Used everywhere a
@@ -18,7 +18,12 @@ export const CountRowSchema = z.object({ n: z.number().int() })
  * cannot be a top-level handle: each router factory holds its own `db` and
  * calls `createFindRunningTaskForSession(db)` once during construction.
  */
-export function createFindRunningTaskForSession(db: Database) {
+export function createFindRunningTaskForSession(
+  db: Database,
+): QueryHandle<
+  z.ZodObject<{ session_id: z.ZodString }>,
+  z.ZodObject<{ task_id: z.ZodString }>
+> {
   return defineQuery({
     db,
     params: z.object({ session_id: z.string() }),

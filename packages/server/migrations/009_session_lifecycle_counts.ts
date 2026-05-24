@@ -1,4 +1,4 @@
-import { type Migration, migrateAddColumn } from 'zqlite'
+import { type Migration, migrateAddColumn, type SqliteAdapter } from 'zqlite'
 
 /**
  * Adds within-session lifecycle counters (issue #176) — how many times a
@@ -19,7 +19,7 @@ import { type Migration, migrateAddColumn } from 'zqlite'
  */
 export const sessionLifecycleCounts: Migration = {
   version: 9,
-  up: (db) => {
+  up: (db: SqliteAdapter): void => {
     migrateAddColumn({
       db,
       table: 'sessions',

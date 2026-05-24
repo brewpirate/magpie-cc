@@ -7,20 +7,20 @@ import { join } from 'path'
 const SECONDS_PER_HOUR = 3600
 const MS_PER_SECOND = 1000
 
-const PORT = process.env.PORT ?? '8765'
-const CC_DIR = process.env.CC_DIR ?? join(homedir(), '.claude')
-const DB_PATH =
+const PORT: string = process.env.PORT ?? '8765'
+const CC_DIR: string = process.env.CC_DIR ?? join(homedir(), '.claude')
+const DB_PATH: string =
   process.env.DB_PATH ?? join(homedir(), '.claude', 'command-centre.db')
 
 let ok = true
-function pass(_msg: string) {}
-function fail(_msg: string) {
+function pass(_msg: string): void {}
+function fail(_msg: string): void {
   ok = false
 }
-function warn(_msg: string) {}
+function warn(_msg: string): void {}
 
 // 1. Bun version
-const bunVer = Bun.version
+const bunVer: string = Bun.version
 const [majorVersion = 0, minorVersion = 0] = bunVer.split('.').map(Number)
 if (majorVersion > 1 || (majorVersion === 1 && minorVersion >= 1)) {
   pass(`Bun ${bunVer}`)

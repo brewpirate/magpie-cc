@@ -293,7 +293,7 @@ function formatRateLimitTier(raw: string): string {
   return stripped.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
 }
 
-export function accountsRouter() {
+export function accountsRouter(): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(getCurrentIdentity, async (c) => {

@@ -136,7 +136,7 @@ const deleteMessage = createRoute({
   },
 })
 
-export function inboxRouter(db: Database, dispatcher: Dispatcher) {
+export function inboxRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
   const app = new OpenAPIHono()
 
   // The inbox list query has two shapes (with/without unread filter) and a

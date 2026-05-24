@@ -676,7 +676,35 @@ const deleteSessionTag = createRoute({
   },
 })
 
-export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
+/**
+ * Raw row shape from the `findSessionById` query. `has_branches` arrives as
+ * SQLite's 0/1 integer; the function coerces it to a boolean before returning.
+ */
+type SessionByIdRaw = {
+  session_id: string
+  source: string | null
+  cwd: string | null
+  git_branch: string | null
+  model: string | null
+  started_at: string | null
+  ended_at: string | null
+  last_event_ts: string | null
+  total_tokens: number
+  effective_tokens: number
+  cost_usd: number | null
+  error_count: number
+  stop_reason: string | null
+  title: string | null
+  forked_from_session_id: string | null
+  forked_from_message_uuid: string | null
+  has_branches: number
+  user_title: string | null
+}
+
+export function sessionsRouter(
+  db: Database,
+  dispatcher: Dispatcher,
+): OpenAPIHono {
   const listProjects = defineQuery({
     db,
     params: z.object({}),
@@ -1338,7 +1366,11 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
   // Tag attachment uses the `ops_session_tags` N:N bridge. All three handlers
   // 404 when the session doesn't exist so callers can't seed orphan rows.
 
-  const findSessionById = (id: string) => {
+  const findSessionById = (
+    id: string,
+  ):
+    | (Omit<SessionByIdRaw, 'has_branches'> & { has_branches: boolean })
+    | undefined => {
     const raw = db
       .prepare(
         `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
@@ -1352,28 +1384,7 @@ export function sessionsRouter(db: Database, dispatcher: Dispatcher) {
          LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
          WHERE s.session_id = ?`,
       )
-      .get(id) as
-      | {
-          session_id: string
-          source: string | null
-          cwd: string | null
-          git_branch: string | null
-          model: string | null
-          started_at: string | null
-          ended_at: string | null
-          last_event_ts: string | null
-          total_tokens: number
-          effective_tokens: number
-          cost_usd: number | null
-          error_count: number
-          stop_reason: string | null
-          title: string | null
-          forked_from_session_id: string | null
-          forked_from_message_uuid: string | null
-          has_branches: number
-          user_title: string | null
-        }
-      | undefined
+      .get(id) as SessionByIdRaw | undefined
     if (!raw) return undefined
     // SQLite returns the EXISTS column as 0/1; SessionSchema expects a real
     // boolean. Coerce here so the routes that parse through SessionSchema
