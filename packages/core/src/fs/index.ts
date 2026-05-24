@@ -360,15 +360,18 @@ export async function stat(path: string): Promise<StatResult | null> {
  * `*.md` matches single-segment, `** /*.ts` matches recursively.
  * (See https://bun.sh/docs/api/glob.)
  *
- * @param dir - Directory to scan
+ * @param directory - Directory to scan
  * @param pattern - Glob pattern, e.g. `'*.md'`
  */
-export function globFiles(dir: string, pattern: string): AsyncIterable<string> {
+export function globFiles(
+  directory: string,
+  pattern: string,
+): AsyncIterable<string> {
   // Wrap to yield empty on ENOENT — matches the contract listEntries
   // provides for missing dirs. Without this, `Glob.scan()` throws when
   // consumption starts, which is asymmetric with the rest of the
   // directory-scanning ops.
-  const inner = new Glob(pattern).scan(dir)
+  const inner = new Glob(pattern).scan(directory)
   return {
     [Symbol.asyncIterator](): AsyncIterator<string> {
       const iterator = inner[Symbol.asyncIterator]()
@@ -407,7 +410,7 @@ export interface DirEntry {
  * directory-walking code (skill registries, project scans) that needs
  * both has to call this op instead.
  *
- * Returns an empty array if `dir` does not exist. Other errors
+ * Returns an empty array if `directory` does not exist. Other errors
  * (permission denied, IO failure) propagate — callers handle them or
  * translate to their domain (e.g. 404 vs 500).
  *
@@ -415,14 +418,14 @@ export interface DirEntry {
  * hood because Bun has no equivalent shallow-list-with-types as of this
  * writing. Documented carve-out — see the module header.
  *
- * @param dir - Directory to list (must be a directory, not a file)
- * @returns Entries with `{ name, isDirectory }`. Empty if `dir` is missing.
+ * @param directory - Directory to list (must be a directory, not a file)
+ * @returns Entries with `{ name, isDirectory }`. Empty if `directory` is missing.
  */
-export async function listEntries(dir: string): Promise<DirEntry[]> {
+export async function listEntries(directory: string): Promise<DirEntry[]> {
   try {
     // encoding pin keeps the overload selection on string-named Dirents
     // rather than the Buffer-named variant tsc would otherwise pick.
-    const entries = await readdir(dir, {
+    const entries = await readdir(directory, {
       withFileTypes: true,
       encoding: 'utf-8',
     })
@@ -564,14 +567,14 @@ export function ensureDirSync(path: string): void {
 }
 
 /**
- * Sync variant of {@link listEntries}. Returns `[]` if `dir` is
+ * Sync variant of {@link listEntries}. Returns `[]` if `directory` is
  * missing; throws on other errors.
  */
-export function listEntriesSync(dir: string): DirEntry[] {
+export function listEntriesSync(directory: string): DirEntry[] {
   try {
     // encoding pin keeps the overload selection on string-named Dirents
     // rather than the Buffer-named variant tsc would otherwise pick.
-    const entries = nodeReaddirSync(dir, {
+    const entries = nodeReaddirSync(directory, {
       withFileTypes: true,
       encoding: 'utf-8',
     })

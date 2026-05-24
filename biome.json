@@ -112,6 +112,14 @@
           }
         }
       }
+    },
+    {
+      "includes": [
+        "packages/core/src/**"
+      ],
+      "plugins": [
+        ".biome-plugins/naming.grit"
+      ]
     }
   ],
   "vcs": {
