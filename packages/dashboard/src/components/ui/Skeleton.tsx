@@ -1,10 +1,15 @@
+import type React from 'react'
 import { cn } from './utils'
 
-export function Skeleton({ className }: { className?: string }) {
+export function Skeleton({
+  className,
+}: {
+  className?: string
+}): React.ReactElement {
   return <div className={cn('animate-pulse rounded bg-muted', className)} />
 }
 
-export function SkeletonCard() {
+export function SkeletonCard(): React.ReactElement {
   return (
     <div className="space-y-3 rounded-card border border-border bg-card p-6">
       <Skeleton className="h-3 w-24" />
@@ -21,7 +26,7 @@ export function EmptyState({
 }: {
   message: string
   detail?: string
-}) {
+}): React.ReactElement {
   return (
     <div className="flex flex-col items-center justify-center py-12 text-center">
       <p className="text-muted-foreground text-sm">{message}</p>

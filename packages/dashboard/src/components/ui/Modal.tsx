@@ -17,11 +17,11 @@ export function Modal({
   title,
   children,
   className,
-}: ModalProps) {
+}: ModalProps): React.ReactElement {
   return (
     <DialogPrimitive.Root
       open={open}
-      onOpenChange={(isOpen) => {
+      onOpenChange={(isOpen: boolean) => {
         if (!isOpen) onClose()
       }}
     >

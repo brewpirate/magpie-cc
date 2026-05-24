@@ -1,3 +1,5 @@
+import type React from 'react'
+
 /**
  * Section divider — an accent dot, a kicker label, an optional muted hint,
  * and a hairline rule that fills the remaining width. Used to group panels
@@ -9,7 +11,7 @@ export function SectionLabel({
 }: {
   label: string
   hint?: string
-}) {
+}): React.ReactElement {
   return (
     <div className="flex items-center gap-3 pb-3">
       <span aria-hidden className="size-1.5 rounded-full bg-primary" />

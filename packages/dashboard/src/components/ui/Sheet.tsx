@@ -17,11 +17,11 @@ export function Sheet({
   title,
   width = '460px',
   children,
-}: SheetProps) {
+}: SheetProps): React.ReactElement {
   return (
     <SheetPrimitive.Root
       open={open}
-      onOpenChange={(isOpen) => {
+      onOpenChange={(isOpen: boolean) => {
         if (!isOpen) onClose()
       }}
     >

@@ -1,5 +1,6 @@
 import { errorMessage } from '@helios/core'
 import { X } from 'lucide-react'
+import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Textarea } from '@/components/ui/Textarea'
 import { api } from '@/lib/api'
@@ -26,7 +27,7 @@ export function QuickCaptureModal({
   open,
   onClose,
   onSaved,
-}: QuickCaptureModalProps) {
+}: QuickCaptureModalProps): React.ReactElement | null {
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -40,7 +41,7 @@ export function QuickCaptureModal({
     document.body.style.overflow = 'hidden'
     // Focus the textarea after the modal mounts (next tick)
     const t = setTimeout(() => textareaRef.current?.focus(), 0)
-    return () => {
+    return (): void => {
       clearTimeout(t)
       document.body.style.overflow = prevOverflow
     }
@@ -57,7 +58,7 @@ export function QuickCaptureModal({
 
   if (!open) return null
 
-  async function handleSave() {
+  async function handleSave(): Promise<void> {
     const trimmed = text.trim()
     if (!trimmed) return
     setSaving(true)
@@ -72,7 +73,7 @@ export function QuickCaptureModal({
     }
   }
 
-  function handleKeyDown(e: React.KeyboardEvent) {
+  function handleKeyDown(e: React.KeyboardEvent): void {
     // ⌘Enter / Ctrl+Enter saves
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
       e.preventDefault()
@@ -88,10 +89,10 @@ export function QuickCaptureModal({
   return (
     <div
       className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 px-4 pt-24"
-      onClick={(e) => {
+      onClick={(e: React.MouseEvent) => {
         if (e.target === e.currentTarget) onClose()
       }}
-      onKeyDown={(e) => {
+      onKeyDown={(e: React.KeyboardEvent) => {
         if (e.key === 'Enter' || e.key === ' ') {
           if (e.target === e.currentTarget) onClose()
         }
@@ -125,7 +126,9 @@ export function QuickCaptureModal({
           <Textarea
             ref={textareaRef}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>) =>
+              setText(e.target.value)
+            }
             onKeyDown={handleKeyDown}
             placeholder={
               "What's on your mind?\n\nTip: mention @session:abcd123 or @project:command-center to cross-link."
