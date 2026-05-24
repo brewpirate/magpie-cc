@@ -1,6 +1,3 @@
-import { useMemo } from 'react'
-import type { SessionEvent } from '@/lib/api'
-import { shortenToolName } from '@/lib/format'
 import {
   computeStruggleScore,
   OUTPUT_COLLAPSE_TOKEN_THRESHOLD,
@@ -10,6 +7,10 @@ import {
   type StruggleSignalEvent,
   type StruggleSignalKind,
 } from '@helios/core'
+import type React from 'react'
+import { useMemo } from 'react'
+import type { SessionEvent } from '@/lib/api'
+import { shortenToolName } from '@/lib/format'
 
 /**
  * Surfaces struggle signals and a composite score for the current session.
@@ -86,7 +87,9 @@ export function summarizeEvidence(evidence: StruggleEvidence): string {
   return `${evidence.consecutiveTurns} turns < ${OUTPUT_COLLAPSE_TOKEN_THRESHOLD} tokens`
 }
 
-export function StruggleCard({ events }: StruggleCardProps) {
+export function StruggleCard({
+  events,
+}: StruggleCardProps): React.ReactElement {
   const score = useMemo(() => computeStruggleScore(events), [events])
   const tone = scoreTone(score.total)
 
@@ -181,7 +184,11 @@ export function StruggleCard({ events }: StruggleCardProps) {
   )
 }
 
-function CardKicker({ children }: { children: React.ReactNode }) {
+function CardKicker({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       {children}

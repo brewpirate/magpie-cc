@@ -1,5 +1,6 @@
 import { errorMessage, type StruggleSignalKind } from '@helios/core'
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
+import type React from 'react'
 import { useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
 import {
@@ -62,7 +63,9 @@ interface GroupedSignals {
  * 73 fires) page through 10 at a time so the operator can label a
  * representative slice without paging through them all.
  */
-export function SignalEvidence({ sessionId }: SignalEvidenceProps) {
+export function SignalEvidence({
+  sessionId,
+}: SignalEvidenceProps): React.ReactElement {
   const { data, isLoading, error } = useSessionSignals(sessionId)
   const grouped = useMemo(() => groupSignals(data?.signals ?? []), [data])
 
@@ -139,7 +142,7 @@ function SignalGroup({
 }: {
   sessionId: string
   group: GroupedSignals
-}) {
+}): React.ReactElement {
   const [expanded, setExpanded] = useState(group.unlabeledCount > 0)
   const [showAll, setShowAll] = useState(false)
   const fires = showAll ? group.fires : group.fires.slice(0, INITIAL_PAGE_SIZE)
@@ -149,7 +152,7 @@ function SignalGroup({
     <div className="rounded-lg border border-border/70">
       <button
         type="button"
-        onClick={() => setExpanded((v) => !v)}
+        onClick={(): void => setExpanded((v) => !v)}
         className="flex w-full items-center justify-between px-3 py-2 text-left font-mono text-xs hover:bg-muted/30"
       >
         <span className="flex items-center gap-2">
@@ -174,7 +177,7 @@ function SignalGroup({
           href={SIGNAL_KIND_DOC_LINK[group.kind]}
           target="_blank"
           rel="noreferrer"
-          onClick={(e) => e.stopPropagation()}
+          onClick={(e: React.MouseEvent): void => e.stopPropagation()}
           className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-primary"
         >
           docs <ExternalLink size={10} />
@@ -197,7 +200,7 @@ function SignalGroup({
           {hasMore && (
             <button
               type="button"
-              onClick={() => setShowAll((v) => !v)}
+              onClick={(): void => setShowAll((v) => !v)}
               className="mt-2 font-mono text-[10px] text-muted-foreground hover:text-primary"
             >
               {showAll
@@ -217,7 +220,7 @@ function SignalFireRow({
 }: {
   sessionId: string
   fire: SignalFire
-}) {
+}): React.ReactElement {
   const judgeMutation = useJudgeSignalFire()
   const unjudgeMutation = useUnjudgeSignalFire()
   const busy = judgeMutation.isPending || unjudgeMutation.isPending
@@ -256,7 +259,7 @@ function SignalFireRow({
           label="correct"
           active={fire.judgment === 'correct'}
           disabled={busy}
-          onClick={() => setJudgment('correct')}
+          onClick={(): void => setJudgment('correct')}
         />
         <JudgeButton
           tone="red"
@@ -264,7 +267,7 @@ function SignalFireRow({
           label="false positive"
           active={fire.judgment === 'false-positive'}
           disabled={busy}
-          onClick={() => setJudgment('false-positive')}
+          onClick={(): void => setJudgment('false-positive')}
         />
         <JudgeButton
           tone="amber"
@@ -272,7 +275,7 @@ function SignalFireRow({
           label="unclear"
           active={fire.judgment === 'unclear'}
           disabled={busy}
-          onClick={() => setJudgment('unclear')}
+          onClick={(): void => setJudgment('unclear')}
         />
       </span>
     </li>
@@ -305,7 +308,7 @@ function JudgeButton({
   label: string
   glyph: string
   onClick: () => void
-}) {
+}): React.ReactElement {
   return (
     <button
       type="button"
@@ -349,7 +352,11 @@ function formatFireTimestamp(fire: SignalFire): string {
   return `${hh}:${mm}`
 }
 
-function CardKicker({ children }: { children: React.ReactNode }) {
+function CardKicker({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       {children}

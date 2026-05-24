@@ -1,6 +1,7 @@
-import { Link } from '@tanstack/react-router'
 import type { Session } from '@helios/core'
+import { Link } from '@tanstack/react-router'
 import { GitBranch } from 'lucide-react'
+import type React from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { cn } from '@/components/ui/utils'
 import {
@@ -104,7 +105,7 @@ interface StatusPillProps {
   status: SessionStatus
 }
 
-function StatusPill({ status }: StatusPillProps) {
+function StatusPill({ status }: StatusPillProps): React.ReactElement {
   if (status === 'active') {
     return (
       <Badge color="green" className="gap-1.5">
@@ -142,7 +143,11 @@ function StatusPill({ status }: StatusPillProps) {
  * StatusPill. Uses the same muted monospace treatment as the rest of the
  * strip — no color, no pill — so it reads as another fact, not a CTA.
  */
-function LineageIndicator({ session }: { session: Session }) {
+function LineageIndicator({
+  session,
+}: {
+  session: Session
+}): React.ReactElement | null {
   if (session.forked_from_session_id !== null) {
     return (
       <span
@@ -188,7 +193,7 @@ export function SessionListCard({
   status,
   activeTagSlugs,
   onToggleTag,
-}: SessionListCardProps) {
+}: SessionListCardProps): React.ReactElement {
   const cwd = splitCwd(session.cwd)
   const projectLeaf = cwd.name === '—' ? 'unknown' : cwd.name
   const title = resolvedTitle(session)
@@ -257,7 +262,7 @@ export function SessionListCard({
               <button
                 type="button"
                 key={tag.tag_id}
-                onClick={(event) => {
+                onClick={(event: React.MouseEvent): void => {
                   event.preventDefault()
                   event.stopPropagation()
                   onToggleTag(tag.slug)

@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useMemo } from 'react'
 import type { SessionEvent } from '@/lib/api'
 import { shortenToolName } from '@/lib/format'
@@ -60,7 +61,7 @@ export interface ToolsCardProps {
  * push the rest of the page down. Bar widths are proportional to the
  * highest-count tool so the visual ranking matches the numeric one.
  */
-export function ToolsCard({ events }: ToolsCardProps) {
+export function ToolsCard({ events }: ToolsCardProps): React.ReactElement {
   const rows = useMemo(() => aggregateTools(events), [events])
   const visible = rows.slice(0, TOOLS_DISPLAY_LIMIT)
   const overflow = rows.length - visible.length
@@ -118,7 +119,11 @@ export function ToolsCard({ events }: ToolsCardProps) {
   )
 }
 
-function CardKicker({ children }: { children: React.ReactNode }) {
+function CardKicker({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       {children}

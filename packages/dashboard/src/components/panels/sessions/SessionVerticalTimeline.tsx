@@ -10,6 +10,7 @@ import {
   Sparkles,
   Square,
 } from 'lucide-react'
+import type React from 'react'
 import { useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
 import { api, type SessionEvent } from '@/lib/api'
@@ -77,7 +78,7 @@ const COMMAND_NAME_PATTERN = /<command-name>([^<]+)<\/command-name>/gu
 
 function extractCommandsFromContent(content: unknown): string[] {
   const out: string[] = []
-  const collect = (text: string) => {
+  const collect = (text: string): void => {
     for (const match of text.matchAll(COMMAND_NAME_PATTERN)) {
       out.push(match[1])
     }
@@ -308,7 +309,7 @@ const LANE_ICON: Record<LaneKey, React.ComponentType<{ size?: number }>> = {
   tool: Hammer,
 }
 
-const ENDED_ICON = Square
+const ENDED_ICON: typeof Square = Square
 
 const LANE_DOT: Record<LaneKey, string> = {
   lifecycle: 'bg-primary',
@@ -350,7 +351,7 @@ export function SessionVerticalTimeline({
   events,
   startedAt,
   endedAt,
-}: SessionVerticalTimelineProps) {
+}: SessionVerticalTimelineProps): React.ReactElement {
   const [enabled, setEnabled] = useState<ReadonlySet<LaneKey>>(DEFAULT_ENABLED)
 
   const { data: timelineData } = useQuery({
@@ -376,7 +377,7 @@ export function SessionVerticalTimeline({
     [items, enabled],
   )
 
-  function toggleLane(lane: LaneKey) {
+  function toggleLane(lane: LaneKey): void {
     setEnabled((current) => {
       const next = new Set(current)
       if (next.has(lane)) next.delete(lane)
@@ -419,7 +420,7 @@ export function SessionVerticalTimeline({
             <button
               type="button"
               key={lane}
-              onClick={() => toggleLane(lane)}
+              onClick={(): void => toggleLane(lane)}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition-colors',
                 isOn
@@ -466,7 +467,7 @@ function TimelineRow({
 }: {
   item: TimelineItem
   sessionId: string
-}) {
+}): React.ReactElement {
   const Icon = item.key === 'lifecycle-end' ? ENDED_ICON : LANE_ICON[item.lane]
   const completedLook =
     item.lane === 'task' && /completed/iu.test(item.title) ? 'completed' : null
@@ -509,7 +510,11 @@ function TimelineRow({
   )
 }
 
-function CardKicker({ children }: { children: React.ReactNode }) {
+function CardKicker({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       {children}

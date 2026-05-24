@@ -1,4 +1,5 @@
 import { RotateCcw } from 'lucide-react'
+import type React from 'react'
 import { useEffect, useMemo, useRef } from 'react'
 import { Bar, BarChart, Brush, XAxis, YAxis } from 'recharts'
 import { SessionTimelineChart } from '@/components/panels/command/SessionTimelineChart'
@@ -7,8 +8,8 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from '@/components/ui/Chart'
-import { SESSION_TIMELINE_CHART_CONFIG } from '@/lib/chartConfigs'
 import type { SessionEvent } from '@/lib/api'
+import { SESSION_TIMELINE_CHART_CONFIG } from '@/lib/chartConfigs'
 import {
   COMPACTION_MIN_DROP_FRACTION,
   COMPACTION_MIN_DROP_TOKENS,
@@ -292,7 +293,9 @@ interface BrushEventMarkersProps {
  * underneath still receives drag/click. Marker rows stack vertically by
  * category so an overlap doesn't paint over itself.
  */
-function BrushEventMarkers({ markers }: BrushEventMarkersProps) {
+function BrushEventMarkers({
+  markers,
+}: BrushEventMarkersProps): React.ReactElement | null {
   if (markers.length === 0) return null
   const rowHeight = 100 / MARKER_ROW_ORDER.length
   const byCategory = new Map<MarkerCategory, BrushMarker[]>()
@@ -357,7 +360,7 @@ export function Timeline({
   mode,
   onModeChange,
   onOpenAgent,
-}: TimelineProps) {
+}: TimelineProps): React.ReactElement | null {
   const { rows, bucketSec } = useMemo(() => bucketEvents(events), [events])
   const markerData = useMemo(() => collectMarkers(events), [events])
   const brushedTimeRange = useMemo(() => {
@@ -372,14 +375,14 @@ export function Timeline({
 
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   useEffect(() => {
-    return () => {
+    return (): void => {
       if (debounceRef.current) clearTimeout(debounceRef.current)
     }
   }, [])
 
   if (rows.length < MIN_BUCKETS_TO_RENDER) return null
 
-  function handleBrush(args: { startIndex?: number; endIndex?: number }) {
+  function handleBrush(args: { startIndex?: number; endIndex?: number }): void {
     if (args.startIndex == null || args.endIndex == null) return
     const startIdx = args.startIndex
     const endIdx = args.endIndex
@@ -426,7 +429,7 @@ export function Timeline({
               <button
                 type="button"
                 key={option}
-                onClick={() => onModeChange(option)}
+                onClick={(): void => onModeChange(option)}
                 className={`rounded px-2 py-0.5 text-xs transition-colors ${
                   mode === option
                     ? 'bg-primary/20 text-primary'
@@ -447,7 +450,7 @@ export function Timeline({
           {mode !== 'lanes' && brushRange && (
             <button
               type="button"
-              onClick={() => onBrushChange(null)}
+              onClick={(): void => onBrushChange(null)}
               className="inline-flex items-center gap-1 rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-border hover:text-foreground"
               title="Clear brush selection"
             >
@@ -461,7 +464,7 @@ export function Timeline({
         <SessionTimelineChart
           sessionId={sessionId}
           brushedRange={brushedTimeRange}
-          onSelectAgent={(agentId) => onOpenAgent(agentId)}
+          onSelectAgent={(agentId: string | null): void => onOpenAgent(agentId)}
         />
       ) : (
         <div
@@ -536,7 +539,7 @@ export function Timeline({
                 // brush's own to avoid double-labeling and a recharts
                 // internal NaN warning when sparse formatter output meets
                 // its label-measurement code.
-                tickFormatter={() => ''}
+                tickFormatter={(): string => ''}
               />
             </BarChart>
           </ChartContainer>
@@ -583,7 +586,13 @@ export function Timeline({
   )
 }
 
-function LegendDot({ color, label }: { color: string; label: string }) {
+function LegendDot({
+  color,
+  label,
+}: {
+  color: string
+  label: string
+}): React.ReactElement {
   return (
     <span className="flex items-center gap-1.5">
       <span
