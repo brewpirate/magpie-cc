@@ -80,7 +80,7 @@ const postMcpMeasure = createRoute({
   },
 })
 
-export function mcpRouter(db: Database) {
+export function mcpRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(getMcp, (c) => {

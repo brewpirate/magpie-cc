@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
+import type React from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -20,7 +21,7 @@ interface InboxMessage {
  * Displays messages from Claude sessions marked with INBOX: markers.
  * Supports marking messages as read and deleting them.
  */
-export function InboxCard() {
+export function InboxCard(): React.ReactElement {
   const { data, isLoading } = useInbox(false)
   const qc = useQueryClient()
   const messages = (data?.messages ?? []) as InboxMessage[]
@@ -28,11 +29,11 @@ export function InboxCard() {
 
   if (isLoading) return <SkeletonCard />
 
-  async function markRead(id: string) {
+  async function markRead(id: string): Promise<void> {
     await api.markInboxRead(id)
     qc.invalidateQueries({ queryKey: ['inbox'] })
   }
-  async function remove(id: string) {
+  async function remove(id: string): Promise<void> {
     await api.deleteInboxMessage(id)
     qc.invalidateQueries({ queryKey: ['inbox'] })
   }
@@ -75,7 +76,9 @@ export function InboxCard() {
               {!m.read && (
                 <button
                   type="button"
-                  onClick={() => markRead(m.message_id)}
+                  onClick={(): void => {
+                    void markRead(m.message_id)
+                  }}
                   className="shrink-0 text-muted-foreground text-xs transition-colors hover:text-muted-foreground"
                 >
                   ✓
@@ -83,7 +86,9 @@ export function InboxCard() {
               )}
               <button
                 type="button"
-                onClick={() => remove(m.message_id)}
+                onClick={(): void => {
+                  void remove(m.message_id)
+                }}
                 className="shrink-0 text-muted-foreground transition-colors hover:text-status-red"
               >
                 <Trash2 size={12} />

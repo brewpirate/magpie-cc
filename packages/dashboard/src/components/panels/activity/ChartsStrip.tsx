@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Bar, BarChart, XAxis } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import {
@@ -16,7 +17,7 @@ export function ChartsStrip({
   range,
 }: {
   range: 'today' | '24h' | '7d' | '30d'
-}) {
+}): React.ReactElement {
   const { data, isLoading } = useSessionOutcomes(range)
 
   if (isLoading) return <SkeletonCard />

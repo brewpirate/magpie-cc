@@ -3,8 +3,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 import { homedir } from 'os'
 import { join } from 'path'
 
-const CC_DIR = process.env.CC_DIR ?? join(homedir(), '.claude')
-const PORT = process.env.PORT ?? '8765'
+const CC_DIR: string = process.env.CC_DIR ?? join(homedir(), '.claude')
+const PORT: string = process.env.PORT ?? '8765'
 const SETTINGS_PATH = join(CC_DIR, 'settings.json')
 const ENDPOINT = `http://127.0.0.1:${PORT}`
 

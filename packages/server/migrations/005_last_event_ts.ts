@@ -1,4 +1,4 @@
-import { type Migration, migrateAddColumn } from 'zqlite'
+import { type Migration, migrateAddColumn, type SqliteAdapter } from 'zqlite'
 
 /**
  * Adds `sessions.last_event_ts` so the sync can track MAX(event timestamp)
@@ -18,7 +18,7 @@ import { type Migration, migrateAddColumn } from 'zqlite'
  */
 export const lastEventTs: Migration = {
   version: 5,
-  up: (db) => {
+  up: (db: SqliteAdapter): void => {
     migrateAddColumn({
       db,
       table: 'sessions',

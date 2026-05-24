@@ -1,6 +1,7 @@
+import type React from 'react'
 import { useMemo } from 'react'
-import type { SessionEvent } from '@/lib/api'
 import { cn } from '@/components/ui/utils'
+import type { SessionEvent } from '@/lib/api'
 
 type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'unknown'
 
@@ -167,7 +168,7 @@ export interface TasksCardProps {
  * text — at a glance you can see how many tasks the agent opened, how many
  * it finished, and whether anything stalled in `in_progress`.
  */
-export function TasksCard({ events }: TasksCardProps) {
+export function TasksCard({ events }: TasksCardProps): React.ReactElement {
   const tasks = useMemo(() => extractTasks(events), [events])
 
   const counts = useMemo(() => {
@@ -234,7 +235,7 @@ export function TasksCard({ events }: TasksCardProps) {
   )
 }
 
-function StatusDot({ status }: { status: TaskStatus }) {
+function StatusDot({ status }: { status: TaskStatus }): React.ReactElement {
   let className = 'mt-1 size-2 shrink-0 rounded-full border border-border'
   if (status === 'completed') className += ' bg-status-green'
   else if (status === 'in_progress')
@@ -243,7 +244,11 @@ function StatusDot({ status }: { status: TaskStatus }) {
   return <span aria-hidden className={className} />
 }
 
-function CardKicker({ children }: { children: React.ReactNode }) {
+function CardKicker({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       {children}

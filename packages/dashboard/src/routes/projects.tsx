@@ -1,6 +1,8 @@
 import { createFileRoute, Outlet, useNavigate } from '@tanstack/react-router'
+import type React from 'react'
 import { useEffect } from 'react'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
+import type { TokensQuery } from '@/lib/api'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
 type ProjectRange = 'today' | '24h' | '7d' | '30d'
@@ -27,7 +29,7 @@ export const Route = createFileRoute('/projects')({
   component: ProjectsLayout,
 })
 
-function ProjectsLayout() {
+function ProjectsLayout(): React.ReactElement {
   const { range } = Route.useSearch()
   const navigate = useNavigate({ from: '/projects' })
 
@@ -37,10 +39,13 @@ function ProjectsLayout() {
     setPersistedRange(range)
   }, [range])
 
-  function handleRangeChange(next: { range?: string }) {
+  function handleRangeChange(next: { range?: string }): void {
     if (next.range !== undefined) {
       navigate({
-        search: (prev) => ({ ...prev, range: next.range as ProjectRange }),
+        search: (prev: { range: ProjectRange; sort: SortKey }) => ({
+          ...prev,
+          range: next.range as ProjectRange,
+        }),
       }).catch(() => {})
     }
   }
@@ -50,7 +55,7 @@ function ProjectsLayout() {
       <div className="sticky top-0 z-10 -mx-6 border-border border-y bg-background/85 px-6 py-2 backdrop-blur-md">
         <WindowControlBar
           value={{ range }}
-          onChange={(next) => {
+          onChange={(next: TokensQuery): void => {
             if ('range' in next) handleRangeChange(next)
           }}
           showCwd={false}

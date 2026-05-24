@@ -1,3 +1,4 @@
+import type React from 'react'
 import {
   Bar,
   BarChart,
@@ -11,10 +12,9 @@ import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useSessionOutcomes } from '@/hooks/useQueries'
-import { ratioTone } from '@/lib/tone'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
-import type { OutcomeDay } from '@/lib/schemas'
+import { ratioTone } from '@/lib/tone'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
@@ -24,7 +24,7 @@ const OUTCOME_ORDER = [
   'truncated',
   'rate_limited',
   'errored',
-] as const satisfies ReadonlyArray<keyof Omit<OutcomeDay, 'date' | 'total'>>
+] as const
 
 const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   ok: 'OK',
@@ -42,7 +42,7 @@ function ChartTooltipContent({
   active?: boolean
   payload?: Array<{ name?: string; value?: number; dataKey?: string }>
   label?: string
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
   return (
@@ -83,7 +83,11 @@ function ChartTooltipContent({
  * Stacked bar chart of daily session outcomes with success-rate summary
  * and an inline legend keyed by outcome.
  */
-export function SessionOutcomesCard({ range }: { range: Range }) {
+export function SessionOutcomesCard({
+  range,
+}: {
+  range: Range
+}): React.ReactElement {
   const { data, isLoading } = useSessionOutcomes(range)
   if (isLoading) return <SkeletonCard />
   const daily = data?.daily ?? []

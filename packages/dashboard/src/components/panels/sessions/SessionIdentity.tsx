@@ -16,6 +16,7 @@ import {
   Play,
   Sparkles,
 } from 'lucide-react'
+import type React from 'react'
 import { useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
 import { relTime, shortCwd, shortId, shortModel, splitCwd } from '@/lib/format'
@@ -73,7 +74,7 @@ function useClipboardCopy(): {
   copy: (text: string) => void
 } {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle')
-  const copy = (text: string) => {
+  const copy = (text: string): void => {
     navigator.clipboard
       .writeText(text)
       .then(() => {
@@ -156,7 +157,7 @@ export function SessionIdentity({
   lineageSummary = null,
   titleSlot,
   tagSlot,
-}: SessionIdentityProps) {
+}: SessionIdentityProps): React.ReactElement {
   const hasLineage = forkedFrom !== null || branches.length > 0
 
   // Lineage tree expands by default when something is live (the urgency
@@ -202,7 +203,7 @@ export function SessionIdentity({
             lineageSummary={lineageSummary}
             liveBranchCount={liveBranchCount}
             isTreeExpanded={isTreeExpanded}
-            onToggleTree={() =>
+            onToggleTree={(): void =>
               setTreeExpanded((prev) => !(prev ?? isTreeExpanded))
             }
             tagSlot={tagSlot}
@@ -270,7 +271,7 @@ function StatusPill({
   endedAt: string | null
   lastEventTs: string | null
   startedAt: string | null
-}) {
+}): React.ReactElement {
   const status = statusFromLiveState({ liveState, endedAt, lastEventTs })
   const sinceTs = endedAt ?? lastEventTs
   const label = STATUS_LABEL[status]
@@ -327,7 +328,7 @@ function FactsGrid({
   isTreeExpanded: boolean
   onToggleTree: () => void
   tagSlot: React.ReactNode
-}) {
+}): React.ReactElement {
   const projectLeaf = splitCwd(session.cwd).name
   const scope = parentScopeOf(session.cwd)
   const hasLineage = forkedFrom !== null || branches.length > 0
@@ -442,7 +443,7 @@ function LifecycleCounts({
   resume: number
   compact: number
   clear: number
-}) {
+}): React.ReactElement {
   return (
     <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px] text-muted-foreground">
       {resume > 0 && (
@@ -467,7 +468,11 @@ function LifecycleCounts({
   )
 }
 
-function FactLabel({ children }: { children: React.ReactNode }) {
+function FactLabel({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <dt className="select-none pt-1 font-mono font-semibold text-[10px] text-muted-foreground uppercase tracking-widest">
       {children}
@@ -475,7 +480,11 @@ function FactLabel({ children }: { children: React.ReactNode }) {
   )
 }
 
-function FactValue({ children }: { children: React.ReactNode }) {
+function FactValue({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px] text-muted-foreground/90">
       {children}
@@ -500,7 +509,7 @@ function GitBranchChips({
 }: {
   gitBranches: readonly SessionGitBranch[]
   fallbackBranch: string | null
-}) {
+}): React.ReactElement {
   const [expanded, setExpanded] = useState(false)
 
   if (gitBranches.length === 0) {
@@ -526,7 +535,7 @@ function GitBranchChips({
       {hidden > 0 && (
         <button
           type="button"
-          onClick={() => setExpanded(true)}
+          onClick={(): void => setExpanded(true)}
           className="inline-flex items-center rounded border border-transparent px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
           title={`Show ${hidden} more branch${hidden === 1 ? '' : 'es'}`}
         >
@@ -536,7 +545,7 @@ function GitBranchChips({
       {expanded && gitBranches.length > GIT_BRANCH_VISIBLE_COUNT && (
         <button
           type="button"
-          onClick={() => setExpanded(false)}
+          onClick={(): void => setExpanded(false)}
           className="inline-flex items-center rounded border border-transparent px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
         >
           collapse
@@ -554,7 +563,7 @@ function GitBranchChip({
   name: string
   primary: boolean
   title?: string
-}) {
+}): React.ReactElement {
   const className = primary
     ? 'border-primary/40 bg-primary/5 text-primary'
     : 'border-border bg-background/30 text-muted-foreground'
@@ -578,7 +587,7 @@ function GitBranchChip({
  * API call with caching, tracked separately. Opens in a new tab; click
  * doesn't bubble to any enclosing navigation.
  */
-function PrChips({ prs }: { prs: readonly SessionPr[] }) {
+function PrChips({ prs }: { prs: readonly SessionPr[] }): React.ReactElement {
   return (
     <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
       {prs.map((pr) => (
@@ -587,7 +596,7 @@ function PrChips({ prs }: { prs: readonly SessionPr[] }) {
           href={pr.pr_url}
           target="_blank"
           rel="noopener noreferrer"
-          onClick={(event) => event.stopPropagation()}
+          onClick={(event: React.MouseEvent): void => event.stopPropagation()}
           className="inline-flex items-center gap-1 rounded-full border border-border bg-background/30 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
           title={`${pr.pr_repository}#${pr.pr_number}`}
         >
@@ -598,12 +607,18 @@ function PrChips({ prs }: { prs: readonly SessionPr[] }) {
   )
 }
 
-function CopyIcon({ text, title }: { text: string; title: string }) {
+function CopyIcon({
+  text,
+  title,
+}: {
+  text: string
+  title: string
+}): React.ReactElement {
   const { state, copy } = useClipboardCopy()
   return (
     <button
       type="button"
-      onClick={(e) => {
+      onClick={(e: React.MouseEvent): void => {
         e.preventDefault()
         e.stopPropagation()
         copy(text)
@@ -640,7 +655,7 @@ function LineageSummary({
   branches: readonly SessionBranch[]
   liveBranchCount: number
   lineageSummary: SessionLineageSummary | null
-}) {
+}): React.ReactElement {
   // Prefer the recursive counts when available (issue #180). `forks` shows
   // total descendants (subtree size) rather than just the immediate-children
   // count, which matches what the v5 design calls for. The `parents N` and
@@ -713,7 +728,7 @@ function SummaryChip({
 }: {
   children: React.ReactNode
   variant?: 'live'
-}) {
+}): React.ReactElement {
   return (
     <span
       className={cn(
@@ -735,7 +750,11 @@ function SummaryChip({
  * the affordance is paste-to-shell. The primary uses the design's blue
  * accent; the secondary stays ghost-style to avoid two competing CTAs.
  */
-function ActionsColumn({ sessionId }: { sessionId: string }) {
+function ActionsColumn({
+  sessionId,
+}: {
+  sessionId: string
+}): React.ReactElement {
   return (
     <div className="flex shrink-0 flex-col items-stretch gap-1.5">
       <CopyCommandButton
@@ -764,7 +783,7 @@ function CopyCommandButton({
   label: string
   icon: React.ReactNode
   variant: 'primary' | 'ghost'
-}) {
+}): React.ReactElement {
   const { state, copy } = useClipboardCopy()
   const baseClass =
     'inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 font-sans text-[12px] font-medium transition-colors'
@@ -778,7 +797,7 @@ function CopyCommandButton({
   return (
     <button
       type="button"
-      onClick={() => copy(command)}
+      onClick={(): void => copy(command)}
       className={cn(baseClass, variantClass)}
       title={`Copies: ${command}`}
     >
@@ -811,7 +830,7 @@ function LineageTreeBlock({
   sessionLastEventTs: string | null
   forkedFrom: SessionForkInfo | null
   branches: readonly SessionBranch[]
-}) {
+}): React.ReactElement {
   const selfStatus = lineageStatusOf({
     endedAt: sessionEndedAt,
     lastEventTs: sessionLastEventTs,
@@ -858,7 +877,7 @@ function LineageTreeBlock({
   )
 }
 
-function Legend() {
+function Legend(): React.ReactElement {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border/50 border-dashed bg-background/30 px-2.5 py-1 font-mono text-[10px] text-muted-foreground">
       <span className="font-semibold text-muted-foreground/80 uppercase tracking-widest">
@@ -880,7 +899,7 @@ function LegendItem({
 }: {
   dotClass: string
   children: React.ReactNode
-}) {
+}): React.ReactElement {
   return (
     <span className="inline-flex items-center gap-1.5">
       <span
@@ -892,7 +911,11 @@ function LegendItem({
   )
 }
 
-function SectionLabel({ children }: { children: React.ReactNode }) {
+function SectionLabel({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <li className="flex items-center gap-2 px-1 pt-2 pb-1 font-mono text-[9px] text-muted-foreground/60 uppercase tracking-widest">
       <span>{children}</span>
@@ -901,7 +924,11 @@ function SectionLabel({ children }: { children: React.ReactNode }) {
   )
 }
 
-function ParentRow({ forkedFrom }: { forkedFrom: SessionForkInfo }) {
+function ParentRow({
+  forkedFrom,
+}: {
+  forkedFrom: SessionForkInfo
+}): React.ReactElement {
   return (
     <>
       <li className="flex items-center gap-1 px-1 pt-1 pb-0.5 font-mono text-[9px] text-muted-foreground/60 uppercase tracking-widest">
@@ -937,7 +964,7 @@ function SelfRow({
   title: string | null
   status: LineageStatus
   sinceTs: string | null
-}) {
+}): React.ReactElement {
   return (
     <li className="my-1 grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md border border-primary/30 border-dashed bg-primary/5 px-3 py-1">
       <span />
@@ -961,7 +988,7 @@ function BranchRow({
 }: {
   branch: SessionBranch
   isLast: boolean
-}) {
+}): React.ReactElement {
   const status = lineageStatusOf({
     endedAt: branch.ended_at,
     lastEventTs: branch.last_event_ts,
@@ -994,7 +1021,7 @@ function BranchRow({
   )
 }
 
-function NestedCountChip({ count }: { count: number }) {
+function NestedCountChip({ count }: { count: number }): React.ReactElement {
   return (
     <span
       className="rounded px-1.5 py-px font-bold font-mono text-primary text-xs uppercase tracking-widest"
@@ -1029,7 +1056,7 @@ function TreeRow({
   titleTooltip: string
   /** Optional muted text appended after the hash — e.g. "(no longer available)". */
   trailingNote?: string
-}) {
+}): React.ReactElement {
   const body = (
     <>
       <span className="text-center text-[10px] text-muted-foreground/50">
@@ -1089,7 +1116,11 @@ const TREE_DOT_CLASS: Record<LineageStatus | 'self', string> = {
   self: 'bg-primary ring-2 ring-primary/30',
 }
 
-function TreeDot({ status }: { status: LineageStatus | 'self' }) {
+function TreeDot({
+  status,
+}: {
+  status: LineageStatus | 'self'
+}): React.ReactElement {
   return (
     <span
       className={cn(
@@ -1107,7 +1138,11 @@ const STATUS_PILL_SMALL_CLASS: Record<LineageStatus, string> = {
   ended: 'bg-muted/40 text-muted-foreground',
 }
 
-function StatusPillSmall({ status }: { status: LineageStatus }) {
+function StatusPillSmall({
+  status,
+}: {
+  status: LineageStatus
+}): React.ReactElement {
   return (
     <span
       className={cn(
@@ -1120,7 +1155,11 @@ function StatusPillSmall({ status }: { status: LineageStatus }) {
   )
 }
 
-function PositionTag({ children }: { children: React.ReactNode }) {
+function PositionTag({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <span className="rounded border border-border/60 px-1 py-px font-mono text-[9px] text-muted-foreground uppercase tracking-widest">
       {children}
@@ -1128,7 +1167,7 @@ function PositionTag({ children }: { children: React.ReactNode }) {
   )
 }
 
-function When({ ts }: { ts: string | null }) {
+function When({ ts }: { ts: string | null }): React.ReactElement {
   if (ts === null) return <span />
   return (
     <span className="text-right font-mono text-[10px] text-muted-foreground/70">
@@ -1142,7 +1181,7 @@ function When({ ts }: { ts: string | null }) {
  * Visually subordinate (smaller, muted, tinted background, hairline above)
  * because the user rarely needs the uuid until they need to paste it.
  */
-function FooterBand({ session }: { session: Session }) {
+function FooterBand({ session }: { session: Session }): React.ReactElement {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 border-border/60 border-t bg-background/40 px-6 py-2.5 font-mono text-[10.5px] text-muted-foreground">
       <CopyableUuid uuid={session.session_id} />
@@ -1165,12 +1204,12 @@ function FooterBand({ session }: { session: Session }) {
   )
 }
 
-function CopyableUuid({ uuid }: { uuid: string }) {
+function CopyableUuid({ uuid }: { uuid: string }): React.ReactElement {
   const { state, copy } = useClipboardCopy()
   return (
     <button
       type="button"
-      onClick={() => copy(uuid)}
+      onClick={(): void => copy(uuid)}
       className="inline-flex items-center gap-2 text-muted-foreground/70 transition-colors hover:text-foreground"
       title="Copy session id"
     >

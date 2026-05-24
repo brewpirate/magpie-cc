@@ -74,7 +74,7 @@ const patchSkillAutonomy = createRoute({
   },
 })
 
-export function skillsRouter(db: Database) {
+export function skillsRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   // The skills list filter is dynamic (two optional predicates compose into

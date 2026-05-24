@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Line, LineChart, ResponsiveContainer } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -66,7 +67,11 @@ function summariseByTool(rows: EditDecisionsByToolRow[]): PerToolSummary[] {
   return Array.from(map.values()).sort((a, b) => b.total - a.total)
 }
 
-export function EditAcceptanceCard({ range }: { range: Range }) {
+export function EditAcceptanceCard({
+  range,
+}: {
+  range: Range
+}): React.ReactElement {
   const { data: decisions, isLoading: decisionsLoading } =
     useEditDecisions(range)
   const { data: misses } = useEditMisses(range)

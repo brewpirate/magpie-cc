@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useMemo } from 'react'
 import {
   Area,
@@ -33,7 +34,7 @@ function ContextPieTooltip({
   active?: boolean
   payload?: Array<{ payload?: ContextSlice }>
   windowTokens: number
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const slice = payload[0]?.payload
   if (!slice) return null
@@ -306,7 +307,10 @@ export interface ContextWindowCardProps {
  * session hit so the operator can see when an autocompact was inevitable
  * vs. when it was the agent's own fault.
  */
-export function ContextWindowCard({ events, modelId }: ContextWindowCardProps) {
+export function ContextWindowCard({
+  events,
+  modelId,
+}: ContextWindowCardProps): React.ReactElement {
   const stats = useMemo(
     () => computeContextStats(events, modelId),
     [events, modelId],
@@ -483,7 +487,11 @@ export function ContextWindowCard({ events, modelId }: ContextWindowCardProps) {
   )
 }
 
-function CardKicker({ children }: { children: React.ReactNode }) {
+function CardKicker({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       {children}
@@ -499,7 +507,7 @@ function BreakdownRow({
   color: string
   label: string
   tokens: number
-}) {
+}): React.ReactElement {
   return (
     <div className="flex items-center justify-between text-muted-foreground">
       <span className="flex items-center gap-2">

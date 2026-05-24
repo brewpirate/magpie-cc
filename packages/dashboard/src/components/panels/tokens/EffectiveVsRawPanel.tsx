@@ -1,3 +1,4 @@
+import type React from 'react'
 import {
   Area,
   AreaChart,
@@ -36,7 +37,7 @@ function CustomTooltip({
   active?: boolean
   payload?: Array<{ payload?: ChartPoint }>
   label?: string
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const point = payload[0]?.payload
   if (!point) return null
@@ -89,7 +90,11 @@ function savingsTone(pct: number): string {
   return ratioTone(pct / 100)
 }
 
-export function EffectiveVsRawPanel({ query }: { query: TokensQuery }) {
+export function EffectiveVsRawPanel({
+  query,
+}: {
+  query: TokensQuery
+}): React.ReactElement | null {
   const { data, isLoading, isError, error } = useTokensTimeline(query)
   if (isLoading) return <SkeletonCard />
   if (isError) return <PanelError error={error} label="effective vs raw" />

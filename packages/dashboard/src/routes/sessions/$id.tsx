@@ -2,18 +2,19 @@ import { errorMessage } from '@helios/core'
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Check, Pencil, Plus, X } from 'lucide-react'
+import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ContextWindowCard } from '@/components/panels/sessions/ContextWindowCard'
 import {
   computeTokenTiers,
   EventCard,
 } from '@/components/panels/sessions/ConversationPane'
-import { ContextWindowCard } from '@/components/panels/sessions/ContextWindowCard'
 import { GitStatsCard } from '@/components/panels/sessions/GitStatsCard'
 import { SessionDiagnostics } from '@/components/panels/sessions/SessionDiagnostics'
 import { SessionIdentity } from '@/components/panels/sessions/SessionIdentity'
 import { SessionVerticalTimeline } from '@/components/panels/sessions/SessionVerticalTimeline'
-import { SkillsCard } from '@/components/panels/sessions/SkillsCard'
 import { SignalEvidence } from '@/components/panels/sessions/SignalEvidence'
+import { SkillsCard } from '@/components/panels/sessions/SkillsCard'
 import { StruggleCard } from '@/components/panels/sessions/StruggleCard'
 import { TasksCard } from '@/components/panels/sessions/TasksCard'
 import { TokenBreakdownCard } from '@/components/panels/sessions/TokenBreakdownCard'
@@ -90,7 +91,7 @@ function deriveTitleFromEvents(
   return null
 }
 
-function SessionDetailPage() {
+function SessionDetailPage(): React.ReactElement {
   const { id } = Route.useParams()
   const [openAgent, setOpenAgent] = useState<Subagent | null>(null)
 
@@ -277,7 +278,7 @@ function SubagentsSection({
 }: {
   parentSessionId: string
   onOpen: (sa: Subagent) => void
-}) {
+}): React.ReactElement {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['session-subagents', parentSessionId],
     queryFn: () => api.sessionSubagents(parentSessionId),
@@ -343,7 +344,7 @@ function SubagentsSection({
           <button
             type="button"
             key={sa.agent_id}
-            onClick={() => onOpen(sa)}
+            onClick={(): void => onOpen(sa)}
             className="group block w-full rounded-lg border border-border bg-background/40 p-3 text-left transition-colors hover:border-primary/50 hover:bg-muted"
           >
             <div className="mb-1 flex items-start justify-between gap-2">
@@ -384,7 +385,7 @@ function SubagentDrawer({
   parentSessionId: string
   subagent: Subagent
   onClose: () => void
-}) {
+}): React.ReactElement {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['subagent-conversation', parentSessionId, subagent.agent_id],
     queryFn: () =>
@@ -398,11 +399,11 @@ function SubagentDrawer({
   useEffect(() => {
     const prev = document.body.style.overflow
     document.body.style.overflow = 'hidden'
-    function onKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') onClose()
+    function onKey(event: KeyboardEvent): void {
+      if (event.key === 'Escape') onClose()
     }
     document.addEventListener('keydown', onKey)
-    return () => {
+    return (): void => {
       document.removeEventListener('keydown', onKey)
       document.body.style.overflow = prev
     }
@@ -528,7 +529,7 @@ function EditableTitle({
    * the page is something the operator recognises, not a hash slug.
    */
   fallback?: string | null
-}) {
+}): React.ReactElement {
   const resolved =
     userTitle ?? title ?? fallback ?? `session:${shortId(sessionId)}`
   const [editing, setEditing] = useState(false)
@@ -540,7 +541,7 @@ function EditableTitle({
   // changes don't always trigger a route remount.
   useEffect(() => {
     if (typeof window === 'undefined') return
-    const checkHash = () => {
+    const checkHash = (): void => {
       if (window.location.hash === '#rename') {
         setEditing(true)
         history.replaceState(null, '', window.location.pathname)
@@ -548,7 +549,7 @@ function EditableTitle({
     }
     checkHash()
     window.addEventListener('hashchange', checkHash)
-    return () => window.removeEventListener('hashchange', checkHash)
+    return (): void => window.removeEventListener('hashchange', checkHash)
   }, [])
 
   // Re-seed the draft when the underlying title changes (e.g. the live
@@ -563,7 +564,7 @@ function EditableTitle({
     }
   }
 
-  const commit = (value: string | null) => {
+  const commit = (value: string | null): void => {
     renameMutation.mutate(
       { sessionId, userTitle: value },
       { onSettled: () => setEditing(false) },
@@ -588,7 +589,7 @@ function EditableTitle({
         </h1>
         <button
           type="button"
-          onClick={() => setEditing(true)}
+          onClick={(): void => setEditing(true)}
           className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100"
           title="Rename session"
         >
@@ -597,7 +598,7 @@ function EditableTitle({
         {userTitle && (
           <button
             type="button"
-            onClick={() => commit(null)}
+            onClick={(): void => commit(null)}
             className="rounded px-2 py-0.5 font-mono text-muted-foreground text-xs opacity-0 transition-opacity hover:text-status-red group-hover:opacity-100"
             title="Revert to the auto-generated title"
           >
@@ -614,17 +615,19 @@ function EditableTitle({
         ref={inputRef}
         type="text"
         value={draft}
-        onChange={(e) => setDraft(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter') commit(draft.trim() || null)
-          else if (e.key === 'Escape') setEditing(false)
+        onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+          setDraft(event.target.value)
+        }
+        onKeyDown={(event: React.KeyboardEvent): void => {
+          if (event.key === 'Enter') commit(draft.trim() || null)
+          else if (event.key === 'Escape') setEditing(false)
         }}
         className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 text-foreground text-lg outline-none focus:border-primary"
         placeholder={title ?? 'Title'}
       />
       <button
         type="button"
-        onClick={() => commit(draft.trim() || null)}
+        onClick={(): void => commit(draft.trim() || null)}
         disabled={renameMutation.isPending}
         className="rounded p-1 text-status-green hover:bg-status-green/10 disabled:opacity-50"
         title="Save"
@@ -633,7 +636,7 @@ function EditableTitle({
       </button>
       <button
         type="button"
-        onClick={() => setEditing(false)}
+        onClick={(): void => setEditing(false)}
         className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
         title="Cancel"
       >
@@ -643,7 +646,13 @@ function EditableTitle({
   )
 }
 
-function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
+function TagRow({
+  sessionId,
+  tags,
+}: {
+  sessionId: string
+  tags: Tag[]
+}): React.ReactElement {
   const [pickerOpen, setPickerOpen] = useState(false)
   const { data: tagsData } = useTags()
   const detachMutation = useDetachTag()
@@ -655,7 +664,7 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
   // palette pops the picker open.
   useEffect(() => {
     if (typeof window === 'undefined') return
-    const checkHash = () => {
+    const checkHash = (): void => {
       if (window.location.hash === '#tags') {
         setPickerOpen(true)
         history.replaceState(null, '', window.location.pathname)
@@ -663,20 +672,22 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
     }
     checkHash()
     window.addEventListener('hashchange', checkHash)
-    return () => window.removeEventListener('hashchange', checkHash)
+    return (): void => window.removeEventListener('hashchange', checkHash)
   }, [])
 
   const allTags = tagsData?.tags ?? []
   const attachedSlugs = new Set(tags.map((tag) => tag.slug))
 
-  const attach = (tagId: string) => attachMutation.mutate({ sessionId, tagId })
-  const detach = (tagId: string) => detachMutation.mutate({ sessionId, tagId })
+  const attach = (tagId: string): void =>
+    attachMutation.mutate({ sessionId, tagId })
+  const detach = (tagId: string): void =>
+    detachMutation.mutate({ sessionId, tagId })
 
-  const createAndAttach = () => {
+  const createAndAttach = (): void => {
     const name = newName.trim()
     if (!name) return
     createMutation.mutate(name, {
-      onSuccess: (tag) => {
+      onSuccess: (tag: Tag): void => {
         setNewName('')
         // POST returns the existing tag on slug collision (idempotent), so
         // attaching here is correct even when the create was a no-op.
@@ -691,7 +702,7 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
         <button
           type="button"
           key={tag.tag_id}
-          onClick={() => detach(tag.tag_id)}
+          onClick={(): void => detach(tag.tag_id)}
           className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-mono text-primary text-xs transition-colors hover:bg-status-red/10 hover:text-status-red"
           title={`Detach "${tag.name}"`}
         >
@@ -702,7 +713,9 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
       <details
         className="relative"
         open={pickerOpen}
-        onToggle={(e) => setPickerOpen((e.target as HTMLDetailsElement).open)}
+        onToggle={(event: React.SyntheticEvent<HTMLDetailsElement>): void =>
+          setPickerOpen((event.target as HTMLDetailsElement).open)
+        }
       >
         <summary className="flex cursor-pointer list-none items-center gap-1 rounded-full border border-border border-dashed px-2 py-0.5 font-mono text-muted-foreground text-xs hover:border-primary hover:text-foreground">
           <Plus size={10} />
@@ -713,9 +726,11 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
             <input
               type="text"
               value={newName}
-              onChange={(e) => setNewName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') createAndAttach()
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+                setNewName(event.target.value)
+              }
+              onKeyDown={(event: React.KeyboardEvent): void => {
+                if (event.key === 'Enter') createAndAttach()
               }}
               placeholder="New tag…"
               className="min-w-0 flex-1 rounded border border-border bg-background px-2 py-1 font-mono text-foreground text-xs outline-none focus:border-primary"
@@ -740,7 +755,7 @@ function TagRow({ sessionId, tags }: { sessionId: string; tags: Tag[] }) {
                 <button
                   type="button"
                   key={tag.tag_id}
-                  onClick={() =>
+                  onClick={(): void =>
                     attached ? detach(tag.tag_id) : attach(tag.tag_id)
                   }
                   className={`flex w-full items-center gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors hover:bg-muted ${attached ? 'text-primary' : 'text-muted-foreground'}`}

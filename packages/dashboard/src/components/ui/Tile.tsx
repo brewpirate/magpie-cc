@@ -10,7 +10,7 @@ export function Tile({
   value: string
   danger?: boolean
   sublabel?: React.ReactNode
-}) {
+}): React.ReactElement {
   return (
     <div className="flex animate-fade-in flex-col gap-1 rounded-card border border-border bg-card p-5">
       <span className="kicker">{label}</span>

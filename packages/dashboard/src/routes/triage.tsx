@@ -1,4 +1,3 @@
-import { useMemo, useState } from 'react'
 import {
   errorMessage,
   SCORE_PER_HOUR_AMBER_THRESHOLD,
@@ -7,6 +6,9 @@ import {
 } from '@helios/core'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp } from 'lucide-react'
+import type React from 'react'
+import { useMemo, useState } from 'react'
+import { SIGNAL_LABEL } from '@/components/panels/sessions/StruggleCard'
 import { Badge, StatePill } from '@/components/ui/Badge'
 import {
   Select,
@@ -16,7 +18,6 @@ import {
   SelectValue,
 } from '@/components/ui/Select'
 import { cn } from '@/components/ui/utils'
-import { SIGNAL_LABEL } from '@/components/panels/sessions/StruggleCard'
 import { useLiveSessions, useTriageSessions } from '@/hooks/useQueries'
 import { fmtSpan, relTime, shortCwd } from '@/lib/format'
 import type { TriageSession } from '@/lib/schemas'
@@ -107,7 +108,7 @@ const SIGNAL_CHIP_INACTIVE: Record<SignalBadgeColor, string> = {
   lime: 'border-status-lime/20 text-status-lime/70 hover:bg-status-lime/10',
 }
 
-const SIGNAL_TONE = {
+const SIGNAL_TONE: Record<StruggleSignalKind, SignalBadgeColor> = {
   'duplicate-tool': 'purple',
   'stderr-retry': 'amber',
   'time-gap': 'green',
@@ -116,7 +117,7 @@ const SIGNAL_TONE = {
   'plan-mode-no-exit': 'blue',
   'task-reminder': 'pink',
   'rare-command': 'lime',
-} as const satisfies Record<StruggleSignalKind, SignalBadgeColor>
+}
 
 function leafName(cwd: string | null): string {
   if (!cwd) return '—'
@@ -158,7 +159,7 @@ function compareSessions(opts: {
   return factor * (aDur - bDur)
 }
 
-function TriagePage() {
+function TriagePage(): React.ReactElement {
   const { range } = Route.useSearch()
   const navigate = Route.useNavigate()
   const { data, isLoading, error } = useTriageSessions({ range })
@@ -321,7 +322,7 @@ function TriagePage() {
                     label="Rate"
                     active={sort.key === 'rate'}
                     dir={sort.dir}
-                    onClick={() => toggleSort('rate')}
+                    onClick={(): void => toggleSort('rate')}
                   />
                   <th className="px-3 py-2 text-left">Session</th>
                   <th className="px-3 py-2 text-left">Project</th>
@@ -330,13 +331,13 @@ function TriagePage() {
                     label="Started"
                     active={sort.key === 'started'}
                     dir={sort.dir}
-                    onClick={() => toggleSort('started')}
+                    onClick={(): void => toggleSort('started')}
                   />
                   <SortableTh
                     label="Duration"
                     active={sort.key === 'duration'}
                     dir={sort.dir}
-                    onClick={() => toggleSort('duration')}
+                    onClick={(): void => toggleSort('duration')}
                   />
                 </tr>
               </thead>
@@ -413,14 +414,14 @@ function SegmentedRange({
 }: {
   value: Range
   onChange: (next: Range) => void
-}) {
+}): React.ReactElement {
   return (
     <div className="inline-flex items-center rounded-md border border-border bg-muted p-0.5 font-mono text-xs">
       {VALID_RANGES.map((option) => (
         <button
           key={option}
           type="button"
-          onClick={() => onChange(option)}
+          onClick={(): void => onChange(option)}
           className={cn(
             'rounded px-3 py-1 transition-colors',
             value === option
@@ -448,7 +449,7 @@ function ActiveRow({
   }
   triage: TriageSession | null
   maxRate: number
-}) {
+}): React.ReactElement {
   // Reuse the standard TriageRow layout when a live session also has signals
   // in the current window — that way the live section reads as the same kind
   // of row, just promoted.
@@ -511,7 +512,7 @@ function StatsBar({
   counts: Record<Tone, number>
   visible: number
   scanned: number
-}) {
+}): React.ReactElement {
   return (
     <div className="flex items-center gap-5 rounded-lg border border-border bg-card px-3 py-2 font-mono text-xs">
       <StatItem tone="red" label="red" count={counts.red} />
@@ -535,7 +536,7 @@ function StatItem({
   tone: Tone
   label: string
   count: number
-}) {
+}): React.ReactElement {
   return (
     <span className="flex items-center gap-1.5">
       <span
@@ -562,7 +563,7 @@ function FilterBar({
   onProjectChange: (next: string) => void
   selectedSignals: Set<StruggleSignalKind>
   onToggleSignal: (kind: StruggleSignalKind) => void
-}) {
+}): React.ReactElement {
   const signalKinds = Object.keys(SIGNAL_LABEL) as StruggleSignalKind[]
   return (
     <div className="flex flex-wrap items-center gap-2">
@@ -589,7 +590,7 @@ function FilterBar({
             <button
               key={kind}
               type="button"
-              onClick={() => onToggleSignal(kind)}
+              onClick={(): void => onToggleSignal(kind)}
               className={cn(
                 'rounded-full border px-2.5 py-0.5 font-mono text-[10px] transition-colors',
                 active
@@ -616,7 +617,7 @@ function SortableTh({
   active: boolean
   dir: SortDir
   onClick: () => void
-}) {
+}): React.ReactElement {
   return (
     <th className="px-3 py-2 text-left">
       <button
@@ -643,7 +644,7 @@ function TriageRow({
   session: TriageSession
   maxRate: number
   isLive: boolean
-}) {
+}): React.ReactElement {
   const tone = toneFor(session.score_per_hour)
   const barWidth =
     maxRate > 0

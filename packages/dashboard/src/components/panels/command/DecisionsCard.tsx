@@ -1,10 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight } from 'lucide-react'
+import type React from 'react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { Textarea } from '@/components/ui/Textarea'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { Textarea } from '@/components/ui/Textarea'
 import { useDecisions } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { relTime } from '@/lib/format'
@@ -24,18 +25,18 @@ function DecisionRow({
 }: {
   decision: Decision
   onResolved: () => void
-}) {
+}): React.ReactElement {
   const [expanded, setExpanded] = useState(false)
   const [answer, setAnswer] = useState('')
   const [saving, setSaving] = useState(false)
 
-  async function submit() {
+  async function submit(): Promise<void> {
     if (!answer.trim()) return
     setSaving(true)
     await api.answerDecision(decision.decision_id, answer)
     onResolved()
   }
-  async function dismiss() {
+  async function dismiss(): Promise<void> {
     setSaving(true)
     await api.dismissDecision(decision.decision_id)
     onResolved()
@@ -45,7 +46,7 @@ function DecisionRow({
     <div className="overflow-hidden rounded-lg border border-status-amber/30 bg-status-amber/5">
       <button
         type="button"
-        onClick={() => setExpanded((v) => !v)}
+        onClick={(): void => setExpanded((v) => !v)}
         className="flex w-full items-start gap-2 px-3 py-2.5 text-left transition-colors hover:bg-status-amber/10"
       >
         {expanded ? (
@@ -75,7 +76,9 @@ function DecisionRow({
           )}
           <Textarea
             value={answer}
-            onChange={(e) => setAnswer(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>): void =>
+              setAnswer(e.target.value)
+            }
             rows={3}
             placeholder="Your answer…"
             className="resize-none text-xs"
@@ -108,7 +111,7 @@ function DecisionRow({
  * Shows pending decisions from Claude sessions that require human input.
  * Allows answering or dismissing decisions inline.
  */
-export function DecisionsCard() {
+export function DecisionsCard(): React.ReactElement {
   const { data, isLoading } = useDecisions('pending')
   const { data: resolvedData } = useDecisions('answered')
   const [showResolved, setShowResolved] = useState(false)
@@ -138,15 +141,15 @@ export function DecisionsCard() {
             <DecisionRow
               key={d.decision_id}
               decision={d}
-              onResolved={() =>
-                qc.invalidateQueries({ queryKey: ['decisions'] })
-              }
+              onResolved={(): void => {
+                void qc.invalidateQueries({ queryKey: ['decisions'] })
+              }}
             />
           ))}
           {resolved.length > 0 && (
             <button
               type="button"
-              onClick={() => setShowResolved((v) => !v)}
+              onClick={(): void => setShowResolved((v) => !v)}
               className="mt-2 flex w-full items-center gap-1.5 border-border/40 border-t pt-2 text-muted-foreground text-xs transition-colors hover:text-muted-foreground"
             >
               {showResolved ? (

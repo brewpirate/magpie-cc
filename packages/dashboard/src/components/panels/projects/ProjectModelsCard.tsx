@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
@@ -39,7 +40,7 @@ function PieTooltip({
 }: {
   active?: boolean
   payload?: Array<{ payload?: ModelRow & { color: string; share: number } }>
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const row = payload[0]?.payload
   if (!row) return null
@@ -89,7 +90,7 @@ export function ProjectModelsCard({
 }: {
   hash: string
   range: string
-}) {
+}): React.ReactElement {
   const { data, isLoading } = useProjectModels(hash, range)
   if (isLoading) return <SkeletonCard />
 

@@ -804,7 +804,18 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const memoryDir = projectMemoryDir(cwd)
     const backupDir = projectMemoryBackupDir(cwd)
 
-    const readDir = async (dir: string, enabled: boolean) => {
+    const readDir = async (
+      dir: string,
+      enabled: boolean,
+    ): Promise<
+      Array<{
+        filename: string
+        name: string
+        description: string
+        type: string
+        enabled: boolean
+      }>
+    > => {
       if (!(await exists(dir))) return []
       const files: string[] = []
       for await (const file of globFiles(dir, '*.md')) {

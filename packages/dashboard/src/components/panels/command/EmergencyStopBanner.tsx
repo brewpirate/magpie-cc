@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, Square } from 'lucide-react'
+import type React from 'react'
 import { useEmergencyStatus } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 
@@ -7,12 +8,12 @@ import { api } from '@/lib/api'
  * Banner shown when tasks are actively running, with a button to stop all.
  * Renders nothing when no tasks are running.
  */
-export function EmergencyStopBanner() {
+export function EmergencyStopBanner(): React.ReactElement | null {
   const { data } = useEmergencyStatus()
   const qc = useQueryClient()
   if (!data || data.running === 0) return null
 
-  async function stopAll() {
+  async function stopAll(): Promise<void> {
     await api.emergencyStop()
     qc.invalidateQueries({ queryKey: ['tasks'] })
     qc.invalidateQueries({ queryKey: ['emergencyStatus'] })

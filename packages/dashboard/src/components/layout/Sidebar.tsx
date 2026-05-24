@@ -19,6 +19,7 @@ import {
   Terminal,
   Wrench,
 } from 'lucide-react'
+import type React from 'react'
 import { useState } from 'react'
 import { useTags } from '@/hooks/useQueries'
 import { useTheme } from '@/hooks/useTheme'
@@ -43,9 +44,9 @@ const NAV_ITEMS = [
     icon: SlidersHorizontal,
   },
   { to: '/config' as const, label: 'Config', icon: Settings },
-]
+] as const
 
-function TagsNavSection() {
+function TagsNavSection(): React.ReactElement {
   const [open, setOpen] = useState(false)
   const { data } = useTags()
   const tags = data?.tags ?? []
@@ -55,7 +56,7 @@ function TagsNavSection() {
       <div className="flex items-center">
         <button
           type="button"
-          onClick={() => setOpen((isOpen) => !isOpen)}
+          onClick={(): void => setOpen((isOpen) => !isOpen)}
           className="flex items-center gap-1 rounded px-1 py-2 text-sidebar-foreground/50 transition-colors hover:text-sidebar-accent-foreground"
           aria-label={open ? 'Collapse tags' : 'Expand tags'}
         >
@@ -108,7 +109,7 @@ export function Sidebar({
 }: {
   onOpenPalette: () => void
   onOpenCapture: () => void
-}) {
+}): React.ReactElement {
   const [settingsOpen, setSettingsOpen] = useState(false)
   const { theme, toggleTheme } = useTheme()
 
@@ -182,7 +183,7 @@ export function Sidebar({
           </button>
           <button
             type="button"
-            onClick={() => setSettingsOpen(true)}
+            onClick={(): void => setSettingsOpen(true)}
             className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sidebar-foreground/70 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
             title="Open settings"
           >
@@ -194,7 +195,7 @@ export function Sidebar({
 
       <SettingsDrawer
         open={settingsOpen}
-        onClose={() => setSettingsOpen(false)}
+        onClose={(): void => setSettingsOpen(false)}
       />
     </>
   )

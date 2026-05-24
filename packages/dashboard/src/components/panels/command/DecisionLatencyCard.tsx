@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useDecisionLatency } from '@/hooks/useQueries'
@@ -15,7 +16,7 @@ function fmtMin(min: number | null): string {
  * Shows p50/p95/max latency for human responses to decisions, with a histogram.
  * Requires at least 5 answered decisions to display meaningful data.
  */
-export function DecisionLatencyCard() {
+export function DecisionLatencyCard(): React.ReactElement {
   const { data, isLoading } = useDecisionLatency('30d')
   if (isLoading) return <SkeletonCard />
   if (!data || data.low_sample)

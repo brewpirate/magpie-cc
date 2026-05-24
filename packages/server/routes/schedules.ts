@@ -180,7 +180,7 @@ const parseNl = createRoute({
   },
 })
 
-export function schedulesRouter(db: Database) {
+export function schedulesRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const findScheduleById = defineQuery({

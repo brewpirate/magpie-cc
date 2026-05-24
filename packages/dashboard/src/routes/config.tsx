@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { QRCodeSVG } from 'qrcode.react'
+import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
 import { Input } from '@/components/ui/Input'
@@ -50,14 +51,14 @@ function TotpSection({
 }: {
   totpEnabled: boolean
   onToggle: () => void
-}) {
+}): React.ReactElement {
   const [setupState, setSetupState] = useState<TotpSetupState>('idle')
   const [pending, setPending] = useState<PendingTotp | null>(null)
   const [totpCode, setTotpCode] = useState('')
   const [isBusy, setIsBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function startSetup() {
+  async function startSetup(): Promise<void> {
     setIsBusy(true)
     setError(null)
     try {
@@ -72,7 +73,7 @@ function TotpSection({
     }
   }
 
-  async function confirmSetup() {
+  async function confirmSetup(): Promise<void> {
     if (!(pending && TOTP_CODE_PATTERN.test(totpCode))) return
     setIsBusy(true)
     setError(null)
@@ -89,14 +90,14 @@ function TotpSection({
     }
   }
 
-  function cancelSetup() {
+  function cancelSetup(): void {
     setSetupState('idle')
     setPending(null)
     setTotpCode('')
     setError(null)
   }
 
-  async function disableTotp() {
+  async function disableTotp(): Promise<void> {
     if (
       !window.confirm(
         'Disable TOTP? Anyone with localhost access will be able to connect to the terminal.',
@@ -168,7 +169,9 @@ function TotpSection({
         <div className="flex gap-2">
           <Input
             value={totpCode}
-            onChange={(e) => setTotpCode(e.target.value.replace(/\D/g, ''))}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+              setTotpCode(event.target.value.replace(/\D/g, ''))
+            }
             maxLength={6}
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -219,7 +222,7 @@ function TotpSection({
   )
 }
 
-function TerminalSettingsSection() {
+function TerminalSettingsSection(): React.ReactElement {
   const queryClient = useQueryClient()
   const { data: terminalConfig, isLoading } = useTerminalConfig()
 
@@ -243,12 +246,12 @@ function TerminalSettingsSection() {
     }
   }, [terminalConfig])
 
-  function handleThemeChange(themeName: string) {
+  function handleThemeChange(themeName: string): void {
     setTheme(themeName)
     terminalColorTheme.set(themeName)
   }
 
-  async function saveSettings() {
+  async function saveSettings(): Promise<void> {
     setIsSaving(true)
     setSaveError(null)
     setSavedOk(false)
@@ -297,8 +300,8 @@ function TerminalSettingsSection() {
             min={1}
             max={10_080}
             value={sessionDurationMinutes}
-            onChange={(e) =>
-              setSessionDurationMinutes(Number(e.target.value) || 60)
+            onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+              setSessionDurationMinutes(Number(event.target.value) || 60)
             }
             className="w-32"
           />
@@ -341,7 +344,9 @@ function TerminalSettingsSection() {
           id="cors-origins"
           type="text"
           value={corsOrigins}
-          onChange={(e) => setCorsOrigins(e.target.value)}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+            setCorsOrigins(event.target.value)
+          }
           placeholder="*"
           className="max-w-sm"
         />
@@ -376,7 +381,10 @@ interface ImportModalProps {
 
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/
 
-function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
+function ImportSessionModal({
+  onClose,
+  onImported,
+}: ImportModalProps): React.ReactElement {
   const importAccount = useImportAccount()
   const [accountId, setAccountId] = useState('')
   const [identifier, setIdentifier] = useState('')
@@ -385,7 +393,7 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
   const [credentialsJson, setCredentialsJson] = useState('')
   const [validationError, setValidationError] = useState<string | null>(null)
 
-  async function submit() {
+  async function submit(): Promise<void> {
     setValidationError(null)
 
     if (!SAFE_ID_PATTERN.test(accountId)) {
@@ -429,7 +437,9 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
             <Input
               id="import-id"
               value={accountId}
-              onChange={(e) => setAccountId(e.target.value)}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+                setAccountId(event.target.value)
+              }
               placeholder="work-account"
             />
           </div>
@@ -443,7 +453,9 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
             <Input
               id="import-identifier"
               value={identifier}
-              onChange={(e) => setIdentifier(e.target.value)}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+                setIdentifier(event.target.value)
+              }
               placeholder="user@example.com"
             />
           </div>
@@ -459,7 +471,9 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
             <Input
               id="import-username"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+                setUsername(event.target.value)
+              }
               placeholder="Jane Doe"
             />
           </div>
@@ -473,7 +487,9 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
             <Input
               id="import-description"
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+                setDescription(event.target.value)
+              }
               placeholder="Work account"
             />
           </div>
@@ -488,7 +504,9 @@ function ImportSessionModal({ onClose, onImported }: ImportModalProps) {
           <Textarea
             id="import-credentials"
             value={credentialsJson}
-            onChange={(e) => setCredentialsJson(e.target.value)}
+            onChange={(event: React.ChangeEvent<HTMLTextAreaElement>): void =>
+              setCredentialsJson(event.target.value)
+            }
             rows={6}
             placeholder='{"claudeAiOauth":{"accessToken":"..."}}'
             className="font-mono text-xs"
@@ -537,14 +555,14 @@ function EditAccountModal({
   account,
   onClose,
   onSaved,
-}: EditAccountModalProps) {
+}: EditAccountModalProps): React.ReactElement {
   const patchAccount = usePatchAccount()
   const [identifier, setIdentifier] = useState(account.identifier)
   const [username, setUsername] = useState(account.username)
   const [description, setDescription] = useState(account.description)
   const [validationError, setValidationError] = useState<string | null>(null)
 
-  async function submit() {
+  async function submit(): Promise<void> {
     if (!identifier.trim()) {
       setValidationError('Identifier is required')
       return
@@ -575,7 +593,9 @@ function EditAccountModal({
           <Input
             id="edit-identifier"
             value={identifier}
-            onChange={(e) => setIdentifier(e.target.value)}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+              setIdentifier(event.target.value)
+            }
             placeholder="user@example.com"
           />
         </div>
@@ -590,7 +610,9 @@ function EditAccountModal({
             <Input
               id="edit-username"
               value={username}
-              onChange={(e) => setUsername(e.target.value)}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+                setUsername(event.target.value)
+              }
               placeholder="Jane Doe"
             />
           </div>
@@ -604,7 +626,9 @@ function EditAccountModal({
             <Input
               id="edit-description"
               value={description}
-              onChange={(e) => setDescription(e.target.value)}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+                setDescription(event.target.value)
+              }
               placeholder="Work account"
             />
           </div>
@@ -637,7 +661,7 @@ function EditAccountModal({
   )
 }
 
-function AccountsSection() {
+function AccountsSection(): React.ReactElement {
   const { data: accountsData, isLoading } = useAccounts()
   const switchAccount = useSwitchAccount()
   const deleteAccount = useDeleteAccount()
@@ -649,11 +673,11 @@ function AccountsSection() {
     description: string
   } | null>(null)
 
-  async function handleSwitch(id: string) {
+  async function handleSwitch(id: string): Promise<void> {
     await switchAccount.mutateAsync(id)
   }
 
-  async function handleDelete(id: string, identifier: string) {
+  async function handleDelete(id: string, identifier: string): Promise<void> {
     if (
       !window.confirm(
         `Delete account "${identifier}" (${id})? This cannot be undone.`,
@@ -663,11 +687,11 @@ function AccountsSection() {
     await deleteAccount.mutateAsync(id)
   }
 
-  function handleImported() {
+  function handleImported(): void {
     setShowImportModal(false)
   }
 
-  function handleSaved() {
+  function handleSaved(): void {
     setEditingAccount(null)
   }
 
@@ -736,7 +760,9 @@ function AccountsSection() {
                       {!account.isActive && (
                         <button
                           type="button"
-                          onClick={() => handleSwitch(account.id)}
+                          onClick={(): void => {
+                            void handleSwitch(account.id)
+                          }}
                           disabled={
                             switchAccount.isPending &&
                             switchAccount.variables === account.id
@@ -751,7 +777,7 @@ function AccountsSection() {
                       )}
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={(): void =>
                           setEditingAccount({
                             id: account.id,
                             identifier: account.identifier,
@@ -765,9 +791,9 @@ function AccountsSection() {
                       </button>
                       <button
                         type="button"
-                        onClick={() =>
-                          handleDelete(account.id, account.identifier)
-                        }
+                        onClick={(): void => {
+                          void handleDelete(account.id, account.identifier)
+                        }}
                         disabled={
                           deleteAccount.isPending &&
                           deleteAccount.variables === account.id
@@ -796,7 +822,7 @@ function AccountsSection() {
 
       <button
         type="button"
-        onClick={() => setShowImportModal(true)}
+        onClick={(): void => setShowImportModal(true)}
         className="rounded-lg border border-primary/40 bg-primary/10 px-4 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20"
       >
         Import Session
@@ -804,7 +830,7 @@ function AccountsSection() {
 
       {showImportModal && (
         <ImportSessionModal
-          onClose={() => setShowImportModal(false)}
+          onClose={(): void => setShowImportModal(false)}
           onImported={handleImported}
         />
       )}
@@ -812,7 +838,7 @@ function AccountsSection() {
       {editingAccount !== null && (
         <EditAccountModal
           account={editingAccount}
-          onClose={() => setEditingAccount(null)}
+          onClose={(): void => setEditingAccount(null)}
           onSaved={handleSaved}
         />
       )}
@@ -822,7 +848,7 @@ function AccountsSection() {
 
 // ─── Logging Settings ─────────────────────────────────────────────────────────
 
-function LoggingSettingsSection() {
+function LoggingSettingsSection(): React.ReactElement {
   const queryClient = useQueryClient()
   const { data: loggingConfig, isLoading } = useLoggingConfig()
 
@@ -843,7 +869,7 @@ function LoggingSettingsSection() {
     }
   }, [loggingConfig])
 
-  async function saveSettings() {
+  async function saveSettings(): Promise<void> {
     setIsSaving(true)
     setSaveError(null)
     setSavedOk(false)
@@ -873,7 +899,9 @@ function LoggingSettingsSection() {
           <input
             type="checkbox"
             checked={debugEnabled}
-            onChange={(e) => setDebugEnabled(e.target.checked)}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+              setDebugEnabled(event.target.checked)
+            }
             className="primary-primary h-4 w-4 rounded border-border"
           />
           <span className="text-foreground text-sm">Debug mode</span>
@@ -901,7 +929,9 @@ function LoggingSettingsSection() {
           id="log-file-path"
           type="text"
           value={filePath}
-          onChange={(e) => setFilePath(e.target.value)}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+            setFilePath(event.target.value)
+          }
           placeholder="/home/user/.magpie/logs/server.log"
           className="max-w-md font-mono"
         />
@@ -929,7 +959,7 @@ function LoggingSettingsSection() {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
-function ConfigPage() {
+function ConfigPage(): React.ReactElement {
   return (
     <div className="mx-auto max-w-3xl px-6 py-8">
       <h1 className="mb-6 font-semibold text-foreground text-xl">Config</h1>

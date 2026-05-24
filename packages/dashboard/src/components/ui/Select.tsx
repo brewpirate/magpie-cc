@@ -3,8 +3,8 @@ import * as SelectPrimitive from '@radix-ui/react-select'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from './utils'
 
-export const Select = SelectPrimitive.Root
-export const SelectValue = SelectPrimitive.Value
+export const Select: typeof SelectPrimitive.Root = SelectPrimitive.Root
+export const SelectValue: typeof SelectPrimitive.Value = SelectPrimitive.Value
 
 export const SelectTrigger = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Trigger>,

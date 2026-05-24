@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState } from '@/components/ui/Skeleton'
@@ -15,7 +16,7 @@ const EVENT_COLORS: Record<string, string> = {
  * Live-streaming OTEL event feed via Server-Sent Events from /api/firehose.
  * Shows the 100 most recent events with connection status indicator.
  */
-export function OtelFirehose() {
+export function OtelFirehose(): React.ReactElement {
   const [events, setEvents] = useState<OtelEvent[]>([])
   const [connected, setConnected] = useState(false)
   const esRef = useRef<EventSource | null>(null)
@@ -25,8 +26,8 @@ export function OtelFirehose() {
     const es = new EventSource('/api/firehose')
     esRef.current = es
 
-    es.onopen = () => setConnected(true)
-    es.onerror = () => setConnected(false)
+    es.onopen = (): void => setConnected(true)
+    es.onerror = (): void => setConnected(false)
     es.addEventListener('message', (e) => {
       try {
         const ev = JSON.parse(e.data) as OtelEvent
@@ -39,7 +40,7 @@ export function OtelFirehose() {
       }
     })
 
-    return () => es.close()
+    return (): void => es.close()
   }, [])
 
   return (

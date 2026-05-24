@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
+import type React from 'react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -90,7 +91,7 @@ function SessionDrawer({
 }: {
   session: TokensSessionRow
   onClose: () => void
-}) {
+}): React.ReactElement {
   const { data, isLoading, isError, error } = useSessionDetails(
     session.session_id,
   )
@@ -195,7 +196,11 @@ interface SortHeaderProps {
   onSort: (key: TokensSort) => void
 }
 
-function SortHeader({ col, current, onSort }: SortHeaderProps) {
+function SortHeader({
+  col,
+  current,
+  onSort,
+}: SortHeaderProps): React.ReactElement {
   const isActive = current === col.key
   return (
     <th
@@ -220,7 +225,11 @@ function SortHeader({ col, current, onSort }: SortHeaderProps) {
   )
 }
 
-export function TopSessionsTable({ query }: { query: TokensQuery }) {
+export function TopSessionsTable({
+  query,
+}: {
+  query: TokensQuery
+}): React.ReactElement {
   const [sort, setSort] = useState<TokensSort>('effective')
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<TokensSessionRow | null>(null)
@@ -231,7 +240,7 @@ export function TopSessionsTable({ query }: { query: TokensQuery }) {
     sort,
   })
 
-  function handleSort(key: TokensSort) {
+  function handleSort(key: TokensSort): void {
     setSort(key)
     setPage(0)
   }

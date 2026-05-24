@@ -71,7 +71,7 @@ function FieldRow({
   tooltip: string
   helpText?: string
   children: React.ReactNode
-}) {
+}): React.ReactElement {
   return (
     <div className="grid grid-cols-[13rem_1fr] items-start gap-6 border-border border-b py-4 last:border-0">
       <div className="flex items-center gap-1.5 pt-1.5">
@@ -101,14 +101,14 @@ function ToggleField({
   checked: boolean
   onChange: (v: boolean) => void
   label?: string
-}) {
+}): React.ReactElement {
   return (
     <label className="flex w-fit cursor-pointer items-center gap-2.5">
       <button
         type="button"
         role="switch"
         aria-checked={checked}
-        onClick={() => onChange(!checked)}
+        onClick={(): void => onChange(!checked)}
         className={cn(
           'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
           checked ? 'bg-primary' : 'bg-muted',
@@ -156,7 +156,7 @@ function KeyValueEditor({
   onChange: (v: Record<string, string>) => void
   keyPlaceholder?: string
   valuePlaceholder?: string
-}) {
+}): React.ReactElement {
   const [rows, setRows] = useState<KVEntry[]>(() => deriveRowsFromValue(value))
   const [valueSnapshot, setValueSnapshot] = useState(value)
 
@@ -179,7 +179,7 @@ function KeyValueEditor({
     }
   }
 
-  function update(next: KVEntry[]) {
+  function update(next: KVEntry[]): void {
     setRows(next)
     const obj: Record<string, string> = {}
     for (const row of next) if (row.key.trim()) obj[row.key.trim()] = row.value
@@ -192,10 +192,10 @@ function KeyValueEditor({
         <div key={row.id} className="flex items-center gap-2">
           <Input
             value={row.key}
-            onChange={(e) =>
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
               update(
                 rows.map((r) =>
-                  r.id === row.id ? { ...r, key: e.target.value } : r,
+                  r.id === row.id ? { ...r, key: event.target.value } : r,
                 ),
               )
             }
@@ -204,10 +204,10 @@ function KeyValueEditor({
           />
           <Input
             value={row.value}
-            onChange={(e) =>
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
               update(
                 rows.map((r) =>
-                  r.id === row.id ? { ...r, value: e.target.value } : r,
+                  r.id === row.id ? { ...r, value: event.target.value } : r,
                 ),
               )
             }
@@ -216,7 +216,7 @@ function KeyValueEditor({
           />
           <button
             type="button"
-            onClick={() => update(rows.filter((r) => r.id !== row.id))}
+            onClick={(): void => update(rows.filter((r) => r.id !== row.id))}
             className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove row"
           >
@@ -226,7 +226,7 @@ function KeyValueEditor({
       ))}
       <button
         type="button"
-        onClick={() =>
+        onClick={(): void =>
           update([...rows, { id: String(Date.now()), key: '', value: '' }])
         }
         className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
@@ -253,7 +253,7 @@ function StringListEditor({
   value: string[]
   onChange: (v: string[]) => void
   placeholder?: string
-}) {
+}): React.ReactElement {
   const [rows, setRows] = useState<SLEntry[]>(() =>
     value.map((v, i) => ({ id: String(i), value: v })),
   )
@@ -262,7 +262,7 @@ function StringListEditor({
     setRows(value.map((v, i) => ({ id: String(i), value: v })))
   }, [value.map])
 
-  function update(next: SLEntry[]) {
+  function update(next: SLEntry[]): void {
     setRows(next)
     onChange(next.map((r) => r.value).filter(Boolean))
   }
@@ -273,10 +273,10 @@ function StringListEditor({
         <div key={row.id} className="flex items-center gap-2">
           <Input
             value={row.value}
-            onChange={(e) =>
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
               update(
                 rows.map((r) =>
-                  r.id === row.id ? { ...r, value: e.target.value } : r,
+                  r.id === row.id ? { ...r, value: event.target.value } : r,
                 ),
               )
             }
@@ -285,7 +285,7 @@ function StringListEditor({
           />
           <button
             type="button"
-            onClick={() => update(rows.filter((r) => r.id !== row.id))}
+            onClick={(): void => update(rows.filter((r) => r.id !== row.id))}
             className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove entry"
           >
@@ -295,7 +295,9 @@ function StringListEditor({
       ))}
       <button
         type="button"
-        onClick={() => update([...rows, { id: String(Date.now()), value: '' }])}
+        onClick={(): void =>
+          update([...rows, { id: String(Date.now()), value: '' }])
+        }
         className="flex items-center gap-1.5 px-1 py-1 text-muted-foreground text-xs transition-colors hover:text-foreground"
       >
         <Plus size={13} />
@@ -319,7 +321,7 @@ function HookRulesEditor({
 }: {
   rules: ClaudeSettingsHookRule[]
   onChange: (r: ClaudeSettingsHookRule[]) => void
-}) {
+}): React.ReactElement {
   const [rows, setRows] = useState<HookEntry[]>(() =>
     rules.map((r, i) => ({
       id: String(i),
@@ -338,7 +340,7 @@ function HookRulesEditor({
     )
   }, [rules.map])
 
-  function update(next: HookEntry[]) {
+  function update(next: HookEntry[]): void {
     setRows(next)
     onChange(
       next.map((r) => ({
@@ -366,10 +368,12 @@ function HookRulesEditor({
               <Input
                 id={`hook-matcher-${row.id}`}
                 value={row.matcher}
-                onChange={(e) =>
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   update(
                     rows.map((r) =>
-                      r.id === row.id ? { ...r, matcher: e.target.value } : r,
+                      r.id === row.id
+                        ? { ...r, matcher: event.target.value }
+                        : r,
                     ),
                   )
                 }
@@ -387,10 +391,12 @@ function HookRulesEditor({
               <Input
                 id={`hook-command-${row.id}`}
                 value={row.command}
-                onChange={(e) =>
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   update(
                     rows.map((r) =>
-                      r.id === row.id ? { ...r, command: e.target.value } : r,
+                      r.id === row.id
+                        ? { ...r, command: event.target.value }
+                        : r,
                     ),
                   )
                 }
@@ -401,7 +407,7 @@ function HookRulesEditor({
           </div>
           <button
             type="button"
-            onClick={() => update(rows.filter((r) => r.id !== row.id))}
+            onClick={(): void => update(rows.filter((r) => r.id !== row.id))}
             className="mt-5 shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove rule"
           >
@@ -411,7 +417,7 @@ function HookRulesEditor({
       ))}
       <button
         type="button"
-        onClick={() =>
+        onClick={(): void =>
           update([
             ...rows,
             { id: String(Date.now()), matcher: '', command: '' },
@@ -440,13 +446,13 @@ function McpServerEntry({
   onChangeName: (newName: string) => void
   onChangeServer: (server: ClaudeSettingsMcpServer) => void
   onRemove: () => void
-}) {
+}): React.ReactElement {
   const [open, setOpen] = useState(false)
   return (
     <div className="mb-2 overflow-hidden rounded-lg border border-border">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={(): void => setOpen((v) => !v)}
         className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
       >
         <div className="flex items-center gap-3">
@@ -469,8 +475,8 @@ function McpServerEntry({
         </div>
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation()
+          onClick={(event: React.MouseEvent): void => {
+            event.stopPropagation()
             onRemove()
           }}
           className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
@@ -486,7 +492,9 @@ function McpServerEntry({
               <p className="mb-1 text-muted-foreground text-xs">Server name</p>
               <Input
                 value={name}
-                onChange={(e) => onChangeName(e.target.value)}
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                  onChangeName(event.target.value)
+                }
                 placeholder="my-server"
                 className="font-mono"
               />
@@ -495,8 +503,11 @@ function McpServerEntry({
               <p className="mb-1 text-muted-foreground text-xs">Type</p>
               <Select
                 value={server.type}
-                onValueChange={(v) =>
-                  onChangeServer({ ...server, type: v as 'stdio' | 'sse' })
+                onValueChange={(nextValue: string) =>
+                  onChangeServer({
+                    ...server,
+                    type: nextValue as 'stdio' | 'sse',
+                  })
                 }
               >
                 <SelectTrigger>
@@ -515,10 +526,10 @@ function McpServerEntry({
             </p>
             <Input
               value={server.command ?? ''}
-              onChange={(e) =>
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                 onChangeServer({
                   ...server,
-                  command: e.target.value || undefined,
+                  command: event.target.value || undefined,
                 })
               }
               placeholder={
@@ -533,7 +544,7 @@ function McpServerEntry({
                 <p className="mb-1 text-muted-foreground text-xs">Arguments</p>
                 <StringListEditor
                   value={server.args ?? []}
-                  onChange={(args) =>
+                  onChange={(args: string[]): void =>
                     onChangeServer({
                       ...server,
                       args: args.length > 0 ? args : undefined,
@@ -548,7 +559,7 @@ function McpServerEntry({
                 </p>
                 <KeyValueEditor
                   value={server.env ?? {}}
-                  onChange={(env) =>
+                  onChange={(env: Record<string, string>) =>
                     onChangeServer({
                       ...server,
                       env: Object.keys(env).length > 0 ? env : undefined,
@@ -571,11 +582,11 @@ function McpServersEditor({
   onChange,
 }: {
   value: Record<string, ClaudeSettingsMcpServer>
-  onChange: (v: Record<string, ClaudeSettingsMcpServer>) => void
-}) {
+  onChange: (next: Record<string, ClaudeSettingsMcpServer>) => void
+}): React.ReactElement {
   const entries = Object.entries(value)
 
-  function renameServer(oldName: string, newName: string) {
+  function renameServer(oldName: string, newName: string): void {
     if (oldName === newName || !newName.trim()) return
     const next = { ...value }
     const server = next[oldName]
@@ -584,17 +595,17 @@ function McpServersEditor({
     onChange(next)
   }
 
-  function updateServer(name: string, server: ClaudeSettingsMcpServer) {
+  function updateServer(name: string, server: ClaudeSettingsMcpServer): void {
     onChange({ ...value, [name]: server })
   }
 
-  function removeServer(name: string) {
+  function removeServer(name: string): void {
     const next = { ...value }
     delete next[name]
     onChange(next)
   }
 
-  function addServer() {
+  function addServer(): void {
     const newName = `new-server-${Date.now()}`
     onChange({ ...value, [newName]: { type: 'stdio' } })
   }
@@ -608,9 +619,13 @@ function McpServersEditor({
               key={name}
               name={name}
               server={server}
-              onChangeName={(newName) => renameServer(name, newName)}
-              onChangeServer={(updated) => updateServer(name, updated)}
-              onRemove={() => removeServer(name)}
+              onChangeName={(newName: string): void =>
+                renameServer(name, newName)
+              }
+              onChangeServer={(updated: ClaudeSettingsMcpServer): void =>
+                updateServer(name, updated)
+              }
+              onRemove={(): void => removeServer(name)}
             />
           ))}
         </div>
@@ -641,13 +656,13 @@ function SshConfigEntry({
   config: ClaudeSettingsSshConfig
   onChange: (config: ClaudeSettingsSshConfig) => void
   onRemove: () => void
-}) {
+}): React.ReactElement {
   const [open, setOpen] = useState(false)
   return (
     <div className="mb-2 overflow-hidden rounded-lg border border-border">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={(): void => setOpen((v) => !v)}
         className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
       >
         <div className="flex items-center gap-3">
@@ -667,8 +682,8 @@ function SshConfigEntry({
         </div>
         <button
           type="button"
-          onClick={(e) => {
-            e.stopPropagation()
+          onClick={(event: React.MouseEvent): void => {
+            event.stopPropagation()
             onRemove()
           }}
           className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
@@ -684,7 +699,9 @@ function SshConfigEntry({
               <p className="mb-1 text-muted-foreground text-xs">Display name</p>
               <Input
                 value={config.name}
-                onChange={(e) => onChange({ ...config, name: e.target.value })}
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                  onChange({ ...config, name: event.target.value })
+                }
                 placeholder="My Server"
               />
             </div>
@@ -692,8 +709,8 @@ function SshConfigEntry({
               <p className="mb-1 text-muted-foreground text-xs">Host</p>
               <Input
                 value={config.sshHost}
-                onChange={(e) =>
-                  onChange({ ...config, sshHost: e.target.value })
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                  onChange({ ...config, sshHost: event.target.value })
                 }
                 placeholder="user@hostname"
                 className="font-mono"
@@ -708,11 +725,11 @@ function SshConfigEntry({
               <Input
                 type="number"
                 value={config.sshPort ?? ''}
-                onChange={(e) =>
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   onChange({
                     ...config,
-                    sshPort: e.target.value
-                      ? Number(e.target.value)
+                    sshPort: event.target.value
+                      ? Number(event.target.value)
                       : undefined,
                   })
                 }
@@ -726,10 +743,10 @@ function SshConfigEntry({
               </p>
               <Input
                 value={config.startDirectory ?? ''}
-                onChange={(e) =>
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   onChange({
                     ...config,
-                    startDirectory: e.target.value || undefined,
+                    startDirectory: event.target.value || undefined,
                   })
                 }
                 placeholder="~/projects"
@@ -743,10 +760,10 @@ function SshConfigEntry({
             </p>
             <Input
               value={config.sshIdentityFile ?? ''}
-              onChange={(e) =>
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                 onChange({
                   ...config,
-                  sshIdentityFile: e.target.value || undefined,
+                  sshIdentityFile: event.target.value || undefined,
                 })
               }
               placeholder="~/.ssh/id_ed25519"
@@ -776,7 +793,7 @@ function MarketplaceEntry({
   marketplace: MarketplaceConfig
   onChange: (marketplace: MarketplaceConfig) => void
   onRemove: () => void
-}) {
+}): React.ReactElement {
   const [open, setOpen] = useState(false)
   const sourceLabel =
     marketplace.sourceType === 'github'
@@ -787,7 +804,7 @@ function MarketplaceEntry({
       <div className="flex items-center justify-between bg-muted/50 transition-colors hover:bg-muted">
         <button
           type="button"
-          onClick={() => setOpen((v) => !v)}
+          onClick={(): void => setOpen((v) => !v)}
           className="flex flex-1 items-center gap-3 px-4 py-3 text-left"
         >
           {open ? (
@@ -820,7 +837,7 @@ function MarketplaceEntry({
               <p className="mb-1 text-muted-foreground text-xs">Name</p>
               <Input
                 value={marketplace.name}
-                onChange={(event) =>
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   onChange({ ...marketplace, name: event.target.value })
                 }
                 placeholder="my-marketplace"
@@ -831,7 +848,7 @@ function MarketplaceEntry({
               <p className="mb-1 text-muted-foreground text-xs">Source type</p>
               <Select
                 value={marketplace.sourceType}
-                onValueChange={(value) =>
+                onValueChange={(value: string) =>
                   onChange({
                     ...marketplace,
                     sourceType: value as 'github' | 'directory',
@@ -857,7 +874,7 @@ function MarketplaceEntry({
               </p>
               <Input
                 value={marketplace.repo ?? ''}
-                onChange={(event) =>
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   onChange({
                     ...marketplace,
                     repo: event.target.value || undefined,
@@ -873,7 +890,7 @@ function MarketplaceEntry({
               <p className="mb-1 text-muted-foreground text-xs">Local path</p>
               <Input
                 value={marketplace.path ?? ''}
-                onChange={(event) =>
+                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   onChange({
                     ...marketplace,
                     path: event.target.value || undefined,
@@ -916,7 +933,7 @@ function SectionCard({
   saveError: string | null
   onSave: () => void
   children: React.ReactNode
-}) {
+}): React.ReactElement {
   const showButton = dirty || saving || saved
   return (
     <Card id={id} className={cn('border-l-2', accentClass)}>
@@ -987,13 +1004,13 @@ function HookSubSection({
   type: HookType
   rules: ClaudeSettingsHookRule[]
   onChange: (r: ClaudeSettingsHookRule[]) => void
-}) {
+}): React.ReactElement {
   const [open, setOpen] = useState(false)
   return (
     <div className="mb-2 overflow-hidden rounded-lg border border-border">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={(): void => setOpen((v) => !v)}
         className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
       >
         <div className="flex items-center gap-3">
@@ -1028,7 +1045,11 @@ function HookSubSection({
 
 const MAX_BACKUPS_DISPLAY = 10
 
-function BackupsCard({ onRestored }: { onRestored: () => void }) {
+function BackupsCard({
+  onRestored,
+}: {
+  onRestored: () => void
+}): React.ReactElement {
   const [backups, setBackups] = useState<ClaudeSettingsBackup[] | null>(null)
   const [loading, setLoading] = useState(true)
   const [restoring, setRestoring] = useState<string | null>(null)
@@ -1053,7 +1074,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
     load()
   }, [load])
 
-  async function restore(filename: string) {
+  async function restore(filename: string): Promise<void> {
     if (
       !window.confirm(
         `Restore this backup? Your current settings will be backed up first.\n\n${filename}`,
@@ -1073,7 +1094,7 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
     }
   }
 
-  async function deleteBackup(filename: string) {
+  async function deleteBackup(filename: string): Promise<void> {
     if (
       !window.confirm(
         `Delete this backup? This cannot be undone.\n\n${filename}`,
@@ -1149,7 +1170,9 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => restore(b.filename)}
+                    onClick={(): void => {
+                      void restore(b.filename)
+                    }}
                     disabled={
                       restoring === b.filename || deleting === b.filename
                     }
@@ -1159,7 +1182,9 @@ function BackupsCard({ onRestored }: { onRestored: () => void }) {
                   </button>
                   <button
                     type="button"
-                    onClick={() => deleteBackup(b.filename)}
+                    onClick={(): void => {
+                      void deleteBackup(b.filename)
+                    }}
                     disabled={
                       restoring === b.filename || deleting === b.filename
                     }
@@ -1191,7 +1216,7 @@ const KNOWN_MODELS = [
   'claude-3-5-haiku-20241022',
 ]
 
-function ClaudeSettingsPage() {
+function ClaudeSettingsPage(): React.ReactElement {
   const { data, isLoading, isError, error, refetch } = useCcSettings()
 
   const serverSettingsRef = useRef<ClaudeSettings>({})
@@ -1587,7 +1612,7 @@ function ClaudeSettingsPage() {
           saving={saving.general ?? false}
           saved={saved.general ?? false}
           saveError={saveErrors.general ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('general', {
               model: model || undefined,
               availableModels:
@@ -1607,16 +1632,16 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={useCustomModel ? '__custom__' : model || '__default__'}
-              onValueChange={(v) => {
-                if (v === '__custom__') {
+              onValueChange={(nextValue: string): void => {
+                if (nextValue === '__custom__') {
                   setUseCustomModel(true)
                   setModel('')
-                } else if (v === '__default__') {
+                } else if (nextValue === '__default__') {
                   setUseCustomModel(false)
                   setModel('')
                 } else {
                   setUseCustomModel(false)
-                  setModel(v)
+                  setModel(nextValue)
                 }
                 markDirty('general')
               }}
@@ -1637,8 +1662,10 @@ function ClaudeSettingsPage() {
             {useCustomModel && (
               <Input
                 value={model}
-                onChange={(e) => {
-                  setModel(e.target.value)
+                onChange={(
+                  event: React.ChangeEvent<HTMLInputElement>,
+                ): void => {
+                  setModel(event.target.value)
                   markDirty('general')
                 }}
                 placeholder="Model ID (e.g. claude-opus-4-7)"
@@ -1654,8 +1681,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={availableModels}
-              onChange={(v) => {
-                setAvailableModels(v)
+              onChange={(nextValue: string[]): void => {
+                setAvailableModels(nextValue)
                 markDirty('general')
               }}
               placeholder="claude-sonnet-4-6"
@@ -1668,9 +1695,11 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={autoUpdatesChannel || '__default__'}
-              onValueChange={(v) => {
+              onValueChange={(nextValue: string): void => {
                 setAutoUpdatesChannel(
-                  v === '__default__' ? '' : (v as 'stable' | 'latest'),
+                  nextValue === '__default__'
+                    ? ''
+                    : (nextValue as 'stable' | 'latest'),
                 )
                 markDirty('general')
               }}
@@ -1695,8 +1724,8 @@ function ClaudeSettingsPage() {
           >
             <Input
               value={minimumVersion}
-              onChange={(e) => {
-                setMinimumVersion(e.target.value)
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
+                setMinimumVersion(event.target.value)
                 markDirty('general')
               }}
               placeholder="2.1.100"
@@ -1711,8 +1740,8 @@ function ClaudeSettingsPage() {
           >
             <Input
               value={language}
-              onChange={(e) => {
-                setLanguage(e.target.value)
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
+                setLanguage(event.target.value)
                 markDirty('general')
               }}
               placeholder="english"
@@ -1725,9 +1754,11 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={defaultShell || '__default__'}
-              onValueChange={(v) => {
+              onValueChange={(nextValue: string): void => {
                 setDefaultShell(
-                  v === '__default__' ? '' : (v as 'bash' | 'powershell'),
+                  nextValue === '__default__'
+                    ? ''
+                    : (nextValue as 'bash' | 'powershell'),
                 )
                 markDirty('general')
               }}
@@ -1752,9 +1783,9 @@ function ClaudeSettingsPage() {
               type="number"
               min={1}
               value={cleanupDays}
-              onChange={(e) => {
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
                 setCleanupDays(
-                  e.target.value === '' ? '' : Number(e.target.value),
+                  event.target.value === '' ? '' : Number(event.target.value),
                 )
                 markDirty('general')
               }}
@@ -1774,7 +1805,7 @@ function ClaudeSettingsPage() {
           saving={saving.model ?? false}
           saved={saved.model ?? false}
           saveError={saveErrors.model ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('model', {
               effortLevel:
                 (effortLevel as ClaudeSettings['effortLevel']) || undefined,
@@ -1789,8 +1820,8 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={effortLevel || '__default__'}
-              onValueChange={(v) => {
-                setEffortLevel(v === '__default__' ? '' : v)
+              onValueChange={(nextValue: string): void => {
+                setEffortLevel(nextValue === '__default__' ? '' : nextValue)
                 markDirty('model')
               }}
             >
@@ -1813,8 +1844,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={alwaysThinking}
-              onChange={(v) => {
-                setAlwaysThinking(v)
+              onChange={(nextValue: boolean): void => {
+                setAlwaysThinking(nextValue)
                 markDirty('model')
               }}
               label="Enable extended thinking"
@@ -1827,8 +1858,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={showThinkingSummaries}
-              onChange={(v) => {
-                setShowThinkingSummaries(v)
+              onChange={(nextValue: boolean): void => {
+                setShowThinkingSummaries(nextValue)
                 markDirty('model')
               }}
               label="Show extended thinking summaries"
@@ -1847,7 +1878,7 @@ function ClaudeSettingsPage() {
           saving={saving.ux ?? false}
           saved={saved.ux ?? false}
           saveError={saveErrors.ux ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('ux', {
               theme: (theme as ClaudeSettings['theme']) || undefined,
               tui: (tui as ClaudeSettings['tui']) || undefined,
@@ -1871,9 +1902,11 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={theme || '__default__'}
-              onValueChange={(v) => {
+              onValueChange={(nextValue: string): void => {
                 setTheme(
-                  v === '__default__' ? '' : (v as 'dark' | 'light' | 'system'),
+                  nextValue === '__default__'
+                    ? ''
+                    : (nextValue as 'dark' | 'light' | 'system'),
                 )
                 markDirty('ux')
               }}
@@ -1896,9 +1929,11 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={tui || '__default__'}
-              onValueChange={(v) => {
+              onValueChange={(nextValue: string): void => {
                 setTui(
-                  v === '__default__' ? '' : (v as 'fullscreen' | 'default'),
+                  nextValue === '__default__'
+                    ? ''
+                    : (nextValue as 'fullscreen' | 'default'),
                 )
                 markDirty('ux')
               }}
@@ -1920,8 +1955,8 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={editorMode}
-              onValueChange={(v) => {
-                setEditorMode(v as 'normal' | 'vim')
+              onValueChange={(nextValue: string): void => {
+                setEditorMode(nextValue as 'normal' | 'vim')
                 markDirty('ux')
               }}
             >
@@ -1941,8 +1976,8 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={viewMode}
-              onValueChange={(v) => {
-                setViewMode(v as 'default' | 'verbose' | 'focus')
+              onValueChange={(nextValue: string): void => {
+                setViewMode(nextValue as 'default' | 'verbose' | 'focus')
                 markDirty('ux')
               }}
             >
@@ -1963,8 +1998,8 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={notifChannel}
-              onValueChange={(v) => {
-                setNotifChannel(v)
+              onValueChange={(nextValue: string): void => {
+                setNotifChannel(nextValue)
                 markDirty('ux')
               }}
             >
@@ -1991,8 +2026,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={autoScroll}
-              onChange={(v) => {
-                setAutoScroll(v)
+              onChange={(nextValue: boolean): void => {
+                setAutoScroll(nextValue)
                 markDirty('ux')
               }}
               label="Scroll to latest output"
@@ -2005,8 +2040,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={awaySummary}
-              onChange={(v) => {
-                setAwaySummary(v)
+              onChange={(nextValue: boolean): void => {
+                setAwaySummary(nextValue)
                 markDirty('ux')
               }}
               label="Show recap on return"
@@ -2019,8 +2054,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={showDuration}
-              onChange={(v) => {
-                setShowDuration(v)
+              onChange={(nextValue: boolean): void => {
+                setShowDuration(nextValue)
                 markDirty('ux')
               }}
               label="Show timing after each turn"
@@ -2033,8 +2068,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={terminalProgressBar}
-              onChange={(v) => {
-                setTerminalProgressBar(v)
+              onChange={(nextValue: boolean): void => {
+                setTerminalProgressBar(nextValue)
                 markDirty('ux')
               }}
               label="Show terminal progress bar"
@@ -2047,8 +2082,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={spinnerTipsEnabled}
-              onChange={(v) => {
-                setSpinnerTipsEnabled(v)
+              onChange={(nextValue: boolean): void => {
+                setSpinnerTipsEnabled(nextValue)
                 markDirty('ux')
               }}
               label="Show spinner tips"
@@ -2061,8 +2096,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={!syntaxHighlightingDisabled}
-              onChange={(v) => {
-                setSyntaxHighlightingDisabled(!v)
+              onChange={(nextValue: boolean): void => {
+                setSyntaxHighlightingDisabled(!nextValue)
                 markDirty('ux')
               }}
               label="Highlight code syntax"
@@ -2075,8 +2110,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={prefersReducedMotion}
-              onChange={(v) => {
-                setPrefersReducedMotion(v)
+              onChange={(nextValue: boolean): void => {
+                setPrefersReducedMotion(nextValue)
                 markDirty('ux')
               }}
               label="Prefer reduced motion"
@@ -2095,7 +2130,7 @@ function ClaudeSettingsPage() {
           saving={saving.memory ?? false}
           saved={saved.memory ?? false}
           saveError={saveErrors.memory ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('memory', {
               respectGitignore: respectGitignore || undefined,
               autoMemoryEnabled: autoMemoryEnabled || undefined,
@@ -2110,8 +2145,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={autoMemoryEnabled}
-              onChange={(v) => {
-                setAutoMemoryEnabled(v)
+              onChange={(nextValue: boolean): void => {
+                setAutoMemoryEnabled(nextValue)
                 markDirty('memory')
               }}
               label="Enable auto memory"
@@ -2125,8 +2160,8 @@ function ClaudeSettingsPage() {
           >
             <Input
               value={autoMemoryDirectory}
-              onChange={(e) => {
-                setAutoMemoryDirectory(e.target.value)
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
+                setAutoMemoryDirectory(event.target.value)
                 markDirty('memory')
               }}
               placeholder="~/.claude/memory"
@@ -2141,8 +2176,8 @@ function ClaudeSettingsPage() {
           >
             <Input
               value={plansDirectory}
-              onChange={(e) => {
-                setPlansDirectory(e.target.value)
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
+                setPlansDirectory(event.target.value)
                 markDirty('memory')
               }}
               placeholder="~/.claude/plans"
@@ -2156,8 +2191,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={respectGitignore}
-              onChange={(v) => {
-                setRespectGitignore(v)
+              onChange={(nextValue: boolean): void => {
+                setRespectGitignore(nextValue)
                 markDirty('memory')
               }}
               label="Respect .gitignore in file picker"
@@ -2176,7 +2211,7 @@ function ClaudeSettingsPage() {
           saving={saving.env ?? false}
           saved={saved.env ?? false}
           saveError={saveErrors.env ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('env', {
               env: Object.keys(envVars).length > 0 ? envVars : undefined,
               apiKeyHelper: apiKeyHelper || undefined,
@@ -2190,8 +2225,8 @@ function ClaudeSettingsPage() {
           >
             <KeyValueEditor
               value={envVars}
-              onChange={(v) => {
-                setEnvVars(v)
+              onChange={(nextValue: Record<string, string>): void => {
+                setEnvVars(nextValue)
                 markDirty('env')
               }}
               keyPlaceholder="VARIABLE_NAME"
@@ -2206,8 +2241,8 @@ function ClaudeSettingsPage() {
           >
             <Input
               value={apiKeyHelper}
-              onChange={(e) => {
-                setApiKeyHelper(e.target.value)
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
+                setApiKeyHelper(event.target.value)
                 markDirty('env')
               }}
               placeholder="/usr/local/bin/get-api-key.sh"
@@ -2227,7 +2262,7 @@ function ClaudeSettingsPage() {
           saving={saving.permissions ?? false}
           saved={saved.permissions ?? false}
           saveError={saveErrors.permissions ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('permissions', {
               permissions: {
                 ...(defaultMode ? { defaultMode } : {}),
@@ -2280,8 +2315,8 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={defaultMode || '__default__'}
-              onValueChange={(v) => {
-                setDefaultMode(v === '__default__' ? '' : v)
+              onValueChange={(nextValue: string): void => {
+                setDefaultMode(nextValue === '__default__' ? '' : nextValue)
                 markDirty('permissions')
               }}
             >
@@ -2319,8 +2354,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={allowList}
-              onChange={(v) => {
-                setAllowList(v)
+              onChange={(nextValue: string[]): void => {
+                setAllowList(nextValue)
                 markDirty('permissions')
               }}
               placeholder="Bash(npm run *)"
@@ -2334,8 +2369,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={denyList}
-              onChange={(v) => {
-                setDenyList(v)
+              onChange={(nextValue: string[]): void => {
+                setDenyList(nextValue)
                 markDirty('permissions')
               }}
               placeholder="Bash(curl *)"
@@ -2349,8 +2384,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={askList}
-              onChange={(v) => {
-                setAskList(v)
+              onChange={(nextValue: string[]): void => {
+                setAskList(nextValue)
                 markDirty('permissions')
               }}
               placeholder="Bash(git push *)"
@@ -2364,8 +2399,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={additionalDirs}
-              onChange={(v) => {
-                setAdditionalDirs(v)
+              onChange={(nextValue: string[]): void => {
+                setAdditionalDirs(nextValue)
                 markDirty('permissions')
               }}
               placeholder="~/projects/shared"
@@ -2378,8 +2413,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={disableBypassMode}
-              onChange={(v) => {
-                setDisableBypassMode(v)
+              onChange={(nextValue: boolean): void => {
+                setDisableBypassMode(nextValue)
                 markDirty('permissions')
               }}
               label="Disable bypass permissions mode"
@@ -2392,8 +2427,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={skipDangerousPrompt}
-              onChange={(v) => {
-                setSkipDangerousPrompt(v)
+              onChange={(nextValue: boolean): void => {
+                setSkipDangerousPrompt(nextValue)
                 markDirty('permissions')
               }}
               label="Skip confirmation before bypass mode"
@@ -2412,7 +2447,7 @@ function ClaudeSettingsPage() {
           saving={saving.hooks ?? false}
           saved={saved.hooks ?? false}
           saveError={saveErrors.hooks ?? null}
-          onSave={() => {
+          onSave={(): void => {
             const hooks: ClaudeSettings['hooks'] = {}
             for (const type of HOOK_TYPES) {
               const rules = hookRules[type].filter(
@@ -2431,8 +2466,8 @@ function ClaudeSettingsPage() {
                 key={type}
                 type={type}
                 rules={hookRules[type]}
-                onChange={(r) => {
-                  setHookRules((prev) => ({ ...prev, [type]: r }))
+                onChange={(rules: ClaudeSettingsHookRule[]): void => {
+                  setHookRules((prev) => ({ ...prev, [type]: rules }))
                   markDirty('hooks')
                 }}
               />
@@ -2458,7 +2493,7 @@ function ClaudeSettingsPage() {
           saving={saving.mcp ?? false}
           saved={saved.mcp ?? false}
           saveError={saveErrors.mcp ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('mcp', {
               mcpServers:
                 Object.keys(mcpServers).length > 0 ? mcpServers : undefined,
@@ -2480,8 +2515,10 @@ function ClaudeSettingsPage() {
           >
             <McpServersEditor
               value={mcpServers}
-              onChange={(v) => {
-                setMcpServers(v)
+              onChange={(
+                nextValue: Record<string, ClaudeSettingsMcpServer>,
+              ): void => {
+                setMcpServers(nextValue)
                 markDirty('mcp')
               }}
             />
@@ -2493,8 +2530,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={enableAllProjectMcp}
-              onChange={(v) => {
-                setEnableAllProjectMcp(v)
+              onChange={(nextValue: boolean): void => {
+                setEnableAllProjectMcp(nextValue)
                 markDirty('mcp')
               }}
               label="Enable all project .mcp.json servers"
@@ -2508,8 +2545,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={enabledMcpjsonServers}
-              onChange={(v) => {
-                setEnabledMcpjsonServers(v)
+              onChange={(nextValue: string[]): void => {
+                setEnabledMcpjsonServers(nextValue)
                 markDirty('mcp')
               }}
               placeholder="my-local-server"
@@ -2522,8 +2559,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={disabledMcpjsonServers}
-              onChange={(v) => {
-                setDisabledMcpjsonServers(v)
+              onChange={(nextValue: string[]): void => {
+                setDisabledMcpjsonServers(nextValue)
                 markDirty('mcp')
               }}
               placeholder="untrusted-server"
@@ -2549,7 +2586,7 @@ function ClaudeSettingsPage() {
           saving={saving.attribution ?? false}
           saved={saved.attribution ?? false}
           saveError={saveErrors.attribution ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('attribution', {
               attribution: {
                 commit: commitAttrib || undefined,
@@ -2567,8 +2604,10 @@ function ClaudeSettingsPage() {
           >
             <Textarea
               value={commitAttrib}
-              onChange={(e) => {
-                setCommitAttrib(e.target.value)
+              onChange={(
+                event: React.ChangeEvent<HTMLTextAreaElement>,
+              ): void => {
+                setCommitAttrib(event.target.value)
                 markDirty('attribution')
               }}
               rows={4}
@@ -2585,8 +2624,8 @@ function ClaudeSettingsPage() {
           >
             <Input
               value={prAttrib}
-              onChange={(e) => {
-                setPrAttrib(e.target.value)
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
+                setPrAttrib(event.target.value)
                 markDirty('attribution')
               }}
               placeholder="Generated with Claude Code"
@@ -2599,8 +2638,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={includeGitInstructions}
-              onChange={(v) => {
-                setIncludeGitInstructions(v)
+              onChange={(nextValue: boolean): void => {
+                setIncludeGitInstructions(nextValue)
                 markDirty('attribution')
               }}
               label="Include git workflow instructions"
@@ -2614,8 +2653,8 @@ function ClaudeSettingsPage() {
           >
             <Input
               value={prUrlTemplate}
-              onChange={(e) => {
-                setPrUrlTemplate(e.target.value)
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
+                setPrUrlTemplate(event.target.value)
                 markDirty('attribution')
               }}
               placeholder="https://github.com/{owner}/{repo}/pull/{number}"
@@ -2635,7 +2674,7 @@ function ClaudeSettingsPage() {
           saving={saving.teams ?? false}
           saved={saved.teams ?? false}
           saveError={saveErrors.teams ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('teams', {
               teammateMode: teammateMode || undefined,
             })
@@ -2647,11 +2686,11 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={teammateMode || '__default__'}
-              onValueChange={(v) => {
+              onValueChange={(nextValue: string): void => {
                 setTeammateMode(
-                  v === '__default__'
+                  nextValue === '__default__'
                     ? ''
-                    : (v as 'auto' | 'in-process' | 'tmux'),
+                    : (nextValue as 'auto' | 'in-process' | 'tmux'),
                 )
                 markDirty('teams')
               }}
@@ -2682,7 +2721,7 @@ function ClaudeSettingsPage() {
           saving={saving.voice ?? false}
           saved={saved.voice ?? false}
           saveError={saveErrors.voice ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('voice', {
               voice: {
                 enabled: voiceEnabled || undefined,
@@ -2698,8 +2737,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={voiceEnabled}
-              onChange={(v) => {
-                setVoiceEnabled(v)
+              onChange={(nextValue: boolean): void => {
+                setVoiceEnabled(nextValue)
                 markDirty('voice')
               }}
               label="Enable voice input"
@@ -2712,8 +2751,8 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={voiceMode}
-              onValueChange={(v) => {
-                setVoiceMode(v as 'hold' | 'tap')
+              onValueChange={(nextValue: string): void => {
+                setVoiceMode(nextValue as 'hold' | 'tap')
                 markDirty('voice')
               }}
             >
@@ -2737,8 +2776,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={voiceAutoSubmit}
-              onChange={(v) => {
-                setVoiceAutoSubmit(v)
+              onChange={(nextValue: boolean): void => {
+                setVoiceAutoSubmit(nextValue)
                 markDirty('voice')
               }}
               label="Auto-submit transcription"
@@ -2757,7 +2796,7 @@ function ClaudeSettingsPage() {
           saving={saving.worktrees ?? false}
           saved={saved.worktrees ?? false}
           saveError={saveErrors.worktrees ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('worktrees', {
               worktree: {
                 baseRef: worktreeBaseRef,
@@ -2779,8 +2818,8 @@ function ClaudeSettingsPage() {
           >
             <Select
               value={worktreeBaseRef}
-              onValueChange={(v) => {
-                setWorktreeBaseRef(v as 'fresh' | 'head')
+              onValueChange={(nextValue: string): void => {
+                setWorktreeBaseRef(nextValue as 'fresh' | 'head')
                 markDirty('worktrees')
               }}
             >
@@ -2805,8 +2844,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={worktreeSymlinkDirs}
-              onChange={(v) => {
-                setWorktreeSymlinkDirs(v)
+              onChange={(nextValue: string[]): void => {
+                setWorktreeSymlinkDirs(nextValue)
                 markDirty('worktrees')
               }}
               placeholder="node_modules"
@@ -2819,8 +2858,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={worktreeSparsePaths}
-              onChange={(v) => {
-                setWorktreeSparsePaths(v)
+              onChange={(nextValue: string[]): void => {
+                setWorktreeSparsePaths(nextValue)
                 markDirty('worktrees')
               }}
               placeholder="src/"
@@ -2839,7 +2878,7 @@ function ClaudeSettingsPage() {
           saving={saving.sandbox ?? false}
           saved={saved.sandbox ?? false}
           saveError={saveErrors.sandbox ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('sandbox', {
               sandbox: {
                 enabled: sandboxEnabled || undefined,
@@ -2888,8 +2927,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={sandboxEnabled}
-              onChange={(v) => {
-                setSandboxEnabled(v)
+              onChange={(nextValue: boolean): void => {
+                setSandboxEnabled(nextValue)
                 markDirty('sandbox')
               }}
               label="Enable bash sandboxing"
@@ -2902,8 +2941,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={sandboxFailIfUnavailable}
-              onChange={(v) => {
-                setSandboxFailIfUnavailable(v)
+              onChange={(nextValue: boolean): void => {
+                setSandboxFailIfUnavailable(nextValue)
                 markDirty('sandbox')
               }}
               label="Require sandbox availability"
@@ -2916,8 +2955,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={sandboxAutoAllow}
-              onChange={(v) => {
-                setSandboxAutoAllow(v)
+              onChange={(nextValue: boolean): void => {
+                setSandboxAutoAllow(nextValue)
                 markDirty('sandbox')
               }}
               label="Auto-approve bash in sandbox"
@@ -2930,8 +2969,8 @@ function ClaudeSettingsPage() {
           >
             <ToggleField
               checked={sandboxAllowUnsandboxed}
-              onChange={(v) => {
-                setSandboxAllowUnsandboxed(v)
+              onChange={(nextValue: boolean): void => {
+                setSandboxAllowUnsandboxed(nextValue)
                 markDirty('sandbox')
               }}
               label="Allow unsandboxed command escape"
@@ -2944,8 +2983,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={sandboxExcludedCommands}
-              onChange={(v) => {
-                setSandboxExcludedCommands(v)
+              onChange={(nextValue: string[]): void => {
+                setSandboxExcludedCommands(nextValue)
                 markDirty('sandbox')
               }}
               placeholder="git push"
@@ -2959,8 +2998,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={sandboxFsAllowWrite}
-              onChange={(v) => {
-                setSandboxFsAllowWrite(v)
+              onChange={(nextValue: string[]): void => {
+                setSandboxFsAllowWrite(nextValue)
                 markDirty('sandbox')
               }}
               placeholder="/tmp/my-build"
@@ -2973,8 +3012,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={sandboxFsDenyWrite}
-              onChange={(v) => {
-                setSandboxFsDenyWrite(v)
+              onChange={(nextValue: string[]): void => {
+                setSandboxFsDenyWrite(nextValue)
                 markDirty('sandbox')
               }}
               placeholder="~/.ssh"
@@ -2987,8 +3026,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={sandboxFsDenyRead}
-              onChange={(v) => {
-                setSandboxFsDenyRead(v)
+              onChange={(nextValue: string[]): void => {
+                setSandboxFsDenyRead(nextValue)
                 markDirty('sandbox')
               }}
               placeholder="~/.aws/credentials"
@@ -3001,8 +3040,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={sandboxFsAllowRead}
-              onChange={(v) => {
-                setSandboxFsAllowRead(v)
+              onChange={(nextValue: string[]): void => {
+                setSandboxFsAllowRead(nextValue)
                 markDirty('sandbox')
               }}
               placeholder="~/.aws/config"
@@ -3015,8 +3054,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={sandboxNetAllowedDomains}
-              onChange={(v) => {
-                setSandboxNetAllowedDomains(v)
+              onChange={(nextValue: string[]): void => {
+                setSandboxNetAllowedDomains(nextValue)
                 markDirty('sandbox')
               }}
               placeholder="*.npmjs.com"
@@ -3029,8 +3068,8 @@ function ClaudeSettingsPage() {
           >
             <StringListEditor
               value={sandboxNetDeniedDomains}
-              onChange={(v) => {
-                setSandboxNetDeniedDomains(v)
+              onChange={(nextValue: string[]): void => {
+                setSandboxNetDeniedDomains(nextValue)
                 markDirty('sandbox')
               }}
               placeholder="*.example-blocked.com"
@@ -3049,7 +3088,7 @@ function ClaudeSettingsPage() {
           saving={saving.ssh ?? false}
           saved={saved.ssh ?? false}
           saveError={saveErrors.ssh ?? null}
-          onSave={() =>
+          onSave={(): Promise<void> =>
             saveSection('ssh', {
               sshConfigs: sshConfigs.length > 0 ? sshConfigs : undefined,
             })
@@ -3061,13 +3100,13 @@ function ClaudeSettingsPage() {
                 <SshConfigEntry
                   key={config.id}
                   config={config}
-                  onChange={(updated) => {
+                  onChange={(updated: ClaudeSettingsSshConfig): void => {
                     setSshConfigs(
                       sshConfigs.map((c, i) => (i === index ? updated : c)),
                     )
                     markDirty('ssh')
                   }}
-                  onRemove={() => {
+                  onRemove={(): void => {
                     setSshConfigs(sshConfigs.filter((_, i) => i !== index))
                     markDirty('ssh')
                   }}
@@ -3081,7 +3120,7 @@ function ClaudeSettingsPage() {
           )}
           <button
             type="button"
-            onClick={() => {
+            onClick={(): void => {
               setSshConfigs([
                 ...sshConfigs,
                 { id: String(Date.now()), name: '', sshHost: '' },
@@ -3106,7 +3145,7 @@ function ClaudeSettingsPage() {
           saving={saving.plugins ?? false}
           saved={saved.plugins ?? false}
           saveError={saveErrors.plugins ?? null}
-          onSave={() => {
+          onSave={(): void => {
             const extraKnownMarketplaces = Object.fromEntries(
               marketplaces
                 .filter((marketplace) => marketplace.name.trim() !== '')
@@ -3159,7 +3198,7 @@ function ClaudeSettingsPage() {
                         </span>
                         <ToggleField
                           checked={isEnabled}
-                          onChange={(value) => {
+                          onChange={(value: boolean): void => {
                             setEnabledPlugins((prev) => ({
                               ...prev,
                               [pluginName]: value,
@@ -3188,7 +3227,7 @@ function ClaudeSettingsPage() {
                     <MarketplaceEntry
                       key={marketplace.name || String(index)}
                       marketplace={marketplace}
-                      onChange={(updated) => {
+                      onChange={(updated: MarketplaceConfig): void => {
                         setMarketplaces(
                           marketplaces.map((m, i) =>
                             i === index ? updated : m,
@@ -3196,7 +3235,7 @@ function ClaudeSettingsPage() {
                         )
                         markDirty('plugins')
                       }}
-                      onRemove={() => {
+                      onRemove={(): void => {
                         setMarketplaces(
                           marketplaces.filter((_, i) => i !== index),
                         )
@@ -3213,7 +3252,7 @@ function ClaudeSettingsPage() {
               )}
               <button
                 type="button"
-                onClick={() => {
+                onClick={(): void => {
                   setMarketplaces([
                     ...marketplaces,
                     { name: '', sourceType: 'github' },

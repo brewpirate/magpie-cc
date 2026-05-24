@@ -73,7 +73,7 @@ function spawnSession(sid: string): Session {
     terminal: {
       cols: 80,
       rows: 24,
-      data(_term, chunk) {
+      data(_term: unknown, chunk: unknown): void {
         // chunk is Uint8Array
         const bytes = chunk as Uint8Array
         pushToBuffer(s, bytes)

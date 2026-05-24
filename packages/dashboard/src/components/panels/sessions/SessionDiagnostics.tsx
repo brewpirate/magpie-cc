@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, Scissors } from 'lucide-react'
+import type React from 'react'
 import { useMemo } from 'react'
 import { findAutocompactDrops } from '@/components/panels/sessions/ContextWindowCard'
 import { cn } from '@/components/ui/utils'
@@ -116,7 +117,7 @@ export function SessionDiagnostics({
   sessionId,
   events,
   costUsd,
-}: SessionDiagnosticsProps) {
+}: SessionDiagnosticsProps): React.ReactElement {
   const { data: timelineData } = useQuery({
     queryKey: ['session-timeline', sessionId],
     queryFn: () => api.sessionTimeline(sessionId),
@@ -202,7 +203,7 @@ function Tile({
   href,
   alarmIcon: Icon,
   alarmHint,
-}: TileProps) {
+}: TileProps): React.ReactElement {
   const isAlarming = tone !== 'neutral'
   return (
     <a

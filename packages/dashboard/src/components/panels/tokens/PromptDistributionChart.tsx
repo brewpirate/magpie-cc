@@ -1,3 +1,4 @@
+import type React from 'react'
 import {
   Bar,
   BarChart,
@@ -10,8 +11,8 @@ import {
 } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
-import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { PanelError } from '@/components/ui/PanelError'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useTokensPromptDistribution } from '@/hooks/useQueries'
 import type { TokensPromptDistributionResponse, TokensQuery } from '@/lib/api'
@@ -52,7 +53,7 @@ function StatTile({
   value: number | null | undefined
   tone?: string
   sublabel?: string
-}) {
+}): React.ReactElement {
   return (
     <div className="rounded-card border border-border bg-muted/30 px-3 py-2">
       <span className="kicker">{label}</span>
@@ -79,7 +80,7 @@ function CustomTooltip({
 }: {
   active?: boolean
   payload?: Array<{ payload?: ChartBucket }>
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const bucket = payload[0]?.payload
   if (!bucket) return null
@@ -106,7 +107,11 @@ function CustomTooltip({
   )
 }
 
-export function PromptDistributionChart({ query }: { query: TokensQuery }) {
+export function PromptDistributionChart({
+  query,
+}: {
+  query: TokensQuery
+}): React.ReactElement | null {
   const { data, isLoading, isError, error } = useTokensPromptDistribution(query)
   if (isLoading) return <SkeletonCard />
   if (isError) return <PanelError error={error} label="prompt distribution" />
@@ -242,7 +247,9 @@ export function PromptDistributionChart({ query }: { query: TokensQuery }) {
                   scale="log"
                   domain={[0.5, maxCount > 0 ? 'auto' : 10]}
                   allowDataOverflow
-                  tickFormatter={(value) => Number(value).toLocaleString()}
+                  tickFormatter={(value: number | string): string =>
+                    Number(value).toLocaleString()
+                  }
                 />
                 <Tooltip
                   cursor={{ fill: 'var(--muted)', opacity: 0.3 }}

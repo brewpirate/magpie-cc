@@ -1,12 +1,12 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import type { Session } from '@helios/core'
+import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
-  SessionListCard,
   deriveSessionStatus,
   lastActiveAt,
+  SessionListCard,
   type SessionStatus,
 } from '@/components/panels/sessions/SessionListCard'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
@@ -22,6 +22,7 @@ import {
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useLiveSessions, useSessions, useTags } from '@/hooks/useQueries'
+import type { TokensQuery } from '@/lib/api'
 import { shortId, splitCwd } from '@/lib/format'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
@@ -102,7 +103,11 @@ interface StatusSegmentedProps {
   counts: Record<StatusFilter, number>
 }
 
-function StatusSegmented({ value, onChange, counts }: StatusSegmentedProps) {
+function StatusSegmented({
+  value,
+  onChange,
+  counts,
+}: StatusSegmentedProps): React.ReactElement {
   const labels: Record<StatusFilter, string> = {
     all: 'All',
     active: 'Active',
@@ -118,7 +123,7 @@ function StatusSegmented({ value, onChange, counts }: StatusSegmentedProps) {
           <button
             type="button"
             key={option}
-            onClick={() => onChange(option)}
+            onClick={(): void => onChange(option)}
             className={cn(
               'flex items-center gap-1.5 px-3 py-1 font-mono text-xs transition-colors',
               isActive
@@ -208,7 +213,7 @@ function groupSessionsByTag(sessions: readonly Session[]): readonly TagGroup[] {
   return groups
 }
 
-function SessionsListPage() {
+function SessionsListPage(): React.ReactElement {
   const {
     range,
     tag,
@@ -354,31 +359,31 @@ function SessionsListPage() {
         : K extends 'sort'
           ? SortMode
           : string,
-  ) => {
+  ): void => {
     navigate({
-      search: (prev) => ({ ...prev, [key]: value }),
+      search: (prev: SessionsSearch) => ({ ...prev, [key]: value }),
     }).catch(() => {})
   }
 
-  const setLimit = (next: number) => {
+  const setLimit = (next: number): void => {
     navigate({
-      search: (prev) => ({ ...prev, limit: next }),
+      search: (prev: SessionsSearch) => ({ ...prev, limit: next }),
     }).catch(() => {})
   }
 
-  const setTagFilter = (slugs: string[]) => {
+  const setTagFilter = (slugs: string[]): void => {
     navigate({
-      search: (prev) => ({ ...prev, tag: slugs.join(',') }),
+      search: (prev: SessionsSearch) => ({ ...prev, tag: slugs.join(',') }),
     }).catch(() => {})
   }
-  const toggleTag = (slug: string) => {
+  const toggleTag = (slug: string): void => {
     if (activeTagSlugs.includes(slug)) {
       setTagFilter(activeTagSlugs.filter((existing) => existing !== slug))
     } else {
       setTagFilter([...activeTagSlugs, slug])
     }
   }
-  const clearTags = () => setTagFilter([])
+  const clearTags = (): void => setTagFilter([])
 
   function renderCard(session: Session): React.ReactNode {
     return (
@@ -438,10 +443,13 @@ function SessionsListPage() {
 
       <WindowControlBar
         value={{ range }}
-        onChange={(next) => {
+        onChange={(next: TokensQuery): void => {
           if ('range' in next) {
             navigate({
-              search: (prev) => ({ ...prev, range: next.range }),
+              search: (prev: SessionsSearch) => ({
+                ...prev,
+                range: next.range,
+              }),
             }).catch(() => {})
           }
         }}
@@ -453,14 +461,16 @@ function SessionsListPage() {
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <StatusSegmented
             value={status}
-            onChange={(next) => setSearchParam('status', next)}
+            onChange={(next: StatusFilter): void =>
+              setSearchParam('status', next)
+            }
             counts={statusCounts}
           />
 
           {projectOptions.length > 0 && (
             <Select
               value={project === '' ? '__all__' : project}
-              onValueChange={(next) =>
+              onValueChange={(next: string) =>
                 setSearchParam('project', next === '__all__' ? '' : next)
               }
             >
@@ -498,7 +508,7 @@ function SessionsListPage() {
                     <button
                       type="button"
                       key={tagOption.tag_id}
-                      onClick={() => toggleTag(tagOption.slug)}
+                      onClick={(): void => toggleTag(tagOption.slug)}
                       className={cn(
                         'flex w-full items-center gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors hover:bg-muted',
                         isActiveFilter
@@ -530,7 +540,7 @@ function SessionsListPage() {
             <input
               type="checkbox"
               checked={group === 'tag'}
-              onChange={(event) =>
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
                 setSearchParam('group', event.target.checked ? 'tag' : 'none')
               }
               className="size-3 accent-primary"
@@ -542,13 +552,17 @@ function SessionsListPage() {
             type="search"
             placeholder="Search title / cwd / id / tag…"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+              setSearch(event.target.value)
+            }
             className="ml-auto min-w-[16rem] max-w-md flex-1 font-mono text-xs"
           />
 
           <Select
             value={sort}
-            onValueChange={(next) => setSearchParam('sort', next as SortMode)}
+            onValueChange={(next: string) =>
+              setSearchParam('sort', next as SortMode)
+            }
           >
             <SelectTrigger className="h-8 w-36 font-mono text-xs">
               <SelectValue />
@@ -561,7 +575,7 @@ function SessionsListPage() {
 
           <Select
             value={String(limit)}
-            onValueChange={(next) => setLimit(Number(next))}
+            onValueChange={(next: string) => setLimit(Number(next))}
           >
             <SelectTrigger className="h-8 w-24 font-mono text-xs">
               <SelectValue />
@@ -586,7 +600,7 @@ function SessionsListPage() {
                 <button
                   type="button"
                   key={slug}
-                  onClick={() => toggleTag(slug)}
+                  onClick={(): void => toggleTag(slug)}
                   className="flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 font-mono text-primary text-xs hover:bg-primary/20"
                   title={`Remove "${tagInfo?.name ?? slug}" filter`}
                 >
@@ -618,7 +632,9 @@ function SessionsListPage() {
             <button
               type="button"
               disabled={page === 1}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
+              onClick={(): void =>
+                setPage((current) => Math.max(1, current - 1))
+              }
               className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               ← prev
@@ -629,7 +645,7 @@ function SessionsListPage() {
             <button
               type="button"
               disabled={page >= totalPages}
-              onClick={() => setPage((current) => current + 1)}
+              onClick={(): void => setPage((current) => current + 1)}
               className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               next →
@@ -647,13 +663,17 @@ interface TagGroupSectionProps {
   children: React.ReactNode
 }
 
-function TagGroupSection({ label, count, children }: TagGroupSectionProps) {
+function TagGroupSection({
+  label,
+  count,
+  children,
+}: TagGroupSectionProps): React.ReactElement {
   const [open, setOpen] = useState(true)
   return (
     <section>
       <button
         type="button"
-        onClick={() => setOpen((current) => !current)}
+        onClick={(): void => setOpen((current) => !current)}
         className="mb-2 flex w-full items-center gap-2 text-left text-muted-foreground hover:text-foreground"
       >
         {open ? (

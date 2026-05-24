@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp } from 'lucide-react'
+import type React from 'react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -14,7 +15,7 @@ const SESSIONS_PER_PAGE = 20
 function stopReasonBadge(
   reason: string | null | undefined,
   errorCount: number,
-) {
+): React.ReactElement | null {
   if (errorCount > 0)
     return (
       <Badge color="red" className="h-4 px-1 text-[10px]">
@@ -52,7 +53,7 @@ export function ProjectSessionsCard({
 }: {
   hash: string
   range: string
-}) {
+}): React.ReactElement {
   const [page, setPage] = useState(1)
   const { data, isLoading } = useProjectSessions(hash, page, range)
   if (isLoading) return <SkeletonCard />

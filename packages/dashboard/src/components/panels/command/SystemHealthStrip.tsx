@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Tooltip } from '@/components/ui/Tooltip'
 import { useSystemHealth } from '@/hooks/useQueries'
@@ -6,7 +7,7 @@ import { relativeTime } from '@/lib/format'
 const OTEL_WARNING_THRESHOLD_MS = 5 * 60 * 1000
 const MEMORY_WARNING_THRESHOLD_MB = 500
 
-function formatUptime(ms: number) {
+function formatUptime(ms: number): string {
   const seconds = Math.floor(ms / 1000)
   if (seconds < 60) return `${seconds}s`
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m`
@@ -27,7 +28,7 @@ function Pill({
   label: string
   value: string
   isWarning?: boolean
-}) {
+}): React.ReactElement {
   return (
     <div
       className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 font-mono text-xs ${isWarning ? 'border-status-amber/30 bg-status-amber/10 text-status-amber' : 'border-border bg-muted text-muted-foreground'}`}
@@ -45,7 +46,7 @@ function Pill({
  * memory RSS, last OTEL event age, dropped event count, and timezone. Polls
  * via {@link useSystemHealth} and shows skeleton placeholders while loading.
  */
-export function SystemHealthStrip() {
+export function SystemHealthStrip(): React.ReactElement | null {
   const { data, isLoading } = useSystemHealth()
 
   if (isLoading)

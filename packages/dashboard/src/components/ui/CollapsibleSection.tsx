@@ -1,5 +1,6 @@
 import * as CollapsiblePrimitive from '@radix-ui/react-collapsible'
 import { ChevronRight } from 'lucide-react'
+import type React from 'react'
 import { useMemo, useState } from 'react'
 import { collapsibleSectionOpen } from '@/lib/storage-keys'
 import { cn } from './utils'
@@ -20,11 +21,11 @@ export function CollapsibleSection({
   summary,
   defaultOpen = true,
   children,
-}: CollapsibleSectionProps) {
+}: CollapsibleSectionProps): React.ReactElement {
   const storage = useMemo(() => collapsibleSectionOpen(id), [id])
   const [open, setOpen] = useState<boolean>(() => storage.get() ?? defaultOpen)
 
-  const handleOpenChange = (next: boolean) => {
+  const handleOpenChange = (next: boolean): void => {
     setOpen(next)
     storage.set(next)
   }

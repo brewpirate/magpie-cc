@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Square, Trash2 } from 'lucide-react'
+import type React from 'react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -64,7 +65,7 @@ function TaskDetailDrawer({
 }: {
   taskId: string
   onClose: () => void
-}) {
+}): React.ReactElement {
   const { data, isLoading } = useTask(taskId)
   const qc = useQueryClient()
   const task = data?.task as Task | undefined
@@ -77,22 +78,22 @@ function TaskDetailDrawer({
       }>
     | undefined
 
-  async function cancel() {
+  async function cancel(): Promise<void> {
     await api.cancelTask(taskId)
     qc.invalidateQueries({ queryKey: ['tasks'] })
     onClose()
   }
-  async function approve() {
+  async function approve(): Promise<void> {
     await api.approveTask(taskId)
     qc.invalidateQueries({ queryKey: ['tasks'] })
     onClose()
   }
-  async function rerun() {
+  async function rerun(): Promise<void> {
     await api.rerunTask(taskId)
     qc.invalidateQueries({ queryKey: ['tasks'] })
     onClose()
   }
-  async function remove() {
+  async function remove(): Promise<void> {
     await api.deleteTask(taskId)
     qc.invalidateQueries({ queryKey: ['tasks'] })
     onClose()
@@ -216,7 +217,13 @@ function TaskDetailDrawer({
   )
 }
 
-function TaskCard({ task, onClick }: { task: Task; onClick: () => void }) {
+function TaskCard({
+  task,
+  onClick,
+}: {
+  task: Task
+  onClick: () => void
+}): React.ReactElement {
   return (
     <button
       type="button"
@@ -249,7 +256,7 @@ function TaskComposerSheet({
 }: {
   onClose: () => void
   onCreated: () => void
-}) {
+}): React.ReactElement {
   const [title, setTitle] = useState('')
   const [prompt, setPrompt] = useState('')
   const [cwd, setCwd] = useState('')
@@ -265,7 +272,7 @@ function TaskComposerSheet({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent): Promise<void> {
     e.preventDefault()
     if (!prompt.trim()) {
       setError('Prompt is required')
@@ -303,7 +310,9 @@ function TaskComposerSheet({
           <Input
             id="task-title"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+              setTitle(e.target.value)
+            }
             placeholder="Optional — defaults to first 60 chars of prompt"
           />
         </div>
@@ -314,7 +323,9 @@ function TaskComposerSheet({
           <Textarea
             id="task-prompt"
             value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>): void =>
+              setPrompt(e.target.value)
+            }
             rows={5}
             required
             placeholder="What should Claude do?"
@@ -329,7 +340,9 @@ function TaskComposerSheet({
             <Input
               id="task-cwd"
               value={cwd}
-              onChange={(e) => setCwd(e.target.value)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+                setCwd(e.target.value)
+              }
               placeholder="~/Projects/..."
             />
           </div>
@@ -339,7 +352,9 @@ function TaskComposerSheet({
             </label>
             <Select
               value={model || '__default__'}
-              onValueChange={(v) => setModel(v === '__default__' ? '' : v)}
+              onValueChange={(v: string): void =>
+                setModel(v === '__default__' ? '' : v)
+              }
             >
               <SelectTrigger id="task-model">
                 <SelectValue placeholder="Default" />
@@ -364,7 +379,9 @@ function TaskComposerSheet({
             </label>
             <Select
               value={priority}
-              onValueChange={(v) => setPriority(v as 'high' | 'medium' | 'low')}
+              onValueChange={(v: string): void =>
+                setPriority(v as 'high' | 'medium' | 'low')
+              }
             >
               <SelectTrigger id="task-priority">
                 <SelectValue />
@@ -382,7 +399,7 @@ function TaskComposerSheet({
             </label>
             <Select
               value={riskLevel}
-              onValueChange={(v) =>
+              onValueChange={(v: string): void =>
                 setRiskLevel(v as 'low' | 'medium' | 'high')
               }
             >
@@ -402,7 +419,9 @@ function TaskComposerSheet({
             </label>
             <Select
               value={executionMode}
-              onValueChange={(v) => setExecutionMode(v as 'stream' | 'classic')}
+              onValueChange={(v: string): void =>
+                setExecutionMode(v as 'stream' | 'classic')
+              }
             >
               <SelectTrigger id="task-mode">
                 <SelectValue />
@@ -420,7 +439,9 @@ function TaskComposerSheet({
           </label>
           <Select
             value={quadrant || '__none__'}
-            onValueChange={(v) => setQuadrant(v === '__none__' ? '' : v)}
+            onValueChange={(v: string): void =>
+              setQuadrant(v === '__none__' ? '' : v)
+            }
           >
             <SelectTrigger id="task-quadrant">
               <SelectValue placeholder="None" />
@@ -445,7 +466,9 @@ function TaskComposerSheet({
             <input
               type="checkbox"
               checked={requiresApproval}
-              onChange={(e) => setRequiresApproval(e.target.checked)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+                setRequiresApproval(e.target.checked)
+              }
               className="rounded border-border bg-muted text-primary"
             />
             <span>Requires approval before running</span>
@@ -457,7 +480,9 @@ function TaskComposerSheet({
             <input
               type="checkbox"
               checked={dryRun}
-              onChange={(e) => setDryRun(e.target.checked)}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+                setDryRun(e.target.checked)
+              }
               className="rounded border-border bg-muted text-primary"
             />
             <span>Dry run</span>
@@ -484,7 +509,7 @@ function TaskComposerSheet({
  * Kanban-style board showing tasks grouped by status lane.
  * Supports creating new tasks and viewing/acting on individual tasks.
  */
-export function TaskBoard() {
+export function TaskBoard(): React.ReactElement {
   const { data, isLoading } = useTasks()
   const [selected, setSelected] = useState<string | null>(null)
   const [composing, setComposing] = useState(false)
@@ -501,7 +526,7 @@ export function TaskBoard() {
             <CardTitle>Task Board</CardTitle>
             <button
               type="button"
-              onClick={() => setComposing(true)}
+              onClick={(): void => setComposing(true)}
               className="font-mono text-primary text-xs transition-colors hover:text-primary/80"
             >
               + New Task
@@ -526,7 +551,7 @@ export function TaskBoard() {
                     <TaskCard
                       key={t.task_id}
                       task={t}
-                      onClick={() => setSelected(t.task_id)}
+                      onClick={(): void => setSelected(t.task_id)}
                     />
                   ))}
                   {lane.length === 0 && (
@@ -541,12 +566,15 @@ export function TaskBoard() {
         </div>
       </Card>
       {selected && (
-        <TaskDetailDrawer taskId={selected} onClose={() => setSelected(null)} />
+        <TaskDetailDrawer
+          taskId={selected}
+          onClose={(): void => setSelected(null)}
+        />
       )}
       {composing && (
         <TaskComposerSheet
-          onClose={() => setComposing(false)}
-          onCreated={() => {
+          onClose={(): void => setComposing(false)}
+          onCreated={(): void => {
             qc.invalidateQueries({ queryKey: ['tasks'] })
             setComposing(false)
           }}

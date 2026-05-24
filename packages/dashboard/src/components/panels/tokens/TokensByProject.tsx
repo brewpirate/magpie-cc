@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
@@ -46,7 +47,7 @@ function ProjectPieTooltip({
 }: {
   active?: boolean
   payload?: Array<{ payload?: TokensByProjectRow & { color: string } }>
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const row = payload[0]?.payload
   if (!row) return null
@@ -101,7 +102,7 @@ export function TokensByProject({
 }: {
   query: TokensQuery
   onSelectCwd: (cwd: string) => void
-}) {
+}): React.ReactElement {
   const { data, isLoading, isError, error } = useTokensByProject(query)
   if (isLoading) return <SkeletonCard />
   if (isError) return <PanelError error={error} label="by project" />

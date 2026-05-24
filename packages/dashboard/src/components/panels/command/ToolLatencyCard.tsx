@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
+import type React from 'react'
 import { useMemo, useState } from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -39,7 +40,7 @@ function SortHeader({
   direction,
   align = 'right',
   onClick,
-}: SortHeaderProps) {
+}: SortHeaderProps): React.ReactElement {
   const isActive = currentKey === sortKey
   const Icon = direction === 'asc' ? ChevronUp : ChevronDown
   return (
@@ -51,7 +52,7 @@ function SortHeader({
     >
       <button
         type="button"
-        onClick={() => onClick(sortKey)}
+        onClick={(): void => onClick(sortKey)}
         className={cn(
           'inline-flex items-center gap-1 transition-colors hover:text-foreground',
           align === 'right' ? 'flex-row-reverse' : '',
@@ -75,7 +76,7 @@ export function ToolLatencyCard({
 }: {
   range: Range
   className?: string
-}) {
+}): React.ReactElement {
   const { data, isLoading } = useToolLatency({ range })
   const [sortKey, setSortKey] = useState<SortKey>('p95_ms')
   const [direction, setDirection] = useState<SortDirection>('desc')
@@ -126,7 +127,7 @@ export function ToolLatencyCard({
     }
   }, [tools])
 
-  function handleSort(nextKey: SortKey) {
+  function handleSort(nextKey: SortKey): void {
     if (nextKey === sortKey) {
       setDirection((prev) => (prev === 'asc' ? 'desc' : 'asc'))
       return

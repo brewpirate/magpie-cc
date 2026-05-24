@@ -5,6 +5,7 @@ import {
   setDefaultAdapter,
 } from '@helios/core'
 import { statSync } from '@helios/core/fs'
+import type { Server, ServerWebSocket } from 'bun'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
 import { serveStatic } from 'hono/bun'
@@ -117,7 +118,7 @@ app.onError((error, c) => {
 app.use(
   '*',
   cors({
-    origin: (origin) => {
+    origin: (origin: string): string => {
       const corsOrigins = readCorsOrigins(db)
       if (corsOrigins === '*') return origin
       const allowed = corsOrigins.split(',').map((origin) => origin.trim())
@@ -298,7 +299,8 @@ app.get(
 )
 
 // ---- Serve UI ----
-const uiDistPath = new URL('../dashboard/dist', import.meta.url).pathname
+const uiDistPath: string = new URL('../dashboard/dist', import.meta.url)
+  .pathname
 app.use('/*', serveStatic({ root: uiDistPath }))
 // API routes that reach notFound are genuine typos — return JSON, not HTML.
 // Non-API routes fall through to index.html so the client-side router handles them.
@@ -400,7 +402,10 @@ try {
 const httpServer = Bun.serve<{ sid: string }, never>({
   port: config.port,
   hostname: config.host,
-  fetch(req, server) {
+  fetch(
+    req: Request,
+    server: Server<{ sid: string }>,
+  ): Response | Promise<Response> | undefined {
     const url = new URL(req.url)
     if (url.pathname === '/ws/terminal') {
       // TOTP gate (only when a secret is configured)
@@ -422,13 +427,13 @@ const httpServer = Bun.serve<{ sid: string }, never>({
     return app.fetch(req, server)
   },
   websocket: {
-    open(ws) {
+    open(ws: ServerWebSocket<{ sid: string }>): void {
       terminalWs.open(ws)
     },
-    message(ws, msg) {
+    message(ws: ServerWebSocket<{ sid: string }>, msg: string | Buffer): void {
       terminalWs.message(ws, msg)
     },
-    close(ws) {
+    close(ws: ServerWebSocket<{ sid: string }>): void {
       terminalWs.close(ws)
     },
   },

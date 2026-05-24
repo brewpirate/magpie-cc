@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Check, Pencil, Trash2, X } from 'lucide-react'
+import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
@@ -13,7 +14,13 @@ import {
 import type { Tag } from '@/lib/api'
 import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
 
-function TagList({ isLoading, tags }: { isLoading: boolean; tags: Tag[] }) {
+function TagList({
+  isLoading,
+  tags,
+}: {
+  isLoading: boolean
+  tags: Tag[]
+}): React.ReactElement {
   if (isLoading) return <EmptyState message="Loading…" />
   if (tags.length === 0) {
     return <EmptyState message="No tags yet. Create one above." />
@@ -36,20 +43,20 @@ export const Route = createFileRoute('/tags')({
   component: TagsPage,
 })
 
-function TagsPage() {
+function TagsPage(): React.ReactElement {
   const { data, isLoading } = useTags()
   const tags = data?.tags ?? []
   const [newName, setNewName] = useState('')
   const [createError, setCreateError] = useState<string | null>(null)
   const createMutation = useCreateTag()
 
-  const submit = () => {
+  const submit = (): void => {
     const name = newName.trim()
     if (!name) return
     setCreateError(null)
     createMutation.mutate(name, {
       onSuccess: () => setNewName(''),
-      onError: (e) => setCreateError(e.message),
+      onError: (error: Error): void => setCreateError(error.message),
     })
   }
 
@@ -73,9 +80,11 @@ function TagsPage() {
         <div className="flex items-center gap-2">
           <Input
             value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') submit()
+            onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+              setNewName(event.target.value)
+            }
+            onKeyDown={(event: React.KeyboardEvent): void => {
+              if (event.key === 'Enter') submit()
             }}
             placeholder="Tag name…"
             className="font-mono text-sm"
@@ -112,7 +121,7 @@ function TagsPage() {
   )
 }
 
-function TagRow({ tag }: { tag: Tag }) {
+function TagRow({ tag }: { tag: Tag }): React.ReactElement {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(tag.name)
   const [error, setError] = useState<string | null>(null)
@@ -124,7 +133,7 @@ function TagRow({ tag }: { tag: Tag }) {
     if (editing && inputRef.current) inputRef.current.focus()
   }, [editing])
 
-  const saveRename = () => {
+  const saveRename = (): void => {
     const name = draft.trim()
     if (!name || name === tag.name) {
       setEditing(false)
@@ -135,12 +144,12 @@ function TagRow({ tag }: { tag: Tag }) {
       { id: tag.tag_id, name },
       {
         onSuccess: () => setEditing(false),
-        onError: (e) => setError(e.message),
+        onError: (error: Error): void => setError(error.message),
       },
     )
   }
 
-  const remove = () => {
+  const remove = (): void => {
     if (
       !window.confirm(
         `Delete tag "${tag.name}"? This detaches it from every session.`,
@@ -148,7 +157,7 @@ function TagRow({ tag }: { tag: Tag }) {
     )
       return
     deleteMutation.mutate(tag.tag_id, {
-      onError: (e) => setError(e.message),
+      onError: (error: Error): void => setError(error.message),
     })
   }
 
@@ -160,10 +169,12 @@ function TagRow({ tag }: { tag: Tag }) {
             ref={inputRef}
             type="text"
             value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') saveRename()
-              else if (e.key === 'Escape') {
+            onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+              setDraft(event.target.value)
+            }
+            onKeyDown={(event: React.KeyboardEvent): void => {
+              if (event.key === 'Enter') saveRename()
+              else if (event.key === 'Escape') {
                 setDraft(tag.name)
                 setEditing(false)
               }
@@ -184,7 +195,7 @@ function TagRow({ tag }: { tag: Tag }) {
           </button>
           <button
             type="button"
-            onClick={() => {
+            onClick={(): void => {
               setDraft(tag.name)
               setEditing(false)
             }}
@@ -208,7 +219,7 @@ function TagRow({ tag }: { tag: Tag }) {
           </span>
           <button
             type="button"
-            onClick={() => setEditing(true)}
+            onClick={(): void => setEditing(true)}
             className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
             title="Rename"
           >

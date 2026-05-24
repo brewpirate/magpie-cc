@@ -2,7 +2,7 @@ import * as React from 'react'
 import * as TabsPrimitive from '@radix-ui/react-tabs'
 import { cn } from '@/components/ui/utils'
 
-const Tabs = TabsPrimitive.Root
+const Tabs: typeof TabsPrimitive.Root = TabsPrimitive.Root
 
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,

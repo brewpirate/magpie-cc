@@ -4,6 +4,7 @@ import {
   type ModelPricing,
   type Session,
 } from '@helios/core'
+import type React from 'react'
 import { useMemo } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
@@ -26,7 +27,7 @@ function CostPieTooltip({
   active?: boolean
   payload?: Array<{ payload?: CategorySlice }>
   totalCost: number
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const slice = payload[0]?.payload
   if (!slice) return null
@@ -183,7 +184,7 @@ export interface TokenBreakdownCardProps {
 export function TokenBreakdownCard({
   events,
   session,
-}: TokenBreakdownCardProps) {
+}: TokenBreakdownCardProps): React.ReactElement {
   const breakdown = useMemo(
     () => aggregateBreakdown(events, session?.model ?? null),
     [events, session?.model],
@@ -375,7 +376,11 @@ export function TokenBreakdownCard({
   )
 }
 
-function CardKicker({ children }: { children: React.ReactNode }) {
+function CardKicker({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       {children}
@@ -393,7 +398,7 @@ function CategoryRow({
   label: string
   tokens: number
   cost: number
-}) {
+}): React.ReactElement {
   return (
     <div className="flex items-center justify-between text-muted-foreground">
       <span className="flex items-center gap-2">

@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Line, LineChart, ResponsiveContainer } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -74,7 +75,11 @@ function densifySeries(
   return series
 }
 
-export function ProductivityCard({ range }: { range: Range }) {
+export function ProductivityCard({
+  range,
+}: {
+  range: Range
+}): React.ReactElement {
   const { data: response, isLoading } = useProductivity(range)
   if (isLoading) return <SkeletonCard />
   const totals = response?.totals ?? {}

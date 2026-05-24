@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useState } from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -14,10 +15,10 @@ function SkillRow({
 }: {
   skill: Skill
   onAutonomyChange: () => void
-}) {
+}): React.ReactElement {
   const [saving, setSaving] = useState(false)
 
-  async function patch(level: Autonomy) {
+  async function patch(level: Autonomy): Promise<void> {
     if (saving) return
     setSaving(true)
     try {
@@ -55,7 +56,9 @@ function SkillRow({
             <button
               type="button"
               key={level}
-              onClick={() => patch(level)}
+              onClick={(): void => {
+                void patch(level)
+              }}
               disabled={saving}
               className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${activeClass}`}
             >
@@ -72,7 +75,7 @@ function SkillRow({
  * Lists all registered skills with inline autonomy-level controls (ask/auto/deny).
  * Includes a sync button to reload skills from disk.
  */
-export function SkillsRegistry() {
+export function SkillsRegistry(): React.ReactElement {
   const { data, isLoading, refetch } = useSkills()
   const skills = data?.skills ?? []
 
@@ -85,7 +88,7 @@ export function SkillsRegistry() {
           <CardTitle>Skills Registry</CardTitle>
           <button
             type="button"
-            onClick={() => {
+            onClick={(): void => {
               api
                 .syncSkills()
                 .then(() => refetch())

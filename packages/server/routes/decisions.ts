@@ -135,7 +135,10 @@ const dismissDecision = createRoute({
   },
 })
 
-export function decisionsRouter(db: Database, dispatcher: Dispatcher) {
+export function decisionsRouter(
+  db: Database,
+  dispatcher: Dispatcher,
+): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const DecisionIdRowSchema = z.object({ decision_id: z.string() })

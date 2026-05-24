@@ -1,8 +1,9 @@
+import type React from 'react'
 import {
   Card,
+  CardDescription,
   CardHeader,
   CardTitle,
-  CardDescription,
 } from '@/components/ui/Card'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
@@ -31,7 +32,11 @@ function fmtCost(n: number | null | undefined): string {
  * Hidden when the active window is a custom date range (the endpoint only
  * accepts named ranges) or when no qualifying sessions exist.
  */
-export function CompactionCliffPanel({ query }: { query: TokensQuery }) {
+export function CompactionCliffPanel({
+  query,
+}: {
+  query: TokensQuery
+}): React.ReactElement | null {
   const range = 'range' in query ? query.range : '7d'
   const { data, isLoading, isError, error } = useCompactionCliff(range)
   if (!('range' in query)) return null

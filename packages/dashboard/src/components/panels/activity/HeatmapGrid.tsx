@@ -1,9 +1,12 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokenUsage } from '@/hooks/useQueries'
 import { fmtK } from '@/lib/format'
 
-function buildHeatmapData(daily: Array<{ date: string; total: number }>) {
+function buildHeatmapData(
+  daily: Array<{ date: string; total: number }>,
+): Array<{ date: string; count: number; intensity: number }> {
   const byDate: Record<string, number> = {}
   for (const d of daily) byDate[d.date] = (byDate[d.date] ?? 0) + d.total
   const max = Math.max(1, ...Object.values(byDate))
@@ -23,7 +26,7 @@ function buildHeatmapData(daily: Array<{ date: string; total: number }>) {
 /**
  * GitHub-style contribution heatmap showing token activity over the past year.
  */
-export function HeatmapGrid() {
+export function HeatmapGrid(): React.ReactElement {
   const { data, isLoading } = useTokenUsage('30d')
 
   if (isLoading) return <SkeletonCard />

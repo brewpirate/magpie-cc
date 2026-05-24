@@ -1,3 +1,4 @@
+import type React from 'react'
 import type { TokensQuery } from '@/lib/api'
 
 type Preset = 'today' | '24h' | '7d' | '30d'
@@ -12,7 +13,7 @@ export interface WindowControlBarProps {
   showCustom?: boolean
 }
 
-const tzName =
+const tzName: string =
   typeof Intl !== 'undefined'
     ? Intl.DateTimeFormat().resolvedOptions().timeZone
     : 'local'
@@ -21,7 +22,7 @@ const tzName =
 // local zone. The native input doesn't accept timezone offsets.
 function isoToLocalInput(iso: string): string {
   const d = new Date(iso)
-  const pad = (n: number) => String(n).padStart(2, '0')
+  const pad = (n: number): string => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
@@ -37,7 +38,7 @@ export function WindowControlBar({
   onClearCwd,
   showCwd = true,
   showCustom = true,
-}: WindowControlBarProps) {
+}: WindowControlBarProps): React.ReactElement {
   const isCustom = 'from' in value
   const activePreset: Preset | null = isCustom ? null : value.range
 
@@ -63,7 +64,7 @@ export function WindowControlBar({
         {showCustom && (
           <button
             type="button"
-            onClick={() => {
+            onClick={(): void => {
               const to = new Date()
               const from = new Date(to.getTime() - 24 * 3600 * 1000)
               onChange({
@@ -88,7 +89,7 @@ export function WindowControlBar({
           <input
             type="datetime-local"
             value={isoToLocalInput(value.from)}
-            onChange={(e) =>
+            onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
               onChange({
                 from: localInputToIso(e.target.value),
                 to: value.to,
@@ -101,7 +102,7 @@ export function WindowControlBar({
           <input
             type="datetime-local"
             value={isoToLocalInput(value.to)}
-            onChange={(e) =>
+            onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
               onChange({
                 from: value.from,
                 to: localInputToIso(e.target.value),

@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { ensureDirSync } from '@helios/core/fs'
 import { dirname } from 'node:path'
-import { migrate } from 'zqlite'
+import { type Migration, migrate } from 'zqlite'
 import { DEFAULT_DB_PATH as CONFIG_DEFAULT_DB_PATH, config } from './config'
 import { baseline } from './migrations/001_baseline'
 import { sessionOverridesTags } from './migrations/002_session_overrides_tags'
@@ -19,7 +19,7 @@ import { sessionLifecycleCounts } from './migrations/009_session_lifecycle_count
  * {@link getDb}. Re-exported from `./config` so server-internal callers
  * have a single import surface for env-derived paths.
  */
-export const DEFAULT_DB_PATH = CONFIG_DEFAULT_DB_PATH
+export const DEFAULT_DB_PATH: string = CONFIG_DEFAULT_DB_PATH
 
 /**
  * Versioned migrations applied in order on every {@link initSchema} call.
@@ -27,7 +27,7 @@ export const DEFAULT_DB_PATH = CONFIG_DEFAULT_DB_PATH
  * anything already at or below the current version. Append new migrations
  * here as `00N_<name>.ts` modules.
  */
-const migrations = [
+const migrations: Migration[] = [
   baseline,
   sessionOverridesTags,
   struggleLabels,

@@ -6,7 +6,7 @@ import { OpsTagRowSchema } from '../db/tables/ops-tags'
  * {@link OpsTagRowSchema}; the response shape is the full row including the
  * normalised `slug` (clients use it for URL params on `/sessions?tag=<slug>`).
  */
-export const TagSchema = OpsTagRowSchema
+export const TagSchema: typeof OpsTagRowSchema = OpsTagRowSchema
 export type Tag = z.infer<typeof TagSchema>
 
 /**

@@ -1,5 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
+import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -48,7 +49,7 @@ function UsageBar({
 }: {
   pct: number
   color?: 'primary' | 'amber' | 'red'
-}) {
+}): React.ReactElement {
   let barClass = 'bg-primary'
   if (color === 'red') barClass = 'bg-status-red'
   else if (color === 'amber') barClass = 'bg-status-amber'
@@ -70,7 +71,7 @@ function AccountRow({
   account: ClaudeAccount
   onSwitch: (id: string) => void
   switching: string | null
-}) {
+}): React.ReactElement {
   return (
     <div className="flex items-center justify-between rounded-lg bg-muted px-3 py-2.5 transition-colors hover:bg-border">
       <div className="min-w-0 flex-1">
@@ -95,7 +96,7 @@ function AccountRow({
       </div>
       <button
         type="button"
-        onClick={() => onSwitch(account.id)}
+        onClick={(): void => onSwitch(account.id)}
         disabled={!!switching}
         className="ml-3 shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20 disabled:opacity-50"
       >
@@ -123,7 +124,7 @@ function AccountSwitcherModal({
   error,
   onSwitch,
   onClose,
-}: AccountSwitcherModalProps) {
+}: AccountSwitcherModalProps): React.ReactElement {
   const others = accounts.filter((a) => !a.isActive)
 
   return (
@@ -185,7 +186,7 @@ function AccountSwitcherModal({
   )
 }
 
-export function AccountSwitcherCard() {
+export function AccountSwitcherCard(): React.ReactElement {
   const { data, isLoading } = useAccounts()
   const { data: summary } = useSummary()
   const { data: identity } = useCurrentIdentity()
@@ -221,7 +222,7 @@ export function AccountSwitcherCard() {
   const active = accounts.find((a) => a.isActive)
   const hasOtherAccounts = accounts.some((a) => !a.isActive)
 
-  async function handleSwitch(id: string) {
+  async function handleSwitch(id: string): Promise<void> {
     const account = accounts.find((a) => a.id === id)
     const label = account?.username ?? account?.identifier ?? id
     if (
@@ -455,7 +456,7 @@ export function AccountSwitcherCard() {
               <div className="mx-6">
                 <button
                   type="button"
-                  onClick={() => setModalOpen(true)}
+                  onClick={(): void => setModalOpen(true)}
                   className="w-full rounded-lg border border-border px-3 py-1.5 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
                 >
                   Switch Account
@@ -476,7 +477,7 @@ export function AccountSwitcherCard() {
           switched={switched}
           error={switchAccount.error?.message ?? null}
           onSwitch={handleSwitch}
-          onClose={() => setModalOpen(false)}
+          onClose={(): void => setModalOpen(false)}
         />
       )}
     </>

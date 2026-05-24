@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { MCPPanel } from '@/components/panels/skills/MCPPanel'
+import type React from 'react'
 import { ContextHealthCard } from '@/components/panels/skills/ContextHealthCard'
+import { MCPPanel } from '@/components/panels/skills/MCPPanel'
 import { SkillCostCard } from '@/components/panels/skills/SkillCostCard'
 import { SkillsRegistry } from '@/components/panels/skills/SkillsRegistry'
 import { CollapsibleSection } from '@/components/ui/CollapsibleSection'
@@ -9,7 +10,7 @@ export const Route = createFileRoute('/skills')({
   component: SkillsPage,
 })
 
-function SkillsPage() {
+function SkillsPage(): React.ReactElement {
   return (
     <div className="space-y-6">
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

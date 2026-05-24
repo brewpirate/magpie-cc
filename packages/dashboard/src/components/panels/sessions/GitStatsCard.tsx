@@ -1,4 +1,5 @@
 import { GitBranch, GitCommit, GitMerge, Upload } from 'lucide-react'
+import type React from 'react'
 import { useMemo } from 'react'
 import type { SessionEvent } from '@/lib/api'
 import { shortCwd } from '@/lib/format'
@@ -118,7 +119,10 @@ function basename(path: string): string {
   return slash === -1 ? path : path.slice(slash + 1)
 }
 
-export function GitStatsCard({ events, branch }: GitStatsCardProps) {
+export function GitStatsCard({
+  events,
+  branch,
+}: GitStatsCardProps): React.ReactElement {
   const stats = useMemo(() => aggregateGit(events), [events])
 
   const filesTouched = useMemo(() => {
@@ -298,7 +302,12 @@ interface RepoChipProps {
   tone: 'green' | 'cyan' | 'neutral'
 }
 
-function RepoChip({ icon: Icon, label, count, tone }: RepoChipProps) {
+function RepoChip({
+  icon: Icon,
+  label,
+  count,
+  tone,
+}: RepoChipProps): React.ReactElement {
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 ${REPO_CHIP_TONE[tone]}`}

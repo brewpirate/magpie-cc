@@ -31,7 +31,7 @@ const SessionSchema = z.object({
 export type Session = z.infer<typeof SessionSchema>
 
 const SessionInsertSchema = createInsertSchema(SessionSchema, {
-  model: (schema) => schema.min(1).max(100),
+  model: (schema: z.ZodString) => schema.min(1).max(100),
 })
 
 const SessionUpdateSchema = createUpdateSchema(SessionSchema).extend({

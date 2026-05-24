@@ -317,7 +317,7 @@ const openInEditor = createRoute({
   },
 })
 
-export function diaryRouter(db: Database) {
+export function diaryRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(listEntries, async (c) => {
@@ -484,7 +484,15 @@ export function diaryRouter(db: Database) {
 }
 
 // Export internals for tests
-export const _internals = {
+export const _internals: {
+  safeFilePath: typeof safeFilePath
+  countEntries: typeof countEntries
+  previewSnippet: typeof previewSnippet
+  readTailBytes: typeof readTailBytes
+  parseEditor: typeof parseEditor
+  trySpawnDetached: typeof trySpawnDetached
+  diaryDir: typeof diaryDir
+} = {
   safeFilePath,
   countEntries,
   previewSnippet,
