@@ -103,6 +103,14 @@ function TagsNavSection(): React.ReactElement {
   )
 }
 
+/**
+ * Fixed left navigation rail. Hosts the route links plus mouse-reachable entry
+ * points for the actions the keyboard shortcuts also trigger, and the theme
+ * toggle and settings drawer.
+ *
+ * @param onOpenPalette - Opens the command palette (mirrors ⌘/Ctrl-K)
+ * @param onOpenCapture - Opens the quick-capture modal (mirrors ⌘/Ctrl-D)
+ */
 export function Sidebar({
   onOpenPalette,
   onOpenCapture,

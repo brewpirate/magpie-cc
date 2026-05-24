@@ -15,8 +15,8 @@ trigger_phrase:
 - `biome:useExhaustiveSwitchCases` — discriminated union switch coverage
 - `scanner:discipline` — bans `@ts-ignore` (use `@ts-expect-error` with reason)
 - `scanner:duplication` — bans `.all()/.get(...) as <Type>` casts that bypass `defineQuery` + a validated row schema (per #236)
-- review-only — `??` over `||`, `readonly` params, explicit return types on exported functions, `as const` / `satisfies` usage
-- Future candidate for `biome:useExplicitType` once the 990-site annotation pass is scoped (deferred follow-up #202).
+- `biome:useExplicitType` (error) — explicit return types on functions and explicit types on variable declarations, repo-wide (#202)
+- review-only — `??` over `||`, `readonly` params, `as const` / `satisfies` usage
 
 ## No `any` Type
 

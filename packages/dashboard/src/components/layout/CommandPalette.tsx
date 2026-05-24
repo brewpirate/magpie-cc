@@ -21,6 +21,14 @@ const ITEM_CLASS =
 const SESSION_DETAIL_RE =
   /^\/sessions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 
+/**
+ * ⌘/Ctrl-K command palette for navigation and quick actions. Inspects the
+ * current route so that on a `/sessions/<id>` page it surfaces session-scoped
+ * commands (rename / tag this session) in addition to the global ones.
+ *
+ * @param open - Whether the palette dialog is visible
+ * @param onClose - Invoked when the palette should dismiss
+ */
 export function CommandPalette({
   open,
   onClose,

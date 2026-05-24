@@ -7,6 +7,13 @@ import { CommandPalette } from './CommandPalette'
 import { FilterBarProvider } from './FilterBarContext'
 import { Sidebar } from './Sidebar'
 
+/**
+ * Root layout shell wrapping every page. Owns the global keyboard shortcuts
+ * (⌘/Ctrl-K command palette, ⌘/Ctrl-D quick capture — suppressed while typing
+ * in inputs) and the `diary:open-capture` event bridge, and nests the app in
+ * the tooltip and filter-bar providers alongside the Sidebar, CommandPalette,
+ * and QuickCaptureModal so each page renders only its own content.
+ */
 export function AppShell({
   children,
 }: {
