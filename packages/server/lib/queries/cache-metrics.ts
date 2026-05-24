@@ -12,7 +12,12 @@ const RawDailyCacheRowSchema = RawCacheRowSchema.extend({
   date: z.string(),
 })
 
-const LOW_SAMPLE_BILLABLE_THRESHOLD = 10_000
+/**
+ * Minimum billable tokens for a day to count as a real sample. Below this the
+ * hit-rate is statistically thin (noise), so callers flag `low_sample` or skip
+ * regression alerts. Shared with the cache-regression classifier.
+ */
+export const LOW_SAMPLE_BILLABLE_THRESHOLD = 10_000
 
 /**
  * One row in the daily cache hit-rate trend. `billable_tokens` is the

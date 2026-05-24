@@ -14,10 +14,21 @@ import {
 } from '@helios/core'
 import { config } from '../config'
 import { dateFilterFor, parseRange } from '../lib/daybucket'
-import { getCacheMetrics } from '../lib/queries/cache-metrics'
+import {
+  getCacheMetrics,
+  LOW_SAMPLE_BILLABLE_THRESHOLD,
+} from '../lib/queries/cache-metrics'
+import {
+  CACHE_REGRESSION_WARN_PP,
+  classifyCacheRegression,
+} from '../lib/queries/cache-regression'
 import { CountRowSchema } from '../lib/queries/common'
 import { getTokenUsage } from '../lib/queries/token-usage'
 import { getToolLatency as getToolLatencyQuery } from '../lib/queries/tool-latency'
+import {
+  analyzeToolSequences,
+  TOOLSEQ_LOW_SAMPLE_THRESHOLD,
+} from '../lib/queries/tool-sequences'
 
 const RQ = z.object({
   range: z.enum(['today', '24h', '7d', '30d']).optional().default('7d'),
@@ -669,26 +680,25 @@ export function observabilityRouter(db: Database): OpenAPIHono {
         return { rate: b > 0 ? (d.cache_read ?? 0) / b : 0, billable: b }
       })
       const todayCr = cr[cr.length - 1]
-      if (todayCr && todayCr.billable >= 10_000) {
-        const tr = cr
+      if (todayCr && todayCr.billable >= LOW_SAMPLE_BILLABLE_THRESHOLD) {
+        const trailingRates = cr
           .slice(0, -1)
-          .filter((r) => r.billable > 0)
-          .map((r) => r.rate)
-          .sort((a, b) => a - b)
-        if (tr.length > 0) {
-          const median = tr[Math.floor(tr.length / 2)] ?? 0
-          const delta = (todayCr.rate - median) * 100
-          if (delta <= -20)
-            issues.push({
-              type: 'cache_regression',
-              message: `Cache hit rate dropped ${Math.abs(delta).toFixed(1)}pp below recent median`,
-            })
-          else if (delta <= -10)
-            issues.push({
-              type: 'cache_regression',
-              message: `Cache hit rate down ${Math.abs(delta).toFixed(1)}pp vs recent median`,
-            })
-        }
+          .filter((entry) => entry.billable > 0)
+          .map((entry) => entry.rate)
+        const { deltaPp, severity } = classifyCacheRegression(
+          trailingRates,
+          todayCr.rate,
+        )
+        if (severity === 'alert')
+          issues.push({
+            type: 'cache_regression',
+            message: `Cache hit rate dropped ${Math.abs(deltaPp).toFixed(1)}pp below recent median`,
+          })
+        else if (severity === 'warn')
+          issues.push({
+            type: 'cache_regression',
+            message: `Cache hit rate down ${Math.abs(deltaPp).toFixed(1)}pp vs recent median`,
+          })
       }
     } catch {
       /* non-fatal */
@@ -698,75 +708,24 @@ export function observabilityRouter(db: Database): OpenAPIHono {
 
   app.openapi(getToolSequences, (c) => {
     const range = parseRange(c.req.valid('query').range)
-    const df = dateFilterFor(range, 'ts')
+    const dateFilter = dateFilterFor(range, 'ts')
     const rows = z
       .array(ToolSeqRowSchema)
       .parse(
         db
           .prepare(
-            `SELECT session_id, tool_name FROM tool_calls WHERE ${df} ORDER BY session_id, ts`,
+            `SELECT session_id, tool_name FROM tool_calls WHERE ${dateFilter} ORDER BY session_id, ts`,
           )
           .all(),
       )
 
-    const sessionTools = new Map<string, string[]>()
-    for (const row of rows) {
-      if (row.session_id == null || row.tool_name == null) continue
-      const arr = sessionTools.get(row.session_id)
-      if (arr) arr.push(row.tool_name)
-      else sessionTools.set(row.session_id, [row.tool_name])
-    }
-
-    const transitionCounts = new Map<string, number>()
-    for (const tools of sessionTools.values()) {
-      for (let i = 1; i < tools.length; i++) {
-        const key = `${tools[i - 1]}\t${tools[i]}`
-        transitionCounts.set(key, (transitionCounts.get(key) ?? 0) + 1)
-      }
-    }
-
-    const transitions = Array.from(transitionCounts.entries())
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 20)
-      .map(([key, count]) => {
-        const [from = '', to = ''] = key.split('\t')
-        return { from, to, count }
-      })
-
-    // Thrash: ≥4 alternations = A,B,A,B,A,B,A,B (cycles >= 4 per issue spec)
-    const thrashing: Array<{
-      session_id: string
-      pair: string
-      cycles: number
-    }> = []
-    for (const [session_id, tools] of sessionTools) {
-      if (tools.length < 8) continue
-      const best = new Map<string, number>()
-      for (let i = 0; i < tools.length - 1; i++) {
-        const a = tools[i],
-          b = tools[i + 1]
-        if (a === b) continue
-        let cycles = 1,
-          j = i + 2
-        while (j + 1 < tools.length && tools[j] === a && tools[j + 1] === b) {
-          cycles++
-          j += 2
-        }
-        if (cycles >= 4) {
-          const pair = `${a}→${b}`
-          best.set(pair, Math.max(best.get(pair) ?? 0, cycles))
-        }
-      }
-      for (const [pair, cycles] of best)
-        thrashing.push({ session_id, pair, cycles })
-    }
-    thrashing.sort((a, b) => b.cycles - a.cycles)
+    const { transitions, thrashingSessions } = analyzeToolSequences(rows)
 
     return c.json(
       {
         transitions,
-        thrashing_sessions: thrashing.slice(0, 20),
-        low_sample: rows.length < 100,
+        thrashing_sessions: thrashingSessions,
+        low_sample: rows.length < TOOLSEQ_LOW_SAMPLE_THRESHOLD,
       },
       200,
     )
@@ -800,24 +759,21 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     const today_billable = today?.billable ?? 0
     const trailingRates = rates
       .slice(0, -1)
-      .filter((r) => r.billable > 0)
-      .map((r) => r.rate)
-      .sort((a, b) => a - b)
-    const trailing_median =
-      trailingRates.length > 0
-        ? (trailingRates[Math.floor(trailingRates.length / 2)] ?? 0)
-        : 0
-    const delta_pct = (today_rate - trailing_median) * 100
-    let severity: 'ok' | 'warn' | 'alert' = 'ok'
-    if (delta_pct <= -20) severity = 'alert'
-    else if (delta_pct <= -10) severity = 'warn'
-    // regression_start_date: first day where rate fell below the warn threshold (median - 10pp)
+      .filter((entry) => entry.billable > 0)
+      .map((entry) => entry.rate)
+    const {
+      median: trailing_median,
+      deltaPp: delta_pct,
+      severity,
+    } = classifyCacheRegression(trailingRates, today_rate)
+    // regression_start_date: first day whose rate fell below the warn band
+    // (trailing median minus the warn threshold, expressed as a rate)
     let regression_start_date: string | null = null
     if (severity !== 'ok') {
-      const threshold = trailing_median - 0.1
-      for (const r of rates) {
-        if (r.billable > 0 && r.rate < threshold) {
-          regression_start_date = r.date
+      const threshold = trailing_median + CACHE_REGRESSION_WARN_PP / 100
+      for (const entry of rates) {
+        if (entry.billable > 0 && entry.rate < threshold) {
+          regression_start_date = entry.date
           break
         }
       }
