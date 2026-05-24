@@ -97,7 +97,8 @@ function unwrapType(type: AnyZodType): AnyZodType {
 function buildRowCoercer(
   schema: z.ZodType,
 ): (row: Record<string, unknown>) => Record<string, unknown> {
-  if (!(schema instanceof z.ZodObject)) return (row) => row
+  if (!(schema instanceof z.ZodObject))
+    return (row: Record<string, unknown>): Record<string, unknown> => row
 
   const fieldCoercers: FieldCoercer[] = []
 
@@ -106,20 +107,21 @@ function buildRowCoercer(
     if (inner instanceof z.ZodBoolean) {
       fieldCoercers.push({
         key,
-        coerce: (value) => value === 1 || value === true,
+        coerce: (value: unknown): unknown => value === 1 || value === true,
       })
     } else if (inner instanceof z.ZodDate) {
       fieldCoercers.push({
         key,
-        coerce: (value) =>
+        coerce: (value: unknown): unknown =>
           typeof value === 'string' ? new Date(value) : value,
       })
     }
   }
 
-  if (fieldCoercers.length === 0) return (row) => row
+  if (fieldCoercers.length === 0)
+    return (row: Record<string, unknown>): Record<string, unknown> => row
 
-  return (row) => {
+  return (row: Record<string, unknown>): Record<string, unknown> => {
     const coerced = { ...row }
     for (const { key, coerce } of fieldCoercers) {
       if (key in coerced) coerced[key] = coerce(coerced[key])
