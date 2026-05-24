@@ -1,3 +1,4 @@
+import type React from 'react'
 import {
   Area,
   AreaChart,
@@ -73,7 +74,7 @@ function CustomTooltip({
   active?: boolean
   payload?: Array<{ payload?: ChartPoint; dataKey?: string; value?: number }>
   label?: string
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const point = payload[0]?.payload
   if (!point) return null
@@ -120,7 +121,11 @@ function CustomTooltip({
   )
 }
 
-export function TokensTimeline({ query }: { query: TokensQuery }) {
+export function TokensTimeline({
+  query,
+}: {
+  query: TokensQuery
+}): React.ReactElement | null {
   const { data, isLoading, isError, error } = useTokensTimeline(query)
   if (isLoading) return <SkeletonCard />
   if (isError) return <PanelError error={error} label="timeline" />

@@ -1,11 +1,12 @@
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis, Tooltip } from 'recharts'
+import type React from 'react'
+import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
 import {
   Card,
   CardDescription,
   CardHeader,
   CardTitle,
 } from '@/components/ui/Card'
-import { type ChartConfig, ChartContainer } from '@/components/ui/Chart'
+import { ChartContainer } from '@/components/ui/Chart'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
@@ -17,7 +18,7 @@ const OUTCOME_CONFIG = {
   rate_limited: { label: 'Rate limited', color: 'var(--color-status-orange)' },
   truncated: { label: 'Truncated', color: 'var(--color-status-amber)' },
   unfinished: { label: 'Unfinished', color: 'var(--color-muted-foreground)' },
-} satisfies ChartConfig
+} as const
 
 const CHART_HEIGHT_PX = 180
 
@@ -50,7 +51,7 @@ function OutcomeTooltip({
   active?: boolean
   payload?: TooltipPayloadEntry[]
   label?: string
-}) {
+}): React.ReactElement | null {
   if (!(active && payload?.length)) return null
   return (
     <div className="rounded-md border border-border bg-card px-3 py-2 text-xs shadow-md">
@@ -79,7 +80,11 @@ function OutcomeTooltip({
  * rate-limited / truncated). Hidden for custom date ranges and when no spend
  * data exists. Answers "how much did errors cost me this week?"
  */
-export function CostByOutcomePanel({ query }: { query: TokensQuery }) {
+export function CostByOutcomePanel({
+  query,
+}: {
+  query: TokensQuery
+}): React.ReactElement | null {
   const range = 'range' in query ? query.range : '7d'
   const { data, isLoading, isError, error } = useCostByOutcome(range)
   if (!('range' in query)) return null

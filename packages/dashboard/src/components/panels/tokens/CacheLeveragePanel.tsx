@@ -1,3 +1,4 @@
+import type React from 'react'
 import {
   Bar,
   CartesianGrid,
@@ -45,7 +46,7 @@ function CustomTooltip({
   active?: boolean
   payload?: Array<{ payload?: ChartPoint }>
   label?: string
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const point = payload[0]?.payload
   if (!point) return null
@@ -82,7 +83,11 @@ function CustomTooltip({
   )
 }
 
-export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
+export function CacheLeveragePanel({
+  query,
+}: {
+  query: TokensQuery
+}): React.ReactElement | null {
   const { data, isLoading, isError, error } = useTokensCacheLeverage(query)
   if (isLoading) return <SkeletonCard />
   if (isError) return <PanelError error={error} label="cache leverage" />
@@ -223,7 +228,7 @@ export function CacheLeveragePanel({ query }: { query: TokensQuery }) {
               />
               <YAxis
                 yAxisId="rate"
-                tickFormatter={(v) => `${v.toFixed(0)}%`}
+                tickFormatter={(v: number): string => `${v.toFixed(0)}%`}
                 tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}

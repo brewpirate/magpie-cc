@@ -21,7 +21,11 @@ function deltaBadge(
   )
 }
 
-export function TokensKpiStrip({ query }: { query: TokensQuery }) {
+export function TokensKpiStrip({
+  query,
+}: {
+  query: TokensQuery
+}): React.ReactElement | null {
   const { data, isLoading, isError, error } = useTokensSummary(query)
 
   if (isLoading)
