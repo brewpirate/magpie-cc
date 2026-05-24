@@ -2,7 +2,8 @@ import * as React from 'react'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 import { cn } from './utils'
 
-export const TooltipProvider = TooltipPrimitive.Provider
+export const TooltipProvider: typeof TooltipPrimitive.Provider =
+  TooltipPrimitive.Provider
 
 export const TooltipContent = React.forwardRef<
   React.ElementRef<typeof TooltipPrimitive.Content>,
@@ -29,7 +30,7 @@ export function Tooltip({
 }: {
   children: React.ReactNode
   content: string
-}) {
+}): React.ReactElement {
   return (
     <TooltipPrimitive.Root>
       <TooltipPrimitive.Trigger asChild>

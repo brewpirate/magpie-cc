@@ -26,7 +26,7 @@ type ChartContextProps = {
 
 const ChartContext = React.createContext<ChartContextProps | null>(null)
 
-function useChart() {
+function useChart(): ChartContextProps {
   const context = React.useContext(ChartContext)
   if (!context)
     throw new Error('useChart must be used within <ChartContainer />')
@@ -46,7 +46,7 @@ function ChartContainer({
     typeof RechartsPrimitive.ResponsiveContainer
   >['children']
   initialDimension?: { width: number; height: number }
-}) {
+}): React.ReactElement {
   const uniqueId = React.useId()
   const chartId = `chart-${id ?? uniqueId.replace(/:/g, '')}`
 
@@ -84,7 +84,7 @@ function ChartContainer({
   )
 }
 
-function ChartStyle({ id, config }: { id: string; config: ChartConfig }) {
+function ChartStyle({ id, config }: { id: string; config: ChartConfig }): null {
   React.useEffect(() => {
     const colorConfig = Object.entries(config).filter(
       ([, c]) => c.theme ?? c.color,
@@ -113,7 +113,7 @@ ${colorConfig
     styleElement.textContent = css
     document.head.appendChild(styleElement)
 
-    return () => {
+    return (): void => {
       styleElement.remove()
     }
   }, [id, config])
@@ -121,7 +121,7 @@ ${colorConfig
   return null
 }
 
-const ChartTooltip = RechartsPrimitive.Tooltip
+const ChartTooltip: typeof RechartsPrimitive.Tooltip = RechartsPrimitive.Tooltip
 
 function ChartTooltipContent({
   active,
@@ -150,7 +150,7 @@ function ChartTooltipContent({
       TooltipNameType
     >,
     'accessibilityLayer'
-  >) {
+  >): React.ReactElement | null {
   const { config } = useChart()
 
   const tooltipLabel = React.useMemo(() => {

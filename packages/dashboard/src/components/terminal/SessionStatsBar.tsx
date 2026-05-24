@@ -1,3 +1,4 @@
+import type React from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
 import { useTerminalSessionStats } from '@/hooks/useQueries'
@@ -34,7 +35,11 @@ interface SessionStatsBarProps {
   onClick?: () => void
 }
 
-function StatusBadge({ status }: { status: TerminalSessionStatus }) {
+function StatusBadge({
+  status,
+}: {
+  status: TerminalSessionStatus
+}): React.ReactElement {
   // All four badges use the design-token status palette per
   // `react-patterns.md` ("Tailwind Custom Tokens"). Arbitrary `[#hex]`
   // values are banned. Reviewer flagged the existing `starting` branch as
@@ -72,7 +77,13 @@ function StatusBadge({ status }: { status: TerminalSessionStatus }) {
   )
 }
 
-function Tile({ label, value }: { label: string; value: React.ReactNode }) {
+function Tile({
+  label,
+  value,
+}: {
+  label: string
+  value: React.ReactNode
+}): React.ReactElement {
   return (
     <span className="flex items-center gap-1.5">
       <span className="text-[#5a5a70]">{label}:</span>
@@ -91,7 +102,7 @@ function StatsRow(props: {
   isActive?: boolean
   onClick?: (() => void) | undefined
   children: React.ReactNode
-}) {
+}): React.ReactElement {
   const { isActive, onClick, children } = props
   const className = cn(
     'flex w-full flex-wrap items-center gap-4 border-[#2a2a3d] border-t bg-[#0a0a0f] px-4 py-2 text-left font-mono text-xs',
@@ -118,7 +129,9 @@ function StatsRow(props: {
  * not heuristic. Polls `/api/sessions/:id` every 5s; the underlying data lags
  * by up to one JSONL sync cycle (~30s).
  */
-export function SessionStatsBar(props: SessionStatsBarProps) {
+export function SessionStatsBar(
+  props: SessionStatsBarProps,
+): React.ReactElement {
   const { sessionId, label, isActive, onClick } = props
   const { data } = useTerminalSessionStats(sessionId)
 
@@ -132,7 +145,7 @@ export function SessionStatsBar(props: SessionStatsBarProps) {
   useEffect(() => {
     if (session === null || session.ended_at !== null) return
     const intervalId = setInterval(() => setTickCount((prev) => prev + 1), 1000)
-    return () => clearInterval(intervalId)
+    return (): void => clearInterval(intervalId)
   }, [session])
   // setTickCount in the interval above forces a re-render every second so
   // the live duration label recomputes; tickCount itself is unused — `void`
