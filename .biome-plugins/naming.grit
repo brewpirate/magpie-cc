@@ -30,7 +30,7 @@ or {
       r"^_$",
       r"^z$"
     },
-    register_diagnostic(span=$name, message="Single-character name — use a descriptive name (only numeric loop counters i/j/k may be single letters). See naming-and-style.md.", severity="warn")
+    register_diagnostic(span=$name, message="Single-character name — use a descriptive name. Exempt: loop counters i/j/k/n, underscore, and Zod's z. See naming-and-style.md.", severity="warn")
   },
   JsIdentifierBinding() as $name where {
     $name <: or {
@@ -40,6 +40,7 @@ or {
       r"^attr$",
       r"^attrs$",
       r"^attType$",
+      r"^auth$",
       r"^btn$",
       r"^cb$",
       r"^cfg$",
@@ -79,6 +80,7 @@ or {
       r"^ret$",
       r"^retval$",
       r"^sep$",
+      r"^sig$",
       r"^src$",
       r"^stdDev$",
       r"^str$",
