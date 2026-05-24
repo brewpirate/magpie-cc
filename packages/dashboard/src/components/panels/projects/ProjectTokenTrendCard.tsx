@@ -1,3 +1,4 @@
+import type React from 'react'
 import {
   Area,
   ComposedChart,
@@ -30,7 +31,7 @@ function CustomTooltip({
   active?: boolean
   payload?: Array<{ payload?: TrendDay; dataKey?: string }>
   label?: string
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const row = payload[0]?.payload
   if (!row) return null
@@ -68,7 +69,7 @@ export function ProjectTokenTrendCard({
 }: {
   hash: string
   range: string
-}) {
+}): React.ReactElement {
   const { data, isLoading } = useProjectTokenTrend(hash, range)
   if (isLoading) return <SkeletonCard />
 

@@ -1,5 +1,6 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { ChevronDown } from 'lucide-react'
+import type React from 'react'
 import { useState } from 'react'
 import { Modal } from '@/components/ui/Modal'
 import { Skeleton } from '@/components/ui/Skeleton'
@@ -26,7 +27,7 @@ export function ProjectHeader({
 }: {
   hash: string
   range: string
-}) {
+}): React.ReactElement | null {
   const { data, isLoading } = useProjectDetail(hash, range)
   const navigate = useNavigate({ from: '/projects' })
   // Pull the parent layout's sort so the picker list orders itself the same
@@ -34,10 +35,16 @@ export function ProjectHeader({
   const { sort } = useSearch({ from: '/projects' })
   const [pickerOpen, setPickerOpen] = useState(false)
 
-  function handleSortChange(nextSort: SortKey) {
-    navigate({ search: (prev) => ({ ...prev, sort: nextSort }) }).catch(
-      () => {},
-    )
+  function handleSortChange(nextSort: SortKey): void {
+    navigate({
+      search: (prev: {
+        range: 'today' | '24h' | '7d' | '30d'
+        sort: SortKey
+      }) => ({
+        ...prev,
+        sort: nextSort,
+      }),
+    }).catch((): void => {})
   }
 
   if (isLoading) return <Skeleton className="h-14" />

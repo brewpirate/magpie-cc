@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
@@ -21,7 +22,7 @@ function StatTile({
   label: string
   value: string
   tone?: string
-}) {
+}): React.ReactElement {
   return (
     <div className="rounded-card border border-border bg-muted/30 px-3 py-2">
       <span className="kicker">{label}</span>
@@ -48,7 +49,7 @@ export function ProjectKpiStrip({
 }: {
   hash: string
   range: string
-}) {
+}): React.ReactElement | null {
   const { data, isLoading } = useProjectDetail(hash, range)
 
   if (isLoading) return <SkeletonCard />
