@@ -111,7 +111,7 @@ export interface ComputeModelCostUsdOpts {
 }
 
 const COST_DECIMAL_PLACES = 4
-const COST_ROUNDING_FACTOR = 10 ** COST_DECIMAL_PLACES
+const COST_ROUNDING_FACTOR: number = 10 ** COST_DECIMAL_PLACES
 const TOKENS_PER_MILLION = 1_000_000
 
 /**

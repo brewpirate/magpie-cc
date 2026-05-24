@@ -7,5 +7,5 @@ import { SkillRowSchema } from '../db/tables/skills'
  * to non-null and `autonomy_level` to the enum form, row and domain shapes
  * became identical, so no `.omit()` / `.extend()` is needed.
  */
-export const SkillSchema = SkillRowSchema
+export const SkillSchema: typeof SkillRowSchema = SkillRowSchema
 export type Skill = z.infer<typeof SkillSchema>

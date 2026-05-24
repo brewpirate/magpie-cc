@@ -11,7 +11,7 @@ import { OpsTaskRowSchema } from '../db/tables/ops-tasks'
  * `consecutive_failures` resets to 0 on success and increments on each
  * failure; the dispatcher uses it to apply exponential back-off.
  */
-export const TaskSchema = OpsTaskRowSchema
+export const TaskSchema: typeof OpsTaskRowSchema = OpsTaskRowSchema
 export type Task = z.infer<typeof TaskSchema>
 
 /**
@@ -39,7 +39,7 @@ export type CreateTask = z.infer<typeof CreateTaskBody>
  * directly from {@link OpsScheduleRowSchema} — the response surface is the
  * full row. The `enabled` field is stored as an integer (0/1) in SQLite.
  */
-export const ScheduleSchema = OpsScheduleRowSchema
+export const ScheduleSchema: typeof OpsScheduleRowSchema = OpsScheduleRowSchema
 export type Schedule = z.infer<typeof ScheduleSchema>
 
 /** Request body for creating a new cron schedule. */

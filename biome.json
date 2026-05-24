@@ -73,7 +73,8 @@
       "nursery": {
         "useSortedClasses": "error",
         "noFloatingPromises": "error",
-        "useExhaustiveSwitchCases": "error"
+        "useExhaustiveSwitchCases": "error",
+        "useExplicitType": "warn"
       },
       "performance": {
         "noReExportAll": "error"
