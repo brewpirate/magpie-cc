@@ -1,5 +1,6 @@
 import { errorMessage } from '@helios/core'
 import { useQuery } from '@tanstack/react-query'
+import type React from 'react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { api, type SessionTimeline } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
@@ -76,7 +77,7 @@ export function SessionTimelineChart({
   brushedRange,
   onSelectAgent,
   onSelectEvent,
-}: SessionTimelineChartProps) {
+}: SessionTimelineChartProps): React.ReactElement | null {
   const { data, isLoading, isError, error } = useQuery({
     queryKey: ['session-timeline', sessionId],
     queryFn: () => api.sessionTimeline(sessionId),
@@ -99,7 +100,7 @@ export function SessionTimelineChart({
       if (e) setWidth(e.contentRect.width)
     })
     ro.observe(el)
-    return () => ro.disconnect()
+    return (): void => ro.disconnect()
   }, [])
 
   if (isLoading) {
@@ -174,7 +175,7 @@ function SessionTimelineChartInner({
   brushedRange: { start_ms: number; end_ms: number } | null
   onSelectAgent?: (agentId: string | null, toolUseId: string) => void
   onSelectEvent?: (event: TimelineEventDetail) => void
-}) {
+}): React.ReactElement {
   const {
     started_ms,
     duration_ms,
@@ -186,7 +187,7 @@ function SessionTimelineChartInner({
   const plotWidth = Math.max(200, width - LABEL_WIDTH - RIGHT_MARGIN) * zoom
 
   const tToX = useMemo(() => {
-    return (t: number) => {
+    return (t: number): number => {
       if (duration_ms <= 0) return 0
       return ((t - started_ms) / duration_ms) * plotWidth
     }
@@ -273,7 +274,7 @@ function SessionTimelineChartInner({
     }
   }, [selected, main_lane, agent_lanes, skill_markers, error_markers])
 
-  function handleSvgClick(e: React.MouseEvent<SVGSVGElement>) {
+  function handleSvgClick(e: React.MouseEvent<SVGSVGElement>): void {
     const el = (e.target as Element).closest<Element>('[data-action]')
     if (!el) return
     const action = el.getAttribute('data-action')
@@ -288,7 +289,7 @@ function SessionTimelineChartInner({
     }
   }
 
-  function selectAndNotify(s: SelectedEvent) {
+  function selectAndNotify(s: SelectedEvent): void {
     setSelected(s)
     if (!onSelectEvent) return
     if (s.kind === 'main') {
@@ -347,21 +348,21 @@ function SessionTimelineChartInner({
         <div className="ml-auto flex items-center gap-1">
           <button
             type="button"
-            onClick={() => setHideAgents(!hideAgents)}
+            onClick={(): void => setHideAgents(!hideAgents)}
             className={`rounded border px-1.5 py-0.5 ${hideAgents ? 'border-border text-muted-foreground' : 'border-primary/40 text-primary'}`}
           >
             agents
           </button>
           <button
             type="button"
-            onClick={() => setHideSkills(!hideSkills)}
+            onClick={(): void => setHideSkills(!hideSkills)}
             className={`rounded border px-1.5 py-0.5 ${hideSkills ? 'border-border text-muted-foreground' : 'border-status-green/40 text-status-green'}`}
           >
             skills
           </button>
           <button
             type="button"
-            onClick={() => setHideErrors(!hideErrors)}
+            onClick={(): void => setHideErrors(!hideErrors)}
             className={`rounded border px-1.5 py-0.5 ${hideErrors ? 'border-border text-muted-foreground' : 'border-status-red/40 text-status-red'}`}
           >
             errors
@@ -371,7 +372,7 @@ function SessionTimelineChartInner({
             <button
               key={z}
               type="button"
-              onClick={() => setZoom(z)}
+              onClick={(): void => setZoom(z)}
               className={`rounded border px-1.5 py-0.5 ${zoom === z ? 'border-primary text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}
             >
               {z}x
@@ -646,7 +647,7 @@ function SessionTimelineChartInner({
             </div>
             <button
               type="button"
-              onClick={() => setSelected(null)}
+              onClick={(): void => setSelected(null)}
               className="text-muted-foreground hover:text-foreground"
               aria-label="Clear selection"
             >
@@ -683,7 +684,7 @@ function SessionTimelineChartInner({
           {detailEvent.lane === 'agent' && detailEvent.agent_id && (
             <button
               type="button"
-              onClick={() =>
+              onClick={(): void =>
                 onSelectAgent?.(
                   detailEvent.agent_id ?? null,
                   detailEvent.tool_use_id,

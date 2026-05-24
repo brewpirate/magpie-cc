@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useAgentFanout } from '@/hooks/useQueries'
@@ -8,7 +9,11 @@ type Range = 'today' | '24h' | '7d' | '30d'
 /**
  * Lists sessions with the most Agent tool sub-calls for identifying heavy orchestration.
  */
-export function AgentFanoutCard({ range }: { range: Range }) {
+export function AgentFanoutCard({
+  range,
+}: {
+  range: Range
+}): React.ReactElement {
   const { data, isLoading } = useAgentFanout(range)
   if (isLoading) return <SkeletonCard />
   const sessions =

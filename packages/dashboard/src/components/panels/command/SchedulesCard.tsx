@@ -1,5 +1,7 @@
+import { nextFireAt } from '@helios/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
+import type React from 'react'
 import { useState } from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
@@ -9,7 +11,6 @@ import { Textarea } from '@/components/ui/Textarea'
 import { useSchedules } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { relTime } from '@/lib/format'
-import { nextFireAt } from '@helios/core'
 
 interface Schedule {
   schedule_id: string
@@ -28,7 +29,7 @@ function ScheduleComposerSheet({
 }: {
   onClose: () => void
   onCreated: () => void
-}) {
+}): React.ReactElement {
   const [title, setTitle] = useState('')
   const [minute, setMinute] = useState('0')
   const [hour, setHour] = useState('9')
@@ -63,13 +64,13 @@ function ScheduleComposerSheet({
         })()
       : []
 
-  function toggleDow(d: number) {
+  function toggleDow(d: number): void {
     setDows((prev) =>
       prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d],
     )
   }
 
-  async function submit(e: React.FormEvent) {
+  async function submit(e: React.FormEvent): Promise<void> {
     e.preventDefault()
     if (!prompt.trim()) {
       setError('Prompt is required')
@@ -105,7 +106,9 @@ function ScheduleComposerSheet({
           <Input
             id="sched-title"
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+              setTitle(e.target.value)
+            }
             placeholder="Daily standup, weekly review…"
           />
         </div>
@@ -124,7 +127,9 @@ function ScheduleComposerSheet({
                 min={0}
                 max={23}
                 value={hour}
-                onChange={(e) => setHour(e.target.value)}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+                  setHour(e.target.value)
+                }
                 className="w-16 font-mono"
               />
             </div>
@@ -137,7 +142,9 @@ function ScheduleComposerSheet({
                 min={0}
                 max={59}
                 value={minute}
-                onChange={(e) => setMinute(e.target.value)}
+                onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+                  setMinute(e.target.value)
+                }
                 className="w-16 font-mono"
               />
             </div>
@@ -147,7 +154,7 @@ function ScheduleComposerSheet({
               <button
                 key={l}
                 type="button"
-                onClick={() => toggleDow(d)}
+                onClick={(): void => toggleDow(d)}
                 className={`rounded px-2.5 py-1 font-mono text-xs transition-colors ${dows.includes(d) ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground hover:text-muted-foreground'}`}
               >
                 {l}
@@ -174,7 +181,9 @@ function ScheduleComposerSheet({
           <Textarea
             id="sched-prompt"
             value={prompt}
-            onChange={(e) => setPrompt(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLTextAreaElement>): void =>
+              setPrompt(e.target.value)
+            }
             rows={4}
             required
             className="resize-none"
@@ -187,7 +196,9 @@ function ScheduleComposerSheet({
           <Input
             id="sched-cwd"
             value={cwd}
-            onChange={(e) => setCwd(e.target.value)}
+            onChange={(e: React.ChangeEvent<HTMLInputElement>): void =>
+              setCwd(e.target.value)
+            }
             placeholder="~/Projects/…"
           />
         </div>
@@ -208,7 +219,7 @@ function ScheduleComposerSheet({
  * Displays all scheduled tasks with cron expressions and toggle/delete controls.
  * Includes a composer sheet for creating new schedules.
  */
-export function SchedulesCard() {
+export function SchedulesCard(): React.ReactElement {
   const { data, isLoading } = useSchedules()
   const [composing, setComposing] = useState(false)
   const qc = useQueryClient()
@@ -216,11 +227,11 @@ export function SchedulesCard() {
 
   if (isLoading) return <SkeletonCard />
 
-  async function toggleEnabled(s: Schedule) {
+  async function toggleEnabled(s: Schedule): Promise<void> {
     await api.updateSchedule(s.schedule_id, { enabled: !s.enabled })
     qc.invalidateQueries({ queryKey: ['schedules'] })
   }
-  async function remove(id: string) {
+  async function remove(id: string): Promise<void> {
     await api.deleteSchedule(id)
     qc.invalidateQueries({ queryKey: ['schedules'] })
   }
@@ -233,7 +244,7 @@ export function SchedulesCard() {
             <CardTitle>Schedules</CardTitle>
             <button
               type="button"
-              onClick={() => setComposing(true)}
+              onClick={(): void => setComposing(true)}
               className="font-mono text-primary text-xs transition-colors hover:text-primary/80"
             >
               + New Schedule
@@ -260,14 +271,18 @@ export function SchedulesCard() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => toggleEnabled(s)}
+                  onClick={(): void => {
+                    void toggleEnabled(s)
+                  }}
                   className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${s.enabled ? 'bg-status-green/15 text-status-green' : 'text-muted-foreground hover:text-muted-foreground'}`}
                 >
                   {s.enabled ? 'on' : 'off'}
                 </button>
                 <button
                   type="button"
-                  onClick={() => remove(s.schedule_id)}
+                  onClick={(): void => {
+                    void remove(s.schedule_id)
+                  }}
                   className="text-muted-foreground transition-colors hover:text-status-red"
                 >
                   <Trash2 size={13} />
@@ -279,8 +294,8 @@ export function SchedulesCard() {
       </Card>
       {composing && (
         <ScheduleComposerSheet
-          onClose={() => setComposing(false)}
-          onCreated={() => {
+          onClose={(): void => setComposing(false)}
+          onCreated={(): void => {
             qc.invalidateQueries({ queryKey: ['schedules'] })
             setComposing(false)
           }}

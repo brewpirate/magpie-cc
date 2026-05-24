@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import type React from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, Skeleton } from '@/components/ui/Skeleton'
@@ -15,7 +16,7 @@ import {
   splitCwd,
 } from '@/lib/format'
 
-export function LiveSessionsCard() {
+export function LiveSessionsCard(): React.ReactElement {
   const { data, isLoading } = useLiveSessions()
   const sessions = data?.sessions ?? []
 

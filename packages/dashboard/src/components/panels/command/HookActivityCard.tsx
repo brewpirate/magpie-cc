@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useHookActivity } from '@/hooks/useQueries'
@@ -22,7 +23,11 @@ const HOOK_EVENT_TONE: Record<string, string> = {
  * registered, execution_start, execution_complete — so this collapses
  * across the date dimension to show a meaningful totals view.
  */
-export function HookActivityCard({ range }: { range: Range }) {
+export function HookActivityCard({
+  range,
+}: {
+  range: Range
+}): React.ReactElement {
   const { data: response, isLoading } = useHookActivity(range)
   if (isLoading) return <SkeletonCard />
   const rows = response?.daily ?? []

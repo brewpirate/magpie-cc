@@ -1,4 +1,5 @@
 import { ExternalLink, RefreshCw } from 'lucide-react'
+import type React from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { PanelError } from '@/components/ui/PanelError'
@@ -8,22 +9,22 @@ import { useClaudeStatus } from '@/hooks/useQueries'
 import type { ClaudeStatus } from '@/lib/api'
 import { relativeTime } from '@/lib/format'
 
-const INDICATOR_BADGE_COLOR = {
+const INDICATOR_BADGE_COLOR: Record<
+  string,
+  'green' | 'amber' | 'red' | 'cyan' | 'primary' | 'neutral'
+> = {
   none: 'green',
   minor: 'amber',
   major: 'red',
   critical: 'red',
-} as const satisfies Record<
-  string,
-  'green' | 'amber' | 'red' | 'cyan' | 'primary' | 'neutral'
->
+}
 
-const INDICATOR_CARD_CLASS = {
+const INDICATOR_CARD_CLASS: Record<string, string> = {
   none: 'border-status-green/30 bg-status-green/5',
   minor: 'border-status-amber/40 bg-status-amber/5',
   major: 'border-status-red/40 bg-status-red/5',
   critical: 'border-status-red/50 bg-status-red/10',
-} as const satisfies Record<string, string>
+}
 
 function indicatorCardClass(indicator: string): string {
   return (
@@ -31,13 +32,13 @@ function indicatorCardClass(indicator: string): string {
   )
 }
 
-const COMPONENT_STATUS_DOT = {
+const COMPONENT_STATUS_DOT: Record<string, string> = {
   operational: 'bg-status-green',
   degraded_performance: 'bg-status-amber',
   partial_outage: 'bg-status-amber',
   major_outage: 'bg-status-red',
   under_maintenance: 'bg-status-cyan',
-} as const satisfies Record<string, string>
+}
 
 function formatLastChecked(dataUpdatedAt: number): string {
   // `dataUpdatedAt === 0` is TanStack Query's "no fetch yet" sentinel; map it
@@ -70,7 +71,7 @@ function StatusComponentList({
   components,
 }: {
   components: ClaudeStatus['components']
-}) {
+}): React.ReactElement | null {
   const showcased = components.filter(
     (component) => component.showcase && !component.group,
   )
@@ -102,7 +103,7 @@ function StatusComponentList({
   )
 }
 
-export function ClaudeStatusCard() {
+export function ClaudeStatusCard(): React.ReactElement {
   const { data, isLoading, error, isFetching, refetch, dataUpdatedAt } =
     useClaudeStatus()
 
@@ -129,7 +130,7 @@ export function ClaudeStatusCard() {
           </div>
           <button
             type="button"
-            onClick={() => {
+            onClick={(): void => {
               refetch().catch(() => {})
             }}
             disabled={isFetching}
