@@ -7,7 +7,11 @@ import { CommandPalette } from './CommandPalette'
 import { FilterBarProvider } from './FilterBarContext'
 import { Sidebar } from './Sidebar'
 
-export function AppShell({ children }: { children: React.ReactNode }) {
+export function AppShell({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [captureOpen, setCaptureOpen] = useState(false)
   const queryClient = useQueryClient()
@@ -34,21 +38,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     window.addEventListener('keydown', onKeyDown)
-    return () => window.removeEventListener('keydown', onKeyDown)
+    return (): void => window.removeEventListener('keydown', onKeyDown)
   }, [onKeyDown])
 
   useEffect(() => {
-    const handler = () => setCaptureOpen(true)
+    const handler = (): void => setCaptureOpen(true)
     window.addEventListener('diary:open-capture', handler)
-    return () => window.removeEventListener('diary:open-capture', handler)
+    return (): void => window.removeEventListener('diary:open-capture', handler)
   }, [])
 
   return (
     <TooltipProvider>
       <div className="flex min-h-screen bg-background">
         <Sidebar
-          onOpenPalette={() => setPaletteOpen(true)}
-          onOpenCapture={() => setCaptureOpen(true)}
+          onOpenPalette={(): void => setPaletteOpen(true)}
+          onOpenCapture={(): void => setCaptureOpen(true)}
         />
         {/* Content column offset by sidebar width */}
         {/* min-w-0 lets this flex child shrink below its content's intrinsic
@@ -64,12 +68,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </div>
       <CommandPalette
         open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
+        onClose={(): void => setPaletteOpen(false)}
       />
       <QuickCaptureModal
         open={captureOpen}
-        onClose={() => setCaptureOpen(false)}
-        onSaved={(result) => {
+        onClose={(): void => setCaptureOpen(false)}
+        onSaved={(result: { date: string; time: string }): void => {
           queryClient.invalidateQueries({ queryKey: ['diary-entries'] })
           queryClient.invalidateQueries({ queryKey: ['diary-entry'] })
           window.dispatchEvent(

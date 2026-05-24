@@ -1,6 +1,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { Command } from 'cmdk'
+import type React from 'react'
 import {
   Activity,
   Pencil,
@@ -26,10 +27,11 @@ export function CommandPalette({
 }: {
   open: boolean
   onClose: () => void
-}) {
+}): React.ReactElement {
   const navigate = useNavigate()
   const pathname = useRouterState({
-    select: (routerState) => routerState.location.pathname,
+    select: (routerState: { location: { pathname: string } }): string =>
+      routerState.location.pathname,
   })
   const sessionIdMatch = SESSION_DETAIL_RE.exec(pathname)
   const currentSessionId = sessionIdMatch?.[1] ?? null
@@ -39,7 +41,7 @@ export function CommandPalette({
   return (
     <DialogPrimitive.Root
       open={open}
-      onOpenChange={(isOpen) => {
+      onOpenChange={(isOpen: boolean) => {
         if (!isOpen) onClose()
       }}
     >
@@ -70,7 +72,7 @@ export function CommandPalette({
                   className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:text-xs"
                 >
                   <Command.Item
-                    onSelect={() => {
+                    onSelect={(): void => {
                       // The hash is read by EditableTitle on mount/update
                       // to auto-enter the rename editor — keeps the palette
                       // a pure-router action without cross-component refs.
@@ -87,7 +89,7 @@ export function CommandPalette({
                     Rename this session
                   </Command.Item>
                   <Command.Item
-                    onSelect={() => {
+                    onSelect={(): void => {
                       navigate({
                         to: '/sessions/$id',
                         params: { id: currentSessionId },
@@ -111,7 +113,7 @@ export function CommandPalette({
                     <Command.Item
                       key={tag.tag_id}
                       value={`tag ${tag.name} ${tag.slug}`}
-                      onSelect={() => {
+                      onSelect={(): void => {
                         navigate({
                           to: '/sessions',
                           search: {
