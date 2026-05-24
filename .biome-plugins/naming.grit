@@ -26,11 +26,10 @@ or {
       r"^i$",
       r"^j$",
       r"^k$",
-      r"^n$",
       r"^_$",
       r"^z$"
     },
-    register_diagnostic(span=$name, message="Single-character name — use a descriptive name. Exempt: loop counters i/j/k/n, underscore, and Zod's z. See naming-and-style.md.", severity="warn")
+    register_diagnostic(span=$name, message="Single-character name — use a descriptive name. Exempt: loop counters i/j/k, underscore, and Zod's z. See naming-and-style.md.", severity="warn")
   },
   JsIdentifierBinding() as $name where {
     $name <: or {
@@ -50,6 +49,7 @@ or {
       r"^cur$",
       r"^curr$",
       r"^dest$",
+      r"^df$",
       r"^dir$",
       r"^dirs$",
       r"^dist$",
@@ -93,7 +93,8 @@ or {
       r"^utils$",
       r"^val$",
       r"^vars$",
-      r"^ver$"
+      r"^ver$",
+      r"^win$"
     },
     register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="warn")
   }

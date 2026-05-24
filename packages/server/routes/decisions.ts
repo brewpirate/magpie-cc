@@ -184,8 +184,8 @@ export function decisionsRouter(
 
   const findRunningTaskForSession = createFindRunningTaskForSession(db)
 
-  app.openapi(getDecisions, (c) => {
-    const { status } = c.req.valid('query')
+  app.openapi(getDecisions, (context) => {
+    const { status } = context.req.valid('query')
     let decisions: z.infer<typeof DecisionSchema>[]
     try {
       decisions = z.array(DecisionSchema).parse(
@@ -198,18 +198,18 @@ export function decisionsRouter(
           .all(status),
       )
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_decisions row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json({ decisions }, 200)
+    return context.json({ decisions }, 200)
   })
 
-  app.openapi(createDecision, (c) => {
-    const { session_id, prompt } = c.req.valid('json')
+  app.openapi(createDecision, (context) => {
+    const { session_id, prompt } = context.req.valid('json')
     const inserted = execWrite(db, () =>
       insertDecision.one({
         decision_id: randomUUID(),
@@ -219,22 +219,28 @@ export function decisionsRouter(
       }),
     )
     if (inserted)
-      return c.json({ decision_id: inserted.decision_id, created: true }, 200)
+      return context.json(
+        { decision_id: inserted.decision_id, created: true },
+        200,
+      )
     const existing = findExistingDecision.one({
       session_id,
       prompt,
     })
-    if (!existing) return c.json({ error: 'not found' }, 404)
-    return c.json({ decision_id: existing.decision_id, created: false }, 200)
+    if (!existing) return context.json({ error: 'not found' }, 404)
+    return context.json(
+      { decision_id: existing.decision_id, created: false },
+      200,
+    )
   })
 
-  app.openapi(answerDecision, (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(answerDecision, (context) => {
+    const { id } = context.req.valid('param')
     const dec = findDecisionById.one({ decision_id: id })
-    if (!dec) return c.json({ error: 'not found' }, 404)
+    if (!dec) return context.json({ error: 'not found' }, 404)
     if (dec.status !== 'pending')
-      return c.json({ error: 'already resolved' }, 400)
-    const { answer } = c.req.valid('json')
+      return context.json({ error: 'already resolved' }, 400)
+    const { answer } = context.req.valid('json')
     const task = dec.session_id
       ? findRunningTaskForSession.one({ session_id: dec.session_id })
       : null
@@ -244,21 +250,21 @@ export function decisionsRouter(
         `UPDATE ops_decisions SET status='answered', answer=?, answered_at=? WHERE decision_id=?`,
       ).run(answer, new Date().toISOString(), id)
     })
-    return c.json({ ok: true, injected: !!task }, 200)
+    return context.json({ ok: true, injected: !!task }, 200)
   })
 
-  app.openapi(dismissDecision, (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(dismissDecision, (context) => {
+    const { id } = context.req.valid('param')
     const dec = findDecisionStatusById.one({ decision_id: id })
-    if (!dec) return c.json({ error: 'not found' }, 404)
+    if (!dec) return context.json({ error: 'not found' }, 404)
     if (dec.status !== 'pending')
-      return c.json({ error: 'already resolved' }, 400)
+      return context.json({ error: 'already resolved' }, 400)
     execWrite(db, () => {
       db.prepare(
         `UPDATE ops_decisions SET status='dismissed', answered_at=? WHERE decision_id=?`,
       ).run(new Date().toISOString(), id)
     })
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
   return app

@@ -60,13 +60,13 @@ function safeFilePath(date: string): string | null {
  * thing. Used to decide whether to inject a separator before appending.
  * Returns "" if the file is shorter than n bytes or unreadable.
  */
-function readTailBytes(path: string, n: number): string {
+function readTailBytes(path: string, byteCount: number): string {
   try {
     const fileStat = statSync(path)
     if (!fileStat) return '' // file doesn't exist yet
-    const start = Math.max(0, fileStat.size - n)
-    const len = Math.min(n, fileStat.size)
-    const buf = readBytesRangeSync(path, start, len)
+    const start = Math.max(0, fileStat.size - byteCount)
+    const length = Math.min(byteCount, fileStat.size)
+    const buf = readBytesRangeSync(path, start, length)
     return utf8Decoder.decode(buf)
   } catch {
     return ''
@@ -126,23 +126,23 @@ function trySpawnDetached(cmd: string, args: string[]): Promise<boolean> {
 
 function todayDateLocal(): string {
   const now = new Date()
-  const y = now.getFullYear()
-  const m = String(now.getMonth() + 1).padStart(2, '0')
-  const d = String(now.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
+  const year = now.getFullYear()
+  const month = String(now.getMonth() + 1).padStart(2, '0')
+  const day = String(now.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
 }
 
 function nowHHMM(): string {
   const now = new Date()
-  const h = String(now.getHours()).padStart(2, '0')
-  const m = String(now.getMinutes()).padStart(2, '0')
-  return `${h}:${m}`
+  const hour = String(now.getHours()).padStart(2, '0')
+  const minute = String(now.getMinutes()).padStart(2, '0')
+  return `${hour}:${minute}`
 }
 
 /** Count `## HH:MM` headings as a proxy for entry count. */
 function countEntries(content: string): number {
-  const m = content.match(/^##\s+\d{2}:\d{2}\b/gm)
-  return m ? m.length : 0
+  const matches = content.match(/^##\s+\d{2}:\d{2}\b/gm)
+  return matches ? matches.length : 0
 }
 
 /** First non-empty line under the most recent `## HH:MM` heading, trimmed. */
@@ -158,8 +158,11 @@ function previewSnippet(content: string, maxLen = 140): string {
   }
   if (lastHeading === -1) return ''
   for (let i = lastHeading + 1; i < lines.length; i++) {
-    const t = (lines[i] ?? '').trim()
-    if (t) return t.length > maxLen ? `${t.slice(0, maxLen - 1)}…` : t
+    const trimmedLine = (lines[i] ?? '').trim()
+    if (trimmedLine)
+      return trimmedLine.length > maxLen
+        ? `${trimmedLine.slice(0, maxLen - 1)}…`
+        : trimmedLine
   }
   return ''
 }
@@ -320,7 +323,7 @@ const openInEditor = createRoute({
 export function diaryRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  app.openapi(listEntries, async (c) => {
+  app.openapi(listEntries, async (context) => {
     await ensureDir(diaryDir()).catch(() => {
       // If we can't create the dir we likely can't read it either —
       // the scan below will catch that and we'll return an empty list.
@@ -353,17 +356,17 @@ export function diaryRouter(db: Database): OpenAPIHono {
     } catch {
       // Diary dir doesn't exist or is unreadable — return empty.
     }
-    entries.sort((a, b) => (a.date < b.date ? 1 : -1))
-    return c.json({ entries }, 200)
+    entries.sort((first, second) => (first.date < second.date ? 1 : -1))
+    return context.json({ entries }, 200)
   })
 
-  app.openapi(readEntry, async (c) => {
-    const { date } = c.req.valid('param')
+  app.openapi(readEntry, async (context) => {
+    const { date } = context.req.valid('param')
     const path = safeFilePath(date)
-    if (!path) return c.json({ error: 'invalid date' }, 400)
+    if (!path) return context.json({ error: 'invalid date' }, 400)
     const file = Bun.file(path)
     if (!(await file.exists())) {
-      return c.json({ error: 'no entry for that date' }, 404)
+      return context.json({ error: 'no entry for that date' }, 404)
     }
     let content: string
     try {
@@ -378,7 +381,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
       // (the operator owns the disk); document the flattening here
       // so a future reader doesn't restore the 500-throw thinking
       // it's a regression.
-      return c.json({ error: 'no entry for that date' }, 404)
+      return context.json({ error: 'no entry for that date' }, 404)
     }
     let preamble = ''
     let blocks: ReturnType<typeof resolveEntry>['blocks'] = []
@@ -387,7 +390,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
     } catch {
       // Linking failure must not block returning the content itself.
     }
-    return c.json(
+    return context.json(
       {
         date,
         content,
@@ -401,10 +404,10 @@ export function diaryRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(appendEntry, async (c) => {
-    const { text } = c.req.valid('json')
+  app.openapi(appendEntry, async (context) => {
+    const { text } = context.req.valid('json')
     const trimmed = text.trim()
-    if (!trimmed) return c.json({ error: 'empty text' }, 400)
+    if (!trimmed) return context.json({ error: 'empty text' }, 400)
 
     await ensureDir(diaryDir())
     const date = todayDateLocal()
@@ -437,15 +440,15 @@ export function diaryRouter(db: Database): OpenAPIHono {
     // future writes. NOT a byte offset to the appended block — that would
     // require recording size before the write.
     const sizeBytes = Bun.file(path).size
-    return c.json({ date, time, size_bytes: sizeBytes }, 200)
+    return context.json({ date, time, size_bytes: sizeBytes }, 200)
   })
 
-  app.openapi(openInEditor, async (c) => {
-    const { date } = c.req.valid('json')
+  app.openapi(openInEditor, async (context) => {
+    const { date } = context.req.valid('json')
     const path = safeFilePath(date)
-    if (!path) return c.json({ error: 'invalid date' }, 400)
+    if (!path) return context.json({ error: 'invalid date' }, 400)
     if (!(await Bun.file(path).exists()))
-      return c.json({ error: 'no file for that date' }, 404)
+      return context.json({ error: 'no file for that date' }, 404)
 
     // Build an ordered list of launcher attempts. Each entry has the binary
     // and any pre-args (so `EDITOR='vim -O'` works as `vim -O <path>`). Path
@@ -469,9 +472,9 @@ export function diaryRouter(db: Database): OpenAPIHono {
 
     for (const { cmd, preArgs } of launchers) {
       const ok = await trySpawnDetached(cmd, [...preArgs, path])
-      if (ok) return c.json({ ok: true, launcher: cmd }, 200)
+      if (ok) return context.json({ ok: true, launcher: cmd }, 200)
     }
-    return c.json(
+    return context.json(
       {
         error:
           'no editor launcher available — set $EDITOR or install xdg-open/open',

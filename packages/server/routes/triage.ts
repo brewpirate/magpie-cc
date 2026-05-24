@@ -274,8 +274,8 @@ export function triageRouter(db: Database): OpenAPIHono {
           WHERE session_id = $session_id`,
   })
 
-  app.openapi(getTriageSessions, async (c) => {
-    const { range, limit } = c.req.valid('query')
+  app.openapi(getTriageSessions, async (context) => {
+    const { range, limit } = context.req.valid('query')
     const dateClause = dateClauseFor[range]
 
     const rows = db
@@ -325,9 +325,9 @@ export function triageRouter(db: Database): OpenAPIHono {
       ranked.push({ row, score, scorePerHour })
     }
 
-    ranked.sort((a, b) => b.scorePerHour - a.scorePerHour)
+    ranked.sort((first, second) => second.scorePerHour - first.scorePerHour)
 
-    return c.json(
+    return context.json(
       {
         sessions: ranked.map(({ row, score, scorePerHour }) => ({
           session_id: row.session_id,
@@ -344,10 +344,10 @@ export function triageRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getSessionSignals, async (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(getSessionSignals, async (context) => {
+    const { id } = context.req.valid('param')
     const result = await readSession(db, id)
-    if (!result) return c.json({ error: 'session JSONL not found' }, 404)
+    if (!result) return context.json({ error: 'session JSONL not found' }, 404)
 
     // Index events by uuid for the ts_ms lookup. Per-fire rows want the
     // timestamp of the anchor event so the UI can show "12:34" instead of
@@ -398,24 +398,24 @@ export function triageRouter(db: Database): OpenAPIHono {
     const fires: SignalFireWithLabel[] = score.events.map(
       (signal: StruggleSignalEvent) => {
         const anchor = signal.uuid ?? ''
-        const ts = anchor === '' ? null : (tsByUuid.get(anchor) ?? null)
+        const timestamp = anchor === '' ? null : (tsByUuid.get(anchor) ?? null)
         const key = fireKey({ signal_kind: signal.kind, anchor_uuid: anchor })
         return {
           kind: signal.kind,
           anchor_uuid: anchor,
           evidence: signal.evidence,
-          ts_ms: ts,
+          ts_ms: timestamp,
           judgment: judgmentByKey.get(key) ?? null,
         }
       },
     )
 
-    return c.json({ session_id: id, signals: fires }, 200)
+    return context.json({ session_id: id, signals: fires }, 200)
   })
 
-  app.openapi(postSignalJudgment, (c) => {
-    const { id } = c.req.valid('param')
-    const body = c.req.valid('json')
+  app.openapi(postSignalJudgment, (context) => {
+    const { id } = context.req.valid('param')
+    const body = context.req.valid('json')
     const judgedAt = new Date().toISOString()
     db.prepare(
       `INSERT INTO signal_labels (session_id, signal_kind, anchor_uuid, judgment, judged_at, notes)
@@ -432,7 +432,7 @@ export function triageRouter(db: Database): OpenAPIHono {
       judgedAt,
       body.notes ?? null,
     )
-    return c.json(
+    return context.json(
       {
         session_id: id,
         signal_kind: body.signal_kind,
@@ -445,14 +445,14 @@ export function triageRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(deleteSignalJudgment, (c) => {
-    const { id } = c.req.valid('param')
-    const body = c.req.valid('json')
+  app.openapi(deleteSignalJudgment, (context) => {
+    const { id } = context.req.valid('param')
+    const body = context.req.valid('json')
     db.prepare(
       `DELETE FROM signal_labels
        WHERE session_id = ? AND signal_kind = ? AND anchor_uuid = ?`,
     ).run(id, body.signal_kind, body.anchor_uuid)
-    return c.body(null, 204)
+    return context.body(null, 204)
   })
 
   return app

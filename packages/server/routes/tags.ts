@@ -149,33 +149,34 @@ export function tagsRouter(db: Database): OpenAPIHono {
     sql: 'SELECT * FROM ops_tags WHERE slug = $slug',
   })
 
-  app.openapi(listTags, (c) => {
+  app.openapi(listTags, (context) => {
     let tags: z.infer<typeof TagSchema>[]
     try {
       tags = z
         .array(TagSchema)
         .parse(db.prepare('SELECT * FROM ops_tags ORDER BY name ASC').all())
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_tags row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json({ tags }, 200)
+    return context.json({ tags }, 200)
   })
 
-  app.openapi(createTag, (c) => {
-    const { name } = c.req.valid('json')
+  app.openapi(createTag, (context) => {
+    const { name } = context.req.valid('json')
     const slug = slugify(name)
-    if (slug.length === 0) return c.json({ error: 'name is required' }, 400)
+    if (slug.length === 0)
+      return context.json({ error: 'name is required' }, 400)
 
     // Idempotent: surface the existing tag rather than erroring. The 200 vs
     // 201 distinction tells the caller whether their POST created anything.
     const existing = findTagBySlug.one({ slug })
     if (existing) {
-      return c.json(TagSchema.parse(existing), 200)
+      return context.json(TagSchema.parse(existing), 200)
     }
 
     const tagId = randomUUID()
@@ -188,12 +189,12 @@ export function tagsRouter(db: Database): OpenAPIHono {
 
     const created = findTagById.one({ id: tagId })
     if (!created) {
-      return c.json({ error: 'failed to read back created tag' }, 500)
+      return context.json({ error: 'failed to read back created tag' }, 500)
     }
     try {
-      return c.json(TagSchema.parse(created), 201)
+      return context.json(TagSchema.parse(created), 201)
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_tags row validation failed: ${errorMessage(err)}`,
         },
@@ -202,26 +203,27 @@ export function tagsRouter(db: Database): OpenAPIHono {
     }
   })
 
-  app.openapi(patchTag, (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(patchTag, (context) => {
+    const { id } = context.req.valid('param')
     const existing = findTagById.one({ id })
-    if (!existing) return c.json({ error: 'not found' }, 404)
+    if (!existing) return context.json({ error: 'not found' }, 404)
 
-    const { name } = c.req.valid('json')
+    const { name } = context.req.valid('json')
     if (name === undefined) {
       // No-op patch — return the unchanged tag.
-      return c.json(TagSchema.parse(existing), 200)
+      return context.json(TagSchema.parse(existing), 200)
     }
 
     const newSlug = slugify(name)
-    if (newSlug.length === 0) return c.json({ error: 'name is required' }, 400)
+    if (newSlug.length === 0)
+      return context.json({ error: 'name is required' }, 400)
 
     // Reject slug collisions. The caller should POST /tags/:id/session for
     // the existing tag instead of renaming into it.
     if (newSlug !== existing.slug) {
       const collision = findTagBySlug.one({ slug: newSlug })
       if (collision) {
-        return c.json(
+        return context.json(
           { error: `another tag already uses slug "${newSlug}"` },
           409,
         )
@@ -237,11 +239,11 @@ export function tagsRouter(db: Database): OpenAPIHono {
     })
 
     const updated = findTagById.one({ id })
-    if (!updated) return c.json({ error: 'not found' }, 404)
+    if (!updated) return context.json({ error: 'not found' }, 404)
     try {
-      return c.json(TagSchema.parse(updated), 200)
+      return context.json(TagSchema.parse(updated), 200)
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_tags row validation failed: ${errorMessage(err)}`,
         },
@@ -250,9 +252,10 @@ export function tagsRouter(db: Database): OpenAPIHono {
     }
   })
 
-  app.openapi(deleteTag, (c) => {
-    const { id } = c.req.valid('param')
-    if (!findTagById.one({ id })) return c.json({ error: 'not found' }, 404)
+  app.openapi(deleteTag, (context) => {
+    const { id } = context.req.valid('param')
+    if (!findTagById.one({ id }))
+      return context.json({ error: 'not found' }, 404)
     execWrite(db, () => {
       // ops_session_tags has ON DELETE CASCADE on tag_id, but FK enforcement
       // is off in newMemoryDb() (db.ts comment) and is only conditionally on
@@ -260,7 +263,7 @@ export function tagsRouter(db: Database): OpenAPIHono {
       db.prepare('DELETE FROM ops_session_tags WHERE tag_id = ?').run(id)
       db.prepare('DELETE FROM ops_tags WHERE tag_id = ?').run(id)
     })
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
   return app

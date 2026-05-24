@@ -136,15 +136,18 @@ const putLoggingConfig = createRoute({
 export function configRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  app.openapi(getTerminalConfig, (c) => {
+  app.openapi(getTerminalConfig, (context) => {
     const totpEnabled = getTotpSecret(db) !== null
     const sessionDurationMinutes = readTotpSessionDuration(db)
     const corsOrigins = readCorsOrigins(db)
-    return c.json({ totpEnabled, sessionDurationMinutes, corsOrigins }, 200)
+    return context.json(
+      { totpEnabled, sessionDurationMinutes, corsOrigins },
+      200,
+    )
   })
 
-  app.openapi(putTerminalConfig, (c) => {
-    const body = c.req.valid('json')
+  app.openapi(putTerminalConfig, (context) => {
+    const body = context.req.valid('json')
     if (body.sessionDurationMinutes !== undefined) {
       writeSystemStateValue(
         db,
@@ -155,17 +158,17 @@ export function configRouter(db: Database): OpenAPIHono {
     if (body.corsOrigins !== undefined) {
       writeSystemStateValue(db, CORS_ORIGINS_KEY, body.corsOrigins)
     }
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
-  app.openapi(getLoggingConfig, (c) => {
+  app.openapi(getLoggingConfig, (context) => {
     const debugEnabled = readLogDebugEnabled(db)
     const filePath = readLogFilePath(db)
-    return c.json({ debugEnabled, filePath }, 200)
+    return context.json({ debugEnabled, filePath }, 200)
   })
 
-  app.openapi(putLoggingConfig, (c) => {
-    const body = c.req.valid('json')
+  app.openapi(putLoggingConfig, (context) => {
+    const body = context.req.valid('json')
     if (body.debugEnabled !== undefined) {
       writeSystemStateValue(
         db,
@@ -180,7 +183,7 @@ export function configRouter(db: Database): OpenAPIHono {
         body.filePath === null ? '' : body.filePath,
       )
     }
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
   return app

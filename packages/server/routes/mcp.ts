@@ -83,9 +83,9 @@ const postMcpMeasure = createRoute({
 export function mcpRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  app.openapi(getMcp, (c) => {
-    const { range } = c.req.valid('query')
-    return c.json(
+  app.openapi(getMcp, (context) => {
+    const { range } = context.req.valid('query')
+    return context.json(
       {
         servers: getMcpServers(db, range) as z.infer<typeof McpServerSchema>[],
       },
@@ -93,10 +93,10 @@ export function mcpRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getMcpTools, (c) => {
-    const { server } = c.req.valid('param')
-    const { range } = c.req.valid('query')
-    return c.json(
+  app.openapi(getMcpTools, (context) => {
+    const { server } = context.req.valid('param')
+    const { range } = context.req.valid('query')
+    return context.json(
       {
         server,
         tools: getMcpToolStats(db, server, range) as z.infer<
@@ -107,20 +107,20 @@ export function mcpRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(postMcpSync, (c) => {
+  app.openapi(postMcpSync, (context) => {
     const servers = getMcpServers(db, '30d')
     execWrite(db, () => {
-      for (const s of servers) {
+      for (const server of servers) {
         db.prepare(
           `INSERT OR REPLACE INTO mcp_stats (server, tools, total_tokens, error, measured_at) VALUES (?,?,?,?,?)`,
-        ).run(s.server, null, null, null, new Date().toISOString())
+        ).run(server.server, null, null, null, new Date().toISOString())
       }
     })
-    return c.json({ synced: servers.length }, 200)
+    return context.json({ synced: servers.length }, 200)
   })
 
-  app.openapi(postMcpMeasure, (c) =>
-    c.json(
+  app.openapi(postMcpMeasure, (context) =>
+    context.json(
       { started: false, message: 'Schema measurement requires dispatcher' },
       200,
     ),

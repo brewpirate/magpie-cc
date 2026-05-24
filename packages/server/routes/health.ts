@@ -141,16 +141,16 @@ export function healthRouter(db: Database): OpenAPIHono {
     sql: 'SELECT value FROM system_state WHERE key = $key',
   })
 
-  app.openapi(getHealth, (c) =>
-    c.json({ ok: true as const, ts: new Date().toISOString() }, 200),
+  app.openapi(getHealth, (context) =>
+    context.json({ ok: true as const, ts: new Date().toISOString() }, 200),
   )
 
-  app.openapi(getSystemHealth, (c) => {
+  app.openapi(getSystemHealth, (context) => {
     const lastOtel = findLastOtelEventAt.one({})
     const lastSync = findLastSyncHeartbeatAt.one({})
     const mem = process.memoryUsage()
     const lastIngest = readLastOtlpIngest(db)
-    return c.json(
+    return context.json(
       {
         ok: true as const,
         uptime_ms: Date.now() - SERVER_STARTED,
@@ -164,16 +164,16 @@ export function healthRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getSystemState, (c) => {
+  app.openapi(getSystemState, (context) => {
     const rows = listAllSystemState.all({})
     const state: Record<string, string> = {}
-    for (const r of rows) {
-      if (r.value !== null) state[r.key] = r.value
+    for (const row of rows) {
+      if (row.value !== null) state[row.key] = row.value
     }
-    return c.json(state, 200)
+    return context.json(state, 200)
   })
 
-  app.openapi(getSyncStatus, (c) => {
+  app.openapi(getSyncStatus, (context) => {
     const row = findSystemStateByKey.one({ key: 'last_sync_result' })
     let sync: z.infer<typeof SyncResultSchema> | null = null
     if (row?.value) {
@@ -184,17 +184,17 @@ export function healthRouter(db: Database): OpenAPIHono {
         sync = null
       }
     }
-    return c.json({ sync, otlp: readLastOtlpIngest(db) }, 200)
+    return context.json({ sync, otlp: readLastOtlpIngest(db) }, 200)
   })
 
-  app.openapi(postEmergencyResume, (c) => {
+  app.openapi(postEmergencyResume, (context) => {
     const row = findSystemStateByKey.one({ key: 'emergency_stop' })
     if (!row || row.value !== '1')
-      return c.json({ error: 'not in emergency stop' }, 400)
+      return context.json({ error: 'not in emergency stop' }, 400)
     db.prepare(
       `UPDATE system_state SET value='0', updated_at=? WHERE key='emergency_stop'`,
     ).run(new Date().toISOString())
-    return c.json({ resumed: true }, 200)
+    return context.json({ resumed: true }, 200)
   })
 
   return app

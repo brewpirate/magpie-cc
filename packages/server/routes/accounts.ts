@@ -290,13 +290,15 @@ function formatRateLimitTier(raw: string): string {
   if (stripped === 'pro') return 'Pro'
   if (stripped === 'free') return 'Free'
   // Generic fallback: replace underscores and title-case
-  return stripped.replace(/_/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase())
+  return stripped
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
 export function accountsRouter(): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  app.openapi(getCurrentIdentity, async (c) => {
+  app.openapi(getCurrentIdentity, async (context) => {
     const notVerified = {
       verified: false,
       email: null,
@@ -310,7 +312,7 @@ export function accountsRouter(): OpenAPIHono {
       const claudeJsonRaw = (await claudeJsonFile.exists())
         ? await claudeJsonFile.text()
         : null
-      if (!claudeJsonRaw) return c.json(notVerified, 200)
+      if (!claudeJsonRaw) return context.json(notVerified, 200)
 
       const claudeJson = JSON.parse(claudeJsonRaw) as {
         oauthAccount?: {
@@ -321,7 +323,7 @@ export function accountsRouter(): OpenAPIHono {
         }
       }
       const oauthAccount = claudeJson?.oauthAccount
-      if (!oauthAccount) return c.json(notVerified, 200)
+      if (!oauthAccount) return context.json(notVerified, 200)
 
       const email = oauthAccount.emailAddress ?? null
       const name = oauthAccount.displayName ?? null
@@ -329,19 +331,19 @@ export function accountsRouter(): OpenAPIHono {
       const plan = rawTier ? formatRateLimitTier(rawTier) : null
       const subscriptionType = oauthAccount.organizationType ?? null
 
-      return c.json(
+      return context.json(
         { verified: true, email, name, plan, subscriptionType },
         200,
       )
     } catch {
-      return c.json(notVerified, 200)
+      return context.json(notVerified, 200)
     }
   })
 
-  app.openapi(getAccounts, async (c) => {
-    const dir = switchDir()
-    const accountsFile = Bun.file(join(dir, 'accounts.json'))
-    const activeFile = Bun.file(join(dir, 'active'))
+  app.openapi(getAccounts, async (context) => {
+    const directory = switchDir()
+    const accountsFile = Bun.file(join(directory, 'accounts.json'))
+    const activeFile = Bun.file(join(directory, 'active'))
     // `.catch(() => null)` guards a TOCTOU race where the file is deleted
     // between `.exists()` and `.text()`. The original `fs.readFile(...).catch(() => null)`
     // collapsed both branches; the two-call Bun pattern needs the explicit
@@ -353,11 +355,13 @@ export function accountsRouter(): OpenAPIHono {
         .catch(() => null),
       activeFile
         .exists()
-        .then((ok) => (ok ? activeFile.text().then((s) => s.trim()) : null))
+        .then((ok) =>
+          ok ? activeFile.text().then((text) => text.trim()) : null,
+        )
         .catch(() => null),
     ])
     if (accountsRaw === null) {
-      return c.json({ accounts: [], active: null, available: false }, 200)
+      return context.json({ accounts: [], active: null, available: false }, 200)
     }
     try {
       const accountsMap: Record<string, AccountMeta> = JSON.parse(accountsRaw)
@@ -369,45 +373,48 @@ export function accountsRouter(): OpenAPIHono {
         lastUsed: meta.lastUsed ?? null,
         isActive: id === activeId,
       }))
-      return c.json(
+      return context.json(
         { accounts, active: activeId ?? null, available: true },
         200,
       )
     } catch {
-      return c.json({ accounts: [], active: null, available: false }, 200)
+      return context.json({ accounts: [], active: null, available: false }, 200)
     }
   })
 
-  app.openapi(switchAccount, async (c) => {
-    const { id: targetId } = c.req.valid('param')
+  app.openapi(switchAccount, async (context) => {
+    const { id: targetId } = context.req.valid('param')
 
     if (!SAFE_ID.test(targetId)) {
-      return c.json({ error: 'invalid account id' }, 400)
+      return context.json({ error: 'invalid account id' }, 400)
     }
 
-    const dir = switchDir()
+    const directory = switchDir()
     const credsPath = claudeCredsPath()
 
     // Verify the target account exists in the metadata map
-    const accountsFile = Bun.file(join(dir, 'accounts.json'))
+    const accountsFile = Bun.file(join(directory, 'accounts.json'))
     const accountsRaw = (await accountsFile.exists())
       ? await accountsFile.text()
       : '{}'
     const accountsMap: Record<string, AccountMeta> = JSON.parse(accountsRaw)
     if (!accountsMap[targetId]) {
-      return c.json({ error: `account '${targetId}' not found` }, 404)
+      return context.json({ error: `account '${targetId}' not found` }, 404)
     }
 
-    const targetCredsPath = join(dir, `account${targetId}.credentials.json`)
+    const targetCredsPath = join(
+      directory,
+      `account${targetId}.credentials.json`,
+    )
     if (!(await Bun.file(targetCredsPath).exists())) {
-      return c.json(
+      return context.json(
         { error: `credentials file for account '${targetId}' not found` },
         404,
       )
     }
 
     try {
-      const activeFile = Bun.file(join(dir, 'active'))
+      const activeFile = Bun.file(join(directory, 'active'))
       const currentActiveId = (await activeFile.exists())
         ? (await activeFile.text()).trim()
         : null
@@ -428,7 +435,7 @@ export function accountsRouter(): OpenAPIHono {
         if (await liveCredsFile.exists()) {
           const liveCreds = await liveCredsFile.text()
           const outgoingSlot = join(
-            dir,
+            directory,
             `account${currentActiveId}.credentials.json`,
           )
           await Bun.write(outgoingSlot, liveCreds)
@@ -439,63 +446,64 @@ export function accountsRouter(): OpenAPIHono {
       const targetCreds = await Bun.file(targetCredsPath).text()
       await Bun.write(credsPath, targetCreds)
       await chmodFile(credsPath, 0o600)
-      await Bun.write(join(dir, 'active'), targetId)
-    } catch (e) {
-      return c.json({ error: String(e) }, 500)
+      await Bun.write(join(directory, 'active'), targetId)
+    } catch (error) {
+      return context.json({ error: String(error) }, 500)
     }
 
     // Update lastUsed independently — a failure here must not mask a successful switch.
     try {
       accountsMap[targetId].lastUsed = new Date().toISOString()
       await Bun.write(
-        join(dir, 'accounts.json'),
+        join(directory, 'accounts.json'),
         JSON.stringify(accountsMap, null, 2),
       )
     } catch {
       // Non-fatal: metadata is stale but credentials were already swapped.
     }
 
-    return c.json({ ok: true as const, switched_to: targetId }, 200)
+    return context.json({ ok: true as const, switched_to: targetId }, 200)
   })
 
-  app.openapi(patchAccount, async (c) => {
-    const { id } = c.req.valid('param')
-    if (!SAFE_ID.test(id)) return c.json({ error: 'invalid account id' }, 400)
+  app.openapi(patchAccount, async (context) => {
+    const { id } = context.req.valid('param')
+    if (!SAFE_ID.test(id))
+      return context.json({ error: 'invalid account id' }, 400)
 
-    const { identifier, username, description } = c.req.valid('json')
-    const dir = switchDir()
+    const { identifier, username, description } = context.req.valid('json')
+    const directory = switchDir()
 
-    const accountsFile = Bun.file(join(dir, 'accounts.json'))
+    const accountsFile = Bun.file(join(directory, 'accounts.json'))
     if (!(await accountsFile.exists()))
-      return c.json({ error: `account '${id}' not found` }, 404)
+      return context.json({ error: `account '${id}' not found` }, 404)
     const accountsRaw = await accountsFile.text()
 
     let accountsMap: Record<string, AccountMeta>
     try {
       accountsMap = JSON.parse(accountsRaw)
     } catch {
-      return c.json({ error: `account '${id}' not found` }, 404)
+      return context.json({ error: `account '${id}' not found` }, 404)
     }
     if (!accountsMap[id])
-      return c.json({ error: `account '${id}' not found` }, 404)
+      return context.json({ error: `account '${id}' not found` }, 404)
 
     accountsMap[id] = { ...accountsMap[id], identifier, username, description }
 
     try {
       await Bun.write(
-        join(dir, 'accounts.json'),
+        join(directory, 'accounts.json'),
         JSON.stringify(accountsMap, null, 2),
       )
     } catch (error) {
-      return c.json({ error: errorMessage(error) }, 500)
+      return context.json({ error: errorMessage(error) }, 500)
     }
 
-    const activeFile = Bun.file(join(dir, 'active'))
+    const activeFile = Bun.file(join(directory, 'active'))
     const activeId = (await activeFile.exists())
       ? (await activeFile.text()).trim()
       : null
 
-    return c.json(
+    return context.json(
       {
         id,
         identifier,
@@ -508,30 +516,30 @@ export function accountsRouter(): OpenAPIHono {
     )
   })
 
-  app.openapi(importAccount, async (c) => {
-    const body = c.req.valid('json')
+  app.openapi(importAccount, async (context) => {
+    const body = context.req.valid('json')
     const { id, identifier, username, description, credentials } = body
 
     if (!SAFE_ID.test(id)) {
-      return c.json({ error: 'invalid account id' }, 400)
+      return context.json({ error: 'invalid account id' }, 400)
     }
 
     // Validate credentials is parseable JSON
     try {
       JSON.parse(credentials)
     } catch {
-      return c.json({ error: 'credentials must be valid JSON' }, 400)
+      return context.json({ error: 'credentials must be valid JSON' }, 400)
     }
 
-    const dir = switchDir()
+    const directory = switchDir()
 
-    // Ensure accounts dir exists. ensureDir is idempotent — the catch
+    // Ensure accounts directory exists. ensureDir is idempotent — the catch
     // covers genuine permission/IO failures, which we let the import
     // continue past since the next steps will surface the real error.
-    await ensureDir(dir).catch(() => {})
+    await ensureDir(directory).catch(() => {})
 
     // Check id is not already taken
-    const accountsFile = Bun.file(join(dir, 'accounts.json'))
+    const accountsFile = Bun.file(join(directory, 'accounts.json'))
     const accountsRaw = (await accountsFile.exists())
       ? await accountsFile.text()
       : '{}'
@@ -542,11 +550,11 @@ export function accountsRouter(): OpenAPIHono {
       accountsMap = {}
     }
     if (accountsMap[id]) {
-      return c.json({ error: `account id '${id}' already exists` }, 400)
+      return context.json({ error: `account id '${id}' already exists` }, 400)
     }
 
     try {
-      const credsTarget = join(dir, `account${id}.credentials.json`)
+      const credsTarget = join(directory, `account${id}.credentials.json`)
       await Bun.write(credsTarget, credentials)
       await chmodFile(credsTarget, 0o600)
       accountsMap[id] = {
@@ -556,28 +564,28 @@ export function accountsRouter(): OpenAPIHono {
         lastUsed: null,
       }
       await Bun.write(
-        join(dir, 'accounts.json'),
+        join(directory, 'accounts.json'),
         JSON.stringify(accountsMap, null, 2),
       )
     } catch (error) {
-      return c.json({ error: errorMessage(error) }, 500)
+      return context.json({ error: errorMessage(error) }, 500)
     }
 
-    return c.json({ ok: true as const, id }, 200)
+    return context.json({ ok: true as const, id }, 200)
   })
 
-  app.openapi(deleteAccount, async (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(deleteAccount, async (context) => {
+    const { id } = context.req.valid('param')
 
     if (!SAFE_ID.test(id)) {
-      return c.json({ error: 'invalid account id' }, 400)
+      return context.json({ error: 'invalid account id' }, 400)
     }
 
-    const dir = switchDir()
+    const directory = switchDir()
 
-    const accountsFile = Bun.file(join(dir, 'accounts.json'))
+    const accountsFile = Bun.file(join(directory, 'accounts.json'))
     if (!(await accountsFile.exists())) {
-      return c.json({ error: `account '${id}' not found` }, 404)
+      return context.json({ error: `account '${id}' not found` }, 404)
     }
     const accountsRaw = await accountsFile.text()
 
@@ -585,27 +593,27 @@ export function accountsRouter(): OpenAPIHono {
     try {
       accountsMap = JSON.parse(accountsRaw)
     } catch {
-      return c.json({ error: `account '${id}' not found` }, 404)
+      return context.json({ error: `account '${id}' not found` }, 404)
     }
 
     if (!accountsMap[id]) {
-      return c.json({ error: `account '${id}' not found` }, 404)
+      return context.json({ error: `account '${id}' not found` }, 404)
     }
 
     try {
       delete accountsMap[id]
       await Bun.write(
-        join(dir, 'accounts.json'),
+        join(directory, 'accounts.json'),
         JSON.stringify(accountsMap, null, 2),
       )
 
       // Delete credentials file (non-fatal if missing)
-      await Bun.file(join(dir, `account${id}.credentials.json`))
+      await Bun.file(join(directory, `account${id}.credentials.json`))
         .delete()
         .catch(() => {})
 
       // Clear active pointer if this account was active
-      const activeFile = Bun.file(join(dir, 'active'))
+      const activeFile = Bun.file(join(directory, 'active'))
       const activeId = (await activeFile.exists())
         ? (await activeFile.text()).trim()
         : null
@@ -613,13 +621,13 @@ export function accountsRouter(): OpenAPIHono {
         await activeFile.delete().catch(() => {})
       }
     } catch (error) {
-      return c.json({ error: errorMessage(error) }, 500)
+      return context.json({ error: errorMessage(error) }, 500)
     }
 
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
-  app.openapi(getUsageLimits, async (c) => {
+  app.openapi(getUsageLimits, async (context) => {
     const notAvailable = {
       available: false,
       plan: null,
@@ -635,13 +643,13 @@ export function accountsRouter(): OpenAPIHono {
       const credsRaw = (await credsFile.exists())
         ? await credsFile.text()
         : null
-      if (!credsRaw) return c.json(notAvailable, 200)
+      if (!credsRaw) return context.json(notAvailable, 200)
 
       const creds = JSON.parse(credsRaw) as {
         claudeAiOauth?: { accessToken?: string }
       }
       const token = creds?.claudeAiOauth?.accessToken
-      if (!token) return c.json(notAvailable, 200)
+      if (!token) return context.json(notAvailable, 200)
 
       // Read plan tier from ~/.claude.json oauthAccount (no API call needed)
       const claudeJsonFile = Bun.file(claudeJsonPath())
@@ -670,7 +678,7 @@ export function accountsRouter(): OpenAPIHono {
           { status: usageResponse?.status },
           'usage-limits: oauth usage endpoint failed',
         )
-        return c.json({ ...notAvailable, plan }, 200)
+        return context.json({ ...notAvailable, plan }, 200)
       }
 
       const UsageWindowSchema = z.object({
@@ -695,9 +703,9 @@ export function accountsRouter(): OpenAPIHono {
           .optional(),
       })
       const raw = await usageResponse.json().catch(() => null)
-      if (!raw) return c.json(notAvailable, 200)
+      if (!raw) return context.json(notAvailable, 200)
       const parsed = AnthropicUsageApiSchema.safeParse(raw)
-      if (!parsed.success) return c.json(notAvailable, 200)
+      if (!parsed.success) return context.json(notAvailable, 200)
       const usageData = parsed.data
 
       // Map five_hour → session (5-hour rolling window)
@@ -749,7 +757,7 @@ export function accountsRouter(): OpenAPIHono {
         }
       }
 
-      return c.json(
+      return context.json(
         {
           available: true,
           plan,
@@ -761,17 +769,17 @@ export function accountsRouter(): OpenAPIHono {
         200,
       )
     } catch {
-      return c.json(notAvailable, 200)
+      return context.json(notAvailable, 200)
     }
   })
 
-  app.openapi(getVersion, async (c) => {
+  app.openapi(getVersion, async (context) => {
     const accountsFile = Bun.file(join(switchDir(), 'accounts.json'))
-    if (!(await accountsFile.exists())) return c.json({ version: 0 }, 200)
+    if (!(await accountsFile.exists())) return context.json({ version: 0 }, 200)
     // `Bun.file.lastModified` returns ms since epoch — same units as
     // `fs.stat.mtimeMs`, so version monotonicity carries over for any
     // operator watching this endpoint.
-    return c.json({ version: accountsFile.lastModified }, 200)
+    return context.json({ version: accountsFile.lastModified }, 200)
   })
 
   return app

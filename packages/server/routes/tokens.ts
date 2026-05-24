@@ -541,14 +541,17 @@ export function tokensRouter(db: Database): OpenAPIHono {
           .all(...binds),
       )
       .map((row) => row.n)
-    const n = lengths.length
+    const count = lengths.length
     // Nearest-rank percentile: index = ceil(p*n) - 1 for p in (0, 1]. Matches
     // the textbook definition — p=0.5 of [10, 20] returns 10, p=1.0 returns
     // the max. The previous Math.floor variant returned the max for p=0.5
     // when n=2 (drift from any standard p50).
     const pick = (fraction: number): number | null => {
-      if (n === 0) return null
-      const rank = Math.min(Math.max(Math.ceil(n * fraction) - 1, 0), n - 1)
+      if (count === 0) return null
+      const rank = Math.min(
+        Math.max(Math.ceil(count * fraction) - 1, 0),
+        count - 1,
+      )
       return lengths[rank] ?? null
     }
 
@@ -578,14 +581,14 @@ export function tokensRouter(db: Database): OpenAPIHono {
     }
     return context.json(
       {
-        n,
+        n: count,
         // <50 is the threshold below which percentiles are too noisy to plot
         // confidently. Picked empirically — under 50 prompts in a window,
         // p95 swings >10% with one new sample.
-        low_sample: n < LOW_SAMPLE_THRESHOLD,
+        low_sample: count < LOW_SAMPLE_THRESHOLD,
         p50: pick(0.5),
         p95: pick(0.95),
-        max: n === 0 ? null : (lengths[n - 1] ?? null),
+        max: count === 0 ? null : (lengths[count - 1] ?? null),
         histogram,
       },
       200,

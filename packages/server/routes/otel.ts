@@ -73,8 +73,8 @@ function persistIngest(opts: {
 export function otelRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  app.openapi(postLogs, (c) => {
-    const body = c.req.valid('json')
+  app.openapi(postLogs, (context) => {
+    const body = context.req.valid('json')
     // The Debug-mode toggle (system_state.log_debug_enabled, surfaced in
     // /config) governs two operator-visible behaviours: (1) pino logs the
     // raw payload at debug level, (2) the parsed body is appended to a
@@ -86,18 +86,18 @@ export function otelRouter(db: Database): OpenAPIHono {
     }
     const result = insertLogBatch(db, body)
     persistIngest({ db, kind: 'logs', result })
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
-  app.openapi(postMetrics, (c) => {
-    const body = c.req.valid('json')
+  app.openapi(postMetrics, (context) => {
+    const body = context.req.valid('json')
     appendOtlpDebugDump({ db, kind: 'metrics', body })
     if (readLogDebugEnabled(db)) {
       logger.debug({ payload: body }, 'OTLP raw payload received')
     }
     const result = insertMetricBatch(db, body)
     persistIngest({ db, kind: 'metrics', result })
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
   return app
