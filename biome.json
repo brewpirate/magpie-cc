@@ -117,7 +117,12 @@
       "includes": [
         "packages/core/src/**",
         "packages/zqlite/src/**",
-        "packages/server/lib/**"
+        "packages/server/lib/**",
+        "packages/server/routes/tokens.ts",
+        "packages/server/routes/observability.ts",
+        "packages/server/routes/projects.ts",
+        "packages/server/routes/cc_settings.ts",
+        "packages/server/routes/sessions.ts"
       ],
       "plugins": [
         ".biome-plugins/naming.grit"

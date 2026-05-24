@@ -790,8 +790,8 @@ export function sessionsRouter(
   const findRunningTaskForSession = createFindRunningTaskForSession(db)
   const app = new OpenAPIHono()
 
-  app.openapi(getSessions, (c) => {
-    const { has_errors, tag, ...rest } = c.req.valid('query')
+  app.openapi(getSessions, (context) => {
+    const { has_errors, tag, ...rest } = context.req.valid('query')
     const hasErrors = has_errors === 'true'
     const tagSlugs = tag
       ? tag
@@ -815,46 +815,48 @@ export function sessionsRouter(
       limit = result.limit
       sessions = z.array(SessionSchema).parse(result.sessions)
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `sessions row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json({ total, page, limit, sessions }, 200)
+    return context.json({ total, page, limit, sessions }, 200)
   })
 
-  app.openapi(getLive, (c) => {
+  app.openapi(getLive, (context) => {
     let sessions: z.infer<typeof LiveSessionSchema>[]
     try {
       sessions = z.array(LiveSessionSchema).parse(getLiveSessions(db))
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `live sessions row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json({ sessions }, 200)
+    return context.json({ sessions }, 200)
   })
 
-  app.openapi(getLiveState, (c) => {
-    const { sid } = c.req.valid('param')
-    if (!UUID_RE.test(sid)) return c.json({ error: 'invalid session id' }, 400)
+  app.openapi(getLiveState, (context) => {
+    const { sid } = context.req.valid('param')
+    if (!UUID_RE.test(sid))
+      return context.json({ error: 'invalid session id' }, 400)
     const state = getLiveSessionState(db, sid)
-    if (!state) return c.json({ error: 'not found' }, 404)
-    return c.json({ session_id: sid, ...state }, 200)
+    if (!state) return context.json({ error: 'not found' }, 404)
+    return context.json({ session_id: sid, ...state }, 200)
   })
 
   // SSE — not compatible with openapi() handler signature; registered as plain get
-  app.get('/live/:sid/stream', (c) => {
-    const sid = c.req.param('sid')
-    if (!UUID_RE.test(sid)) return c.json({ error: 'invalid session id' }, 400)
+  app.get('/live/:sid/stream', (context) => {
+    const sid = context.req.param('sid')
+    if (!UUID_RE.test(sid))
+      return context.json({ error: 'invalid session id' }, 400)
     const connectedAt = Date.now()
     logger.debug({ sessionId: sid }, 'live stream connected')
-    return streamSSE(c, async (stream) => {
+    return streamSSE(context, async (stream) => {
       const deadline = Date.now() + 5 * 60 * 1000
       let lastUpdatedAt: string | null = null
       while (Date.now() < deadline) {
@@ -878,14 +880,14 @@ export function sessionsRouter(
   // SSE conversation stream — emits new JSONL events as they land. Client passes
   // `?since_index=N` (the count it already has) so we only push deltas. Closes
   // after 5 min of quiet (session is idle) or 30 min total — client can reopen.
-  app.get('/:id/conversation/stream', (c) => {
-    const id = c.req.param('id')
+  app.get('/:id/conversation/stream', (context) => {
+    const id = context.req.param('id')
     const since = Math.max(
       0,
-      parseInt(c.req.query('since_index') ?? '0', 10) || 0,
+      parseInt(context.req.query('since_index') ?? '0', 10) || 0,
     )
 
-    return streamSSE(c, async (stream) => {
+    return streamSSE(context, async (stream) => {
       let lastSent = since
       const startedAt = Date.now()
       const HARD_LIMIT_MS = 30 * 60 * 1000
@@ -908,8 +910,11 @@ export function sessionsRouter(
           break
         }
         if (result.events.length > 0) {
-          for (const ev of result.events) {
-            await stream.writeSSE({ event: 'event', data: JSON.stringify(ev) })
+          for (const conversationEvent of result.events) {
+            await stream.writeSSE({
+              event: 'event',
+              data: JSON.stringify(conversationEvent),
+            })
           }
           lastSent += result.events.length
           lastDeliveredAt = Date.now()
@@ -927,24 +932,25 @@ export function sessionsRouter(
     })
   })
 
-  app.openapi(getOutcomes, (c) => {
-    const { range } = c.req.valid('query')
-    return c.json(getSessionOutcomes(db, range), 200)
+  app.openapi(getOutcomes, (context) => {
+    const { range } = context.req.valid('query')
+    return context.json(getSessionOutcomes(db, range), 200)
   })
 
-  app.openapi(getProjectList, (c) => {
+  app.openapi(getProjectList, (context) => {
     const projects = listProjects.all({})
-    return c.json({ projects }, 200)
+    return context.json({ projects }, 200)
   })
 
-  app.openapi(getByProject, (c) => {
-    const { range } = c.req.valid('query')
-    return c.json(getSessionsByProject(db, range), 200)
+  app.openapi(getByProject, (context) => {
+    const { range } = context.req.valid('query')
+    return context.json(getSessionsByProject(db, range), 200)
   })
 
-  app.openapi(getSessionDetail, (c) => {
-    const { id } = c.req.valid('param')
-    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
+  app.openapi(getSessionDetail, (context) => {
+    const { id } = context.req.valid('param')
+    if (!UUID_RE.test(id))
+      return context.json({ error: 'invalid session id' }, 400)
     // LEFT JOIN the override here so `user_title` is on the row alongside
     // the JSONL-sourced `title`. Tags are attached by attachTagsToSessions.
     const sessionRaw = db
@@ -961,7 +967,7 @@ export function sessionsRouter(
           forked_from_message_uuid: string | null
         }
       | undefined
-    if (!sessionRaw) return c.json({ error: 'not found' }, 404)
+    if (!sessionRaw) return context.json({ error: 'not found' }, 404)
     const [withTags] = attachTagsToSessions(db, [sessionRaw])
     const session = z.record(z.string(), z.unknown()).parse(withTags)
     const tools = z.array(z.record(z.string(), z.unknown())).parse(
@@ -1080,7 +1086,7 @@ export function sessionsRouter(
       max_depth: maxDepth,
     })
 
-    return c.json(
+    return context.json(
       {
         session,
         tools,
@@ -1094,9 +1100,10 @@ export function sessionsRouter(
     )
   })
 
-  app.openapi(getSessionSubagents, (c) => {
-    const { id } = c.req.valid('param')
-    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
+  app.openapi(getSessionSubagents, (context) => {
+    const { id } = context.req.valid('param')
+    if (!UUID_RE.test(id))
+      return context.json({ error: 'invalid session id' }, 400)
     let subagents: z.infer<typeof SubagentSchema>[]
     try {
       subagents = z.array(SubagentSchema).parse(
@@ -1113,37 +1120,38 @@ export function sessionsRouter(
           .all(id),
       )
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `subagent_sessions row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json({ session_id: id, subagents }, 200)
+    return context.json({ session_id: id, subagents }, 200)
   })
 
-  app.openapi(getSubagentConversation, async (c) => {
-    const { id, agent_id } = c.req.valid('param')
-    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
+  app.openapi(getSubagentConversation, async (context) => {
+    const { id, agent_id } = context.req.valid('param')
+    if (!UUID_RE.test(id))
+      return context.json({ error: 'invalid session id' }, 400)
     if (!AGENT_ID_RE.test(agent_id))
-      return c.json({ error: 'invalid agent id' }, 400)
-    const { from, to, limit, offset } = c.req.valid('query')
+      return context.json({ error: 'invalid agent id' }, 400)
+    const { from, to, limit, offset } = context.req.valid('query')
     // Verify the agent belongs to this session before reading its JSONL.
     // Pull cwd from the same row so we can return it instead of leaking the JSONL filepath.
     const row = findSubagentCwdInSession.one({
       agent_id,
       parent_session_id: id,
     })
-    if (!row) return c.json({ error: 'subagent not found' }, 404)
+    if (!row) return context.json({ error: 'subagent not found' }, 404)
     const result = await readSubagent(db, agent_id, {
       from_ms: from ? Date.parse(from) : undefined,
       to_ms: to ? Date.parse(to) : undefined,
       limit,
       offset,
     })
-    if (!result) return c.json({ error: 'subagent not found' }, 404)
-    return c.json(
+    if (!result) return context.json({ error: 'subagent not found' }, 404)
+    return context.json(
       {
         agent_id,
         parent_session_id: id,
@@ -1155,18 +1163,18 @@ export function sessionsRouter(
     )
   })
 
-  app.openapi(getSessionConversation, async (c) => {
-    const { id } = c.req.valid('param')
-    const { from, to, limit, offset } = c.req.valid('query')
+  app.openapi(getSessionConversation, async (context) => {
+    const { id } = context.req.valid('param')
+    const { from, to, limit, offset } = context.req.valid('query')
     const result = await readSession(db, id, {
       from_ms: from ? Date.parse(from) : undefined,
       to_ms: to ? Date.parse(to) : undefined,
       limit,
       offset,
     })
-    if (!result) return c.json({ error: 'session JSONL not found' }, 404)
+    if (!result) return context.json({ error: 'session JSONL not found' }, 404)
     const cwdRow = findSessionCwd.one({ session_id: id })
-    return c.json(
+    return context.json(
       {
         session_id: id,
         cwd: cwdRow?.cwd ?? null,
@@ -1177,13 +1185,14 @@ export function sessionsRouter(
     )
   })
 
-  app.openapi(getSessionTimeline, (c) => {
-    const { id } = c.req.valid('param')
-    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
+  app.openapi(getSessionTimeline, (context) => {
+    const { id } = context.req.valid('param')
+    if (!UUID_RE.test(id))
+      return context.json({ error: 'invalid session id' }, 400)
 
     try {
       const session = findSessionWindow.one({ session_id: id })
-      if (!session) return c.json({ error: 'session not found' }, 404)
+      if (!session) return context.json({ error: 'session not found' }, 404)
 
       // Date.parse returns NaN on null/empty/malformed strings. Refuse to
       // synthesize a bogus zero-anchor; the chart's tToX would otherwise
@@ -1192,7 +1201,10 @@ export function sessionsRouter(
         ? Date.parse(session.started_at)
         : NaN
       if (!Number.isFinite(startedMs)) {
-        return c.json({ error: 'session has no usable start timestamp' }, 422)
+        return context.json(
+          { error: 'session has no usable start timestamp' },
+          422,
+        )
       }
       const endedRaw = session.ended_at ? Date.parse(session.ended_at) : NaN
       const endedMs = Number.isFinite(endedRaw) ? endedRaw : null
@@ -1209,7 +1221,7 @@ export function sessionsRouter(
             .all(id),
         )
       } catch (err) {
-        return c.json(
+        return context.json(
           {
             error: `tool_calls row validation failed: ${errorMessage(err)}`,
           },
@@ -1228,7 +1240,7 @@ export function sessionsRouter(
             .all(id),
         )
       } catch (err) {
-        return c.json(
+        return context.json(
           {
             error: `subagent_sessions row validation failed: ${errorMessage(err)}`,
           },
@@ -1239,8 +1251,9 @@ export function sessionsRouter(
         string,
         z.infer<typeof SubagentSummarySchema>
       >()
-      for (const s of subs) {
-        if (s.parent_tool_use_id) subByToolUse.set(s.parent_tool_use_id, s)
+      for (const subagent of subs) {
+        if (subagent.parent_tool_use_id)
+          subByToolUse.set(subagent.parent_tool_use_id, subagent)
       }
 
       const main_lane: {
@@ -1271,16 +1284,16 @@ export function sessionsRouter(
         tool_use_id: string
       }[] = []
 
-      for (const t of tools) {
-        const tsMs = Date.parse(t.ts)
+      for (const toolCall of tools) {
+        const tsMs = Date.parse(toolCall.ts)
         if (!Number.isFinite(tsMs)) {
           continue
         }
-        if (t.tool_name === 'Agent' || t.tool_name === 'Task') {
-          const sub = subByToolUse.get(t.tool_use_id)
-          const dur = t.duration_ms ?? 0
+        if (toolCall.tool_name === 'Agent' || toolCall.tool_name === 'Task') {
+          const sub = subByToolUse.get(toolCall.tool_use_id)
+          const dur = toolCall.duration_ms ?? 0
           agent_lanes.push({
-            tool_use_id: t.tool_use_id,
+            tool_use_id: toolCall.tool_use_id,
             // When sub is missing the Agent tool ran but its subagent JSONL
             // wasn't synced (regex miss, in-flight ingest, etc). Surface the
             // gap rather than masquerading as a generic "agent".
@@ -1294,35 +1307,35 @@ export function sessionsRouter(
             ended_ms: tsMs + dur,
             token_cost: sub?.total_tokens ?? null,
           })
-        } else if (t.tool_name === 'Skill') {
+        } else if (toolCall.tool_name === 'Skill') {
           // tool_calls doesn't persist tool_input, so the actual skill name
           // (e.g. "update-config") isn't recoverable here. Returning null is
           // honest; surfacing the real name needs an ingest-side change.
           skill_markers.push({
             timestamp_ms: tsMs,
             skill_name: null,
-            tool_use_id: t.tool_use_id,
+            tool_use_id: toolCall.tool_use_id,
           })
         } else {
           main_lane.push({
             timestamp_ms: tsMs,
-            tool_use_id: t.tool_use_id,
-            tool_name: t.tool_name,
-            duration_ms: t.duration_ms,
-            error: t.error,
+            tool_use_id: toolCall.tool_use_id,
+            tool_name: toolCall.tool_name,
+            duration_ms: toolCall.duration_ms,
+            error: toolCall.error,
           })
         }
-        if (t.error) {
+        if (toolCall.error) {
           error_markers.push({
             timestamp_ms: tsMs,
-            tool_name: t.tool_name,
-            message: t.error,
-            tool_use_id: t.tool_use_id,
+            tool_name: toolCall.tool_name,
+            message: toolCall.error,
+            tool_use_id: toolCall.tool_use_id,
           })
         }
       }
 
-      return c.json(
+      return context.json(
         {
           session_id: id,
           started_ms: startedMs,
@@ -1336,27 +1349,29 @@ export function sessionsRouter(
         200,
       )
     } catch (_err) {
-      return c.json({ error: 'internal error building timeline' }, 500)
+      return context.json({ error: 'internal error building timeline' }, 500)
     }
   })
 
-  app.openapi(postLiveMessage, (c) => {
-    const { sid } = c.req.valid('param')
-    if (!UUID_RE.test(sid)) return c.json({ error: 'invalid session id' }, 400)
-    const { text } = c.req.valid('json')
+  app.openapi(postLiveMessage, (context) => {
+    const { sid } = context.req.valid('param')
+    if (!UUID_RE.test(sid))
+      return context.json({ error: 'invalid session id' }, 400)
+    const { text } = context.req.valid('json')
     const task = findRunningTaskForSession.one({ session_id: sid })
-    if (!task) return c.json({ error: 'no running task for this session' }, 404)
+    if (!task)
+      return context.json({ error: 'no running task for this session' }, 404)
     const ok = dispatcher.injectMessage(task.task_id, text)
-    return c.json({ ok }, 200)
+    return context.json({ ok }, 200)
   })
 
-  app.openapi(postSync, (c) => {
+  app.openapi(postSync, (context) => {
     try {
       syncSessions(db)
     } catch (_e) {
       // background sync — swallow per the existing fire-and-forget contract
     }
-    return c.json({ started: true }, 200)
+    return context.json({ started: true }, 200)
   })
 
   // ── Rename + tag attachment (issue #113) ────────────────────────────────
@@ -1398,10 +1413,11 @@ export function sessionsRouter(
   // the JSONL. `ON CONFLICT DO NOTHING` plus the post-insert SELECT make
   // the route idempotent: a second POST for the same UUID is a no-op
   // write followed by a normal read.
-  app.openapi(createSessionPlaceholder, (c) => {
-    const { id } = c.req.valid('param')
-    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
-    const { cwd } = c.req.valid('json')
+  app.openapi(createSessionPlaceholder, (context) => {
+    const { id } = context.req.valid('param')
+    if (!UUID_RE.test(id))
+      return context.json({ error: 'invalid session id' }, 400)
+    const { cwd } = context.req.valid('json')
 
     const now = new Date().toISOString()
     execWrite(db, () => {
@@ -1417,10 +1433,11 @@ export function sessionsRouter(
     })
 
     const row = findSessionById(id)
-    if (!row) return c.json({ error: 'insert succeeded but row missing' }, 500)
+    if (!row)
+      return context.json({ error: 'insert succeeded but row missing' }, 500)
     const [withTags] = attachTagsToSessions(db, [row])
     try {
-      return c.json(SessionSchema.parse(withTags), 200)
+      return context.json(SessionSchema.parse(withTags), 200)
     } catch (err) {
       // Short tagged error to clients; full detail to the structured log so
       // an operator can find the schema mismatch without it leaking through
@@ -1432,15 +1449,16 @@ export function sessionsRouter(
         },
         'placeholder schema validation failed',
       )
-      return c.json({ error: 'placeholder validation failed' }, 500)
+      return context.json({ error: 'placeholder validation failed' }, 500)
     }
   })
 
-  app.openapi(patchSessionTitle, (c) => {
-    const { id } = c.req.valid('param')
-    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
-    const { user_title } = c.req.valid('json')
-    if (!findSessionById(id)) return c.json({ error: 'not found' }, 404)
+  app.openapi(patchSessionTitle, (context) => {
+    const { id } = context.req.valid('param')
+    if (!UUID_RE.test(id))
+      return context.json({ error: 'invalid session id' }, 400)
+    const { user_title } = context.req.valid('json')
+    if (!findSessionById(id)) return context.json({ error: 'not found' }, 404)
 
     const now = new Date().toISOString()
     execWrite(db, () => {
@@ -1462,12 +1480,12 @@ export function sessionsRouter(
     })
 
     const refreshed = findSessionById(id)
-    if (!refreshed) return c.json({ error: 'not found' }, 404)
+    if (!refreshed) return context.json({ error: 'not found' }, 404)
     const [withTags] = attachTagsToSessions(db, [refreshed])
     try {
-      return c.json(SessionSchema.parse(withTags), 200)
+      return context.json(SessionSchema.parse(withTags), 200)
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `sessions row validation failed: ${errorMessage(err)}`,
         },
@@ -1476,14 +1494,16 @@ export function sessionsRouter(
     }
   })
 
-  app.openapi(postSessionTag, (c) => {
-    const { id, tagId } = c.req.valid('param')
-    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
-    if (!findSessionById(id)) return c.json({ error: 'session not found' }, 404)
+  app.openapi(postSessionTag, (context) => {
+    const { id, tagId } = context.req.valid('param')
+    if (!UUID_RE.test(id))
+      return context.json({ error: 'invalid session id' }, 400)
+    if (!findSessionById(id))
+      return context.json({ error: 'session not found' }, 404)
     const tagExists = db
       .prepare('SELECT tag_id FROM ops_tags WHERE tag_id = ?')
       .get(tagId)
-    if (!tagExists) return c.json({ error: 'tag not found' }, 404)
+    if (!tagExists) return context.json({ error: 'tag not found' }, 404)
 
     const now = new Date().toISOString()
     execWrite(db, () => {
@@ -1495,12 +1515,13 @@ export function sessionsRouter(
          ON CONFLICT(session_id, tag_id) DO NOTHING`,
       ).run(id, tagId, now)
     })
-    return c.body(null, 204)
+    return context.body(null, 204)
   })
 
-  app.openapi(deleteSessionTag, (c) => {
-    const { id, tagId } = c.req.valid('param')
-    if (!UUID_RE.test(id)) return c.json({ error: 'invalid session id' }, 400)
+  app.openapi(deleteSessionTag, (context) => {
+    const { id, tagId } = context.req.valid('param')
+    if (!UUID_RE.test(id))
+      return context.json({ error: 'invalid session id' }, 400)
     // Detach is idempotent (deleting a non-existent row is a no-op) so we
     // don't bother validating the session/tag exists — the client wants
     // the attachment gone either way.
@@ -1509,7 +1530,7 @@ export function sessionsRouter(
         'DELETE FROM ops_session_tags WHERE session_id = ? AND tag_id = ?',
       ).run(id, tagId)
     })
-    return c.body(null, 204)
+    return context.body(null, 204)
   })
 
   return app

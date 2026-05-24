@@ -106,11 +106,12 @@ type WindowQuery = Pick<z.infer<typeof TokensQ>, 'range' | 'from' | 'to'>
 
 // Cross-field validation that can't live in the route schema (ZodEffects not
 // accepted by hono/zod-openapi RouteParameter). Call at the top of each handler.
-function validateWindow(q: WindowQuery): string | null {
-  if ((q.from && !q.to) || (q.to && !q.from))
+function validateWindow(query: WindowQuery): string | null {
+  if ((query.from && !query.to) || (query.to && !query.from))
     return 'from and to must be provided together'
-  if (q.range && (q.from || q.to)) return 'use range OR from/to, not both'
-  if (q.from && q.to && Date.parse(q.from) >= Date.parse(q.to))
+  if (query.range && (query.from || query.to))
+    return 'use range OR from/to, not both'
+  if (query.from && query.to && Date.parse(query.from) >= Date.parse(query.to))
     return 'from must be earlier than to'
   return null
 }
@@ -346,7 +347,7 @@ const getSummary = createRoute({
 // daily → sessions grouped by DATE(started_at). Both produce the same shape.
 function queryTimeline(
   db: Database,
-  w: ResolvedRange,
+  window: ResolvedRange,
   cwd: string | undefined,
 ): Array<{
   ts: string
@@ -356,9 +357,9 @@ function queryTimeline(
   cache_create: number
   cost_usd: number | null
 }> {
-  if (w.bucket === 'hour') {
+  if (window.bucket === 'hour') {
     const bx = bucketExpr({ column: 'e.timestamp', bucket: 'hour' })
-    const wf = buildDateFilter({ column: 'e.timestamp', range: w })
+    const wf = buildDateFilter({ column: 'e.timestamp', range: window })
     const join = cwd ? 'JOIN sessions s USING (session_id)' : ''
     const cwdClause = cwd ? 'AND s.cwd = ?' : ''
     const sql = `
@@ -380,7 +381,7 @@ function queryTimeline(
   }
   // daily branch — sessions
   const bx = bucketExpr({ column: 'started_at', bucket: 'day' })
-  const wf = buildDateFilter({ column: 'started_at', range: w })
+  const wf = buildDateFilter({ column: 'started_at', range: window })
   const cwdClause = cwd ? 'AND cwd = ?' : ''
   const sql = `
     SELECT ${bx} AS ts,
@@ -420,10 +421,10 @@ const TOP_N_PROJECTS = 10
 // honestly ("5-min avg") instead of pretending it's per-minute precision.
 function queryPeakBurn(
   db: Database,
-  w: ResolvedRange,
+  window: ResolvedRange,
   cwd: string | undefined,
 ): { tok_per_min: number; window_minutes: number; ts: string } | null {
-  const wf = buildDateFilter({ column: 'e.timestamp', range: w })
+  const wf = buildDateFilter({ column: 'e.timestamp', range: window })
   const join = cwd ? 'JOIN sessions s USING (session_id)' : ''
   const cwdClause = cwd ? 'AND s.cwd = ?' : ''
   // Bucket boundary: round down to nearest 5-minute mark in localtime.
@@ -457,12 +458,12 @@ function queryPeakBurn(
 export function tokensRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  app.openapi(getTimeline, (c) => {
-    const q = c.req.valid('query')
-    const err = validateWindow(q)
-    if (err) return c.json({ error: err }, 400)
-    const w = parseRangeQuery(q)
-    const otelPoints = queryTimeline(db, w, q.cwd)
+  app.openapi(getTimeline, (context) => {
+    const query = context.req.valid('query')
+    const err = validateWindow(query)
+    if (err) return context.json({ error: err }, 400)
+    const window = parseRangeQuery(query)
+    const otelPoints = queryTimeline(db, window, query.cwd)
 
     // Sessions fallback: if OTEL has no non-zero buckets in the hourly window,
     // use sessions grouped by hour instead. Sessions have coarser granularity
@@ -470,12 +471,13 @@ export function tokensRouter(db: Database): OpenAPIHono {
     // in the UI. Only applicable to the hourly branch — the daily branch already
     // reads sessions.
     const hasOtelData =
-      w.bucket !== 'hour' || otelPoints.some((p) => p.input + p.output > 0)
+      window.bucket !== 'hour' ||
+      otelPoints.some((point) => point.input + point.output > 0)
 
     if (hasOtelData) {
-      return c.json(
+      return context.json(
         {
-          bucket: w.bucket,
+          bucket: window.bucket,
           points: otelPoints,
           source: 'otel' as const,
         },
@@ -486,9 +488,9 @@ export function tokensRouter(db: Database): OpenAPIHono {
     // Sessions-based hourly fallback. Uses started_at for bucketing — tokens
     // are attributed to the session start hour, not the API call hour.
     const bx = bucketExpr({ column: 'started_at', bucket: 'hour' })
-    const wf = buildDateFilter({ column: 'started_at', range: w })
-    const cwdClause = q.cwd ? 'AND cwd = ?' : ''
-    const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+    const wf = buildDateFilter({ column: 'started_at', range: window })
+    const cwdClause = query.cwd ? 'AND cwd = ?' : ''
+    const binds = query.cwd ? [...wf.bindings, query.cwd] : wf.bindings
     const sessionPoints = z.array(TimelinePointRowSchema).parse(
       db
         .prepare(
@@ -506,9 +508,9 @@ export function tokensRouter(db: Database): OpenAPIHono {
         .all(...binds),
     )
 
-    return c.json(
+    return context.json(
       {
-        bucket: w.bucket,
+        bucket: window.bucket,
         points: sessionPoints,
         source: 'sessions' as const,
       },
@@ -516,15 +518,15 @@ export function tokensRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getPromptDistribution, (c) => {
-    const q = c.req.valid('query')
-    const err = validateWindow(q)
-    if (err) return c.json({ error: err }, 400)
-    const w = parseRangeQuery(q)
-    const wf = buildDateFilter({ column: 'e.timestamp', range: w })
-    const join = q.cwd ? 'JOIN sessions s USING (session_id)' : ''
-    const cwdClause = q.cwd ? 'AND s.cwd = ?' : ''
-    const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+  app.openapi(getPromptDistribution, (context) => {
+    const query = context.req.valid('query')
+    const err = validateWindow(query)
+    if (err) return context.json({ error: err }, 400)
+    const window = parseRangeQuery(query)
+    const wf = buildDateFilter({ column: 'e.timestamp', range: window })
+    const join = query.cwd ? 'JOIN sessions s USING (session_id)' : ''
+    const cwdClause = query.cwd ? 'AND s.cwd = ?' : ''
+    const binds = query.cwd ? [...wf.bindings, query.cwd] : wf.bindings
     const lengths = z
       .array(PromptLengthRowSchema)
       .parse(
@@ -538,15 +540,15 @@ export function tokensRouter(db: Database): OpenAPIHono {
           )
           .all(...binds),
       )
-      .map((r) => r.n)
+      .map((row) => row.n)
     const n = lengths.length
     // Nearest-rank percentile: index = ceil(p*n) - 1 for p in (0, 1]. Matches
     // the textbook definition — p=0.5 of [10, 20] returns 10, p=1.0 returns
     // the max. The previous Math.floor variant returned the max for p=0.5
     // when n=2 (drift from any standard p50).
-    const pick = (p: number): number | null => {
+    const pick = (fraction: number): number | null => {
       if (n === 0) return null
-      const rank = Math.min(Math.max(Math.ceil(n * p) - 1, 0), n - 1)
+      const rank = Math.min(Math.max(Math.ceil(n * fraction) - 1, 0), n - 1)
       return lengths[rank] ?? null
     }
 
@@ -565,8 +567,8 @@ export function tokensRouter(db: Database): OpenAPIHono {
           ? (edges[i + 1] ?? Number.POSITIVE_INFINITY)
           : Number.POSITIVE_INFINITY
       let count = 0
-      for (const v of lengths) {
-        if (v >= lo && v < hi) count++
+      for (const value of lengths) {
+        if (value >= lo && value < hi) count++
       }
       histogram.push({
         bucket_lo: lo,
@@ -574,7 +576,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
         count,
       })
     }
-    return c.json(
+    return context.json(
       {
         n,
         // <50 is the threshold below which percentiles are too noisy to plot
@@ -590,12 +592,12 @@ export function tokensRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getByModel, (c) => {
-    const q = c.req.valid('query')
-    const w = parseRangeQuery(q)
-    const wf = buildDateFilter({ column: 'started_at', range: w })
-    const cwdClause = q.cwd ? 'AND cwd = ?' : ''
-    const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+  app.openapi(getByModel, (context) => {
+    const query = context.req.valid('query')
+    const window = parseRangeQuery(query)
+    const wf = buildDateFilter({ column: 'started_at', range: window })
+    const cwdClause = query.cwd ? 'AND cwd = ?' : ''
+    const binds = query.cwd ? [...wf.bindings, query.cwd] : wf.bindings
     const rows = z.array(ByModelRowSchema).parse(
       db
         .prepare(
@@ -611,18 +613,21 @@ export function tokensRouter(db: Database): OpenAPIHono {
         )
         .all(...binds),
     )
-    const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0)
-    const models = rows.map((r) => ({
-      ...r,
-      share: totalEff > 0 ? (r.effective_tokens ?? 0) / totalEff : 0,
+    const totalEff = rows.reduce(
+      (sum, row) => sum + (row.effective_tokens ?? 0),
+      0,
+    )
+    const models = rows.map((row) => ({
+      ...row,
+      share: totalEff > 0 ? (row.effective_tokens ?? 0) / totalEff : 0,
     }))
-    return c.json({ models }, 200)
+    return context.json({ models }, 200)
   })
 
-  app.openapi(getByProject, (c) => {
-    const q = c.req.valid('query')
-    const w = parseRangeQuery(q)
-    const wf = buildDateFilter({ column: 'started_at', range: w })
+  app.openapi(getByProject, (context) => {
+    const query = context.req.valid('query')
+    const window = parseRangeQuery(query)
+    const wf = buildDateFilter({ column: 'started_at', range: window })
     // by-project ignores its own cwd filter (would always return one row).
     // The page's cwd filter is for cross-panel filtering, not for narrowing
     // this panel.
@@ -640,22 +645,28 @@ export function tokensRouter(db: Database): OpenAPIHono {
         )
         .all(...wf.bindings),
     )
-    const totalEff = rows.reduce((a, r) => a + (r.effective_tokens ?? 0), 0)
+    const totalEff = rows.reduce(
+      (accumulator, row) => accumulator + (row.effective_tokens ?? 0),
+      0,
+    )
     // Cap at TOP_N_PROJECTS so a long tail of single-touch cwds doesn't
     // overflow the chart. Surplus rows are summed into "other" below.
     const top = rows.slice(0, TOP_N_PROJECTS)
     const rest = rows.slice(TOP_N_PROJECTS)
-    const projects = top.map((r) => ({
-      ...r,
-      share: totalEff > 0 ? (r.effective_tokens ?? 0) / totalEff : 0,
+    const projects = top.map((row) => ({
+      ...row,
+      share: totalEff > 0 ? (row.effective_tokens ?? 0) / totalEff : 0,
     }))
     if (rest.length > 0) {
       const other = rest.reduce(
-        (a, r) => ({
-          tokens: a.tokens + (r.tokens ?? 0),
-          effective_tokens: a.effective_tokens + (r.effective_tokens ?? 0),
+        (accumulator, row) => ({
+          tokens: accumulator.tokens + (row.tokens ?? 0),
+          effective_tokens:
+            accumulator.effective_tokens + (row.effective_tokens ?? 0),
           cost_usd:
-            r.cost_usd != null ? (a.cost_usd ?? 0) + r.cost_usd : a.cost_usd,
+            row.cost_usd != null
+              ? (accumulator.cost_usd ?? 0) + row.cost_usd
+              : accumulator.cost_usd,
         }),
         { tokens: 0, effective_tokens: 0, cost_usd: null as number | null },
       )
@@ -667,23 +678,23 @@ export function tokensRouter(db: Database): OpenAPIHono {
         share: totalEff > 0 ? other.effective_tokens / totalEff : 0,
       })
     }
-    return c.json({ projects }, 200)
+    return context.json({ projects }, 200)
   })
 
-  app.openapi(getCacheLeverage, (c) => {
-    const q = c.req.valid('query')
-    const w = parseRangeQuery(q)
-    const points = queryTimeline(db, w, q.cwd).map((p) => {
-      const billable = p.input + p.cache_read + p.cache_create
-      const hitDenom = p.cache_read + p.input
+  app.openapi(getCacheLeverage, (context) => {
+    const query = context.req.valid('query')
+    const window = parseRangeQuery(query)
+    const points = queryTimeline(db, window, query.cwd).map((point) => {
+      const billable = point.input + point.cache_read + point.cache_create
+      const hitDenom = point.cache_read + point.input
       // hit_rate is undefined when a bucket has no input AND no cache_read —
       // a zero-traffic period. Returning 0 conflates "we tried and missed"
       // with "we didn't try." Null lets the chart skip the point.
       return {
-        ts: p.ts,
-        hit_rate: hitDenom > 0 ? p.cache_read / hitDenom : null,
+        ts: point.ts,
+        hit_rate: hitDenom > 0 ? point.cache_read / hitDenom : null,
         billable,
-        cache_create: p.cache_create,
+        cache_create: point.cache_create,
       }
     })
     // Spike detection: trailing median over the previous TRAILING_K buckets.
@@ -701,8 +712,8 @@ export function tokensRouter(db: Database): OpenAPIHono {
     for (let i = 0; i < points.length; i++) {
       const point = points[i]
       if (!point) continue
-      const cur = point.cache_create
-      if (cur <= 0) continue
+      const currentCreate = point.cache_create
+      if (currentCreate <= 0) continue
       const priorPositives: number[] = []
       for (let j = Math.max(0, i - TRAILING_K); j < i; j++) {
         const priorPoint = points[j]
@@ -710,17 +721,17 @@ export function tokensRouter(db: Database): OpenAPIHono {
           priorPositives.push(priorPoint.cache_create)
       }
       if (priorPositives.length < TRAILING_MIN) continue
-      priorPositives.sort((a, b) => a - b)
+      priorPositives.sort((first, second) => first - second)
       const median = priorPositives[Math.floor(priorPositives.length / 2)] ?? 0
-      if (cur > SPIKE_FACTOR * median) {
-        spikes.push({ ts: point.ts, cache_create_tokens: cur })
+      if (currentCreate > SPIKE_FACTOR * median) {
+        spikes.push({ ts: point.ts, cache_create_tokens: currentCreate })
       }
     }
-    return c.json(
+    return context.json(
       {
-        bucket: w.bucket,
-        points: points.map(({ ts, hit_rate, billable }) => ({
-          ts,
+        bucket: window.bucket,
+        points: points.map(({ ts: timestamp, hit_rate, billable }) => ({
+          ts: timestamp,
           hit_rate,
           billable,
         })),
@@ -730,17 +741,17 @@ export function tokensRouter(db: Database): OpenAPIHono {
     )
   })
 
-  app.openapi(getSessions, (c) => {
-    const q = c.req.valid('query')
-    const w = parseRangeQuery(q)
-    const wf = buildDateFilter({ column: 'started_at', range: w })
-    const cwdClause = q.cwd ? 'AND cwd = ?' : ''
+  app.openapi(getSessions, (context) => {
+    const query = context.req.valid('query')
+    const window = parseRangeQuery(query)
+    const wf = buildDateFilter({ column: 'started_at', range: window })
+    const cwdClause = query.cwd ? 'AND cwd = ?' : ''
     let orderCol: string
-    if (q.sort === 'tokens') orderCol = 'total_tokens'
-    else if (q.sort === 'cost') orderCol = 'cost_usd'
-    else if (q.sort === 'started_at') orderCol = 'started_at'
+    if (query.sort === 'tokens') orderCol = 'total_tokens'
+    else if (query.sort === 'cost') orderCol = 'cost_usd'
+    else if (query.sort === 'started_at') orderCol = 'started_at'
     else orderCol = 'effective_tokens'
-    const itemsBinds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+    const itemsBinds = query.cwd ? [...wf.bindings, query.cwd] : wf.bindings
     const items = z.array(SessionsItemRowSchema).parse(
       db
         .prepare(
@@ -754,7 +765,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
          ORDER BY ${orderCol} DESC NULLS LAST
          LIMIT ? OFFSET ?`,
         )
-        .all(...itemsBinds, q.limit, q.offset),
+        .all(...itemsBinds, query.limit, query.offset),
     )
     const total = CountRowSchema.parse(
       db
@@ -763,18 +774,18 @@ export function tokensRouter(db: Database): OpenAPIHono {
         )
         .get(...itemsBinds),
     ).n
-    return c.json({ items, total }, 200)
+    return context.json({ items, total }, 200)
   })
 
-  app.openapi(getByTool, (c) => {
-    const q = c.req.valid('query')
-    const err = validateWindow(q)
-    if (err) return c.json({ error: err }, 400)
-    const w = parseRangeQuery(q)
-    const wf = buildDateFilter({ column: 'e.timestamp', range: w })
-    const join = q.cwd ? 'JOIN sessions s USING (session_id)' : ''
-    const cwdClause = q.cwd ? 'AND s.cwd = ?' : ''
-    const binds = q.cwd ? [...wf.bindings, q.cwd] : wf.bindings
+  app.openapi(getByTool, (context) => {
+    const query = context.req.valid('query')
+    const err = validateWindow(query)
+    if (err) return context.json({ error: err }, 400)
+    const window = parseRangeQuery(query)
+    const wf = buildDateFilter({ column: 'e.timestamp', range: window })
+    const join = query.cwd ? 'JOIN sessions s USING (session_id)' : ''
+    const cwdClause = query.cwd ? 'AND s.cwd = ?' : ''
+    const binds = query.cwd ? [...wf.bindings, query.cwd] : wf.bindings
     // Aggregate call count and total input tokens per tool. Rows with NULL
     // input_tokens are included in call_count but not in the average.
     const rows = z.array(ByToolRowSchema).parse(
@@ -794,7 +805,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
         )
         .all(...binds),
     )
-    if (rows.length === 0) return c.json({ tools: [] }, 200)
+    if (rows.length === 0) return context.json({ tools: [] }, 200)
 
     // Single query for all tool percentile values — one round-trip instead of
     // one per tool. Results arrive pre-sorted (tool_name, v) so grouping in JS
@@ -810,16 +821,16 @@ export function tokensRouter(db: Database): OpenAPIHono {
            AND ${wf.clause} ${cwdClause}
          ORDER BY e.tool_name, v`,
         )
-        .all(...rows.map((r) => r.tool_name), ...binds),
+        .all(...rows.map((row) => row.tool_name), ...binds),
     )
 
     const valuesByTool = new Map<string, number[]>()
-    for (const { tool_name, v } of allValues) {
+    for (const { tool_name, v: value } of allValues) {
       const existing = valuesByTool.get(tool_name)
       if (existing) {
-        existing.push(v)
+        existing.push(value)
       } else {
-        valuesByTool.set(tool_name, [v])
+        valuesByTool.set(tool_name, [value])
       }
     }
 
@@ -843,24 +854,24 @@ export function tokensRouter(db: Database): OpenAPIHono {
         p95_input_tokens: pickPercentile(values, 0.95),
       }
     })
-    return c.json({ tools }, 200)
+    return context.json({ tools }, 200)
   })
 
-  app.openapi(getSummary, (c) => {
-    const q = c.req.valid('query')
-    const w = parseRangeQuery(q)
-    const points = queryTimeline(db, w, q.cwd)
+  app.openapi(getSummary, (context) => {
+    const query = context.req.valid('query')
+    const window = parseRangeQuery(query)
+    const points = queryTimeline(db, window, query.cwd)
     let input = 0,
       output = 0,
       cacheRead = 0,
       cacheCreate = 0,
       cost = 0
-    for (const p of points) {
-      input += p.input ?? 0
-      output += p.output ?? 0
-      cacheRead += p.cache_read ?? 0
-      cacheCreate += p.cache_create ?? 0
-      cost += p.cost_usd ?? 0
+    for (const point of points) {
+      input += point.input ?? 0
+      output += point.output ?? 0
+      cacheRead += point.cache_read ?? 0
+      cacheCreate += point.cache_create ?? 0
+      cost += point.cost_usd ?? 0
     }
     const total = input + output + cacheRead + cacheCreate
     const effective = input + output + cacheCreate
@@ -869,33 +880,37 @@ export function tokensRouter(db: Database): OpenAPIHono {
     // honest about what it measures: the fraction of tokens served from
     // cache. The previous "savings_pct" framing was misleading.
     const cacheReadShare = total > 0 ? cacheRead / total : null
-    const peak = queryPeakBurn(db, w, q.cwd)
+    const peak = queryPeakBurn(db, window, query.cwd)
 
     // Previous period: same width shifted back by windowSeconds. Only computed
     // for bounded ranges (fromIso/toIso non-null). The 'all' preset returns
     // null for previous_period since there is no prior equivalent window.
     let previousPeriod = null
-    if (w.fromIso !== null && w.toIso !== null && w.windowSeconds > 0) {
-      const prevToMs = Date.parse(w.fromIso)
-      const prevFromMs = prevToMs - w.windowSeconds * 1000
+    if (
+      window.fromIso !== null &&
+      window.toIso !== null &&
+      window.windowSeconds > 0
+    ) {
+      const prevToMs = Date.parse(window.fromIso)
+      const prevFromMs = prevToMs - window.windowSeconds * 1000
       const prevRange: ResolvedRange = {
         fromIso: new Date(prevFromMs).toISOString(),
-        toIso: w.fromIso,
-        bucket: w.bucket,
-        windowSeconds: w.windowSeconds,
+        toIso: window.fromIso,
+        bucket: window.bucket,
+        windowSeconds: window.windowSeconds,
       }
-      const prevPoints = queryTimeline(db, prevRange, q.cwd)
+      const prevPoints = queryTimeline(db, prevRange, query.cwd)
       let prevInput = 0,
         prevOutput = 0,
         prevCacheRead = 0,
         prevCacheCreate = 0,
         prevCost = 0
-      for (const p of prevPoints) {
-        prevInput += p.input ?? 0
-        prevOutput += p.output ?? 0
-        prevCacheRead += p.cache_read ?? 0
-        prevCacheCreate += p.cache_create ?? 0
-        prevCost += p.cost_usd ?? 0
+      for (const point of prevPoints) {
+        prevInput += point.input ?? 0
+        prevOutput += point.output ?? 0
+        prevCacheRead += point.cache_read ?? 0
+        prevCacheCreate += point.cache_create ?? 0
+        prevCost += point.cost_usd ?? 0
       }
       const prevTotal = prevInput + prevOutput + prevCacheRead + prevCacheCreate
       const prevEffective = prevInput + prevOutput + prevCacheCreate
@@ -909,7 +924,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
       }
     }
 
-    return c.json(
+    return context.json(
       {
         total_tokens: total,
         effective_tokens: effective,

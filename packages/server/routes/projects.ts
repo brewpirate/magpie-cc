@@ -8,7 +8,7 @@ import {
 } from '@helios/core/fs'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { createHash } from 'node:crypto'
-import { join, resolve, sep } from 'node:path'
+import { join, resolve, sep as pathSeparator } from 'node:path'
 import { z } from 'zod'
 import { config } from '../config'
 import { dateFilterFor, type Range } from '../lib/daybucket'
@@ -31,10 +31,10 @@ function projectMemoryBackupDir(cwd: string): string {
 }
 
 /** Returns resolved path only if filename passes the safe-filename check and stays within dir. */
-function safeMemoryPath(dir: string, filename: string): string | null {
+function safeMemoryPath(directory: string, filename: string): string | null {
   if (!SAFE_MEMORY_FILENAME_RE.test(filename)) return null
-  const candidate = resolve(dir, filename)
-  if (!candidate.startsWith(resolve(dir) + sep)) return null
+  const candidate = resolve(directory, filename)
+  if (!candidate.startsWith(resolve(directory) + pathSeparator)) return null
   return candidate
 }
 
@@ -142,13 +142,16 @@ const MemoryPatchBodySchema = z.object({
 })
 
 /**
- * Pick the value at fractional position `p` from a sorted array. Returns
+ * Pick the value at fractional position `fraction` from a sorted array. Returns
  * `null` for empty input. Mirrors the same helper in `tool-latency.ts`.
  */
-function percentile(sortedValues: readonly number[], p: number): number | null {
+function percentile(
+  sortedValues: readonly number[],
+  fraction: number,
+): number | null {
   if (sortedValues.length === 0) return null
   const index = Math.min(
-    Math.floor(sortedValues.length * p),
+    Math.floor(sortedValues.length * fraction),
     sortedValues.length - 1,
   )
   return sortedValues[index] ?? null
@@ -333,9 +336,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   // GET /api/projects?range=&sort=
-  app.get('/', (c) => {
-    const range = parseProjectRange(c.req.query('range'))
-    const sortKey = parseSortKey(c.req.query('sort'))
+  app.get('/', (context) => {
+    const range = parseProjectRange(context.req.query('range'))
+    const sortKey = parseSortKey(context.req.query('sort'))
     const sortColumn = SORT_COLUMN_MAP[sortKey]
     const dateFilter = sessionDateFilter(range)
 
@@ -371,15 +374,16 @@ export function projectsRouter(db: Database): OpenAPIHono {
       is_active: row.is_active === 1,
     }))
 
-    return c.json({ projects })
+    return context.json({ projects })
   })
 
   // GET /api/projects/:hash?range=
-  app.get('/:hash', (c) => {
-    const hash = c.req.param('hash')
-    const range = parseProjectRange(c.req.query('range'))
+  app.get('/:hash', (context) => {
+    const hash = context.req.param('hash')
+    const range = parseProjectRange(context.req.query('range'))
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
@@ -417,7 +421,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
 
     const displayCwd = cwd === null ? '(no cwd)' : cwd
 
-    return c.json({
+    return context.json({
       hash,
       display_cwd: displayCwd,
       raw_cwd: cwd,
@@ -427,11 +431,12 @@ export function projectsRouter(db: Database): OpenAPIHono {
   })
 
   // GET /api/projects/:hash/timeline?range=
-  app.get('/:hash/timeline', (c) => {
-    const hash = c.req.param('hash')
-    const range = parseProjectRange(c.req.query('range'))
+  app.get('/:hash/timeline', (context) => {
+    const hash = context.req.param('hash')
+    const range = parseProjectRange(context.req.query('range'))
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
@@ -455,15 +460,16 @@ export function projectsRouter(db: Database): OpenAPIHono {
         .all(...cwdBindings),
     )
 
-    return c.json({ daily })
+    return context.json({ daily })
   })
 
   // GET /api/projects/:hash/tools?range=
-  app.get('/:hash/tools', (c) => {
-    const hash = c.req.param('hash')
-    const range = parseProjectRange(c.req.query('range'))
+  app.get('/:hash/tools', (context) => {
+    const hash = context.req.param('hash')
+    const range = parseProjectRange(context.req.query('range'))
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
@@ -521,15 +527,16 @@ export function projectsRouter(db: Database): OpenAPIHono {
       error_rate: tool.call_count > 0 ? tool.error_count / tool.call_count : 0,
     }))
 
-    return c.json({ tools })
+    return context.json({ tools })
   })
 
   // GET /api/projects/:hash/models?range=
-  app.get('/:hash/models', (c) => {
-    const hash = c.req.param('hash')
-    const range = parseProjectRange(c.req.query('range'))
+  app.get('/:hash/models', (context) => {
+    const hash = context.req.param('hash')
+    const range = parseProjectRange(context.req.query('range'))
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
@@ -551,15 +558,16 @@ export function projectsRouter(db: Database): OpenAPIHono {
         .all(...cwdBindings),
     )
 
-    return c.json({ models })
+    return context.json({ models })
   })
 
   // GET /api/projects/:hash/cache?range=
-  app.get('/:hash/cache', (c) => {
-    const hash = c.req.param('hash')
-    const range = parseProjectRange(c.req.query('range'))
+  app.get('/:hash/cache', (context) => {
+    const hash = context.req.param('hash')
+    const range = parseProjectRange(context.req.query('range'))
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
@@ -609,24 +617,30 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const overallHitRate =
       overallTotal > 0 ? overallCacheRead / overallTotal : 0
 
-    return c.json({ daily, overall_hit_rate: overallHitRate })
+    return context.json({ daily, overall_hit_rate: overallHitRate })
   })
 
   // GET /api/projects/:hash/sessions?page=&limit=
-  app.get('/:hash/sessions', (c) => {
-    const hash = c.req.param('hash')
-    const page = Math.max(1, parseInt(c.req.query('page') ?? '1', 10) || 1)
+  app.get('/:hash/sessions', (context) => {
+    const hash = context.req.param('hash')
+    const page = Math.max(
+      1,
+      parseInt(context.req.query('page') ?? '1', 10) || 1,
+    )
     const limit = Math.min(
       200,
       Math.max(
         1,
-        parseInt(c.req.query('limit') ?? String(PROJECT_SESSIONS_LIMIT), 10) ||
-          PROJECT_SESSIONS_LIMIT,
+        parseInt(
+          context.req.query('limit') ?? String(PROJECT_SESSIONS_LIMIT),
+          10,
+        ) || PROJECT_SESSIONS_LIMIT,
       ),
     )
-    const range = parseProjectRange(c.req.query('range'))
+    const range = parseProjectRange(context.req.query('range'))
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
@@ -651,17 +665,18 @@ export function projectsRouter(db: Database): OpenAPIHono {
       )
       .all(...cwdBindings, limit, offset)
 
-    return c.json({ total, page, limit, sessions })
+    return context.json({ total, page, limit, sessions })
   })
 
   // GET /api/projects/:hash/token-trend?range=
   // Daily avg effective_tokens per session — proxy for session complexity growth.
   // cost_usd is zeroed in this schema version, so tokens are the meaningful signal.
-  app.get('/:hash/token-trend', (c) => {
-    const hash = c.req.param('hash')
-    const range = parseProjectRange(c.req.query('range'))
+  app.get('/:hash/token-trend', (context) => {
+    const hash = context.req.param('hash')
+    const range = parseProjectRange(context.req.query('range'))
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
@@ -699,17 +714,18 @@ export function projectsRouter(db: Database): OpenAPIHono {
           }
         : { avg_tokens: 0, max_tokens: 0 }
 
-    return c.json({ daily, overall })
+    return context.json({ daily, overall })
   })
 
   // GET /api/projects/:hash/tool-errors?range=
   // Tools ranked by error count — separate from /tools which ranks by call volume.
   // Uses HAVING to preserve the full denominator for accurate error_rate.
-  app.get('/:hash/tool-errors', (c) => {
-    const hash = c.req.param('hash')
-    const range = parseProjectRange(c.req.query('range'))
+  app.get('/:hash/tool-errors', (context) => {
+    const hash = context.req.param('hash')
+    const range = parseProjectRange(context.req.query('range'))
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
@@ -738,16 +754,17 @@ export function projectsRouter(db: Database): OpenAPIHono {
         .all(...cwdBindings),
     )
 
-    return c.json({ tools })
+    return context.json({ tools })
   })
 
   // GET /api/projects/:hash/subagents?range=
   // Subagent usage breakdown by agent_type, joined via parent_session_id.
-  app.get('/:hash/subagents', (c) => {
-    const hash = c.req.param('hash')
-    const range = parseProjectRange(c.req.query('range'))
+  app.get('/:hash/subagents', (context) => {
+    const hash = context.req.param('hash')
+    const range = parseProjectRange(context.req.query('range'))
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
     const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
@@ -778,7 +795,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const totalCount = byType.reduce((sum, row) => sum + row.count, 0)
     const totalTokens = byType.reduce((sum, row) => sum + row.total_tokens, 0)
 
-    return c.json({
+    return context.json({
       by_type: byType,
       total_count: totalCount,
       total_tokens: totalTokens,
@@ -790,12 +807,13 @@ export function projectsRouter(db: Database): OpenAPIHono {
   // doesn't swallow the literal string "audit" as a filename param.
 
   // GET /api/projects/:hash/memory — list active + backup files
-  app.get('/:hash/memory', async (c) => {
-    const hash = c.req.param('hash')
+  app.get('/:hash/memory', async (context) => {
+    const hash = context.req.param('hash')
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
     if (resolved.cwd === null)
-      return c.json(
+      return context.json(
         { error: 'memory not available for uncategorized sessions' },
         404,
       )
@@ -805,7 +823,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const backupDir = projectMemoryBackupDir(cwd)
 
     const readDir = async (
-      dir: string,
+      directory: string,
       enabled: boolean,
     ): Promise<
       Array<{
@@ -816,14 +834,14 @@ export function projectsRouter(db: Database): OpenAPIHono {
         enabled: boolean
       }>
     > => {
-      if (!(await exists(dir))) return []
+      if (!(await exists(directory))) return []
       const files: string[] = []
-      for await (const file of globFiles(dir, '*.md')) {
+      for await (const file of globFiles(directory, '*.md')) {
         if (file !== 'MEMORY.md') files.push(file)
       }
       return Promise.all(
         files.map(async (file) => {
-          const content = await Bun.file(join(dir, file)).text()
+          const content = await Bun.file(join(directory, file)).text()
           const { name, description, type } = parseMemoryFrontmatter(content)
           return { filename: file, name, description, type, enabled }
         }),
@@ -835,16 +853,17 @@ export function projectsRouter(db: Database): OpenAPIHono {
       readDir(backupDir, false),
     ])
 
-    return c.json({ items: [...activeItems, ...backupItems] })
+    return context.json({ items: [...activeItems, ...backupItems] })
   })
 
   // GET /api/projects/:hash/memory/audit — diff active files vs MEMORY.md
-  app.get('/:hash/memory/audit', async (c) => {
-    const hash = c.req.param('hash')
+  app.get('/:hash/memory/audit', async (context) => {
+    const hash = context.req.param('hash')
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
     if (resolved.cwd === null)
-      return c.json(
+      return context.json(
         { error: 'memory not available for uncategorized sessions' },
         404,
       )
@@ -852,7 +871,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const memoryDir = projectMemoryDir(resolved.cwd)
 
     if (!(await exists(memoryDir))) {
-      return c.json({ missing: [], extra: [], ok: true })
+      return context.json({ missing: [], extra: [], ok: true })
     }
 
     const activeFiles = new Set<string>()
@@ -872,7 +891,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const missing = [...activeFiles].filter((file) => !indexedFiles.has(file))
     const extra = [...indexedFiles].filter((file) => !activeFiles.has(file))
 
-    return c.json({
+    return context.json({
       missing,
       extra,
       ok: missing.length === 0 && extra.length === 0,
@@ -880,12 +899,13 @@ export function projectsRouter(db: Database): OpenAPIHono {
   })
 
   // POST /api/projects/:hash/memory/audit/fix — repair MEMORY.md
-  app.post('/:hash/memory/audit/fix', async (c) => {
-    const hash = c.req.param('hash')
+  app.post('/:hash/memory/audit/fix', async (context) => {
+    const hash = context.req.param('hash')
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
     if (resolved.cwd === null)
-      return c.json(
+      return context.json(
         { error: 'memory not available for uncategorized sessions' },
         404,
       )
@@ -893,17 +913,18 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const memoryDir = projectMemoryDir(resolved.cwd)
     await ensureDir(memoryDir)
     await regenerateMemoryIndex(memoryDir)
-    return c.json({ ok: true })
+    return context.json({ ok: true })
   })
 
   // GET /api/projects/:hash/memory/:filename — single item with body
-  app.get('/:hash/memory/:filename', async (c) => {
-    const hash = c.req.param('hash')
-    const filename = c.req.param('filename')
+  app.get('/:hash/memory/:filename', async (context) => {
+    const hash = context.req.param('hash')
+    const filename = context.req.param('filename')
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
     if (resolved.cwd === null)
-      return c.json(
+      return context.json(
         { error: 'memory not available for uncategorized sessions' },
         404,
       )
@@ -916,7 +937,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const activePath = safeMemoryPath(memoryDir, filename)
     const backupPath = safeMemoryPath(backupDir, filename)
     if (!(activePath && backupPath))
-      return c.json({ error: 'invalid filename' }, 400)
+      return context.json({ error: 'invalid filename' }, 400)
 
     let content: string
     let enabled: boolean
@@ -927,27 +948,29 @@ export function projectsRouter(db: Database): OpenAPIHono {
       content = await Bun.file(backupPath).text()
       enabled = false
     } else {
-      return c.json({ error: 'memory file not found' }, 404)
+      return context.json({ error: 'memory file not found' }, 404)
     }
 
     const { name, description, type } = parseMemoryFrontmatter(content)
     const body = parseMemoryBody(content)
-    return c.json({ filename, name, description, type, enabled, body })
+    return context.json({ filename, name, description, type, enabled, body })
   })
 
   // POST /api/projects/:hash/memory — create new memory file
-  app.post('/:hash/memory', async (c) => {
-    const hash = c.req.param('hash')
+  app.post('/:hash/memory', async (context) => {
+    const hash = context.req.param('hash')
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
     if (resolved.cwd === null)
-      return c.json(
+      return context.json(
         { error: 'memory not available for uncategorized sessions' },
         404,
       )
 
-    const parsed = MemoryCreateBodySchema.safeParse(await c.req.json())
-    if (!parsed.success) return c.json({ error: parsed.error.message }, 400)
+    const parsed = MemoryCreateBodySchema.safeParse(await context.req.json())
+    if (!parsed.success)
+      return context.json({ error: parsed.error.message }, 400)
     const { name, description, type, body: bodyText } = parsed.data
 
     const memoryDir = projectMemoryDir(resolved.cwd)
@@ -973,17 +996,18 @@ export function projectsRouter(db: Database): OpenAPIHono {
     renameFileSync(tmpPath, filePath)
     await regenerateMemoryIndex(memoryDir)
 
-    return c.json({ filename, ok: true }, 201)
+    return context.json({ filename, ok: true }, 201)
   })
 
   // PATCH /api/projects/:hash/memory/:filename — update a memory file
-  app.patch('/:hash/memory/:filename', async (c) => {
-    const hash = c.req.param('hash')
-    const filename = c.req.param('filename')
+  app.patch('/:hash/memory/:filename', async (context) => {
+    const hash = context.req.param('hash')
+    const filename = context.req.param('filename')
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
     if (resolved.cwd === null)
-      return c.json(
+      return context.json(
         { error: 'memory not available for uncategorized sessions' },
         404,
       )
@@ -995,7 +1019,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const activePath = safeMemoryPath(memoryDir, filename)
     const backupPath = safeMemoryPath(backupDir, filename)
     if (!(activePath && backupPath))
-      return c.json({ error: 'invalid filename' }, 400)
+      return context.json({ error: 'invalid filename' }, 400)
 
     let filePath: string
     let isActive: boolean
@@ -1006,16 +1030,18 @@ export function projectsRouter(db: Database): OpenAPIHono {
       filePath = backupPath
       isActive = false
     } else {
-      return c.json({ error: 'memory file not found' }, 404)
+      return context.json({ error: 'memory file not found' }, 404)
     }
 
     const existing = await Bun.file(filePath).text()
     const current = parseMemoryFrontmatter(existing)
     const currentBody = parseMemoryBody(existing)
 
-    const patchParsed = MemoryPatchBodySchema.safeParse(await c.req.json())
+    const patchParsed = MemoryPatchBodySchema.safeParse(
+      await context.req.json(),
+    )
     if (!patchParsed.success)
-      return c.json({ error: patchParsed.error.message }, 400)
+      return context.json({ error: patchParsed.error.message }, 400)
     const patch = patchParsed.data
 
     const fileContent = serializeMemoryFile({
@@ -1032,17 +1058,18 @@ export function projectsRouter(db: Database): OpenAPIHono {
     // Only regenerate index when updating an active file (name/description may have changed)
     if (isActive) await regenerateMemoryIndex(memoryDir)
 
-    return c.json({ ok: true })
+    return context.json({ ok: true })
   })
 
   // DELETE /api/projects/:hash/memory/:filename — permanently delete
-  app.delete('/:hash/memory/:filename', async (c) => {
-    const hash = c.req.param('hash')
-    const filename = c.req.param('filename')
+  app.delete('/:hash/memory/:filename', async (context) => {
+    const hash = context.req.param('hash')
+    const filename = context.req.param('filename')
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
     if (resolved.cwd === null)
-      return c.json(
+      return context.json(
         { error: 'memory not available for uncategorized sessions' },
         404,
       )
@@ -1054,7 +1081,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const activePath = safeMemoryPath(memoryDir, filename)
     const backupPath = safeMemoryPath(backupDir, filename)
     if (!(activePath && backupPath))
-      return c.json({ error: 'invalid filename' }, 400)
+      return context.json({ error: 'invalid filename' }, 400)
 
     if (await exists(activePath)) {
       await unlink(activePath)
@@ -1062,20 +1089,21 @@ export function projectsRouter(db: Database): OpenAPIHono {
     } else if (await exists(backupPath)) {
       await unlink(backupPath)
     } else {
-      return c.json({ error: 'memory file not found' }, 404)
+      return context.json({ error: 'memory file not found' }, 404)
     }
 
-    return c.json({ ok: true })
+    return context.json({ ok: true })
   })
 
   // POST /api/projects/:hash/memory/:filename/disable — move active → backup
-  app.post('/:hash/memory/:filename/disable', async (c) => {
-    const hash = c.req.param('hash')
-    const filename = c.req.param('filename')
+  app.post('/:hash/memory/:filename/disable', async (context) => {
+    const hash = context.req.param('hash')
+    const filename = context.req.param('filename')
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
     if (resolved.cwd === null)
-      return c.json(
+      return context.json(
         { error: 'memory not available for uncategorized sessions' },
         404,
       )
@@ -1087,25 +1115,26 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const activePath = safeMemoryPath(memoryDir, filename)
     const backupPath = safeMemoryPath(backupDir, filename)
     if (!(activePath && backupPath))
-      return c.json({ error: 'invalid filename' }, 400)
+      return context.json({ error: 'invalid filename' }, 400)
     if (!(await exists(activePath)))
-      return c.json({ error: 'memory file not found' }, 404)
+      return context.json({ error: 'memory file not found' }, 404)
 
     await ensureDir(backupDir)
     renameFileSync(activePath, backupPath)
     await regenerateMemoryIndex(memoryDir)
 
-    return c.json({ ok: true })
+    return context.json({ ok: true })
   })
 
   // POST /api/projects/:hash/memory/:filename/enable — move backup → active
-  app.post('/:hash/memory/:filename/enable', async (c) => {
-    const hash = c.req.param('hash')
-    const filename = c.req.param('filename')
+  app.post('/:hash/memory/:filename/enable', async (context) => {
+    const hash = context.req.param('hash')
+    const filename = context.req.param('filename')
     const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found) return c.json({ error: 'project not found' }, 404)
+    if (!resolved.found)
+      return context.json({ error: 'project not found' }, 404)
     if (resolved.cwd === null)
-      return c.json(
+      return context.json(
         { error: 'memory not available for uncategorized sessions' },
         404,
       )
@@ -1117,15 +1146,15 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const activePath = safeMemoryPath(memoryDir, filename)
     const backupPath = safeMemoryPath(backupDir, filename)
     if (!(activePath && backupPath))
-      return c.json({ error: 'invalid filename' }, 400)
+      return context.json({ error: 'invalid filename' }, 400)
     if (!(await exists(backupPath)))
-      return c.json({ error: 'memory file not found in backup' }, 404)
+      return context.json({ error: 'memory file not found in backup' }, 404)
 
     await ensureDir(memoryDir)
     renameFileSync(backupPath, activePath)
     await regenerateMemoryIndex(memoryDir)
 
-    return c.json({ ok: true })
+    return context.json({ ok: true })
   })
 
   return app
