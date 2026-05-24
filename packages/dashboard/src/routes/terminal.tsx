@@ -2,6 +2,7 @@ import { createFileRoute } from '@tanstack/react-router'
 import { ClipboardAddon } from '@xterm/addon-clipboard'
 import { FitAddon } from '@xterm/addon-fit'
 import { Terminal } from '@xterm/xterm'
+import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SessionStatsBar } from '@/components/terminal/SessionStatsBar'
 import { cn } from '@/components/ui/utils'
@@ -19,8 +20,8 @@ import {
   terminalSessionId,
   terminalTabs,
 } from '@/lib/storage-keys'
-import { TOTP_CODE_PATTERN } from '@/lib/totp'
 import { DEFAULT_THEME, TERMINAL_THEMES } from '@/lib/terminal-themes'
+import { TOTP_CODE_PATTERN } from '@/lib/totp'
 import '@xterm/xterm/css/xterm.css'
 import '@/css/terminal.css'
 
@@ -90,7 +91,7 @@ function TotpModal(props: {
   error?: string
   onSubmit: (code: string) => void
   onCancel: () => void
-}) {
+}): React.ReactElement {
   const { error, onSubmit, onCancel } = props
   const [code, setCode] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -98,8 +99,8 @@ function TotpModal(props: {
     inputRef.current?.focus()
   }, [])
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault()
+  function submit(event: React.FormEvent): void {
+    event.preventDefault()
     if (TOTP_CODE_PATTERN.test(code)) onSubmit(code)
   }
 
@@ -127,7 +128,9 @@ function TotpModal(props: {
           pattern="\d{6}"
           maxLength={6}
           value={code}
-          onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+            setCode(event.target.value.replace(/\D/g, ''))
+          }
           placeholder="123456"
           className="rounded border border-[#2a2a3d] bg-[#0a0a0f] px-3 py-2 text-center font-mono text-[#e8e8f0] text-sm tracking-widest focus:border-[#4d7cff] focus:outline-none"
         />
@@ -157,7 +160,7 @@ function ConnButton(props: {
   state: 'idle' | 'connecting' | 'connected' | 'disconnected'
   onConnect: () => void
   onDisconnect: () => void
-}) {
+}): React.ReactElement {
   const { state, onConnect, onDisconnect } = props
   if (state === 'connecting') {
     return (
@@ -195,7 +198,7 @@ function TabStrip(props: {
   onSelect: (id: string) => void
   onCreate: () => void
   onClose: (id: string) => void
-}) {
+}): React.ReactElement {
   const { tabs, activeTabId, onSelect, onCreate, onClose } = props
   return (
     <div className="flex items-center gap-1 overflow-x-auto border-[#2a2a3d] border-b bg-[#0a0a0f] px-3 py-1 font-mono text-xs">
@@ -215,7 +218,7 @@ function TabStrip(props: {
           >
             <button
               type="button"
-              onClick={() => onSelect(tab.id)}
+              onClick={(): void => onSelect(tab.id)}
               className="max-w-56 truncate text-left"
               title={tab.cwd.length > 0 ? tab.cwd : `Terminal ${index + 1}`}
             >
@@ -224,8 +227,8 @@ function TabStrip(props: {
             {tabs.length > 1 && (
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation()
+                onClick={(event: React.MouseEvent): void => {
+                  event.stopPropagation()
                   onClose(tab.id)
                 }}
                 className="text-[#5a5a70] transition-colors hover:text-[#ef4444]"
@@ -251,7 +254,7 @@ function TabStrip(props: {
   )
 }
 
-function TerminalPage() {
+function TerminalPage(): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null)
   const wsRef = useRef<WebSocket | null>(null)
   const { cmd } = Route.useSearch()
@@ -399,7 +402,7 @@ function TerminalPage() {
     // (fit→term.resize→container reflow→observer), and proposeDimensions lets
     // us skip no-op resizes that still trigger viewport refreshes.
     let rafId = 0
-    const safeFit = () => {
+    const safeFit = (): void => {
       if (el.clientWidth === 0 || el.clientHeight === 0) return
       try {
         const proposed = fit.proposeDimensions()
@@ -423,7 +426,7 @@ function TerminalPage() {
     )
     term.focus()
 
-    return () => {
+    return (): void => {
       resizeObserver.disconnect()
       cancelAnimationFrame(rafId)
       termRef.current = null
@@ -506,7 +509,7 @@ function TerminalPage() {
       }
     })
 
-    return () => {
+    return (): void => {
       onData.dispose()
       onResize.dispose()
       try {
@@ -578,7 +581,7 @@ function TerminalPage() {
         <TotpModal
           error={totpModal.error}
           onSubmit={submitTotp}
-          onCancel={() => setTotpModal({ open: false })}
+          onCancel={(): void => setTotpModal({ open: false })}
         />
       )}
       <div className="flex items-center justify-between gap-3 border-[#2a2a3d] border-b px-4 py-2 font-mono text-[#8888a0] text-xs">
@@ -599,7 +602,9 @@ function TerminalPage() {
             <span className="text-[#5a5a70]">start claude in:</span>
             <select
               value={activeTab.cwd}
-              onChange={(e) => sendCdToProject(e.target.value)}
+              onChange={(event: React.ChangeEvent<HTMLSelectElement>): void =>
+                sendCdToProject(event.target.value)
+              }
               className="min-w-[260px] cursor-pointer rounded border border-[#2a2a3d] bg-[#12121a] px-2 py-1 font-mono text-[#e8e8f0] text-xs hover:border-[#3d3d5c] focus:border-[#4d7cff] focus:outline-none disabled:opacity-50"
               disabled={projects.length === 0}
               title={connState !== 'connected' ? '(picking will connect)' : ''}
@@ -618,7 +623,9 @@ function TerminalPage() {
             <span className="text-[#5a5a70]">theme:</span>
             <select
               value={themeName}
-              onChange={(e) => setThemeName(e.target.value)}
+              onChange={(event: React.ChangeEvent<HTMLSelectElement>): void =>
+                setThemeName(event.target.value)
+              }
               className="cursor-pointer rounded border border-[#2a2a3d] bg-[#12121a] px-2 py-1 font-mono text-[#e8e8f0] text-xs hover:border-[#3d3d5c] focus:border-[#4d7cff] focus:outline-none"
             >
               {Object.keys(TERMINAL_THEMES).map((name) => (
@@ -660,7 +667,9 @@ function TerminalPage() {
             label={tab.cwd.length > 0 ? shortCwd(tab.cwd) : undefined}
             isActive={tab.id === activeTab.id}
             onClick={
-              tab.id === activeTab.id ? undefined : () => selectTab(tab.id)
+              tab.id === activeTab.id
+                ? undefined
+                : (): void => selectTab(tab.id)
             }
           />
         ))}
