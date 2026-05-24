@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSessionsByProject } from '@/hooks/useQueries'
@@ -8,7 +9,11 @@ type Range = 'today' | '24h' | '7d' | '30d'
 /**
  * Horizontal bar chart of token usage by project directory.
  */
-export function ProjectBreakdownCard({ range }: { range: Range }) {
+export function ProjectBreakdownCard({
+  range,
+}: {
+  range: Range
+}): React.ReactElement {
   const { data, isLoading } = useSessionsByProject(range)
   if (isLoading) return <SkeletonCard />
   const projects = (data?.projects ?? []) as Array<{

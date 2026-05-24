@@ -1,3 +1,4 @@
+import type React from 'react'
 import {
   Bar,
   BarChart,
@@ -47,7 +48,7 @@ function ChartTooltipContent({
   active?: boolean
   payload?: Array<{ name?: string; value?: number; dataKey?: string }>
   label?: string
-}) {
+}): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
   const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
   return (
@@ -92,7 +93,11 @@ function ChartTooltipContent({
  * Stacked bar chart of daily cost broken down by session outcome, plus a
  * legend with per-outcome cost, session count, and share of total.
  */
-export function CostByOutcomeCard({ range }: { range: Range }) {
+export function CostByOutcomeCard({
+  range,
+}: {
+  range: Range
+}): React.ReactElement {
   const { data, isLoading } = useCostByOutcome(range)
   if (isLoading) return <SkeletonCard />
   const daily = data?.daily ?? []
@@ -159,7 +164,9 @@ export function CostByOutcomeCard({ range }: { range: Range }) {
                   tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                   axisLine={false}
                   tickLine={false}
-                  tickFormatter={(value) => formatCost(Number(value), 2)}
+                  tickFormatter={(value: number | string): string =>
+                    formatCost(Number(value), 2)
+                  }
                   width={48}
                 />
                 <Tooltip

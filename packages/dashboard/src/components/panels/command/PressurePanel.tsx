@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Card } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import {
@@ -78,7 +79,13 @@ function statusTone(status: string | null): string {
   return 'border-border bg-muted/40 text-muted-foreground'
 }
 
-function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
+function ApiErrorRowView({
+  row,
+  zebra,
+}: {
+  row: ApiErrorRow
+  zebra: boolean
+}): React.ReactElement {
   const label = cleanLabel(row.error_message, row.event_name)
   const model = shortModel(row.model)
   const session = row.session_id ? shortId(row.session_id) : null
@@ -162,11 +169,11 @@ function ApiErrorRowView({ row, zebra }: { row: ApiErrorRow; zebra: boolean }) {
 
 type Tone = 'neutral' | 'warn' | 'alert'
 
-const TONE_CLASS = {
+const TONE_CLASS: Record<Tone, string> = {
   neutral: 'text-foreground',
   warn: 'text-status-amber',
   alert: 'text-status-red',
-} as const satisfies Record<Tone, string>
+}
 
 function StatTile({
   label,
@@ -178,7 +185,7 @@ function StatTile({
   value: number | string
   hint?: string
   tone?: Tone
-}) {
+}): React.ReactElement {
   const toneClass = TONE_CLASS[tone]
   return (
     <div className="rounded-card border border-border bg-muted/30 px-4 py-3">
@@ -197,7 +204,7 @@ function StatTile({
  * Shows retry exhaustion counts, compaction events, recent API errors,
  * and sessions that hit the compaction cliff multiple times.
  */
-export function PressurePanel({ range }: { range: Range }) {
+export function PressurePanel({ range }: { range: Range }): React.ReactElement {
   const { data: pressure, isLoading } = usePressure()
   const { data: cliffData } = useCompactionCliff(range)
   if (isLoading) return <SkeletonCard />

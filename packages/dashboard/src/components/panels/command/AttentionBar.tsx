@@ -1,7 +1,8 @@
 import { AlertTriangle } from 'lucide-react'
+import type React from 'react'
 import { useAttention } from '@/hooks/useQueries'
 
-export function AttentionBar() {
+export function AttentionBar(): React.ReactElement | null {
   const { data } = useAttention()
   if (!data || data.all_clear) return null
   return (

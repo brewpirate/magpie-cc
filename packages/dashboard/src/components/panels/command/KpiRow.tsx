@@ -1,9 +1,10 @@
+import type React from 'react'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Tile } from '@/components/ui/Tile'
 import { useSummary } from '@/hooks/useQueries'
 import { fmtK } from '@/lib/format'
 
-export function KpiRow() {
+export function KpiRow(): React.ReactElement | null {
   const { data, isLoading } = useSummary()
   if (isLoading)
     return (
