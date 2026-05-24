@@ -74,7 +74,7 @@
         "useSortedClasses": "error",
         "noFloatingPromises": "error",
         "useExhaustiveSwitchCases": "error",
-        "useExplicitType": "warn"
+        "useExplicitType": "error"
       },
       "performance": {
         "noReExportAll": "error"

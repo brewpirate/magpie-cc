@@ -5,6 +5,12 @@ type SetFilterBar = (content: React.ReactNode) => void
 
 const FilterBarContext = createContext<SetFilterBar>(() => {})
 
+/**
+ * Provides the page-level filter-bar slot. Pages call the context setter to
+ * inject filter controls that render in a shared bar above their content; the
+ * slot collapses to nothing when no page has set any, so routes that don't
+ * filter add no chrome.
+ */
 export function FilterBarProvider({
   children,
 }: {
