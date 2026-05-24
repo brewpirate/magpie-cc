@@ -1,7 +1,8 @@
+import type React from 'react'
 import { Link } from '@tanstack/react-router'
 import { useTokensSessions } from '@/hooks/useQueries'
-import { fmtTokens, splitCwd } from '@/lib/format'
 import type { TokensSessionRow } from '@/lib/api'
+import { fmtTokens, splitCwd } from '@/lib/format'
 
 /** Penalty weights when computing the clean-run score. */
 const COMPACTION_PENALTY = 3
@@ -30,7 +31,9 @@ export interface CleanRunTileProps {
  * effective tokens with minimum compactions and errors. Surfaces sessions
  * that did substantial work without hitting context walls or making mistakes.
  */
-export function CleanRunTile({ range = '30d' }: CleanRunTileProps) {
+export function CleanRunTile({
+  range = '30d',
+}: CleanRunTileProps): React.ReactElement {
   const { data, isLoading } = useTokensSessions(
     { range },
     { limit: 50, sort: 'effective' },

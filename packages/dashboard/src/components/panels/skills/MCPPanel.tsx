@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react'
+import type React from 'react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
@@ -28,7 +29,7 @@ function ToolRow({
     maxMs: number | null
     errorRate: number
   }
-}) {
+}): React.ReactElement {
   const p95Val = tool.p95Ms ?? 0
   let p95Color = 'text-foreground'
   if (p95Val >= 10_000) p95Color = 'text-status-red'
@@ -70,7 +71,7 @@ function ServerRow({
   server: McpServer
   range: Range
   defaultOpen: boolean
-}) {
+}): React.ReactElement {
   const [open, setOpen] = useState(defaultOpen)
   const { data, isLoading } = useMcpTools({
     server: server.server,
@@ -140,7 +141,7 @@ function ServerRow({
   )
 }
 
-export function MCPPanel() {
+export function MCPPanel(): React.ReactElement {
   const [range, setRange] = useState<Range>('7d')
   const { data, isLoading } = useMcp(range)
 

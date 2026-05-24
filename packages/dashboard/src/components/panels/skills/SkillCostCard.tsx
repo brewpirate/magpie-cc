@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSkills } from '@/hooks/useQueries'
@@ -7,7 +8,7 @@ const AUTONOMY_LEVELS = ['ask', 'auto', 'deny'] as const
 /**
  * Summary card showing count of skills at each autonomy level (ask/auto/deny).
  */
-export function SkillCostCard() {
+export function SkillCostCard(): React.ReactElement {
   const { data, isLoading } = useSkills()
   if (isLoading) return <SkeletonCard />
   const skills = data?.skills ?? []

@@ -1,3 +1,4 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSkills } from '@/hooks/useQueries'
@@ -6,7 +7,7 @@ import { useSkills } from '@/hooks/useQueries'
  * Shows description coverage and trigger-phrase coverage across all skills,
  * with a warning when coverage is below 80%.
  */
-export function ContextHealthCard() {
+export function ContextHealthCard(): React.ReactElement {
   const { data, isLoading } = useSkills()
   if (isLoading) return <SkeletonCard />
   const skills = data?.skills ?? []

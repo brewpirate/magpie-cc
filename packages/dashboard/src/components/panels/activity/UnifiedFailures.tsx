@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import type React from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -9,7 +10,7 @@ import { relTime, shortCwd, shortId } from '@/lib/format'
 /**
  * Lists the 10 most recent sessions that had errors, linking to session detail.
  */
-export function UnifiedFailures() {
+export function UnifiedFailures(): React.ReactElement {
   const { data, isLoading } = useSessions({ has_errors: 'true', limit: '10' })
   const sessions = data?.sessions ?? []
 

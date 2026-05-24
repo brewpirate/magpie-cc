@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import type React from 'react'
 import { useSessions } from '@/hooks/useQueries'
 import { fmtCost, fmtTokens, splitCwd } from '@/lib/format'
 
@@ -12,7 +13,9 @@ export interface HighestTokensTileProps {
  * the window. Fetches the top 5 by `tokens_desc` and picks the first with a
  * non-zero token count so empty/errored sessions don't win by default.
  */
-export function HighestTokensTile({ range = 'all' }: HighestTokensTileProps) {
+export function HighestTokensTile({
+  range = 'all',
+}: HighestTokensTileProps): React.ReactElement {
   const { data, isLoading } = useSessions({
     sort: 'tokens_desc',
     limit: '5',
