@@ -141,17 +141,17 @@ export function assignParentToolUseIds(
   subagents: readonly SubagentRecord[],
   parentToolUses: readonly ParentToolUse[],
 ): Assignment[] {
-  const sortedSubagents = [...subagents].sort((a, b) => {
-    const aTimestamp = a.started_at
-      ? Date.parse(a.started_at)
+  const sortedSubagents = [...subagents].sort((first, second) => {
+    const firstTimestamp = first.started_at
+      ? Date.parse(first.started_at)
       : Number.POSITIVE_INFINITY
-    const bTimestamp = b.started_at
-      ? Date.parse(b.started_at)
+    const secondTimestamp = second.started_at
+      ? Date.parse(second.started_at)
       : Number.POSITIVE_INFINITY
-    return aTimestamp - bTimestamp
+    return firstTimestamp - secondTimestamp
   })
   const sortedCandidates = [...parentToolUses].sort(
-    (a, b) => Date.parse(a.ts) - Date.parse(b.ts),
+    (first, second) => Date.parse(first.ts) - Date.parse(second.ts),
   )
   const candidateTimestamps = sortedCandidates.map((candidate) =>
     Date.parse(candidate.ts),
@@ -267,43 +267,46 @@ export async function parseSubagentFile(
     cursor = nl + 1
     if (!line) continue
 
-    let obj: Record<string, unknown>
+    let eventObject: Record<string, unknown>
     try {
-      obj = JsonObjectSchema.parse(JSON.parse(line))
+      eventObject = JsonObjectSchema.parse(JSON.parse(line))
     } catch {
       continue
     }
     eventCount++
-    const ts = typeof obj.timestamp === 'string' ? obj.timestamp : undefined
-    if (ts) {
-      if (!firstTs) firstTs = ts
-      lastTs = ts
+    const timestamp =
+      typeof eventObject.timestamp === 'string'
+        ? eventObject.timestamp
+        : undefined
+    if (timestamp) {
+      if (!firstTs) firstTs = timestamp
+      lastTs = timestamp
     }
-    if (typeof obj.cwd === 'string' && !cwd) cwd = obj.cwd
+    if (typeof eventObject.cwd === 'string' && !cwd) cwd = eventObject.cwd
 
-    const msg = obj.message as Record<string, unknown> | undefined
-    if (msg) {
-      if (typeof msg.model === 'string' && !model) model = msg.model
+    const message = eventObject.message as Record<string, unknown> | undefined
+    if (message) {
+      if (typeof message.model === 'string' && !model) model = message.model
       // Capture first user text as a description fallback if .meta.json is missing
       if (
         !description &&
-        obj.type === 'user' &&
-        typeof msg.content === 'string'
+        eventObject.type === 'user' &&
+        typeof message.content === 'string'
       ) {
-        firstUserText = (msg.content as string).slice(0, 200)
+        firstUserText = (message.content as string).slice(0, 200)
       } else if (
         !description &&
-        obj.type === 'user' &&
-        Array.isArray(msg.content)
+        eventObject.type === 'user' &&
+        Array.isArray(message.content)
       ) {
-        for (const block of msg.content as Array<Record<string, unknown>>) {
+        for (const block of message.content as Array<Record<string, unknown>>) {
           if (block.type === 'text' && typeof block.text === 'string') {
             firstUserText ??= block.text.slice(0, 200)
             break
           }
         }
       }
-      const usage = msg.usage as Record<string, number> | undefined
+      const usage = message.usage as Record<string, number> | undefined
       if (usage) {
         inputTokens += usage.input_tokens ?? 0
         outputTokens += usage.output_tokens ?? 0
@@ -512,24 +515,28 @@ export async function syncSubagents(
 
   for (const [parentSessionId, files] of toParseByParent) {
     const rollups: SubagentRollup[] = []
-    for (const f of files) {
-      const r = await parseSubagentFile(f.filepath, parentSessionId, f.mtime_ms)
-      if (!r) {
+    for (const file of files) {
+      const rollup = await parseSubagentFile(
+        file.filepath,
+        parentSessionId,
+        file.mtime_ms,
+      )
+      if (!rollup) {
         skippedInvalid++
         continue
       }
-      rollups.push(r)
+      rollups.push(rollup)
     }
 
     // Sort by started_at ASC for stable assignment — newer/null-ts subagents go last.
-    rollups.sort((a, b) => {
-      const ax = a.started_at
-        ? Date.parse(a.started_at)
+    rollups.sort((first, second) => {
+      const firstTimestamp = first.started_at
+        ? Date.parse(first.started_at)
         : Number.POSITIVE_INFINITY
-      const bx = b.started_at
-        ? Date.parse(b.started_at)
+      const secondTimestamp = second.started_at
+        ? Date.parse(second.started_at)
         : Number.POSITIVE_INFINITY
-      return ax - bx
+      return firstTimestamp - secondTimestamp
     })
 
     // Compute the window across all rollups so the SQL prefilters candidate
@@ -593,29 +600,29 @@ export async function syncSubagents(
   // Single transaction for the whole batch — eliminates per-row execWrite cost.
   const writeBatch = db.transaction(() => {
     for (const item of batch) {
-      const r = item.rollup
+      const rollup = item.rollup
       try {
         stmt.run(
-          r.agent_id,
-          r.parent_session_id,
-          r.parent_tool_use_id,
-          r.agent_type,
-          r.description,
-          r.cwd,
-          r.model,
-          r.started_at,
-          r.ended_at,
-          r.input_tokens,
-          r.output_tokens,
-          r.cache_read_tokens,
-          r.cache_create_tokens,
-          r.total_tokens,
-          r.effective_tokens,
-          r.cost_usd,
-          r.duration_ms,
-          r.event_count,
-          r.jsonl_path,
-          r.file_mtime_ms,
+          rollup.agent_id,
+          rollup.parent_session_id,
+          rollup.parent_tool_use_id,
+          rollup.agent_type,
+          rollup.description,
+          rollup.cwd,
+          rollup.model,
+          rollup.started_at,
+          rollup.ended_at,
+          rollup.input_tokens,
+          rollup.output_tokens,
+          rollup.cache_read_tokens,
+          rollup.cache_create_tokens,
+          rollup.total_tokens,
+          rollup.effective_tokens,
+          rollup.cost_usd,
+          rollup.duration_ms,
+          rollup.event_count,
+          rollup.jsonl_path,
+          rollup.file_mtime_ms,
           nowIso,
         )
         upserted++
@@ -623,7 +630,7 @@ export async function syncSubagents(
         errors++
         logger.warn(
           {
-            agentId: r.agent_id,
+            agentId: rollup.agent_id,
             error: errorMessage(err),
           },
           'sync-subagents upsert failed',

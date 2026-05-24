@@ -43,11 +43,11 @@ export interface ToolLatencyResult {
  */
 function percentile(
   sortedDurations: readonly number[],
-  p: number,
+  fraction: number,
 ): number | null {
   if (sortedDurations.length === 0) return null
   const index = Math.min(
-    Math.floor(sortedDurations.length * p),
+    Math.floor(sortedDurations.length * fraction),
     sortedDurations.length - 1,
   )
   return sortedDurations[index] ?? null
@@ -87,7 +87,7 @@ export function getToolLatency(
           )
           .all(...(cwd ? [tool.tool_name, cwd] : [tool.tool_name])),
       )
-      .map((r) => r.duration_ms)
+      .map((row) => row.duration_ms)
 
     return {
       tool_name: tool.tool_name,
@@ -99,6 +99,6 @@ export function getToolLatency(
     }
   })
 
-  tools.sort((a, b) => (b.p95_ms ?? 0) - (a.p95_ms ?? 0))
+  tools.sort((first, second) => (second.p95_ms ?? 0) - (first.p95_ms ?? 0))
   return { tools }
 }

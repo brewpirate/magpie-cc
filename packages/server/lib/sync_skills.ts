@@ -33,12 +33,12 @@ async function extractDescription(mdPath: string): Promise<string | null> {
   const lines = content
     .replace(/^---[\s\S]*?---\n/, '')
     .split('\n')
-    .filter((l) => l.trim().length > 0)
+    .filter((line) => line.trim().length > 0)
   return lines[0]?.replace(/^#+\s*/, '').trim() ?? null
 }
 
 async function scanSkillsDir(
-  dir: string,
+  directory: string,
   environment: string,
 ): Promise<SkillEntry[]> {
   const entries: SkillEntry[] = []
@@ -47,10 +47,10 @@ async function scanSkillsDir(
   // here: Dirent.isDirectory() reflects the link-itself's type (false
   // for a symlink-to-dir), and the pre-migration code stat'd through
   // links via `statSync`. Per-entry `stat()` below preserves that.
-  const items = await listEntries(dir)
+  const items = await listEntries(directory)
 
   for (const item of items) {
-    const itemPath = join(dir, item.name)
+    const itemPath = join(directory, item.name)
     const itemStat = await stat(itemPath)
     if (!itemStat) continue // broken symlink, removed mid-scan, etc.
 
@@ -139,8 +139,8 @@ export async function syncSkills(db: Database): Promise<number> {
   }
 
   const all: SkillEntry[] = []
-  for (const { dir, env } of sources) {
-    all.push(...(await scanSkillsDir(dir, env)))
+  for (const { dir: directory, env } of sources) {
+    all.push(...(await scanSkillsDir(directory, env)))
   }
 
   execWrite(db, () => {
@@ -153,15 +153,15 @@ export async function syncSkills(db: Database): Promise<number> {
       INSERT INTO skills (name, environment, description, path, user_invocable, script_count, last_modified)
       VALUES (?,?,?,?,?,?,?)
     `)
-    for (const s of all) {
+    for (const skill of all) {
       stmt.run(
-        s.name,
-        s.environment,
-        s.description,
-        s.path,
-        s.userInvocable,
-        s.scriptCount,
-        s.lastModified,
+        skill.name,
+        skill.environment,
+        skill.description,
+        skill.path,
+        skill.userInvocable,
+        skill.scriptCount,
+        skill.lastModified,
       )
     }
   })

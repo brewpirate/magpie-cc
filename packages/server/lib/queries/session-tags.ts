@@ -23,7 +23,7 @@ export function attachTagsToSessions<T extends { session_id: string }>(
   rows: T[],
 ): (T & { tags: Tag[] })[] {
   if (rows.length === 0) return rows as (T & { tags: Tag[] })[]
-  const ids = rows.map((r) => r.session_id)
+  const ids = rows.map((row) => row.session_id)
   const placeholders = ids.map(() => '?').join(',')
   const tagRows = z.array(SessionTagRowSchema).parse(
     db
@@ -39,9 +39,12 @@ export function attachTagsToSessions<T extends { session_id: string }>(
   const bySession = new Map<string, Tag[]>()
   for (const tr of tagRows) {
     const { session_id, ...tag } = tr
-    const arr = bySession.get(session_id) ?? []
-    arr.push(tag)
-    bySession.set(session_id, arr)
+    const sessionTags = bySession.get(session_id) ?? []
+    sessionTags.push(tag)
+    bySession.set(session_id, sessionTags)
   }
-  return rows.map((r) => ({ ...r, tags: bySession.get(r.session_id) ?? [] }))
+  return rows.map((row) => ({
+    ...row,
+    tags: bySession.get(row.session_id) ?? [],
+  }))
 }

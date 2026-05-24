@@ -76,7 +76,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
 
   // One-time setup: ensure the three directories exist so that Bun.file(...)
   // used as Bun.spawn's stderr target has a parent at open time.
-  for (const dir of [pidsDir, logsDir, queueDir]) ensureDirSync(dir)
+  for (const directory of [pidsDir, logsDir, queueDir]) ensureDirSync(directory)
 
   const running = new Map<string, RunningTask>() // taskId → RunningTask
   const queue: string[] = [] // pending taskIds waiting for a slot

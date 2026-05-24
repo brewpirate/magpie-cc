@@ -152,14 +152,14 @@ export function extractBodyText(body: unknown): string | null {
  * name. Tool may be empty when the source only carried a server.
  */
 export function parseMcpToolName(
-  attrs: Record<string, unknown>,
+  attributes: Record<string, unknown>,
 ): { server: string; tool: string } | null {
-  const toolName = String(attrs['tool.name'] ?? attrs.tool_name ?? '')
+  const toolName = String(attributes['tool.name'] ?? attributes.tool_name ?? '')
   let server = ''
   let tool = ''
 
   if (toolName === 'mcp_tool' || toolName === 'mcp__') {
-    const params = attrs.tool_parameters
+    const params = attributes.tool_parameters
     if (typeof params === 'string') {
       try {
         const parsed = JSON.parse(params) as Record<string, unknown>
@@ -169,8 +169,8 @@ export function parseMcpToolName(
         // fall through to direct-attribute lookup
       }
     }
-    if (!server) server = String(attrs.mcp_server_name ?? '')
-    if (!tool) tool = String(attrs.mcp_tool_name ?? '')
+    if (!server) server = String(attributes.mcp_server_name ?? '')
+    if (!tool) tool = String(attributes.mcp_tool_name ?? '')
   }
 
   if (!server) {
@@ -286,7 +286,9 @@ function parseLogRecord(
   // safeParse returns a result rather than throwing, and flattenAttributes
   // is a pure loop over already-validated data. No try-catch needed here.
   const parsedAttrs = OtlpAttributesSchema.safeParse(record.attributes)
-  const attrs = parsedAttrs.success ? flattenAttributes(parsedAttrs.data) : {}
+  const attributes = parsedAttrs.success
+    ? flattenAttributes(parsedAttrs.data)
+    : {}
 
   let timestamp: string
   try {
@@ -305,53 +307,64 @@ function parseLogRecord(
   // `api_error` events put the message there rather than in an
   // attribute — without this extraction, error_message is always null.
   const bodyText = extractBodyText(record.body)
-  const mcp = parseMcpToolName(attrs)
-  const toolName = String(attrs['tool.name'] ?? attrs.tool_name ?? '')
+  const mcp = parseMcpToolName(attributes)
+  const toolName = String(attributes['tool.name'] ?? attributes.tool_name ?? '')
 
   const row: ReadonlyArray<string | number | null> = [
-    String(attrs['event.name'] ?? attrs.event_name ?? ''),
-    String(attrs['session.id'] ?? attrs.session_id ?? '') || null,
-    String(attrs['prompt.id'] ?? attrs.prompt_id ?? '') || null,
+    String(attributes['event.name'] ?? attributes.event_name ?? ''),
+    String(attributes['session.id'] ?? attributes.session_id ?? '') || null,
+    String(attributes['prompt.id'] ?? attributes.prompt_id ?? '') || null,
     timestamp,
-    String(attrs.model ?? '') || null,
+    String(attributes.model ?? '') || null,
     toolName || null,
     // Claude Code v2.1.x emits `success` (flat string), not `tool.success`;
     // the bool-coerce helper handles both shapes and the literal-string form
     // ("false" being truthy as a string had previously been a silent bug).
     coerceOtlpBool(
-      attrs['tool.success'] ?? attrs.tool_success ?? attrs.success,
+      attributes['tool.success'] ??
+        attributes.tool_success ??
+        attributes.success,
     ),
     // Same drift: Claude sends `duration_ms` (flat) on tool_result events.
     Number(
-      attrs['tool.duration_ms'] ??
-        attrs.tool_duration_ms ??
-        attrs.duration_ms ??
+      attributes['tool.duration_ms'] ??
+        attributes.tool_duration_ms ??
+        attributes.duration_ms ??
         NaN,
     ) || null,
-    String(attrs['tool.error'] ?? attrs.tool_error ?? '') || null,
-    Number(attrs.cost_usd ?? NaN) || null,
-    Number(attrs['api.duration_ms'] ?? attrs.api_duration_ms ?? NaN) || null,
-    Number(attrs.input_tokens ?? NaN) || null,
-    Number(attrs.output_tokens ?? NaN) || null,
-    Number(attrs.cache_read_input_tokens ?? NaN) || null,
-    Number(attrs.cache_creation_input_tokens ?? NaN) || null,
-    String(attrs.speed ?? '') || null,
-    String(attrs['error.message'] ?? attrs.error_message ?? '') || bodyText,
-    String(attrs['http.status_code'] ?? attrs.status_code ?? '') || null,
-    Number(attrs.attempt_count ?? NaN) || null,
-    String(attrs['skill.name'] ?? attrs.skill_name ?? '') || null,
-    String(attrs['skill.source'] ?? attrs.skill_source ?? '') || null,
-    Number(attrs['prompt.length'] ?? attrs.prompt_length ?? NaN) || null,
+    String(attributes['tool.error'] ?? attributes.tool_error ?? '') || null,
+    Number(attributes.cost_usd ?? NaN) || null,
+    Number(
+      attributes['api.duration_ms'] ?? attributes.api_duration_ms ?? NaN,
+    ) || null,
+    Number(attributes.input_tokens ?? NaN) || null,
+    Number(attributes.output_tokens ?? NaN) || null,
+    Number(attributes.cache_read_input_tokens ?? NaN) || null,
+    Number(attributes.cache_creation_input_tokens ?? NaN) || null,
+    String(attributes.speed ?? '') || null,
+    String(attributes['error.message'] ?? attributes.error_message ?? '') ||
+      bodyText,
+    String(attributes['http.status_code'] ?? attributes.status_code ?? '') ||
+      null,
+    Number(attributes.attempt_count ?? NaN) || null,
+    String(attributes['skill.name'] ?? attributes.skill_name ?? '') || null,
+    String(attributes['skill.source'] ?? attributes.skill_source ?? '') || null,
+    Number(attributes['prompt.length'] ?? attributes.prompt_length ?? NaN) ||
+      null,
     // Claude tool_decision events send `decision_type` rather than `decision`.
-    String(attrs.decision ?? attrs.decision_type ?? '') || null,
-    String(attrs['decision.source'] ?? attrs.decision_source ?? '') || null,
-    String(attrs['request.id'] ?? attrs.request_id ?? '') || null,
-    Number(attrs.tool_result_size_bytes ?? NaN) || null,
-    String(attrs.mcp_server_scope ?? '') || null,
-    String(attrs['plugin.name'] ?? attrs.plugin_name ?? '') || null,
-    String(attrs['plugin.version'] ?? attrs.plugin_version ?? '') || null,
-    String(attrs['marketplace.name'] ?? attrs.marketplace_name ?? '') || null,
-    String(attrs.install_trigger ?? '') || null,
+    String(attributes.decision ?? attributes.decision_type ?? '') || null,
+    String(attributes['decision.source'] ?? attributes.decision_source ?? '') ||
+      null,
+    String(attributes['request.id'] ?? attributes.request_id ?? '') || null,
+    Number(attributes.tool_result_size_bytes ?? NaN) || null,
+    String(attributes.mcp_server_scope ?? '') || null,
+    String(attributes['plugin.name'] ?? attributes.plugin_name ?? '') || null,
+    String(attributes['plugin.version'] ?? attributes.plugin_version ?? '') ||
+      null,
+    String(
+      attributes['marketplace.name'] ?? attributes.marketplace_name ?? '',
+    ) || null,
+    String(attributes.install_trigger ?? '') || null,
     mcp?.server || null,
     mcp?.tool || null,
     receivedAt,
@@ -394,7 +407,7 @@ export function insertMetricBatch(
               const parsedAttrs = OtlpAttributesSchema.safeParse(
                 dataPoint.attributes,
               )
-              const attrs = parsedAttrs.success
+              const attributes = parsedAttrs.success
                 ? flattenAttributes(parsedAttrs.data)
                 : {}
               const timestamp = nanoToIso(dataPoint.timeUnixNano)
@@ -418,8 +431,10 @@ export function insertMetricBatch(
                 metric.name,
                 metricType,
                 value,
-                String(attrs['session.id'] ?? attrs.session_id ?? '') || null,
-                String(attrs.model ?? '') || null,
+                String(
+                  attributes['session.id'] ?? attributes.session_id ?? '',
+                ) || null,
+                String(attributes.model ?? '') || null,
                 timestamp,
               )
               inserted++

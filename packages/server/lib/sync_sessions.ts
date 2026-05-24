@@ -200,7 +200,7 @@ interface AccumulateLinesResult {
 export function accumulateLines(
   opts: AccumulateLinesOpts,
 ): AccumulateLinesResult {
-  const { sessionId, lines, acc } = opts
+  const { sessionId, lines, acc: accumulator } = opts
   const toolCalls: ToolCallRecord[] = []
   let parseErrorCount = 0
 
@@ -217,16 +217,18 @@ export function accumulateLines(
 
     const type = event.type as string | undefined
     const rawTs = event.timestamp as string | undefined
-    const ts = rawTs ?? new Date().toISOString()
+    const timestamp = rawTs ?? new Date().toISOString()
 
     // Only use real timestamps for start/last-event bounds — synthetic fallback
     // timestamps (e.g. last-prompt events that lack a timestamp field) would
     // corrupt these values.
     if (rawTs) {
-      if (!acc.startedAt || ts < acc.startedAt) acc.startedAt = ts
-      if (!acc.lastEventTs || ts > acc.lastEventTs) acc.lastEventTs = ts
+      if (!accumulator.startedAt || timestamp < accumulator.startedAt)
+        accumulator.startedAt = timestamp
+      if (!accumulator.lastEventTs || timestamp > accumulator.lastEventTs)
+        accumulator.lastEventTs = timestamp
     }
-    if (event.cwd && !acc.cwd) acc.cwd = event.cwd as string
+    if (event.cwd && !accumulator.cwd) accumulator.cwd = event.cwd as string
     // Multi-branch tracking (issue #178). `acc.gitBranch` switches from
     // first-sight to last-sight semantics so it ends up as whichever
     // branch the user's terminal showed at session end — drives the
@@ -235,13 +237,16 @@ export function accumulateLines(
     // sync can emit one row per branch into `session_git_branches`.
     if (event.gitBranch) {
       const branchName = event.gitBranch as string
-      acc.gitBranch = branchName
-      const existing = acc.gitBranchesSeen.get(branchName)
+      accumulator.gitBranch = branchName
+      const existing = accumulator.gitBranchesSeen.get(branchName)
       if (existing === undefined) {
-        acc.gitBranchesSeen.set(branchName, { firstTs: ts, lastTs: ts })
+        accumulator.gitBranchesSeen.set(branchName, {
+          firstTs: timestamp,
+          lastTs: timestamp,
+        })
       } else {
-        if (ts < existing.firstTs) existing.firstTs = ts
-        if (ts > existing.lastTs) existing.lastTs = ts
+        if (timestamp < existing.firstTs) existing.firstTs = timestamp
+        if (timestamp > existing.lastTs) existing.lastTs = timestamp
       }
     }
 
@@ -249,11 +254,11 @@ export function accumulateLines(
     // copied from the root session at branch time; new-to-branch lines omit
     // it. Capture once; tolerate malformed values silently — the field is
     // metadata, not load-bearing for the rest of the accumulator.
-    if (acc.forkedFromSessionId === null && event.forkedFrom != null) {
+    if (accumulator.forkedFromSessionId === null && event.forkedFrom != null) {
       const parsed = ForkedFromSchema.safeParse(event.forkedFrom)
       if (parsed.success) {
-        acc.forkedFromSessionId = parsed.data.sessionId
-        acc.forkedFromMessageUuid = parsed.data.messageUuid
+        accumulator.forkedFromSessionId = parsed.data.sessionId
+        accumulator.forkedFromMessageUuid = parsed.data.messageUuid
       }
     }
 
@@ -261,7 +266,8 @@ export function accumulateLines(
       const message = event.message as Record<string, unknown> | undefined
       if (!message) continue
 
-      if (message.model && !acc.model) acc.model = message.model as string
+      if (message.model && !accumulator.model)
+        accumulator.model = message.model as string
 
       const usage = message.usage as Record<string, number> | undefined
       if (usage) {
@@ -269,15 +275,16 @@ export function accumulateLines(
         const outputTokens = Number(usage.output_tokens ?? 0)
         const cacheReadTokens = Number(usage.cache_read_input_tokens ?? 0)
         const cacheCreateTokens = Number(usage.cache_creation_input_tokens ?? 0)
-        acc.inputTokens += inputTokens
-        acc.outputTokens += outputTokens
-        acc.cacheReadTokens += cacheReadTokens
-        acc.cacheCreateTokens += cacheCreateTokens
+        accumulator.inputTokens += inputTokens
+        accumulator.outputTokens += outputTokens
+        accumulator.cacheReadTokens += cacheReadTokens
+        accumulator.cacheCreateTokens += cacheCreateTokens
 
-        const day = localDateOf(ts)
-        const model = (message.model as string) ?? acc.model ?? 'unknown'
+        const day = localDateOf(timestamp)
+        const model =
+          (message.model as string) ?? accumulator.model ?? 'unknown'
         const key = `${day}|${model}`
-        const existing = acc.tokensByDay.get(key) ?? {
+        const existing = accumulator.tokensByDay.get(key) ?? {
           input: 0,
           output: 0,
           cacheRead: 0,
@@ -287,7 +294,7 @@ export function accumulateLines(
         existing.output += outputTokens
         existing.cacheRead += cacheReadTokens
         existing.cacheCreate += cacheCreateTokens
-        acc.tokensByDay.set(key, existing)
+        accumulator.tokensByDay.set(key, existing)
       }
 
       // tool_use blocks inside content
@@ -299,14 +306,15 @@ export function accumulateLines(
           if (block.type === 'tool_use') {
             const id = block.id as string
             const name = block.name as string
-            if (id && name) acc.toolUseMap.set(id, { name, ts })
+            if (id && name)
+              accumulator.toolUseMap.set(id, { name, ts: timestamp })
           }
         }
       }
 
       // check for rate limit in stop_reason or stop_details
       const stopReason = message.stop_reason as string | undefined
-      if (stopReason === 'rate_limit') acc.rateLimitHit = 1
+      if (stopReason === 'rate_limit') accumulator.rateLimitHit = 1
     } else if (type === 'user') {
       const message = event.message as Record<string, unknown> | undefined
       if (!message) continue
@@ -318,10 +326,10 @@ export function accumulateLines(
           if (block.type === 'tool_result') {
             const toolUseId = block.tool_use_id as string | undefined
             if (!toolUseId) continue
-            const stash = acc.toolUseMap.get(toolUseId)
+            const stash = accumulator.toolUseMap.get(toolUseId)
             if (stash) {
               const startTs = new Date(stash.ts).getTime()
-              const endTs = new Date(ts).getTime()
+              const endTs = new Date(timestamp).getTime()
               let durationMs: number | null = endTs - startTs
               if (durationMs < 0 || durationMs > TEN_MINUTES_MS)
                 durationMs = null
@@ -340,22 +348,22 @@ export function accumulateLines(
                 error: errorContent,
               })
 
-              if (isError !== 0) acc.errorCount++
-              acc.toolUseMap.delete(toolUseId) // matched
+              if (isError !== 0) accumulator.errorCount++
+              accumulator.toolUseMap.delete(toolUseId) // matched
             }
           }
         }
       }
     } else if (type === 'result') {
       // claude -p session-end event
-      acc.costUsd = Number(event.total_cost_usd ?? NaN) || null
-      acc.durationMs = Number(event.duration_ms ?? NaN) || null
-      acc.stopReason = (event.stop_reason as string) ?? null
-      if (event.is_error === true) acc.errorCount++
+      accumulator.costUsd = Number(event.total_cost_usd ?? NaN) || null
+      accumulator.durationMs = Number(event.duration_ms ?? NaN) || null
+      accumulator.stopReason = (event.stop_reason as string) ?? null
+      if (event.is_error === true) accumulator.errorCount++
       const endedAt = event.ended_at as string | undefined
-      if (endedAt) acc.resultEndedAt = endedAt
+      if (endedAt) accumulator.resultEndedAt = endedAt
     } else if (type === 'ai-title') {
-      acc.title = (event.title as string) ?? null
+      accumulator.title = (event.title as string) ?? null
     } else if (type === 'pr-link') {
       // PR reference (issue #179). Keyed by repo#number so the same PR
       // linked twice in a session collapses to one row; first-seen
@@ -369,8 +377,13 @@ export function accumulateLines(
         typeof url === 'string'
       ) {
         const key = `${repository}#${number}`
-        if (!acc.prsSeen.has(key)) {
-          acc.prsSeen.set(key, { repository, number, url, firstTs: ts })
+        if (!accumulator.prsSeen.has(key)) {
+          accumulator.prsSeen.set(key, {
+            repository,
+            number,
+            url,
+            firstTs: timestamp,
+          })
         }
       }
     } else if (type === 'attachment') {
@@ -384,9 +397,9 @@ export function accumulateLines(
         | undefined
       if (attachment?.hookEvent === 'SessionStart') {
         const hookName = attachment.hookName
-        if (hookName === 'SessionStart:resume') acc.resumeCount++
-        else if (hookName === 'SessionStart:compact') acc.compactCount++
-        else if (hookName === 'SessionStart:clear') acc.clearCount++
+        if (hookName === 'SessionStart:resume') accumulator.resumeCount++
+        else if (hookName === 'SessionStart:compact') accumulator.compactCount++
+        else if (hookName === 'SessionStart:clear') accumulator.clearCount++
       }
     }
   }
@@ -542,7 +555,7 @@ function backfillGitBranchesIfMissing(opts: {
   if (seen.size === 0) return
 
   execWrite(db, () => {
-    for (const [branchName, ts] of seen) {
+    for (const [branchName, branchTimestamps] of seen) {
       db.prepare(`
         INSERT INTO session_git_branches
           (session_id, git_branch, first_seen_at, last_seen_at, is_last_active)
@@ -550,7 +563,12 @@ function backfillGitBranchesIfMissing(opts: {
         ON CONFLICT(session_id, git_branch) DO UPDATE SET
           first_seen_at = MIN(first_seen_at, excluded.first_seen_at),
           last_seen_at  = MAX(last_seen_at,  excluded.last_seen_at)
-      `).run(sessionId, branchName, ts.firstTs, ts.lastTs)
+      `).run(
+        sessionId,
+        branchName,
+        branchTimestamps.firstTs,
+        branchTimestamps.lastTs,
+      )
     }
     if (lastBranch !== null) {
       db.prepare(
@@ -827,7 +845,7 @@ export function syncSessions(db: Database, _once = false): SyncResult {
         const newLines = utf8Decoder.decode(buf).split('\n')
 
         // Build or update accumulator
-        const acc =
+        const accumulator =
           startOffset === 0
             ? emptyAccum(sessionId)
             : (() => {
@@ -837,35 +855,35 @@ export function syncSessions(db: Database, _once = false): SyncResult {
                   .get(sessionId)
                 if (!raw) return emptyAccum(sessionId)
                 const row = SessionRowSchema.parse(raw)
-                const a = emptyAccum(sessionId)
-                a.cwd = row.cwd
-                a.gitBranch = row.git_branch
-                a.model = row.model
-                a.startedAt = row.started_at
-                a.lastEventTs = row.last_event_ts
-                a.resultEndedAt = row.ended_at
-                a.inputTokens = row.input_tokens
-                a.outputTokens = row.output_tokens
-                a.cacheReadTokens = row.cache_read_tokens
-                a.cacheCreateTokens = row.cache_create_tokens
-                a.costUsd = row.cost_usd
-                a.durationMs = row.duration_ms
-                a.errorCount = row.error_count
-                a.rateLimitHit = row.rate_limit_hit
-                a.stopReason = row.stop_reason
-                a.title = row.title
-                a.forkedFromSessionId = row.forked_from_session_id
-                a.forkedFromMessageUuid = row.forked_from_message_uuid
-                a.resumeCount = row.resume_count
-                a.compactCount = row.compact_count
-                a.clearCount = row.clear_count
-                return a
+                const restored = emptyAccum(sessionId)
+                restored.cwd = row.cwd
+                restored.gitBranch = row.git_branch
+                restored.model = row.model
+                restored.startedAt = row.started_at
+                restored.lastEventTs = row.last_event_ts
+                restored.resultEndedAt = row.ended_at
+                restored.inputTokens = row.input_tokens
+                restored.outputTokens = row.output_tokens
+                restored.cacheReadTokens = row.cache_read_tokens
+                restored.cacheCreateTokens = row.cache_create_tokens
+                restored.costUsd = row.cost_usd
+                restored.durationMs = row.duration_ms
+                restored.errorCount = row.error_count
+                restored.rateLimitHit = row.rate_limit_hit
+                restored.stopReason = row.stop_reason
+                restored.title = row.title
+                restored.forkedFromSessionId = row.forked_from_session_id
+                restored.forkedFromMessageUuid = row.forked_from_message_uuid
+                restored.resumeCount = row.resume_count
+                restored.compactCount = row.compact_count
+                restored.clearCount = row.clear_count
+                return restored
               })()
 
         const { toolCalls, parseErrorCount } = accumulateLines({
           sessionId,
           lines: newLines,
-          acc,
+          acc: accumulator,
         })
 
         if (parseErrorCount > 0) {
@@ -877,12 +895,14 @@ export function syncSessions(db: Database, _once = false): SyncResult {
         }
 
         const totalTokens =
-          acc.inputTokens +
-          acc.outputTokens +
-          acc.cacheReadTokens +
-          acc.cacheCreateTokens
+          accumulator.inputTokens +
+          accumulator.outputTokens +
+          accumulator.cacheReadTokens +
+          accumulator.cacheCreateTokens
         const effectiveTokens =
-          acc.inputTokens + acc.outputTokens + acc.cacheCreateTokens
+          accumulator.inputTokens +
+          accumulator.outputTokens +
+          accumulator.cacheCreateTokens
         const syncedAt = new Date().toISOString()
 
         execWrite(db, () => {
@@ -945,36 +965,36 @@ export function syncSessions(db: Database, _once = false): SyncResult {
               clear_count = excluded.clear_count,
               synced_at = excluded.synced_at
           `).run(
-            acc.sessionId,
-            acc.source,
-            acc.cwd,
-            acc.gitBranch,
-            acc.model,
-            acc.startedAt,
-            acc.resultEndedAt,
-            acc.lastEventTs,
-            acc.inputTokens,
-            acc.outputTokens,
-            acc.cacheReadTokens,
-            acc.cacheCreateTokens,
+            accumulator.sessionId,
+            accumulator.source,
+            accumulator.cwd,
+            accumulator.gitBranch,
+            accumulator.model,
+            accumulator.startedAt,
+            accumulator.resultEndedAt,
+            accumulator.lastEventTs,
+            accumulator.inputTokens,
+            accumulator.outputTokens,
+            accumulator.cacheReadTokens,
+            accumulator.cacheCreateTokens,
             totalTokens,
             effectiveTokens,
-            acc.costUsd,
-            acc.durationMs,
-            acc.errorCount,
-            acc.rateLimitHit,
-            acc.stopReason,
-            acc.title,
-            acc.forkedFromSessionId,
-            acc.forkedFromMessageUuid,
-            acc.resumeCount,
-            acc.compactCount,
-            acc.clearCount,
+            accumulator.costUsd,
+            accumulator.durationMs,
+            accumulator.errorCount,
+            accumulator.rateLimitHit,
+            accumulator.stopReason,
+            accumulator.title,
+            accumulator.forkedFromSessionId,
+            accumulator.forkedFromMessageUuid,
+            accumulator.resumeCount,
+            accumulator.compactCount,
+            accumulator.clearCount,
             syncedAt,
           )
 
           // Upsert daily token_usage (add-only; safe to re-upsert because we accumulate)
-          for (const [key, val] of acc.tokensByDay) {
+          for (const [key, dayTokens] of accumulator.tokensByDay) {
             const [date = '', model = ''] = key.split('|')
             db.prepare(`
               INSERT INTO token_usage (date, model, source, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens)
@@ -988,10 +1008,10 @@ export function syncSessions(db: Database, _once = false): SyncResult {
               date,
               model,
               'ide',
-              val.input,
-              val.output,
-              val.cacheRead,
-              val.cacheCreate,
+              dayTokens.input,
+              dayTokens.output,
+              dayTokens.cacheRead,
+              dayTokens.cacheCreate,
             )
           }
 
@@ -1000,7 +1020,10 @@ export function syncSessions(db: Database, _once = false): SyncResult {
           // first/last timestamps with any pre-existing row. After the
           // batch, flip `is_last_active` so exactly the row matching
           // `acc.gitBranch` is marked — matches `sessions.git_branch`.
-          for (const [branchName, ts] of acc.gitBranchesSeen) {
+          for (const [
+            branchName,
+            branchTimestamps,
+          ] of accumulator.gitBranchesSeen) {
             db.prepare(`
               INSERT INTO session_git_branches
                 (session_id, git_branch, first_seen_at, last_seen_at, is_last_active)
@@ -1008,17 +1031,22 @@ export function syncSessions(db: Database, _once = false): SyncResult {
               ON CONFLICT(session_id, git_branch) DO UPDATE SET
                 first_seen_at = MIN(first_seen_at, excluded.first_seen_at),
                 last_seen_at  = MAX(last_seen_at,  excluded.last_seen_at)
-            `).run(sessionId, branchName, ts.firstTs, ts.lastTs)
+            `).run(
+              sessionId,
+              branchName,
+              branchTimestamps.firstTs,
+              branchTimestamps.lastTs,
+            )
           }
-          if (acc.gitBranch !== null) {
+          if (accumulator.gitBranch !== null) {
             db.prepare(
               'UPDATE session_git_branches SET is_last_active = CASE WHEN git_branch = ? THEN 1 ELSE 0 END WHERE session_id = ?',
-            ).run(acc.gitBranch, sessionId)
+            ).run(accumulator.gitBranch, sessionId)
           }
 
           // session_prs writes (issue #179). One row per unique PR seen;
           // first-seen timestamp is preserved on conflict (DO NOTHING).
-          for (const pr of acc.prsSeen.values()) {
+          for (const pr of accumulator.prsSeen.values()) {
             db.prepare(`
               INSERT INTO session_prs
                 (session_id, pr_repository, pr_number, pr_url, first_seen_at)
@@ -1069,7 +1097,7 @@ export function syncSessions(db: Database, _once = false): SyncResult {
 
         result.sessionsSynced++
         result.toolCallsSynced += toolCalls.length
-        result.tokenRecordsSynced += acc.tokensByDay.size
+        result.tokenRecordsSynced += accumulator.tokensByDay.size
       } catch (err) {
         const message = errorMessage(err)
         result.errorCount++
