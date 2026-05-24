@@ -127,18 +127,19 @@ function parseLine(
   eventIndex: number,
 ): ParsedEvent | null {
   if (!line) return null
-  let obj: Record<string, unknown>
+  let parsedLine: Record<string, unknown>
   try {
-    obj = JSON.parse(line) as Record<string, unknown>
+    parsedLine = JSON.parse(line) as Record<string, unknown>
   } catch {
     return null // tolerate trailing partial line during active session writes
   }
-  const ts = typeof obj.timestamp === 'string' ? obj.timestamp : undefined
-  const tsMs = ts ? Date.parse(ts) : undefined
+  const timestamp =
+    typeof parsedLine.timestamp === 'string' ? parsedLine.timestamp : undefined
+  const tsMs = timestamp ? Date.parse(timestamp) : undefined
   return {
-    ...(obj as Record<string, unknown>),
-    type: typeof obj.type === 'string' ? obj.type : 'unknown',
-    timestamp: ts,
+    ...(parsedLine as Record<string, unknown>),
+    type: typeof parsedLine.type === 'string' ? parsedLine.type : 'unknown',
+    timestamp,
     ts_ms: Number.isFinite(tsMs) ? tsMs : undefined,
     event_index: eventIndex,
     byte_offset: byteOffset,
@@ -150,13 +151,13 @@ function buildMinuteIndex(
 ): CachedSession['minute_index'] {
   const minuteIndex: CachedSession['minute_index'] = []
   let lastMinute = -1
-  for (const ev of events) {
-    if (ev.ts_ms == null) continue
-    const minute = Math.floor(ev.ts_ms / 60_000)
+  for (const event of events) {
+    if (event.ts_ms == null) continue
+    const minute = Math.floor(event.ts_ms / 60_000)
     if (minute !== lastMinute) {
       minuteIndex.push({
         minute_ms: minute * 60_000,
-        event_index: ev.event_index,
+        event_index: event.event_index,
       })
       lastMinute = minute
     }
@@ -183,9 +184,9 @@ function parseChunk(
     const newlineAt = bytes.indexOf(0x0a, cursor) // '\n'
     if (newlineAt === -1) break // partial trailing line — skip until next read sees it complete
     const line = utf8Decoder.decode(bytes.subarray(cursor, newlineAt))
-    const ev = parseLine(line, startByteOffset + cursor, eventIndex)
-    if (ev) {
-      events.push(ev)
+    const event = parseLine(line, startByteOffset + cursor, eventIndex)
+    if (event) {
+      events.push(event)
       eventIndex++
     }
     cursor = newlineAt + 1
@@ -259,7 +260,8 @@ async function readByFilepath(
     const from = options.from_ms ?? -Infinity
     const to = options.to_ms ?? Infinity
     filtered = filtered.filter(
-      (ev) => ev.ts_ms != null && ev.ts_ms >= from && ev.ts_ms <= to,
+      (event) =>
+        event.ts_ms != null && event.ts_ms >= from && event.ts_ms <= to,
     )
   }
   const total = filtered.length

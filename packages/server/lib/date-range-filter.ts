@@ -28,15 +28,23 @@ export const RangeQuerySchema = z
     from: z.iso.datetime().optional(),
     to: z.iso.datetime().optional(),
   })
-  .refine((q) => !((q.from && !q.to) || (q.to && !q.from)), {
-    error: 'from and to must be provided together',
-  })
-  .refine((q) => !(q.range && (q.from || q.to)), {
+  .refine(
+    (query) => !((query.from && !query.to) || (query.to && !query.from)),
+    {
+      error: 'from and to must be provided together',
+    },
+  )
+  .refine((query) => !(query.range && (query.from || query.to)), {
     error: 'use range OR from/to, not both',
   })
-  .refine((q) => !(q.from && q.to) || Date.parse(q.from) < Date.parse(q.to), {
-    error: 'from must be earlier than to',
-  })
+  .refine(
+    (query) =>
+      !(query.from && query.to) ||
+      Date.parse(query.from) < Date.parse(query.to),
+    {
+      error: 'from must be earlier than to',
+    },
+  )
 
 export type RangeQueryInput = z.infer<typeof RangeQuerySchema>
 

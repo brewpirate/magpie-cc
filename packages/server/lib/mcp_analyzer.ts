@@ -117,7 +117,7 @@ export function getMcpServers(db: Database, range: string): McpServerStats[] {
   }
 
   return [...merged.values()].sort(
-    (a, b) => (b.totalCalls ?? 0) - (a.totalCalls ?? 0),
+    (first, second) => (second.totalCalls ?? 0) - (first.totalCalls ?? 0),
   )
 }
 
@@ -150,13 +150,13 @@ export function getMcpToolStats(
   )
 
   if (otelRows.length > 0) {
-    return otelRows.map((r) => ({
-      tool: r.tool ?? '',
-      callCount: r.call_count,
-      p50Ms: r.avg_ms, // approximation when percentile data isn't available
+    return otelRows.map((row) => ({
+      tool: row.tool ?? '',
+      callCount: row.call_count,
+      p50Ms: row.avg_ms, // approximation when percentile data isn't available
       p95Ms: null,
-      maxMs: r.max_ms,
-      errorRate: r.call_count > 0 ? (r.errors ?? 0) / r.call_count : 0,
+      maxMs: row.max_ms,
+      errorRate: row.call_count > 0 ? (row.errors ?? 0) / row.call_count : 0,
     }))
   }
 
@@ -179,12 +179,12 @@ export function getMcpToolStats(
       .all(prefix.length + 1, `${prefix}%`, ...tcDf.bindings),
   )
 
-  return jsonlRows.map((r) => ({
-    tool: r.tool ?? '',
-    callCount: r.call_count,
-    p50Ms: r.avg_ms,
+  return jsonlRows.map((row) => ({
+    tool: row.tool ?? '',
+    callCount: row.call_count,
+    p50Ms: row.avg_ms,
     p95Ms: null,
-    maxMs: r.max_ms,
-    errorRate: r.call_count > 0 ? (r.errors ?? 0) / r.call_count : 0,
+    maxMs: row.max_ms,
+    errorRate: row.call_count > 0 ? (row.errors ?? 0) / row.call_count : 0,
   }))
 }

@@ -46,11 +46,11 @@ export function appendOtlpDebugDump(opts: AppendOtlpDebugDumpOpts): void {
 
   const nowDate = now ?? new Date()
   const isoTimestamp = nowDate.toISOString()
-  const dir = join(dataDir ?? defaultDataDir(), 'otlp-debug')
-  const path = join(dir, `${kind}-${isoTimestamp.slice(0, 10)}.jsonl`)
+  const directory = join(dataDir ?? defaultDataDir(), 'otlp-debug')
+  const path = join(directory, `${kind}-${isoTimestamp.slice(0, 10)}.jsonl`)
 
   try {
-    ensureDirSync(dir)
+    ensureDirSync(directory)
     const line = `${JSON.stringify({ ts: isoTimestamp, body })}\n`
     appendFileSync(path, line)
   } catch (err) {

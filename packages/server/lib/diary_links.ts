@@ -63,9 +63,9 @@ export function parseBlocks(content: string): {
   let current: { time: string; bodyLines: string[] } | null = null
 
   for (const line of lines) {
-    const m = line.match(HEADING_RE)
-    if (m) {
-      const parts = (m[1] ?? '').split(':').map(Number)
+    const match = line.match(HEADING_RE)
+    if (match) {
+      const parts = (match[1] ?? '').split(':').map(Number)
       const hh = parts[0] as number
       const mm = parts[1] as number
       if (hh > 23 || mm > 59) continue // drop syntactically legal but impossible times
@@ -74,8 +74,8 @@ export function parseBlocks(content: string): {
           time: current.time,
           body: current.bodyLines.join('\n').trim(),
         })
-      current = { time: m[1] as string, bodyLines: [] }
-      const trailing = (m[2] ?? '').trim()
+      current = { time: match[1] as string, bodyLines: [] }
+      const trailing = (match[2] ?? '').trim()
       if (trailing) current.bodyLines.push(trailing)
     } else if (current) {
       current.bodyLines.push(line)
@@ -152,7 +152,7 @@ export function findSessionsForTime(
       .all(tIso, tIso),
   )
 
-  const activeIds = new Set(active.map((s) => s.session_id))
+  const activeIds = new Set(active.map((session) => session.session_id))
 
   // adjacent: |T - started| < 5min OR |T - (ended | last_tool | started)| < 5min,
   // excluding sessions already in active. Compute delta_seconds as the
@@ -177,23 +177,23 @@ export function findSessionsForTime(
     delta_seconds: number
   }
   const adjacent: AdjacentLink[] = []
-  for (const r of adjacentRows) {
-    if (activeIds.has(r.session_id)) continue
-    if (!r.started_at) continue
-    const startMs = Date.parse(r.started_at)
+  for (const row of adjacentRows) {
+    if (activeIds.has(row.session_id)) continue
+    if (!row.started_at) continue
+    const startMs = Date.parse(row.started_at)
     if (Number.isNaN(startMs)) continue // skip rows with malformed started_at
-    const endMs = r.effective_end ? Date.parse(r.effective_end) : startMs
+    const endMs = row.effective_end ? Date.parse(row.effective_end) : startMs
     const startDelta = Math.abs(tMs - startMs) / 1000
     const endDelta = Math.abs(tMs - endMs) / 1000
     const delta = Math.min(startDelta, endDelta)
     if (delta < ADJACENT_WINDOW_SECONDS) {
       adjacent.push({
-        session_id: r.session_id,
-        cwd: r.cwd,
-        title: r.title,
-        started_at: r.started_at,
-        ended_at: r.ended_at,
-        last_event_ts: r.last_event_ts,
+        session_id: row.session_id,
+        cwd: row.cwd,
+        title: row.title,
+        started_at: row.started_at,
+        ended_at: row.ended_at,
+        last_event_ts: row.last_event_ts,
         tier: 'adjacent',
         delta_seconds: Math.round(delta),
       })
@@ -202,8 +202,13 @@ export function findSessionsForTime(
 
   if (active.length > 0 || adjacent.length > 0) {
     return [
-      ...active.map<SessionLink>((s) => ({ ...s, tier: 'active-during' })),
-      ...adjacent.sort((a, b) => a.delta_seconds - b.delta_seconds),
+      ...active.map<SessionLink>((session) => ({
+        ...session,
+        tier: 'active-during',
+      })),
+      ...adjacent.sort(
+        (first, second) => first.delta_seconds - second.delta_seconds,
+      ),
     ]
   }
 
@@ -220,7 +225,10 @@ export function findSessionsForTime(
       .all(date),
   )
 
-  return sameDay.map<SessionLink>((s) => ({ ...s, tier: 'same-day' }))
+  return sameDay.map<SessionLink>((session) => ({
+    ...session,
+    tier: 'same-day',
+  }))
 }
 
 /**
@@ -235,9 +243,9 @@ export function resolveEntry(
   const { preamble, blocks } = parseBlocks(content)
   return {
     preamble,
-    blocks: blocks.map((b) => ({
-      ...b,
-      sessions: findSessionsForTime(db, date, b.time),
+    blocks: blocks.map((block) => ({
+      ...block,
+      sessions: findSessionsForTime(db, date, block.time),
     })),
   }
 }

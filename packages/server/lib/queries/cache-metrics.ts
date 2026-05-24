@@ -83,11 +83,11 @@ export function getCacheMetrics(
         .all(),
     )
 
-  const daily: CacheMetricsDailyRow[] = dailyRows.map((d) => {
-    const dailyBillable = billableTokens(d)
+  const daily: CacheMetricsDailyRow[] = dailyRows.map((dailyRow) => {
+    const dailyBillable = billableTokens(dailyRow)
     return {
-      date: d.date,
-      hit_rate: hitRate(d, dailyBillable),
+      date: dailyRow.date,
+      hit_rate: hitRate(dailyRow, dailyBillable),
       billable_tokens: dailyBillable,
     }
   })

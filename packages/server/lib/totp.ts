@@ -33,15 +33,19 @@ export function generateTotpSecret(): string {
 export function verifyTotpCode(secret: string, code: string): boolean {
   if (!/^\d{6}$/.test(code.trim())) return false
   try {
-    const r = verifySync({
+    const verifyResult = verifySync({
       token: code.trim(),
       secret,
       epochTolerance: EPOCH_TOLERANCE_SEC,
     })
     // otplib v13 returns { valid, delta, epoch, timeStep }; older versions returned a bare boolean
-    if (typeof r === 'boolean') return r
-    if (r && typeof r === 'object' && 'valid' in r)
-      return Boolean((r as { valid: unknown }).valid)
+    if (typeof verifyResult === 'boolean') return verifyResult
+    if (
+      verifyResult &&
+      typeof verifyResult === 'object' &&
+      'valid' in verifyResult
+    )
+      return Boolean((verifyResult as { valid: unknown }).valid)
     return false
   } catch (_err) {
     return false
