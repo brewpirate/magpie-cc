@@ -136,7 +136,7 @@ export function CommandPalette({
                 className="[&_[cmdk-group-heading]]:px-4 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group-heading]]:text-xs"
               >
                 <Command.Item
-                  onSelect={() => {
+                  onSelect={(): void => {
                     navigate({ to: '/', search: { range: '7d' } })
                     onClose()
                   }}
@@ -146,7 +146,7 @@ export function CommandPalette({
                   Main page
                 </Command.Item>
                 <Command.Item
-                  onSelect={() => {
+                  onSelect={(): void => {
                     navigate({
                       to: '/activity',
                       search: { range: '7d', tab: 'session' },
@@ -159,7 +159,7 @@ export function CommandPalette({
                   Activity page
                 </Command.Item>
                 <Command.Item
-                  onSelect={() => {
+                  onSelect={(): void => {
                     navigate({ to: '/skills' })
                     onClose()
                   }}
@@ -169,7 +169,7 @@ export function CommandPalette({
                   Skills &amp; MCP page
                 </Command.Item>
                 <Command.Item
-                  onSelect={() => {
+                  onSelect={(): void => {
                     navigate({ to: '/tags' })
                     onClose()
                   }}
