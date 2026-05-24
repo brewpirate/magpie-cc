@@ -171,7 +171,7 @@ const deleteBackup = createRoute({
 
 // ---- Router ----
 
-export function ccSettingsRouter() {
+export function ccSettingsRouter(): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(getSettings, async (c) => {
@@ -269,4 +269,6 @@ export function ccSettingsRouter() {
   return app
 }
 
-export const _internals = { pruneBackups }
+export const _internals: { pruneBackups: typeof pruneBackups } = {
+  pruneBackups,
+}

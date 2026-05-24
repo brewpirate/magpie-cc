@@ -1,4 +1,4 @@
-import { type Migration, migrateAddColumn } from 'zqlite'
+import { type Migration, migrateAddColumn, type SqliteAdapter } from 'zqlite'
 
 /**
  * Adds `sessions.forked_from_session_id` and `sessions.forked_from_message_uuid`
@@ -14,7 +14,7 @@ import { type Migration, migrateAddColumn } from 'zqlite'
  */
 export const sessionForkLineage: Migration = {
   version: 6,
-  up: (db) => {
+  up: (db: SqliteAdapter): void => {
     migrateAddColumn({
       db,
       table: 'sessions',

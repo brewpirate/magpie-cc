@@ -17,7 +17,7 @@ const FirehoseRowSchema = z.object({
 
 // SSE endpoint — registered as plain app.get() since streamSSE isn't compatible
 // with the openapi() handler return type. Documented manually below.
-export function firehoseRouter(db: Database) {
+export function firehoseRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const findMaxOtelId = defineQuery({

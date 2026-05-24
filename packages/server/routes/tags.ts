@@ -132,7 +132,7 @@ const deleteTag = createRoute({
   },
 })
 
-export function tagsRouter(db: Database) {
+export function tagsRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const findTagById = defineQuery({

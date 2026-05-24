@@ -235,4 +235,4 @@ export const config = {
 } as const
 
 /** Resolved default DB path — exported for callers that need the literal default without env override applied. */
-export const DEFAULT_DB_PATH = defaultDbPath
+export const DEFAULT_DB_PATH: string = defaultDbPath

@@ -250,26 +250,29 @@ function tokensQs(q: TokensQuery, opts: { omitCwd?: boolean } = {}): string {
 
 // ---- Fetchers ----
 export const api = {
-  health: () => apiFetch<HealthResponse>('/api/health'),
-  claudeStatus: () =>
+  health: (): Promise<HealthResponse> =>
+    apiFetch<HealthResponse>('/api/health'),
+  claudeStatus: (): Promise<ClaudeStatus> =>
     apiFetch<ClaudeStatus>('/api/status/claude', {
       schema: ClaudeStatusSchema,
     }),
-  systemHealth: () => apiFetch<SystemHealth>('/api/system/health'),
-  systemState: () => apiFetch<Record<string, string>>('/api/system/state'),
-  summary: () => apiFetch<Summary>('/api/summary'),
-  attention: () =>
+  systemHealth: (): Promise<SystemHealth> =>
+    apiFetch<SystemHealth>('/api/system/health'),
+  systemState: (): Promise<Record<string, string>> =>
+    apiFetch<Record<string, string>>('/api/system/state'),
+  summary: (): Promise<Summary> => apiFetch<Summary>('/api/summary'),
+  attention: (): Promise<{ issues: AttentionIssue[]; all_clear: boolean }> =>
     apiFetch<{ issues: AttentionIssue[]; all_clear: boolean }>(
       '/api/attention',
     ),
 
-  sessions: (params?: Record<string, string>) =>
+  sessions: (params?: Record<string, string>): Promise<SessionsResponse> =>
     apiFetch<SessionsResponse>(`/api/sessions?${new URLSearchParams(params)}`),
-  triageSessions: (params?: Record<string, string>) =>
+  triageSessions: (params?: Record<string, string>): Promise<TriageResponse> =>
     apiFetch<TriageResponse>(
       `/api/triage/sessions?${new URLSearchParams(params)}`,
     ),
-  sessionSignals: (sessionId: string) =>
+  sessionSignals: (sessionId: string): Promise<SessionSignalsResponse> =>
     apiFetch<SessionSignalsResponse>(
       `/api/triage/sessions/${sessionId}/signals`,
     ),
@@ -281,7 +284,7 @@ export const api = {
       judgment: SignalLabelJudgment
       notes?: string | null
     },
-  ) =>
+  ): Promise<SignalLabel> =>
     apiFetch<SignalLabel>(`/api/triage/sessions/${sessionId}/signals/judge`, {
       init: {
         method: 'POST',
@@ -292,7 +295,7 @@ export const api = {
   unjudgeSignalFire: (
     sessionId: string,
     body: { signal_kind: string; anchor_uuid: string },
-  ) =>
+  ): Promise<null> =>
     apiFetch<null>(`/api/triage/sessions/${sessionId}/signals/judge`, {
       init: {
         method: 'DELETE',
@@ -300,13 +303,14 @@ export const api = {
         body: JSON.stringify(body),
       },
     }),
-  sessionDetails: (id: string) => apiFetch(`/api/sessions/${id}`),
+  sessionDetails: (id: string): Promise<unknown> =>
+    apiFetch(`/api/sessions/${id}`),
 
   // Issue #155 — provision a placeholder row at claude-launch time so the
   // 5 s `/api/sessions/:id` poll stops returning 404 between `claude
   // --session-id` and the first user message that creates the JSONL.
   // Idempotent server-side, so safe to fire-and-forget from the dashboard.
-  createSession: (opts: { id: string; cwd: string }) =>
+  createSession: (opts: { id: string; cwd: string }): Promise<Session> =>
     apiFetch<Session>(`/api/sessions/${opts.id}`, {
       init: {
         method: 'POST',
@@ -316,7 +320,7 @@ export const api = {
     }),
 
   // Session rename + tag bridge (issue #113 Phase 2).
-  renameSession: (id: string, userTitle: string | null) =>
+  renameSession: (id: string, userTitle: string | null): Promise<Session> =>
     apiFetch<Session>(`/api/sessions/${id}/title`, {
       init: {
         method: 'PATCH',
@@ -324,11 +328,11 @@ export const api = {
         body: JSON.stringify({ user_title: userTitle }),
       },
     }),
-  attachTag: (sessionId: string, tagId: string) =>
+  attachTag: (sessionId: string, tagId: string): Promise<null> =>
     apiFetch<null>(`/api/sessions/${sessionId}/tags/${tagId}`, {
       init: { method: 'POST' },
     }),
-  detachTag: (sessionId: string, tagId: string) =>
+  detachTag: (sessionId: string, tagId: string): Promise<null> =>
     apiFetch<null>(`/api/sessions/${sessionId}/tags/${tagId}`, {
       init: { method: 'DELETE' },
     }),
@@ -336,8 +340,8 @@ export const api = {
   // Tag CRUD (issue #113 Phase 2). createTag is idempotent — POST with a
   // duplicate slug returns the existing tag rather than erroring, so callers
   // (e.g. the "quick tag" command-palette flow) don't need to check first.
-  tags: () => apiFetch<{ tags: Tag[] }>('/api/tags'),
-  createTag: (name: string) =>
+  tags: (): Promise<{ tags: Tag[] }> => apiFetch<{ tags: Tag[] }>('/api/tags'),
+  createTag: (name: string): Promise<Tag> =>
     apiFetch<Tag>('/api/tags', {
       init: {
         method: 'POST',
@@ -345,7 +349,7 @@ export const api = {
         body: JSON.stringify({ name }),
       },
     }),
-  patchTag: (id: string, name: string) =>
+  patchTag: (id: string, name: string): Promise<Tag> =>
     apiFetch<Tag>(`/api/tags/${id}`, {
       init: {
         method: 'PATCH',
@@ -353,7 +357,7 @@ export const api = {
         body: JSON.stringify({ name }),
       },
     }),
-  deleteTag: (id: string) =>
+  deleteTag: (id: string): Promise<{ ok: true }> =>
     apiFetch<{ ok: true }>(`/api/tags/${id}`, {
       init: { method: 'DELETE' },
     }),
@@ -361,7 +365,12 @@ export const api = {
   sessionConversation: (
     id: string,
     params?: { from?: string; to?: string; limit?: number; offset?: number },
-  ) => {
+  ): Promise<{
+    session_id: string
+    cwd: string | null
+    total: number
+    events: SessionEvent[]
+  }> => {
     const q = new URLSearchParams()
     if (params?.from) q.set('from', params.from)
     if (params?.to) q.set('to', params.to)
@@ -375,9 +384,11 @@ export const api = {
       events: SessionEvent[]
     }>(`/api/sessions/${id}/conversation${qs ? `?${qs}` : ''}`)
   },
-  sessionTimeline: (id: string) =>
+  sessionTimeline: (id: string): Promise<SessionTimeline> =>
     apiFetch<SessionTimeline>(`/api/sessions/${id}/timeline`),
-  sessionSubagents: (id: string) =>
+  sessionSubagents: (
+    id: string,
+  ): Promise<{ session_id: string; subagents: Subagent[] }> =>
     apiFetch<{ session_id: string; subagents: Subagent[] }>(
       `/api/sessions/${id}/subagents`,
     ),
@@ -385,7 +396,13 @@ export const api = {
     parentId: string,
     agentId: string,
     params?: { from?: string; to?: string; limit?: number; offset?: number },
-  ) => {
+  ): Promise<{
+    agent_id: string
+    parent_session_id: string
+    cwd: string | null
+    total: number
+    events: SessionEvent[]
+  }> => {
     const q = new URLSearchParams()
     if (params?.from) q.set('from', params.from)
     if (params?.to) q.set('to', params.to)
@@ -402,65 +419,69 @@ export const api = {
       `/api/sessions/${parentId}/subagents/${agentId}/conversation${qs ? `?${qs}` : ''}`,
     )
   },
-  liveSessions: () =>
+  liveSessions: (): Promise<{ sessions: LiveSession[] }> =>
     apiFetch<{ sessions: LiveSession[] }>('/api/sessions/live'),
-  liveSessionState: (sid: string) =>
+  liveSessionState: (sid: string): Promise<unknown> =>
     apiFetch(`/api/sessions/live/${sid}/state`),
-  sessionOutcomes: (range: string) =>
+  sessionOutcomes: (range: string): Promise<{ daily: OutcomeDay[] }> =>
     apiFetch<{ daily: OutcomeDay[] }>(`/api/sessions/outcomes?range=${range}`),
-  sessionsByProject: (range: string) =>
+  sessionsByProject: (range: string): Promise<{ projects: unknown[] }> =>
     apiFetch<{ projects: unknown[] }>(
       `/api/sessions/by-project?range=${range}`,
     ),
 
-  tokenUsage: (range: string) =>
+  tokenUsage: (range: string): Promise<TokenUsageResponse> =>
     apiFetch<TokenUsageResponse>(`/api/usage/tokens?range=${range}`),
-  cacheEfficiency: (range: string) =>
+  cacheEfficiency: (range: string): Promise<CacheResponse> =>
     apiFetch<CacheResponse>(`/api/usage/cache?range=${range}`, {
       schema: CacheResponseSchema,
     }),
-  toolLatency: (q: TokensQuery) => {
+  toolLatency: (q: TokensQuery): Promise<{ tools: ToolLatency[] }> => {
     const range = 'range' in q ? q.range : '7d'
     const sp = new URLSearchParams({ range })
     if (q.cwd) sp.set('cwd', q.cwd)
     return apiFetch<{ tools: ToolLatency[] }>(`/api/tools/latency?${sp}`)
   },
-  hookActivity: (range: string) =>
+  hookActivity: (range: string): Promise<HookActivityResponse> =>
     apiFetch<HookActivityResponse>(`/api/hooks/activity?range=${range}`, {
       schema: HookActivityResponseSchema,
     }),
-  agentFanout: (range: string) =>
+  agentFanout: (range: string): Promise<unknown> =>
     apiFetch(`/api/tools/agent-fanout?range=${range}`),
-  editDecisions: (range: string) =>
+  editDecisions: (range: string): Promise<EditDecisionsResponse> =>
     apiFetch<EditDecisionsResponse>(
       `/api/tools/edit-decisions?range=${range}`,
       {
         schema: EditDecisionsResponseSchema,
       },
     ),
-  productivity: (range: string) =>
+  productivity: (range: string): Promise<ProductivityResponse> =>
     apiFetch<ProductivityResponse>(
       `/api/activity/productivity?range=${range}`,
       {
         schema: ProductivityResponseSchema,
       },
     ),
-  pressure: () =>
+  pressure: (): Promise<PressureData> =>
     apiFetch<PressureData>(`/api/system/pressure`, {
       schema: PressureDataSchema,
     }),
 
-  mcp: (range = '7d') =>
+  mcp: (range = '7d'): Promise<{ servers: McpServer[] }> =>
     apiFetch<{ servers: McpServer[] }>(`/api/mcp?range=${range}`),
-  mcpTools: (server: string, range = '7d') =>
+  mcpTools: (
+    server: string,
+    range = '7d',
+  ): Promise<{ server: string; tools: McpTool[] }> =>
     apiFetch<{ server: string; tools: McpTool[] }>(
       `/api/mcp/${encodeURIComponent(server)}/tools?range=${range}`,
     ),
 
-  skills: (params?: Record<string, string>) =>
+  skills: (params?: Record<string, string>): Promise<{ skills: Skill[] }> =>
     apiFetch<{ skills: Skill[] }>(`/api/skills?${new URLSearchParams(params)}`),
-  syncSkills: () => apiFetch('/api/skills/sync', { init: { method: 'POST' } }),
-  updateSkillAutonomy: (name: string, level: string) =>
+  syncSkills: (): Promise<unknown> =>
+    apiFetch('/api/skills/sync', { init: { method: 'POST' } }),
+  updateSkillAutonomy: (name: string, level: string): Promise<unknown> =>
     apiFetch(`/api/skills/${encodeURIComponent(name)}/autonomy`, {
       init: {
         method: 'PATCH',
@@ -469,37 +490,37 @@ export const api = {
       },
     }),
 
-  toolSequences: (range: string) =>
+  toolSequences: (range: string): Promise<ToolSequencesResponse> =>
     apiFetch<ToolSequencesResponse>(`/api/tools/sequences?range=${range}`),
-  cacheRegression: () =>
+  cacheRegression: (): Promise<CacheRegressionResponse> =>
     apiFetch<CacheRegressionResponse>('/api/usage/cache/regression', {
       schema: CacheRegressionResponseSchema,
     }),
-  costByOutcome: (range: string) =>
+  costByOutcome: (range: string): Promise<CostByOutcomeResponse> =>
     apiFetch<CostByOutcomeResponse>(
       `/api/sessions/cost-by-outcome?range=${range}`,
     ),
-  decisionLatency: (range: string) =>
+  decisionLatency: (range: string): Promise<DecisionLatencyResponse> =>
     apiFetch<DecisionLatencyResponse>(`/api/decisions/latency?range=${range}`),
-  compactionCliff: (range: string) =>
+  compactionCliff: (range: string): Promise<CompactionCliffResponse> =>
     apiFetch<CompactionCliffResponse>(
       `/api/sessions/compaction-cliff?range=${range}`,
     ),
-  editMisses: (range: string) =>
+  editMisses: (range: string): Promise<EditMissesResponse> =>
     apiFetch<EditMissesResponse>(`/api/tools/edit-misses?range=${range}`, {
       schema: EditMissesResponseSchema,
     }),
 
-  tokensTimeline: (q: TokensQuery) =>
+  tokensTimeline: (q: TokensQuery): Promise<TokensTimelineResponse> =>
     apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(q)}`),
-  tokensSummary: (q: TokensQuery) =>
+  tokensSummary: (q: TokensQuery): Promise<TokensSummaryResponse> =>
     apiFetch<TokensSummaryResponse>(`/api/tokens/summary?${tokensQs(q)}`, {
       schema: TokensSummaryResponseSchema,
     }),
   tokensSessions: (
     q: TokensQuery,
     opts?: { limit?: number; offset?: number; sort?: TokensSort },
-  ) => {
+  ): Promise<TokensSessionsResponse> => {
     const sp = new URLSearchParams(tokensQs(q))
     if (opts?.limit != null) sp.set('limit', String(opts.limit))
     if (opts?.offset != null) sp.set('offset', String(opts.offset))
@@ -508,38 +529,46 @@ export const api = {
       `/api/tokens/sessions?${sp.toString()}`,
     )
   },
-  tokensCacheLeverage: (q: TokensQuery) =>
+  tokensCacheLeverage: (q: TokensQuery): Promise<TokensCacheLeverageResponse> =>
     apiFetch<TokensCacheLeverageResponse>(
       `/api/tokens/cache-leverage?${tokensQs(q)}`,
     ),
-  tokensByModel: (q: TokensQuery) =>
+  tokensByModel: (q: TokensQuery): Promise<TokensByModelResponse> =>
     apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(q)}`),
-  tokensByTool: (q: TokensQuery) =>
+  tokensByTool: (q: TokensQuery): Promise<TokensByToolResponse> =>
     apiFetch<TokensByToolResponse>(`/api/tokens/by-tool?${tokensQs(q)}`),
-  tokensByProject: (q: TokensQuery) =>
+  tokensByProject: (q: TokensQuery): Promise<TokensByProjectResponse> =>
     apiFetch<TokensByProjectResponse>(
       `/api/tokens/by-project?${tokensQs(q, { omitCwd: true })}`,
     ),
-  tokensPromptDistribution: (q: TokensQuery) =>
+  tokensPromptDistribution: (
+    q: TokensQuery,
+  ): Promise<TokensPromptDistributionResponse> =>
     apiFetch<TokensPromptDistributionResponse>(
       `/api/tokens/prompt-distribution?${tokensQs(q)}`,
     ),
 
-  sync: () => apiFetch('/api/sync', { init: { method: 'POST' } }),
+  sync: (): Promise<unknown> =>
+    apiFetch('/api/sync', { init: { method: 'POST' } }),
 
-  currentIdentity: () =>
+  currentIdentity: (): Promise<CurrentIdentity> =>
     apiFetch<CurrentIdentity>('/api/accounts/current-identity'),
-  usageLimits: () => apiFetch<UsageLimits>('/api/accounts/usage-limits'),
-  accounts: () => apiFetch<AccountsResponse>('/api/accounts'),
-  accountsVersion: () => apiFetch<{ version: number }>('/api/accounts/version'),
-  switchAccount: (id: string) =>
+  usageLimits: (): Promise<UsageLimits> =>
+    apiFetch<UsageLimits>('/api/accounts/usage-limits'),
+  accounts: (): Promise<AccountsResponse> =>
+    apiFetch<AccountsResponse>('/api/accounts'),
+  accountsVersion: (): Promise<{ version: number }> =>
+    apiFetch<{ version: number }>('/api/accounts/version'),
+  switchAccount: (id: string): Promise<{ ok: boolean; switched_to: string }> =>
     apiFetch<{ ok: boolean; switched_to: string }>(
       `/api/accounts/${id}/switch`,
       {
         init: { method: 'POST' },
       },
     ),
-  importAccount: (body: ImportAccountBody) =>
+  importAccount: (
+    body: ImportAccountBody,
+  ): Promise<{ ok: boolean; id: string }> =>
     apiFetch<{ ok: boolean; id: string }>('/api/accounts/import', {
       init: {
         method: 'POST',
@@ -550,7 +579,7 @@ export const api = {
   patchAccount: (
     id: string,
     fields: { identifier: string; username: string; description: string },
-  ) =>
+  ): Promise<ClaudeAccount> =>
     apiFetch<ClaudeAccount>(`/api/accounts/${id}`, {
       init: {
         method: 'PATCH',
@@ -558,21 +587,24 @@ export const api = {
         body: JSON.stringify(fields),
       },
     }),
-  deleteAccount: (id: string) =>
+  deleteAccount: (id: string): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(`/api/accounts/${id}`, {
       init: { method: 'DELETE' },
     }),
 
-  terminalConfig: () => apiFetch<TerminalConfig>('/api/config/terminal'),
-  terminalAuthMode: () =>
+  terminalConfig: (): Promise<TerminalConfig> =>
+    apiFetch<TerminalConfig>('/api/config/terminal'),
+  terminalAuthMode: (): Promise<TerminalAuthMode> =>
     apiFetch<TerminalAuthMode>('/api/terminal/config', {
       schema: TerminalAuthModeSchema,
     }),
-  terminalProjectsList: () =>
+  terminalProjectsList: (): Promise<TerminalProjectsList> =>
     apiFetch<TerminalProjectsList>('/api/sessions/projects/list', {
       schema: TerminalProjectsListSchema,
     }),
-  saveTerminalConfig: (config: Partial<TerminalConfig>) =>
+  saveTerminalConfig: (
+    config: Partial<TerminalConfig>,
+  ): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>('/api/config/terminal', {
       init: {
         method: 'PUT',
@@ -580,8 +612,11 @@ export const api = {
         body: JSON.stringify(config),
       },
     }),
-  loggingConfig: () => apiFetch<LoggingConfig>('/api/config/logging'),
-  saveLoggingConfig: (config: Partial<LoggingConfig>) =>
+  loggingConfig: (): Promise<LoggingConfig> =>
+    apiFetch<LoggingConfig>('/api/config/logging'),
+  saveLoggingConfig: (
+    config: Partial<LoggingConfig>,
+  ): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>('/api/config/logging', {
       init: {
         method: 'PUT',
@@ -589,7 +624,7 @@ export const api = {
         body: JSON.stringify(config),
       },
     }),
-  verifyTotp: (code: string) =>
+  verifyTotp: (code: string): Promise<TotpSession> =>
     apiFetch<TotpSession>('/api/terminal/totp/verify', {
       init: {
         method: 'POST',
@@ -597,11 +632,11 @@ export const api = {
         body: JSON.stringify({ code }),
       },
     }),
-  totpSetup: () =>
+  totpSetup: (): Promise<{ secret: string; uri: string }> =>
     apiFetch<{ secret: string; uri: string }>('/api/terminal/totp/setup', {
       init: { method: 'POST' },
     }),
-  totpConfirm: (secret: string, code: string) =>
+  totpConfirm: (secret: string, code: string): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>('/api/terminal/totp/confirm', {
       init: {
         method: 'POST',
@@ -609,17 +644,19 @@ export const api = {
         body: JSON.stringify({ secret, code }),
       },
     }),
-  totpDisable: () =>
+  totpDisable: (): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>('/api/terminal/totp/disable', {
       init: { method: 'POST' },
     }),
 
   // Phase 2 — Tasks
-  tasks: (params?: Record<string, string>) =>
+  tasks: (
+    params?: Record<string, string>,
+  ): Promise<{ total: number; tasks: unknown[] }> =>
     apiFetch<{ total: number; tasks: unknown[] }>(
       `/api/tasks?${new URLSearchParams(params)}`,
     ),
-  task: (id: string) =>
+  task: (id: string): Promise<{ task: unknown; tools: unknown[] }> =>
     apiFetch<{ task: unknown; tools: unknown[] }>(`/api/tasks/${id}`),
   createTask: (body: {
     title?: string
@@ -633,7 +670,7 @@ export const api = {
     dry_run?: boolean
     execution_mode?: 'stream' | 'classic'
     assigned_skill?: string
-  }) =>
+  }): Promise<unknown> =>
     apiFetch('/api/tasks', {
       init: {
         method: 'POST',
@@ -641,24 +678,25 @@ export const api = {
         body: JSON.stringify(body),
       },
     }),
-  cancelTask: (id: string) =>
+  cancelTask: (id: string): Promise<unknown> =>
     apiFetch(`/api/tasks/${id}/cancel`, { init: { method: 'PATCH' } }),
-  approveTask: (id: string) =>
+  approveTask: (id: string): Promise<unknown> =>
     apiFetch(`/api/tasks/${id}/approve`, { init: { method: 'POST' } }),
-  rerunTask: (id: string) =>
+  rerunTask: (id: string): Promise<unknown> =>
     apiFetch(`/api/tasks/${id}/rerun`, { init: { method: 'POST' } }),
-  deleteTask: (id: string) =>
+  deleteTask: (id: string): Promise<unknown> =>
     apiFetch(`/api/tasks/${id}`, { init: { method: 'DELETE' } }),
 
   // Phase 2 — Schedules
-  schedules: () => apiFetch<{ schedules: unknown[] }>('/api/schedules'),
+  schedules: (): Promise<{ schedules: unknown[] }> =>
+    apiFetch<{ schedules: unknown[] }>('/api/schedules'),
   createSchedule: (body: {
     title: string
     cron: string
     prompt: string
     cwd?: string
     model?: string
-  }) =>
+  }): Promise<unknown> =>
     apiFetch('/api/schedules', {
       init: {
         method: 'POST',
@@ -666,7 +704,10 @@ export const api = {
         body: JSON.stringify(body),
       },
     }),
-  updateSchedule: (id: string, body: Record<string, unknown>) =>
+  updateSchedule: (
+    id: string,
+    body: Record<string, unknown>,
+  ): Promise<unknown> =>
     apiFetch(`/api/schedules/${id}`, {
       init: {
         method: 'PATCH',
@@ -674,15 +715,15 @@ export const api = {
         body: JSON.stringify(body),
       },
     }),
-  deleteSchedule: (id: string) =>
+  deleteSchedule: (id: string): Promise<unknown> =>
     apiFetch(`/api/schedules/${id}`, { init: { method: 'DELETE' } }),
 
   // Phase 2 — Decisions
-  decisions: (status?: string) =>
+  decisions: (status?: string): Promise<{ decisions: unknown[] }> =>
     apiFetch<{ decisions: unknown[] }>(
       `/api/decisions${status ? `?status=${status}` : ''}`,
     ),
-  answerDecision: (id: string, answer: string) =>
+  answerDecision: (id: string, answer: string): Promise<unknown> =>
     apiFetch(`/api/decisions/${id}/answer`, {
       init: {
         method: 'POST',
@@ -690,25 +731,29 @@ export const api = {
         body: JSON.stringify({ answer }),
       },
     }),
-  dismissDecision: (id: string) =>
+  dismissDecision: (id: string): Promise<unknown> =>
     apiFetch(`/api/decisions/${id}/dismiss`, { init: { method: 'POST' } }),
 
   // Phase 2 — Inbox
-  inbox: (unreadOnly?: boolean) =>
+  inbox: (
+    unreadOnly?: boolean,
+  ): Promise<{ messages: unknown[]; unread_count: number }> =>
     apiFetch<{ messages: unknown[]; unread_count: number }>(
       `/api/inbox${unreadOnly ? '?unread=true' : ''}`,
     ),
-  markInboxRead: (id: string) =>
+  markInboxRead: (id: string): Promise<unknown> =>
     apiFetch(`/api/inbox/${id}/read`, { init: { method: 'POST' } }),
-  deleteInboxMessage: (id: string) =>
+  deleteInboxMessage: (id: string): Promise<unknown> =>
     apiFetch(`/api/inbox/${id}`, { init: { method: 'DELETE' } }),
 
   // Diary — user-authored notes at ~/.claude/diary/YYYY-MM-DD.md
-  diaryEntries: () =>
+  diaryEntries: (): Promise<{ entries: DiaryEntrySummary[] }> =>
     apiFetch<{ entries: DiaryEntrySummary[] }>('/api/diary/entries'),
-  diaryEntry: (date: string) =>
+  diaryEntry: (date: string): Promise<DiaryEntry> =>
     apiFetch<DiaryEntry>(`/api/diary/entries/${date}`),
-  diaryAppend: (text: string) =>
+  diaryAppend: (
+    text: string,
+  ): Promise<{ date: string; time: string; size_bytes: number }> =>
     apiFetch<{ date: string; time: string; size_bytes: number }>(
       '/api/diary/append',
       {
@@ -719,7 +764,9 @@ export const api = {
         },
       },
     ),
-  diaryOpenInEditor: (date: string) =>
+  diaryOpenInEditor: (
+    date: string,
+  ): Promise<{ ok: boolean; launcher: string }> =>
     apiFetch<{ ok: boolean; launcher: string }>('/api/diary/open-in-editor', {
       init: {
         method: 'POST',
@@ -729,11 +776,11 @@ export const api = {
     }),
 
   // Claude settings
-  ccSettings: () =>
+  ccSettings: (): Promise<{ settings: ClaudeSettings; parseError?: boolean }> =>
     apiFetch<{ settings: ClaudeSettings; parseError?: boolean }>(
       '/api/cc-settings',
     ),
-  saveCcSettings: (settings: ClaudeSettings) =>
+  saveCcSettings: (settings: ClaudeSettings): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>('/api/cc-settings', {
       init: {
         method: 'PUT',
@@ -741,21 +788,21 @@ export const api = {
         body: JSON.stringify(settings),
       },
     }),
-  ccSettingsBackups: () =>
+  ccSettingsBackups: (): Promise<{ backups: ClaudeSettingsBackup[] }> =>
     apiFetch<{ backups: ClaudeSettingsBackup[] }>('/api/cc-settings/backups'),
-  restoreCcSettingsBackup: (filename: string) =>
+  restoreCcSettingsBackup: (filename: string): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(
       `/api/cc-settings/backups/${encodeURIComponent(filename)}/restore`,
       { init: { method: 'POST' } },
     ),
-  deleteCcSettingsBackup: (filename: string) =>
+  deleteCcSettingsBackup: (filename: string): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(
       `/api/cc-settings/backups/${encodeURIComponent(filename)}`,
       { init: { method: 'DELETE' } },
     ),
 
   // Phase 2 — Emergency stop
-  emergencyStop: (taskId?: string) =>
+  emergencyStop: (taskId?: string): Promise<unknown> =>
     apiFetch('/api/system/emergency-stop', {
       init: {
         method: 'POST',
@@ -763,56 +810,75 @@ export const api = {
         body: JSON.stringify(taskId ? { task_id: taskId } : {}),
       },
     }),
-  emergencyStopStatus: () =>
+  emergencyStopStatus: (): Promise<{ running: number; queued: number }> =>
     apiFetch<{ running: number; queued: number }>(
       '/api/system/emergency-stop/status',
     ),
 
   // Projects
-  projects: (range = '7d', sort = 'recent') =>
+  projects: (range = '7d', sort = 'recent'): Promise<ProjectListResponse> =>
     apiFetch<ProjectListResponse>(`/api/projects?range=${range}&sort=${sort}`),
-  projectDetail: (hash: string, range = '7d') =>
+  projectDetail: (hash: string, range = '7d'): Promise<ProjectDetail> =>
     apiFetch<ProjectDetail>(`/api/projects/${hash}?range=${range}`),
-  projectTimeline: (hash: string, range = '7d') =>
+  projectTimeline: (
+    hash: string,
+    range = '7d',
+  ): Promise<ProjectTimelineResponse> =>
     apiFetch<ProjectTimelineResponse>(
       `/api/projects/${hash}/timeline?range=${range}`,
     ),
-  projectTools: (hash: string, range = '7d') =>
+  projectTools: (hash: string, range = '7d'): Promise<ProjectToolsResponse> =>
     apiFetch<ProjectToolsResponse>(
       `/api/projects/${hash}/tools?range=${range}`,
     ),
-  projectModels: (hash: string, range = '7d') =>
+  projectModels: (hash: string, range = '7d'): Promise<ProjectModelsResponse> =>
     apiFetch<ProjectModelsResponse>(
       `/api/projects/${hash}/models?range=${range}`,
     ),
-  projectCache: (hash: string, range = '7d') =>
+  projectCache: (hash: string, range = '7d'): Promise<ProjectCacheResponse> =>
     apiFetch<ProjectCacheResponse>(
       `/api/projects/${hash}/cache?range=${range}`,
     ),
-  projectSessions: (hash: string, page = 1, range = '7d') =>
+  projectSessions: (
+    hash: string,
+    page = 1,
+    range = '7d',
+  ): Promise<ProjectSessionsResponse> =>
     apiFetch<ProjectSessionsResponse>(
       `/api/projects/${hash}/sessions?page=${page}&range=${range}`,
     ),
-  projectTokenTrend: (hash: string, range = '7d') =>
+  projectTokenTrend: (
+    hash: string,
+    range = '7d',
+  ): Promise<ProjectTokenTrendResponse> =>
     apiFetch<ProjectTokenTrendResponse>(
       `/api/projects/${hash}/token-trend?range=${range}`,
     ),
-  projectToolErrors: (hash: string, range = '7d') =>
+  projectToolErrors: (
+    hash: string,
+    range = '7d',
+  ): Promise<ProjectToolErrorsResponse> =>
     apiFetch<ProjectToolErrorsResponse>(
       `/api/projects/${hash}/tool-errors?range=${range}`,
     ),
-  projectSubagents: (hash: string, range = '7d') =>
+  projectSubagents: (
+    hash: string,
+    range = '7d',
+  ): Promise<ProjectSubagentsResponse> =>
     apiFetch<ProjectSubagentsResponse>(
       `/api/projects/${hash}/subagents?range=${range}`,
     ),
-  projectMemoryList: (hash: string) =>
+  projectMemoryList: (hash: string): Promise<ProjectMemoryListResponse> =>
     apiFetch<ProjectMemoryListResponse>(`/api/projects/${hash}/memory`),
-  projectMemoryDetail: (hash: string, filename: string) =>
+  projectMemoryDetail: (
+    hash: string,
+    filename: string,
+  ): Promise<ProjectMemoryDetail> =>
     apiFetch<ProjectMemoryDetail>(`/api/projects/${hash}/memory/${filename}`),
   projectMemoryCreate: (
     hash: string,
     body: { name: string; description: string; type: string; body: string },
-  ) =>
+  ): Promise<{ filename: string; ok: boolean }> =>
     apiFetch<{ filename: string; ok: boolean }>(
       `/api/projects/${hash}/memory`,
       {
@@ -832,7 +898,7 @@ export const api = {
       type?: string
       body?: string
     },
-  ) =>
+  ): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/${filename}`, {
       init: {
         method: 'PATCH',
@@ -840,23 +906,32 @@ export const api = {
         body: JSON.stringify(patch),
       },
     }),
-  projectMemoryDelete: (hash: string, filename: string) =>
+  projectMemoryDelete: (
+    hash: string,
+    filename: string,
+  ): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/${filename}`, {
       init: { method: 'DELETE' },
     }),
-  projectMemoryDisable: (hash: string, filename: string) =>
+  projectMemoryDisable: (
+    hash: string,
+    filename: string,
+  ): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(
       `/api/projects/${hash}/memory/${filename}/disable`,
       { init: { method: 'POST' } },
     ),
-  projectMemoryEnable: (hash: string, filename: string) =>
+  projectMemoryEnable: (
+    hash: string,
+    filename: string,
+  ): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(
       `/api/projects/${hash}/memory/${filename}/enable`,
       { init: { method: 'POST' } },
     ),
-  projectMemoryAudit: (hash: string) =>
+  projectMemoryAudit: (hash: string): Promise<ProjectMemoryAudit> =>
     apiFetch<ProjectMemoryAudit>(`/api/projects/${hash}/memory/audit`),
-  projectMemoryAuditFix: (hash: string) =>
+  projectMemoryAuditFix: (hash: string): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/audit/fix`, {
       init: { method: 'POST' },
     }),

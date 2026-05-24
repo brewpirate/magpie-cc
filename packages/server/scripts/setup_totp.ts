@@ -29,7 +29,7 @@ function ask(prompt: string): Promise<string> {
   })
 }
 
-async function main() {
+async function main(): Promise<void> {
   const db = getDb()
   const secret = generateTotpSecret()
   const uri = buildAuthUri(secret)

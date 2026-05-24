@@ -103,7 +103,7 @@ const postEmergencyResume = createRoute({
   },
 })
 
-export function healthRouter(db: Database) {
+export function healthRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const TimestampRowSchema = z.object({ ts: z.string().nullable() })

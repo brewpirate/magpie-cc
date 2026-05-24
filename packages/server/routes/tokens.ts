@@ -97,9 +97,16 @@ const TokensQ = z.object({
   cwd: z.string().optional(),
 })
 
+/**
+ * Window-validation input — the time-window subset of {@link TokensQ} shared
+ * by every tokens query variant (`ByProjectQ`, `SessionsQ`, …). Derived from
+ * the schema rather than hand-written so it tracks the canonical query shape.
+ */
+type WindowQuery = Pick<z.infer<typeof TokensQ>, 'range' | 'from' | 'to'>
+
 // Cross-field validation that can't live in the route schema (ZodEffects not
 // accepted by hono/zod-openapi RouteParameter). Call at the top of each handler.
-function validateWindow(q: { range?: string; from?: string; to?: string }) {
+function validateWindow(q: WindowQuery): string | null {
   if ((q.from && !q.to) || (q.to && !q.from))
     return 'from and to must be provided together'
   if (q.range && (q.from || q.to)) return 'use range OR from/to, not both'
@@ -447,7 +454,7 @@ function queryPeakBurn(
   }
 }
 
-export function tokensRouter(db: Database) {
+export function tokensRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(getTimeline, (c) => {
@@ -537,7 +544,7 @@ export function tokensRouter(db: Database) {
     // the textbook definition — p=0.5 of [10, 20] returns 10, p=1.0 returns
     // the max. The previous Math.floor variant returned the max for p=0.5
     // when n=2 (drift from any standard p50).
-    const pick = (p: number) => {
+    const pick = (p: number): number | null => {
       if (n === 0) return null
       const rank = Math.min(Math.max(Math.ceil(n * p) - 1, 0), n - 1)
       return lengths[rank] ?? null
@@ -816,7 +823,10 @@ export function tokensRouter(db: Database) {
       }
     }
 
-    const pickPercentile = (values: number[], percentile: number) => {
+    const pickPercentile = (
+      values: number[],
+      percentile: number,
+    ): number | null => {
       if (values.length === 0) return null
       const rank = Math.min(
         Math.max(Math.ceil(values.length * percentile) - 1, 0),
