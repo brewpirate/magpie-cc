@@ -1,7 +1,7 @@
+import type React from 'react'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { EmptyState } from '@/components/ui/Skeleton'
 import { PanelError } from '@/components/ui/PanelError'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useTokensByTool } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
@@ -9,7 +9,11 @@ import { fmtTokens, shortenToolName } from '@/lib/format'
 
 const TOP_TOOLS_COUNT = 12
 
-export function TokensByToolPanel({ query }: { query: TokensQuery }) {
+export function TokensByToolPanel({
+  query,
+}: {
+  query: TokensQuery
+}): React.ReactElement | null {
   const { data, isLoading, isError, error } = useTokensByTool(query)
   if (isLoading) return <SkeletonCard />
   if (isError) return <PanelError error={error} label="by tool" />

@@ -1,7 +1,7 @@
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ResponsiveContainer, Treemap } from 'recharts'
 import type { TreemapNode } from 'recharts'
+import { ResponsiveContainer, Treemap } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { PanelError } from '@/components/ui/PanelError'
@@ -169,7 +169,7 @@ function TreemapCell({
   value,
   clickable,
   formatValue,
-}: CellProps) {
+}: CellProps): React.ReactElement {
   const colorIndex = (index % CHART_COLORS) + 1
   const showName = width >= 48 && height >= 24 && name
   const showValue = showName && height >= 44 && value != null && formatValue
@@ -236,7 +236,7 @@ export function NestedTreemapCard({
 }: {
   query: TokensQuery
   onSelectCwd?: (cwd: string) => void
-}) {
+}): React.ReactElement {
   const activeCwd = 'cwd' in query ? query.cwd : undefined
   const [groupBy, setGroupBy] = useState<GroupBy>('project')
   const [metric, setMetric] = useState<Metric>('effective')
@@ -251,7 +251,7 @@ export function NestedTreemapCard({
   function handleTreemapMouseEnter(
     node: TreemapNode,
     e: React.MouseEvent<SVGGraphicsElement>,
-  ) {
+  ): void {
     if (containerRef.current) {
       const rect = containerRef.current.getBoundingClientRect()
       setTooltipPosition({ x: e.clientX - rect.left, y: e.clientY - rect.top })
@@ -276,7 +276,7 @@ export function NestedTreemapCard({
   else metricLabel = 'total tokens'
   const totalLabel = isToolMode ? 'tool calls' : metricLabel
 
-  const handleCellClick = (node: TreemapItem) => {
+  const handleCellClick = (node: TreemapItem): void => {
     if (
       groupBy === 'project' &&
       onSelectCwd &&
@@ -315,7 +315,7 @@ export function NestedTreemapCard({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Select
             value={groupBy}
-            onValueChange={(v) => setGroupBy(v as GroupBy)}
+            onValueChange={(v: string): void => setGroupBy(v as GroupBy)}
           >
             <SelectTrigger className="h-7 w-32 text-xs">
               <SelectValue />
@@ -332,7 +332,7 @@ export function NestedTreemapCard({
           {!isToolMode && (
             <Select
               value={metric}
-              onValueChange={(v) => setMetric(v as Metric)}
+              onValueChange={(v: string): void => setMetric(v as Metric)}
             >
               <SelectTrigger className="h-7 w-40 text-xs">
                 <SelectValue />
@@ -364,7 +364,7 @@ export function NestedTreemapCard({
                   formatValue={formatValue}
                 />
               }
-              onClick={(node) =>
+              onClick={(node: unknown): void =>
                 handleCellClick(node as unknown as TreemapItem)
               }
               onMouseEnter={handleTreemapMouseEnter}
