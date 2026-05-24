@@ -10,6 +10,11 @@ export const CACHE_REGRESSION_ALERT_PP = -20
  */
 export const CACHE_REGRESSION_WARN_PP = -10
 
+/**
+ * Severity band for a cache hit-rate regression: `ok` (no meaningful drop),
+ * `warn` (drop past {@link CACHE_REGRESSION_WARN_PP}), `alert` (drop past
+ * {@link CACHE_REGRESSION_ALERT_PP}).
+ */
 export type CacheRegressionSeverity = 'ok' | 'warn' | 'alert'
 
 /**
@@ -22,6 +27,7 @@ export interface CacheRegression {
   median: number
   /** `(todayRate - median) * 100`, i.e. the change in percentage points. */
   deltaPp: number
+  /** Band {@link deltaPp} falls into, per the threshold constants. */
   severity: CacheRegressionSeverity
 }
 

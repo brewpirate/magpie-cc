@@ -19,18 +19,24 @@ export const THRASH_MIN_CYCLES = 4
 /** Total tool-call rows below which the result is flagged statistically thin. */
 export const TOOLSEQ_LOW_SAMPLE_THRESHOLD = 100
 
+/** One ordered tool→tool transition and how often it occurred across all sessions. */
 export interface ToolTransition {
   from: string
   to: string
   count: number
 }
 
+/**
+ * A session that alternated between two tools for at least
+ * {@link THRASH_MIN_CYCLES} cycles — a signal it was stuck in a loop.
+ */
 export interface ThrashingSession {
   session_id: string
   pair: string
   cycles: number
 }
 
+/** Combined output of {@link analyzeToolSequences}: ranked transitions plus thrashing sessions. */
 export interface ToolSequenceAnalysis {
   transitions: ToolTransition[]
   thrashingSessions: ThrashingSession[]
