@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import type React from 'react'
 import { useMemo } from 'react'
 import { api, type SessionEvent } from '@/lib/api'
 
@@ -21,7 +22,7 @@ interface SkillRow {
  */
 function extractCommandsFromContent(content: unknown): string[] {
   const out: string[] = []
-  const collect = (text: string) => {
+  const collect = (text: string): void => {
     for (const match of text.matchAll(COMMAND_NAME_PATTERN)) {
       out.push(match[1])
     }
@@ -66,7 +67,7 @@ function aggregate(opts: {
     label: string,
     source: 'tool' | 'command',
     tsMs: number,
-  ) => {
+  ): void => {
     const key = `${source}:${slug}`
     const existing = buckets.get(key)
     if (existing) {
@@ -115,7 +116,10 @@ export interface SkillsCardProps {
  * timestamps). Horizontal-bar histogram mirrors the reference dashboard's
  * Tool Usage card — count per skill, sorted desc.
  */
-export function SkillsCard({ sessionId, events }: SkillsCardProps) {
+export function SkillsCard({
+  sessionId,
+  events,
+}: SkillsCardProps): React.ReactElement {
   const { data, isLoading } = useQuery({
     queryKey: ['session-timeline', sessionId],
     queryFn: () => api.sessionTimeline(sessionId),
@@ -193,7 +197,11 @@ export function SkillsCard({ sessionId, events }: SkillsCardProps) {
   )
 }
 
-function CardKicker({ children }: { children: React.ReactNode }) {
+function CardKicker({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   return (
     <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       {children}
