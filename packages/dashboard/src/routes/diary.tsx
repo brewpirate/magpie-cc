@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowUpRight, ExternalLink, Plus, Search } from 'lucide-react'
+import type React from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -34,7 +35,7 @@ function fmtRelDate(date: string): string {
   })
 }
 
-function DiaryPage() {
+function DiaryPage(): React.ReactElement {
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [openingEditor, setOpeningEditor] = useState(false)
@@ -43,12 +44,12 @@ function DiaryPage() {
   // page; listen for its `diary:saved` event so we can jump to today when the
   // user captures while looking at another date.
   useEffect(() => {
-    const handler = (e: Event) => {
-      const ev = e as CustomEvent<{ date: string }>
-      if (ev.detail?.date) setSelectedDate(ev.detail.date)
+    const handler = (event: Event): void => {
+      const customEvent = event as CustomEvent<{ date: string }>
+      if (customEvent.detail?.date) setSelectedDate(customEvent.detail.date)
     }
     window.addEventListener('diary:saved', handler)
-    return () => window.removeEventListener('diary:saved', handler)
+    return (): void => window.removeEventListener('diary:saved', handler)
   }, [])
 
   const {
@@ -86,7 +87,7 @@ function DiaryPage() {
     )
   }, [entries, search])
 
-  async function handleOpenInEditor() {
+  async function handleOpenInEditor(): Promise<void> {
     if (!effectiveDate) return
     setOpeningEditor(true)
     try {
@@ -97,7 +98,7 @@ function DiaryPage() {
     }
   }
 
-  function openCapture() {
+  function openCapture(): void {
     // Trigger AppShell's globally-mounted Quick Capture modal. AppShell owns
     // the keybinding and the modal state; we just emit the request.
     window.dispatchEvent(new CustomEvent('diary:open-capture'))
@@ -125,7 +126,9 @@ function DiaryPage() {
             type="search"
             placeholder="filter dates / preview"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+              setSearch(event.target.value)
+            }
             className="w-full rounded-lg border border-border bg-muted py-1.5 pr-2 pl-7 font-mono text-foreground text-xs placeholder:text-muted-foreground focus:border-primary focus:outline-none"
           />
         </div>
@@ -153,7 +156,7 @@ function DiaryPage() {
               <button
                 type="button"
                 key={e.date}
-                onClick={() => setSelectedDate(e.date)}
+                onClick={(): void => setSelectedDate(e.date)}
                 className={`w-full rounded-lg px-2 py-1.5 text-left transition-colors ${
                   active
                     ? 'border border-primary/40 bg-muted'
@@ -240,7 +243,7 @@ function DiaryPage() {
   )
 }
 
-function EntryBody({ entry }: { entry: DiaryEntry }) {
+function EntryBody({ entry }: { entry: DiaryEntry }): React.ReactElement {
   // Falls back to rendering raw content when blocks are absent (defensive
   // — server always sends them now, but this guards against a stale client
   // hitting an old build).
@@ -269,7 +272,7 @@ function EntryBody({ entry }: { entry: DiaryEntry }) {
   )
 }
 
-function BlockView({ block }: { block: DiaryBlock }) {
+function BlockView({ block }: { block: DiaryBlock }): React.ReactElement {
   return (
     <section className="-ml-3 border-border border-l-2 pl-3">
       <h3 className="mb-2 font-mono text-muted-foreground text-sm">
@@ -301,7 +304,11 @@ function fmtDelta(seconds?: number): string {
   return ` ±${Math.round(seconds / 60)}m`
 }
 
-function SessionFooter({ sessions }: { sessions: DiarySessionLink[] }) {
+function SessionFooter({
+  sessions,
+}: {
+  sessions: DiarySessionLink[]
+}): React.ReactElement {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-muted-foreground text-xs">
       <span>↳</span>
