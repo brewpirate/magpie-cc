@@ -1,12 +1,13 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import type React from 'react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
 import { Sheet } from '@/components/ui/Sheet'
 import { useAccounts, useCurrentIdentity } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 
-function AccountAvatar({ label }: { label: string }) {
+function AccountAvatar({ label }: { label: string }): React.ReactElement {
   const initial = label.charAt(0).toUpperCase()
   return (
     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/20 font-semibold text-primary text-sm">
@@ -25,7 +26,7 @@ export function SettingsDrawer({
 }: {
   open: boolean
   onClose: () => void
-}) {
+}): React.ReactElement {
   const queryClient = useQueryClient()
   const { data: identity, isLoading: identityLoading } = useCurrentIdentity()
   const { data: accountsData, isLoading: accountsLoading } = useAccounts()
@@ -43,7 +44,7 @@ export function SettingsDrawer({
     null
   const displayEmail = identity?.email ?? activeAccount?.identifier ?? null
 
-  async function handleSwitch(id: string) {
+  async function handleSwitch(id: string): Promise<void> {
     setSwitching(id)
     setSwitchError(null)
     try {
@@ -138,7 +139,7 @@ export function SettingsDrawer({
                     </div>
                     <button
                       type="button"
-                      onClick={() => handleSwitch(account.id)}
+                      onClick={(): Promise<void> => handleSwitch(account.id)}
                       disabled={switching !== null}
                       className="ml-3 shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20 disabled:opacity-50"
                     >

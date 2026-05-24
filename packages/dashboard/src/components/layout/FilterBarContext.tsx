@@ -5,7 +5,11 @@ type SetFilterBar = (content: React.ReactNode) => void
 
 const FilterBarContext = createContext<SetFilterBar>(() => {})
 
-export function FilterBarProvider({ children }: { children: React.ReactNode }) {
+export function FilterBarProvider({
+  children,
+}: {
+  children: React.ReactNode
+}): React.ReactElement {
   const [content, setContent] = useState<React.ReactNode>(null)
 
   return (
@@ -16,7 +20,11 @@ export function FilterBarProvider({ children }: { children: React.ReactNode }) {
   )
 }
 
-function FilterBarSlot({ content }: { content: React.ReactNode }) {
+function FilterBarSlot({
+  content,
+}: {
+  content: React.ReactNode
+}): React.ReactElement | null {
   if (!content) return null
   return (
     <div className="shrink-0 border-border border-b bg-background px-6 py-2">
