@@ -493,8 +493,8 @@ function thinkingSignatureBytes(event: StruggleSourceEvent): number {
   let total = 0
   for (const block of content) {
     if (!isThinkingBlock(block)) continue
-    const sig = block.signature
-    if (typeof sig === 'string') total += sig.length
+    const signature = block.signature
+    if (typeof signature === 'string') total += signature.length
   }
   return total
 }
@@ -590,8 +590,8 @@ function detectTimeGap(
     const event = events[index]
     if (!event) continue
     if (event.message?.role !== 'assistant') continue
-    const ts = event.ts_ms
-    if (typeof ts !== 'number') continue
+    const timestampMs = event.ts_ms
+    if (typeof timestampMs !== 'number') continue
     const content = event.message?.content
     if (!Array.isArray(content)) continue
 
@@ -611,7 +611,7 @@ function detectTimeGap(
       if (next.message?.role !== 'user') continue
       const nextTs = next.ts_ms
       if (typeof nextTs !== 'number') break
-      const gapMs = nextTs - ts
+      const gapMs = nextTs - timestampMs
       if (gapMs >= thresholdMs) {
         signals.push({
           kind: 'time-gap',
@@ -644,11 +644,11 @@ function detectPlanModeNoExit(
   let firstEntryUuid: string | null = null
   for (const event of events) {
     if (event.type !== 'attachment') continue
-    const attType = event.attachment?.type
-    if (attType === 'plan_mode') {
+    const attachmentType = event.attachment?.type
+    if (attachmentType === 'plan_mode') {
       entries += 1
       if (firstEntryUuid === null) firstEntryUuid = event.uuid ?? null
-    } else if (attType === 'plan_mode_exit') {
+    } else if (attachmentType === 'plan_mode_exit') {
       exits += 1
     }
   }

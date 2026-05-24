@@ -1,0 +1,57 @@
+// Naming gate — flags abbreviations and single-character bindings that Biome's
+// `useNamingConvention` can't catch (it checks case, not length/abbreviation).
+// Detection-only: agents see the diagnostic and rename. No autofix.
+//
+// Matches `JsIdentifierBinding` (the declaration node), so it's keyword-agnostic
+// — const/let/var and function/callback parameters are all covered uniformly.
+// Scoped per-package via `overrides` in biome.json; widen the glob as each
+// package is swept clean (the ratchet).
+//
+// Allowlist: edit the `not $name <: or { … }` sets below. Single-char counters
+// (i/j/k/n) are exempt per naming-and-style.md (numeric loop counters).
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  JsIdentifierBinding() as $name where {
+    $name <: r"^[a-z]$",
+    not $name <: or {
+      r"^i$",
+      r"^j$",
+      r"^k$",
+      r"^n$",
+      r"^_$",
+      r"^z$"
+    },
+    register_diagnostic(span=$name, message="Single-character name — use a descriptive name (only numeric loop counters i/j/k may be single letters). See naming-and-style.md.", severity="warn")
+  },
+  JsIdentifierBinding() as $name where {
+    $name <: or {
+      r"^cfg$",
+      r"^ctx$",
+      r"^req$",
+      r"^res$",
+      r"^msg$",
+      r"^cb$",
+      r"^idx$",
+      r"^el$",
+      r"^btn$",
+      r"^evt$",
+      r"^sig$",
+      r"^tmp$",
+      r"^arr$",
+      r"^obj$",
+      r"^hdr$",
+      r"^qs$",
+      r"^cnt$",
+      r"^attr$",
+      r"^ts$",
+      r"^len$",
+      r"^amt$",
+      r"^qty$",
+      r"^dest$",
+      r"^attType$"
+    },
+    register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="warn")
+  }
+}

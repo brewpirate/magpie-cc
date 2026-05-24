@@ -20,14 +20,19 @@ export function parseCron(
   if (!match) return null
   const minuteStr = match[1]
   const hourStr = match[2]
-  const dowStr = match[3]
-  if (minuteStr === undefined || hourStr === undefined || dowStr === undefined)
+  const dayOfWeekField = match[3]
+  if (
+    minuteStr === undefined ||
+    hourStr === undefined ||
+    dayOfWeekField === undefined
+  )
     return null
   const minute = parseInt(minuteStr, 10)
   const hour = parseInt(hourStr, 10)
-  const dows = dowStr.split(',').map(Number)
-  if (minute > 59 || hour > 23 || dows.some((d) => d > 6)) return null
-  return { minute, hour, dows }
+  const daysOfWeek = dayOfWeekField.split(',').map(Number)
+  if (minute > 59 || hour > 23 || daysOfWeek.some((dayOfWeek) => dayOfWeek > 6))
+    return null
+  return { minute, hour, dows: daysOfWeek }
 }
 
 const SEARCH_MINUTES = 8 * 24 * 60
@@ -43,7 +48,7 @@ const SEARCH_MINUTES = 8 * 24 * 60
 export function nextFireAt(cron: string, from: Date = new Date()): Date | null {
   const parsed = parseCron(cron)
   if (!parsed) return null
-  const { minute, hour, dows } = parsed
+  const { minute, hour, dows: daysOfWeek } = parsed
 
   const candidate = new Date(from)
   candidate.setSeconds(0, 0)
@@ -51,7 +56,7 @@ export function nextFireAt(cron: string, from: Date = new Date()): Date | null {
 
   for (let i = 0; i < SEARCH_MINUTES; i++) {
     if (
-      dows.includes(candidate.getDay()) &&
+      daysOfWeek.includes(candidate.getDay()) &&
       candidate.getHours() === hour &&
       candidate.getMinutes() === minute
     ) {
