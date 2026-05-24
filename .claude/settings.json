@@ -40,5 +40,8 @@
     "CLAUDE_CODE_ENABLE_TELEMETRY": "1"
   },
   "autoMemoryDirectory": "./claude/memory",
-  "enabledMcpjsonServers": ["playwright"]
+  "enabledMcpjsonServers": ["playwright"],
+  "filesystem": {
+    "allowRead": [".", ""]
+  }
 }

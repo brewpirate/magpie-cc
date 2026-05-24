@@ -188,12 +188,9 @@ const HOST = process.env.HOST ?? '127.0.0.1'
 
 Env vars are acceptable in: `index.ts` (server config), `db.ts` (`CC_DB_PATH`), scripts, and route handlers where a specific env override is intentional (e.g., `CLAUDE_SWITCH_DIR` in `accounts.ts`).
 
-## DRY: Extract at 3+ Repetitions
+## DRY & Reuse
 
-- Same logic in 3+ places → extract to shared utility
-- Prefer composition over inheritance
-- Don't abstract prematurely — inline until the pattern emerges
-- DRY applies to **knowledge**, not just code: identical code in different domains may evolve separately
+See `dry-and-reuse.md` — the canonical rule for duplication prevention and pattern reuse: grep-before-writing, where reuse lives (`@helios/core` for cross-boundary vocabularies, `lib/` for intra-package), extract-at-3+ (and not before), and the `scanner:duplication` ratchet.
 
 ## Thin Routes
 

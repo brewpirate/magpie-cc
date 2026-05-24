@@ -30,6 +30,7 @@ Fix these when you encounter them, even if they are unrelated to your primary ta
 - **TSDoc violations** — missing or wrong-format doc comments on exported symbols.
 - **Options object violations** — 3+ positional params on a function you touched (see `options-objects.md`).
 - **Hardcoded magic numbers** — numeric literals that should be config values.
+- **Duplication** — a third copy of a derived expression or shared vocabulary; grep before writing and extract the helper (see `dry-and-reuse.md`).
 - **`react-doctor` regressions** — score must not drop below 97/100 after frontend changes.
 
 ## What Does NOT Count
@@ -53,26 +54,13 @@ When you find a broken window mid-task:
 
 If fixing the broken window would require more than ~15 minutes of work or touch more than 3 unrelated files, create a new barf issue for it instead and continue your primary task. This prevents scope explosion while preserving the ratchet.
 
-## Inline Duplication Check
+## Duplication
 
-Before writing an expression that computes a derived value (path resolution, string formatting, config lookups), **grep for the pattern first**. If the same expression already exists in 2+ files, there should be a helper — use it. If there isn't one and you're about to create occurrence #3, extract a helper *now* instead of adding another inline copy.
+Duplication is a broken window, but its full treatment lives in `dry-and-reuse.md` — the canonical rule for grep-before-writing, where reuse lives, extract-at-3+, and the `scanner:duplication` ratchet. When you hit a third copy mid-task, fix it there and then.
 
-The cost of one grep before writing is negligible. The cost of 20 inline copies when the pattern changes is not.
+## Porting Tooling From a Sister Repo
 
-### Duplication Scanner
-
-`bun scripts/detect-duplication.ts` scans for repo-specific repeated patterns and runs automatically in pre-commit and CI. The repo is currently at zero hits — any new occurrence #3 of a tracked pattern is a CI failure, not a warning.
-
-Pass a custom regex to probe a pattern you suspect:
-
-```bash
-bun scripts/detect-duplication.ts                              # known patterns
-bun scripts/detect-duplication.ts 'resolve\(\w+, config\.\w+\)'  # custom pattern
-```
-
-When you find a real duplication and consolidate it (e.g. extract a helper), add the inline pattern to `KNOWN_PATTERNS` in the script so the gate keeps catching the regression.
-
-If you're porting `detect-duplication.ts` (or any other tool) from a sister repo — read `docs/barf-port-retarget.md` first. The checklist exists because the same retarget bug has shipped three times.
+If you're porting `detect-duplication.ts` (or any other tool) from a sister repo, read `docs/barf-port-retarget.md` first — the same retarget bug has shipped three times.
 
 ## Conflict with Primary Task
 
