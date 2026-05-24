@@ -12,7 +12,7 @@ trigger_phrase:
 - `biome:useNumericSeparators` — auto-fixed numeric literal grouping
 - `biome:noUselessTernary` / `noNestedTernary` — readability
 - `biome:noConsole` — direct calls flagged outside exempt paths
-- review-only — verbose names (no abbreviations), function naming (action + subject), boolean prefixes, "one operation per line", thin routes
+- review-only — verbose names (no abbreviations), descriptive index/counter names (not bare `i`/`j`/`k`), function naming (action + subject), boolean prefixes, "one operation per line", thin routes
 - Future candidate for `biome:useNamingConvention` once intentional snake_case API/DB/OTLP boundaries are scoped (deferred follow-up #203).
 
 ## Naming Conventions
@@ -124,9 +124,30 @@ const { sessionId: sid, issueId: iid } = options
 const { sessionId, issueId } = options
 ```
 
-**Exceptions**:
-- Single-char index vars in numeric loops (`for (let i = 0; i < length; i++)`)
-- Math/unit abbreviations in pure formatting functions (`s`, `m`, `h`, `d` for seconds/minutes/hours/days)
+### Index and Counter Variables: Name What They Walk
+
+An index or counter is a name like any other — `i` tells the reader nothing about
+what's being walked. Name it for the collection it indexes or the quantity it
+counts: `rowIndex`, `dayOffset`, `attempt`. The old "single-char loop counter"
+carve-out is gone — `for (let i …)` is not exempt.
+
+```typescript
+// WRONG
+for (let i = 0; i < rows.length; i++) { render(rows[i]) }
+rows.map((row, i) => <Row key={i} />)
+
+// CORRECT
+for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) { render(rows[rowIndex]) }
+rows.map((row, rowIndex) => <Row key={rowIndex} />)
+```
+
+The naming gate (`.biome-plugins/naming.grit`) still allowlists `i`/`j`/`k`, so this
+is **review-only** until a dedicated sweep renames the existing counters and tightens
+the allowlist (#271). `n` is *not* exempt — it is never a loop counter in this
+codebase, only a mis-named count.
+
+**Remaining exception**: math/unit abbreviations in pure formatting functions
+(`s`, `m`, `h`, `d` for seconds/minutes/hours/days).
 
 ## Readability Over Cleverness
 
