@@ -6,19 +6,19 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/Card'
-import { type ChartConfig, ChartContainer } from '@/components/ui/Chart'
+import { ChartContainer } from '@/components/ui/Chart'
 import { PanelError } from '@/components/ui/PanelError'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 
-const OUTCOME_CONFIG: ChartConfig = {
+const OUTCOME_CONFIG = {
   ok: { label: 'OK', color: 'var(--color-status-green)' },
   errored: { label: 'Errored', color: 'var(--color-status-red)' },
   rate_limited: { label: 'Rate limited', color: 'var(--color-status-orange)' },
   truncated: { label: 'Truncated', color: 'var(--color-status-amber)' },
   unfinished: { label: 'Unfinished', color: 'var(--color-muted-foreground)' },
-}
+} as const
 
 const CHART_HEIGHT_PX = 180
 
