@@ -90,7 +90,7 @@ const ToolValueRowSchema = z.object({
 
 // Common query schema shared by every endpoint on this router.
 // Flat object (not ZodIntersection) so hono/zod-openapi accepts it as RouteParameter.
-const TokensQ = z.object({
+const TokensQuerySchema = z.object({
   range: z.enum(['today', '24h', '7d', '30d']).optional(),
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),
@@ -98,11 +98,14 @@ const TokensQ = z.object({
 })
 
 /**
- * Window-validation input — the time-window subset of {@link TokensQ} shared
- * by every tokens query variant (`ByProjectQ`, `SessionsQ`, …). Derived from
+ * Window-validation input — the time-window subset of {@link TokensQuerySchema} shared
+ * by every tokens query variant (`ByProjectQuerySchema`, `SessionsQuerySchema`, …). Derived from
  * the schema rather than hand-written so it tracks the canonical query shape.
  */
-type WindowQuery = Pick<z.infer<typeof TokensQ>, 'range' | 'from' | 'to'>
+type WindowQuery = Pick<
+  z.infer<typeof TokensQuerySchema>,
+  'range' | 'from' | 'to'
+>
 
 // Cross-field validation that can't live in the route schema (ZodEffects not
 // accepted by hono/zod-openapi RouteParameter). Call at the top of each handler.
@@ -122,7 +125,7 @@ const getTimeline = createRoute({
   tags: ['Tokens'],
   summary:
     'Token usage bucketed by time. Auto-picks hourly buckets for windows ≤7d (+60s slack), daily for longer. Hourly bucket reads otel_events (per-prompt rows); daily bucket reads sessions (rolled up at session-end — totals across the boundary will not match exactly, see the page footer).',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -149,7 +152,7 @@ const getPromptDistribution = createRoute({
   tags: ['Tokens'],
   summary:
     'Distribution of per-prompt input sizes from otel_events.prompt_length. p95 surfaces silent killers like an MCP tool stuffing 80k tokens into every prompt. Requires OTEL_LOG_TOOL_DETAILS=1 to populate prompt_length — low_sample=true when n<50.',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -176,7 +179,7 @@ const getByModel = createRoute({
   tags: ['Tokens'],
   summary:
     'Per-model token + cost totals over the window. Sourced from sessions.',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -200,7 +203,7 @@ const getByModel = createRoute({
 // by-project intentionally does NOT accept ?cwd — filtering by a single cwd
 // would always yield a one-row response, which is useless. The page hides
 // this panel when a cwd filter is active.
-const ByProjectQ = TokensQ.omit({ cwd: true })
+const ByProjectQuerySchema = TokensQuerySchema.omit({ cwd: true })
 
 const getByProject = createRoute({
   method: 'get',
@@ -208,7 +211,7 @@ const getByProject = createRoute({
   tags: ['Tokens'],
   summary:
     "Per-project token + cost totals over the window. Top 10 cwds by effective tokens, plus an 'other' rollup. Sourced from sessions. Does not accept a cwd filter — filtering by one cwd would yield a single row.",
-  request: { query: ByProjectQ },
+  request: { query: ByProjectQuerySchema },
   responses: {
     200: {
       content: {
@@ -235,7 +238,7 @@ const getByTool = createRoute({
   tags: ['Tokens'],
   summary:
     'Per-tool input token attribution over the window. Shows which tools inflate prompts most — call count, total input tokens, p50/p95. Requires OTEL_LOG_TOOL_DETAILS=1. Top 20 tools by total input tokens.',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -262,7 +265,7 @@ const getCacheLeverage = createRoute({
   tags: ['Tokens'],
   summary:
     'Cache hit-rate trend + cache_create spike timestamps. hit_rate = cache_read / (cache_read + input) per bucket; null when the bucket has no input/read traffic at all. Spike = bucket whose cache_create exceeds 3× the trailing median of the previous 12 buckets (gated at <12 prior positive buckets to avoid noise).',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -283,7 +286,7 @@ const getCacheLeverage = createRoute({
   },
 })
 
-const SessionsQ = TokensQ.extend({
+const SessionsQuerySchema = TokensQuerySchema.extend({
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
   offset: z.coerce.number().int().min(0).optional().default(0),
   sort: TokensSortSchema.optional().default('effective'),
@@ -295,7 +298,7 @@ const getSessions = createRoute({
   tags: ['Tokens'],
   summary:
     'Top sessions in the window, ordered by effective_tokens by default. Server-side sortable via ?sort= so paginated rows reflect the true ordering, not just the visible page.',
-  request: { query: SessionsQ },
+  request: { query: SessionsQuerySchema },
   responses: {
     200: {
       content: {
@@ -322,7 +325,7 @@ const getSummary = createRoute({
   tags: ['Tokens'],
   summary:
     'KPI strip values for the window. effective_tokens matches sessions.effective_tokens semantics: input + output + cache_create — cache_read is excluded entirely. cache_read_share is the fraction of total_tokens served from cache (NOT a cost-savings number — cache_read still bills at ~10%, which shows up in cost_usd). peak_burn_rate is the max 5-minute average; window_minutes is fixed at 5 so the UI can render honest units.',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {

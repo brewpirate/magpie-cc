@@ -30,7 +30,7 @@ import {
   TOOLSEQ_LOW_SAMPLE_THRESHOLD,
 } from '../lib/queries/tool-sequences'
 
-const RQ = z.object({
+const RangeQuerySchema = z.object({
   range: z.enum(['today', '24h', '7d', '30d']).optional().default('7d'),
 })
 
@@ -39,7 +39,7 @@ const getTokens = createRoute({
   path: '/usage/tokens',
   tags: ['Observability'],
   summary: 'Daily token breakdown by model + source',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: { 'application/json': { schema: TokenUsageResponseSchema } },
@@ -53,7 +53,7 @@ const getCache = createRoute({
   path: '/usage/cache',
   tags: ['Observability'],
   summary: 'Cache efficiency + daily trend',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: { 'application/json': { schema: CacheResponseSchema } },
@@ -62,7 +62,9 @@ const getCache = createRoute({
   },
 })
 
-const ToolLatencyQ = RQ.extend({ cwd: z.string().optional() })
+const ToolLatencyQuerySchema = RangeQuerySchema.extend({
+  cwd: z.string().optional(),
+})
 
 const getToolLatency = createRoute({
   method: 'get',
@@ -70,7 +72,7 @@ const getToolLatency = createRoute({
   tags: ['Observability'],
   summary:
     'Per-tool p50/p95/max/error-rate. Optional ?cwd filters to sessions in that directory.',
-  request: { query: ToolLatencyQ },
+  request: { query: ToolLatencyQuerySchema },
   responses: {
     200: {
       content: {
@@ -88,7 +90,7 @@ const getHookActivity = createRoute({
   path: '/hooks/activity',
   tags: ['Observability'],
   summary: 'Hook execution activity by day',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: {
@@ -110,7 +112,7 @@ const getByProject = createRoute({
   path: '/sessions/by-project',
   tags: ['Observability'],
   summary: 'Sessions grouped by project (cwd)',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: {
@@ -137,7 +139,7 @@ const getAgentFanout = createRoute({
   path: '/tools/agent-fanout',
   tags: ['Observability'],
   summary: 'Sessions that used the Agent tool',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: {
@@ -163,7 +165,7 @@ const getEditDecisions = createRoute({
   path: '/tools/edit-decisions',
   tags: ['Observability'],
   summary: 'Edit/Write tool accept-rate from tool_decision events',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: {
@@ -187,7 +189,7 @@ const getProductivity = createRoute({
   path: '/activity/productivity',
   tags: ['Observability'],
   summary: 'OTEL commit/PR/LOC counters',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: {
@@ -250,7 +252,7 @@ const getToolSequences = createRoute({
   path: '/tools/sequences',
   tags: ['Observability'],
   summary: 'Tool n-gram transitions and thrash detection',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: { 'application/json': { schema: ToolSequencesResponseSchema } },
@@ -284,7 +286,7 @@ const getCostByOutcome = createRoute({
   path: '/sessions/cost-by-outcome',
   tags: ['Observability'],
   summary: 'Session cost bucketed by outcome',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: {
@@ -300,7 +302,7 @@ const getDecisionLatency = createRoute({
   path: '/decisions/latency',
   tags: ['Observability'],
   summary: 'HITL decision response-time distribution',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: {
@@ -316,7 +318,7 @@ const getCompactionCliff = createRoute({
   path: '/sessions/compaction-cliff',
   tags: ['Observability'],
   summary: 'Sessions that compacted 2+ times',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: {
@@ -332,7 +334,7 @@ const getEditMisses = createRoute({
   path: '/tools/edit-misses',
   tags: ['Observability'],
   summary: 'Edit/MultiEdit failure rate (all tool_success=0 events)',
-  request: { query: RQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: { 'application/json': { schema: EditMissesResponseSchema } },
@@ -666,7 +668,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
       })
     // P2: cache regression alert
     try {
-      const cd = z
+      const cacheRows = z
         .array(CacheTrendRowSchema)
         .parse(
           db
@@ -675,7 +677,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
             )
             .all(),
         )
-      const cr = cd.map((day) => {
+      const cacheRates = cacheRows.map((day) => {
         const billable =
           (day.input ?? 0) + (day.cache_read ?? 0) + (day.cache_create ?? 0)
         return {
@@ -683,15 +685,18 @@ export function observabilityRouter(db: Database): OpenAPIHono {
           billable,
         }
       })
-      const todayCr = cr[cr.length - 1]
-      if (todayCr && todayCr.billable >= LOW_SAMPLE_BILLABLE_THRESHOLD) {
-        const trailingRates = cr
+      const todayCacheRate = cacheRates[cacheRates.length - 1]
+      if (
+        todayCacheRate &&
+        todayCacheRate.billable >= LOW_SAMPLE_BILLABLE_THRESHOLD
+      ) {
+        const trailingRates = cacheRates
           .slice(0, -1)
           .filter((entry) => entry.billable > 0)
           .map((entry) => entry.rate)
         const { deltaPp, severity } = classifyCacheRegression(
           trailingRates,
-          todayCr.rate,
+          todayCacheRate.rate,
         )
         if (severity === 'alert')
           issues.push({
@@ -741,7 +746,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
     if (windowParam === '30d') days = 30
     else if (windowParam === '14d') days = 14
     else days = 7
-    const cd = z
+    const cacheRows = z
       .array(CacheTrendRowSchema)
       .parse(
         db
@@ -750,7 +755,7 @@ export function observabilityRouter(db: Database): OpenAPIHono {
           )
           .all(),
       )
-    const rates = cd.map((day) => {
+    const rates = cacheRows.map((day) => {
       const billable =
         (day.input ?? 0) + (day.cache_read ?? 0) + (day.cache_create ?? 0)
       return {

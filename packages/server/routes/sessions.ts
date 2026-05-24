@@ -94,7 +94,7 @@ const AGENT_ID_RE = /^[0-9a-f]{1,64}$/i
  */
 const MAX_LINEAGE_DEPTH = 16
 
-const RangeQ = z.object({
+const RangeQuerySchema = z.object({
   range: z.enum(['today', '24h', '7d', '30d']).optional().default('7d'),
 })
 
@@ -203,7 +203,7 @@ const getOutcomes = createRoute({
   path: '/outcomes',
   tags: ['Sessions'],
   summary: 'Session outcome breakdown by day',
-  request: { query: RangeQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: {
@@ -233,7 +233,7 @@ const getByProject = createRoute({
   path: '/by-project',
   tags: ['Sessions'],
   summary: 'Sessions grouped by project (cwd)',
-  request: { query: RangeQ },
+  request: { query: RangeQuerySchema },
   responses: {
     200: {
       content: {
