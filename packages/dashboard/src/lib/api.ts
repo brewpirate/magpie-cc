@@ -237,15 +237,18 @@ async function apiFetch<T>(
 // when present and truthy; `omitCwd: true` strips it for endpoints (notably
 // /by-project) that intentionally ignore the cwd filter — keeps the URL
 // honest by not carrying parameters the server discards.
-function tokensQs(q: TokensQuery, opts: { omitCwd?: boolean } = {}): string {
-  const sp = new URLSearchParams()
-  if ('range' in q) sp.set('range', q.range)
+function tokensQs(
+  query: TokensQuery,
+  opts: { omitCwd?: boolean } = {},
+): string {
+  const searchParams = new URLSearchParams()
+  if ('range' in query) searchParams.set('range', query.range)
   else {
-    sp.set('from', q.from)
-    sp.set('to', q.to)
+    searchParams.set('from', query.from)
+    searchParams.set('to', query.to)
   }
-  if (q.cwd && !opts.omitCwd) sp.set('cwd', q.cwd)
-  return sp.toString()
+  if (query.cwd && !opts.omitCwd) searchParams.set('cwd', query.cwd)
+  return searchParams.toString()
 }
 
 // ---- Fetchers ----
@@ -371,12 +374,13 @@ export const api = {
     total: number
     events: SessionEvent[]
   }> => {
-    const q = new URLSearchParams()
-    if (params?.from) q.set('from', params.from)
-    if (params?.to) q.set('to', params.to)
-    if (params?.limit != null) q.set('limit', String(params.limit))
-    if (params?.offset != null) q.set('offset', String(params.offset))
-    const queryString = q.toString()
+    const searchParams = new URLSearchParams()
+    if (params?.from) searchParams.set('from', params.from)
+    if (params?.to) searchParams.set('to', params.to)
+    if (params?.limit != null) searchParams.set('limit', String(params.limit))
+    if (params?.offset != null)
+      searchParams.set('offset', String(params.offset))
+    const queryString = searchParams.toString()
     return apiFetch<{
       session_id: string
       cwd: string | null
@@ -405,12 +409,13 @@ export const api = {
     total: number
     events: SessionEvent[]
   }> => {
-    const q = new URLSearchParams()
-    if (params?.from) q.set('from', params.from)
-    if (params?.to) q.set('to', params.to)
-    if (params?.limit != null) q.set('limit', String(params.limit))
-    if (params?.offset != null) q.set('offset', String(params.offset))
-    const queryString = q.toString()
+    const searchParams = new URLSearchParams()
+    if (params?.from) searchParams.set('from', params.from)
+    if (params?.to) searchParams.set('to', params.to)
+    if (params?.limit != null) searchParams.set('limit', String(params.limit))
+    if (params?.offset != null)
+      searchParams.set('offset', String(params.offset))
+    const queryString = searchParams.toString()
     return apiFetch<{
       agent_id: string
       parent_session_id: string
@@ -438,11 +443,13 @@ export const api = {
     apiFetch<CacheResponse>(`/api/usage/cache?range=${range}`, {
       schema: CacheResponseSchema,
     }),
-  toolLatency: (q: TokensQuery): Promise<{ tools: ToolLatency[] }> => {
-    const range = 'range' in q ? q.range : '7d'
-    const sp = new URLSearchParams({ range })
-    if (q.cwd) sp.set('cwd', q.cwd)
-    return apiFetch<{ tools: ToolLatency[] }>(`/api/tools/latency?${sp}`)
+  toolLatency: (query: TokensQuery): Promise<{ tools: ToolLatency[] }> => {
+    const range = 'range' in query ? query.range : '7d'
+    const searchParams = new URLSearchParams({ range })
+    if (query.cwd) searchParams.set('cwd', query.cwd)
+    return apiFetch<{ tools: ToolLatency[] }>(
+      `/api/tools/latency?${searchParams}`,
+    )
   },
   hookActivity: (range: string): Promise<HookActivityResponse> =>
     apiFetch<HookActivityResponse>(`/api/hooks/activity?range=${range}`, {
@@ -513,41 +520,43 @@ export const api = {
       schema: EditMissesResponseSchema,
     }),
 
-  tokensTimeline: (q: TokensQuery): Promise<TokensTimelineResponse> =>
-    apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(q)}`),
-  tokensSummary: (q: TokensQuery): Promise<TokensSummaryResponse> =>
-    apiFetch<TokensSummaryResponse>(`/api/tokens/summary?${tokensQs(q)}`, {
+  tokensTimeline: (query: TokensQuery): Promise<TokensTimelineResponse> =>
+    apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(query)}`),
+  tokensSummary: (query: TokensQuery): Promise<TokensSummaryResponse> =>
+    apiFetch<TokensSummaryResponse>(`/api/tokens/summary?${tokensQs(query)}`, {
       schema: TokensSummaryResponseSchema,
     }),
   tokensSessions: (
-    q: TokensQuery,
+    query: TokensQuery,
     opts?: { limit?: number; offset?: number; sort?: TokensSort },
   ): Promise<TokensSessionsResponse> => {
-    const sp = new URLSearchParams(tokensQs(q))
-    if (opts?.limit != null) sp.set('limit', String(opts.limit))
-    if (opts?.offset != null) sp.set('offset', String(opts.offset))
-    if (opts?.sort) sp.set('sort', opts.sort)
+    const searchParams = new URLSearchParams(tokensQs(query))
+    if (opts?.limit != null) searchParams.set('limit', String(opts.limit))
+    if (opts?.offset != null) searchParams.set('offset', String(opts.offset))
+    if (opts?.sort) searchParams.set('sort', opts.sort)
     return apiFetch<TokensSessionsResponse>(
-      `/api/tokens/sessions?${sp.toString()}`,
+      `/api/tokens/sessions?${searchParams.toString()}`,
     )
   },
-  tokensCacheLeverage: (q: TokensQuery): Promise<TokensCacheLeverageResponse> =>
+  tokensCacheLeverage: (
+    query: TokensQuery,
+  ): Promise<TokensCacheLeverageResponse> =>
     apiFetch<TokensCacheLeverageResponse>(
-      `/api/tokens/cache-leverage?${tokensQs(q)}`,
+      `/api/tokens/cache-leverage?${tokensQs(query)}`,
     ),
-  tokensByModel: (q: TokensQuery): Promise<TokensByModelResponse> =>
-    apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(q)}`),
-  tokensByTool: (q: TokensQuery): Promise<TokensByToolResponse> =>
-    apiFetch<TokensByToolResponse>(`/api/tokens/by-tool?${tokensQs(q)}`),
-  tokensByProject: (q: TokensQuery): Promise<TokensByProjectResponse> =>
+  tokensByModel: (query: TokensQuery): Promise<TokensByModelResponse> =>
+    apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(query)}`),
+  tokensByTool: (query: TokensQuery): Promise<TokensByToolResponse> =>
+    apiFetch<TokensByToolResponse>(`/api/tokens/by-tool?${tokensQs(query)}`),
+  tokensByProject: (query: TokensQuery): Promise<TokensByProjectResponse> =>
     apiFetch<TokensByProjectResponse>(
-      `/api/tokens/by-project?${tokensQs(q, { omitCwd: true })}`,
+      `/api/tokens/by-project?${tokensQs(query, { omitCwd: true })}`,
     ),
   tokensPromptDistribution: (
-    q: TokensQuery,
+    query: TokensQuery,
   ): Promise<TokensPromptDistributionResponse> =>
     apiFetch<TokensPromptDistributionResponse>(
-      `/api/tokens/prompt-distribution?${tokensQs(q)}`,
+      `/api/tokens/prompt-distribution?${tokensQs(query)}`,
     ),
 
   sync: (): Promise<unknown> =>

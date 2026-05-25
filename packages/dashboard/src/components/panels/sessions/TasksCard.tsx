@@ -155,7 +155,9 @@ function extractTasks(events: readonly SessionEvent[]): TaskRecord[] {
     })
   }
 
-  return [...tasks.values()].sort((a, b) => b.lastSeenMs - a.lastSeenMs)
+  return [...tasks.values()].sort(
+    (first, second) => second.lastSeenMs - first.lastSeenMs,
+  )
 }
 
 export interface TasksCardProps {

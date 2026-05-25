@@ -89,26 +89,26 @@ export function relativeTime(
 /**
  * Formats a large number with K/M suffixes for compact display.
  *
- * @param n - Number to format
+ * @param value - Number to format
  * @returns Formatted string like "1.2M", "500K", or "42"
  */
-export function fmtK(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1000) return `${(n / 1000).toFixed(0)}K`
-  return String(n)
+export function fmtK(value: number): string {
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
+  if (value >= 1000) return `${(value / 1000).toFixed(0)}K`
+  return String(value)
 }
 
 /**
  * Formats a token count with K/M suffixes. Returns '—' for null/undefined.
  *
- * @param n - Token count or null/undefined
+ * @param value - Token count or null/undefined
  * @returns Formatted string like "1.2M", "500K", "42", or "—"
  */
-export function fmtTokens(n: number | null | undefined): string {
-  if (n == null) return '—'
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1000) return `${(n / 1000).toFixed(0)}K`
-  return String(n)
+export function fmtTokens(value: number | null | undefined): string {
+  if (value == null) return '—'
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
+  if (value >= 1000) return `${(value / 1000).toFixed(0)}K`
+  return String(value)
 }
 
 /**
@@ -117,24 +117,24 @@ export function fmtTokens(n: number | null | undefined): string {
  * precision is the meaningful signal). M tier matches `fmtTokens` (already
  * one decimal there).
  */
-export function fmtTokensPrecise(n: number | null | undefined): string {
-  if (n == null) return '—'
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
-  return String(n)
+export function fmtTokensPrecise(value: number | null | undefined): string {
+  if (value == null) return '—'
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`
+  if (value >= 1000) return `${(value / 1000).toFixed(1)}K`
+  return String(value)
 }
 
 /**
  * Formats a USD cost value. Returns '—' for null/undefined.
  * Omits cents for amounts ≥$100 to keep the display compact.
  *
- * @param n - Cost in USD or null/undefined
+ * @param value - Cost in USD or null/undefined
  * @returns Formatted string like "$1,234", "$12.34", or "—"
  */
-export function fmtCost(n: number | null | undefined): string {
-  if (n == null) return '—'
-  if (n >= 100) return `$${n.toFixed(0)}`
-  return `$${n.toFixed(2)}`
+export function fmtCost(value: number | null | undefined): string {
+  if (value == null) return '—'
+  if (value >= 100) return `$${value.toFixed(0)}`
+  return `$${value.toFixed(2)}`
 }
 
 /**

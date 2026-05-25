@@ -24,7 +24,7 @@ export function ProjectToolsCard({
   if (isLoading) return <SkeletonCard />
 
   const tools = (data?.tools ?? []).slice(0, TOP_TOOLS_COUNT)
-  const totalCalls = tools.reduce((sum, t) => sum + t.call_count, 0)
+  const totalCalls = tools.reduce((sum, tool) => sum + tool.call_count, 0)
   const maxCalls = tools[0]?.call_count ?? 1
   const top = tools[0]
 

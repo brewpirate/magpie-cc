@@ -165,10 +165,10 @@ export function SessionIdentity({
   const liveBranchCount = useMemo(
     () =>
       branches.filter(
-        (b) =>
+        (branch) =>
           lineageStatusOf({
-            endedAt: b.ended_at,
-            lastEventTs: b.last_event_ts,
+            endedAt: branch.ended_at,
+            lastEventTs: branch.last_event_ts,
           }) === 'live',
       ).length,
     [branches],

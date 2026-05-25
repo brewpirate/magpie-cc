@@ -27,7 +27,9 @@ export function TokensByToolPanel({
   const allZero = totalInput === 0
   const ranked = [...tools]
     .filter((tool) => tool.total_input_tokens > 0)
-    .sort((a, b) => b.total_input_tokens - a.total_input_tokens)
+    .sort(
+      (first, second) => second.total_input_tokens - first.total_input_tokens,
+    )
     .slice(0, TOP_TOOLS_COUNT)
   const maxValue = ranked[0]?.total_input_tokens ?? 1
 

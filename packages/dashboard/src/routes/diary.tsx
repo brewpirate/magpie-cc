@@ -27,8 +27,8 @@ function fmtRelDate(date: string): string {
   if (date === yStr) return 'Yesterday'
   // Format as "Mon, Apr 30"
   const [yr, mo, da] = date.split('-').map(Number) as [number, number, number]
-  const d = new Date(yr, mo - 1, da)
-  return d.toLocaleDateString(undefined, {
+  const dateObj = new Date(yr, mo - 1, da)
+  return dateObj.toLocaleDateString(undefined, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -81,9 +81,11 @@ function DiaryPage(): React.ReactElement {
 
   const filtered = useMemo<DiaryEntrySummary[]>(() => {
     if (!search.trim()) return entries
-    const q = search.trim().toLowerCase()
+    const needle = search.trim().toLowerCase()
     return entries.filter(
-      (e) => e.date.includes(q) || e.preview.toLowerCase().includes(q),
+      (entry) =>
+        entry.date.includes(needle) ||
+        entry.preview.toLowerCase().includes(needle),
     )
   }, [entries, search])
 
@@ -312,27 +314,31 @@ function SessionFooter({
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-muted-foreground text-xs">
       <span>↳</span>
-      {sessions.map((s, i) => (
-        <span key={s.session_id} className="inline-flex items-center gap-1">
-          {i > 0 && <span className="text-muted-foreground">·</span>}
+      {sessions.map((session, sessionIndex) => (
+        <span
+          key={session.session_id}
+          className="inline-flex items-center gap-1"
+        >
+          {sessionIndex > 0 && <span className="text-muted-foreground">·</span>}
           <span
-            className={`inline-block h-1.5 w-1.5 rounded-full ${TIER_DOT[s.tier]}`}
+            className={`inline-block h-1.5 w-1.5 rounded-full ${TIER_DOT[session.tier]}`}
             aria-hidden
           />
           <span className="text-muted-foreground">
-            {TIER_LABEL[s.tier]}
-            {s.tier === 'adjacent' ? fmtDelta(s.delta_seconds) : ''}:
+            {TIER_LABEL[session.tier]}
+            {session.tier === 'adjacent' ? fmtDelta(session.delta_seconds) : ''}
+            :
           </span>
           <Link
             to="/sessions/$id"
-            params={{ id: s.session_id }}
+            params={{ id: session.session_id }}
             className="inline-flex items-center gap-0.5 text-primary hover:underline"
-            title={s.title ?? s.session_id}
+            title={session.title ?? session.session_id}
           >
-            {shortId(s.session_id)}
-            {s.cwd && (
+            {shortId(session.session_id)}
+            {session.cwd && (
               <span className="text-muted-foreground">
-                ·{projectFolder(s.cwd)}
+                ·{projectFolder(session.cwd)}
               </span>
             )}
             <ArrowUpRight size={10} />

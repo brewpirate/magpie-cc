@@ -102,7 +102,9 @@ function aggregate(opts: {
     }
   }
 
-  return [...buckets.values()].sort((a, b) => b.count - a.count)
+  return [...buckets.values()].sort(
+    (first, second) => second.count - first.count,
+  )
 }
 
 export interface SkillsCardProps {

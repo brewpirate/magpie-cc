@@ -78,9 +78,9 @@ function stopReasonLabel(reason: string | null): string | null {
 
 function computeMedianCost(items: Array<{ cost_usd: number | null }>): number {
   const costs = items
-    .map((s) => s.cost_usd)
-    .filter((c): c is number => c != null && c > 0)
-    .sort((a, b) => a - b)
+    .map((item) => item.cost_usd)
+    .filter((cost): cost is number => cost != null && cost > 0)
+    .sort((first, second) => first - second)
   if (costs.length === 0) return 0
   const mid = Math.floor(costs.length / 2)
   return costs.length % 2 === 0
@@ -98,7 +98,7 @@ function SessionDrawer({
   const { data, isLoading, isError, error } = useSessionDetails(
     session.session_id,
   )
-  const d = data as
+  const details = data as
     | {
         session: { title: string | null }
         tools?: Array<{
@@ -110,7 +110,7 @@ function SessionDrawer({
         }> | null
       }
     | undefined
-  const tools = Array.isArray(d?.tools) ? d.tools : []
+  const tools = Array.isArray(details?.tools) ? details.tools : []
   return (
     <Sheet
       open
@@ -153,27 +153,27 @@ function SessionDrawer({
           )}
           {!(isLoading || isError) && (
             <div className="max-h-64 space-y-1 overflow-y-auto">
-              {tools.map((t) => (
+              {tools.map((tool) => (
                 <div
-                  key={t.tool_use_id}
+                  key={tool.tool_use_id}
                   className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
                 >
                   <span className="shrink-0 font-mono text-muted-foreground">
-                    {new Date(t.ts).toLocaleTimeString()}
+                    {new Date(tool.ts).toLocaleTimeString()}
                   </span>
                   <span
                     className={`font-medium font-mono ${
-                      t.error ? 'text-status-red' : 'text-primary'
+                      tool.error ? 'text-status-red' : 'text-primary'
                     }`}
                   >
-                    {t.tool_name}
+                    {tool.tool_name}
                   </span>
-                  {t.duration_ms != null && (
+                  {tool.duration_ms != null && (
                     <span className="ml-auto text-muted-foreground">
-                      {t.duration_ms}ms
+                      {tool.duration_ms}ms
                     </span>
                   )}
-                  {t.error && (
+                  {tool.error && (
                     <Badge color="red" className="ml-auto">
                       err
                     </Badge>
@@ -251,8 +251,14 @@ export function TopSessionsTable({
   const items = data?.items ?? []
   const medianCost = items.length > 0 ? computeMedianCost(items) : 0
   const top = items[0]
-  const pageEffective = items.reduce((sum, s) => sum + s.effective_tokens, 0)
-  const totalErrors = items.reduce((sum, s) => sum + (s.error_count ?? 0), 0)
+  const pageEffective = items.reduce(
+    (sum, item) => sum + item.effective_tokens,
+    0,
+  )
+  const totalErrors = items.reduce(
+    (sum, item) => sum + (item.error_count ?? 0),
+    0,
+  )
 
   return (
     <>
@@ -332,26 +338,26 @@ export function TopSessionsTable({
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((s, index) => {
-                    const { parent, name } = splitCwd(s.cwd)
+                  {items.map((session, index) => {
+                    const { parent, name } = splitCwd(session.cwd)
                     const cacheRoi = cacheRoiValue(
-                      s.cache_read_tokens,
-                      s.cache_create_tokens,
+                      session.cache_read_tokens,
+                      session.cache_create_tokens,
                     )
                     const outputDensity = fmtOutputDensity(
-                      s.output_tokens,
-                      s.total_tokens,
+                      session.output_tokens,
+                      session.total_tokens,
                     )
                     const isOutlierCost =
                       medianCost > 0 &&
-                      s.cost_usd != null &&
-                      s.cost_usd > OUTLIER_COST_MULTIPLIER * medianCost
+                      session.cost_usd != null &&
+                      session.cost_usd > OUTLIER_COST_MULTIPLIER * medianCost
                     const isTop = index === 0 && page === 0
                     const zebra = index % 2 === 1
                     return (
                       <tr
-                        key={s.session_id}
-                        onClick={() => setSelected(s)}
+                        key={session.session_id}
+                        onClick={() => setSelected(session)}
                         className={cn(
                           'cursor-pointer transition-colors hover:bg-muted/40',
                           zebra && 'bg-background/40',
@@ -361,27 +367,28 @@ export function TopSessionsTable({
                         <td className="max-w-xs px-2 py-1.5 align-top">
                           <div className="flex flex-wrap items-center gap-1">
                             <span className="truncate font-mono text-foreground">
-                              {s.title ?? `Session ${shortId(s.session_id)}`}
+                              {session.title ??
+                                `Session ${shortId(session.session_id)}`}
                             </span>
-                            {(s.error_count ?? 0) > 0 && (
+                            {(session.error_count ?? 0) > 0 && (
                               <Badge color="red" className="h-4 px-1 text-xs">
-                                {s.error_count} err
+                                {session.error_count} err
                               </Badge>
                             )}
-                            {stopReasonLabel(s.stop_reason) && (
+                            {stopReasonLabel(session.stop_reason) && (
                               <Badge color="amber" className="h-4 px-1 text-xs">
-                                {stopReasonLabel(s.stop_reason)}
+                                {stopReasonLabel(session.stop_reason)}
                               </Badge>
                             )}
-                            {(s.compaction_count ?? 0) >= 2 && (
+                            {(session.compaction_count ?? 0) >= 2 && (
                               <Badge color="amber" className="h-4 px-1 text-xs">
-                                {s.compaction_count}× compact
+                                {session.compaction_count}× compact
                               </Badge>
                             )}
                           </div>
                           <div
                             className="truncate font-mono text-xs"
-                            title={s.cwd ?? '—'}
+                            title={session.cwd ?? '—'}
                           >
                             <span className="text-muted-foreground">
                               {parent}
@@ -390,7 +397,7 @@ export function TopSessionsTable({
                           </div>
                         </td>
                         <td className="hidden whitespace-nowrap px-2 py-1.5 font-mono text-muted-foreground sm:table-cell">
-                          {shortModel(s.model)}
+                          {shortModel(session.model)}
                         </td>
                         <td
                           className={cn(
@@ -414,13 +421,13 @@ export function TopSessionsTable({
                         <td
                           className={cn(
                             'whitespace-nowrap px-2 py-1.5 text-right font-mono',
-                            effectiveTokensTone(s.effective_tokens),
+                            effectiveTokensTone(session.effective_tokens),
                           )}
                         >
-                          {fmtTokens(s.effective_tokens)}
+                          {fmtTokens(session.effective_tokens)}
                         </td>
                         <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono text-muted-foreground">
-                          {fmtTokens(s.total_tokens)}
+                          {fmtTokens(session.total_tokens)}
                         </td>
                         <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono">
                           <span className="inline-flex items-center gap-1">
@@ -439,12 +446,12 @@ export function TopSessionsTable({
                                   : 'text-foreground',
                               )}
                             >
-                              {fmtCost(s.cost_usd)}
+                              {fmtCost(session.cost_usd)}
                             </span>
                           </span>
                         </td>
                         <td className="whitespace-nowrap px-2 py-1.5 text-right font-mono text-muted-foreground">
-                          {fmtWhen(s.started_at)}
+                          {fmtWhen(session.started_at)}
                         </td>
                       </tr>
                     )
@@ -469,7 +476,7 @@ export function TopSessionsTable({
                   <button
                     type="button"
                     disabled={page === 0}
-                    onClick={() => setPage((p) => Math.max(0, p - 1))}
+                    onClick={() => setPage((page) => Math.max(0, page - 1))}
                     className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
                   >
                     <ChevronUp size={10} className="-rotate-90" /> prev
@@ -477,7 +484,7 @@ export function TopSessionsTable({
                   <button
                     type="button"
                     disabled={offset + PAGE_SIZE >= data.total}
-                    onClick={() => setPage((p) => p + 1)}
+                    onClick={() => setPage((page) => page + 1)}
                     className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
                   >
                     next <ChevronDown size={10} className="-rotate-90" />

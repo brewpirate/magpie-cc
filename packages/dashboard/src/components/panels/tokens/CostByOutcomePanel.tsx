@@ -30,10 +30,10 @@ const OUTCOMES = [
   'unfinished',
 ] as const
 
-function fmtCost(n: number): string {
-  if (n === 0) return '$0.00'
-  if (n >= 1) return `$${n.toFixed(2)}`
-  if (n >= 0.001) return `$${n.toFixed(3)}`
+function fmtCost(value: number): string {
+  if (value === 0) return '$0.00'
+  if (value >= 1) return `$${value.toFixed(2)}`
+  if (value >= 0.001) return `$${value.toFixed(3)}`
   return '<$0.001'
 }
 
@@ -125,7 +125,7 @@ export function CostByOutcomePanel({
                 tick={{ fontSize: 10 }}
                 axisLine={false}
                 tickLine={false}
-                tickFormatter={(v: string) => v.slice(5)}
+                tickFormatter={(value: string) => value.slice(5)}
               />
               <YAxis
                 tickFormatter={fmtCost}
@@ -150,7 +150,7 @@ export function CostByOutcomePanel({
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-6 pb-4 text-xs">
         {activeOutcomes.map((outcome) => {
-          const row = data.by_outcome.find((r) => r.outcome === outcome)
+          const row = data.by_outcome.find((entry) => entry.outcome === outcome)
           if (!row) return null
           return (
             <div key={outcome} className="flex items-center gap-1.5">

@@ -15,11 +15,11 @@ import { useSessions } from '@/hooks/useQueries'
 import type { Session } from '@/lib/api'
 import { fmtK, relTime, shortCwd, shortId } from '@/lib/format'
 
-function stopReasonColor(r: string | null): string {
-  if (!r) return 'text-muted-foreground'
-  if (r === 'end_turn') return 'text-status-green'
-  if (r === 'max_tokens') return 'text-status-amber'
-  if (r.includes('error')) return 'text-status-red'
+function stopReasonColor(reason: string | null): string {
+  if (!reason) return 'text-muted-foreground'
+  if (reason === 'end_turn') return 'text-status-green'
+  if (reason === 'max_tokens') return 'text-status-amber'
+  if (reason.includes('error')) return 'text-status-red'
   return 'text-muted-foreground'
 }
 
@@ -54,40 +54,41 @@ export function SessionsTable(): React.ReactElement {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {sessions.map((s: Session) => (
+            {sessions.map((session: Session) => (
               <TableRow
-                key={s.session_id}
+                key={session.session_id}
                 className="group cursor-pointer hover:bg-muted/40"
               >
                 <TableCell className="max-w-xs py-2 pr-4">
                   <Link
                     to="/sessions/$id"
-                    params={{ id: s.session_id }}
+                    params={{ id: session.session_id }}
                     className="block transition-colors hover:text-primary"
                   >
                     <p className="truncate text-foreground group-hover:text-primary">
-                      {s.title ?? `session:${shortId(s.session_id)}`}
+                      {session.title ??
+                        `session:${shortId(session.session_id)}`}
                     </p>
-                    {s.cwd && (
+                    {session.cwd && (
                       <p className="truncate font-mono text-muted-foreground">
-                        {shortCwd(s.cwd)}
+                        {shortCwd(session.cwd)}
                       </p>
                     )}
                   </Link>
                 </TableCell>
                 <TableCell className="text-right font-mono text-foreground tabular-nums">
-                  {fmtK(s.total_tokens)}
+                  {fmtK(session.total_tokens)}
                 </TableCell>
                 <TableCell className="hidden text-right font-mono text-muted-foreground sm:table-cell">
-                  {s.model?.replace('claude-', '') ?? '—'}
+                  {session.model?.replace('claude-', '') ?? '—'}
                 </TableCell>
                 <TableCell
-                  className={`text-right font-mono ${stopReasonColor(s.stop_reason)}`}
+                  className={`text-right font-mono ${stopReasonColor(session.stop_reason)}`}
                 >
-                  {s.stop_reason ?? '—'}
+                  {session.stop_reason ?? '—'}
                 </TableCell>
                 <TableCell className="text-right font-mono text-muted-foreground">
-                  {relTime(s.started_at)}
+                  {relTime(session.started_at)}
                 </TableCell>
               </TableRow>
             ))}
@@ -98,7 +99,7 @@ export function SessionsTable(): React.ReactElement {
             <button
               type="button"
               disabled={page === 0}
-              onClick={(): void => setPage((p) => p - 1)}
+              onClick={(): void => setPage((page) => page - 1)}
               className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               ← prev
@@ -109,7 +110,7 @@ export function SessionsTable(): React.ReactElement {
             <button
               type="button"
               disabled={(page + 1) * limit >= total}
-              onClick={(): void => setPage((p) => p + 1)}
+              onClick={(): void => setPage((page) => page + 1)}
               className="font-mono text-muted-foreground text-xs hover:text-foreground disabled:opacity-30"
             >
               next →

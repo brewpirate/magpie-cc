@@ -128,7 +128,10 @@ export function ProductivityCard({
           const value = totals[metric] ?? 0
           const label = METRIC_LABEL[metric]
           const series = densifySeries(rows, metric, days)
-          const maxValue = series.reduce((max, p) => Math.max(max, p.value), 0)
+          const maxValue = series.reduce(
+            (max, point) => Math.max(max, point.value),
+            0,
+          )
           return (
             <div
               key={metric}

@@ -28,15 +28,15 @@ export function LiveSessionsCard(): React.ReactElement {
       />
     ) : (
       <div className="space-y-2">
-        {sessions.map((s) => {
-          const cwd = splitCwd(s.cwd)
+        {sessions.map((session) => {
+          const cwd = splitCwd(session.cwd)
           const projectLeaf = cwd.name === '—' ? 'unknown' : cwd.name
-          const title = s.user_title ?? s.title ?? null
+          const title = session.user_title ?? session.title ?? null
           return (
             <Link
-              key={s.session_id}
+              key={session.session_id}
               to="/sessions/$id"
-              params={{ id: s.session_id }}
+              params={{ id: session.session_id }}
               className={cn(
                 'group block rounded-lg border border-border border-l-2 border-l-status-green/70 bg-card/40 px-4 py-3 transition-colors hover:border-border/80 hover:bg-card/70',
               )}
@@ -53,13 +53,13 @@ export function LiveSessionsCard(): React.ReactElement {
                 </div>
                 <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
                   <span className="text-muted-foreground/60">started </span>
-                  {relTime(s.started_at)}
+                  {relTime(session.started_at)}
                 </span>
               </div>
 
               <div className="mt-1.5 flex min-w-0 items-baseline gap-2">
                 <span className="shrink-0 font-mono text-status-green text-xs">
-                  {s.git_branch ?? 'HEAD'}
+                  {session.git_branch ?? 'HEAD'}
                 </span>
                 {title != null && (
                   <span className="truncate text-foreground text-sm group-hover:text-primary">
@@ -70,24 +70,28 @@ export function LiveSessionsCard(): React.ReactElement {
 
               <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-muted-foreground text-xs">
                 <span className="text-status-green">
-                  {fmtSpan(s.started_at, null)}
+                  {fmtSpan(session.started_at, null)}
                 </span>
-                <span>{fmtTokens(s.total_tokens)} tok</span>
-                <span>{shortModel(s.model)}</span>
-                {s.cost_usd != null && <span>{fmtCost(s.cost_usd)}</span>}
-                {s.error_count > 0 && (
-                  <span className="text-status-red">{s.error_count} err</span>
+                <span>{fmtTokens(session.total_tokens)} tok</span>
+                <span>{shortModel(session.model)}</span>
+                {session.cost_usd != null && (
+                  <span>{fmtCost(session.cost_usd)}</span>
+                )}
+                {session.error_count > 0 && (
+                  <span className="text-status-red">
+                    {session.error_count} err
+                  </span>
                 )}
                 <span className="text-muted-foreground/60">
-                  {shortId(s.session_id)}
+                  {shortId(session.session_id)}
                 </span>
-                {s.current_tool != null && (
-                  <Badge color="cyan">{s.current_tool}</Badge>
+                {session.current_tool != null && (
+                  <Badge color="cyan">{session.current_tool}</Badge>
                 )}
               </div>
 
               <div className="mt-1.5 truncate font-mono text-[11px] text-muted-foreground/70">
-                {shortCwd(s.cwd)}
+                {shortCwd(session.cwd)}
               </div>
             </Link>
           )

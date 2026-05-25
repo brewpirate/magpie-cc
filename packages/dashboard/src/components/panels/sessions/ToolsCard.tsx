@@ -48,7 +48,10 @@ function aggregateTools(events: readonly SessionEvent[]): ToolRow[] {
       label: shortenToolName(name),
       count,
     }))
-    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
+    .sort(
+      (first, second) =>
+        second.count - first.count || first.name.localeCompare(second.name),
+    )
 }
 
 export interface ToolsCardProps {

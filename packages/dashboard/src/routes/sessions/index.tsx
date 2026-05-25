@@ -172,7 +172,7 @@ function deriveProjectOptions(
   for (const [cwd, count] of buckets) {
     entries.push({ value: cwd, label: splitCwd(cwd).name, count })
   }
-  entries.sort((a, b) => b.count - a.count)
+  entries.sort((first, second) => second.count - first.count)
   return entries
 }
 
@@ -208,7 +208,7 @@ function groupSessionsByTag(sessions: readonly Session[]): readonly TagGroup[] {
     }
   }
   const groups = Array.from(buckets.values())
-  groups.sort((a, b) => b.sessions.length - a.sessions.length)
+  groups.sort((first, second) => second.sessions.length - first.sessions.length)
   if (untagged.sessions.length > 0) groups.push(untagged)
   return groups
 }
@@ -342,7 +342,7 @@ function SessionsListPage(): React.ReactElement {
         session,
         score: lastActiveAt({ session, liveIds }),
       }))
-      scored.sort((a, b) => b.score - a.score)
+      scored.sort((first, second) => second.score - first.score)
       return scored.map((entry) => entry.session)
     }
     return matched

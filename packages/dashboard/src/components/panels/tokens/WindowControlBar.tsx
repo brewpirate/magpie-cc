@@ -21,9 +21,9 @@ const tzName: string =
 // Convert ISO → datetime-local input value (YYYY-MM-DDTHH:mm) in the user's
 // local zone. The native input doesn't accept timezone offsets.
 function isoToLocalInput(iso: string): string {
-  const d = new Date(iso)
-  const pad = (n: number): string => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`
+  const date = new Date(iso)
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
 function localInputToIso(local: string): string {
@@ -45,20 +45,23 @@ export function WindowControlBar({
   return (
     <div className="mb-4 flex flex-wrap items-center gap-3 rounded-card border border-border bg-card p-3">
       <div className="flex gap-1">
-        {PRESETS.map((p) => (
+        {PRESETS.map((preset) => (
           <button
             type="button"
-            key={p}
+            key={preset}
             onClick={() =>
-              onChange({ range: p, ...(cwdFilter ? { cwd: cwdFilter } : {}) })
+              onChange({
+                range: preset,
+                ...(cwdFilter ? { cwd: cwdFilter } : {}),
+              })
             }
             className={`rounded px-3 py-1.5 font-mono text-xs transition-colors ${
-              activePreset === p
+              activePreset === preset
                 ? 'bg-primary/20 text-primary'
                 : 'text-muted-foreground hover:bg-muted hover:text-muted-foreground'
             }`}
           >
-            {p}
+            {preset}
           </button>
         ))}
         {showCustom && (

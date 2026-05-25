@@ -46,7 +46,7 @@ function DecisionRow({
     <div className="overflow-hidden rounded-lg border border-status-amber/30 bg-status-amber/5">
       <button
         type="button"
-        onClick={(): void => setExpanded((v) => !v)}
+        onClick={(): void => setExpanded((expanded) => !expanded)}
         className="flex w-full items-start gap-2 px-3 py-2.5 text-left transition-colors hover:bg-status-amber/10"
       >
         {expanded ? (
@@ -137,10 +137,10 @@ export function DecisionsCard(): React.ReactElement {
         />
       ) : (
         <div className="mt-2 space-y-2">
-          {pending.map((d) => (
+          {pending.map((decision) => (
             <DecisionRow
-              key={d.decision_id}
-              decision={d}
+              key={decision.decision_id}
+              decision={decision}
               onResolved={(): void => {
                 void qc.invalidateQueries({ queryKey: ['decisions'] })
               }}
@@ -149,7 +149,7 @@ export function DecisionsCard(): React.ReactElement {
           {resolved.length > 0 && (
             <button
               type="button"
-              onClick={(): void => setShowResolved((v) => !v)}
+              onClick={(): void => setShowResolved((shown) => !shown)}
               className="mt-2 flex w-full items-center gap-1.5 border-border/40 border-t pt-2 text-muted-foreground text-xs transition-colors hover:text-muted-foreground"
             >
               {showResolved ? (
@@ -161,13 +161,13 @@ export function DecisionsCard(): React.ReactElement {
             </button>
           )}
           {showResolved &&
-            resolved.map((d) => (
+            resolved.map((decision) => (
               <div
-                key={d.decision_id}
+                key={decision.decision_id}
                 className="rounded-lg bg-muted/50 px-3 py-2 opacity-60"
               >
                 <p className="truncate text-muted-foreground text-xs">
-                  {d.prompt}
+                  {decision.prompt}
                 </p>
               </div>
             ))}

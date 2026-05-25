@@ -131,18 +131,18 @@ export function TokensTimeline({
   if (isError) return <PanelError error={error} label="timeline" />
   if (!data) return null
 
-  const chartData: ChartPoint[] = data.points.map((p) => {
-    const input = p.input ?? 0
-    const output = p.output ?? 0
-    const cacheRead = p.cache_read ?? 0
-    const cacheCreate = p.cache_create ?? 0
+  const chartData: ChartPoint[] = data.points.map((point) => {
+    const input = point.input ?? 0
+    const output = point.output ?? 0
+    const cacheRead = point.cache_read ?? 0
+    const cacheCreate = point.cache_create ?? 0
     return {
-      ts: fmtTs(p.ts, data.bucket),
+      ts: fmtTs(point.ts, data.bucket),
       input,
       output,
       cache_read: cacheRead,
       cache_create: cacheCreate,
-      cost_usd: p.cost_usd ?? 0,
+      cost_usd: point.cost_usd ?? 0,
       total: input + output + cacheRead + cacheCreate,
     }
   })

@@ -18,7 +18,12 @@
 // single-char rule.
 //
 // Allowlist: edit the `not $name <: or { … }` set. Numeric loop counters
-// (i/j/k/n), `_`, and zod's `z` are exempt.
+// (i/j/k), `_`, zod's `z`, and React event handler `e` are exempt. `e` is
+// allowlisted because the `(e: React.MouseEvent) => …` / `(e: KeyboardEvent)
+// => …` convention is too entrenched in React docs and teaching material —
+// renaming to `event` reads as a project-specific quirk rather than a
+// readability win. Same call would NOT apply to Hono's `c` (which we did
+// rename) because Hono's convention is far less universally taught.
 engine biome(1.0)
 language js(typescript, jsx)
 
@@ -30,9 +35,10 @@ or {
       r"^j$",
       r"^k$",
       r"^_$",
-      r"^z$"
+      r"^z$",
+      r"^e$"
     },
-    register_diagnostic(span=$name, message="Single-character name — use a descriptive name. Exempt: loop counters i/j/k, underscore, and Zod's z. See naming-and-style.md.", severity="warn")
+    register_diagnostic(span=$name, message="Single-character name — use a descriptive name. Exempt: loop counters i/j/k, underscore, Zod's z, and React event `e`. See naming-and-style.md.", severity="warn")
   },
   JsIdentifierBinding() as $name where {
     $name <: or {

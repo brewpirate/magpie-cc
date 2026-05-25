@@ -99,7 +99,7 @@ function ToggleField({
   label,
 }: {
   checked: boolean
-  onChange: (v: boolean) => void
+  onChange: (next: boolean) => void
   label?: string
 }): React.ReactElement {
   return (
@@ -139,10 +139,10 @@ interface KVEntry {
 }
 
 function deriveRowsFromValue(value: Record<string, string>): KVEntry[] {
-  return Object.entries(value).map(([k, v], i) => ({
-    id: String(i),
-    key: k,
-    value: v,
+  return Object.entries(value).map(([key, entryValue], rowIndex) => ({
+    id: String(rowIndex),
+    key,
+    value: entryValue,
   }))
 }
 
@@ -153,7 +153,7 @@ function KeyValueEditor({
   valuePlaceholder = 'value',
 }: {
   value: Record<string, string>
-  onChange: (v: Record<string, string>) => void
+  onChange: (next: Record<string, string>) => void
   keyPlaceholder?: string
   valuePlaceholder?: string
 }): React.ReactElement {
@@ -173,7 +173,7 @@ function KeyValueEditor({
       if (row.key.trim()) emitted[row.key.trim()] = row.value
     const sameKeys =
       Object.keys(emitted).length === Object.keys(value).length &&
-      Object.keys(emitted).every((k) => emitted[k] === value[k])
+      Object.keys(emitted).every((key) => emitted[key] === value[key])
     if (!sameKeys) {
       setRows(deriveRowsFromValue(value))
     }
@@ -195,8 +195,10 @@ function KeyValueEditor({
             value={row.key}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
               update(
-                rows.map((r) =>
-                  r.id === row.id ? { ...r, key: event.target.value } : r,
+                rows.map((entry) =>
+                  entry.id === row.id
+                    ? { ...entry, key: event.target.value }
+                    : entry,
                 ),
               )
             }
@@ -207,8 +209,10 @@ function KeyValueEditor({
             value={row.value}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
               update(
-                rows.map((r) =>
-                  r.id === row.id ? { ...r, value: event.target.value } : r,
+                rows.map((entry) =>
+                  entry.id === row.id
+                    ? { ...entry, value: event.target.value }
+                    : entry,
                 ),
               )
             }
@@ -217,7 +221,9 @@ function KeyValueEditor({
           />
           <button
             type="button"
-            onClick={(): void => update(rows.filter((r) => r.id !== row.id))}
+            onClick={(): void =>
+              update(rows.filter((entry) => entry.id !== row.id))
+            }
             className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove row"
           >
@@ -252,20 +258,28 @@ function StringListEditor({
   placeholder = 'value',
 }: {
   value: string[]
-  onChange: (v: string[]) => void
+  onChange: (next: string[]) => void
   placeholder?: string
 }): React.ReactElement {
   const [rows, setRows] = useState<SLEntry[]>(() =>
-    value.map((v, i) => ({ id: String(i), value: v })),
+    value.map((entryValue, rowIndex) => ({
+      id: String(rowIndex),
+      value: entryValue,
+    })),
   )
 
   useEffect(() => {
-    setRows(value.map((v, i) => ({ id: String(i), value: v })))
+    setRows(
+      value.map((entryValue, rowIndex) => ({
+        id: String(rowIndex),
+        value: entryValue,
+      })),
+    )
   }, [value.map])
 
-  function update(next: SLEntry[]): void {
-    setRows(next)
-    onChange(next.map((r) => r.value).filter(Boolean))
+  function update(nextRows: SLEntry[]): void {
+    setRows(nextRows)
+    onChange(nextRows.map((entry) => entry.value).filter(Boolean))
   }
 
   return (
@@ -276,8 +290,10 @@ function StringListEditor({
             value={row.value}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
               update(
-                rows.map((r) =>
-                  r.id === row.id ? { ...r, value: event.target.value } : r,
+                rows.map((entry) =>
+                  entry.id === row.id
+                    ? { ...entry, value: event.target.value }
+                    : entry,
                 ),
               )
             }
@@ -286,7 +302,9 @@ function StringListEditor({
           />
           <button
             type="button"
-            onClick={(): void => update(rows.filter((r) => r.id !== row.id))}
+            onClick={(): void =>
+              update(rows.filter((entry) => entry.id !== row.id))
+            }
             className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove entry"
           >
@@ -321,32 +339,32 @@ function HookRulesEditor({
   onChange,
 }: {
   rules: ClaudeSettingsHookRule[]
-  onChange: (r: ClaudeSettingsHookRule[]) => void
+  onChange: (next: ClaudeSettingsHookRule[]) => void
 }): React.ReactElement {
   const [rows, setRows] = useState<HookEntry[]>(() =>
-    rules.map((r, i) => ({
-      id: String(i),
-      matcher: r.matcher,
-      command: r.hooks[0]?.command ?? '',
+    rules.map((rule, ruleIndex) => ({
+      id: String(ruleIndex),
+      matcher: rule.matcher,
+      command: rule.hooks[0]?.command ?? '',
     })),
   )
 
   useEffect(() => {
     setRows(
-      rules.map((r, i) => ({
-        id: String(i),
-        matcher: r.matcher,
-        command: r.hooks[0]?.command ?? '',
+      rules.map((rule, ruleIndex) => ({
+        id: String(ruleIndex),
+        matcher: rule.matcher,
+        command: rule.hooks[0]?.command ?? '',
       })),
     )
   }, [rules.map])
 
-  function update(next: HookEntry[]): void {
-    setRows(next)
+  function update(nextRows: HookEntry[]): void {
+    setRows(nextRows)
     onChange(
-      next.map((r) => ({
-        matcher: r.matcher,
-        hooks: [{ type: 'command' as const, command: r.command }],
+      nextRows.map((entry) => ({
+        matcher: entry.matcher,
+        hooks: [{ type: 'command' as const, command: entry.command }],
       })),
     )
   }
@@ -371,10 +389,10 @@ function HookRulesEditor({
                 value={row.matcher}
                 onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   update(
-                    rows.map((r) =>
-                      r.id === row.id
-                        ? { ...r, matcher: event.target.value }
-                        : r,
+                    rows.map((entry) =>
+                      entry.id === row.id
+                        ? { ...entry, matcher: event.target.value }
+                        : entry,
                     ),
                   )
                 }
@@ -394,10 +412,10 @@ function HookRulesEditor({
                 value={row.command}
                 onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   update(
-                    rows.map((r) =>
-                      r.id === row.id
-                        ? { ...r, command: event.target.value }
-                        : r,
+                    rows.map((entry) =>
+                      entry.id === row.id
+                        ? { ...entry, command: event.target.value }
+                        : entry,
                     ),
                   )
                 }
@@ -408,7 +426,9 @@ function HookRulesEditor({
           </div>
           <button
             type="button"
-            onClick={(): void => update(rows.filter((r) => r.id !== row.id))}
+            onClick={(): void =>
+              update(rows.filter((entry) => entry.id !== row.id))
+            }
             className="mt-5 shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove rule"
           >
@@ -453,7 +473,7 @@ function McpServerEntry({
     <div className="mb-2 overflow-hidden rounded-lg border border-border">
       <button
         type="button"
-        onClick={(): void => setOpen((v) => !v)}
+        onClick={(): void => setOpen((open) => !open)}
         className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
       >
         <div className="flex items-center gap-3">
@@ -663,7 +683,7 @@ function SshConfigEntry({
     <div className="mb-2 overflow-hidden rounded-lg border border-border">
       <button
         type="button"
-        onClick={(): void => setOpen((v) => !v)}
+        onClick={(): void => setOpen((open) => !open)}
         className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
       >
         <div className="flex items-center gap-3">
@@ -805,7 +825,7 @@ function MarketplaceEntry({
       <div className="flex items-center justify-between bg-muted/50 transition-colors hover:bg-muted">
         <button
           type="button"
-          onClick={(): void => setOpen((v) => !v)}
+          onClick={(): void => setOpen((open) => !open)}
           className="flex flex-1 items-center gap-3 px-4 py-3 text-left"
         >
           {open ? (
@@ -1004,14 +1024,14 @@ function HookSubSection({
 }: {
   type: HookType
   rules: ClaudeSettingsHookRule[]
-  onChange: (r: ClaudeSettingsHookRule[]) => void
+  onChange: (next: ClaudeSettingsHookRule[]) => void
 }): React.ReactElement {
   const [open, setOpen] = useState(false)
   return (
     <div className="mb-2 overflow-hidden rounded-lg border border-border">
       <button
         type="button"
-        onClick={(): void => setOpen((v) => !v)}
+        onClick={(): void => setOpen((open) => !open)}
         className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
       >
         <div className="flex items-center gap-3">
@@ -1061,8 +1081,8 @@ function BackupsCard({
     setLoading(true)
     api
       .ccSettingsBackups()
-      .then((d) => {
-        setBackups(d.backups)
+      .then((response) => {
+        setBackups(response.backups)
         setError(null)
       })
       .catch((e) =>
@@ -1155,39 +1175,41 @@ function BackupsCard({
         )}
         {!loading && backups && backups.length > 0 && (
           <div className="space-y-1">
-            {backups.slice(0, MAX_BACKUPS_DISPLAY).map((b) => (
+            {backups.slice(0, MAX_BACKUPS_DISPLAY).map((backup) => (
               <div
-                key={b.filename}
+                key={backup.filename}
                 className="flex items-center justify-between gap-4 border-border border-b py-2.5 last:border-0"
               >
                 <div className="min-w-0 flex-1">
                   <span className="text-foreground text-sm">
-                    {formatTs(b.ts)}
+                    {formatTs(backup.ts)}
                   </span>
                   <span className="ml-3 font-mono text-muted-foreground text-xs">
-                    {formatSize(b.size_bytes)}
+                    {formatSize(backup.size_bytes)}
                   </span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
                   <button
                     type="button"
                     onClick={(): void => {
-                      void restore(b.filename)
+                      void restore(backup.filename)
                     }}
                     disabled={
-                      restoring === b.filename || deleting === b.filename
+                      restoring === backup.filename ||
+                      deleting === backup.filename
                     }
                     className="rounded-lg border border-border px-3 py-1 text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground disabled:opacity-40"
                   >
-                    {restoring === b.filename ? 'Restoring…' : 'Restore'}
+                    {restoring === backup.filename ? 'Restoring…' : 'Restore'}
                   </button>
                   <button
                     type="button"
                     onClick={(): void => {
-                      void deleteBackup(b.filename)
+                      void deleteBackup(backup.filename)
                     }}
                     disabled={
-                      restoring === b.filename || deleting === b.filename
+                      restoring === backup.filename ||
+                      deleting === backup.filename
                     }
                     className="p-1 text-muted-foreground transition-colors hover:text-status-red disabled:opacity-40"
                     aria-label="Delete backup"
@@ -1371,104 +1393,110 @@ function ClaudeSettingsPage(): React.ReactElement {
     serverSettingsRef.current = data.settings
     if (initializedRef.current) return
     initializedRef.current = true
-    const s = data.settings
+    const settings = data.settings
 
-    setModel(s.model ?? '')
-    setUseCustomModel(!!s.model && !KNOWN_MODELS.includes(s.model))
-    setAvailableModels(s.availableModels ?? [])
-    setAutoUpdatesChannel(s.autoUpdatesChannel ?? '')
-    setMinimumVersion(s.minimumVersion ?? '')
-    setLanguage(s.language ?? '')
-    setDefaultShell(s.defaultShell ?? '')
-    setCleanupDays(s.cleanupPeriodDays ?? 30)
+    setModel(settings.model ?? '')
+    setUseCustomModel(
+      !!settings.model && !KNOWN_MODELS.includes(settings.model),
+    )
+    setAvailableModels(settings.availableModels ?? [])
+    setAutoUpdatesChannel(settings.autoUpdatesChannel ?? '')
+    setMinimumVersion(settings.minimumVersion ?? '')
+    setLanguage(settings.language ?? '')
+    setDefaultShell(settings.defaultShell ?? '')
+    setCleanupDays(settings.cleanupPeriodDays ?? 30)
 
-    setEffortLevel(s.effortLevel ?? '')
-    setAlwaysThinking(s.alwaysThinkingEnabled ?? false)
-    setShowThinkingSummaries(s.showThinkingSummaries ?? false)
+    setEffortLevel(settings.effortLevel ?? '')
+    setAlwaysThinking(settings.alwaysThinkingEnabled ?? false)
+    setShowThinkingSummaries(settings.showThinkingSummaries ?? false)
 
-    setTheme(s.theme ?? '')
-    setTui(s.tui ?? '')
-    setEditorMode(s.editorMode ?? 'normal')
-    setViewMode(s.viewMode ?? 'default')
-    setNotifChannel(s.preferredNotifChannel ?? 'auto')
-    setAutoScroll(s.autoScrollEnabled ?? true)
-    setAwaySummary(s.awaySummaryEnabled ?? true)
-    setShowDuration(s.showTurnDuration ?? false)
-    setTerminalProgressBar(s.terminalProgressBarEnabled ?? true)
-    setSyntaxHighlightingDisabled(s.syntaxHighlightingDisabled ?? false)
-    setPrefersReducedMotion(s.prefersReducedMotion ?? false)
-    setSpinnerTipsEnabled(s.spinnerTipsEnabled ?? true)
+    setTheme(settings.theme ?? '')
+    setTui(settings.tui ?? '')
+    setEditorMode(settings.editorMode ?? 'normal')
+    setViewMode(settings.viewMode ?? 'default')
+    setNotifChannel(settings.preferredNotifChannel ?? 'auto')
+    setAutoScroll(settings.autoScrollEnabled ?? true)
+    setAwaySummary(settings.awaySummaryEnabled ?? true)
+    setShowDuration(settings.showTurnDuration ?? false)
+    setTerminalProgressBar(settings.terminalProgressBarEnabled ?? true)
+    setSyntaxHighlightingDisabled(settings.syntaxHighlightingDisabled ?? false)
+    setPrefersReducedMotion(settings.prefersReducedMotion ?? false)
+    setSpinnerTipsEnabled(settings.spinnerTipsEnabled ?? true)
 
-    setRespectGitignore(s.respectGitignore ?? true)
-    setAutoMemoryEnabled(s.autoMemoryEnabled ?? true)
-    setAutoMemoryDirectory(s.autoMemoryDirectory ?? '')
-    setPlansDirectory(s.plansDirectory ?? '')
+    setRespectGitignore(settings.respectGitignore ?? true)
+    setAutoMemoryEnabled(settings.autoMemoryEnabled ?? true)
+    setAutoMemoryDirectory(settings.autoMemoryDirectory ?? '')
+    setPlansDirectory(settings.plansDirectory ?? '')
 
-    setEnvVars(s.env ?? {})
-    setApiKeyHelper(s.apiKeyHelper ?? '')
+    setEnvVars(settings.env ?? {})
+    setApiKeyHelper(settings.apiKeyHelper ?? '')
 
-    setDefaultMode(s.permissions?.defaultMode ?? '')
-    setAllowList(s.permissions?.allow ?? [])
-    setDenyList(s.permissions?.deny ?? [])
-    setAskList(s.permissions?.ask ?? [])
-    setAdditionalDirs(s.permissions?.additionalDirectories ?? [])
+    setDefaultMode(settings.permissions?.defaultMode ?? '')
+    setAllowList(settings.permissions?.allow ?? [])
+    setDenyList(settings.permissions?.deny ?? [])
+    setAskList(settings.permissions?.ask ?? [])
+    setAdditionalDirs(settings.permissions?.additionalDirectories ?? [])
     setDisableBypassMode(
-      s.permissions?.disableBypassPermissionsMode === 'disable',
+      settings.permissions?.disableBypassPermissionsMode === 'disable',
     )
     setSkipDangerousPrompt(
-      s.permissions?.skipDangerousModePermissionPrompt ?? false,
+      settings.permissions?.skipDangerousModePermissionPrompt ?? false,
     )
 
     setHookRules({
-      PreToolUse: s.hooks?.PreToolUse ?? [],
-      PostToolUse: s.hooks?.PostToolUse ?? [],
-      Notification: s.hooks?.Notification ?? [],
-      Stop: s.hooks?.Stop ?? [],
-      SubagentStop: s.hooks?.SubagentStop ?? [],
+      PreToolUse: settings.hooks?.PreToolUse ?? [],
+      PostToolUse: settings.hooks?.PostToolUse ?? [],
+      Notification: settings.hooks?.Notification ?? [],
+      Stop: settings.hooks?.Stop ?? [],
+      SubagentStop: settings.hooks?.SubagentStop ?? [],
     })
 
-    setMcpServers(s.mcpServers ?? {})
-    setEnableAllProjectMcp(s.enableAllProjectMcpServers ?? false)
-    setEnabledMcpjsonServers(s.enabledMcpjsonServers ?? [])
-    setDisabledMcpjsonServers(s.disabledMcpjsonServers ?? [])
+    setMcpServers(settings.mcpServers ?? {})
+    setEnableAllProjectMcp(settings.enableAllProjectMcpServers ?? false)
+    setEnabledMcpjsonServers(settings.enabledMcpjsonServers ?? [])
+    setDisabledMcpjsonServers(settings.disabledMcpjsonServers ?? [])
 
-    setCommitAttrib(s.attribution?.commit ?? '')
-    setPrAttrib(s.attribution?.pr ?? '')
-    setIncludeGitInstructions(s.includeGitInstructions ?? true)
-    setPrUrlTemplate(s.prUrlTemplate ?? '')
+    setCommitAttrib(settings.attribution?.commit ?? '')
+    setPrAttrib(settings.attribution?.pr ?? '')
+    setIncludeGitInstructions(settings.includeGitInstructions ?? true)
+    setPrUrlTemplate(settings.prUrlTemplate ?? '')
 
-    setTeammateMode(s.teammateMode ?? '')
+    setTeammateMode(settings.teammateMode ?? '')
 
-    setVoiceEnabled(s.voice?.enabled ?? false)
-    setVoiceMode(s.voice?.mode ?? 'hold')
-    setVoiceAutoSubmit(s.voice?.autoSubmit ?? false)
+    setVoiceEnabled(settings.voice?.enabled ?? false)
+    setVoiceMode(settings.voice?.mode ?? 'hold')
+    setVoiceAutoSubmit(settings.voice?.autoSubmit ?? false)
 
-    setWorktreeBaseRef(s.worktree?.baseRef ?? 'fresh')
-    setWorktreeSymlinkDirs(s.worktree?.symlinkDirectories ?? [])
-    setWorktreeSparsePaths(s.worktree?.sparsePaths ?? [])
+    setWorktreeBaseRef(settings.worktree?.baseRef ?? 'fresh')
+    setWorktreeSymlinkDirs(settings.worktree?.symlinkDirectories ?? [])
+    setWorktreeSparsePaths(settings.worktree?.sparsePaths ?? [])
 
-    setSandboxEnabled(s.sandbox?.enabled ?? false)
-    setSandboxFailIfUnavailable(s.sandbox?.failIfUnavailable ?? false)
-    setSandboxAutoAllow(s.sandbox?.autoAllowBashIfSandboxed ?? true)
-    setSandboxAllowUnsandboxed(s.sandbox?.allowUnsandboxedCommands ?? true)
-    setSandboxExcludedCommands(s.sandbox?.excludedCommands ?? [])
-    setSandboxFsAllowWrite(s.sandbox?.filesystem?.allowWrite ?? [])
-    setSandboxFsDenyWrite(s.sandbox?.filesystem?.denyWrite ?? [])
-    setSandboxFsDenyRead(s.sandbox?.filesystem?.denyRead ?? [])
-    setSandboxFsAllowRead(s.sandbox?.filesystem?.allowRead ?? [])
-    setSandboxNetAllowedDomains(s.sandbox?.network?.allowedDomains ?? [])
-    setSandboxNetDeniedDomains(s.sandbox?.network?.deniedDomains ?? [])
+    setSandboxEnabled(settings.sandbox?.enabled ?? false)
+    setSandboxFailIfUnavailable(settings.sandbox?.failIfUnavailable ?? false)
+    setSandboxAutoAllow(settings.sandbox?.autoAllowBashIfSandboxed ?? true)
+    setSandboxAllowUnsandboxed(
+      settings.sandbox?.allowUnsandboxedCommands ?? true,
+    )
+    setSandboxExcludedCommands(settings.sandbox?.excludedCommands ?? [])
+    setSandboxFsAllowWrite(settings.sandbox?.filesystem?.allowWrite ?? [])
+    setSandboxFsDenyWrite(settings.sandbox?.filesystem?.denyWrite ?? [])
+    setSandboxFsDenyRead(settings.sandbox?.filesystem?.denyRead ?? [])
+    setSandboxFsAllowRead(settings.sandbox?.filesystem?.allowRead ?? [])
+    setSandboxNetAllowedDomains(settings.sandbox?.network?.allowedDomains ?? [])
+    setSandboxNetDeniedDomains(settings.sandbox?.network?.deniedDomains ?? [])
 
-    setSshConfigs(s.sshConfigs ?? [])
+    setSshConfigs(settings.sshConfigs ?? [])
 
-    setEnabledPlugins(s.enabledPlugins ?? {})
+    setEnabledPlugins(settings.enabledPlugins ?? {})
     setMarketplaces(
-      Object.entries(s.extraKnownMarketplaces ?? {}).map(([name, config]) => ({
-        name,
-        sourceType: config.source.source,
-        repo: config.source.repo,
-        path: config.source.path,
-      })),
+      Object.entries(settings.extraKnownMarketplaces ?? {}).map(
+        ([name, config]) => ({
+          name,
+          sourceType: config.source.source,
+          repo: config.source.repo,
+          path: config.source.path,
+        }),
+      ),
     )
 
     setDirty({})
@@ -1476,8 +1504,8 @@ function ClaudeSettingsPage(): React.ReactElement {
 
   const saveSection = useCallback(
     async (key: string, partial: Partial<ClaudeSettings>) => {
-      setSaving((s) => ({ ...s, [key]: true }))
-      setSaveErrors((e) => ({ ...e, [key]: null }))
+      setSaving((saving) => ({ ...saving, [key]: true }))
+      setSaveErrors((errors) => ({ ...errors, [key]: null }))
       try {
         const merged: ClaudeSettings = {
           ...serverSettingsRef.current,
@@ -1486,15 +1514,18 @@ function ClaudeSettingsPage(): React.ReactElement {
         await api.saveCcSettings(merged)
         serverSettingsRef.current = merged
         setDirty((prev) => ({ ...prev, [key]: false }))
-        setSaved((s) => ({ ...s, [key]: true }))
-        setTimeout(() => setSaved((s) => ({ ...s, [key]: false })), 2000)
+        setSaved((saved) => ({ ...saved, [key]: true }))
+        setTimeout(
+          () => setSaved((saved) => ({ ...saved, [key]: false })),
+          2000,
+        )
       } catch (err) {
-        setSaveErrors((e) => ({
-          ...e,
+        setSaveErrors((errors) => ({
+          ...errors,
           [key]: err instanceof Error ? err.message : 'Save failed',
         }))
       } finally {
-        setSaving((s) => ({ ...s, [key]: false }))
+        setSaving((saving) => ({ ...saving, [key]: false }))
       }
     },
     [],
@@ -1652,9 +1683,9 @@ function ClaudeSettingsPage(): React.ReactElement {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="__default__">— default —</SelectItem>
-                {KNOWN_MODELS.map((m) => (
-                  <SelectItem key={m} value={m}>
-                    {m}
+                {KNOWN_MODELS.map((modelId) => (
+                  <SelectItem key={modelId} value={modelId}>
+                    {modelId}
                   </SelectItem>
                 ))}
                 <SelectItem value="__custom__">Custom model ID…</SelectItem>
@@ -2452,7 +2483,7 @@ function ClaudeSettingsPage(): React.ReactElement {
             const hooks: ClaudeSettings['hooks'] = {}
             for (const type of HOOK_TYPES) {
               const rules = hookRules[type].filter(
-                (r) => r.matcher && r.hooks[0]?.command,
+                (rule) => rule.matcher && rule.hooks[0]?.command,
               )
               if (rules.length > 0) hooks[type] = rules
             }
@@ -3103,7 +3134,9 @@ function ClaudeSettingsPage(): React.ReactElement {
                   config={config}
                   onChange={(updated: ClaudeSettingsSshConfig): void => {
                     setSshConfigs(
-                      sshConfigs.map((c, i) => (i === index ? updated : c)),
+                      sshConfigs.map((existing, configIndex) =>
+                        configIndex === index ? updated : existing,
+                      ),
                     )
                     markDirty('ssh')
                   }}
@@ -3230,8 +3263,8 @@ function ClaudeSettingsPage(): React.ReactElement {
                       marketplace={marketplace}
                       onChange={(updated: MarketplaceConfig): void => {
                         setMarketplaces(
-                          marketplaces.map((m, i) =>
-                            i === index ? updated : m,
+                          marketplaces.map((existing, marketplaceIndex) =>
+                            marketplaceIndex === index ? updated : existing,
                           ),
                         )
                         markDirty('plugins')

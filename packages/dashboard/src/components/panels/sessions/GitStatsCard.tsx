@@ -137,7 +137,10 @@ export function GitStatsCard({
     for (const [path, count] of stats.filesEdited) {
       rows.push({ path, count, isNew: stats.filesWritten.has(path) })
     }
-    rows.sort((a, b) => b.count - a.count || a.path.localeCompare(b.path))
+    rows.sort(
+      (first, second) =>
+        second.count - first.count || first.path.localeCompare(second.path),
+    )
     return rows.slice(0, TOP_FILES_LIMIT)
   }, [stats])
 

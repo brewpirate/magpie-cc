@@ -19,11 +19,11 @@ import { useCompactionCliff } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { fmtTokens, shortId } from '@/lib/format'
 
-function fmtCost(n: number | null | undefined): string {
-  if (n == null) return '—'
-  if (n === 0) return '$0.00'
-  if (n >= 1) return `$${n.toFixed(2)}`
-  if (n >= 0.001) return `$${n.toFixed(3)}`
+function fmtCost(value: number | null | undefined): string {
+  if (value == null) return '—'
+  if (value === 0) return '$0.00'
+  if (value >= 1) return `$${value.toFixed(2)}`
+  if (value >= 0.001) return `$${value.toFixed(3)}`
   return '<$0.001'
 }
 

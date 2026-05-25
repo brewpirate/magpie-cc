@@ -85,39 +85,39 @@ export function ToolLatencyCard({
 
   const sortedTools = useMemo(() => {
     const copy = [...tools]
-    copy.sort((a, b) => {
-      const aValue = a[sortKey]
-      const bValue = b[sortKey]
-      if (aValue == null && bValue == null) return 0
-      if (aValue == null) return 1
-      if (bValue == null) return -1
-      if (typeof aValue === 'string' && typeof bValue === 'string') {
+    copy.sort((first, second) => {
+      const firstValue = first[sortKey]
+      const secondValue = second[sortKey]
+      if (firstValue == null && secondValue == null) return 0
+      if (firstValue == null) return 1
+      if (secondValue == null) return -1
+      if (typeof firstValue === 'string' && typeof secondValue === 'string') {
         return direction === 'asc'
-          ? aValue.localeCompare(bValue)
-          : bValue.localeCompare(aValue)
+          ? firstValue.localeCompare(secondValue)
+          : secondValue.localeCompare(firstValue)
       }
       return direction === 'asc'
-        ? Number(aValue) - Number(bValue)
-        : Number(bValue) - Number(aValue)
+        ? Number(firstValue) - Number(secondValue)
+        : Number(secondValue) - Number(firstValue)
     })
     return copy
   }, [tools, sortKey, direction])
 
   const maxCalls = useMemo(
-    () => tools.reduce((max, t) => Math.max(max, t.call_count), 1),
+    () => tools.reduce((max, tool) => Math.max(max, tool.call_count), 1),
     [tools],
   )
 
   const summary = useMemo(() => {
     if (tools.length === 0) return null
-    const totalCalls = tools.reduce((sum, t) => sum + t.call_count, 0)
+    const totalCalls = tools.reduce((sum, tool) => sum + tool.call_count, 0)
     const errorWeighted = tools.reduce(
-      (sum, t) => sum + t.error_rate * t.call_count,
+      (sum, tool) => sum + tool.error_rate * tool.call_count,
       0,
     )
     const overallErrorRate = totalCalls > 0 ? errorWeighted / totalCalls : 0
     const slowest = [...tools].sort(
-      (a, b) => (b.p95_ms ?? 0) - (a.p95_ms ?? 0),
+      (first, second) => (second.p95_ms ?? 0) - (first.p95_ms ?? 0),
     )[0]
     return {
       toolCount: tools.length,

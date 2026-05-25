@@ -23,10 +23,13 @@ export function ProjectToolErrorsCard({
   if (isLoading) return <SkeletonCard />
 
   const tools = (data?.tools ?? []) as ProjectToolErrorRow[]
-  const totalErrors = tools.reduce((sum, t) => sum + t.error_count, 0)
-  const totalCalls = tools.reduce((sum, t) => sum + t.total_calls, 0)
+  const totalErrors = tools.reduce((sum, tool) => sum + tool.error_count, 0)
+  const totalCalls = tools.reduce((sum, tool) => sum + tool.total_calls, 0)
   const overallRate = totalCalls > 0 ? totalErrors / totalCalls : 0
-  const maxErrors = tools.reduce((max, t) => Math.max(max, t.error_count), 1)
+  const maxErrors = tools.reduce(
+    (max, tool) => Math.max(max, tool.error_count),
+    1,
+  )
 
   return (
     <Card className="flex h-full flex-col">

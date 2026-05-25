@@ -44,28 +44,28 @@ function ChartTooltipContent({
   label?: string
 }): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
-  const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
+  const total = payload.reduce((sum, entry) => sum + (entry.value ?? 0), 0)
   return (
     <ChartTooltip>
       <p className="mb-1 font-mono text-muted-foreground text-xs">{label}</p>
       <div className="space-y-0.5">
         {payload
-          .filter((p) => (p.value ?? 0) > 0)
-          .map((p) => (
+          .filter((entry) => (entry.value ?? 0) > 0)
+          .map((entry) => (
             <div
-              key={p.dataKey ?? p.name}
+              key={entry.dataKey ?? entry.name}
               className="flex items-center gap-2 font-mono"
             >
               <span
                 className="size-1.5 rounded-sm"
                 style={{
                   background:
-                    OUTCOME_LEGEND_COLORS[p.dataKey ?? ''] ??
+                    OUTCOME_LEGEND_COLORS[entry.dataKey ?? ''] ??
                     'var(--muted-foreground)',
                 }}
               />
-              <span className="text-muted-foreground">{p.dataKey}</span>
-              <span className="ml-auto text-foreground">{p.value}</span>
+              <span className="text-muted-foreground">{entry.dataKey}</span>
+              <span className="ml-auto text-foreground">{entry.value}</span>
             </div>
           ))}
         {total > 0 && (

@@ -97,10 +97,12 @@ export function StruggleCard({
     // Rank signals by "size" (call count for duplicates, 1 for everything
     // else), then dedup by tool name so a single hot tool with three
     // clusters doesn't crowd out the rest of the evidence list.
-    const ranked = score.events.slice().sort((a, b) => {
-      const aSize = a.evidence.kind === 'duplicate-tool' ? a.evidence.calls : 1
-      const bSize = b.evidence.kind === 'duplicate-tool' ? b.evidence.calls : 1
-      return bSize - aSize
+    const ranked = score.events.slice().sort((first, second) => {
+      const firstSize =
+        first.evidence.kind === 'duplicate-tool' ? first.evidence.calls : 1
+      const secondSize =
+        second.evidence.kind === 'duplicate-tool' ? second.evidence.calls : 1
+      return secondSize - firstSize
     })
     const seenTools = new Set<string>()
     const picked: StruggleSignalEvent[] = []

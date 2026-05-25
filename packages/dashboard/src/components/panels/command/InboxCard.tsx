@@ -53,31 +53,31 @@ export function InboxCard(): React.ReactElement {
         />
       ) : (
         <div className="mt-2 space-y-1">
-          {messages.map((m) => (
+          {messages.map((message) => (
             <div
-              key={m.message_id}
-              className={`flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors ${m.read ? 'opacity-50' : 'bg-muted'}`}
+              key={message.message_id}
+              className={`flex items-start gap-3 rounded-lg px-3 py-2.5 transition-colors ${message.read ? 'opacity-50' : 'bg-muted'}`}
             >
               <div className="min-w-0 flex-1">
                 <p
-                  className={`text-xs ${m.read ? 'text-muted-foreground' : 'text-foreground'} truncate`}
+                  className={`text-xs ${message.read ? 'text-muted-foreground' : 'text-foreground'} truncate`}
                 >
-                  {m.body}
+                  {message.body}
                 </p>
-                {m.session_title && (
+                {message.session_title && (
                   <p className="mt-0.5 truncate text-muted-foreground/70 text-xs">
-                    {m.session_title}
+                    {message.session_title}
                   </p>
                 )}
               </div>
               <span className="shrink-0 text-muted-foreground text-xs">
-                {relTime(m.created_at)}
+                {relTime(message.created_at)}
               </span>
-              {!m.read && (
+              {!message.read && (
                 <button
                   type="button"
                   onClick={(): void => {
-                    void markRead(m.message_id)
+                    void markRead(message.message_id)
                   }}
                   className="shrink-0 text-muted-foreground text-xs transition-colors hover:text-muted-foreground"
                 >
@@ -87,7 +87,7 @@ export function InboxCard(): React.ReactElement {
               <button
                 type="button"
                 onClick={(): void => {
-                  void remove(m.message_id)
+                  void remove(message.message_id)
                 }}
                 className="shrink-0 text-muted-foreground transition-colors hover:text-status-red"
               >

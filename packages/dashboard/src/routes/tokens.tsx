@@ -24,14 +24,14 @@ interface TokensPageSearch {
   cwd?: string
 }
 
-function searchToQuery(s: TokensPageSearch): TokensQuery {
-  if (s.from && s.to) {
-    return s.cwd
-      ? { from: s.from, to: s.to, cwd: s.cwd }
-      : { from: s.from, to: s.to }
+function searchToQuery(search: TokensPageSearch): TokensQuery {
+  if (search.from && search.to) {
+    return search.cwd
+      ? { from: search.from, to: search.to, cwd: search.cwd }
+      : { from: search.from, to: search.to }
   }
-  const range = s.range ?? '7d'
-  return s.cwd ? { range, cwd: s.cwd } : { range }
+  const range = search.range ?? '7d'
+  return search.cwd ? { range, cwd: search.cwd } : { range }
 }
 
 export const Route = createFileRoute('/tokens')({

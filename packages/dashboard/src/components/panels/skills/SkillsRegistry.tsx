@@ -107,10 +107,10 @@ export function SkillsRegistry(): React.ReactElement {
         />
       ) : (
         <div>
-          {skills.map((s) => (
+          {skills.map((skill) => (
             <SkillRow
-              key={s.name}
-              skill={s}
+              key={skill.name}
+              skill={skill}
               onAutonomyChange={() => refetch()}
             />
           ))}

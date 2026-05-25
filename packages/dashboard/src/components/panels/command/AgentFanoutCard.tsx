@@ -37,20 +37,20 @@ export function AgentFanoutCard({
         <EmptyState message="No Agent tool calls" />
       ) : (
         <div className="space-y-2">
-          {sessions.map((s) => (
+          {sessions.map((session) => (
             <div
-              key={s.session_id}
+              key={session.session_id}
               className="flex items-center justify-between gap-2"
             >
               <span className="flex-1 truncate font-mono text-muted-foreground text-xs">
-                {s.title ?? (
+                {session.title ?? (
                   <span className="text-muted-foreground">
-                    session:{shortId(s.session_id)}
+                    session:{shortId(session.session_id)}
                   </span>
                 )}
               </span>
               <span className="shrink-0 font-mono text-primary text-xs">
-                {s.agent_calls} calls
+                {session.agent_calls} calls
               </span>
             </div>
           ))}

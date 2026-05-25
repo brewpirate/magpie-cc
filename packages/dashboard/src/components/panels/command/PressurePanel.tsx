@@ -279,22 +279,22 @@ export function PressurePanel({ range }: { range: Range }): React.ReactElement {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {cliffSessions.map((s) => (
-                      <TableRow key={s.session_id}>
+                    {cliffSessions.map((session) => (
+                      <TableRow key={session.session_id}>
                         <TableCell className="max-w-36 truncate font-mono text-muted-foreground">
-                          {s.title ?? shortId(s.session_id)}
+                          {session.title ?? shortId(session.session_id)}
                         </TableCell>
                         <TableCell className="text-right font-mono text-status-amber">
-                          {s.compaction_count}
+                          {session.compaction_count}
                         </TableCell>
                         <TableCell className="text-right font-mono text-muted-foreground">
-                          {s.cost_usd != null
-                            ? `$${s.cost_usd.toFixed(3)}`
+                          {session.cost_usd != null
+                            ? `$${session.cost_usd.toFixed(3)}`
                             : '—'}
                         </TableCell>
                         <TableCell className="text-right font-mono text-muted-foreground">
-                          {s.total_tokens != null
-                            ? `${(s.total_tokens / 1000).toFixed(0)}k`
+                          {session.total_tokens != null
+                            ? `${(session.total_tokens / 1000).toFixed(0)}k`
                             : '—'}
                         </TableCell>
                       </TableRow>

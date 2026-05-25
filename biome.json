@@ -118,7 +118,8 @@
         "packages/core/src/**",
         "packages/zqlite/src/**",
         "packages/server/lib/**",
-        "packages/server/routes/**"
+        "packages/server/routes/**",
+        "packages/dashboard/src/**"
       ],
       "plugins": [
         ".biome-plugins/naming.grit"

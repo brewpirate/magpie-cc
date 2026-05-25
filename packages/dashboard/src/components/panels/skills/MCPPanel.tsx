@@ -95,8 +95,8 @@ function ServerRow({
         </TableRow>
       </TableHeader>
       <TableBody>
-        {data.tools.map((t) => (
-          <ToolRow key={t.tool} tool={t} />
+        {data.tools.map((tool) => (
+          <ToolRow key={tool.tool} tool={tool} />
         ))}
       </TableBody>
     </Table>
@@ -111,7 +111,7 @@ function ServerRow({
     <div className="border-border/40 border-b last:border-0">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => setOpen((open) => !open)}
         className="flex w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-muted/60"
       >
         <ChevronRight
@@ -154,14 +154,14 @@ export function MCPPanel(): React.ReactElement {
         <div className="flex items-center justify-between">
           <CardTitle>MCP Servers</CardTitle>
           <div className="flex gap-1">
-            {(['today', '7d', '30d'] as Range[]).map((r) => (
+            {(['today', '7d', '30d'] as Range[]).map((preset) => (
               <button
                 type="button"
-                key={r}
-                onClick={() => setRange(r)}
-                className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === r ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-muted-foreground'}`}
+                key={preset}
+                onClick={() => setRange(preset)}
+                className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === preset ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-muted-foreground'}`}
               >
-                {r}
+                {preset}
               </button>
             ))}
           </div>
@@ -174,12 +174,12 @@ export function MCPPanel(): React.ReactElement {
         />
       ) : (
         <div className="mt-2 overflow-hidden rounded-lg border border-border">
-          {servers.map((s, i) => (
+          {servers.map((server, serverIndex) => (
             <ServerRow
-              key={s.server}
-              server={s}
+              key={server.server}
+              server={server}
               range={range}
-              defaultOpen={i === 0}
+              defaultOpen={serverIndex === 0}
             />
           ))}
         </div>

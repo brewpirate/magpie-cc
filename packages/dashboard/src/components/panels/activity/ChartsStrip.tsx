@@ -24,12 +24,12 @@ export function ChartsStrip({
 
   const daily = data?.daily ?? []
   const totals = daily.reduce(
-    (a, d) => ({
-      ok: a.ok + d.ok,
-      errored: a.errored + d.errored,
-      truncated: a.truncated + d.truncated,
-      rate_limited: a.rate_limited + d.rate_limited,
-      unfinished: a.unfinished + d.unfinished,
+    (accumulator, day) => ({
+      ok: accumulator.ok + day.ok,
+      errored: accumulator.errored + day.errored,
+      truncated: accumulator.truncated + day.truncated,
+      rate_limited: accumulator.rate_limited + day.rate_limited,
+      unfinished: accumulator.unfinished + day.unfinished,
     }),
     { ok: 0, errored: 0, truncated: 0, rate_limited: 0, unfinished: 0 },
   )

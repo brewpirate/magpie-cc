@@ -26,7 +26,7 @@ export function AppShell({
   const onKeyDown = useCallback((e: KeyboardEvent) => {
     if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
       e.preventDefault()
-      setPaletteOpen((v) => !v)
+      setPaletteOpen((open) => !open)
       return
     }
     if ((e.metaKey || e.ctrlKey) && e.key === 'd') {
