@@ -1,7 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { createLogger } from '@helios/core'
 import { z } from 'zod'
-import { defineQuery, execWrite } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from './dispatcher'
 
 const logger = createLogger('dispatcher-reconcile')
@@ -33,7 +32,7 @@ const RunningTaskRowSchema = z.object({
  * in-memory queue owned by `dispatcher`.
  */
 export interface ReconcilePendingTasksOpts {
-  db: Database
+  db: SqliteAdapter
   dispatcher: Dispatcher
 }
 
@@ -103,7 +102,7 @@ export function reconcilePendingTasks(opts: ReconcilePendingTasksOpts): number {
  * because the orphans are by definition tasks no live dispatcher knows about.
  */
 export interface ReconcileRunningOrphansOpts {
-  db: Database
+  db: SqliteAdapter
 }
 
 /**
@@ -153,33 +152,45 @@ export function reconcileRunningOrphans(
     sql: "SELECT task_id, consecutive_failures FROM ops_tasks WHERE status='running' ORDER BY created_at ASC",
   })
 
+  // UPDATE … RETURNING task_id surfaces the rows actually transitioned —
+  // the defensive `AND status='running'` clause filters out rows another
+  // writer flipped between our SELECT and our UPDATE, and `.all()` returns
+  // an empty array for those iterations. This preserves the honest-count
+  // semantics of the previous `result.changes > 0` check without needing
+  // RunResult from `.run()` (which zqlite's QueryHandle.run() doesn't
+  // expose). SQLite has supported UPDATE...RETURNING since 3.35.
+  const failRunningOrphan = defineQuery({
+    db,
+    params: z.object({
+      ended_at: z.string(),
+      output_summary: z.string(),
+      consecutive_failures: z.number().int(),
+      task_id: z.string(),
+    }),
+    result: z.object({ task_id: z.string() }),
+    sql: `UPDATE ops_tasks
+          SET status='failed',
+              ended_at=$ended_at,
+              output_summary=$output_summary,
+              consecutive_failures=$consecutive_failures
+          WHERE task_id=$task_id AND status='running'
+          RETURNING task_id`,
+  })
+
   const runningRows = findRunningTasks.all({})
   if (runningRows.length === 0) return 0
 
   const reconciledIds: string[] = []
   execWrite(db, () => {
-    const statement = db.prepare(`
-      UPDATE ops_tasks
-      SET status='failed',
-          ended_at=?,
-          output_summary=?,
-          consecutive_failures=?
-      WHERE task_id=? AND status='running'
-    `)
     const endedAt = new Date().toISOString()
     for (const row of runningRows) {
-      const result = statement.run(
-        endedAt,
-        RUNNING_ORPHAN_MARKER,
-        row.consecutive_failures + 1,
-        row.task_id,
-      )
-      // The UPDATE's `AND status='running'` clause is defensive — if some
-      // other path flipped the row away from `running` between our SELECT and
-      // our UPDATE, the statement no-ops. Only count rows we actually
-      // transitioned so the returned count and audit log stay honest if the
-      // function is ever called in a non-startup context.
-      if (result.changes > 0) reconciledIds.push(row.task_id)
+      const updated = failRunningOrphan.all({
+        ended_at: endedAt,
+        output_summary: RUNNING_ORPHAN_MARKER,
+        consecutive_failures: row.consecutive_failures + 1,
+        task_id: row.task_id,
+      })
+      if (updated.length > 0) reconciledIds.push(row.task_id)
     }
   })
 

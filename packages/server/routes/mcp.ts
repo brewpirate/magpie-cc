@@ -1,6 +1,5 @@
-import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { execWrite } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import { getMcpServers, getMcpToolStats } from '../lib/mcp_analyzer'
 import { McpServerSchema, McpToolSchema } from '@helios/core'
 
@@ -80,8 +79,22 @@ const postMcpMeasure = createRoute({
   },
 })
 
-export function mcpRouter(db: Database): OpenAPIHono {
+export function mcpRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
+
+  const upsertMcpStat = defineQuery({
+    db,
+    params: z.object({
+      server: z.string(),
+      tools: z.string().nullable(),
+      total_tokens: z.number().nullable(),
+      error: z.string().nullable(),
+      measured_at: z.string(),
+    }),
+    result: z.object({}),
+    sql: `INSERT OR REPLACE INTO mcp_stats (server, tools, total_tokens, error, measured_at)
+          VALUES ($server, $tools, $total_tokens, $error, $measured_at)`,
+  })
 
   app.openapi(getMcp, (context) => {
     const { range } = context.req.valid('query')
@@ -99,7 +112,7 @@ export function mcpRouter(db: Database): OpenAPIHono {
     return context.json(
       {
         server,
-        tools: getMcpToolStats(db, server, range) as z.infer<
+        tools: getMcpToolStats({ db, server, range }) as z.infer<
           typeof McpToolSchema
         >[],
       },
@@ -109,11 +122,16 @@ export function mcpRouter(db: Database): OpenAPIHono {
 
   app.openapi(postMcpSync, (context) => {
     const servers = getMcpServers(db, '30d')
+    const measuredAt = new Date().toISOString()
     execWrite(db, () => {
       for (const server of servers) {
-        db.prepare(
-          `INSERT OR REPLACE INTO mcp_stats (server, tools, total_tokens, error, measured_at) VALUES (?,?,?,?,?)`,
-        ).run(server.server, null, null, null, new Date().toISOString())
+        upsertMcpStat.run({
+          server: server.server,
+          tools: null,
+          total_tokens: null,
+          error: null,
+          measured_at: measuredAt,
+        })
       }
     })
     return context.json({ synced: servers.length }, 200)
