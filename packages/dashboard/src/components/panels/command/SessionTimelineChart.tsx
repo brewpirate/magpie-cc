@@ -95,11 +95,11 @@ export function SessionTimelineChart({
 
   useLayoutEffect(() => {
     if (!containerRef.current) return
-    const el = containerRef.current
+    const element = containerRef.current
     const ro = new ResizeObserver(([e]) => {
       if (e) setWidth(e.contentRect.width)
     })
-    ro.observe(el)
+    ro.observe(element)
     return (): void => ro.disconnect()
   }, [])
 
@@ -232,9 +232,9 @@ function SessionTimelineChartInner({
   const detailEvent = useMemo<TimelineEventDetail | null>(() => {
     if (!selected) return null
     if (selected.kind === 'main') {
-      const ev = main_lane[selected.idx]
-      if (!ev) return null
-      return { ...ev, lane: 'main' }
+      const event = main_lane[selected.idx]
+      if (!event) return null
+      return { ...event, lane: 'main' }
     }
     if (selected.kind === 'agent') {
       const ag = agent_lanes[selected.idx]
@@ -251,40 +251,40 @@ function SessionTimelineChartInner({
       }
     }
     if (selected.kind === 'skill') {
-      const sk = skill_markers[selected.idx]
-      if (!sk) return null
+      const skillMarker = skill_markers[selected.idx]
+      if (!skillMarker) return null
       return {
-        tool_use_id: sk.tool_use_id,
+        tool_use_id: skillMarker.tool_use_id,
         tool_name: 'Skill',
-        timestamp_ms: sk.timestamp_ms,
+        timestamp_ms: skillMarker.timestamp_ms,
         duration_ms: null,
         error: null,
         lane: 'skill',
       }
     }
-    const er = error_markers[selected.idx]
-    if (!er) return null
+    const errorMarker = error_markers[selected.idx]
+    if (!errorMarker) return null
     return {
-      tool_use_id: er.tool_use_id,
-      tool_name: er.tool_name,
-      timestamp_ms: er.timestamp_ms,
+      tool_use_id: errorMarker.tool_use_id,
+      tool_name: errorMarker.tool_name,
+      timestamp_ms: errorMarker.timestamp_ms,
       duration_ms: null,
-      error: er.message,
+      error: errorMarker.message,
       lane: 'error',
     }
   }, [selected, main_lane, agent_lanes, skill_markers, error_markers])
 
   function handleSvgClick(e: React.MouseEvent<SVGSVGElement>): void {
-    const el = (e.target as Element).closest<Element>('[data-action]')
-    if (!el) return
-    const action = el.getAttribute('data-action')
+    const element = (e.target as Element).closest<Element>('[data-action]')
+    if (!element) return
+    const action = element.getAttribute('data-action')
     if (action === 'selectEvent') {
-      const kind = el.getAttribute('data-kind') as SelectedEvent['kind']
-      const idx = Number(el.getAttribute('data-idx'))
-      selectAndNotify({ kind, idx })
+      const kind = element.getAttribute('data-kind') as SelectedEvent['kind']
+      const index = Number(element.getAttribute('data-idx'))
+      selectAndNotify({ kind, idx: index })
     } else if (action === 'selectAgent') {
-      const agentId = el.getAttribute('data-agent-id') ?? null
-      const toolId = el.getAttribute('data-tool-id') ?? ''
+      const agentId = element.getAttribute('data-agent-id') ?? null
+      const toolId = element.getAttribute('data-tool-id') ?? ''
       onSelectAgent?.(agentId, toolId)
     }
   }
@@ -293,8 +293,8 @@ function SessionTimelineChartInner({
     setSelected(s)
     if (!onSelectEvent) return
     if (s.kind === 'main') {
-      const ev = main_lane[s.idx]
-      if (ev) onSelectEvent({ ...ev, lane: 'main' })
+      const event = main_lane[s.idx]
+      if (event) onSelectEvent({ ...event, lane: 'main' })
     } else if (s.kind === 'agent') {
       const ag = agent_lanes[s.idx]
       if (ag)
@@ -309,26 +309,26 @@ function SessionTimelineChartInner({
           agent_id: ag.agent_id,
         })
     } else if (s.kind === 'skill') {
-      const sk = skill_markers[s.idx]
-      if (sk)
+      const skillMarker = skill_markers[s.idx]
+      if (skillMarker)
         onSelectEvent({
-          tool_use_id: sk.tool_use_id,
+          tool_use_id: skillMarker.tool_use_id,
           tool_name: 'Skill',
-          timestamp_ms: sk.timestamp_ms,
+          timestamp_ms: skillMarker.timestamp_ms,
           duration_ms: null,
           error: null,
           lane: 'skill',
-          agent_label: sk.skill_name ?? undefined,
+          agent_label: skillMarker.skill_name ?? undefined,
         })
     } else {
-      const er = error_markers[s.idx]
-      if (er)
+      const errorMarker = error_markers[s.idx]
+      if (errorMarker)
         onSelectEvent({
-          tool_use_id: er.tool_use_id,
-          tool_name: er.tool_name,
-          timestamp_ms: er.timestamp_ms,
+          tool_use_id: errorMarker.tool_use_id,
+          tool_name: errorMarker.tool_name,
+          timestamp_ms: errorMarker.timestamp_ms,
           duration_ms: null,
-          error: er.message,
+          error: errorMarker.message,
           lane: 'error',
         })
     }
@@ -458,16 +458,16 @@ function SessionTimelineChartInner({
               fill="currentColor"
               className="text-bg/40"
             />
-            {main_lane.map((ev, i) => {
-              const x = tToX(ev.timestamp_ms)
+            {main_lane.map((event, i) => {
+              const x = tToX(event.timestamp_ms)
               const w =
-                ev.duration_ms != null
-                  ? Math.max(3, (ev.duration_ms / duration_ms) * plotWidth)
+                event.duration_ms != null
+                  ? Math.max(3, (event.duration_ms / duration_ms) * plotWidth)
                   : 3
               const isSel = selected?.kind === 'main' && selected.idx === i
               return (
                 <rect
-                  key={ev.tool_use_id}
+                  key={event.tool_use_id}
                   data-action="selectEvent"
                   data-kind="main"
                   data-idx={i}
@@ -475,13 +475,13 @@ function SessionTimelineChartInner({
                   y={3}
                   width={w}
                   height={LANE_HEIGHT - 6}
-                  fill={toolColor(ev.tool_name, !!ev.error)}
+                  fill={toolColor(event.tool_name, !!event.error)}
                   opacity={isSel ? 1 : 0.85}
                   stroke={isSel ? '#fff' : 'none'}
                   strokeWidth={1}
                   className="cursor-pointer"
                 >
-                  <title>{`${ev.tool_name} · ${fmtRel(ev.duration_ms ?? 0)}${ev.error ? ' · ERROR' : ''}`}</title>
+                  <title>{`${event.tool_name} · ${fmtRel(event.duration_ms ?? 0)}${event.error ? ' · ERROR' : ''}`}</title>
                 </rect>
               )
             })}
@@ -558,12 +558,12 @@ function SessionTimelineChartInner({
                 Skills
               </text>
               <g transform={`translate(${LABEL_WIDTH}, ${skillRowY})`}>
-                {skill_markers.map((sk, i) => {
-                  const x = tToX(sk.timestamp_ms)
+                {skill_markers.map((skillMarker, i) => {
+                  const x = tToX(skillMarker.timestamp_ms)
                   const isSel = selected?.kind === 'skill' && selected.idx === i
                   return (
                     <polygon
-                      key={sk.tool_use_id}
+                      key={skillMarker.tool_use_id}
                       data-action="selectEvent"
                       data-kind="skill"
                       data-idx={i}
@@ -574,7 +574,9 @@ function SessionTimelineChartInner({
                       className="cursor-pointer"
                     >
                       <title>
-                        {sk.skill_name ? `Skill · ${sk.skill_name}` : 'Skill'}
+                        {skillMarker.skill_name
+                          ? `Skill · ${skillMarker.skill_name}`
+                          : 'Skill'}
                       </title>
                     </polygon>
                   )
@@ -595,12 +597,12 @@ function SessionTimelineChartInner({
                 Errors
               </text>
               <g transform={`translate(${LABEL_WIDTH}, ${errorRowY})`}>
-                {error_markers.map((er, i) => {
-                  const x = tToX(er.timestamp_ms)
+                {error_markers.map((errorMarker, i) => {
+                  const x = tToX(errorMarker.timestamp_ms)
                   const isSel = selected?.kind === 'error' && selected.idx === i
                   return (
                     <g
-                      key={er.tool_use_id}
+                      key={errorMarker.tool_use_id}
                       data-action="selectEvent"
                       data-kind="error"
                       data-idx={i}
@@ -622,7 +624,7 @@ function SessionTimelineChartInner({
                         stroke={ERROR_COLOR}
                         strokeWidth={isSel ? 2.5 : 1.75}
                       />
-                      <title>{`${er.tool_name} · ${er.message.slice(0, 120)}`}</title>
+                      <title>{`${errorMarker.tool_name} · ${errorMarker.message.slice(0, 120)}`}</title>
                     </g>
                   )
                 })}

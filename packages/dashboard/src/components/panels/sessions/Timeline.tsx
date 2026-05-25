@@ -107,12 +107,12 @@ function bucketEvents(events: readonly SessionEvent[]): {
   const map = new Map<number, BucketRow>()
   for (const event of events) {
     if (event.ts_ms == null) continue
-    const idx = Math.floor((event.ts_ms - firstTs) / bucketMs)
-    let row = map.get(idx)
+    const bucketIndex = Math.floor((event.ts_ms - firstTs) / bucketMs)
+    let row = map.get(bucketIndex)
     if (!row) {
-      const startMs = firstTs + idx * bucketMs
+      const startMs = firstTs + bucketIndex * bucketMs
       row = {
-        bucket_idx: idx,
+        bucket_idx: bucketIndex,
         bucket_label: fmtBucketLabel(startMs, bucketSec),
         bucket_ms: startMs,
         bucket_seconds: bucketSec,
@@ -127,7 +127,7 @@ function bucketEvents(events: readonly SessionEvent[]): {
         cache_create: 0,
         cache_read: 0,
       }
-      map.set(idx, row)
+      map.set(bucketIndex, row)
     }
     row.end_event_idx = event.event_index
     const category = classifyEvent(event)
@@ -202,10 +202,10 @@ function collectMarkers(events: readonly SessionEvent[]): {
   let firstTs = Number.POSITIVE_INFINITY
   let lastTs = 0
   for (const event of events) {
-    const ts = event.ts_ms ?? 0
-    if (ts === 0) continue
-    if (ts < firstTs) firstTs = ts
-    if (ts > lastTs) lastTs = ts
+    const timestamp = event.ts_ms ?? 0
+    if (timestamp === 0) continue
+    if (timestamp < firstTs) firstTs = timestamp
+    if (timestamp > lastTs) lastTs = timestamp
   }
   if (firstTs === Number.POSITIVE_INFINITY) {
     return { markers: [], firstTs: 0, lastTs: 0 }
@@ -216,9 +216,9 @@ function collectMarkers(events: readonly SessionEvent[]): {
   let prevUsageTotal: number | null = null
 
   for (const event of events) {
-    const ts = event.ts_ms ?? 0
-    if (ts === 0) continue
-    const fraction = (ts - firstTs) / span
+    const timestamp = event.ts_ms ?? 0
+    if (timestamp === 0) continue
+    const fraction = (timestamp - firstTs) / span
     const content = event.message?.content
 
     if (eventHasError(content)) markers.push({ category: 'error', fraction })

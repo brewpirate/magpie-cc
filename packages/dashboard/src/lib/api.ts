@@ -196,31 +196,31 @@ async function apiFetch<T>(
   path: string,
   opts?: { init?: RequestInit; schema?: ZodType<T> },
 ): Promise<T> {
-  const res = await fetch(`${BASE}${path}`, opts?.init)
-  if (!res.ok) {
+  const response = await fetch(`${BASE}${path}`, opts?.init)
+  if (!response.ok) {
     // Prefer the server's structured `{error: "..."}` JSON when present —
     // matches the shape every route in this codebase uses for errors. Fall
     // back to plain text (HTML error pages, raw exceptions) so we never
     // throw a bare status without context.
-    let msg = `${res.status} ${res.url}`
-    const body = await res.text().catch(() => '')
+    let message = `${response.status} ${response.url}`
+    const body = await response.text().catch(() => '')
     if (body) {
       try {
         const parsed = JSON.parse(body) as { error?: string }
-        if (parsed.error) msg = parsed.error
-        else msg = `${msg} — ${body.slice(0, 200)}`
+        if (parsed.error) message = parsed.error
+        else message = `${message} — ${body.slice(0, 200)}`
       } catch {
-        msg = `${msg} — ${body.slice(0, 200)}`
+        message = `${message} — ${body.slice(0, 200)}`
       }
     }
-    throw new Error(msg)
+    throw new Error(message)
   }
   // 204 No Content has no body — return null so callers that opted in to
   // `<null>` get the expected value without `res.json()` throwing.
-  if (res.status === 204) {
+  if (response.status === 204) {
     return null as T
   }
-  const data = (await res.json()) as T
+  const data = (await response.json()) as T
   if (opts?.schema !== undefined) {
     const result = opts.schema.safeParse(data)
     if (!result.success) {
@@ -376,13 +376,15 @@ export const api = {
     if (params?.to) q.set('to', params.to)
     if (params?.limit != null) q.set('limit', String(params.limit))
     if (params?.offset != null) q.set('offset', String(params.offset))
-    const qs = q.toString()
+    const queryString = q.toString()
     return apiFetch<{
       session_id: string
       cwd: string | null
       total: number
       events: SessionEvent[]
-    }>(`/api/sessions/${id}/conversation${qs ? `?${qs}` : ''}`)
+    }>(
+      `/api/sessions/${id}/conversation${queryString ? `?${queryString}` : ''}`,
+    )
   },
   sessionTimeline: (id: string): Promise<SessionTimeline> =>
     apiFetch<SessionTimeline>(`/api/sessions/${id}/timeline`),
@@ -408,7 +410,7 @@ export const api = {
     if (params?.to) q.set('to', params.to)
     if (params?.limit != null) q.set('limit', String(params.limit))
     if (params?.offset != null) q.set('offset', String(params.offset))
-    const qs = q.toString()
+    const queryString = q.toString()
     return apiFetch<{
       agent_id: string
       parent_session_id: string
@@ -416,7 +418,7 @@ export const api = {
       total: number
       events: SessionEvent[]
     }>(
-      `/api/sessions/${parentId}/subagents/${agentId}/conversation${qs ? `?${qs}` : ''}`,
+      `/api/sessions/${parentId}/subagents/${agentId}/conversation${queryString ? `?${queryString}` : ''}`,
     )
   },
   liveSessions: (): Promise<{ sessions: LiveSession[] }> =>

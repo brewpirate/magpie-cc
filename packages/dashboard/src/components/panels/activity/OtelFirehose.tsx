@@ -30,10 +30,10 @@ export function OtelFirehose(): React.ReactElement {
     es.onerror = (): void => setConnected(false)
     es.addEventListener('message', (e) => {
       try {
-        const ev = JSON.parse(e.data) as OtelEvent
+        const event = JSON.parse(e.data) as OtelEvent
         setEvents((prev) => {
-          if (prev.some((existing) => existing.id === ev.id)) return prev
-          return [ev, ...prev].slice(0, 100)
+          if (prev.some((existing) => existing.id === event.id)) return prev
+          return [event, ...prev].slice(0, 100)
         })
       } catch {
         /* ignore */
@@ -68,37 +68,37 @@ export function OtelFirehose(): React.ReactElement {
           ref={listRef}
           className="max-h-72 space-y-0.5 overflow-y-auto font-mono text-xs"
         >
-          {events.map((ev) => (
+          {events.map((event) => (
             <div
-              key={ev.id}
+              key={event.id}
               className="flex items-center gap-2 border-border/20 border-b py-0.5"
             >
               <span className="shrink-0 text-muted-foreground">
-                {new Date(ev.timestamp).toLocaleTimeString()}
+                {new Date(event.timestamp).toLocaleTimeString()}
               </span>
               <span
                 className={
-                  EVENT_COLORS[ev.event_name] ?? 'text-muted-foreground'
+                  EVENT_COLORS[event.event_name] ?? 'text-muted-foreground'
                 }
               >
-                {ev.event_name}
+                {event.event_name}
               </span>
-              {ev.tool_name && (
-                <span className="text-muted-foreground">{ev.tool_name}</span>
+              {event.tool_name && (
+                <span className="text-muted-foreground">{event.tool_name}</span>
               )}
-              {ev.cwd && (
+              {event.cwd && (
                 <span className="text-muted-foreground/60">
-                  {projectFolder(ev.cwd)}
+                  {projectFolder(event.cwd)}
                 </span>
               )}
-              {ev.session_id && (
+              {event.session_id && (
                 <span className="text-muted-foreground/40">
-                  {shortId(ev.session_id)}
+                  {shortId(event.session_id)}
                 </span>
               )}
-              {ev.error_message && (
+              {event.error_message && (
                 <span className="ml-auto truncate text-status-red">
-                  {ev.error_message}
+                  {event.error_message}
                 </span>
               )}
             </div>

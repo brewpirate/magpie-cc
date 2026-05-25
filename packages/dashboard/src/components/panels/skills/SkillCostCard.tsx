@@ -12,9 +12,9 @@ export function SkillCostCard(): React.ReactElement {
   const { data, isLoading } = useSkills()
   if (isLoading) return <SkeletonCard />
   const skills = data?.skills ?? []
-  const byAutonomy = skills.reduce((acc: Record<string, number>, s) => {
-    acc[s.autonomy_level] = (acc[s.autonomy_level] ?? 0) + 1
-    return acc
+  const byAutonomy = skills.reduce((accumulator: Record<string, number>, s) => {
+    accumulator[s.autonomy_level] = (accumulator[s.autonomy_level] ?? 0) + 1
+    return accumulator
   }, {})
 
   return (

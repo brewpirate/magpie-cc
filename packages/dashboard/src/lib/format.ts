@@ -11,13 +11,16 @@ import { splitMcpToolName } from '@helios/core'
  * ISO string. New code with non-default copy or non-ISO inputs should call
  * {@link relativeTime} directly.
  *
- * @param ts - ISO timestamp string or null
+ * @param timestamp - ISO timestamp string or null
  * @returns Relative time string like "5m ago" or an em dash for null input
  */
-export function relTime(ts: string | null): string {
-  return relativeTime(ts ? Date.now() - new Date(ts).getTime() : null, {
-    justNowThresholdMs: 0,
-  })
+export function relTime(timestamp: string | null): string {
+  return relativeTime(
+    timestamp ? Date.now() - new Date(timestamp).getTime() : null,
+    {
+      justNowThresholdMs: 0,
+    },
+  )
 }
 
 export interface RelativeTimeOpts {
