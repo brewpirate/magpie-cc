@@ -146,7 +146,8 @@
         "packages/server/lib/scheduler.ts",
         "packages/server/lib/totp.ts",
         "packages/server/lib/totp-sessions.ts",
-        "packages/server/routes/decisions.ts"
+        "packages/server/routes/decisions.ts",
+        "packages/server/routes/triage.ts"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"

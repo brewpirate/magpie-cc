@@ -10,7 +10,7 @@
  * byte-bounded LRU when (if) memory becomes a real constraint.
  */
 
-import type { Database } from 'bun:sqlite'
+import type { SqliteAdapter } from 'zqlite'
 import { listEntries, readBytes, stat } from '@helios/core/fs'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -95,7 +95,7 @@ interface ReadOptions {
  * if the session isn't in the table yet.
  */
 export async function findSessionFile(
-  db: Database,
+  db: SqliteAdapter,
   sessionId: string,
 ): Promise<string | null> {
   const raw = db
@@ -278,7 +278,7 @@ async function readByFilepath(
  * hits with advanced mtime.
  */
 export async function readSession(
-  db: Database,
+  db: SqliteAdapter,
   sessionId: string,
   options: ReadOptions = {},
 ): Promise<{ events: ParsedEvent[]; total: number; filepath: string } | null> {
@@ -295,7 +295,7 @@ export async function readSession(
  * unique key.
  */
 export async function readSubagent(
-  db: Database,
+  db: SqliteAdapter,
   agentId: string,
   options: ReadOptions = {},
 ): Promise<{ events: ParsedEvent[]; total: number; filepath: string } | null> {
