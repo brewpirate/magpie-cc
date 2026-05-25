@@ -34,6 +34,30 @@ an agent starting a fresh session face the same problem — no
 institutional context — and need the same solution: code and process
 that don't require it.
 
+## We ship experiments
+
+Every rule in this file, every gate in `.biome-plugins/`, every
+convention encoded in `.claude/rules/` is a **hypothesis**, not a
+truth. We ship them because shipping beats deliberating; we expect
+some to fail; when they fail we recalibrate and adjust.
+
+This applies to your work too:
+
+- **Don't defend the framework you find.** If a rule keeps
+  generating false positives, fights real work, or solves last
+  week's problem instead of this week's, *surface it* — don't
+  suppress, don't quietly route around. Saying "this rule looks
+  wrong now" is not insubordinate; it's the mechanism that keeps
+  the framework alive.
+- **Ship to learn, not to be right.** A small PR you can revise
+  beats a large one that locks in a guess. If a suggestion fits
+  unclearly, ship as a draft with the uncertainty named and a
+  follow-up plan. Final-answer thinking is the failure mode here.
+- **Plan for revision, not for permanence.** When you add a rule,
+  gate, plugin, or convention, write it so the next agent can
+  evolve it. Document the *why* (what failure mode it blocks) so
+  the next agent can recognize when the failure mode has shifted.
+
 ## Code you write — rules by precedence
 
 1. **Write for any new developer — junior dev OR agent without context.**
