@@ -10,9 +10,12 @@
 // The abbreviation set is ported from eslint-plugin-unicorn's prevent-
 // abbreviations dictionary, MINUS this project's sanctioned conventions:
 // `err` (catch binding), `db` (DI injectable), `opts` (options objects),
-// `prev`/`props`/`prop`/`ref`/`refs` (React/TanStack idioms), and the
-// ambiguous/high-false-positive `args`/`params`/`fn`/`env`/`dev`/`prod`/`def`/
-// `rel`. Single letters (`e`/`i`/`j`) are handled by the single-char rule.
+// `prev`/`props`/`prop`/`ref`/`refs` (React/TanStack idioms — `prev` covers
+// `setState((prev) => …)`, `setQueryData(key, (prev) => …)`, and TanStack
+// Router `search: (prev) => …` updaters, all of which are pervasive in the
+// dashboard), and the ambiguous/high-false-positive `args`/`params`/`fn`/`env`/
+// `dev`/`prod`/`def`/`rel`. Single letters (`e`/`i`/`j`) are handled by the
+// single-char rule.
 //
 // Allowlist: edit the `not $name <: or { … }` set. Numeric loop counters
 // (i/j/k/n), `_`, and zod's `z` are exempt.
@@ -26,11 +29,10 @@ or {
       r"^i$",
       r"^j$",
       r"^k$",
-      r"^n$",
       r"^_$",
       r"^z$"
     },
-    register_diagnostic(span=$name, message="Single-character name — use a descriptive name. Exempt: loop counters i/j/k/n, underscore, and Zod's z. See naming-and-style.md.", severity="warn")
+    register_diagnostic(span=$name, message="Single-character name — use a descriptive name. Exempt: loop counters i/j/k, underscore, and Zod's z. See naming-and-style.md.", severity="warn")
   },
   JsIdentifierBinding() as $name where {
     $name <: or {
@@ -50,6 +52,7 @@ or {
       r"^cur$",
       r"^curr$",
       r"^dest$",
+      r"^df$",
       r"^dir$",
       r"^dirs$",
       r"^dist$",
@@ -93,7 +96,19 @@ or {
       r"^utils$",
       r"^val$",
       r"^vars$",
-      r"^ver$"
+      r"^ver$",
+      r"^win$",
+      r"^bx$",
+      r"^cmd$",
+      r"^dec$",
+      r"^dur$",
+      r"^hi$",
+      r"^lo$",
+      r"^mem$",
+      r"^prs$",
+      r"^wf$",
+      r"^sk$",
+      r"^er$"
     },
     register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="warn")
   }

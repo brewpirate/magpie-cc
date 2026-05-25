@@ -37,11 +37,14 @@ const OUTLIER_COST_MULTIPLIER = 3
 
 // Compact "when" — bare unit, no "ago" suffix (the column header carries the
 // meaning) and no "just now" tier (small deltas render as `'5s'`).
-function fmtWhen(ts: string | null): string {
-  return relativeTime(ts ? Date.now() - new Date(ts).getTime() : null, {
-    suffix: '',
-    justNowThresholdMs: 0,
-  })
+function fmtWhen(timestamp: string | null): string {
+  return relativeTime(
+    timestamp ? Date.now() - new Date(timestamp).getTime() : null,
+    {
+      suffix: '',
+      justNowThresholdMs: 0,
+    },
+  )
 }
 
 function cacheRoiValue(

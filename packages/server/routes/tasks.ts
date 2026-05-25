@@ -218,8 +218,8 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
     sql: 'SELECT tool_use_id, tool_name, ts, duration_ms, error FROM tool_calls WHERE session_id = $session_id ORDER BY ts DESC LIMIT 50',
   })
 
-  app.openapi(getTasks, (c) => {
-    const { status, limit, offset } = c.req.valid('query')
+  app.openapi(getTasks, (context) => {
+    const { status, limit, offset } = context.req.valid('query')
     let where = 'WHERE 1=1'
     const args: (string | number | boolean | null)[] = []
     if (status) {
@@ -241,17 +241,17 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
             .all(...args, limit, offset),
         )
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_tasks row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json({ total, tasks }, 200)
+    return context.json({ total, tasks }, 200)
   })
 
-  app.openapi(createTask, (c) => {
+  app.openapi(createTask, (context) => {
     const {
       title,
       prompt,
@@ -264,7 +264,7 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
       dry_run,
       execution_mode,
       assigned_skill,
-    } = c.req.valid('json')
+    } = context.req.valid('json')
     const taskId = randomUUID()
     const now = new Date().toISOString()
     const needsApproval = requires_approval ?? false
@@ -299,27 +299,27 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
         db.prepare(`SELECT * FROM ops_tasks WHERE task_id=?`).get(taskId),
       )
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_tasks row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json(createdTask, 201)
+    return context.json(createdTask, 201)
   })
 
-  app.openapi(getTask, (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(getTask, (context) => {
+    const { id } = context.req.valid('param')
     const rawTask = db
       .prepare(`SELECT * FROM ops_tasks WHERE task_id=?`)
       .get(id)
-    if (!rawTask) return c.json({ error: 'not found' }, 404)
+    if (!rawTask) return context.json({ error: 'not found' }, 404)
     let task: z.infer<typeof TaskSchema>
     try {
       task = TaskSchema.parse(rawTask)
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_tasks row validation failed: ${errorMessage(err)}`,
         },
@@ -329,15 +329,15 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
     const tools: Record<string, unknown>[] = task.session_id
       ? findToolTimeline.all({ session_id: task.session_id })
       : []
-    return c.json({ task, tools }, 200)
+    return context.json({ task, tools }, 200)
   })
 
-  app.openapi(cancelTask, (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(cancelTask, (context) => {
+    const { id } = context.req.valid('param')
     const task = findTaskStatus.one({ id })
-    if (!task) return c.json({ error: 'not found' }, 404)
+    if (!task) return context.json({ error: 'not found' }, 404)
     if (!['pending', 'running'].includes(task.status))
-      return c.json(
+      return context.json(
         { error: `cannot cancel task in status '${task.status}'` },
         400,
       )
@@ -350,15 +350,15 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
         ).run(new Date().toISOString(), id)
       })
     }
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
-  app.openapi(approveTask, (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(approveTask, (context) => {
+    const { id } = context.req.valid('param')
     const task = findTaskStatus.one({ id })
-    if (!task) return c.json({ error: 'not found' }, 404)
+    if (!task) return context.json({ error: 'not found' }, 404)
     if (task.status !== 'awaiting_approval')
-      return c.json(
+      return context.json(
         { error: `task is '${task.status}', not awaiting_approval` },
         400,
       )
@@ -368,15 +368,15 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
       ).run(new Date().toISOString(), id)
     })
     dispatcher.enqueue(id)
-    return c.json({ approved: true }, 200)
+    return context.json({ approved: true }, 200)
   })
 
-  app.openapi(rerunTask, (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(rerunTask, (context) => {
+    const { id } = context.req.valid('param')
     const task = findTaskStatus.one({ id })
-    if (!task) return c.json({ error: 'not found' }, 404)
+    if (!task) return context.json({ error: 'not found' }, 404)
     if (task.status !== 'failed')
-      return c.json(
+      return context.json(
         { error: `task is '${task.status}' — only failed tasks can be re-run` },
         400,
       )
@@ -387,19 +387,19 @@ export function tasksRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
       `).run(id)
     })
     dispatcher.enqueue(id)
-    return c.json({ rerun: true, task_id: id }, 200)
+    return context.json({ rerun: true, task_id: id }, 200)
   })
 
-  app.openapi(deleteTask, (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(deleteTask, (context) => {
+    const { id } = context.req.valid('param')
     const task = findTaskStatus.one({ id })
-    if (!task) return c.json({ error: 'not found' }, 404)
+    if (!task) return context.json({ error: 'not found' }, 404)
     if (['pending', 'running'].includes(task.status))
-      return c.json({ error: 'cancel task before deleting' }, 400)
+      return context.json({ error: 'cancel task before deleting' }, 400)
     execWrite(db, () => {
       db.prepare(`DELETE FROM ops_tasks WHERE task_id=?`).run(id)
     })
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
   return app

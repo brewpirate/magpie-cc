@@ -113,7 +113,7 @@ export interface SessionIdentityProps {
    * Pull requests referenced by this session's `pr-link` events (issue
    * #179). Empty array hides the PRs row entirely.
    */
-  prs?: readonly SessionPr[]
+  pullRequests?: readonly SessionPr[]
   /**
    * Recursive ancestor/descendant counts + max depth across the fork tree
    * (issue #180). NULL when the detail response hasn't parsed yet; in
@@ -153,7 +153,7 @@ export function SessionIdentity({
   forkedFrom = null,
   branches = [],
   gitBranches = [],
-  prs = [],
+  pullRequests = [],
   lineageSummary = null,
   titleSlot,
   tagSlot,
@@ -199,7 +199,7 @@ export function SessionIdentity({
             forkedFrom={forkedFrom}
             branches={branches}
             gitBranches={gitBranches}
-            prs={prs}
+            pullRequests={pullRequests}
             lineageSummary={lineageSummary}
             liveBranchCount={liveBranchCount}
             isTreeExpanded={isTreeExpanded}
@@ -311,7 +311,7 @@ function FactsGrid({
   forkedFrom,
   branches,
   gitBranches,
-  prs,
+  pullRequests,
   lineageSummary,
   liveBranchCount,
   isTreeExpanded,
@@ -322,7 +322,7 @@ function FactsGrid({
   forkedFrom: SessionForkInfo | null
   branches: readonly SessionBranch[]
   gitBranches: readonly SessionGitBranch[]
-  prs: readonly SessionPr[]
+  pullRequests: readonly SessionPr[]
   lineageSummary: SessionLineageSummary | null
   liveBranchCount: number
   isTreeExpanded: boolean
@@ -368,11 +368,11 @@ function FactsGrid({
         )}
       </FactValue>
 
-      {prs.length > 0 && (
+      {pullRequests.length > 0 && (
         <>
           <FactLabel>PRs</FactLabel>
           <FactValue>
-            <PrChips prs={prs} />
+            <PrChips pullRequests={pullRequests} />
           </FactValue>
         </>
       )}
@@ -587,10 +587,14 @@ function GitBranchChip({
  * API call with caching, tracked separately. Opens in a new tab; click
  * doesn't bubble to any enclosing navigation.
  */
-function PrChips({ prs }: { prs: readonly SessionPr[] }): React.ReactElement {
+function PrChips({
+  pullRequests,
+}: {
+  pullRequests: readonly SessionPr[]
+}): React.ReactElement {
   return (
     <span className="inline-flex max-w-full flex-wrap items-center gap-1.5">
-      {prs.map((pr) => (
+      {pullRequests.map((pr) => (
         <a
           key={`${pr.pr_repository}#${pr.pr_number}`}
           href={pr.pr_url}
@@ -1167,11 +1171,11 @@ function PositionTag({
   )
 }
 
-function When({ ts }: { ts: string | null }): React.ReactElement {
-  if (ts === null) return <span />
+function When({ ts: timestamp }: { ts: string | null }): React.ReactElement {
+  if (timestamp === null) return <span />
   return (
     <span className="text-right font-mono text-[10px] text-muted-foreground/70">
-      {relTime(ts)}
+      {relTime(timestamp)}
     </span>
   )
 }

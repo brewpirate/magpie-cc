@@ -100,8 +100,8 @@ export function skillsRouter(db: Database): OpenAPIHono {
     sql: 'UPDATE skills SET autonomy_level = $autonomy_level WHERE name = $name',
   })
 
-  app.openapi(getSkills, (c) => {
-    const { environment, user_invocable } = c.req.valid('query')
+  app.openapi(getSkills, (context) => {
+    const { environment, user_invocable } = context.req.valid('query')
     let where = 'WHERE 1=1'
     const args: (string | number | boolean | null)[] = []
     if (environment) {
@@ -120,21 +120,22 @@ export function skillsRouter(db: Database): OpenAPIHono {
     // surfaces an autonomy_level outside the enum or a NULL path as a 500
     // rather than silently shipping a contract violation.
     const skills = z.array(SkillSchema).parse(rows)
-    return c.json({ skills }, 200)
+    return context.json({ skills }, 200)
   })
 
-  app.openapi(postSkillsSync, async (c) =>
-    c.json({ synced: await syncSkills(db) }, 200),
+  app.openapi(postSkillsSync, async (context) =>
+    context.json({ synced: await syncSkills(db) }, 200),
   )
 
-  app.openapi(patchSkillAutonomy, (c) => {
-    const { name } = c.req.valid('param')
-    const { autonomy_level } = c.req.valid('json')
-    if (!skillExists.one({ name })) return c.json({ error: 'not found' }, 404)
+  app.openapi(patchSkillAutonomy, (context) => {
+    const { name } = context.req.valid('param')
+    const { autonomy_level } = context.req.valid('json')
+    if (!skillExists.one({ name }))
+      return context.json({ error: 'not found' }, 404)
     execWrite(db, () => {
       updateSkillAutonomy.run({ name, autonomy_level })
     })
-    return c.json({ updated: true }, 200)
+    return context.json({ updated: true }, 200)
   })
 
   return app

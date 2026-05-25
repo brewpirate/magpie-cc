@@ -14,10 +14,13 @@ function formatUptime(ms: number): string {
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`
 }
 
-function formatEventAge(ts: string | null): string {
-  return relativeTime(ts ? Date.now() - new Date(ts).getTime() : null, {
-    maxUnit: 'hour',
-  })
+function formatEventAge(timestamp: string | null): string {
+  return relativeTime(
+    timestamp ? Date.now() - new Date(timestamp).getTime() : null,
+    {
+      maxUnit: 'hour',
+    },
+  )
 }
 
 function Pill({

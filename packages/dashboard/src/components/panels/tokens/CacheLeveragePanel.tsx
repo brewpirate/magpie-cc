@@ -20,8 +20,8 @@ import type { TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
 
-function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
-  return bucket === 'hour' ? ts.slice(5, 16) : ts.slice(5)
+function fmtTs(timestamp: string, bucket: 'hour' | 'day'): string {
+  return bucket === 'hour' ? timestamp.slice(5, 16) : timestamp.slice(5)
 }
 
 const TARGET_HIT_RATE = 70

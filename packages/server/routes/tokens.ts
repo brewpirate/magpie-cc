@@ -90,7 +90,7 @@ const ToolValueRowSchema = z.object({
 
 // Common query schema shared by every endpoint on this router.
 // Flat object (not ZodIntersection) so hono/zod-openapi accepts it as RouteParameter.
-const TokensQ = z.object({
+const TokensQuerySchema = z.object({
   range: z.enum(['today', '24h', '7d', '30d']).optional(),
   from: z.iso.datetime().optional(),
   to: z.iso.datetime().optional(),
@@ -98,11 +98,14 @@ const TokensQ = z.object({
 })
 
 /**
- * Window-validation input — the time-window subset of {@link TokensQ} shared
- * by every tokens query variant (`ByProjectQ`, `SessionsQ`, …). Derived from
+ * Window-validation input — the time-window subset of {@link TokensQuerySchema} shared
+ * by every tokens query variant (`ByProjectQuerySchema`, `SessionsQuerySchema`, …). Derived from
  * the schema rather than hand-written so it tracks the canonical query shape.
  */
-type WindowQuery = Pick<z.infer<typeof TokensQ>, 'range' | 'from' | 'to'>
+type WindowQuery = Pick<
+  z.infer<typeof TokensQuerySchema>,
+  'range' | 'from' | 'to'
+>
 
 // Cross-field validation that can't live in the route schema (ZodEffects not
 // accepted by hono/zod-openapi RouteParameter). Call at the top of each handler.
@@ -122,7 +125,7 @@ const getTimeline = createRoute({
   tags: ['Tokens'],
   summary:
     'Token usage bucketed by time. Auto-picks hourly buckets for windows ≤7d (+60s slack), daily for longer. Hourly bucket reads otel_events (per-prompt rows); daily bucket reads sessions (rolled up at session-end — totals across the boundary will not match exactly, see the page footer).',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -149,7 +152,7 @@ const getPromptDistribution = createRoute({
   tags: ['Tokens'],
   summary:
     'Distribution of per-prompt input sizes from otel_events.prompt_length. p95 surfaces silent killers like an MCP tool stuffing 80k tokens into every prompt. Requires OTEL_LOG_TOOL_DETAILS=1 to populate prompt_length — low_sample=true when n<50.',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -176,7 +179,7 @@ const getByModel = createRoute({
   tags: ['Tokens'],
   summary:
     'Per-model token + cost totals over the window. Sourced from sessions.',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -200,7 +203,7 @@ const getByModel = createRoute({
 // by-project intentionally does NOT accept ?cwd — filtering by a single cwd
 // would always yield a one-row response, which is useless. The page hides
 // this panel when a cwd filter is active.
-const ByProjectQ = TokensQ.omit({ cwd: true })
+const ByProjectQuerySchema = TokensQuerySchema.omit({ cwd: true })
 
 const getByProject = createRoute({
   method: 'get',
@@ -208,7 +211,7 @@ const getByProject = createRoute({
   tags: ['Tokens'],
   summary:
     "Per-project token + cost totals over the window. Top 10 cwds by effective tokens, plus an 'other' rollup. Sourced from sessions. Does not accept a cwd filter — filtering by one cwd would yield a single row.",
-  request: { query: ByProjectQ },
+  request: { query: ByProjectQuerySchema },
   responses: {
     200: {
       content: {
@@ -235,7 +238,7 @@ const getByTool = createRoute({
   tags: ['Tokens'],
   summary:
     'Per-tool input token attribution over the window. Shows which tools inflate prompts most — call count, total input tokens, p50/p95. Requires OTEL_LOG_TOOL_DETAILS=1. Top 20 tools by total input tokens.',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -262,7 +265,7 @@ const getCacheLeverage = createRoute({
   tags: ['Tokens'],
   summary:
     'Cache hit-rate trend + cache_create spike timestamps. hit_rate = cache_read / (cache_read + input) per bucket; null when the bucket has no input/read traffic at all. Spike = bucket whose cache_create exceeds 3× the trailing median of the previous 12 buckets (gated at <12 prior positive buckets to avoid noise).',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -283,7 +286,7 @@ const getCacheLeverage = createRoute({
   },
 })
 
-const SessionsQ = TokensQ.extend({
+const SessionsQuerySchema = TokensQuerySchema.extend({
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
   offset: z.coerce.number().int().min(0).optional().default(0),
   sort: TokensSortSchema.optional().default('effective'),
@@ -295,7 +298,7 @@ const getSessions = createRoute({
   tags: ['Tokens'],
   summary:
     'Top sessions in the window, ordered by effective_tokens by default. Server-side sortable via ?sort= so paginated rows reflect the true ordering, not just the visible page.',
-  request: { query: SessionsQ },
+  request: { query: SessionsQuerySchema },
   responses: {
     200: {
       content: {
@@ -322,7 +325,7 @@ const getSummary = createRoute({
   tags: ['Tokens'],
   summary:
     'KPI strip values for the window. effective_tokens matches sessions.effective_tokens semantics: input + output + cache_create — cache_read is excluded entirely. cache_read_share is the fraction of total_tokens served from cache (NOT a cost-savings number — cache_read still bills at ~10%, which shows up in cost_usd). peak_burn_rate is the max 5-minute average; window_minutes is fixed at 5 so the UI can render honest units.',
-  request: { query: TokensQ },
+  request: { query: TokensQuerySchema },
   responses: {
     200: {
       content: {
@@ -358,12 +361,18 @@ function queryTimeline(
   cost_usd: number | null
 }> {
   if (window.bucket === 'hour') {
-    const bx = bucketExpr({ column: 'e.timestamp', bucket: 'hour' })
-    const wf = buildDateFilter({ column: 'e.timestamp', range: window })
+    const bucketExpression = bucketExpr({
+      column: 'e.timestamp',
+      bucket: 'hour',
+    })
+    const windowFilter = buildDateFilter({
+      column: 'e.timestamp',
+      range: window,
+    })
     const join = cwd ? 'JOIN sessions s USING (session_id)' : ''
     const cwdClause = cwd ? 'AND s.cwd = ?' : ''
     const sql = `
-      SELECT ${bx} AS ts,
+      SELECT ${bucketExpression} AS ts,
         COALESCE(SUM(e.input_tokens),0) AS input,
         COALESCE(SUM(e.output_tokens),0) AS output,
         COALESCE(SUM(e.cache_read_tokens),0) AS cache_read,
@@ -371,32 +380,32 @@ function queryTimeline(
         SUM(e.cost_usd) AS cost_usd
       FROM otel_events e
       ${join}
-      WHERE ${wf.clause}
+      WHERE ${windowFilter.clause}
         ${cwdClause}
       GROUP BY ts
       ORDER BY ts
     `
-    const binds = cwd ? [...wf.bindings, cwd] : wf.bindings
+    const binds = cwd ? [...windowFilter.bindings, cwd] : windowFilter.bindings
     return z.array(TimelinePointRowSchema).parse(db.prepare(sql).all(...binds))
   }
   // daily branch — sessions
-  const bx = bucketExpr({ column: 'started_at', bucket: 'day' })
-  const wf = buildDateFilter({ column: 'started_at', range: window })
+  const bucketExpression = bucketExpr({ column: 'started_at', bucket: 'day' })
+  const windowFilter = buildDateFilter({ column: 'started_at', range: window })
   const cwdClause = cwd ? 'AND cwd = ?' : ''
   const sql = `
-    SELECT ${bx} AS ts,
+    SELECT ${bucketExpression} AS ts,
       COALESCE(SUM(input_tokens),0) AS input,
       COALESCE(SUM(output_tokens),0) AS output,
       COALESCE(SUM(cache_read_tokens),0) AS cache_read,
       COALESCE(SUM(cache_create_tokens),0) AS cache_create,
       SUM(cost_usd) AS cost_usd
     FROM sessions
-    WHERE ${wf.clause}
+    WHERE ${windowFilter.clause}
       ${cwdClause}
     GROUP BY ts
     ORDER BY ts
   `
-  const binds = cwd ? [...wf.bindings, cwd] : wf.bindings
+  const binds = cwd ? [...windowFilter.bindings, cwd] : windowFilter.bindings
   return z.array(TimelinePointRowSchema).parse(db.prepare(sql).all(...binds))
 }
 
@@ -424,7 +433,7 @@ function queryPeakBurn(
   window: ResolvedRange,
   cwd: string | undefined,
 ): { tok_per_min: number; window_minutes: number; ts: string } | null {
-  const wf = buildDateFilter({ column: 'e.timestamp', range: window })
+  const windowFilter = buildDateFilter({ column: 'e.timestamp', range: window })
   const join = cwd ? 'JOIN sessions s USING (session_id)' : ''
   const cwdClause = cwd ? 'AND s.cwd = ?' : ''
   // Bucket boundary: round down to nearest 5-minute mark in localtime.
@@ -437,13 +446,13 @@ function queryPeakBurn(
       COALESCE(SUM(e.input_tokens),0) + COALESCE(SUM(e.output_tokens),0) AS toks
     FROM otel_events e
     ${join}
-    WHERE ${wf.clause}
+    WHERE ${windowFilter.clause}
       ${cwdClause}
     GROUP BY bucket
     ORDER BY toks DESC
     LIMIT 1
   `
-  const binds = cwd ? [...wf.bindings, cwd] : wf.bindings
+  const binds = cwd ? [...windowFilter.bindings, cwd] : windowFilter.bindings
   const raw = db.prepare(sql).get(...binds)
   if (!raw) return null
   const row = PeakBurnRowSchema.parse(raw)
@@ -487,21 +496,29 @@ export function tokensRouter(db: Database): OpenAPIHono {
 
     // Sessions-based hourly fallback. Uses started_at for bucketing — tokens
     // are attributed to the session start hour, not the API call hour.
-    const bx = bucketExpr({ column: 'started_at', bucket: 'hour' })
-    const wf = buildDateFilter({ column: 'started_at', range: window })
+    const bucketExpression = bucketExpr({
+      column: 'started_at',
+      bucket: 'hour',
+    })
+    const windowFilter = buildDateFilter({
+      column: 'started_at',
+      range: window,
+    })
     const cwdClause = query.cwd ? 'AND cwd = ?' : ''
-    const binds = query.cwd ? [...wf.bindings, query.cwd] : wf.bindings
+    const binds = query.cwd
+      ? [...windowFilter.bindings, query.cwd]
+      : windowFilter.bindings
     const sessionPoints = z.array(TimelinePointRowSchema).parse(
       db
         .prepare(
-          `SELECT ${bx} AS ts,
+          `SELECT ${bucketExpression} AS ts,
            COALESCE(SUM(input_tokens),0) AS input,
            COALESCE(SUM(output_tokens),0) AS output,
            COALESCE(SUM(cache_read_tokens),0) AS cache_read,
            COALESCE(SUM(cache_create_tokens),0) AS cache_create,
            SUM(cost_usd) AS cost_usd
          FROM sessions
-         WHERE ${wf.clause} ${cwdClause}
+         WHERE ${windowFilter.clause} ${cwdClause}
          GROUP BY ts
          ORDER BY ts`,
         )
@@ -523,10 +540,15 @@ export function tokensRouter(db: Database): OpenAPIHono {
     const err = validateWindow(query)
     if (err) return context.json({ error: err }, 400)
     const window = parseRangeQuery(query)
-    const wf = buildDateFilter({ column: 'e.timestamp', range: window })
+    const windowFilter = buildDateFilter({
+      column: 'e.timestamp',
+      range: window,
+    })
     const join = query.cwd ? 'JOIN sessions s USING (session_id)' : ''
     const cwdClause = query.cwd ? 'AND s.cwd = ?' : ''
-    const binds = query.cwd ? [...wf.bindings, query.cwd] : wf.bindings
+    const binds = query.cwd
+      ? [...windowFilter.bindings, query.cwd]
+      : windowFilter.bindings
     const lengths = z
       .array(PromptLengthRowSchema)
       .parse(
@@ -535,20 +557,23 @@ export function tokensRouter(db: Database): OpenAPIHono {
             `SELECT prompt_length AS n FROM otel_events e
            ${join}
            WHERE prompt_length IS NOT NULL AND prompt_length > 0
-             AND ${wf.clause} ${cwdClause}
+             AND ${windowFilter.clause} ${cwdClause}
            ORDER BY prompt_length`,
           )
           .all(...binds),
       )
       .map((row) => row.n)
-    const n = lengths.length
+    const count = lengths.length
     // Nearest-rank percentile: index = ceil(p*n) - 1 for p in (0, 1]. Matches
     // the textbook definition — p=0.5 of [10, 20] returns 10, p=1.0 returns
     // the max. The previous Math.floor variant returned the max for p=0.5
     // when n=2 (drift from any standard p50).
     const pick = (fraction: number): number | null => {
-      if (n === 0) return null
-      const rank = Math.min(Math.max(Math.ceil(n * fraction) - 1, 0), n - 1)
+      if (count === 0) return null
+      const rank = Math.min(
+        Math.max(Math.ceil(count * fraction) - 1, 0),
+        count - 1,
+      )
       return lengths[rank] ?? null
     }
 
@@ -561,31 +586,31 @@ export function tokensRouter(db: Database): OpenAPIHono {
       count: number
     }> = []
     for (let i = 0; i < edges.length; i++) {
-      const lo = edges[i] ?? 0
-      const hi =
+      const lowerEdge = edges[i] ?? 0
+      const upperEdge =
         i + 1 < edges.length
           ? (edges[i + 1] ?? Number.POSITIVE_INFINITY)
           : Number.POSITIVE_INFINITY
-      let count = 0
+      let bucketCount = 0
       for (const value of lengths) {
-        if (value >= lo && value < hi) count++
+        if (value >= lowerEdge && value < upperEdge) bucketCount++
       }
       histogram.push({
-        bucket_lo: lo,
-        bucket_hi: i + 1 < edges.length ? hi : -1, // -1 sentinel = open-ended
-        count,
+        bucket_lo: lowerEdge,
+        bucket_hi: i + 1 < edges.length ? upperEdge : -1, // -1 sentinel = open-ended
+        count: bucketCount,
       })
     }
     return context.json(
       {
-        n,
+        n: count,
         // <50 is the threshold below which percentiles are too noisy to plot
         // confidently. Picked empirically — under 50 prompts in a window,
         // p95 swings >10% with one new sample.
-        low_sample: n < LOW_SAMPLE_THRESHOLD,
+        low_sample: count < LOW_SAMPLE_THRESHOLD,
         p50: pick(0.5),
         p95: pick(0.95),
-        max: n === 0 ? null : (lengths[n - 1] ?? null),
+        max: count === 0 ? null : (lengths[count - 1] ?? null),
         histogram,
       },
       200,
@@ -595,9 +620,14 @@ export function tokensRouter(db: Database): OpenAPIHono {
   app.openapi(getByModel, (context) => {
     const query = context.req.valid('query')
     const window = parseRangeQuery(query)
-    const wf = buildDateFilter({ column: 'started_at', range: window })
+    const windowFilter = buildDateFilter({
+      column: 'started_at',
+      range: window,
+    })
     const cwdClause = query.cwd ? 'AND cwd = ?' : ''
-    const binds = query.cwd ? [...wf.bindings, query.cwd] : wf.bindings
+    const binds = query.cwd
+      ? [...windowFilter.bindings, query.cwd]
+      : windowFilter.bindings
     const rows = z.array(ByModelRowSchema).parse(
       db
         .prepare(
@@ -607,7 +637,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
            SUM(cost_usd) AS cost_usd,
            AVG(CASE WHEN total_tokens > 0 THEN CAST(output_tokens AS REAL) / total_tokens ELSE NULL END) AS avg_output_density
          FROM sessions
-         WHERE ${wf.clause} ${cwdClause}
+         WHERE ${windowFilter.clause} ${cwdClause}
          GROUP BY model
          ORDER BY effective_tokens DESC NULLS LAST`,
         )
@@ -627,7 +657,10 @@ export function tokensRouter(db: Database): OpenAPIHono {
   app.openapi(getByProject, (context) => {
     const query = context.req.valid('query')
     const window = parseRangeQuery(query)
-    const wf = buildDateFilter({ column: 'started_at', range: window })
+    const windowFilter = buildDateFilter({
+      column: 'started_at',
+      range: window,
+    })
     // by-project ignores its own cwd filter (would always return one row).
     // The page's cwd filter is for cross-panel filtering, not for narrowing
     // this panel.
@@ -639,11 +672,11 @@ export function tokensRouter(db: Database): OpenAPIHono {
            SUM(effective_tokens) AS effective_tokens,
            SUM(cost_usd) AS cost_usd
          FROM sessions
-         WHERE ${wf.clause}
+         WHERE ${windowFilter.clause}
          GROUP BY cwd
          ORDER BY effective_tokens DESC NULLS LAST`,
         )
-        .all(...wf.bindings),
+        .all(...windowFilter.bindings),
     )
     const totalEff = rows.reduce(
       (accumulator, row) => accumulator + (row.effective_tokens ?? 0),
@@ -744,14 +777,19 @@ export function tokensRouter(db: Database): OpenAPIHono {
   app.openapi(getSessions, (context) => {
     const query = context.req.valid('query')
     const window = parseRangeQuery(query)
-    const wf = buildDateFilter({ column: 'started_at', range: window })
+    const windowFilter = buildDateFilter({
+      column: 'started_at',
+      range: window,
+    })
     const cwdClause = query.cwd ? 'AND cwd = ?' : ''
     let orderCol: string
     if (query.sort === 'tokens') orderCol = 'total_tokens'
     else if (query.sort === 'cost') orderCol = 'cost_usd'
     else if (query.sort === 'started_at') orderCol = 'started_at'
     else orderCol = 'effective_tokens'
-    const itemsBinds = query.cwd ? [...wf.bindings, query.cwd] : wf.bindings
+    const itemsBinds = query.cwd
+      ? [...windowFilter.bindings, query.cwd]
+      : windowFilter.bindings
     const items = z.array(SessionsItemRowSchema).parse(
       db
         .prepare(
@@ -761,7 +799,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
                  WHERE oe.session_id = s.session_id
                    AND oe.event_name = 'compaction') AS compaction_count
          FROM sessions s
-         WHERE ${wf.clause} ${cwdClause}
+         WHERE ${windowFilter.clause} ${cwdClause}
          ORDER BY ${orderCol} DESC NULLS LAST
          LIMIT ? OFFSET ?`,
         )
@@ -770,7 +808,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
     const total = CountRowSchema.parse(
       db
         .prepare(
-          `SELECT COUNT(*) AS n FROM sessions WHERE ${wf.clause} ${cwdClause}`,
+          `SELECT COUNT(*) AS n FROM sessions WHERE ${windowFilter.clause} ${cwdClause}`,
         )
         .get(...itemsBinds),
     ).n
@@ -782,10 +820,15 @@ export function tokensRouter(db: Database): OpenAPIHono {
     const err = validateWindow(query)
     if (err) return context.json({ error: err }, 400)
     const window = parseRangeQuery(query)
-    const wf = buildDateFilter({ column: 'e.timestamp', range: window })
+    const windowFilter = buildDateFilter({
+      column: 'e.timestamp',
+      range: window,
+    })
     const join = query.cwd ? 'JOIN sessions s USING (session_id)' : ''
     const cwdClause = query.cwd ? 'AND s.cwd = ?' : ''
-    const binds = query.cwd ? [...wf.bindings, query.cwd] : wf.bindings
+    const binds = query.cwd
+      ? [...windowFilter.bindings, query.cwd]
+      : windowFilter.bindings
     // Aggregate call count and total input tokens per tool. Rows with NULL
     // input_tokens are included in call_count but not in the average.
     const rows = z.array(ByToolRowSchema).parse(
@@ -798,7 +841,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
          FROM otel_events e
          ${join}
          WHERE e.tool_name IS NOT NULL
-           AND ${wf.clause} ${cwdClause}
+           AND ${windowFilter.clause} ${cwdClause}
          GROUP BY e.tool_name
          ORDER BY total_input_tokens DESC
          LIMIT 20`,
@@ -818,7 +861,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
          ${join}
          WHERE e.tool_name IN (${rows.map(() => '?').join(',')})
            AND e.input_tokens IS NOT NULL
-           AND ${wf.clause} ${cwdClause}
+           AND ${windowFilter.clause} ${cwdClause}
          ORDER BY e.tool_name, v`,
         )
         .all(...rows.map((row) => row.tool_name), ...binds),

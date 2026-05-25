@@ -104,18 +104,18 @@ const LARGE_WINDOW_AUTOCOMPACT_FLOOR = 800_000
 const SMALL_WINDOW_AUTOCOMPACT_FLOOR = 150_000
 
 export function findAutocompactDrops(
-  series: ReadonlyArray<{ idx: number; total: number }>,
+  series: ReadonlyArray<{ index: number; total: number }>,
 ): AutocompactDrop[] {
   const drops: AutocompactDrop[] = []
   for (let i = 1; i < series.length; i++) {
-    const prev = series[i - 1].total
-    const curr = series[i].total
-    const dropAmount = prev - curr
+    const previousTotal = series[i - 1].total
+    const current = series[i].total
+    const dropAmount = previousTotal - current
     if (
       dropAmount >= COMPACTION_MIN_DROP_TOKENS &&
-      dropAmount >= prev * COMPACTION_MIN_DROP_FRACTION
+      dropAmount >= previousTotal * COMPACTION_MIN_DROP_FRACTION
     ) {
-      drops.push({ peakBefore: prev })
+      drops.push({ peakBefore: previousTotal })
     }
   }
   return drops
@@ -144,7 +144,7 @@ function modelIdSuggests1m(modelIds: readonly string[]): boolean {
  */
 export function detectContextWindow(opts: {
   modelIds: readonly string[]
-  growthSeries: ReadonlyArray<{ idx: number; total: number }>
+  growthSeries: ReadonlyArray<{ index: number; total: number }>
   peakUsedTokens: number
 }): { window: number; reason: ContextDetectionReason } {
   if (opts.peakUsedTokens > CONTEXT_WINDOW_DEFAULT) {
@@ -192,7 +192,7 @@ interface ContextStats {
   /** Where the peak landed as a fraction of {@link contextWindowTokens}. */
   peakUsedPct: number
   /** Per-event running context size for the growth chart. */
-  growthSeries: Array<{ idx: number; total: number }>
+  growthSeries: Array<{ index: number; total: number }>
   /** Active window size we settled on (200K or 1M) — surfaced in the UI. */
   contextWindowTokens: number
   /** Why we picked that window size — surfaced as a hint below the headline. */
@@ -240,12 +240,12 @@ function computeContextStats(
   // bracketed `[1m]` suffix that's still present on the wire-level value,
   // and either source is fair game for the detector.
   let peakUsedTokens = 0
-  const growthSeries: Array<{ idx: number; total: number }> = []
+  const growthSeries: Array<{ index: number; total: number }> = []
   const observedModelIds = new Set<string>()
   if (sessionModelId != null && sessionModelId.length > 0) {
     observedModelIds.add(sessionModelId)
   }
-  let idx = 0
+  let index = 0
   for (const event of events) {
     const eventModel = (event.message as { model?: string } | undefined)?.model
     if (typeof eventModel === 'string' && eventModel.length > 0) {
@@ -258,8 +258,8 @@ function computeContextStats(
       (usage.cache_read_input_tokens ?? 0) +
       (usage.cache_creation_input_tokens ?? 0)
     if (total > peakUsedTokens) peakUsedTokens = total
-    growthSeries.push({ idx, total })
-    idx++
+    growthSeries.push({ index, total })
+    index++
   }
 
   const { window: contextWindowTokens, reason: detectionReason } =
@@ -374,7 +374,7 @@ export function ContextWindowCard({
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
-        <div className="relative mx-auto h-[180px] w-[180px] md:mx-0">
+        <div className="relative mx-auto h-45 w-45 md:mx-0">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
               <Pie
@@ -469,7 +469,7 @@ export function ContextWindowCard({
                     />
                   </linearGradient>
                 </defs>
-                <XAxis dataKey="idx" hide />
+                <XAxis dataKey="index" hide />
                 <YAxis hide domain={[0, stats.contextWindowTokens]} />
                 <Area
                   type="monotone"

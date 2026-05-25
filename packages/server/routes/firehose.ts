@@ -27,10 +27,10 @@ export function firehoseRouter(db: Database): OpenAPIHono {
     sql: 'SELECT MAX(id) AS id FROM otel_events',
   })
 
-  app.get('/', (c) => {
-    const filterEvent = c.req.query('event_name')
+  app.get('/', (context) => {
+    const filterEvent = context.req.query('event_name')
 
-    return streamSSE(c, async (stream) => {
+    return streamSSE(context, async (stream) => {
       const BACKFILL_COUNT = 50
       const maxId = findMaxOtelId.one({})?.id ?? 0
       let lastId = Math.max(0, maxId - BACKFILL_COUNT)

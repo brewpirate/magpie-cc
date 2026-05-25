@@ -92,9 +92,9 @@ export function SessionOutcomesCard({
   if (isLoading) return <SkeletonCard />
   const daily = data?.daily ?? []
   const totals = OUTCOME_ORDER.reduce(
-    (acc, key) => {
-      acc[key] = daily.reduce((sum, row) => sum + (row[key] ?? 0), 0)
-      return acc
+    (accumulator, key) => {
+      accumulator[key] = daily.reduce((sum, row) => sum + (row[key] ?? 0), 0)
+      return accumulator
     },
     {} as Record<(typeof OUTCOME_ORDER)[number], number>,
   )

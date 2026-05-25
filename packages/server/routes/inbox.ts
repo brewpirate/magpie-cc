@@ -167,8 +167,8 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
 
   const findRunningTaskForSession = createFindRunningTaskForSession(db)
 
-  app.openapi(getInbox, (c) => {
-    const { unread } = c.req.valid('query')
+  app.openapi(getInbox, (context) => {
+    const { unread } = context.req.valid('query')
     let messages: z.infer<typeof InboxMessageSchema>[]
     try {
       messages = z.array(InboxMessageSchema).parse(
@@ -182,7 +182,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
           .all(),
       )
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_inbox row validation failed: ${errorMessage(err)}`,
         },
@@ -190,50 +190,54 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
       )
     }
     const unread_count = countUnread.one({})?.n ?? 0
-    return c.json({ messages, unread_count }, 200)
+    return context.json({ messages, unread_count }, 200)
   })
 
-  app.openapi(createMessage, (c) => {
-    const { session_id, body } = c.req.valid('json')
+  app.openapi(createMessage, (context) => {
+    const { session_id, body } = context.req.valid('json')
     const messageId = randomUUID()
     execWrite(db, () => {
       db.prepare(
         `INSERT INTO ops_inbox (message_id, session_id, body, read, created_at) VALUES (?,?,?,0,?)`,
       ).run(messageId, session_id, body, new Date().toISOString())
     })
-    return c.json({ message_id: messageId }, 201)
+    return context.json({ message_id: messageId }, 201)
   })
 
-  app.openapi(markRead, (c) => {
-    const { id } = c.req.valid('param')
-    if (!inboxExists.one({ id })) return c.json({ error: 'not found' }, 404)
+  app.openapi(markRead, (context) => {
+    const { id } = context.req.valid('param')
+    if (!inboxExists.one({ id }))
+      return context.json({ error: 'not found' }, 404)
     execWrite(db, () => {
       db.prepare(`UPDATE ops_inbox SET read=1 WHERE message_id=?`).run(id)
     })
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
-  app.openapi(replyMessage, (c) => {
-    const { id } = c.req.valid('param')
-    const msg = findInboxSession.one({ id })
-    if (!msg) return c.json({ error: 'not found' }, 404)
-    const { text } = c.req.valid('json')
-    const task = findRunningTaskForSession.one({ session_id: msg.session_id })
+  app.openapi(replyMessage, (context) => {
+    const { id } = context.req.valid('param')
+    const message = findInboxSession.one({ id })
+    if (!message) return context.json({ error: 'not found' }, 404)
+    const { text } = context.req.valid('json')
+    const task = findRunningTaskForSession.one({
+      session_id: message.session_id,
+    })
     let replied = false
     if (task) {
       dispatcher.injectMessage(task.task_id, text)
       replied = true
     }
-    return c.json({ replied }, 200)
+    return context.json({ replied }, 200)
   })
 
-  app.openapi(deleteMessage, (c) => {
-    const { id } = c.req.valid('param')
-    if (!inboxExists.one({ id })) return c.json({ error: 'not found' }, 404)
+  app.openapi(deleteMessage, (context) => {
+    const { id } = context.req.valid('param')
+    if (!inboxExists.one({ id }))
+      return context.json({ error: 'not found' }, 404)
     execWrite(db, () => {
       db.prepare(`DELETE FROM ops_inbox WHERE message_id=?`).run(id)
     })
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
   return app

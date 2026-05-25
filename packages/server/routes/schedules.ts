@@ -197,7 +197,7 @@ export function schedulesRouter(db: Database): OpenAPIHono {
     sql: 'SELECT schedule_id FROM ops_schedules WHERE schedule_id = $id',
   })
 
-  app.openapi(getSchedules, (c) => {
+  app.openapi(getSchedules, (context) => {
     let schedules: z.infer<typeof ScheduleSchema>[]
     try {
       schedules = z
@@ -208,20 +208,20 @@ export function schedulesRouter(db: Database): OpenAPIHono {
             .all(),
         )
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_schedules row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json({ schedules }, 200)
+    return context.json({ schedules }, 200)
   })
 
-  app.openapi(createSchedule, (c) => {
-    const { title, cron, prompt, cwd, model } = c.req.valid('json')
+  app.openapi(createSchedule, (context) => {
+    const { title, cron, prompt, cwd, model } = context.req.valid('json')
     if (!parseCron(cron))
-      return c.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
+      return context.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
     const scheduleId = randomUUID()
     const now = new Date().toISOString()
     const next = nextFireAt(cron)?.toISOString() ?? null
@@ -247,23 +247,24 @@ export function schedulesRouter(db: Database): OpenAPIHono {
           .get(scheduleId),
       )
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_schedules row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json(created, 201)
+    return context.json(created, 201)
   })
 
-  app.openapi(patchSchedule, (c) => {
-    const { id } = c.req.valid('param')
+  app.openapi(patchSchedule, (context) => {
+    const { id } = context.req.valid('param')
     const existing = findScheduleById.one({ id })
-    if (!existing) return c.json({ error: 'not found' }, 404)
-    const { title, cron, prompt, cwd, model, enabled } = c.req.valid('json')
+    if (!existing) return context.json({ error: 'not found' }, 404)
+    const { title, cron, prompt, cwd, model, enabled } =
+      context.req.valid('json')
     if (cron && !parseCron(cron))
-      return c.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
+      return context.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
     const newCron = cron ?? existing.cron
     execWrite(db, () => {
       db.prepare(
@@ -285,32 +286,34 @@ export function schedulesRouter(db: Database): OpenAPIHono {
         db.prepare(`SELECT * FROM ops_schedules WHERE schedule_id=?`).get(id),
       )
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_schedules row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json(updated, 200)
+    return context.json(updated, 200)
   })
 
-  app.openapi(deleteSchedule, (c) => {
-    const { id } = c.req.valid('param')
-    if (!scheduleExists.one({ id })) return c.json({ error: 'not found' }, 404)
+  app.openapi(deleteSchedule, (context) => {
+    const { id } = context.req.valid('param')
+    if (!scheduleExists.one({ id }))
+      return context.json({ error: 'not found' }, 404)
     execWrite(db, () => {
       db.prepare(
         `UPDATE ops_tasks SET status='cancelled', ended_at=? WHERE schedule_id=? AND status='pending'`,
       ).run(new Date().toISOString(), id)
       db.prepare(`DELETE FROM ops_schedules WHERE schedule_id=?`).run(id)
     })
-    return c.json({ ok: true as const }, 200)
+    return context.json({ ok: true as const }, 200)
   })
 
-  app.openapi(getScheduleRuns, (c) => {
-    const { id } = c.req.valid('param')
-    const { limit } = c.req.valid('query')
-    if (!scheduleExists.one({ id })) return c.json({ error: 'not found' }, 404)
+  app.openapi(getScheduleRuns, (context) => {
+    const { id } = context.req.valid('param')
+    const { limit } = context.req.valid('query')
+    if (!scheduleExists.one({ id }))
+      return context.json({ error: 'not found' }, 404)
     let tasks: z.infer<typeof TaskSchema>[]
     try {
       tasks = z
@@ -323,27 +326,27 @@ export function schedulesRouter(db: Database): OpenAPIHono {
             .all(id, limit),
         )
     } catch (err) {
-      return c.json(
+      return context.json(
         {
           error: `ops_tasks row validation failed: ${errorMessage(err)}`,
         },
         500,
       )
     }
-    return c.json({ tasks }, 200)
+    return context.json({ tasks }, 200)
   })
 
-  app.openapi(parseNl, async (c) => {
+  app.openapi(parseNl, async (context) => {
     const apiKey = config.anthropicApiKey
     if (!apiKey)
-      return c.json(
+      return context.json(
         { error: 'ANTHROPIC_API_KEY not set — cannot use NL parsing' },
         503,
       )
 
-    const { text } = c.req.valid('json')
+    const { text } = context.req.valid('json')
     try {
-      const res = await fetch('https://api.anthropic.com/v1/messages', {
+      const response = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: {
           'x-api-key': apiKey,
@@ -361,19 +364,21 @@ export function schedulesRouter(db: Database): OpenAPIHono {
           ],
         }),
       })
-      const data = (await res.json()) as { content: Array<{ text: string }> }
+      const data = (await response.json()) as {
+        content: Array<{ text: string }>
+      }
       const raw = data.content[0]?.text?.trim() ?? '{}'
       const parsed = JSON.parse(
         raw.replace(/^```json\n?/, '').replace(/\n?```$/, ''),
       ) as { cron?: string; description?: string }
       if (!parsed.cron)
-        return c.json({ error: 'could not parse schedule' }, 500)
-      return c.json(
+        return context.json({ error: 'could not parse schedule' }, 500)
+      return context.json(
         { cron: parsed.cron, description: parsed.description ?? text },
         200,
       )
-    } catch (e) {
-      return c.json({ error: `parse failed: ${e}` }, 500)
+    } catch (error) {
+      return context.json({ error: `parse failed: ${error}` }, 500)
     }
   })
 

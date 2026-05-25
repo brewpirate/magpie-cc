@@ -105,9 +105,9 @@ export function ProjectTimeline({
 
   const daily = (data?.daily ?? []) as OutcomeDay[]
   const totals = OUTCOME_ORDER.reduce(
-    (acc, key) => {
-      acc[key] = daily.reduce((sum, row) => sum + (row[key] ?? 0), 0)
-      return acc
+    (accumulator, key) => {
+      accumulator[key] = daily.reduce((sum, row) => sum + (row[key] ?? 0), 0)
+      return accumulator
     },
     {} as Record<(typeof OUTCOME_ORDER)[number], number>,
   )
@@ -150,7 +150,7 @@ export function ProjectTimeline({
         <EmptyState message="No sessions in this range" />
       ) : (
         <>
-          <div className="min-h-[140px] flex-1">
+          <div className="min-h-35 flex-1">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={daily}

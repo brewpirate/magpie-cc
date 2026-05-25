@@ -138,8 +138,8 @@ function compareSessions(opts: {
   key: SortKey
   dir: SortDir
 }): number {
-  const { a, b, key, dir } = opts
-  const factor = dir === 'asc' ? 1 : -1
+  const { a, b, key, dir: direction } = opts
+  const factor = direction === 'asc' ? 1 : -1
   if (key === 'rate') {
     return factor * (a.score_per_hour - b.score_per_hour)
   }
@@ -610,7 +610,7 @@ function FilterBar({
 function SortableTh({
   label,
   active,
-  dir,
+  dir: direction,
   onClick,
 }: {
   label: string
@@ -630,7 +630,11 @@ function SortableTh({
       >
         {label}
         {active &&
-          (dir === 'desc' ? <ArrowDown size={10} /> : <ArrowUp size={10} />)}
+          (direction === 'desc' ? (
+            <ArrowDown size={10} />
+          ) : (
+            <ArrowUp size={10} />
+          ))}
       </button>
     </th>
   )

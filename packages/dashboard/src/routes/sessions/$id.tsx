@@ -122,7 +122,7 @@ function SessionDetailPage(): React.ReactElement {
   const forkedFrom = detailParsed.success ? detailParsed.data.forked_from : null
   const branches = detailParsed.success ? detailParsed.data.branches : []
   const gitBranches = detailParsed.success ? detailParsed.data.git_branches : []
-  const prs = detailParsed.success ? detailParsed.data.prs : []
+  const pullRequests = detailParsed.success ? detailParsed.data.prs : []
   const lineageSummary = detailParsed.success
     ? detailParsed.data.lineage_summary
     : null
@@ -149,7 +149,7 @@ function SessionDetailPage(): React.ReactElement {
             forkedFrom={forkedFrom}
             branches={branches}
             gitBranches={gitBranches}
-            prs={prs}
+            pullRequests={pullRequests}
             lineageSummary={lineageSummary}
             titleSlot={
               <EditableTitle
@@ -397,7 +397,7 @@ function SubagentDrawer({
 
   // Esc to close + body-scroll lock
   useEffect(() => {
-    const prev = document.body.style.overflow
+    const previousOverflow = document.body.style.overflow
     document.body.style.overflow = 'hidden'
     function onKey(event: KeyboardEvent): void {
       if (event.key === 'Escape') onClose()
@@ -405,7 +405,7 @@ function SubagentDrawer({
     document.addEventListener('keydown', onKey)
     return (): void => {
       document.removeEventListener('keydown', onKey)
-      document.body.style.overflow = prev
+      document.body.style.overflow = previousOverflow
     }
   }, [onClose])
 
@@ -495,10 +495,10 @@ function SubagentDrawer({
                   reached).
                 </div>
               )}
-              {data.events.map((ev) => (
+              {data.events.map((event) => (
                 <EventCard
-                  key={`${ev.event_index}-${ev.uuid ?? ''}`}
-                  event={ev}
+                  key={`${event.event_index}-${event.uuid ?? ''}`}
+                  event={event}
                   tiers={tiers}
                 />
               ))}

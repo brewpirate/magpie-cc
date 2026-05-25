@@ -165,21 +165,21 @@ function buildItems(opts: BuildItemsOpts): TimelineItem[] {
     usageTurns.push({ tsMs, total, eventIndex: event.event_index })
   }
   for (let i = 1; i < usageTurns.length; i++) {
-    const prev = usageTurns[i - 1]
-    const curr = usageTurns[i]
-    const dropAmount = prev.total - curr.total
+    const previousTurn = usageTurns[i - 1]
+    const current = usageTurns[i]
+    const dropAmount = previousTurn.total - current.total
     if (
       dropAmount >= COMPACTION_MIN_DROP_TOKENS &&
-      dropAmount >= prev.total * COMPACTION_MIN_DROP_FRACTION
+      dropAmount >= previousTurn.total * COMPACTION_MIN_DROP_FRACTION
     ) {
       // Both values are gated by COMPACTION_MIN_DROP_TOKENS (50_000), so
       // fmtTokens' `<1000` branch is unreachable here — it always lands in K
       // or M tier with the same precision as the previous inline formatter.
-      const peakLabel = fmtTokens(prev.total)
+      const peakLabel = fmtTokens(previousTurn.total)
       const droppedLabel = fmtTokens(dropAmount)
       items.push({
-        key: `compaction-${curr.eventIndex}`,
-        tsMs: curr.tsMs,
+        key: `compaction-${current.eventIndex}`,
+        tsMs: current.tsMs,
         lane: 'compaction',
         title: 'Context compacted',
         detail: `dropped ${droppedLabel} tokens · peak ${peakLabel}`,

@@ -22,9 +22,9 @@ import { useTokensTimeline } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 
-function fmtTs(ts: string, bucket: 'hour' | 'day'): string {
-  if (bucket === 'hour') return ts.slice(5, 16)
-  return ts.slice(5)
+function fmtTs(timestamp: string, bucket: 'hour' | 'day'): string {
+  if (bucket === 'hour') return timestamp.slice(5, 16)
+  return timestamp.slice(5)
 }
 
 const SERIES = [
@@ -148,12 +148,12 @@ export function TokensTimeline({
   })
 
   const totals = SERIES.reduce(
-    (acc, series) => {
-      acc[series.key] = chartData.reduce(
+    (accumulator, series) => {
+      accumulator[series.key] = chartData.reduce(
         (sum, point) => sum + point[series.key],
         0,
       )
-      return acc
+      return accumulator
     },
     {} as Record<SeriesKey, number>,
   )
