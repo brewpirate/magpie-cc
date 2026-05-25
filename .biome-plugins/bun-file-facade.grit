@@ -1,15 +1,21 @@
 // Bun-file facade gate — flags direct use of `Bun.file` / `Bun.write` /
-// `Bun.Glob` from anywhere except the facade itself, build scripts, and
-// tests. Production code goes through `@helios/core/fs`, which wraps these
+// `Bun.Glob` AND `import … from 'bun'` (value-imports only; type-only
+// imports erase at compile time and don't create a runtime dependency,
+// matching the carve-out precedent set in node-fs-facade.grit) from
+// anywhere except the facade itself, build scripts, and tests.
+// Production code goes through `@helios/core/fs`, which wraps these
 // primitives so future runtime swaps (we move off Bun, Bun ships sync
 // equivalents, etc.) touch one file rather than N callers.
+//
+// The `not includes "import type"` predicate is the canonical idiom
+// from biomejs/gritql-stdlib's `imports.grit`.
 //
 // Companion to `node-fs-facade.grit` — same isolation principle, same
 // allowlist. The two together close `bun-native-apis.md` from both sides:
 //   - node-fs-facade: don't import `node:fs`
 //   - bun-file-facade: don't use Bun's filesystem primitives directly
 //
-// **Landed warn-only with ~44 existing fires.** No sweep companion in
+// **Landed warn-only with ~45 existing fires.** No sweep companion in
 // this PR; cleanup is per-site in normal work (each site reviewed in
 // context, especially dispatcher.ts which uses `Bun.file(...)` as a
 // `Bun.spawn` stream target — that pattern may need a facade extension
@@ -29,7 +35,13 @@ language js(typescript, jsx)
 or {
   `Bun.file`,
   `Bun.write`,
-  `Bun.Glob`
+  `Bun.Glob`,
+  `import $_ from "bun"`,
+  `import $_ from 'bun'`
 } as $node where {
-  register_diagnostic(span=$node, message="Direct `Bun.file`/`Bun.write`/`Bun.Glob` — use `@helios/core/fs` facade instead (`readFile`, `writeFile`, `exists`, `fileSize`, `readBytes`, …). The facade is the single seam between this codebase and the filesystem runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="warn")
+  // Skip type-only imports — `import type { Server } from 'bun'` erases at
+  // compile time and creates no runtime dependency. Idiom from
+  // biomejs/gritql-stdlib imports.grit.
+  $node <: not includes "import type",
+  register_diagnostic(span=$node, message="Direct `Bun.file`/`Bun.write`/`Bun.Glob` or value-import from 'bun' — use `@helios/core/fs` facade instead (`readFile`, `writeFile`, `exists`, `fileSize`, `readBytes`, …). The facade is the single seam between this codebase and the filesystem runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="warn")
 }
