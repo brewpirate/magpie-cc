@@ -112,7 +112,7 @@ export function mcpRouter(db: SqliteAdapter): OpenAPIHono {
     return context.json(
       {
         server,
-        tools: getMcpToolStats(db, server, range) as z.infer<
+        tools: getMcpToolStats({ db, server, range }) as z.infer<
           typeof McpToolSchema
         >[],
       },

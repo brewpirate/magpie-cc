@@ -149,11 +149,14 @@ const ToolCallToolStatsParams = DateRangeParams.extend({
   prefix_like: z.string(),
 })
 
-export function getMcpToolStats(
-  db: SqliteAdapter,
-  server: string,
-  range: string,
-): McpToolStats[] {
+export interface GetMcpToolStatsOpts {
+  db: SqliteAdapter
+  server: string
+  range: string
+}
+
+export function getMcpToolStats(opts: GetMcpToolStatsOpts): McpToolStats[] {
+  const { db, server, range } = opts
   const findOtelToolAggregates = defineQuery({
     db,
     params: OtelToolStatsParams,
