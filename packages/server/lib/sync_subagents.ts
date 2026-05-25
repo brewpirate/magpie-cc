@@ -19,12 +19,11 @@
  * two concurrent agents don't both bind to the same parent_tool_use_id.
  */
 
-import type { Database } from 'bun:sqlite'
 import { join } from 'node:path'
 import { computeModelCostUsd, createLogger, errorMessage } from '@helios/core'
 import { listEntries, readBytes, readFile, stat } from '@helios/core/fs'
 import { z } from 'zod'
-import { defineQuery } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 
 // Single decoder reused per parse for byte-range UTF-8 slicing. Uint8Array
@@ -54,7 +53,37 @@ const JsonObjectSchema = z.record(z.string(), z.unknown())
  */
 const ParentToolUseRowSchema = z.object({
   tool_use_id: z.string(),
-  ts: z.string(),
+  ts: z.iso.datetime(),
+})
+
+/**
+ * Param schema for the `subagent_sessions` row upsert. One named field per
+ * column; mirrors the column order in the `INSERT … ON CONFLICT DO UPDATE`
+ * SQL inside {@link syncSubagents}. Nullability matches the table DDL.
+ * Timestamp fields use `z.iso.datetime()` per #238.
+ */
+const UpsertSubagentSessionParams = z.object({
+  agent_id: z.string(),
+  parent_session_id: z.string(),
+  parent_tool_use_id: z.string().nullable(),
+  agent_type: z.string().nullable(),
+  description: z.string().nullable(),
+  cwd: z.string().nullable(),
+  model: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  cache_read_tokens: z.number(),
+  cache_create_tokens: z.number(),
+  total_tokens: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number().nullable(),
+  duration_ms: z.number().nullable(),
+  event_count: z.number(),
+  jsonl_path: z.string(),
+  file_mtime_ms: z.number(),
+  synced_at: z.iso.datetime(),
 })
 
 const logger = createLogger('sync-subagents')
@@ -367,7 +396,7 @@ export async function parseSubagentFile(
  * that haven't changed since the last sync (steady-state cost approaches 0).
  */
 export async function syncSubagents(
-  db: Database,
+  db: SqliteAdapter,
   // Optional override for tests; production code calls without this arg.
   projectsRoot: string = config.claudeProjectsDir,
 ): Promise<{
@@ -385,8 +414,8 @@ export async function syncSubagents(
     db,
     params: z.object({
       session_id: z.string(),
-      window_start: z.string(),
-      window_end: z.string(),
+      window_start: z.iso.datetime(),
+      window_end: z.iso.datetime(),
     }),
     result: ParentToolUseRowSchema,
     sql: `SELECT tool_use_id, ts FROM tool_calls
@@ -395,18 +424,67 @@ export async function syncSubagents(
           ORDER BY ts ASC`,
   })
 
+  const findExistingMtimes = defineQuery({
+    db,
+    params: z.object({}),
+    result: ExistingMtimeRowSchema,
+    sql: 'SELECT agent_id, file_mtime_ms FROM subagent_sessions',
+  })
+
+  const upsertSubagentSession = defineQuery({
+    db,
+    params: UpsertSubagentSessionParams,
+    result: z.object({}),
+    sql: `
+      INSERT INTO subagent_sessions (
+        agent_id, parent_session_id, parent_tool_use_id,
+        agent_type, description, cwd, model,
+        started_at, ended_at,
+        input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
+        total_tokens, effective_tokens, cost_usd,
+        duration_ms, event_count,
+        jsonl_path, file_mtime_ms, synced_at
+      )
+      VALUES (
+        $agent_id, $parent_session_id, $parent_tool_use_id,
+        $agent_type, $description, $cwd, $model,
+        $started_at, $ended_at,
+        $input_tokens, $output_tokens, $cache_read_tokens, $cache_create_tokens,
+        $total_tokens, $effective_tokens, $cost_usd,
+        $duration_ms, $event_count,
+        $jsonl_path, $file_mtime_ms, $synced_at
+      )
+      ON CONFLICT(agent_id) DO UPDATE SET
+        parent_session_id = excluded.parent_session_id,
+        parent_tool_use_id = excluded.parent_tool_use_id,
+        agent_type = excluded.agent_type,
+        description = excluded.description,
+        cwd = excluded.cwd,
+        model = excluded.model,
+        started_at = excluded.started_at,
+        ended_at = excluded.ended_at,
+        input_tokens = excluded.input_tokens,
+        output_tokens = excluded.output_tokens,
+        cache_read_tokens = excluded.cache_read_tokens,
+        cache_create_tokens = excluded.cache_create_tokens,
+        total_tokens = excluded.total_tokens,
+        effective_tokens = excluded.effective_tokens,
+        cost_usd = excluded.cost_usd,
+        duration_ms = excluded.duration_ms,
+        event_count = excluded.event_count,
+        jsonl_path = excluded.jsonl_path,
+        file_mtime_ms = excluded.file_mtime_ms,
+        synced_at = excluded.synced_at
+    `,
+  })
+
   // listEntries returns [] for a missing dir, matching the old readdirSync
   // try/catch contract — the early-return-when-missing branch is implicit.
   const projectDirs = await listEntries(projectsRoot)
 
   // Existing rows' mtimes — used to skip files that haven't changed
   const existingMtimes = new Map<string, number>()
-  const existingRows = z
-    .array(ExistingMtimeRowSchema)
-    .parse(
-      db.query(`SELECT agent_id, file_mtime_ms FROM subagent_sessions`).all(),
-    )
-  for (const row of existingRows) {
+  for (const row of findExistingMtimes.all({})) {
     existingMtimes.set(row.agent_id, row.file_mtime_ms)
   }
 
@@ -468,43 +546,9 @@ export async function syncSubagents(
     }
   }
 
-  // Parse + assign + write per parent so the stable parent_tool_use_id assignment
-  // sees ALL subagents in the same parent at once. Whole batch in a single
-  // db.transaction so SQLite groups the writes.
-  const stmt = db.prepare(`
-    INSERT INTO subagent_sessions (
-      agent_id, parent_session_id, parent_tool_use_id,
-      agent_type, description, cwd, model,
-      started_at, ended_at,
-      input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
-      total_tokens, effective_tokens, cost_usd,
-      duration_ms, event_count,
-      jsonl_path, file_mtime_ms, synced_at
-    )
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(agent_id) DO UPDATE SET
-      parent_session_id = excluded.parent_session_id,
-      parent_tool_use_id = excluded.parent_tool_use_id,
-      agent_type = excluded.agent_type,
-      description = excluded.description,
-      cwd = excluded.cwd,
-      model = excluded.model,
-      started_at = excluded.started_at,
-      ended_at = excluded.ended_at,
-      input_tokens = excluded.input_tokens,
-      output_tokens = excluded.output_tokens,
-      cache_read_tokens = excluded.cache_read_tokens,
-      cache_create_tokens = excluded.cache_create_tokens,
-      total_tokens = excluded.total_tokens,
-      effective_tokens = excluded.effective_tokens,
-      cost_usd = excluded.cost_usd,
-      duration_ms = excluded.duration_ms,
-      event_count = excluded.event_count,
-      jsonl_path = excluded.jsonl_path,
-      file_mtime_ms = excluded.file_mtime_ms,
-      synced_at = excluded.synced_at
-  `)
-
+  // Parse + assign + write per parent so the stable parent_tool_use_id
+  // assignment sees ALL subagents in the same parent at once. Whole batch in
+  // a single execWrite so SQLite groups the writes under one BEGIN IMMEDIATE.
   const nowIso = new Date().toISOString()
 
   // Build batch: for each parent, parse all dirty files then assign in one go
@@ -598,33 +642,33 @@ export async function syncSubagents(
   }
 
   // Single transaction for the whole batch — eliminates per-row execWrite cost.
-  const writeBatch = db.transaction(() => {
+  execWrite(db, () => {
     for (const item of batch) {
       const rollup = item.rollup
       try {
-        stmt.run(
-          rollup.agent_id,
-          rollup.parent_session_id,
-          rollup.parent_tool_use_id,
-          rollup.agent_type,
-          rollup.description,
-          rollup.cwd,
-          rollup.model,
-          rollup.started_at,
-          rollup.ended_at,
-          rollup.input_tokens,
-          rollup.output_tokens,
-          rollup.cache_read_tokens,
-          rollup.cache_create_tokens,
-          rollup.total_tokens,
-          rollup.effective_tokens,
-          rollup.cost_usd,
-          rollup.duration_ms,
-          rollup.event_count,
-          rollup.jsonl_path,
-          rollup.file_mtime_ms,
-          nowIso,
-        )
+        upsertSubagentSession.run({
+          agent_id: rollup.agent_id,
+          parent_session_id: rollup.parent_session_id,
+          parent_tool_use_id: rollup.parent_tool_use_id,
+          agent_type: rollup.agent_type,
+          description: rollup.description,
+          cwd: rollup.cwd,
+          model: rollup.model,
+          started_at: rollup.started_at,
+          ended_at: rollup.ended_at,
+          input_tokens: rollup.input_tokens,
+          output_tokens: rollup.output_tokens,
+          cache_read_tokens: rollup.cache_read_tokens,
+          cache_create_tokens: rollup.cache_create_tokens,
+          total_tokens: rollup.total_tokens,
+          effective_tokens: rollup.effective_tokens,
+          cost_usd: rollup.cost_usd,
+          duration_ms: rollup.duration_ms,
+          event_count: rollup.event_count,
+          jsonl_path: rollup.jsonl_path,
+          file_mtime_ms: rollup.file_mtime_ms,
+          synced_at: nowIso,
+        })
         upserted++
       } catch (err) {
         errors++
@@ -638,8 +682,6 @@ export async function syncSubagents(
       }
     }
   })
-
-  writeBatch()
 
   logger.info(
     { upserted, skipped: skippedUnchanged, errors },
