@@ -1,6 +1,7 @@
 import {
   createLogger,
   errorMessage,
+  nowIso,
   PinoAdapter,
   setDefaultAdapter,
 } from '@helios/core'
@@ -10,6 +11,8 @@ import { Scalar } from '@scalar/hono-api-reference'
 import type { Server, ServerWebSocket } from 'bun'
 import { serveStatic } from 'hono/bun'
 import { cors } from 'hono/cors'
+import { z } from 'zod'
+import { defineQuery, execWrite } from 'zqlite'
 import { config } from './config'
 import { getDb } from './db'
 import { createDispatcher } from './lib/dispatcher'
@@ -23,6 +26,7 @@ import { materializeSchedules } from './lib/scheduler'
 import { syncSessions } from './lib/sync_sessions'
 import { syncSkills } from './lib/sync_skills'
 import { syncSubagents } from './lib/sync_subagents'
+import { writeSystemStateValue } from './lib/system-state'
 import { terminalWs } from './lib/terminal_ws'
 import {
   buildAuthUri,
@@ -70,6 +74,58 @@ import { triageRouter } from './routes/triage'
 const serverLogger = createLogger('server')
 serverLogger.info({ dbPath: config.dbPath }, 'opening database')
 const db = getDb()
+
+// Heartbeat row for the periodic sync loop — written once per tick so
+// system health checks can observe sync-loop liveness without parsing logs.
+const insertSyncHeartbeat = defineQuery({
+  db,
+  params: z.object({ created_at: z.iso.datetime() }),
+  result: z.object({}),
+  sql: "INSERT INTO activities (event_type, detail, created_at) VALUES ('sync_loop_heartbeat', '', $created_at)",
+})
+
+// Dashboard `/api/summary` aggregates. Date predicates use SQLite's
+// `'localtime'` modifier so "today" matches the operator's wall clock; for
+// the week query we use UTC `datetime('now', '-7 days')` matching the
+// original behaviour.
+const findTodaySessionsSummary = defineQuery({
+  db,
+  params: z.object({}),
+  result: z.object({
+    sessions: z.number().int(),
+    tokens: z.number().nullable(),
+    errors: z.number().nullable(),
+  }),
+  sql: `SELECT COUNT(*) AS sessions, SUM(total_tokens) AS tokens, SUM(error_count) AS errors
+        FROM sessions WHERE DATE(started_at,'localtime')=DATE('now','localtime')`,
+})
+
+const findTodayToolCount = defineQuery({
+  db,
+  params: z.object({}),
+  result: z.object({ n: z.number().int() }),
+  sql: "SELECT COUNT(*) AS n FROM tool_calls WHERE DATE(ts,'localtime')=DATE('now','localtime')",
+})
+
+const findWeekSessionsSummary = defineQuery({
+  db,
+  params: z.object({}),
+  result: z.object({
+    sessions: z.number().int(),
+    tokens: z.number().nullable(),
+  }),
+  sql: `SELECT COUNT(*) AS sessions, SUM(total_tokens) AS tokens
+        FROM sessions WHERE started_at >= datetime('now','-7 days')`,
+})
+
+// Dispatcher trigger lookup — same shape as routes/tasks.ts's findTaskStatus
+// but local to this module (the routes-level handle isn't exported).
+const findTaskStatusForTrigger = defineQuery({
+  db,
+  params: z.object({ task_id: z.string() }),
+  result: z.object({ status: z.string() }),
+  sql: 'SELECT status FROM ops_tasks WHERE task_id = $task_id',
+})
 
 // Configure log destination before any request handler runs. The proxy
 // loggers in lib/* will pick up the new adapter on their next call.
@@ -151,25 +207,16 @@ api.route('/triage', triageRouter(db))
 // /api/summary lives in sessionsRouter as GET /summary — access via /api/sessions/summary
 // but spec wants /api/summary, so we re-expose it here:
 api.get('/summary', (context) => {
-  const today = db
-    .prepare(`
-    SELECT COUNT(*) AS sessions, SUM(total_tokens) AS tokens, SUM(error_count) AS errors
-    FROM sessions WHERE DATE(started_at,'localtime')=DATE('now','localtime')
-  `)
-    .get() as { sessions: number; tokens: number | null; errors: number | null }
-  const toolCount = (
-    db
-      .prepare(`
-    SELECT COUNT(*) AS n FROM tool_calls WHERE DATE(ts,'localtime')=DATE('now','localtime')
-  `)
-      .get() as { n: number }
-  ).n
-  const week = db
-    .prepare(`
-    SELECT COUNT(*) AS sessions, SUM(total_tokens) AS tokens
-    FROM sessions WHERE started_at >= datetime('now','-7 days')
-  `)
-    .get() as { sessions: number; tokens: number | null }
+  const today = findTodaySessionsSummary.one({}) ?? {
+    sessions: 0,
+    tokens: null,
+    errors: null,
+  }
+  const toolCount = findTodayToolCount.one({})?.n ?? 0
+  const week = findWeekSessionsSummary.one({}) ?? {
+    sessions: 0,
+    tokens: null,
+  }
   return context.json({
     today_sessions: today.sessions ?? 0,
     today_tokens: today.tokens ?? 0,
@@ -212,9 +259,7 @@ api.post('/dispatcher/trigger', async (context) => {
     task_id?: string
   }
   if (!body.task_id) return context.json({ error: 'task_id required' }, 400)
-  const task = db
-    .prepare(`SELECT status FROM ops_tasks WHERE task_id=?`)
-    .get(body.task_id) as { status: string } | undefined
+  const task = findTaskStatusForTrigger.one({ task_id: body.task_id })
   if (!task) return context.json({ error: 'not found' }, 404)
   if (task.status !== 'pending')
     return context.json({ error: `task is '${task.status}', not pending` }, 400)
@@ -327,19 +372,13 @@ setInterval(async () => {
   syncRunning = true
   try {
     const syncResult = syncSessions(db)
-    db.prepare(
-      `INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES (?,?,?)`,
-    ).run(
-      'last_sync_result',
-      JSON.stringify(syncResult),
-      new Date().toISOString(),
-    )
+    writeSystemStateValue(db, 'last_sync_result', JSON.stringify(syncResult))
     // Subagent sync runs after main sync so tool_calls is populated for the
     // parent_tool_use_id correlation.
     await syncSubagents(db)
-    db.prepare(
-      "INSERT INTO activities (event_type, detail, created_at) VALUES ('sync_loop_heartbeat','',?)",
-    ).run(new Date().toISOString())
+    execWrite(db, () => {
+      insertSyncHeartbeat.run({ created_at: nowIso() })
+    })
   } catch (error) {
     serverLogger.warn({ error: errorMessage(error) }, 'sync loop error')
   } finally {

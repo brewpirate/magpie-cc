@@ -153,7 +153,8 @@
         "packages/server/routes/inbox.ts",
         "packages/server/routes/tags.ts",
         "packages/server/routes/schedules.ts",
-        "packages/server/routes/tasks.ts"
+        "packages/server/routes/tasks.ts",
+        "packages/server/index.ts"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"
