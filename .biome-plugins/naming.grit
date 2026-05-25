@@ -94,7 +94,16 @@ or {
       r"^val$",
       r"^vars$",
       r"^ver$",
-      r"^win$"
+      r"^win$",
+      r"^bx$",
+      r"^cmd$",
+      r"^dec$",
+      r"^dur$",
+      r"^hi$",
+      r"^lo$",
+      r"^mem$",
+      r"^prs$",
+      r"^wf$"
     },
     register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="warn")
   }

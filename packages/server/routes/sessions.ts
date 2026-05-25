@@ -1049,7 +1049,7 @@ export function sessionsRouter(
     // the session actually referenced them. (pr_number is a repo-scoped
     // counter, so it doesn't order reliably across repositories.)
     // State-less — the UI links each `#NNN` to its url.
-    const prs = z.array(SessionPrSchema).parse(
+    const pullRequests = z.array(SessionPrSchema).parse(
       db
         .prepare(
           `SELECT pr_repository, pr_number, pr_url, first_seen_at
@@ -1093,7 +1093,7 @@ export function sessionsRouter(
         forked_from: forkedFrom,
         branches,
         git_branches: gitBranches,
-        prs,
+        prs: pullRequests,
         lineage_summary: lineageSummary,
       },
       200,
@@ -1291,7 +1291,7 @@ export function sessionsRouter(
         }
         if (toolCall.tool_name === 'Agent' || toolCall.tool_name === 'Task') {
           const sub = subByToolUse.get(toolCall.tool_use_id)
-          const dur = toolCall.duration_ms ?? 0
+          const duration = toolCall.duration_ms ?? 0
           agent_lanes.push({
             tool_use_id: toolCall.tool_use_id,
             // When sub is missing the Agent tool ran but its subagent JSONL
@@ -1304,7 +1304,7 @@ export function sessionsRouter(
             agent_type: sub?.agent_type ?? null,
             agent_id: sub?.agent_id ?? null,
             started_ms: tsMs,
-            ended_ms: tsMs + dur,
+            ended_ms: tsMs + duration,
             token_cost: sub?.total_tokens ?? null,
           })
         } else if (toolCall.tool_name === 'Skill') {

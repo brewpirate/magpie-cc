@@ -904,12 +904,12 @@ export function observabilityRouter(db: Database): OpenAPIHono {
       ['8-24h', 480, 1440],
       ['24h+', 1440, Infinity],
     ]
-    const histogram = BUCKETS.map(([bucket, lo, hi]) => ({
+    const histogram = BUCKETS.map(([bucket, lowerEdge, upperEdge]) => ({
       bucket,
       count: latencies.filter(
         (latencyMinutes) =>
-          latencyMinutes >= lo &&
-          (hi === Infinity ? true : latencyMinutes < hi),
+          latencyMinutes >= lowerEdge &&
+          (upperEdge === Infinity ? true : latencyMinutes < upperEdge),
       ).length,
     }))
     return context.json(

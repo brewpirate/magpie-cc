@@ -236,13 +236,13 @@ export function decisionsRouter(
 
   app.openapi(answerDecision, (context) => {
     const { id } = context.req.valid('param')
-    const dec = findDecisionById.one({ decision_id: id })
-    if (!dec) return context.json({ error: 'not found' }, 404)
-    if (dec.status !== 'pending')
+    const decision = findDecisionById.one({ decision_id: id })
+    if (!decision) return context.json({ error: 'not found' }, 404)
+    if (decision.status !== 'pending')
       return context.json({ error: 'already resolved' }, 400)
     const { answer } = context.req.valid('json')
-    const task = dec.session_id
-      ? findRunningTaskForSession.one({ session_id: dec.session_id })
+    const task = decision.session_id
+      ? findRunningTaskForSession.one({ session_id: decision.session_id })
       : null
     if (task) dispatcher.injectMessage(task.task_id, answer)
     execWrite(db, () => {
@@ -255,9 +255,9 @@ export function decisionsRouter(
 
   app.openapi(dismissDecision, (context) => {
     const { id } = context.req.valid('param')
-    const dec = findDecisionStatusById.one({ decision_id: id })
-    if (!dec) return context.json({ error: 'not found' }, 404)
-    if (dec.status !== 'pending')
+    const decision = findDecisionStatusById.one({ decision_id: id })
+    if (!decision) return context.json({ error: 'not found' }, 404)
+    if (decision.status !== 'pending')
       return context.json({ error: 'already resolved' }, 400)
     execWrite(db, () => {
       db.prepare(

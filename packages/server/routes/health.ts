@@ -148,13 +148,13 @@ export function healthRouter(db: Database): OpenAPIHono {
   app.openapi(getSystemHealth, (context) => {
     const lastOtel = findLastOtelEventAt.one({})
     const lastSync = findLastSyncHeartbeatAt.one({})
-    const mem = process.memoryUsage()
+    const memory = process.memoryUsage()
     const lastIngest = readLastOtlpIngest(db)
     return context.json(
       {
         ok: true as const,
         uptime_ms: Date.now() - SERVER_STARTED,
-        memory_rss_mb: Math.round(mem.rss / 1024 / 1024),
+        memory_rss_mb: Math.round(memory.rss / 1024 / 1024),
         otel_last_event_at: lastOtel?.ts ?? null,
         sync_last_at: lastSync?.ts ?? null,
         otel_drops_total: lastIngest?.dropped_count ?? 0,

@@ -84,9 +84,9 @@ function parseEditor(
   editor: string,
 ): { cmd: string; preArgs: string[] } | null {
   const tokens = editor.trim().split(/\s+/).filter(Boolean)
-  const cmd = tokens[0]
-  if (!cmd) return null
-  return { cmd, preArgs: tokens.slice(1) }
+  const command = tokens[0]
+  if (!command) return null
+  return { cmd: command, preArgs: tokens.slice(1) }
 }
 
 /**
@@ -97,12 +97,12 @@ function parseEditor(
  * event (emitted after exec succeeds) and treat `error` as the cue to fall
  * through to the next launcher.
  */
-function trySpawnDetached(cmd: string, args: string[]): Promise<boolean> {
+function trySpawnDetached(command: string, args: string[]): Promise<boolean> {
   return new Promise((settle) => {
     let resolved = false
     let child: ChildProcess
     try {
-      child = spawn(cmd, args, { detached: true, stdio: 'ignore' })
+      child = spawn(command, args, { detached: true, stdio: 'ignore' })
     } catch {
       // spawn() does throw synchronously for some bad-arg cases (non-string cmd, etc.)
       settle(false)
@@ -470,9 +470,9 @@ export function diaryRouter(db: Database): OpenAPIHono {
     // $EDITOR works, fall through to plain vim before giving up.
     launchers.push({ cmd: 'vim', preArgs: [] })
 
-    for (const { cmd, preArgs } of launchers) {
-      const ok = await trySpawnDetached(cmd, [...preArgs, path])
-      if (ok) return context.json({ ok: true, launcher: cmd }, 200)
+    for (const { cmd: command, preArgs } of launchers) {
+      const ok = await trySpawnDetached(command, [...preArgs, path])
+      if (ok) return context.json({ ok: true, launcher: command }, 200)
     }
     return context.json(
       {
