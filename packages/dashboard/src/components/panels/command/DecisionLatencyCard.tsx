@@ -7,9 +7,9 @@ function fmtMin(min: number | null): string {
   if (min == null) return '—'
   if (min < 1) return '<1m'
   if (min < 60) return `${Math.round(min)}m`
-  const h = Math.floor(min / 60),
-    m = Math.round(min % 60)
-  return m > 0 ? `${h}h ${m}m` : `${h}h`
+  const hours = Math.floor(min / 60)
+  const minutes = Math.round(min % 60)
+  return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`
 }
 
 /**
@@ -31,7 +31,7 @@ export function DecisionLatencyCard(): React.ReactElement {
         />
       </Card>
     )
-  const histMax = Math.max(...data.histogram.map((b) => b.count), 1)
+  const histMax = Math.max(...data.histogram.map((bucket) => bucket.count), 1)
   return (
     <Card className="h-full">
       <CardHeader>
@@ -66,20 +66,25 @@ export function DecisionLatencyCard(): React.ReactElement {
       </div>
       <div className="space-y-1">
         {data.histogram
-          .filter((b) => b.count > 0)
-          .map((b) => (
-            <div key={b.bucket} className="flex items-center gap-2 text-xs">
+          .filter((bucket) => bucket.count > 0)
+          .map((bucket) => (
+            <div
+              key={bucket.bucket}
+              className="flex items-center gap-2 text-xs"
+            >
               <span className="w-14 shrink-0 font-mono text-muted-foreground">
-                {b.bucket}
+                {bucket.bucket}
               </span>
               <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                 <div
                   className="h-full rounded-full bg-primary"
-                  style={{ width: `${Math.round((b.count / histMax) * 100)}%` }}
+                  style={{
+                    width: `${Math.round((bucket.count / histMax) * 100)}%`,
+                  }}
                 />
               </div>
               <span className="w-6 shrink-0 text-right font-mono text-muted-foreground">
-                {b.count}
+                {bucket.count}
               </span>
             </div>
           ))}

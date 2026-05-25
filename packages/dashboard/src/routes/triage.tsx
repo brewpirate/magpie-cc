@@ -128,35 +128,35 @@ function leafName(cwd: string | null): string {
 function activeSignals(session: TriageSession): StruggleSignalKind[] {
   return (Object.entries(session.by_kind) as [StruggleSignalKind, number][])
     .filter(([, count]) => count > 0)
-    .sort(([, a], [, b]) => b - a)
+    .sort(([, first], [, second]) => second - first)
     .map(([kind]) => kind)
 }
 
 function compareSessions(opts: {
-  a: TriageSession
-  b: TriageSession
+  first: TriageSession
+  second: TriageSession
   key: SortKey
   dir: SortDir
 }): number {
-  const { a, b, key, dir: direction } = opts
+  const { first, second, key, dir: direction } = opts
   const factor = direction === 'asc' ? 1 : -1
   if (key === 'rate') {
-    return factor * (a.score_per_hour - b.score_per_hour)
+    return factor * (first.score_per_hour - second.score_per_hour)
   }
   if (key === 'started') {
-    const aTime = a.started_at ? Date.parse(a.started_at) : 0
-    const bTime = b.started_at ? Date.parse(b.started_at) : 0
-    return factor * (aTime - bTime)
+    const firstTime = first.started_at ? Date.parse(first.started_at) : 0
+    const secondTime = second.started_at ? Date.parse(second.started_at) : 0
+    return factor * (firstTime - secondTime)
   }
-  const aDur =
-    a.started_at && a.ended_at
-      ? Date.parse(a.ended_at) - Date.parse(a.started_at)
+  const firstDuration =
+    first.started_at && first.ended_at
+      ? Date.parse(first.ended_at) - Date.parse(first.started_at)
       : 0
-  const bDur =
-    b.started_at && b.ended_at
-      ? Date.parse(b.ended_at) - Date.parse(b.started_at)
+  const secondDuration =
+    second.started_at && second.ended_at
+      ? Date.parse(second.ended_at) - Date.parse(second.started_at)
       : 0
-  return factor * (aDur - bDur)
+  return factor * (firstDuration - secondDuration)
 }
 
 function TriagePage(): React.ReactElement {
@@ -180,7 +180,7 @@ function TriagePage(): React.ReactElement {
     for (const session of data.sessions) {
       set.add(leafName(session.cwd))
     }
-    return Array.from(set).sort((a, b) => a.localeCompare(b))
+    return Array.from(set).sort((first, second) => first.localeCompare(second))
   }, [data])
 
   const liveSessions = useMemo(() => live?.sessions ?? [], [live])
@@ -216,8 +216,8 @@ function TriagePage(): React.ReactElement {
       }
       return true
     })
-    return rows.sort((a, b) =>
-      compareSessions({ a, b, key: sort.key, dir: sort.dir }),
+    return rows.sort((first, second) =>
+      compareSessions({ first, second, key: sort.key, dir: sort.dir }),
     )
   }, [data, projectFilter, selectedSignals, sort, liveSessionIds])
 

@@ -22,7 +22,7 @@ export function ProjectBreakdownCard({
     effective_tokens: number
   }>
   const totalTokens = projects.reduce(
-    (a, p) => a + (p.effective_tokens ?? 0),
+    (sum, project) => sum + (project.effective_tokens ?? 0),
     0,
   )
   return (
@@ -34,22 +34,22 @@ export function ProjectBreakdownCard({
         <EmptyState message="No sessions" />
       ) : (
         <div className="space-y-2">
-          {projects.map((p) => {
-            const name = shortCwd(p.cwd)
+          {projects.map((project) => {
+            const name = shortCwd(project.cwd)
             const pct =
               totalTokens > 0
-                ? Math.round((p.effective_tokens / totalTokens) * 100)
+                ? Math.round((project.effective_tokens / totalTokens) * 100)
                 : 0
             return (
-              <div key={p.cwd} className="flex items-center gap-2">
+              <div key={project.cwd} className="flex items-center gap-2">
                 <span
                   className="flex-1 truncate font-mono text-muted-foreground text-xs"
-                  title={p.cwd}
+                  title={project.cwd}
                 >
                   {name}
                 </span>
                 <span className="font-mono text-muted-foreground text-xs">
-                  {p.session_count}s
+                  {project.session_count}s
                 </span>
                 <div className="h-1.5 w-16 overflow-hidden rounded-full bg-muted">
                   <div

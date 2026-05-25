@@ -54,7 +54,7 @@ export function HookActivityCard({
     byEvent.set(key, (byEvent.get(key) ?? 0) + row.fires)
   }
   const sortedEvents = Array.from(byEvent.entries()).sort(
-    ([, a], [, b]) => b - a,
+    ([, first], [, second]) => second - first,
   )
   const maxEvent = sortedEvents[0]?.[1] ?? 1
 
@@ -68,7 +68,7 @@ export function HookActivityCard({
     }
   }
   const sortedPlugins = Array.from(byPlugin.entries()).sort(
-    ([, a], [, b]) => b - a,
+    ([, first], [, second]) => second - first,
   )
 
   return (

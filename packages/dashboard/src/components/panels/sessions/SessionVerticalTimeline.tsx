@@ -285,7 +285,7 @@ function buildItems(opts: BuildItemsOpts): TimelineItem[] {
     })
   }
 
-  items.sort((a, b) => a.tsMs - b.tsMs)
+  items.sort((first, second) => first.tsMs - second.tsMs)
   return items
 }
 

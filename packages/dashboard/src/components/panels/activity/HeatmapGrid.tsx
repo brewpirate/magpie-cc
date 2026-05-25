@@ -8,15 +8,16 @@ function buildHeatmapData(
   daily: Array<{ date: string; total: number }>,
 ): Array<{ date: string; count: number; intensity: number }> {
   const byDate: Record<string, number> = {}
-  for (const d of daily) byDate[d.date] = (byDate[d.date] ?? 0) + d.total
+  for (const day of daily)
+    byDate[day.date] = (byDate[day.date] ?? 0) + day.total
   const max = Math.max(1, ...Object.values(byDate))
 
   const today = new Date()
   const cells: Array<{ date: string; count: number; intensity: number }> = []
-  for (let i = 364; i >= 0; i--) {
-    const d = new Date(today)
-    d.setDate(d.getDate() - i)
-    const date = d.toISOString().slice(0, 10)
+  for (let dayOffset = 364; dayOffset >= 0; dayOffset--) {
+    const cellDate = new Date(today)
+    cellDate.setDate(cellDate.getDate() - dayOffset)
+    const date = cellDate.toISOString().slice(0, 10)
     const count = byDate[date] ?? 0
     cells.push({ date, count, intensity: Math.sqrt(count / max) })
   }
@@ -31,9 +32,9 @@ export function HeatmapGrid(): React.ReactElement {
 
   if (isLoading) return <SkeletonCard />
 
-  const daily = (data?.daily ?? []).map((d) => ({
-    date: d.date,
-    total: d.input_tokens + d.output_tokens,
+  const daily = (data?.daily ?? []).map((day) => ({
+    date: day.date,
+    total: day.input_tokens + day.output_tokens,
   }))
   const cells = buildHeatmapData(daily)
 

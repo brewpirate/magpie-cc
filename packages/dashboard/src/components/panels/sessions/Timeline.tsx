@@ -142,7 +142,9 @@ function bucketEvents(events: readonly SessionEvent[]): {
   }
 
   return {
-    rows: [...map.values()].sort((a, b) => a.bucket_idx - b.bucket_idx),
+    rows: [...map.values()].sort(
+      (first, second) => first.bucket_idx - second.bucket_idx,
+    ),
     bucketSec,
   }
 }
@@ -316,12 +318,12 @@ function BrushEventMarkers({
       {MARKER_ROW_ORDER.map((category, rowIndex) => {
         const rowMarkers = byCategory.get(category)
         if (!rowMarkers || rowMarkers.length === 0) return null
-        const y = rowIndex * rowHeight
+        const yPx = rowIndex * rowHeight
         return rowMarkers.map((marker) => (
           <rect
             key={`${category}-${marker.fraction.toFixed(6)}`}
             x={Math.max(0, Math.min(100, marker.fraction * 100))}
-            y={y}
+            y={yPx}
             width={MARKER_TICK_WIDTH}
             height={rowHeight}
             fill={MARKER_COLORS[category]}

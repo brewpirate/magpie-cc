@@ -25,26 +25,26 @@ export function UnifiedFailures(): React.ReactElement {
         <EmptyState message="No error sessions" detail="Clean run!" />
       ) : (
         <div className="space-y-1">
-          {sessions.map((s: Session) => (
+          {sessions.map((session: Session) => (
             <Link
-              key={s.session_id}
+              key={session.session_id}
               to="/sessions/$id"
-              params={{ id: s.session_id }}
+              params={{ id: session.session_id }}
               className="group flex items-center gap-3 border-border/40 border-b py-1.5 transition-colors hover:bg-muted/40"
             >
               <div className="min-w-0 flex-1">
                 <p className="truncate text-foreground text-xs group-hover:text-primary">
-                  {s.title ?? `session:${shortId(s.session_id)}`}
+                  {session.title ?? `session:${shortId(session.session_id)}`}
                 </p>
-                {s.cwd && (
+                {session.cwd && (
                   <p className="truncate font-mono text-muted-foreground text-xs">
-                    {shortCwd(s.cwd)}
+                    {shortCwd(session.cwd)}
                   </p>
                 )}
               </div>
-              <Badge color="red">{s.error_count} err</Badge>
+              <Badge color="red">{session.error_count} err</Badge>
               <span className="font-mono text-muted-foreground text-xs">
-                {relTime(s.started_at)}
+                {relTime(session.started_at)}
               </span>
             </Link>
           ))}

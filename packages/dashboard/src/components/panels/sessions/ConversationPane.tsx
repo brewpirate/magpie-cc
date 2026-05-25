@@ -32,7 +32,7 @@ export function computeTokenTiers(events: readonly SessionEvent[]): {
     if (cost > 0) costs.push(cost)
   }
   if (costs.length === 0) return { p50: 0, p75: 0, p95: 0 }
-  costs.sort((a, b) => a - b)
+  costs.sort((first, second) => first - second)
   const pick = (quantile: number): number =>
     costs[Math.min(costs.length - 1, Math.floor(costs.length * quantile))]
   return { p50: pick(0.5), p75: pick(0.75), p95: pick(0.95) }

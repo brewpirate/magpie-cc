@@ -93,31 +93,36 @@ export function CacheLeveragePanel({
   if (isError) return <PanelError error={error} label="cache leverage" />
   if (!data) return null
 
-  const spikeSet = new Set(data.create_spikes.map((s) => s.ts))
+  const spikeSet = new Set(data.create_spikes.map((spike) => spike.ts))
   const chartData: ChartPoint[] = data.points
-    .filter((p) => p.hit_rate != null)
-    .map((p) => ({
-      ts: fmtTs(p.ts, data.bucket),
-      rate: (p.hit_rate as number) * 100,
-      billable: p.billable,
-      is_spike: spikeSet.has(p.ts),
+    .filter((point) => point.hit_rate != null)
+    .map((point) => ({
+      ts: fmtTs(point.ts, data.bucket),
+      rate: (point.hit_rate as number) * 100,
+      billable: point.billable,
+      is_spike: spikeSet.has(point.ts),
     }))
 
   const avgHitRate =
     chartData.length > 0
-      ? chartData.reduce((sum, p) => sum + p.rate, 0) / chartData.length
+      ? chartData.reduce((sum, point) => sum + point.rate, 0) / chartData.length
       : 0
-  const totalBillable = chartData.reduce((sum, p) => sum + p.billable, 0)
+  const totalBillable = chartData.reduce(
+    (sum, point) => sum + point.billable,
+    0,
+  )
   const peak =
     chartData.length > 0
-      ? chartData.reduce((max, p) => (p.billable > max.billable ? p : max))
+      ? chartData.reduce((max, point) =>
+          point.billable > max.billable ? point : max,
+        )
       : null
   const worst =
     chartData.length > 0
-      ? chartData.reduce((min, p) => (p.rate < min.rate ? p : min))
+      ? chartData.reduce((min, point) => (point.rate < min.rate ? point : min))
       : null
-  const spikeTimestamps = data.create_spikes.map((s) =>
-    fmtTs(s.ts, data.bucket),
+  const spikeTimestamps = data.create_spikes.map((spike) =>
+    fmtTs(spike.ts, data.bucket),
   )
 
   return (
@@ -228,7 +233,9 @@ export function CacheLeveragePanel({
               />
               <YAxis
                 yAxisId="rate"
-                tickFormatter={(v: number): string => `${v.toFixed(0)}%`}
+                tickFormatter={(value: number): string =>
+                  `${value.toFixed(0)}%`
+                }
                 tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}

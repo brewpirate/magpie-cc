@@ -50,29 +50,29 @@ function ChartTooltipContent({
   label?: string
 }): React.ReactElement | null {
   if (!(active && payload) || payload.length === 0) return null
-  const total = payload.reduce((sum, p) => sum + (p.value ?? 0), 0)
+  const total = payload.reduce((sum, entry) => sum + (entry.value ?? 0), 0)
   return (
     <ChartTooltip>
       <p className="mb-1 font-mono text-muted-foreground text-xs">{label}</p>
       <div className="space-y-0.5">
         {payload
-          .filter((p) => (p.value ?? 0) > 0)
-          .map((p) => (
+          .filter((entry) => (entry.value ?? 0) > 0)
+          .map((entry) => (
             <div
-              key={p.dataKey ?? p.name}
+              key={entry.dataKey ?? entry.name}
               className="flex items-center gap-2 font-mono"
             >
               <span
                 className="size-1.5 rounded-sm"
                 style={{
                   background:
-                    OUTCOME_LEGEND_COLORS[p.dataKey ?? ''] ??
+                    OUTCOME_LEGEND_COLORS[entry.dataKey ?? ''] ??
                     'var(--muted-foreground)',
                 }}
               />
-              <span className="text-muted-foreground">{p.dataKey}</span>
+              <span className="text-muted-foreground">{entry.dataKey}</span>
               <span className="ml-auto text-foreground">
-                {formatCost(p.value ?? 0, 4)}
+                {formatCost(entry.value ?? 0, 4)}
               </span>
             </div>
           ))}
@@ -109,7 +109,9 @@ export function CostByOutcomeCard({
   )
   const hasCost = totalCost > 0
   const hasSessions = totalSessions > 0
-  const sortedBuckets = [...buckets].sort((a, b) => b.total_cost - a.total_cost)
+  const sortedBuckets = [...buckets].sort(
+    (first, second) => second.total_cost - first.total_cost,
+  )
   return (
     <Card className="flex h-full flex-col">
       <CardHeader className="mb-3">

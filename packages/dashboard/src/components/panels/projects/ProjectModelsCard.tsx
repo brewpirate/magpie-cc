@@ -28,7 +28,7 @@ const FALLBACK_PALETTE = [
 ]
 
 function modelColor(name: string, fallbackIndex: number): string {
-  const hint = MODEL_COLOR_HINT.find((h) => h.match.test(name))
+  const hint = MODEL_COLOR_HINT.find((entry) => entry.match.test(name))
   return hint
     ? hint.color
     : FALLBACK_PALETTE[fallbackIndex % FALLBACK_PALETTE.length]
@@ -95,15 +95,18 @@ export function ProjectModelsCard({
   if (isLoading) return <SkeletonCard />
 
   const models = (data?.models ?? []) as ModelRow[]
-  const totalTokens = models.reduce((sum, m) => sum + m.effective_tokens, 0)
+  const totalTokens = models.reduce(
+    (sum, model) => sum + model.effective_tokens,
+    0,
+  )
   const visible = models
-    .filter((m) => m.effective_tokens > 0)
-    .map((m, index) => ({
-      ...m,
-      color: modelColor(m.model, index),
-      share: totalTokens > 0 ? m.effective_tokens / totalTokens : 0,
+    .filter((model) => model.effective_tokens > 0)
+    .map((model, index) => ({
+      ...model,
+      color: modelColor(model.model, index),
+      share: totalTokens > 0 ? model.effective_tokens / totalTokens : 0,
     }))
-    .sort((a, b) => b.effective_tokens - a.effective_tokens)
+    .sort((first, second) => second.effective_tokens - first.effective_tokens)
   const dominant = visible[0]
 
   return (

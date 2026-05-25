@@ -147,22 +147,22 @@ function TaskDetailDrawer({
             <div>
               <p className="kicker mb-2">Recent Tool Calls</p>
               <div className="max-h-48 space-y-1 overflow-y-auto">
-                {tools?.map((t) => (
+                {tools?.map((tool) => (
                   <div
-                    key={`${t.tool_name}-${t.ts}`}
+                    key={`${tool.tool_name}-${tool.ts}`}
                     className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
                   >
                     <span className="shrink-0 font-mono text-muted-foreground">
-                      {new Date(t.ts).toLocaleTimeString()}
+                      {new Date(tool.ts).toLocaleTimeString()}
                     </span>
                     <span
-                      className={`font-mono ${t.error ? 'text-status-red' : 'text-primary'}`}
+                      className={`font-mono ${tool.error ? 'text-status-red' : 'text-primary'}`}
                     >
-                      {t.tool_name}
+                      {tool.tool_name}
                     </span>
-                    {t.duration_ms != null && (
+                    {tool.duration_ms != null && (
                       <span className="ml-auto text-muted-foreground">
-                        {t.duration_ms}ms
+                        {tool.duration_ms}ms
                       </span>
                     )}
                   </div>
@@ -352,8 +352,8 @@ function TaskComposerSheet({
             </label>
             <Select
               value={model || '__default__'}
-              onValueChange={(v: string): void =>
-                setModel(v === '__default__' ? '' : v)
+              onValueChange={(nextValue: string): void =>
+                setModel(nextValue === '__default__' ? '' : nextValue)
               }
             >
               <SelectTrigger id="task-model">
@@ -379,8 +379,8 @@ function TaskComposerSheet({
             </label>
             <Select
               value={priority}
-              onValueChange={(v: string): void =>
-                setPriority(v as 'high' | 'medium' | 'low')
+              onValueChange={(nextValue: string): void =>
+                setPriority(nextValue as 'high' | 'medium' | 'low')
               }
             >
               <SelectTrigger id="task-priority">
@@ -399,8 +399,8 @@ function TaskComposerSheet({
             </label>
             <Select
               value={riskLevel}
-              onValueChange={(v: string): void =>
-                setRiskLevel(v as 'low' | 'medium' | 'high')
+              onValueChange={(nextValue: string): void =>
+                setRiskLevel(nextValue as 'low' | 'medium' | 'high')
               }
             >
               <SelectTrigger id="task-risk">
@@ -419,8 +419,8 @@ function TaskComposerSheet({
             </label>
             <Select
               value={executionMode}
-              onValueChange={(v: string): void =>
-                setExecutionMode(v as 'stream' | 'classic')
+              onValueChange={(nextValue: string): void =>
+                setExecutionMode(nextValue as 'stream' | 'classic')
               }
             >
               <SelectTrigger id="task-mode">
@@ -439,8 +439,8 @@ function TaskComposerSheet({
           </label>
           <Select
             value={quadrant || '__none__'}
-            onValueChange={(v: string): void =>
-              setQuadrant(v === '__none__' ? '' : v)
+            onValueChange={(nextValue: string): void =>
+              setQuadrant(nextValue === '__none__' ? '' : nextValue)
             }
           >
             <SelectTrigger id="task-quadrant">
@@ -535,7 +535,7 @@ export function TaskBoard(): React.ReactElement {
         </CardHeader>
         <div className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-5">
           {LANES.map(({ status, label }) => {
-            const lane = tasks.filter((t) => t.status === status)
+            const lane = tasks.filter((task) => task.status === status)
             return (
               <div key={status}>
                 <div className="mb-2 flex items-center gap-2">
@@ -547,11 +547,11 @@ export function TaskBoard(): React.ReactElement {
                   )}
                 </div>
                 <div className="space-y-2">
-                  {lane.map((t) => (
+                  {lane.map((task) => (
                     <TaskCard
-                      key={t.task_id}
-                      task={t}
-                      onClick={(): void => setSelected(t.task_id)}
+                      key={task.task_id}
+                      task={task}
+                      onClick={(): void => setSelected(task.task_id)}
                     />
                   ))}
                   {lane.length === 0 && (

@@ -152,7 +152,7 @@ function SignalGroup({
     <div className="rounded-lg border border-border/70">
       <button
         type="button"
-        onClick={(): void => setExpanded((v) => !v)}
+        onClick={(): void => setExpanded((expanded) => !expanded)}
         className="flex w-full items-center justify-between px-3 py-2 text-left font-mono text-xs hover:bg-muted/30"
       >
         <span className="flex items-center gap-2">
@@ -200,7 +200,7 @@ function SignalGroup({
           {hasMore && (
             <button
               type="button"
-              onClick={(): void => setShowAll((v) => !v)}
+              onClick={(): void => setShowAll((shown) => !shown)}
               className="mt-2 font-mono text-[10px] text-muted-foreground hover:text-primary"
             >
               {showAll
@@ -338,7 +338,9 @@ function groupSignals(fires: readonly SignalFire[]): GroupedSignals[] {
   for (const kind of KIND_ORDER) {
     const kindFires = byKind.get(kind)
     if (!kindFires || kindFires.length === 0) continue
-    const unlabeledCount = kindFires.filter((f) => f.judgment === null).length
+    const unlabeledCount = kindFires.filter(
+      (fire) => fire.judgment === null,
+    ).length
     groups.push({ kind, fires: kindFires, unlabeledCount })
   }
   return groups

@@ -165,13 +165,13 @@ function SessionTimelineChartInner({
   zoom: 1 | 2 | 4
   setZoom: (z: 1 | 2 | 4) => void
   hideAgents: boolean
-  setHideAgents: (v: boolean) => void
+  setHideAgents: (next: boolean) => void
   hideSkills: boolean
-  setHideSkills: (v: boolean) => void
+  setHideSkills: (next: boolean) => void
   hideErrors: boolean
-  setHideErrors: (v: boolean) => void
+  setHideErrors: (next: boolean) => void
   selected: SelectedEvent | null
-  setSelected: (s: SelectedEvent | null) => void
+  setSelected: (next: SelectedEvent | null) => void
   brushedRange: { start_ms: number; end_ms: number } | null
   onSelectAgent?: (agentId: string | null, toolUseId: string) => void
   onSelectEvent?: (event: TimelineEventDetail) => void
@@ -187,9 +187,9 @@ function SessionTimelineChartInner({
   const plotWidth = Math.max(200, width - LABEL_WIDTH - RIGHT_MARGIN) * zoom
 
   const tToX = useMemo(() => {
-    return (t: number): number => {
+    return (timestampMs: number): number => {
       if (duration_ms <= 0) return 0
-      return ((t - started_ms) / duration_ms) * plotWidth
+      return ((timestampMs - started_ms) / duration_ms) * plotWidth
     }
   }, [started_ms, duration_ms, plotWidth])
 
@@ -216,8 +216,8 @@ function SessionTimelineChartInner({
     const rawStride = duration_ms / targetTicks
     const niceStride = niceRound(rawStride)
     const out: { ms: number; label: string }[] = []
-    for (let t = 0; t <= duration_ms; t += niceStride) {
-      out.push({ ms: t, label: fmtRel(t) })
+    for (let tickMs = 0; tickMs <= duration_ms; tickMs += niceStride) {
+      out.push({ ms: tickMs, label: fmtRel(tickMs) })
     }
     return out
   }, [duration_ms])
@@ -289,27 +289,27 @@ function SessionTimelineChartInner({
     }
   }
 
-  function selectAndNotify(s: SelectedEvent): void {
-    setSelected(s)
+  function selectAndNotify(event: SelectedEvent): void {
+    setSelected(event)
     if (!onSelectEvent) return
-    if (s.kind === 'main') {
-      const event = main_lane[s.idx]
-      if (event) onSelectEvent({ ...event, lane: 'main' })
-    } else if (s.kind === 'agent') {
-      const ag = agent_lanes[s.idx]
-      if (ag)
+    if (event.kind === 'main') {
+      const mainEvent = main_lane[event.idx]
+      if (mainEvent) onSelectEvent({ ...mainEvent, lane: 'main' })
+    } else if (event.kind === 'agent') {
+      const agentLane = agent_lanes[event.idx]
+      if (agentLane)
         onSelectEvent({
-          tool_use_id: ag.tool_use_id,
+          tool_use_id: agentLane.tool_use_id,
           tool_name: 'Agent',
-          timestamp_ms: ag.started_ms,
-          duration_ms: ag.ended_ms - ag.started_ms,
+          timestamp_ms: agentLane.started_ms,
+          duration_ms: agentLane.ended_ms - agentLane.started_ms,
           error: null,
           lane: 'agent',
-          agent_label: ag.label,
-          agent_id: ag.agent_id,
+          agent_label: agentLane.label,
+          agent_id: agentLane.agent_id,
         })
-    } else if (s.kind === 'skill') {
-      const skillMarker = skill_markers[s.idx]
+    } else if (event.kind === 'skill') {
+      const skillMarker = skill_markers[event.idx]
       if (skillMarker)
         onSelectEvent({
           tool_use_id: skillMarker.tool_use_id,
@@ -321,7 +321,7 @@ function SessionTimelineChartInner({
           agent_label: skillMarker.skill_name ?? undefined,
         })
     } else {
-      const errorMarker = error_markers[s.idx]
+      const errorMarker = error_markers[event.idx]
       if (errorMarker)
         onSelectEvent({
           tool_use_id: errorMarker.tool_use_id,
@@ -402,10 +402,10 @@ function SessionTimelineChartInner({
               stroke="currentColor"
               className="text-border"
             />
-            {ticks.map((t) => (
+            {ticks.map((tick) => (
               <g
-                key={t.ms}
-                transform={`translate(${tToX(started_ms + t.ms)}, 0)`}
+                key={tick.ms}
+                transform={`translate(${tToX(started_ms + tick.ms)}, 0)`}
               >
                 <line
                   x1={0}
@@ -421,7 +421,7 @@ function SessionTimelineChartInner({
                   className="fill-muted-foreground font-mono"
                   fontSize="10"
                 >
-                  {t.label}
+                  {tick.label}
                 </text>
               </g>
             ))}
@@ -459,8 +459,8 @@ function SessionTimelineChartInner({
               className="text-bg/40"
             />
             {main_lane.map((event, i) => {
-              const x = tToX(event.timestamp_ms)
-              const w =
+              const xPx = tToX(event.timestamp_ms)
+              const barWidth =
                 event.duration_ms != null
                   ? Math.max(3, (event.duration_ms / duration_ms) * plotWidth)
                   : 3
@@ -471,9 +471,9 @@ function SessionTimelineChartInner({
                   data-action="selectEvent"
                   data-kind="main"
                   data-idx={i}
-                  x={x}
+                  x={xPx}
                   y={3}
-                  width={w}
+                  width={barWidth}
                   height={LANE_HEIGHT - 6}
                   fill={toolColor(event.tool_name, !!event.error)}
                   opacity={isSel ? 1 : 0.85}
@@ -488,26 +488,26 @@ function SessionTimelineChartInner({
           </g>
 
           {/* Agent lanes */}
-          {visibleAgentLanes.map((ag, i) => {
-            const y = agentRowsStartY + i * (LANE_HEIGHT + LANE_GAP)
-            const x = tToX(ag.started_ms)
-            const w = Math.max(3, tToX(ag.ended_ms) - x)
+          {visibleAgentLanes.map((agentLane, i) => {
+            const yPx = agentRowsStartY + i * (LANE_HEIGHT + LANE_GAP)
+            const xPx = tToX(agentLane.started_ms)
+            const barWidth = Math.max(3, tToX(agentLane.ended_ms) - xPx)
             const isSel = selected?.kind === 'agent' && selected.idx === i
             return (
-              <g key={ag.tool_use_id}>
+              <g key={agentLane.tool_use_id}>
                 <text
                   data-action="selectAgent"
-                  data-agent-id={ag.agent_id ?? ''}
-                  data-tool-id={ag.tool_use_id}
+                  data-agent-id={agentLane.agent_id ?? ''}
+                  data-tool-id={agentLane.tool_use_id}
                   x={LABEL_WIDTH - 6}
-                  y={y + LANE_HEIGHT * 0.7}
+                  y={yPx + LANE_HEIGHT * 0.7}
                   textAnchor="end"
                   className="cursor-pointer fill-muted-foreground font-mono hover:fill-primary"
                   fontSize="10"
                 >
-                  {truncate(ag.label, 24)}
+                  {truncate(agentLane.label, 24)}
                 </text>
-                <g transform={`translate(${LABEL_WIDTH}, ${y})`}>
+                <g transform={`translate(${LABEL_WIDTH}, ${yPx})`}>
                   <rect
                     x={0}
                     y={0}
@@ -520,26 +520,26 @@ function SessionTimelineChartInner({
                     data-action="selectEvent"
                     data-kind="agent"
                     data-idx={i}
-                    x={x}
+                    x={xPx}
                     y={3}
-                    width={w}
+                    width={barWidth}
                     height={LANE_HEIGHT - 6}
                     rx={2}
-                    fill={agentColor(ag.agent_type)}
+                    fill={agentColor(agentLane.agent_type)}
                     opacity={isSel ? 1 : 0.85}
                     stroke={isSel ? '#fff' : 'none'}
                     strokeWidth={1}
                     className="cursor-pointer"
                   >
-                    <title>{`${ag.agent_type ?? 'agent'} · ${ag.label} · ${fmtRel(ag.ended_ms - ag.started_ms)} · ${fmtTokens(ag.token_cost)} tokens`}</title>
+                    <title>{`${agentLane.agent_type ?? 'agent'} · ${agentLane.label} · ${fmtRel(agentLane.ended_ms - agentLane.started_ms)} · ${fmtTokens(agentLane.token_cost)} tokens`}</title>
                   </rect>
                   <text
-                    x={x + 4}
+                    x={xPx + 4}
                     y={LANE_HEIGHT * 0.7}
                     className="pointer-events-none fill-text font-mono"
                     fontSize="9"
                   >
-                    {fmtTokens(ag.token_cost)}
+                    {fmtTokens(agentLane.token_cost)}
                   </text>
                 </g>
               </g>
@@ -559,7 +559,7 @@ function SessionTimelineChartInner({
               </text>
               <g transform={`translate(${LABEL_WIDTH}, ${skillRowY})`}>
                 {skill_markers.map((skillMarker, i) => {
-                  const x = tToX(skillMarker.timestamp_ms)
+                  const xPx = tToX(skillMarker.timestamp_ms)
                   const isSel = selected?.kind === 'skill' && selected.idx === i
                   return (
                     <polygon
@@ -567,7 +567,7 @@ function SessionTimelineChartInner({
                       data-action="selectEvent"
                       data-kind="skill"
                       data-idx={i}
-                      points={`${x},${MARKER_ROW_HEIGHT - 2} ${x - 4},2 ${x + 4},2`}
+                      points={`${xPx},${MARKER_ROW_HEIGHT - 2} ${xPx - 4},2 ${xPx + 4},2`}
                       fill={SKILL_COLOR}
                       opacity={isSel ? 1 : 0.85}
                       stroke={isSel ? '#fff' : 'none'}
@@ -598,7 +598,7 @@ function SessionTimelineChartInner({
               </text>
               <g transform={`translate(${LABEL_WIDTH}, ${errorRowY})`}>
                 {error_markers.map((errorMarker, i) => {
-                  const x = tToX(errorMarker.timestamp_ms)
+                  const xPx = tToX(errorMarker.timestamp_ms)
                   const isSel = selected?.kind === 'error' && selected.idx === i
                   return (
                     <g
@@ -609,17 +609,17 @@ function SessionTimelineChartInner({
                       className="cursor-pointer"
                     >
                       <line
-                        x1={x - 4}
+                        x1={xPx - 4}
                         y1={2}
-                        x2={x + 4}
+                        x2={xPx + 4}
                         y2={MARKER_ROW_HEIGHT - 2}
                         stroke={ERROR_COLOR}
                         strokeWidth={isSel ? 2.5 : 1.75}
                       />
                       <line
-                        x1={x - 4}
+                        x1={xPx - 4}
                         y1={MARKER_ROW_HEIGHT - 2}
-                        x2={x + 4}
+                        x2={xPx + 4}
                         y2={2}
                         stroke={ERROR_COLOR}
                         strokeWidth={isSel ? 2.5 : 1.75}
@@ -703,8 +703,8 @@ function SessionTimelineChartInner({
   )
 }
 
-function truncate(s: string, n: number): string {
-  return s.length > n ? `${s.slice(0, n - 1)}…` : s
+function truncate(text: string, maxLength: number): string {
+  return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text
 }
 
 function niceRound(ms: number): number {
@@ -727,6 +727,6 @@ function niceRound(ms: number): number {
     12 * 60 * 60_000,
     24 * 60 * 60_000,
   ]
-  for (const c of candidates) if (c >= ms) return c
+  for (const candidate of candidates) if (candidate >= ms) return candidate
   return candidates[candidates.length - 1] ?? 60_000
 }

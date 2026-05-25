@@ -27,7 +27,8 @@ function ProjectsIndex(): React.ReactElement {
   // rather than 404 the user.
   const lastSelected = lastProjectHash.get()
   const savedExists =
-    lastSelected != null && projects.some((p) => p.hash === lastSelected)
+    lastSelected != null &&
+    projects.some((project) => project.hash === lastSelected)
   const targetHash = savedExists ? lastSelected : (projects[0]?.hash ?? null)
 
   useEffect(() => {

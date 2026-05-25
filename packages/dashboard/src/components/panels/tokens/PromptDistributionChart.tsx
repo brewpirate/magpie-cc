@@ -126,16 +126,19 @@ export function PromptDistributionChart({
     contains_p50: bucketContains(data.p50, row),
     contains_p95: bucketContains(data.p95, row),
   }))
-  const maxCount = chartData.reduce((max, b) => Math.max(max, b.count), 0)
-  const totalCount = chartData.reduce((sum, b) => sum + b.count, 0)
+  const maxCount = chartData.reduce(
+    (max, bucket) => Math.max(max, bucket.count),
+    0,
+  )
+  const totalCount = chartData.reduce((sum, bucket) => sum + bucket.count, 0)
   const smallBucketCount = chartData
-    .filter((b) => b.hi >= 0 && b.hi <= 1000)
-    .reduce((sum, b) => sum + b.count, 0)
+    .filter((bucket) => bucket.hi >= 0 && bucket.hi <= 1000)
+    .reduce((sum, bucket) => sum + bucket.count, 0)
   const smallShare =
     totalCount > 0 ? (smallBucketCount / totalCount) * 100 : null
   const largeBucketCount = chartData
-    .filter((b) => b.lo >= 10_000 || b.hi < 0)
-    .reduce((sum, b) => sum + b.count, 0)
+    .filter((bucket) => bucket.lo >= 10_000 || bucket.hi < 0)
+    .reduce((sum, bucket) => sum + bucket.count, 0)
   const largeShare =
     totalCount > 0 ? (largeBucketCount / totalCount) * 100 : null
 

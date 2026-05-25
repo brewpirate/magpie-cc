@@ -21,7 +21,7 @@ user-invocable: true
 
 ## Classify every comment before touching code
 
-Three buckets. Walk them in order; first match wins.
+Four buckets. Walk them in order; first match wins.
 
 ### Mechanical → take action immediately
 
@@ -48,6 +48,31 @@ missing `useMemo` on unstable ref, typo, dead comment.
 
 **Never silently capitulate. Never argue with the reviewer (especially a bot).
 Surface to user.**
+
+### Nit → ack required, action optional
+
+Anything in the reviewer's `### Nits` section (info-severity naming-gate
+advisories like `index → rowIndex`, `count → errorCount`).
+
+- These are advisory, not blocking. The PR will not be `request-changes`-ed
+  on nits alone.
+- **Every nit MUST be acknowledged before requesting merge.** No silent
+  skipping — that's how drift sneaks in.
+- Ack is one of:
+  - **Act:** make the rename, commit, then reply to the nit (or to the
+    Nits section comment) with `Fixed in <sha> — <name> → <new-name>.`
+  - **Decline:** reply with `Won't take action — <one-line reason>.` Valid
+    reasons: scope ("out of scope for this PR — tracked in #N"),
+    contract ("this is a wire-format field name, can't rename here"),
+    readability ("renamed `index` → `i_*` would shadow the loop counter",
+    etc.). "I disagree" alone is not a valid reason — escalate to
+    DISAGREEMENT instead.
+- Do NOT bundle nit acks into a single "fixed all nits" reply. Each nit
+  gets its own line/reply so a future reader can see which were acted
+  on and which were declined.
+- If you have more than ~5 nits to decline for the same reason, write
+  one reply listing all of them with the shared reason, then per-nit
+  short references back to that reply.
 
 ---
 
@@ -91,6 +116,7 @@ Per `CHANGES_REQUESTED` (or substantive `COMMENTED`):
    - useMemo line 182 → MECHANICAL
    - extract live section as component line 318 → JUDGMENT (scope)
    - delete tone fallback line 40 → DISAGREEMENT (rule misapplied)
+   - Nits section: 3 items → NIT (ack each before merge)
    ```
 
 3. **Take action** on all MECHANICAL items in one commit. Commit message names them.
@@ -111,7 +137,13 @@ Per `CHANGES_REQUESTED` (or substantive `COMMENTED`):
    ```
    Wait for user response before acting.
 
-6. **Push.** Bot re-reviews automatically. Loop.
+6. **Ack every NIT.** For each item in the `### Nits` section: either
+   commit the rename (then reply `Fixed in <sha> — …`) or post
+   `Won't take action — <reason>.` No nit may be left silently
+   un-acknowledged when you request merge. See the NIT bucket above
+   for the valid-decline-reasons list.
+
+7. **Push.** Bot re-reviews automatically. Loop.
 
 ---
 

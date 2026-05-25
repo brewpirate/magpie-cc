@@ -47,10 +47,10 @@ function ScheduleComposerSheet({
           const results: string[] = []
           let from = new Date()
           for (let i = 0; i < 3; i++) {
-            const n = nextFireAt(cron, from)
-            if (!n) break
+            const next = nextFireAt(cron, from)
+            if (!next) break
             results.push(
-              n.toLocaleString(undefined, {
+              next.toLocaleString(undefined, {
                 weekday: 'short',
                 month: 'short',
                 day: 'numeric',
@@ -58,15 +58,17 @@ function ScheduleComposerSheet({
                 minute: '2-digit',
               }),
             )
-            from = new Date(n.getTime() + 60_000)
+            from = new Date(next.getTime() + 60_000)
           }
           return results
         })()
       : []
 
-  function toggleDow(d: number): void {
+  function toggleDow(day: number): void {
     setDows((prev) =>
-      prev.includes(d) ? prev.filter((x) => x !== d) : [...prev, d],
+      prev.includes(day)
+        ? prev.filter((entry) => entry !== day)
+        : [...prev, day],
     )
   }
 
@@ -150,14 +152,14 @@ function ScheduleComposerSheet({
             </div>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {dowLabels.map((l, d) => (
+            {dowLabels.map((label, dayIndex) => (
               <button
-                key={l}
+                key={label}
                 type="button"
-                onClick={(): void => toggleDow(d)}
-                className={`rounded px-2.5 py-1 font-mono text-xs transition-colors ${dows.includes(d) ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground hover:text-muted-foreground'}`}
+                onClick={(): void => toggleDow(dayIndex)}
+                className={`rounded px-2.5 py-1 font-mono text-xs transition-colors ${dows.includes(dayIndex) ? 'bg-primary/20 text-primary' : 'bg-muted text-muted-foreground hover:text-muted-foreground'}`}
               >
-                {l}
+                {label}
               </button>
             ))}
           </div>
@@ -166,9 +168,9 @@ function ScheduleComposerSheet({
           </p>
           {next3.length > 0 && (
             <div className="mt-1 space-y-0.5">
-              {next3.map((d, i) => (
-                <p key={d} className="text-muted-foreground text-xs">
-                  Next{i > 0 ? ` +${i}` : ''}: {d}
+              {next3.map((dateLabel, fireIndex) => (
+                <p key={dateLabel} className="text-muted-foreground text-xs">
+                  Next{fireIndex > 0 ? ` +${fireIndex}` : ''}: {dateLabel}
                 </p>
               ))}
             </div>
@@ -227,8 +229,10 @@ export function SchedulesCard(): React.ReactElement {
 
   if (isLoading) return <SkeletonCard />
 
-  async function toggleEnabled(s: Schedule): Promise<void> {
-    await api.updateSchedule(s.schedule_id, { enabled: !s.enabled })
+  async function toggleEnabled(schedule: Schedule): Promise<void> {
+    await api.updateSchedule(schedule.schedule_id, {
+      enabled: !schedule.enabled,
+    })
     qc.invalidateQueries({ queryKey: ['schedules'] })
   }
   async function remove(id: string): Promise<void> {
@@ -258,30 +262,32 @@ export function SchedulesCard(): React.ReactElement {
           />
         ) : (
           <div className="mt-2 space-y-2">
-            {schedules.map((s) => (
+            {schedules.map((schedule) => (
               <div
-                key={s.schedule_id}
+                key={schedule.schedule_id}
                 className="flex items-center gap-3 rounded-lg border border-border/50 bg-muted px-3 py-2.5"
               >
                 <div className="min-w-0 flex-1">
-                  <p className="truncate text-foreground text-sm">{s.title}</p>
+                  <p className="truncate text-foreground text-sm">
+                    {schedule.title}
+                  </p>
                   <p className="font-mono text-muted-foreground text-xs">
-                    {s.cron} · next {relTime(s.next_fire_at)}
+                    {schedule.cron} · next {relTime(schedule.next_fire_at)}
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={(): void => {
-                    void toggleEnabled(s)
+                    void toggleEnabled(schedule)
                   }}
-                  className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${s.enabled ? 'bg-status-green/15 text-status-green' : 'text-muted-foreground hover:text-muted-foreground'}`}
+                  className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${schedule.enabled ? 'bg-status-green/15 text-status-green' : 'text-muted-foreground hover:text-muted-foreground'}`}
                 >
-                  {s.enabled ? 'on' : 'off'}
+                  {schedule.enabled ? 'on' : 'off'}
                 </button>
                 <button
                   type="button"
                   onClick={(): void => {
-                    void remove(s.schedule_id)
+                    void remove(schedule.schedule_id)
                   }}
                   className="text-muted-foreground transition-colors hover:text-status-red"
                 >

@@ -155,7 +155,7 @@ function aggregateBreakdown(
   }
 
   const sortedModels = [...byModel.values()].sort(
-    (a, b) => b.estimatedCost - a.estimatedCost,
+    (first, second) => second.estimatedCost - first.estimatedCost,
   )
 
   return {

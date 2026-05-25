@@ -125,7 +125,7 @@ function AccountSwitcherModal({
   onSwitch,
   onClose,
 }: AccountSwitcherModalProps): React.ReactElement {
-  const others = accounts.filter((a) => !a.isActive)
+  const others = accounts.filter((account) => !account.isActive)
 
   return (
     <Modal open title="Switch Account" onClose={onClose} className="max-w-sm">
@@ -219,11 +219,11 @@ export function AccountSwitcherCard(): React.ReactElement {
   }, [versionData?.version, handleRefresh])
 
   const accounts = data?.accounts ?? []
-  const active = accounts.find((a) => a.isActive)
-  const hasOtherAccounts = accounts.some((a) => !a.isActive)
+  const active = accounts.find((account) => account.isActive)
+  const hasOtherAccounts = accounts.some((account) => !account.isActive)
 
   async function handleSwitch(id: string): Promise<void> {
-    const account = accounts.find((a) => a.id === id)
+    const account = accounts.find((entry) => entry.id === id)
     const label = account?.username ?? account?.identifier ?? id
     if (
       !window.confirm(

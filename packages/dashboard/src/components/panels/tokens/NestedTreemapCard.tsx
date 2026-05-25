@@ -83,13 +83,13 @@ function useTreemapData(
       return { data: null, isLoading: false, isError: true }
     const projects = (projectResult.data?.projects ?? []) as ProjectData[]
     return {
-      data: projects.map((p) => ({
-        name: projectFolder(p.cwd),
+      data: projects.map((project) => ({
+        name: projectFolder(project.cwd),
         size:
           metric === 'effective'
-            ? (p.effective_tokens ?? 0)
-            : (p.total_tokens ?? p.effective_tokens ?? 0),
-        sublabel: p.cwd ?? undefined,
+            ? (project.effective_tokens ?? 0)
+            : (project.total_tokens ?? project.effective_tokens ?? 0),
+        sublabel: project.cwd ?? undefined,
       })),
       isLoading: false,
       isError: false,
@@ -103,10 +103,12 @@ function useTreemapData(
       return { data: null, isLoading: false, isError: true }
     const models = (modelResult.data?.models ?? []) as ModelData[]
     return {
-      data: models.map((m) => ({
-        name: shortModel(m.model),
+      data: models.map((model) => ({
+        name: shortModel(model.model),
         size:
-          metric === 'effective' ? (m.effective_tokens ?? 0) : (m.tokens ?? 0),
+          metric === 'effective'
+            ? (model.effective_tokens ?? 0)
+            : (model.tokens ?? 0),
       })),
       isLoading: false,
       isError: false,
@@ -120,10 +122,13 @@ function useTreemapData(
       return { data: null, isLoading: false, isError: true }
     const items = (sessionsResult.data?.items ?? []) as SessionData[]
     return {
-      data: items.map((s) => ({
-        name: s.title ?? shortId(s.session_id),
-        size: metric === 'effective' ? s.effective_tokens : s.total_tokens,
-        sublabel: projectFolder(s.cwd),
+      data: items.map((session) => ({
+        name: session.title ?? shortId(session.session_id),
+        size:
+          metric === 'effective'
+            ? session.effective_tokens
+            : session.total_tokens,
+        sublabel: projectFolder(session.cwd),
       })),
       isLoading: false,
       isError: false,
@@ -136,9 +141,9 @@ function useTreemapData(
     return { data: null, isLoading: false, isError: true }
   const tools = (toolsResult.data?.tools ?? []) as ToolData[]
   return {
-    data: tools.map((t) => ({
-      name: shortenToolName(t.tool_name),
-      size: t.call_count,
+    data: tools.map((tool) => ({
+      name: shortenToolName(tool.tool_name),
+      size: tool.call_count,
     })),
     isLoading: false,
     isError: false,
@@ -160,8 +165,8 @@ interface CellProps {
 }
 
 function TreemapCell({
-  x = 0,
-  y = 0,
+  x: xPx = 0,
+  y: yPx = 0,
   width = 0,
   height = 0,
   index = 0,
@@ -178,8 +183,8 @@ function TreemapCell({
   return (
     <g>
       <rect
-        x={x}
-        y={y}
+        x={xPx}
+        y={yPx}
         width={width}
         height={height}
         rx={2}
@@ -193,8 +198,8 @@ function TreemapCell({
       />
       {showName && (
         <text
-          x={x + 8}
-          y={y + 14}
+          x={xPx + 8}
+          y={yPx + 14}
           style={{
             fontSize: 11,
             fill: 'white',
@@ -207,8 +212,8 @@ function TreemapCell({
       )}
       {showValue && value != null && formatValue && (
         <text
-          x={x + 8}
-          y={y + 28}
+          x={xPx + 8}
+          y={yPx + 28}
           style={{
             fontSize: 10,
             fill: 'rgba(255,255,255,0.75)',
@@ -268,7 +273,9 @@ export function NestedTreemapCard({
   const formatValue = (value: number): string =>
     isToolMode ? value.toLocaleString() : fmtTokens(value)
   const totalSize = items.reduce((sum, item) => sum + item.size, 0)
-  const topThree = [...items].sort((a, b) => b.size - a.size).slice(0, 3)
+  const topThree = [...items]
+    .sort((first, second) => second.size - first.size)
+    .slice(0, 3)
   const isProjectClickable = groupBy === 'project' && !!onSelectCwd
   let metricLabel: string
   if (isToolMode) metricLabel = 'call count'
@@ -315,7 +322,9 @@ export function NestedTreemapCard({
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Select
             value={groupBy}
-            onValueChange={(v: string): void => setGroupBy(v as GroupBy)}
+            onValueChange={(nextValue: string): void =>
+              setGroupBy(nextValue as GroupBy)
+            }
           >
             <SelectTrigger className="h-7 w-32 text-xs">
               <SelectValue />
@@ -332,7 +341,9 @@ export function NestedTreemapCard({
           {!isToolMode && (
             <Select
               value={metric}
-              onValueChange={(v: string): void => setMetric(v as Metric)}
+              onValueChange={(nextValue: string): void =>
+                setMetric(nextValue as Metric)
+              }
             >
               <SelectTrigger className="h-7 w-40 text-xs">
                 <SelectValue />

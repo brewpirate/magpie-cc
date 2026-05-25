@@ -66,14 +66,14 @@ export function ProjectCacheCard({
 
   const daily = (data?.daily ?? []) as CacheDailyRow[]
   const overall = data?.overall_hit_rate ?? 0
-  const totalCached = daily.reduce((sum, d) => sum + d.cache_read, 0)
+  const totalCached = daily.reduce((sum, row) => sum + row.cache_read, 0)
   const best =
     daily.length > 0
-      ? daily.reduce((max, d) => (d.hit_rate > max.hit_rate ? d : max))
+      ? daily.reduce((max, row) => (row.hit_rate > max.hit_rate ? row : max))
       : null
   const worst =
     daily.length > 0
-      ? daily.reduce((min, d) => (d.hit_rate < min.hit_rate ? d : min))
+      ? daily.reduce((min, row) => (row.hit_rate < min.hit_rate ? row : min))
       : null
 
   return (

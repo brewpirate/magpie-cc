@@ -27,14 +27,14 @@ import '@/css/terminal.css'
 
 export const Route = createFileRoute('/terminal')({
   component: TerminalPage,
-  validateSearch: (s: Record<string, unknown>) => ({
-    cmd: typeof s.cmd === 'string' ? s.cmd : undefined,
+  validateSearch: (search: Record<string, unknown>) => ({
+    cmd: typeof search.cmd === 'string' ? search.cmd : undefined,
   }),
 })
 
-function shellQuote(s: string): string {
+function shellQuote(text: string): string {
   // Single-quote and escape any embedded single quotes
-  return `'${s.replace(/'/g, "'\\''")}'`
+  return `'${text.replace(/'/g, "'\\''")}'`
 }
 
 /** Port the Bun dev server listens on for the dashboard SPA. */
@@ -610,9 +610,13 @@ function TerminalPage(): React.ReactElement {
               title={connState !== 'connected' ? '(picking will connect)' : ''}
             >
               <option value="">— pick a project —</option>
-              {projects.map((p) => (
-                <option key={p.cwd} value={p.cwd} title={p.cwd}>
-                  {shortCwd(p.cwd)} ({p.session_count})
+              {projects.map((project) => (
+                <option
+                  key={project.cwd}
+                  value={project.cwd}
+                  title={project.cwd}
+                >
+                  {shortCwd(project.cwd)} ({project.session_count})
                 </option>
               ))}
             </select>

@@ -21,9 +21,9 @@ const SORT_LABELS: Record<SortKey, string> = {
 // Project costs in this view can be sub-dollar; render with 4-decimal
 // precision below $1 so per-project breakdowns don't collapse to "$0.00".
 // Differs from the canonical `fmtCost` in lib/format.ts (2-decimal floor).
-function fmtCostPrecise(n: number): string {
-  if (n >= 1) return `$${n.toFixed(2)}`
-  return `$${n.toFixed(4)}`
+function fmtCostPrecise(value: number): string {
+  if (value >= 1) return `$${value.toFixed(2)}`
+  return `$${value.toFixed(4)}`
 }
 
 function ProjectRow({

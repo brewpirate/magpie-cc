@@ -168,15 +168,15 @@ const tokensSessionsQuery = hookFor<
 >({
   queryKey: 'tokensSessions',
   queryFn: (
-    q: TokensQuery,
+    query: TokensQuery,
     opts: { limit?: number; offset?: number; sort?: TokensSort } | undefined,
-  ) => api.tokensSessions(q, opts),
+  ) => api.tokensSessions(query, opts),
   staleTime: 60_000,
 })
 export const useTokensSessions = (
-  q: TokensQuery,
+  query: TokensQuery,
   opts?: { limit?: number; offset?: number; sort?: TokensSort },
-): ReturnType<typeof tokensSessionsQuery> => tokensSessionsQuery(q, opts)
+): ReturnType<typeof tokensSessionsQuery> => tokensSessionsQuery(query, opts)
 
 export const useTokensCacheLeverage = hookFor({
   queryKey: 'tokensCacheLeverage',

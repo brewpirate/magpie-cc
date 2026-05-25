@@ -74,10 +74,29 @@ jobs:
                the `/security-review` skill.
             5. Leave inline comments on specific lines via
                `mcp__github_inline_comment__create_inline_comment` for
-               concrete issues — not nitpicks already enforced by Biome.
-            6. Submit a single review verdict via `gh pr review`:
+               concrete issues — not nitpicks already enforced by Biome
+               at `warn`/`error`. The naming-gate advisory tier
+               (`info`-severity) is the EXCEPTION — see step 6.
+            6. **Nits from the naming-gate advisory tier.** Run:
+               ```
+               git fetch origin ${{ github.event.pull_request.base.ref }} --depth=1
+               changed=$(git diff --name-only origin/${{ github.event.pull_request.base.ref }}...HEAD -- 'packages/**/*.ts' 'packages/**/*.tsx')
+               [ -n "$changed" ] && bun x biome lint $changed --max-diagnostics=500 2>&1
+               ```
+               Parse the output for `severity: information` diagnostics
+               whose message starts with "Generic name". Cross-reference
+               with `gh pr diff` and keep ONLY hits on lines marked `+`
+               (added in this PR — ignore pre-existing sites). Surface
+               every remaining hit in a `### Nits` section of the review
+               body, one bullet per nit: `- file:line — <name> → consider
+               <suggestion>`. Do NOT post nits as inline comments. Do NOT
+               escalate to `request-changes` based on nits. Nits are
+               advisory; the PR author must acknowledge each one
+               (act on it OR reply explaining why not) per
+               `.claude/skills/pr-workflow/SKILL.md`.
+            7. Submit a single review verdict via `gh pr review`:
                - `gh pr review $PR_NUMBER --approve --body "..."` if
-                 there are no blocking issues.
+                 there are no blocking issues (nits alone do NOT block).
                - `gh pr review $PR_NUMBER --request-changes --body "..."`
                  if any rule violation, security concern, or correctness
                  bug is present.
@@ -89,10 +108,11 @@ jobs:
             - Do NOT comment on issues outside the diff.
             - Do NOT modify the PR branch.
             - Keep the verdict body short: one-line summary, then up to
-              five bullets covering the most important findings. No
-              filler, no diff recap.
+              five bullets covering the most important findings, then
+              the `### Nits` section if any apply. No filler, no diff
+              recap.
             - If the diff is whitespace- or comment-only, approve with a
-              one-line note.
+              one-line note (skip the nits step).
 
           claude_args: |
-            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr review:*)"
+            --allowedTools "Read,Grep,Glob,mcp__github_inline_comment__create_inline_comment,Bash(gh pr view:*),Bash(gh pr diff:*),Bash(gh pr review:*),Bash(git diff:*),Bash(git fetch:*),Bash(bun x biome lint:*)"

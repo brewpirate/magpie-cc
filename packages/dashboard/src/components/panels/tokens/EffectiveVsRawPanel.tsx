@@ -100,13 +100,14 @@ export function EffectiveVsRawPanel({
   if (isError) return <PanelError error={error} label="effective vs raw" />
   if (!data) return null
 
-  const chartData: ChartPoint[] = data.points.map((p) => {
-    const cacheRead = p.cache_read ?? 0
-    const effective = (p.input ?? 0) + (p.output ?? 0) + (p.cache_create ?? 0)
+  const chartData: ChartPoint[] = data.points.map((point) => {
+    const cacheRead = point.cache_read ?? 0
+    const effective =
+      (point.input ?? 0) + (point.output ?? 0) + (point.cache_create ?? 0)
     const total = effective + cacheRead
     const savingsPct = total > 0 ? (cacheRead / total) * 100 : 0
     return {
-      ts: fmtTs(p.ts, data.bucket),
+      ts: fmtTs(point.ts, data.bucket),
       effective,
       cache_read: cacheRead,
       total,
@@ -114,8 +115,14 @@ export function EffectiveVsRawPanel({
     }
   })
 
-  const totalEffective = chartData.reduce((sum, p) => sum + p.effective, 0)
-  const totalCacheRead = chartData.reduce((sum, p) => sum + p.cache_read, 0)
+  const totalEffective = chartData.reduce(
+    (sum, point) => sum + point.effective,
+    0,
+  )
+  const totalCacheRead = chartData.reduce(
+    (sum, point) => sum + point.cache_read,
+    0,
+  )
   const totalRaw = totalEffective + totalCacheRead
   const overallSavingsPct = totalRaw > 0 ? (totalCacheRead / totalRaw) * 100 : 0
   const leverage = totalEffective > 0 ? totalRaw / totalEffective : 0

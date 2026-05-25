@@ -267,9 +267,12 @@ const AGENT_TYPE_COLOR: Record<string, string> = {
   Plan: 'text-primary border-primary/30 bg-primary/5',
   Agent: 'text-primary border-primary/30 bg-primary/5',
 }
-function agentTypeClass(t: string | null): string {
-  if (!t) return 'text-muted-foreground border-border bg-muted'
-  return AGENT_TYPE_COLOR[t] ?? 'text-muted-foreground border-border bg-muted'
+function agentTypeClass(agentType: string | null): string {
+  if (!agentType) return 'text-muted-foreground border-border bg-muted'
+  return (
+    AGENT_TYPE_COLOR[agentType] ??
+    'text-muted-foreground border-border bg-muted'
+  )
 }
 
 function SubagentsSection({
@@ -326,7 +329,10 @@ function SubagentsSection({
     )
   }
 
-  const totalTokens = subagents.reduce((s, sa) => s + sa.total_tokens, 0)
+  const totalTokens = subagents.reduce(
+    (sum, subagent) => sum + subagent.total_tokens,
+    0,
+  )
 
   return (
     <div

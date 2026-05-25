@@ -64,7 +64,9 @@ function summariseByTool(rows: EditDecisionsByToolRow[]): PerToolSummary[] {
     entry.rate = entry.total > 0 ? entry.accepted / entry.total : 0
     map.set(row.tool_name, entry)
   }
-  return Array.from(map.values()).sort((a, b) => b.total - a.total)
+  return Array.from(map.values()).sort(
+    (first, second) => second.total - first.total,
+  )
 }
 
 export function EditAcceptanceCard({
@@ -112,7 +114,10 @@ export function EditAcceptanceCard({
   const perTool = summariseByTool(decisions?.by_tool ?? [])
   const days = RANGE_DAYS[range]
   const sparkSeries = misses ? densifyMissesSeries(misses.daily, days) : []
-  const sparkMax = sparkSeries.reduce((max, p) => Math.max(max, p.value), 0)
+  const sparkMax = sparkSeries.reduce(
+    (max, point) => Math.max(max, point.value),
+    0,
+  )
   const failureRate = misses?.failure_rate ?? null
   const failurePct = failureRate != null ? failureRate * 100 : null
   const showFailures =

@@ -87,7 +87,7 @@ function ChartContainer({
 function ChartStyle({ id, config }: { id: string; config: ChartConfig }): null {
   React.useEffect(() => {
     const colorConfig = Object.entries(config).filter(
-      ([, c]) => c.theme ?? c.color,
+      ([, entry]) => entry.theme ?? entry.color,
     )
     if (!colorConfig.length) return
 

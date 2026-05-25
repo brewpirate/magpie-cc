@@ -39,26 +39,26 @@ export function ToolSequenceCard({
       ) : (
         <div className="space-y-4">
           <div className="space-y-1">
-            {transitions.slice(0, 10).map((t) => (
+            {transitions.slice(0, 10).map((transition) => (
               <div
-                key={`${t.from}-${t.to}`}
+                key={`${transition.from}-${transition.to}`}
                 className="flex items-center gap-2 text-xs"
               >
                 <span className="w-40 shrink-0 truncate font-mono text-muted-foreground">
-                  {t.from}
+                  {transition.from}
                   <span className="text-muted-foreground">→</span>
-                  {t.to}
+                  {transition.to}
                 </span>
                 <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
                   <div
                     className="h-full rounded-full bg-primary"
                     style={{
-                      width: `${Math.round((t.count / maxCount) * 100)}%`,
+                      width: `${Math.round((transition.count / maxCount) * 100)}%`,
                     }}
                   />
                 </div>
                 <span className="w-12 shrink-0 text-right font-mono text-muted-foreground">
-                  {t.count.toLocaleString()}
+                  {transition.count.toLocaleString()}
                 </span>
               </div>
             ))}
@@ -69,16 +69,16 @@ export function ToolSequenceCard({
                 Thrashing sessions ({thrashing.length})
               </p>
               <div className="space-y-1">
-                {thrashing.slice(0, 5).map((s) => (
+                {thrashing.slice(0, 5).map((entry) => (
                   <div
-                    key={`${s.session_id}-${s.pair}`}
+                    key={`${entry.session_id}-${entry.pair}`}
                     className="flex items-center justify-between text-xs"
                   >
                     <span className="font-mono text-status-amber">
-                      {s.pair}
+                      {entry.pair}
                     </span>
                     <span className="font-mono text-muted-foreground">
-                      {shortId(s.session_id)} ×{s.cycles}
+                      {shortId(entry.session_id)} ×{entry.cycles}
                     </span>
                   </div>
                 ))}

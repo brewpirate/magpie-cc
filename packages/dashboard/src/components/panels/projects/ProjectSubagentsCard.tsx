@@ -23,8 +23,8 @@ export function ProjectSubagentsCard({
 
   const byType = (data?.by_type ?? []) as ProjectSubagentTypeRow[]
   const totalCount = data?.total_count ?? 0
-  const totalTokens = byType.reduce((sum, r) => sum + r.total_tokens, 0)
-  const maxCount = byType.reduce((max, r) => Math.max(max, r.count), 1)
+  const totalTokens = byType.reduce((sum, row) => sum + row.total_tokens, 0)
+  const maxCount = byType.reduce((max, row) => Math.max(max, row.count), 1)
   const top = byType[0]
 
   return (

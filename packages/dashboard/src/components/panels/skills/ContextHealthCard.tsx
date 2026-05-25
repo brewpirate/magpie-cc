@@ -11,8 +11,8 @@ export function ContextHealthCard(): React.ReactElement {
   const { data, isLoading } = useSkills()
   if (isLoading) return <SkeletonCard />
   const skills = data?.skills ?? []
-  const withDesc = skills.filter((s) => s.description).length
-  const withTrigger = skills.filter((s) => s.user_invocable).length
+  const withDesc = skills.filter((skill) => skill.description).length
+  const withTrigger = skills.filter((skill) => skill.user_invocable).length
   const pct =
     skills.length > 0 ? Math.round((withDesc / skills.length) * 100) : 0
   let pctBarColor = 'bg-status-red'

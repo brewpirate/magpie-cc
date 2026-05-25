@@ -34,8 +34,8 @@ export function SettingsDrawer({
   const [switchError, setSwitchError] = useState<string | null>(null)
 
   const accounts = accountsData?.accounts ?? []
-  const activeAccount = accounts.find((a) => a.isActive)
-  const otherAccounts = accounts.filter((a) => !a.isActive)
+  const activeAccount = accounts.find((account) => account.isActive)
+  const otherAccounts = accounts.filter((account) => !account.isActive)
 
   const displayName =
     identity?.name ??

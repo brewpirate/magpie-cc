@@ -30,7 +30,7 @@ function isToolUseBlock(block: unknown): block is ToolUseBlock {
 
 function countErrors(content: unknown): number {
   if (!Array.isArray(content)) return 0
-  let n = 0
+  let count = 0
   for (const block of content) {
     if (
       typeof block === 'object' &&
@@ -38,10 +38,10 @@ function countErrors(content: unknown): number {
       (block as { type?: unknown }).type === 'tool_result' &&
       (block as { is_error?: unknown }).is_error === true
     ) {
-      n++
+      count++
     }
   }
-  return n
+  return count
 }
 
 interface ComputeDiagnosticsOpts {

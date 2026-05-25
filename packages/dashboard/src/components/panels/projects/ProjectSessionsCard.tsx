@@ -63,8 +63,10 @@ export function ProjectSessionsCard({
   const totalPages = Math.ceil(total / SESSIONS_PER_PAGE)
   const top =
     sessions.length > 0
-      ? sessions.reduce((max, s) =>
-          (s.effective_tokens ?? 0) > (max.effective_tokens ?? 0) ? s : max,
+      ? sessions.reduce((max, session) =>
+          (session.effective_tokens ?? 0) > (max.effective_tokens ?? 0)
+            ? session
+            : max,
         )
       : null
 
@@ -187,7 +189,7 @@ export function ProjectSessionsCard({
                 <button
                   type="button"
                   disabled={page === 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  onClick={() => setPage((page) => Math.max(1, page - 1))}
                   className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
                 >
                   <ChevronUp size={10} className="rotate-[-90deg]" /> prev
@@ -195,7 +197,9 @@ export function ProjectSessionsCard({
                 <button
                   type="button"
                   disabled={page >= totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                  onClick={() =>
+                    setPage((page) => Math.min(totalPages, page + 1))
+                  }
                   className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
                 >
                   next <ChevronDown size={10} className="rotate-[-90deg]" />
