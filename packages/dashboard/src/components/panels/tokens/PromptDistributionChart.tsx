@@ -32,9 +32,9 @@ interface ChartBucket {
   contains_p95: boolean
 }
 
-function fmtBin(lo: number, hi: number): string {
-  if (hi < 0) return `${fmtTokens(lo)}+`
-  return `${fmtTokens(lo)}–${fmtTokens(hi)}`
+function fmtBin(lowerEdge: number, upperEdge: number): string {
+  if (upperEdge < 0) return `${fmtTokens(lowerEdge)}+`
+  return `${fmtTokens(lowerEdge)}–${fmtTokens(upperEdge)}`
 }
 
 function bucketContains(value: number | null, row: HistogramRow): boolean {

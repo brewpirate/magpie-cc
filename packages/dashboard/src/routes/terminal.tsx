@@ -257,7 +257,7 @@ function TabStrip(props: {
 function TerminalPage(): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null)
   const wsRef = useRef<WebSocket | null>(null)
-  const { cmd } = Route.useSearch()
+  const { cmd: command } = Route.useSearch()
   const [tabs, setTabs] = useState<TerminalTab[]>(loadTabs)
   const [activeTabId, setActiveTabId] = useState<string>(() =>
     loadActiveTabId(tabs),
@@ -275,7 +275,7 @@ function TerminalPage(): React.ReactElement {
     { open: false },
   )
   const termRef = useRef<Terminal | null>(null)
-  const pendingCmdRef = useRef<string | undefined>(cmd)
+  const pendingCmdRef = useRef<string | undefined>(command)
   const totpRef = useRef<string | null>(null)
 
   // Persist tabs + active selection. Cheap synchronous writes; no debounce
@@ -372,8 +372,8 @@ function TerminalPage(): React.ReactElement {
   // ──── xterm mount — re-runs when the active tab's PTY id changes so each
   //       tab gets a fresh Terminal seeded by its own server buffer replay.
   useEffect(() => {
-    const el = containerRef.current
-    if (!el) return
+    const element = containerRef.current
+    if (!element) return
 
     const term = new Terminal({
       cursorBlink: true,
@@ -395,15 +395,15 @@ function TerminalPage(): React.ReactElement {
     const clipboard = new ClipboardAddon()
     term.loadAddon(fit)
     term.loadAddon(clipboard)
-    term.open(el)
-    el.classList.add('xterm-host')
+    term.open(element)
+    element.classList.add('xterm-host')
 
     // Deferred + idempotent fit: rAF breaks the ResizeObserver feedback loop
     // (fit→term.resize→container reflow→observer), and proposeDimensions lets
     // us skip no-op resizes that still trigger viewport refreshes.
     let rafId = 0
     const safeFit = (): void => {
-      if (el.clientWidth === 0 || el.clientHeight === 0) return
+      if (element.clientWidth === 0 || element.clientHeight === 0) return
       try {
         const proposed = fit.proposeDimensions()
         if (!proposed) return
@@ -417,7 +417,7 @@ function TerminalPage(): React.ReactElement {
       cancelAnimationFrame(rafId)
       rafId = requestAnimationFrame(safeFit)
     })
-    resizeObserver.observe(el)
+    resizeObserver.observe(element)
 
     // Welcome text references the active tab's short sid; this is also what
     // keeps `activeTab.sid` a real (used) dep so the effect re-runs on switch.
@@ -471,11 +471,11 @@ function TerminalPage(): React.ReactElement {
       }
     })
 
-    ws.addEventListener('message', (ev) => {
+    ws.addEventListener('message', (event) => {
       const data =
-        typeof ev.data === 'string'
-          ? ev.data
-          : new TextDecoder().decode(new Uint8Array(ev.data as ArrayBuffer))
+        typeof event.data === 'string'
+          ? event.data
+          : new TextDecoder().decode(new Uint8Array(event.data as ArrayBuffer))
       term.write(data)
     })
 
@@ -483,7 +483,7 @@ function TerminalPage(): React.ReactElement {
     ws.addEventListener('open', () => {
       everOpened = true
     })
-    ws.addEventListener('close', (ev) => {
+    ws.addEventListener('close', (event) => {
       if (!everOpened && authRequired) {
         setShouldConnect(false)
         setConnState('idle')
@@ -491,7 +491,7 @@ function TerminalPage(): React.ReactElement {
       } else {
         setConnState('disconnected')
         term.write(
-          `\r\n\x1b[2;37m[disconnected: ${ev.reason || ev.code}]\x1b[0m\r\n`,
+          `\r\n\x1b[2;37m[disconnected: ${event.reason || event.code}]\x1b[0m\r\n`,
         )
       }
       wsRef.current = null

@@ -85,10 +85,10 @@ export function ProductivityCard({
   const totals = response?.totals ?? {}
   const rows = response?.daily ?? []
   const commits = totals['claude_code.commit.count'] ?? 0
-  const prs = totals['claude_code.pull_request.count'] ?? 0
+  const pullRequests = totals['claude_code.pull_request.count'] ?? 0
   const lines = totals['claude_code.lines_of_code.count'] ?? 0
   const linesPerCommit = commits > 0 ? Math.round(lines / commits) : null
-  const allZero = commits === 0 && prs === 0 && lines === 0
+  const allZero = commits === 0 && pullRequests === 0 && lines === 0
   if (allZero) {
     return (
       <Card className="flex h-full flex-col">
@@ -110,7 +110,7 @@ export function ProductivityCard({
           <div>
             <CardTitle>Productivity</CardTitle>
             <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              {commits} commits · {prs} PRs
+              {commits} commits · {pullRequests} PRs
             </p>
           </div>
           <div className="text-right">

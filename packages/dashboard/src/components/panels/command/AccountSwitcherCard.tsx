@@ -17,9 +17,9 @@ import {
 import type { ClaudeAccount } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 
-function relTime(ts: string | null): string | null {
-  if (!ts) return null
-  const elapsed = Date.now() - new Date(ts).getTime()
+function relTime(timestamp: string | null): string | null {
+  if (!timestamp) return null
+  const elapsed = Date.now() - new Date(timestamp).getTime()
   if (elapsed < 60_000) return 'just now'
   if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)}m ago`
   if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)}h ago`

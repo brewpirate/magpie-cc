@@ -20,8 +20,8 @@ export function computeTokenTiers(events: readonly SessionEvent[]): {
   p95: number
 } {
   const costs: number[] = []
-  for (const ev of events) {
-    const usage = ev.message?.usage
+  for (const event of events) {
+    const usage = event.message?.usage
     if (!usage) continue
     // Approximate "billable" cost — input + output + cache_create. cache_read
     // is 10% in pricing so we don't include it here.
@@ -54,13 +54,13 @@ export function ConversationPane({
   const tiersRef = useRef({ p50: 0, p75: 0, p95: 0 })
   const tiers = useMemo(() => {
     const fresh = computeTokenTiers(events)
-    const prev = tiersRef.current
+    const previousTiers = tiersRef.current
     if (
-      fresh.p50 === prev.p50 &&
-      fresh.p75 === prev.p75 &&
-      fresh.p95 === prev.p95
+      fresh.p50 === previousTiers.p50 &&
+      fresh.p75 === previousTiers.p75 &&
+      fresh.p95 === previousTiers.p95
     ) {
-      return prev
+      return previousTiers
     }
     tiersRef.current = fresh
     return fresh
@@ -99,10 +99,10 @@ export function ConversationPane({
   }, [unseenCount])
 
   useEffect(() => {
-    const prev = prevLenRef.current
+    const previousLength = prevLenRef.current
     const next = events.length
-    if (next > prev && prev > 0) {
-      const delta = next - prev
+    if (next > previousLength && previousLength > 0) {
+      const delta = next - previousLength
       if (isAtBottomRef.current) {
         requestAnimationFrame(() => {
           virtualizer.scrollToIndex(events.length - 1, {

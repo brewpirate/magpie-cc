@@ -181,9 +181,10 @@ function KeyValueEditor({
 
   function update(next: KVEntry[]): void {
     setRows(next)
-    const obj: Record<string, string> = {}
-    for (const row of next) if (row.key.trim()) obj[row.key.trim()] = row.value
-    onChange(obj)
+    const mapping: Record<string, string> = {}
+    for (const row of next)
+      if (row.key.trim()) mapping[row.key.trim()] = row.value
+    onChange(mapping)
   }
 
   return (
@@ -1113,9 +1114,9 @@ function BackupsCard({
     }
   }
 
-  function formatTs(ts: string): string {
+  function formatTs(timestamp: string): string {
     try {
-      return new Date(ts).toLocaleString(undefined, {
+      return new Date(timestamp).toLocaleString(undefined, {
         month: 'short',
         day: 'numeric',
         year: 'numeric',
@@ -1124,7 +1125,7 @@ function BackupsCard({
         second: '2-digit',
       })
     } catch {
-      return ts
+      return timestamp
     }
   }
 

@@ -108,14 +108,14 @@ export function findAutocompactDrops(
 ): AutocompactDrop[] {
   const drops: AutocompactDrop[] = []
   for (let i = 1; i < series.length; i++) {
-    const prev = series[i - 1].total
-    const curr = series[i].total
-    const dropAmount = prev - curr
+    const previousTotal = series[i - 1].total
+    const current = series[i].total
+    const dropAmount = previousTotal - current
     if (
       dropAmount >= COMPACTION_MIN_DROP_TOKENS &&
-      dropAmount >= prev * COMPACTION_MIN_DROP_FRACTION
+      dropAmount >= previousTotal * COMPACTION_MIN_DROP_FRACTION
     ) {
-      drops.push({ peakBefore: prev })
+      drops.push({ peakBefore: previousTotal })
     }
   }
   return drops
@@ -245,7 +245,7 @@ function computeContextStats(
   if (sessionModelId != null && sessionModelId.length > 0) {
     observedModelIds.add(sessionModelId)
   }
-  let idx = 0
+  let index = 0
   for (const event of events) {
     const eventModel = (event.message as { model?: string } | undefined)?.model
     if (typeof eventModel === 'string' && eventModel.length > 0) {
@@ -258,8 +258,8 @@ function computeContextStats(
       (usage.cache_read_input_tokens ?? 0) +
       (usage.cache_creation_input_tokens ?? 0)
     if (total > peakUsedTokens) peakUsedTokens = total
-    growthSeries.push({ idx, total })
-    idx++
+    growthSeries.push({ idx: index, total })
+    index++
   }
 
   const { window: contextWindowTokens, reason: detectionReason } =
@@ -374,7 +374,7 @@ export function ContextWindowCard({
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
-        <div className="relative mx-auto h-[180px] w-[180px] md:mx-0">
+        <div className="relative mx-auto h-45 w-45 md:mx-0">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
               <Pie
