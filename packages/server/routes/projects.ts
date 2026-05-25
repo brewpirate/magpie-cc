@@ -1,14 +1,16 @@
 import type { Database } from 'bun:sqlite'
+import { createHash } from 'node:crypto'
+import { join, sep as pathSeparator, resolve } from 'node:path'
 import {
   ensureDir,
   exists,
   globFiles,
+  readFile,
   renameFileSync,
   unlink,
+  writeFile,
 } from '@helios/core/fs'
 import { OpenAPIHono } from '@hono/zod-openapi'
-import { createHash } from 'node:crypto'
-import { join, resolve, sep as pathSeparator } from 'node:path'
 import { z } from 'zod'
 import { config } from '../config'
 import { dateFilterFor, type Range } from '../lib/daybucket'
@@ -110,7 +112,7 @@ async function regenerateMemoryIndex(memoryDir: string): Promise<void> {
 
   const lines = await Promise.all(
     activeFiles.map(async (file) => {
-      const content = await Bun.file(join(memoryDir, file)).text()
+      const content = await readFile(join(memoryDir, file))
       const { name, description } = parseMemoryFrontmatter(content)
       const displayName = name || file
       return `- [${displayName}](${file})${description ? ` — ${description}` : ''}`
@@ -123,7 +125,7 @@ async function regenerateMemoryIndex(memoryDir: string): Promise<void> {
       : `# Memory Index\n\n_(no active memories)_\n`
 
   const tmpPath = join(memoryDir, 'MEMORY.md.tmp')
-  await Bun.write(tmpPath, index)
+  await writeFile(tmpPath, index)
   renameFileSync(tmpPath, join(memoryDir, 'MEMORY.md'))
 }
 
@@ -841,7 +843,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
       }
       return Promise.all(
         files.map(async (file) => {
-          const content = await Bun.file(join(directory, file)).text()
+          const content = await readFile(join(directory, file))
           const { name, description, type } = parseMemoryFrontmatter(content)
           return { filename: file, name, description, type, enabled }
         }),
@@ -882,7 +884,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     const indexPath = join(memoryDir, 'MEMORY.md')
     const indexedFiles = new Set<string>()
     if (await exists(indexPath)) {
-      const content = await Bun.file(indexPath).text()
+      const content = await readFile(indexPath)
       for (const match of content.matchAll(/\[.*?\]\(([^)]+\.md)\)/g)) {
         if (match[1]) indexedFiles.add(match[1])
       }
@@ -942,10 +944,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
     let content: string
     let enabled: boolean
     if (await exists(activePath)) {
-      content = await Bun.file(activePath).text()
+      content = await readFile(activePath)
       enabled = true
     } else if (await exists(backupPath)) {
-      content = await Bun.file(backupPath).text()
+      content = await readFile(backupPath)
       enabled = false
     } else {
       return context.json({ error: 'memory file not found' }, 404)
@@ -992,7 +994,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
       body: bodyText,
     })
 
-    await Bun.write(tmpPath, fileContent)
+    await writeFile(tmpPath, fileContent)
     renameFileSync(tmpPath, filePath)
     await regenerateMemoryIndex(memoryDir)
 
@@ -1033,7 +1035,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'memory file not found' }, 404)
     }
 
-    const existing = await Bun.file(filePath).text()
+    const existing = await readFile(filePath)
     const current = parseMemoryFrontmatter(existing)
     const currentBody = parseMemoryBody(existing)
 
@@ -1052,7 +1054,7 @@ export function projectsRouter(db: Database): OpenAPIHono {
     })
 
     const tmpPath = `${filePath}.tmp`
-    await Bun.write(tmpPath, fileContent)
+    await writeFile(tmpPath, fileContent)
     renameFileSync(tmpPath, filePath)
 
     // Only regenerate index when updating an active file (name/description may have changed)

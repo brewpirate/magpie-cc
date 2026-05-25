@@ -11,20 +11,25 @@
  *   same-day fallback). See lib/diary_links.ts for the matching algorithm.
  */
 
-import { Glob } from 'bun'
 import type { Database } from 'bun:sqlite'
+import { join, sep as pathSep, resolve } from 'node:path'
 import { ErrorSchema } from '@helios/core'
 import {
   appendFileSync,
   ensureDir,
+  exists,
+  fileSize,
+  globFiles,
   readBytesRangeSync,
+  readFile,
+  spawnSubprocess,
+  stat,
   statSync,
+  whichBinary,
 } from '@helios/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { type ChildProcess, spawn } from 'node:child_process'
-import { join, sep as pathSep, resolve } from 'node:path'
-import { resolveEntry } from '../lib/diary_links'
 import { config } from '../config'
+import { resolveEntry } from '../lib/diary_links'
 
 // Reused decoder for byte-range → UTF-8 conversion in readTailBytes.
 const utf8Decoder = new TextDecoder()
@@ -90,38 +95,36 @@ function parseEditor(
 }
 
 /**
- * Spawn a process and resolve only when Node confirms the binary exec'd.
- * The standard `spawn` failure mode is asynchronous — a missing binary fires
- * the `error` event after the function returns, so a sync try/catch around
- * spawn() is dead code on the unhappy path. We gate success on the `spawn`
- * event (emitted after exec succeeds) and treat `error` as the cue to fall
- * through to the next launcher.
+ * Spawn a detached process and return whether it launched. Bun.spawn surfaces
+ * exec failures asynchronously (via the returned subprocess's `exited`
+ * promise), so to gate the xdg-open/open/Start-Process fallback chain on
+ * "did this launcher actually exist?" we check {@link whichBinary} first —
+ * a synchronous PATH lookup — and only then spawn.
+ *
+ * **Caveat**: post-`whichBinary` exec failures (EACCES, ENOENT race,
+ * kernel resource limits) surface via the subprocess's `exited` promise,
+ * NOT synchronously. We `unref()` and forget the subprocess, so we don't
+ * await `exited`. Result: if the binary is on PATH but can't exec, this
+ * function returns `true` and the fallback chain stops, but no editor
+ * opens. The `try/catch` only fires on Bun.spawn argument-validation
+ * errors (empty args array, etc.); it does NOT catch exec failures.
+ *
+ * For dev-machine system binaries (xdg-open, open, vim) this race is
+ * extremely unlikely. If a tighter guarantee is ever needed, await
+ * `child.exited` with a short timeout before returning `true`.
  */
-function trySpawnDetached(command: string, args: string[]): Promise<boolean> {
-  return new Promise((settle) => {
-    let resolved = false
-    let child: ChildProcess
-    try {
-      child = spawn(command, args, { detached: true, stdio: 'ignore' })
-    } catch {
-      // spawn() does throw synchronously for some bad-arg cases (non-string cmd, etc.)
-      settle(false)
-      return
-    }
-    child.once('error', () => {
-      if (!resolved) {
-        resolved = true
-        settle(false)
-      }
+function trySpawnDetached(command: string, args: string[]): boolean {
+  const resolvedPath = whichBinary(command)
+  if (!resolvedPath) return false
+  try {
+    const child = spawnSubprocess([resolvedPath, ...args], {
+      stdio: ['ignore', 'ignore', 'ignore'],
     })
-    child.once('spawn', () => {
-      if (!resolved) {
-        resolved = true
-        child.unref()
-        settle(true)
-      }
-    })
-  })
+    child.unref()
+    return true
+  } catch {
+    return false
+  }
 }
 
 function todayDateLocal(): string {
@@ -329,25 +332,27 @@ export function diaryRouter(db: Database): OpenAPIHono {
       // the scan below will catch that and we'll return an empty list.
     })
     const entries: z.infer<typeof EntrySummary>[] = []
-    // `Bun.Glob('*.md').scan(dir)` is the Bun-native replacement for
+    // `globFiles(dir, '*.md')` is the facade replacement for
     // `readdirSync(dir)` filtered to `.md` extensions. Returns names
     // relative to `dir`.
-    const glob = new Glob('*.md')
     try {
-      for await (const name of glob.scan(diaryDir())) {
+      for await (const name of globFiles(diaryDir(), '*.md')) {
         const dateMatch = name.match(/^(\d{4}-\d{2}-\d{2})\.md$/)
         if (!dateMatch?.[1]) continue
         const date = dateMatch[1]
         const fullPath = join(diaryDir(), name)
-        const file = Bun.file(fullPath)
         try {
-          const content = await file.text()
+          const [content, fileStat] = await Promise.all([
+            readFile(fullPath),
+            stat(fullPath),
+          ])
+          if (!fileStat) continue
           entries.push({
             date,
             entry_count: countEntries(content),
             preview: previewSnippet(content),
-            size_bytes: file.size,
-            modified_at: new Date(file.lastModified).toISOString(),
+            size_bytes: fileStat.size,
+            modified_at: new Date(fileStat.mtimeMs).toISOString(),
           })
         } catch {
           // Skip unreadable files silently
@@ -364,13 +369,12 @@ export function diaryRouter(db: Database): OpenAPIHono {
     const { date } = context.req.valid('param')
     const path = safeFilePath(date)
     if (!path) return context.json({ error: 'invalid date' }, 400)
-    const file = Bun.file(path)
-    if (!(await file.exists())) {
+    if (!(await exists(path))) {
       return context.json({ error: 'no entry for that date' }, 404)
     }
     let content: string
     try {
-      content = await file.text()
+      content = await readFile(path)
     } catch {
       // Race or permission error after the `.exists()` check — same
       // user-facing response as a missing file. NB: this is a subtle
@@ -390,13 +394,16 @@ export function diaryRouter(db: Database): OpenAPIHono {
     } catch {
       // Linking failure must not block returning the content itself.
     }
+    const fileStat = await stat(path)
+    const sizeBytes = fileStat?.size ?? 0
+    const modifiedMs = fileStat?.mtimeMs ?? 0
     return context.json(
       {
         date,
         content,
         entry_count: countEntries(content),
-        size_bytes: file.size,
-        modified_at: new Date(file.lastModified).toISOString(),
+        size_bytes: sizeBytes,
+        modified_at: new Date(modifiedMs).toISOString(),
         preamble,
         blocks,
       },
@@ -418,7 +425,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
     // between the check and the append, we'll re-create it WITHOUT the
     // `# YYYY-MM-DD` header. Self-healing — the next entry that day fixes
     // the header. Acceptable for personal-diary semantics.
-    const isNewFile = !(await Bun.file(path).exists())
+    const isNewFile = !(await exists(path))
     let prefix = ''
     if (isNewFile) {
       prefix = `# ${date}\n\n`
@@ -439,7 +446,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
     // size_bytes is the new total file size, returned so a caller can detect
     // future writes. NOT a byte offset to the appended block — that would
     // require recording size before the write.
-    const sizeBytes = Bun.file(path).size
+    const sizeBytes = await fileSize(path)
     return context.json({ date, time, size_bytes: sizeBytes }, 200)
   })
 
@@ -447,7 +454,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
     const { date } = context.req.valid('json')
     const path = safeFilePath(date)
     if (!path) return context.json({ error: 'invalid date' }, 400)
-    if (!(await Bun.file(path).exists()))
+    if (!(await exists(path)))
       return context.json({ error: 'no file for that date' }, 404)
 
     // Build an ordered list of launcher attempts. Each entry has the binary
@@ -471,7 +478,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
     launchers.push({ cmd: 'vim', preArgs: [] })
 
     for (const { cmd: command, preArgs } of launchers) {
-      const ok = await trySpawnDetached(command, [...preArgs, path])
+      const ok = trySpawnDetached(command, [...preArgs, path])
       if (ok) return context.json({ ok: true, launcher: command }, 200)
     }
     return context.json(

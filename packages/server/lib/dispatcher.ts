@@ -1,13 +1,19 @@
 import type { Database } from 'bun:sqlite'
+import { join } from 'node:path'
 import { createLogger, errorMessage, OpsTaskRowSchema } from '@helios/core'
 import {
   appendFileSync,
   ensureDirSync,
   existsSync,
+  fileSink,
   readFileSync,
+  spawnSubprocess,
+  type SpawnSubprocessOptions,
+  type Subprocess,
+  unlink,
+  writeFile,
   writeFileSync,
 } from '@helios/core/fs'
-import { join } from 'node:path'
 import { z } from 'zod'
 import { defineQuery, execWrite } from 'zqlite'
 import { config } from '../config'
@@ -24,8 +30,8 @@ const KILL_GRACE_PERIOD_MS = 3000
  */
 export interface CreateDispatcherOpts {
   db: Database
-  /** Injectable for tests; defaults to global `Bun.spawn`. */
-  spawnProcess?: typeof Bun.spawn
+  /** Injectable for tests; defaults to the facade's `spawnSubprocess`. */
+  spawnProcess?: (args: string[], opts?: SpawnSubprocessOptions) => Subprocess
   /** Override the `.tmp` root. Defaults to `join(process.cwd(), '.tmp')`. */
   tmpDir?: string
   /** Concurrency cap. Defaults to `config.maxConcurrent` (`CC_MAX_CONCURRENT` env, default 3). */
@@ -48,7 +54,7 @@ export interface Dispatcher {
 }
 
 interface RunningTask {
-  proc: ReturnType<typeof Bun.spawn>
+  proc: Subprocess
   sessionId: string | null
   fenceDepth: number // tracks ``` nesting for heartbeat fence-awareness
 }
@@ -60,13 +66,13 @@ interface RunningTask {
  * fixture instance alongside a real one.
  *
  * @param opts.db - SQLite connection used for status updates and lookups
- * @param opts.spawnProcess - Replaces `Bun.spawn` for tests; defaults to the global
+ * @param opts.spawnProcess - Replaces `spawnSubprocess` for tests; defaults to the facade
  * @param opts.tmpDir - Overrides the `.tmp` root for PID/log/queue files
  * @param opts.maxConcurrent - Concurrency cap; falls back to `CC_MAX_CONCURRENT` env or 3
  */
 export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
   const { db } = opts
-  const spawnProcess = opts.spawnProcess ?? Bun.spawn
+  const spawnProcess = opts.spawnProcess ?? spawnSubprocess
   const tmpDir = opts.tmpDir ?? join(process.cwd(), '.tmp')
   const maxConcurrent = opts.maxConcurrent ?? config.maxConcurrent
 
@@ -74,8 +80,8 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
   const logsDir = join(tmpDir, 'logs')
   const queueDir = join(tmpDir, 'queue')
 
-  // One-time setup: ensure the three directories exist so that Bun.file(...)
-  // used as Bun.spawn's stderr target has a parent at open time.
+  // One-time setup: ensure the three directories exist so that the
+  // {@link fileSink} used as the stderr target has a parent at open time.
   for (const directory of [pidsDir, logsDir, queueDir]) ensureDirSync(directory)
 
   const running = new Map<string, RunningTask>() // taskId → RunningTask
@@ -114,10 +120,10 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
       cwd: task.cwd ?? process.cwd(),
       stdin: 'pipe',
       stdout: 'pipe',
-      stderr: Bun.file(logFile(taskId)),
+      stderr: fileSink(logFile(taskId)),
     })
 
-    Bun.write(pidFile(taskId), String(proc.pid)).catch(() => {})
+    writeFile(pidFile(taskId), String(proc.pid)).catch(() => {})
 
     const entry: RunningTask = { proc, sessionId: null, fenceDepth: 0 }
     running.set(taskId, entry)
@@ -224,11 +230,9 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
       return
     }
 
-    Bun.file(pidFile(taskId))
-      .delete()
-      .catch(() => {
-        /* already gone */
-      })
+    unlink(pidFile(taskId)).catch(() => {
+      /* already gone */
+    })
 
     const succeeded = code === 0
     if (succeeded) {
@@ -308,11 +312,9 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     }, KILL_GRACE_PERIOD_MS)
 
     running.delete(taskId)
-    Bun.file(pidFile(taskId))
-      .delete()
-      .catch(() => {
-        /* ignore */
-      })
+    unlink(pidFile(taskId)).catch(() => {
+      /* ignore */
+    })
 
     execWrite(db, () => {
       db.prepare(

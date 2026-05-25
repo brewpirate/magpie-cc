@@ -92,7 +92,91 @@ import {
   mkdir,
   readdir,
 } from 'node:fs/promises'
-import { Glob } from 'bun'
+import { type BunFile, Glob } from 'bun'
+
+/**
+ * Opaque handle that satisfies `Bun.spawn`'s `stdin`/`stdout`/`stderr`
+ * stream-sink contract. Today this is a `BunFile`; on a runtime swap
+ * (Bun → Deno → Node) this type alias gets re-pointed in this file
+ * and every caller continues to compile unchanged — that's the seam.
+ *
+ * Re-exported from `'bun'` so consumers don't reach past the facade.
+ */
+export type FsSink = BunFile
+
+/**
+ * Subprocess handle returned by {@link spawnSubprocess}. Re-exported from
+ * Bun so callers don't reach past the facade. On a runtime swap this type
+ * alias re-points and call sites recompile unchanged.
+ */
+export type Subprocess = ReturnType<typeof Bun.spawn>
+
+/**
+ * Options accepted by {@link spawnSubprocess}. Re-exported from Bun so
+ * callers don't reach past the facade — see the {@link Subprocess} note
+ * for the seam rationale.
+ */
+export type SpawnSubprocessOptions = Parameters<typeof Bun.spawn>[1]
+
+/**
+ * Create a file-shaped stream sink suitable for redirecting a spawned
+ * subprocess's stdout/stderr into. The returned handle has the shape
+ * `Bun.spawn` expects today; future runtime swaps adapt the impl
+ * here so callers never touch `Bun.file` directly.
+ *
+ * The path is opened lazily by the consuming subprocess — no I/O
+ * happens at the call site. Errors (permission, ENOENT on the parent
+ * dir, etc.) surface when the subprocess actually writes.
+ *
+ * Note: `Bun.file()` is also the underlying primitive for reads
+ * (`readFile`, `readBytes`, …) but those return values, not stream
+ * sinks. `fileSink` is the *only* op in this module that's intended
+ * to flow into `Bun.spawn`-shaped consumers.
+ */
+export function fileSink(path: string): FsSink {
+  return Bun.file(path)
+}
+
+/**
+ * Spawn a subprocess. Wraps `Bun.spawn` so callers don't import it
+ * directly — same seam principle as the file primitives. On a runtime
+ * swap (Bun → Deno → Node), only this function's body and the
+ * {@link Subprocess} / {@link SpawnSubprocessOptions} type aliases
+ * change; callers recompile unchanged.
+ *
+ * Use cases supported today via Bun.spawn's options shape:
+ * - Managed pipeline subprocesses (`stdin: 'pipe'`, `stdout: 'pipe'`,
+ *   `stderr` = a {@link FsSink} from {@link fileSink}).
+ * - Detached fire-and-forget launches (`stdio: ['ignore','ignore','ignore']`
+ *   followed by `subprocess.unref()`).
+ *
+ * Argument-validation failures (empty args array, etc.) throw
+ * synchronously. exec failures (binary doesn't exist on PATH) surface
+ * asynchronously via the returned subprocess's `exited` promise — pair
+ * with {@link whichBinary} when the existence of the binary needs to
+ * gate further work synchronously (e.g., the diary's xdg-open/open
+ * fallback chain).
+ */
+export function spawnSubprocess(
+  args: string[],
+  opts?: SpawnSubprocessOptions,
+): Subprocess {
+  return Bun.spawn(args, opts)
+}
+
+/**
+ * Resolve a command name to its absolute path on `PATH`, or `null` if
+ * the binary isn't found. Wraps `Bun.which` so callers don't reach
+ * past the facade.
+ *
+ * Used to gate the fallback chain in detached-launch flows where
+ * "did the binary exec succeed?" needs a synchronous answer (Bun.spawn
+ * itself surfaces exec failures asynchronously, so checking PATH
+ * presence first is the synchronous signal).
+ */
+export function whichBinary(command: string): string | null {
+  return Bun.which(command)
+}
 
 /**
  * Read a UTF-8 text file. Throws if the file doesn't exist; callers

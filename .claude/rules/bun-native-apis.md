@@ -100,9 +100,16 @@ Anything filesystem-related. Read the facade module header at
 - `node:path` — Bun has no native replacement; `resolve`, `join`,
   `basename`, `dirname`, `relative` are all fine
 - `node:os` — `homedir`, `tmpdir`, etc.
-- `node:child_process` — for subprocess primitives the facade doesn't
-  cover
-- Tests — `node:fs` is fine for test setup (e.g. `chmodSync` to test
-  EACCES paths); production rule does not apply to `packages/*/tests/`
+- Tests — `node:fs` and `node:child_process` are fine for test setup
+  (e.g. `chmodSync` to test EACCES paths, ad-hoc `spawn` for fixtures);
+  production rule does not apply to `packages/*/tests/`
 - Build scripts — `dashboard/scripts/build*.ts` may use `node:fs/promises`
   for build-output operations
+
+**Removed from this allowlist** (now covered by the facade):
+
+- `node:child_process` — production code uses `spawnSubprocess` /
+  `whichBinary` from `@helios/core/fs`. The previous carve-out is
+  obsolete; flag direct `node:child_process` imports in lib/route
+  code in review. (A GritQL gate analogous to `bun-file-facade.grit`
+  is a tracked follow-up.)

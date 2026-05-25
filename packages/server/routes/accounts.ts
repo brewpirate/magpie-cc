@@ -1,7 +1,15 @@
-import { createLogger, ErrorSchema, errorMessage } from '@helios/core'
-import { chmodFile, ensureDir } from '@helios/core/fs'
-import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { join } from 'node:path'
+import { createLogger, ErrorSchema, errorMessage } from '@helios/core'
+import {
+  chmodFile,
+  ensureDir,
+  exists,
+  lastModifiedMs,
+  readFile,
+  unlink,
+  writeFile,
+} from '@helios/core/fs'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { config } from '../config'
 
 const logger = createLogger('accounts')
@@ -308,9 +316,9 @@ export function accountsRouter(): OpenAPIHono {
     }
     try {
       // Read identity from ~/.claude.json oauthAccount — no API call needed.
-      const claudeJsonFile = Bun.file(claudeJsonPath())
-      const claudeJsonRaw = (await claudeJsonFile.exists())
-        ? await claudeJsonFile.text()
+      const claudeJsonFilePath = claudeJsonPath()
+      const claudeJsonRaw = (await exists(claudeJsonFilePath))
+        ? await readFile(claudeJsonFilePath)
         : null
       if (!claudeJsonRaw) return context.json(notVerified, 200)
 
@@ -342,21 +350,19 @@ export function accountsRouter(): OpenAPIHono {
 
   app.openapi(getAccounts, async (context) => {
     const directory = switchDir()
-    const accountsFile = Bun.file(join(directory, 'accounts.json'))
-    const activeFile = Bun.file(join(directory, 'active'))
+    const accountsPath = join(directory, 'accounts.json')
+    const activePath = join(directory, 'active')
     // `.catch(() => null)` guards a TOCTOU race where the file is deleted
-    // between `.exists()` and `.text()`. The original `fs.readFile(...).catch(() => null)`
-    // collapsed both branches; the two-call Bun pattern needs the explicit
+    // between `exists()` and `readFile()`. The original `fs.readFile(...).catch(() => null)`
+    // collapsed both branches; the two-call facade pattern needs the explicit
     // catch to preserve the graceful "no accounts available" response.
     const [accountsRaw, activeId] = await Promise.all([
-      accountsFile
-        .exists()
-        .then((ok) => (ok ? accountsFile.text() : null))
+      exists(accountsPath)
+        .then((ok) => (ok ? readFile(accountsPath) : null))
         .catch(() => null),
-      activeFile
-        .exists()
+      exists(activePath)
         .then((ok) =>
-          ok ? activeFile.text().then((text) => text.trim()) : null,
+          ok ? readFile(activePath).then((text) => text.trim()) : null,
         )
         .catch(() => null),
     ])
@@ -393,9 +399,9 @@ export function accountsRouter(): OpenAPIHono {
     const credsPath = claudeCredsPath()
 
     // Verify the target account exists in the metadata map
-    const accountsFile = Bun.file(join(directory, 'accounts.json'))
-    const accountsRaw = (await accountsFile.exists())
-      ? await accountsFile.text()
+    const accountsPath = join(directory, 'accounts.json')
+    const accountsRaw = (await exists(accountsPath))
+      ? await readFile(accountsPath)
       : '{}'
     const accountsMap: Record<string, AccountMeta> = JSON.parse(accountsRaw)
     if (!accountsMap[targetId]) {
@@ -406,7 +412,7 @@ export function accountsRouter(): OpenAPIHono {
       directory,
       `account${targetId}.credentials.json`,
     )
-    if (!(await Bun.file(targetCredsPath).exists())) {
+    if (!(await exists(targetCredsPath))) {
       return context.json(
         { error: `credentials file for account '${targetId}' not found` },
         404,
@@ -414,9 +420,9 @@ export function accountsRouter(): OpenAPIHono {
     }
 
     try {
-      const activeFile = Bun.file(join(directory, 'active'))
-      const currentActiveId = (await activeFile.exists())
-        ? (await activeFile.text()).trim()
+      const activePath = join(directory, 'active')
+      const currentActiveId = (await exists(activePath))
+        ? (await readFile(activePath)).trim()
         : null
 
       // Step 1: Write live credentials back to the outgoing slot (preserves OAuth refreshes).
@@ -426,27 +432,26 @@ export function accountsRouter(): OpenAPIHono {
       // swapped but `active` pointing at the wrong account. Acceptable for a dev tool
       // but callers should not assume consistency without checking both files.
       //
-      // Mode 0o600 on credentials files: Bun.write has no mode option, so we
+      // Mode 0o600 on credentials files: writeFile has no mode option, so we
       // chmod immediately after. There's a tiny window between write and
       // chmod where the file exists at the process umask; acceptable for a
       // single-user dev tool.
       if (currentActiveId && currentActiveId !== targetId) {
-        const liveCredsFile = Bun.file(credsPath)
-        if (await liveCredsFile.exists()) {
-          const liveCreds = await liveCredsFile.text()
+        if (await exists(credsPath)) {
+          const liveCreds = await readFile(credsPath)
           const outgoingSlot = join(
             directory,
             `account${currentActiveId}.credentials.json`,
           )
-          await Bun.write(outgoingSlot, liveCreds)
+          await writeFile(outgoingSlot, liveCreds)
           await chmodFile(outgoingSlot, 0o600)
         }
       }
 
-      const targetCreds = await Bun.file(targetCredsPath).text()
-      await Bun.write(credsPath, targetCreds)
+      const targetCreds = await readFile(targetCredsPath)
+      await writeFile(credsPath, targetCreds)
       await chmodFile(credsPath, 0o600)
-      await Bun.write(join(directory, 'active'), targetId)
+      await writeFile(activePath, targetId)
     } catch (error) {
       return context.json({ error: String(error) }, 500)
     }
@@ -454,7 +459,7 @@ export function accountsRouter(): OpenAPIHono {
     // Update lastUsed independently — a failure here must not mask a successful switch.
     try {
       accountsMap[targetId].lastUsed = new Date().toISOString()
-      await Bun.write(
+      await writeFile(
         join(directory, 'accounts.json'),
         JSON.stringify(accountsMap, null, 2),
       )
@@ -473,10 +478,10 @@ export function accountsRouter(): OpenAPIHono {
     const { identifier, username, description } = context.req.valid('json')
     const directory = switchDir()
 
-    const accountsFile = Bun.file(join(directory, 'accounts.json'))
-    if (!(await accountsFile.exists()))
+    const accountsPath = join(directory, 'accounts.json')
+    if (!(await exists(accountsPath)))
       return context.json({ error: `account '${id}' not found` }, 404)
-    const accountsRaw = await accountsFile.text()
+    const accountsRaw = await readFile(accountsPath)
 
     let accountsMap: Record<string, AccountMeta>
     try {
@@ -490,17 +495,14 @@ export function accountsRouter(): OpenAPIHono {
     accountsMap[id] = { ...accountsMap[id], identifier, username, description }
 
     try {
-      await Bun.write(
-        join(directory, 'accounts.json'),
-        JSON.stringify(accountsMap, null, 2),
-      )
+      await writeFile(accountsPath, JSON.stringify(accountsMap, null, 2))
     } catch (error) {
       return context.json({ error: errorMessage(error) }, 500)
     }
 
-    const activeFile = Bun.file(join(directory, 'active'))
-    const activeId = (await activeFile.exists())
-      ? (await activeFile.text()).trim()
+    const activePath = join(directory, 'active')
+    const activeId = (await exists(activePath))
+      ? (await readFile(activePath)).trim()
       : null
 
     return context.json(
@@ -539,9 +541,9 @@ export function accountsRouter(): OpenAPIHono {
     await ensureDir(directory).catch(() => {})
 
     // Check id is not already taken
-    const accountsFile = Bun.file(join(directory, 'accounts.json'))
-    const accountsRaw = (await accountsFile.exists())
-      ? await accountsFile.text()
+    const accountsPath = join(directory, 'accounts.json')
+    const accountsRaw = (await exists(accountsPath))
+      ? await readFile(accountsPath)
       : '{}'
     let accountsMap: Record<string, AccountMeta>
     try {
@@ -555,7 +557,7 @@ export function accountsRouter(): OpenAPIHono {
 
     try {
       const credsTarget = join(directory, `account${id}.credentials.json`)
-      await Bun.write(credsTarget, credentials)
+      await writeFile(credsTarget, credentials)
       await chmodFile(credsTarget, 0o600)
       accountsMap[id] = {
         identifier,
@@ -563,10 +565,7 @@ export function accountsRouter(): OpenAPIHono {
         description,
         lastUsed: null,
       }
-      await Bun.write(
-        join(directory, 'accounts.json'),
-        JSON.stringify(accountsMap, null, 2),
-      )
+      await writeFile(accountsPath, JSON.stringify(accountsMap, null, 2))
     } catch (error) {
       return context.json({ error: errorMessage(error) }, 500)
     }
@@ -583,11 +582,11 @@ export function accountsRouter(): OpenAPIHono {
 
     const directory = switchDir()
 
-    const accountsFile = Bun.file(join(directory, 'accounts.json'))
-    if (!(await accountsFile.exists())) {
+    const accountsPath = join(directory, 'accounts.json')
+    if (!(await exists(accountsPath))) {
       return context.json({ error: `account '${id}' not found` }, 404)
     }
-    const accountsRaw = await accountsFile.text()
+    const accountsRaw = await readFile(accountsPath)
 
     let accountsMap: Record<string, AccountMeta>
     try {
@@ -602,23 +601,20 @@ export function accountsRouter(): OpenAPIHono {
 
     try {
       delete accountsMap[id]
-      await Bun.write(
-        join(directory, 'accounts.json'),
-        JSON.stringify(accountsMap, null, 2),
-      )
+      await writeFile(accountsPath, JSON.stringify(accountsMap, null, 2))
 
       // Delete credentials file (non-fatal if missing)
-      await Bun.file(join(directory, `account${id}.credentials.json`))
-        .delete()
-        .catch(() => {})
+      await unlink(join(directory, `account${id}.credentials.json`)).catch(
+        () => {},
+      )
 
       // Clear active pointer if this account was active
-      const activeFile = Bun.file(join(directory, 'active'))
-      const activeId = (await activeFile.exists())
-        ? (await activeFile.text()).trim()
+      const activePath = join(directory, 'active')
+      const activeId = (await exists(activePath))
+        ? (await readFile(activePath)).trim()
         : null
       if (activeId === id) {
-        await activeFile.delete().catch(() => {})
+        await unlink(activePath).catch(() => {})
       }
     } catch (error) {
       return context.json({ error: errorMessage(error) }, 500)
@@ -639,9 +635,9 @@ export function accountsRouter(): OpenAPIHono {
 
     try {
       // Read Bearer token from credentials file
-      const credsFile = Bun.file(claudeCredsPath())
-      const credsRaw = (await credsFile.exists())
-        ? await credsFile.text()
+      const credsFilePath = claudeCredsPath()
+      const credsRaw = (await exists(credsFilePath))
+        ? await readFile(credsFilePath)
         : null
       if (!credsRaw) return context.json(notAvailable, 200)
 
@@ -652,9 +648,9 @@ export function accountsRouter(): OpenAPIHono {
       if (!token) return context.json(notAvailable, 200)
 
       // Read plan tier from ~/.claude.json oauthAccount (no API call needed)
-      const claudeJsonFile = Bun.file(claudeJsonPath())
-      const claudeJsonRaw = (await claudeJsonFile.exists())
-        ? await claudeJsonFile.text()
+      const claudeJsonFilePath = claudeJsonPath()
+      const claudeJsonRaw = (await exists(claudeJsonFilePath))
+        ? await readFile(claudeJsonFilePath)
         : null
       const claudeJson = claudeJsonRaw
         ? (JSON.parse(claudeJsonRaw) as {
@@ -774,12 +770,12 @@ export function accountsRouter(): OpenAPIHono {
   })
 
   app.openapi(getVersion, async (context) => {
-    const accountsFile = Bun.file(join(switchDir(), 'accounts.json'))
-    if (!(await accountsFile.exists())) return context.json({ version: 0 }, 200)
-    // `Bun.file.lastModified` returns ms since epoch — same units as
+    const accountsPath = join(switchDir(), 'accounts.json')
+    if (!(await exists(accountsPath))) return context.json({ version: 0 }, 200)
+    // `lastModifiedMs` returns ms since epoch — same units as
     // `fs.stat.mtimeMs`, so version monotonicity carries over for any
     // operator watching this endpoint.
-    return context.json({ version: accountsFile.lastModified }, 200)
+    return context.json({ version: await lastModifiedMs(accountsPath) }, 200)
   })
 
   return app
