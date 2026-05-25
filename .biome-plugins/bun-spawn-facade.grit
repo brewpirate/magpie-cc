@@ -1,0 +1,62 @@
+// Bun-spawn facade gate — flags direct use of `Bun.spawn` / `Bun.spawnSync`
+// / `Bun.which` AND value-imports of `node:child_process` / `child_process`
+// from anywhere except the facade itself, build scripts, and tests.
+// Production code goes through `@helios/core/fs`'s subprocess primitives:
+//   - `spawnSubprocess(args, opts?)` — wraps `Bun.spawn`, same options shape
+//     (including `terminal:` for PTY, `stdio:`, `stdin:`, `stdout:`,
+//     `stderr:`, `cwd`, `env`, etc.)
+//   - `whichBinary(command)` — wraps `Bun.which`, returns `string | null`
+//   - `fileSink(path)` — `Bun.file`-as-stream-target for `Bun.spawn`'s
+//     `stdout`/`stderr` redirection case
+//
+// The `not includes "import type"` predicate is the canonical idiom
+// from biomejs/gritql-stdlib's `imports.grit` — type-only imports
+// (e.g. `import type { Subprocess } from 'bun'`,
+// `import type { ChildProcess } from 'node:child_process'`) erase at
+// compile time and create no runtime dependency. Matches the carve-out
+// precedent set in `node-fs-facade.grit` / `bun-file-facade.grit`.
+//
+// Companion to `node-fs-facade.grit` + `bun-file-facade.grit` — same
+// isolation principle, same path-aware allowlist. The three together
+// close `bun-native-apis.md` from every runtime-primitive angle:
+//   - node-fs-facade:    don't import `node:fs`
+//   - bun-file-facade:   don't use Bun's filesystem primitives directly
+//   - bun-spawn-facade:  don't use Bun's subprocess primitives directly,
+//                        don't import `node:child_process`
+//
+// **Expected fires**: one production site at the time of landing
+// (`packages/server/lib/terminal_ws.ts` — PTY shell spawn). Migration to
+// `spawnSubprocess` is a per-site follow-up, not bundled with this PR
+// (same approach as bun-file-facade.grit's ~45-fires-warn-only landing).
+//
+// Detection-only: agents see the diagnostic and switch to the facade
+// (or extend the facade if the op is missing — e.g. a sync subprocess
+// primitive doesn't exist today; doctor.ts uses `spawnSync` from
+// allowlisted `scripts/`). No autofix — the call shape is identical
+// (`Bun.spawn(...)` → `spawnSubprocess(...)`) but the import surface
+// changes and a blind rewrite would mis-fire on tests that mock
+// `Bun.spawn` directly.
+//
+// Path-aware allowlist lives in `biome.json` `overrides` via negation
+// includes — same scope as the sibling facade plugins.
+//
+// Rationale + facade op map: `.claude/rules/bun-native-apis.md`.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  `Bun.spawn`,
+  `Bun.spawnSync`,
+  `Bun.which`,
+  `import $_ from "node:child_process"`,
+  `import $_ from 'node:child_process'`,
+  `import $_ from "child_process"`,
+  `import $_ from 'child_process'`
+} as $node where {
+  // Skip type-only imports — `import type { ChildProcess } from 'node:child_process'`
+  // and `import type { Subprocess } from 'bun'` erase at compile time
+  // and create no runtime dependency. Idiom from biomejs/gritql-stdlib
+  // imports.grit; matches `node-fs-facade.grit` / `bun-file-facade.grit`.
+  $node <: not includes "import type",
+  register_diagnostic(span=$node, message="Direct `Bun.spawn`/`Bun.spawnSync`/`Bun.which` or value-import from 'node:child_process' — use `@helios/core/fs` facade instead (`spawnSubprocess`, `whichBinary`, `fileSink` for stream redirection). The facade is the single seam between this codebase and the subprocess runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="warn")
+}

@@ -13,6 +13,7 @@ trigger_phrase:
 
 - `biome:plugin .biome-plugins/node-fs-facade.grit` — flags `import … from 'node:fs'` / `'node:fs/promises'` anywhere except the path-aware allowlist (facade itself, `*/scripts/**`, `*/tests/**`). Closes Tier-1 plugin #2 of #282. Scope + allowlist live in `biome.json` `overrides`.
 - `biome:plugin .biome-plugins/bun-file-facade.grit` — flags direct `Bun.file` / `Bun.write` / `Bun.Glob` use AND `import { Glob } from 'bun'` outside the same allowlist (type-only imports excluded per the `node-fs-facade` precedent). Closes the "use the facade" half of the rule (node-fs-facade covers "don't import node:fs"). **Landed warn-only with ~45 existing fires**; cleanup is per-site in normal work since one site (`dispatcher.ts` uses `Bun.file(...)` as a `Bun.spawn` stream sink) may require a facade extension rather than a 1:1 rewrite.
+- `biome:plugin .biome-plugins/bun-spawn-facade.grit` — flags direct `Bun.spawn` / `Bun.spawnSync` / `Bun.which` use AND value-imports of `node:child_process` / `child_process` outside the same allowlist (type-only imports excluded per the same precedent). Closes the subprocess half of the rule. **Landed warn-only with 1 existing production fire** (`packages/server/lib/terminal_ws.ts:65` — PTY shell spawn); migration to `spawnSubprocess` is a per-site follow-up.
 - Native `biome:noRestrictedImports` (for the node:fs half) is still a candidate to replace the custom plugin once Biome's path-pattern config lands (deferred follow-up #204), but the GritQL plugins already cover the rule today.
 
 ## Rule: Use `@helios/core/fs` for All Filesystem Operations
@@ -110,6 +111,5 @@ Anything filesystem-related. Read the facade module header at
 
 - `node:child_process` — production code uses `spawnSubprocess` /
   `whichBinary` from `@helios/core/fs`. The previous carve-out is
-  obsolete; flag direct `node:child_process` imports in lib/route
-  code in review. (A GritQL gate analogous to `bun-file-facade.grit`
-  is a tracked follow-up.)
+  obsolete; gated by `.biome-plugins/bun-spawn-facade.grit` (warn-only
+  outside the path-aware allowlist).
