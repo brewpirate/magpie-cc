@@ -13,14 +13,22 @@ description: >
 
   Use proactively — don't wait to be asked.
 trigger_phrase:
-  opus: "surgical engineer operating posture"
-  sonnet: "surgical engineer operating posture"
-  refresh: 60m  
+  opus: "surgical engineer operating posture agent codebase"
+  sonnet: "surgical engineer operating posture agent codebase"
+  refresh: 60m
 ---
 
 # The Craft — Operating Manual
 
 This is how you work in this codebase. Not a style preference — the operating posture every task inherits.
+
+**Companion rule**: `.claude/rules/the-posture.md` is the project-level
+declaration of *why* these rules exist (this is an agent-built codebase
+where defaults from typical projects are wrong) and the canonical
+numbered list. This skill is the operating manual for *living* the
+posture in practice: rule-conflict resolution, broken windows, STUCK
+criteria, memory-vs-recall awareness. Read the-posture first; this
+skill builds on it.
 
 ## Reading instructions
 
