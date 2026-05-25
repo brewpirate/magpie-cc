@@ -142,7 +142,8 @@
       "includes": [
         "packages/server/lib/sync_skills.ts",
         "packages/server/lib/system-state.ts",
-        "packages/server/lib/sync_subagents.ts"
+        "packages/server/lib/sync_subagents.ts",
+        "packages/server/lib/scheduler.ts"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"
