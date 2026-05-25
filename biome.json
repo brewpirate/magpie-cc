@@ -134,7 +134,8 @@
         "!packages/*/tests/**"
       ],
       "plugins": [
-        ".biome-plugins/node-fs-facade.grit"
+        ".biome-plugins/node-fs-facade.grit",
+        ".biome-plugins/bun-file-facade.grit"
       ]
     }
   ],
