@@ -20,7 +20,6 @@ import {
   exists,
   fileSize,
   globFiles,
-  lastModifiedMs,
   readBytesRangeSync,
   readFile,
   spawnSubprocess,
@@ -102,9 +101,17 @@ function parseEditor(
  * "did this launcher actually exist?" we check {@link whichBinary} first —
  * a synchronous PATH lookup — and only then spawn.
  *
- * On PATH the spawn itself can still fail (permission, kernel limit, etc.);
- * we surface those as `false` via the synchronous try/catch around the
- * spawn call. The subprocess is unref'd so it doesn't keep the server alive.
+ * **Caveat**: post-`whichBinary` exec failures (EACCES, ENOENT race,
+ * kernel resource limits) surface via the subprocess's `exited` promise,
+ * NOT synchronously. We `unref()` and forget the subprocess, so we don't
+ * await `exited`. Result: if the binary is on PATH but can't exec, this
+ * function returns `true` and the fallback chain stops, but no editor
+ * opens. The `try/catch` only fires on Bun.spawn argument-validation
+ * errors (empty args array, etc.); it does NOT catch exec failures.
+ *
+ * For dev-machine system binaries (xdg-open, open, vim) this race is
+ * extremely unlikely. If a tighter guarantee is ever needed, await
+ * `child.exited` with a short timeout before returning `true`.
  */
 function trySpawnDetached(command: string, args: string[]): boolean {
   const resolvedPath = whichBinary(command)
@@ -387,10 +394,9 @@ export function diaryRouter(db: Database): OpenAPIHono {
     } catch {
       // Linking failure must not block returning the content itself.
     }
-    const [sizeBytes, modifiedMs] = await Promise.all([
-      fileSize(path),
-      lastModifiedMs(path),
-    ])
+    const fileStat = await stat(path)
+    const sizeBytes = fileStat?.size ?? 0
+    const modifiedMs = fileStat?.mtimeMs ?? 0
     return context.json(
       {
         date,
