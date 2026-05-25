@@ -11,7 +11,8 @@ trigger_phrase:
 
 ## Enforcement
 
-- review-only — "db as primary injectable" is an architectural pattern with no static gate. Tests would fail loudly if a route bypassed the seam and called `getDb()` directly under `newMemoryDb()` swaps, but no rule prevents it preemptively.
+- `biome:plugin .biome-plugins/db-singleton-injection.grit` — flags `getDb()` calls AND `import { getDb }` in `packages/server/**/*.ts` outside the entry point (`index.ts`), the singleton's own module (`db.ts`), `scripts/**`, and `tests/**`. Closes the previously review-only gap. Detection-only (no autofix); refactor to accept `db` as a parameter, or — for genuine no-clean-refactor cases — use `mock.module()` per the escape hatch documented below.
+- review-only — broader "db as primary injectable" patterns the gate can't catch (e.g. routes that accept `db` but then call into a lib function that re-imports the singleton transitively). Tests would still fail loudly under `newMemoryDb()` swaps in those cases, but the gate is per-file and can't see through indirection.
 
 ## Pattern: `db` as the Primary Injectable
 

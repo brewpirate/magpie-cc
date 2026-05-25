@@ -1,0 +1,44 @@
+// DB singleton-injection gate — flags `getDb()` calls AND `import { getDb }`
+// in any server-side production code outside the entry point (`index.ts`)
+// and the singleton's own module (`db.ts`).
+//
+// The rule lives in `.claude/rules/dependency-injection.md`: route and lib
+// functions receive a `Database` instance as a parameter rather than
+// reaching for the module-level singleton. This makes tests substitutable
+// (`newMemoryDb()` swaps without `mock.module()`) and keeps the
+// architectural seam visible.
+//
+// Path-aware allowlist lives in `biome.json` `overrides` via file-granular
+// negation includes:
+//   - `!packages/server/index.ts`  — the entry point creates the singleton
+//   - `!packages/server/db.ts`     — the singleton's own module
+//   - `!packages/server/scripts/**` — one-shot scripts run outside the
+//                                     request-scoped DI tree
+//   - `!packages/server/tests/**`   — tests construct fresh `newMemoryDb()`s
+//                                     but may also exercise the singleton path
+//
+// Detection-only: agents see the diagnostic and refactor to accept `db` as
+// a parameter (or, for genuine no-clean-refactor cases, the rule documents
+// `mock.module()` as the escape hatch). No autofix.
+//
+// Why two arms, not bare `getDb` identifier match:
+//   - The bare-identifier approach would also match `export function getDb()`
+//     in `db.ts` and any type-context reference. The path allowlist suppresses
+//     db.ts already, but matching exactly what the rule cares about
+//     (a call expression OR a named import) keeps the diagnostic surface
+//     legible.
+//   - All existing imports use the form `import { getDb } from '../db'`
+//     alone (no multi-specifier imports). If a future call site uses
+//     `import { getDb, otherThing }` the named-import arm would miss it —
+//     tracked as a follow-up once / if that shape appears.
+//
+// Rationale: `.claude/rules/dependency-injection.md`.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  `getDb()`,
+  `import { getDb } from $_`
+} as $node where {
+  register_diagnostic(span=$node, message="Direct `getDb()` call or `import { getDb }` in lib/route code — accept a `Database` parameter instead so tests can substitute `newMemoryDb()` without `mock.module()`. The singleton lives in `index.ts` and is threaded through routes; lib code receives `db` as an argument. See dependency-injection.md.", severity="warn")
+}
