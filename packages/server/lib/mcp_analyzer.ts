@@ -1,10 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { z } from 'zod'
-import {
-  buildDateFilter,
-  coerceRangeInput,
-  parseRangeQuery,
-} from './date-range-filter'
+import { defineQuery, type SqliteAdapter } from 'zqlite'
+import { coerceRangeInput, parseRangeQuery } from './date-range-filter'
 
 const ServerAggregateRowSchema = z.object({
   server: z.string().nullable(),
@@ -40,54 +36,77 @@ export interface McpToolStats {
   errorRate: number
 }
 
+// Date-range predicates use NULL-guard params instead of dynamic SQL
+// fragments via buildDateFilter — the `ResolvedRange` already exposes
+// `fromIso` / `toIso` as nullable, so we pass them through directly and let
+// the static SQL short-circuit when both are null (the `'all'` preset).
+// This is the same insight that closed Gap #1 (dispatcher-reconcile's
+// `result.changes` use case via UPDATE … RETURNING) — the existing API
+// handles the case without needing an extension.
+
+const DateRangeParams = z.object({
+  from_iso: z.string().nullable(),
+  to_iso: z.string().nullable(),
+})
+
 /**
  * Returns per-server aggregates using three sources in priority order:
  * 1. otel_events with mcp_server_name (precise, from OTEL_LOG_TOOL_DETAILS=1)
  * 2. tool_calls with mcp__<server>__<tool> naming (JSONL pairing)
  * 3. mcp_stats table (from manual measure run)
  */
-export function getMcpServers(db: Database, range: string): McpServerStats[] {
+export function getMcpServers(
+  db: SqliteAdapter,
+  range: string,
+): McpServerStats[] {
+  const findOtelServerAggregates = defineQuery({
+    db,
+    params: DateRangeParams,
+    result: ServerAggregateRowSchema,
+    sql: `
+      SELECT mcp_server_name AS server,
+             COUNT(*) AS total_calls,
+             SUM(CASE WHEN tool_success = 0 THEN 1 ELSE 0 END) AS error_count,
+             AVG(tool_duration_ms) AS avg_ms,
+             MAX(timestamp) AS last_seen
+      FROM otel_events
+      WHERE event_name = 'tool_result'
+        AND mcp_server_name IS NOT NULL
+        AND mcp_server_name != ''
+        AND ($from_iso IS NULL OR timestamp >= $from_iso)
+        AND ($to_iso IS NULL OR timestamp <= $to_iso)
+      GROUP BY mcp_server_name
+    `,
+  })
+
+  const findToolCallServerAggregates = defineQuery({
+    db,
+    params: DateRangeParams,
+    result: ServerAggregateRowSchema,
+    sql: `
+      SELECT
+        substr(tool_name, 6, instr(substr(tool_name, 6), '__') - 1) AS server,
+        COUNT(*) AS total_calls,
+        SUM(CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END) AS error_count,
+        AVG(duration_ms) AS avg_ms,
+        MAX(ts) AS last_seen
+      FROM tool_calls
+      WHERE tool_name LIKE 'mcp__%'
+        AND ($from_iso IS NULL OR ts >= $from_iso)
+        AND ($to_iso IS NULL OR ts <= $to_iso)
+      GROUP BY server
+      HAVING server IS NOT NULL AND server != ''
+    `,
+  })
+
   const resolved = parseRangeQuery(coerceRangeInput(range))
-  const otelDf = buildDateFilter({ column: 'timestamp', range: resolved })
-  const tcDf = buildDateFilter({ column: 'ts', range: resolved })
+  const dateRangeBindings = {
+    from_iso: resolved.fromIso,
+    to_iso: resolved.toIso,
+  }
 
-  // Source 1: OTEL events
-  const otelRows = z.array(ServerAggregateRowSchema).parse(
-    db
-      .prepare(`
-    SELECT mcp_server_name AS server,
-           COUNT(*) AS total_calls,
-           SUM(CASE WHEN tool_success = 0 THEN 1 ELSE 0 END) AS error_count,
-           AVG(tool_duration_ms) AS avg_ms,
-           MAX(timestamp) AS last_seen
-    FROM otel_events
-    WHERE event_name = 'tool_result'
-      AND mcp_server_name IS NOT NULL
-      AND mcp_server_name != ''
-      ${otelDf.clause ? `AND ${otelDf.clause}` : ''}
-    GROUP BY mcp_server_name
-  `)
-      .all(...otelDf.bindings),
-  )
-
-  // Source 2: tool_calls JSONL pairing
-  const jsonlRows = z.array(ServerAggregateRowSchema).parse(
-    db
-      .prepare(`
-    SELECT
-      substr(tool_name, 6, instr(substr(tool_name, 6), '__') - 1) AS server,
-      COUNT(*) AS total_calls,
-      SUM(CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END) AS error_count,
-      AVG(duration_ms) AS avg_ms,
-      MAX(ts) AS last_seen
-    FROM tool_calls
-    WHERE tool_name LIKE 'mcp__%'
-      ${tcDf.clause ? `AND ${tcDf.clause}` : ''}
-    GROUP BY server
-    HAVING server IS NOT NULL AND server != ''
-  `)
-      .all(...tcDf.bindings),
-  )
+  const otelRows = findOtelServerAggregates.all(dateRangeBindings)
+  const jsonlRows = findToolCallServerAggregates.all(dateRangeBindings)
 
   // Merge: OTEL takes precedence over JSONL for same server
   const merged = new Map<string, McpServerStats>()
@@ -121,33 +140,66 @@ export function getMcpServers(db: Database, range: string): McpServerStats[] {
   )
 }
 
+const OtelToolStatsParams = DateRangeParams.extend({
+  server: z.string(),
+})
+
+const ToolCallToolStatsParams = DateRangeParams.extend({
+  prefix_len: z.number().int(),
+  prefix_like: z.string(),
+})
+
 export function getMcpToolStats(
-  db: Database,
+  db: SqliteAdapter,
   server: string,
   range: string,
 ): McpToolStats[] {
-  const resolved = parseRangeQuery(coerceRangeInput(range))
-  const otelDf = buildDateFilter({ column: 'timestamp', range: resolved })
-  const tcDf = buildDateFilter({ column: 'ts', range: resolved })
+  const findOtelToolAggregates = defineQuery({
+    db,
+    params: OtelToolStatsParams,
+    result: ToolAggregateRowSchema,
+    sql: `
+      SELECT mcp_tool_name AS tool,
+             COUNT(*) AS call_count,
+             AVG(tool_duration_ms) AS avg_ms,
+             MAX(tool_duration_ms) AS max_ms,
+             SUM(CASE WHEN tool_success = 0 THEN 1 ELSE 0 END) AS errors
+      FROM otel_events
+      WHERE event_name = 'tool_result'
+        AND mcp_server_name = $server
+        AND mcp_tool_name IS NOT NULL
+        AND ($from_iso IS NULL OR timestamp >= $from_iso)
+        AND ($to_iso IS NULL OR timestamp <= $to_iso)
+      GROUP BY mcp_tool_name
+    `,
+  })
 
-  // Source 1: OTEL events
-  const otelRows = z.array(ToolAggregateRowSchema).parse(
-    db
-      .prepare(`
-    SELECT mcp_tool_name AS tool,
-           COUNT(*) AS call_count,
-           AVG(tool_duration_ms) AS avg_ms,
-           MAX(tool_duration_ms) AS max_ms,
-           SUM(CASE WHEN tool_success = 0 THEN 1 ELSE 0 END) AS errors
-    FROM otel_events
-    WHERE event_name = 'tool_result'
-      AND mcp_server_name = ?
-      AND mcp_tool_name IS NOT NULL
-      ${otelDf.clause ? `AND ${otelDf.clause}` : ''}
-    GROUP BY mcp_tool_name
-  `)
-      .all(server, ...otelDf.bindings),
-  )
+  const findToolCallToolAggregates = defineQuery({
+    db,
+    params: ToolCallToolStatsParams,
+    result: ToolAggregateRowSchema,
+    sql: `
+      SELECT
+        substr(tool_name, $prefix_len) AS tool,
+        COUNT(*) AS call_count,
+        AVG(duration_ms) AS avg_ms,
+        MAX(duration_ms) AS max_ms,
+        SUM(CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END) AS errors
+      FROM tool_calls
+      WHERE tool_name LIKE $prefix_like
+        AND ($from_iso IS NULL OR ts >= $from_iso)
+        AND ($to_iso IS NULL OR ts <= $to_iso)
+      GROUP BY tool
+    `,
+  })
+
+  const resolved = parseRangeQuery(coerceRangeInput(range))
+
+  const otelRows = findOtelToolAggregates.all({
+    server,
+    from_iso: resolved.fromIso,
+    to_iso: resolved.toIso,
+  })
 
   if (otelRows.length > 0) {
     return otelRows.map((row) => ({
@@ -160,24 +212,13 @@ export function getMcpToolStats(
     }))
   }
 
-  // Source 2: tool_calls
   const prefix = `mcp__${server}__`
-  const jsonlRows = z.array(ToolAggregateRowSchema).parse(
-    db
-      .prepare(`
-    SELECT
-      substr(tool_name, ?) AS tool,
-      COUNT(*) AS call_count,
-      AVG(duration_ms) AS avg_ms,
-      MAX(duration_ms) AS max_ms,
-      SUM(CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END) AS errors
-    FROM tool_calls
-    WHERE tool_name LIKE ?
-      ${tcDf.clause ? `AND ${tcDf.clause}` : ''}
-    GROUP BY tool
-  `)
-      .all(prefix.length + 1, `${prefix}%`, ...tcDf.bindings),
-  )
+  const jsonlRows = findToolCallToolAggregates.all({
+    prefix_len: prefix.length + 1,
+    prefix_like: `${prefix}%`,
+    from_iso: resolved.fromIso,
+    to_iso: resolved.toIso,
+  })
 
   return jsonlRows.map((row) => ({
     tool: row.tool ?? '',

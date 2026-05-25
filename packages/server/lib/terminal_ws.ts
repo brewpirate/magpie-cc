@@ -1,5 +1,6 @@
 import { createLogger } from '@helios/core'
-import type { ServerWebSocket, Subprocess } from 'bun'
+import { spawnSubprocess, type Subprocess } from '@helios/core/fs'
+import type { ServerWebSocket } from 'bun'
 import { config } from '../config'
 
 const logger = createLogger('terminal')
@@ -62,7 +63,7 @@ function spawnSession(sid: string): Session {
     ws: null,
     killTimer: null,
   }
-  session.proc = Bun.spawn([config.shell], {
+  session.proc = spawnSubprocess([config.shell], {
     cwd: config.terminalHome,
     env: {
       ...config.inheritEnv,
