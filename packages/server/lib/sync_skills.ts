@@ -1,8 +1,8 @@
-import type { Database } from 'bun:sqlite'
 import { exists, listEntries, readFile, stat } from '@helios/core/fs'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
-import { execWrite } from 'zqlite'
+import { z } from 'zod'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 import { getDb } from '../db'
 
@@ -123,7 +123,17 @@ async function scanSkillsDir(
   return entries
 }
 
-export async function syncSkills(db: Database): Promise<number> {
+const InsertSkillParams = z.object({
+  name: z.string(),
+  environment: z.string(),
+  description: z.string().nullable(),
+  path: z.string(),
+  user_invocable: z.number(),
+  script_count: z.number(),
+  last_modified: z.iso.datetime().nullable(),
+})
+
+export async function syncSkills(db: SqliteAdapter): Promise<number> {
   const home = homedir()
   const sources: Array<{ dir: string; env: string }> = [
     { dir: join(home, '.claude', 'skills'), env: 'ide:global' },
@@ -143,26 +153,39 @@ export async function syncSkills(db: Database): Promise<number> {
     all.push(...(await scanSkillsDir(directory, env)))
   }
 
-  execWrite(db, () => {
-    db.exec('DELETE FROM skills')
-    // autonomy_level is omitted — the column DEFAULT 'review' (from
-    // SkillRowSchema's z.enum(...).default('review')) takes over. Hard-coding
-    // the literal here would silently drift if the row-schema default ever
-    // changes.
-    const stmt = db.prepare(`
+  const deleteAllSkills = defineQuery({
+    db,
+    params: z.object({}),
+    result: z.object({}),
+    sql: 'DELETE FROM skills',
+  })
+
+  // autonomy_level is omitted from the INSERT — the column DEFAULT 'review'
+  // (from SkillRowSchema's z.enum(...).default('review')) takes over.
+  // Hard-coding the literal here would silently drift if the row-schema
+  // default ever changes.
+  const insertSkill = defineQuery({
+    db,
+    params: InsertSkillParams,
+    result: z.object({}),
+    sql: `
       INSERT INTO skills (name, environment, description, path, user_invocable, script_count, last_modified)
-      VALUES (?,?,?,?,?,?,?)
-    `)
+      VALUES ($name, $environment, $description, $path, $user_invocable, $script_count, $last_modified)
+    `,
+  })
+
+  execWrite(db, () => {
+    deleteAllSkills.run({})
     for (const skill of all) {
-      stmt.run(
-        skill.name,
-        skill.environment,
-        skill.description,
-        skill.path,
-        skill.userInvocable,
-        skill.scriptCount,
-        skill.lastModified,
-      )
+      insertSkill.run({
+        name: skill.name,
+        environment: skill.environment,
+        description: skill.description,
+        path: skill.path,
+        user_invocable: skill.userInvocable,
+        script_count: skill.scriptCount,
+        last_modified: skill.lastModified,
+      })
     }
   })
 

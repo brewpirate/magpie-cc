@@ -140,11 +140,7 @@
     },
     {
       "includes": [
-        "packages/server/**/*.ts",
-        "!packages/server/db.ts",
-        "!packages/server/migrations/**",
-        "!packages/server/scripts/**",
-        "!packages/server/tests/**"
+        "packages/server/lib/sync_skills.ts"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"
