@@ -1,7 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { ErrorSchema } from '@helios/core'
-import { defineQuery } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import { LastOtlpIngestSchema, readLastOtlpIngest } from '../lib/otlp'
 import { SyncResultSchema } from '../lib/sync_sessions'
 
@@ -103,7 +102,7 @@ const postEmergencyResume = createRoute({
   },
 })
 
-export function healthRouter(db: Database): OpenAPIHono {
+export function healthRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const TimestampRowSchema = z.object({ ts: z.string().nullable() })
@@ -139,6 +138,13 @@ export function healthRouter(db: Database): OpenAPIHono {
     params: z.object({ key: z.string() }),
     result: ValueRowSchema,
     sql: 'SELECT value FROM system_state WHERE key = $key',
+  })
+
+  const clearEmergencyStop = defineQuery({
+    db,
+    params: z.object({ updated_at: z.string() }),
+    result: z.object({}),
+    sql: "UPDATE system_state SET value='0', updated_at=$updated_at WHERE key='emergency_stop'",
   })
 
   app.openapi(getHealth, (context) =>
@@ -191,9 +197,9 @@ export function healthRouter(db: Database): OpenAPIHono {
     const row = findSystemStateByKey.one({ key: 'emergency_stop' })
     if (!row || row.value !== '1')
       return context.json({ error: 'not in emergency stop' }, 400)
-    db.prepare(
-      `UPDATE system_state SET value='0', updated_at=? WHERE key='emergency_stop'`,
-    ).run(new Date().toISOString())
+    execWrite(db, () => {
+      clearEmergencyStop.run({ updated_at: new Date().toISOString() })
+    })
     return context.json({ resumed: true }, 200)
   })
 

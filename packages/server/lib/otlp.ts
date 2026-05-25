@@ -1,7 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { createLogger, errorMessage, splitMcpToolName } from '@helios/core'
 import { z } from 'zod'
-import { execWrite } from 'zqlite'
+import { execWrite, type SqliteAdapter } from 'zqlite'
 
 const logger = createLogger('otlp')
 
@@ -195,7 +194,7 @@ function nanoToIso(nano: string | number | undefined): string {
 }
 
 export function insertLogBatch(
-  db: Database,
+  db: SqliteAdapter,
   payload: unknown,
 ): InsertBatchResult {
   const parsed = OtlpLogsPayload.safeParse(payload)
@@ -374,7 +373,7 @@ function parseLogRecord(
 }
 
 export function insertMetricBatch(
-  db: Database,
+  db: SqliteAdapter,
   payload: unknown,
 ): InsertBatchResult {
   const parsed = OtlpMetricsPayload.safeParse(payload)
@@ -484,7 +483,7 @@ const LAST_OTLP_INGEST_KEY = 'last_otlp_ingest'
  * restarts and carries the discriminated drop reasons.
  */
 export function recordLastOtlpIngest(
-  db: Database,
+  db: SqliteAdapter,
   ingest: LastOtlpIngest,
 ): void {
   db.prepare(
@@ -500,7 +499,7 @@ export function recordLastOtlpIngest(
  */
 const LastOtlpValueRowSchema = z.object({ value: z.string().nullable() })
 
-export function readLastOtlpIngest(db: Database): LastOtlpIngest | null {
+export function readLastOtlpIngest(db: SqliteAdapter): LastOtlpIngest | null {
   const raw = db
     .prepare(`SELECT value FROM system_state WHERE key=?`)
     .get(LAST_OTLP_INGEST_KEY)
