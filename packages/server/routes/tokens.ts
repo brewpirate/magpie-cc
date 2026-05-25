@@ -591,14 +591,14 @@ export function tokensRouter(db: Database): OpenAPIHono {
         i + 1 < edges.length
           ? (edges[i + 1] ?? Number.POSITIVE_INFINITY)
           : Number.POSITIVE_INFINITY
-      let count = 0
+      let bucketCount = 0
       for (const value of lengths) {
-        if (value >= lowerEdge && value < upperEdge) count++
+        if (value >= lowerEdge && value < upperEdge) bucketCount++
       }
       histogram.push({
         bucket_lo: lowerEdge,
         bucket_hi: i + 1 < edges.length ? upperEdge : -1, // -1 sentinel = open-ended
-        count,
+        count: bucketCount,
       })
     }
     return context.json(
