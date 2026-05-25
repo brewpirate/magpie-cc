@@ -1,5 +1,5 @@
 // Bun-file facade gate — flags direct use of `Bun.file` / `Bun.write` /
-// `Bun.glob` from anywhere except the facade itself, build scripts, and
+// `Bun.Glob` from anywhere except the facade itself, build scripts, and
 // tests. Production code goes through `@helios/core/fs`, which wraps these
 // primitives so future runtime swaps (we move off Bun, Bun ships sync
 // equivalents, etc.) touch one file rather than N callers.
@@ -9,7 +9,7 @@
 //   - node-fs-facade: don't import `node:fs`
 //   - bun-file-facade: don't use Bun's filesystem primitives directly
 //
-// **Landed warn-only with ~40 existing fires.** No sweep companion in
+// **Landed warn-only with ~44 existing fires.** No sweep companion in
 // this PR; cleanup is per-site in normal work (each site reviewed in
 // context, especially dispatcher.ts which uses `Bun.file(...)` as a
 // `Bun.spawn` stream target — that pattern may need a facade extension
@@ -29,7 +29,7 @@ language js(typescript, jsx)
 or {
   `Bun.file`,
   `Bun.write`,
-  `Bun.glob`
+  `Bun.Glob`
 } as $node where {
-  register_diagnostic(span=$node, message="Direct `Bun.file`/`Bun.write`/`Bun.glob` — use `@helios/core/fs` facade instead (`readFile`, `writeFile`, `exists`, `fileSize`, `readBytes`, …). The facade is the single seam between this codebase and the filesystem runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="warn")
+  register_diagnostic(span=$node, message="Direct `Bun.file`/`Bun.write`/`Bun.Glob` — use `@helios/core/fs` facade instead (`readFile`, `writeFile`, `exists`, `fileSize`, `readBytes`, …). The facade is the single seam between this codebase and the filesystem runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="warn")
 }
