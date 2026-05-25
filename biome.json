@@ -149,7 +149,8 @@
         "packages/server/routes/decisions.ts",
         "packages/server/routes/triage.ts",
         "packages/server/lib/dispatcher.ts",
-        "packages/server/lib/heartbeat.ts"
+        "packages/server/lib/heartbeat.ts",
+        "packages/server/routes/inbox.ts"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"
