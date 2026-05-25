@@ -1,5 +1,4 @@
-import { randomUUID } from 'crypto'
-import { createLogger, nowIso } from '@helios/core'
+import { createLogger, nowIso, randomUUIDv7 } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
@@ -52,7 +51,7 @@ export function processHeartbeatLine(
     const prompt = (dm[1] ?? '').trim()
     execWrite(db, () => {
       const inserted = insertDecisionIfNew.all({
-        decision_id: randomUUID(),
+        decision_id: randomUUIDv7(),
         session_id: sessionId,
         prompt,
         created_at: nowIso(),
@@ -74,7 +73,7 @@ export function processHeartbeatLine(
     const body = (im[1] ?? '').trim()
     execWrite(db, () => {
       const inserted = insertInboxIfNew.all({
-        message_id: randomUUID(),
+        message_id: randomUUIDv7(),
         session_id: sessionId,
         body,
         created_at: nowIso(),

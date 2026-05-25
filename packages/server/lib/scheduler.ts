@@ -1,5 +1,9 @@
-import { randomUUID } from 'crypto'
-import { createLogger, nextFireAt, OpsScheduleRowSchema } from '@helios/core'
+import {
+  createLogger,
+  nextFireAt,
+  OpsScheduleRowSchema,
+  randomUUIDv7,
+} from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
@@ -56,7 +60,7 @@ export function materializeSchedules(db: SqliteAdapter): void {
   const due = findDueSchedules.all({ now_iso: nowIso })
 
   for (const sched of due) {
-    const taskId = randomUUID()
+    const taskId = randomUUIDv7()
     const next = nextFireAt(sched.cron, now)
 
     logger.info(

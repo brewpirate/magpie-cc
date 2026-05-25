@@ -1,10 +1,10 @@
-import { randomUUID } from 'crypto'
 import {
   ErrorSchema,
   errorMessage,
   InboxMessageSchema,
   nowIso,
   OkSchema,
+  randomUUIDv7,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
@@ -235,7 +235,7 @@ export function inboxRouter(
 
   app.openapi(createMessage, (context) => {
     const { session_id, body } = context.req.valid('json')
-    const messageId = randomUUID()
+    const messageId = randomUUIDv7()
     execWrite(db, () => {
       insertInboxMessage.run({
         message_id: messageId,

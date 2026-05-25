@@ -1,4 +1,3 @@
-import { randomUUID } from 'crypto'
 import {
   CreateTagBody,
   ErrorSchema,
@@ -7,6 +6,7 @@ import {
   OkSchema,
   OpsTagRowSchema,
   PatchTagBody,
+  randomUUIDv7,
   TagSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
@@ -221,7 +221,7 @@ export function tagsRouter(db: SqliteAdapter): OpenAPIHono {
       return context.json(TagSchema.parse(existing), 200)
     }
 
-    const tagId = randomUUID()
+    const tagId = randomUUIDv7()
     execWrite(db, () => {
       insertTag.run({
         tag_id: tagId,

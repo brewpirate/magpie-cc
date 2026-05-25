@@ -1,4 +1,3 @@
-import { randomUUID } from 'crypto'
 import {
   AnswerBody,
   DecisionSchema,
@@ -7,6 +6,7 @@ import {
   nowIso,
   OkSchema,
   OpsDecisionRowSchema,
+  randomUUIDv7,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
@@ -243,7 +243,7 @@ export function decisionsRouter(
     const { session_id, prompt } = context.req.valid('json')
     const inserted = execWrite(db, () =>
       insertDecision.one({
-        decision_id: randomUUID(),
+        decision_id: randomUUIDv7(),
         session_id,
         prompt,
         created_at: nowIso(),
