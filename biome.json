@@ -137,6 +137,18 @@
         ".biome-plugins/bun-file-facade.grit",
         ".biome-plugins/bun-spawn-facade.grit"
       ]
+    },
+    {
+      "includes": [
+        "packages/server/**/*.ts",
+        "!packages/server/db.ts",
+        "!packages/server/migrations/**",
+        "!packages/server/scripts/**",
+        "!packages/server/tests/**"
+      ],
+      "plugins": [
+        ".biome-plugins/db-via-zqlite.grit"
+      ]
     }
   ],
   "vcs": {
