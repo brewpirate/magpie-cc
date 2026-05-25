@@ -123,7 +123,7 @@ async function scanSkillsDir(
   return entries
 }
 
-const InsertSkillParams = z.object({
+const InsertSkillParamsSchema = z.object({
   name: z.string(),
   environment: z.string(),
   description: z.string().nullable(),
@@ -166,7 +166,7 @@ export async function syncSkills(db: SqliteAdapter): Promise<number> {
   // default ever changes.
   const insertSkill = defineQuery({
     db,
-    params: InsertSkillParams,
+    params: InsertSkillParamsSchema,
     result: z.object({}),
     sql: `
       INSERT INTO skills (name, environment, description, path, user_invocable, script_count, last_modified)

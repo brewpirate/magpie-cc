@@ -1,6 +1,7 @@
 import {
   createLogger,
   nextFireAt,
+  nowIso,
   OpsScheduleRowSchema,
   randomUUIDv7,
 } from '@helios/core'
@@ -54,10 +55,13 @@ export function materializeSchedules(db: SqliteAdapter): void {
     `,
   })
 
+  // Capture one timestamp for the whole pass so the `now_iso` predicate the
+  // SELECT runs against matches the `last_fire_at` / `created_at` values we
+  // write back. `now` (Date) is also needed for `nextFireAt(...)` below.
   const now = new Date()
-  const nowIso = now.toISOString()
+  const capturedAt = nowIso()
 
-  const due = findDueSchedules.all({ now_iso: nowIso })
+  const due = findDueSchedules.all({ now_iso: capturedAt })
 
   for (const sched of due) {
     const taskId = randomUUIDv7()
@@ -76,11 +80,11 @@ export function materializeSchedules(db: SqliteAdapter): void {
         cwd: sched.cwd,
         model: sched.model,
         schedule_id: sched.schedule_id,
-        created_at: nowIso,
+        created_at: capturedAt,
       })
 
       updateScheduleFireTimes.run({
-        last_fire_at: nowIso,
+        last_fire_at: capturedAt,
         next_fire_at: next?.toISOString() ?? null,
         schedule_id: sched.schedule_id,
       })

@@ -271,52 +271,55 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
   // SQLite's `DATETIME('now', ...)` which can't be parameterised), so
   // per-shape handles are the right pattern per database-access.md's
   // "Dynamic SQL" section. Projection columns and the LIMIT are shared.
-  const SessionListParams = z.object({ limit: z.number().int() })
-  const SessionListColumns = 'session_id, cwd, started_at, ended_at'
+  const SessionListParamsSchema = z.object({ limit: z.number().int() })
+  const SESSION_LIST_COLUMNS = 'session_id, cwd, started_at, ended_at'
 
   const findRecentSessionsByRange: Record<
     'today' | '24h' | '7d' | '30d' | 'all',
     ReturnType<
-      typeof defineQuery<typeof SessionListParams, typeof SessionRowSchema>
+      typeof defineQuery<
+        typeof SessionListParamsSchema,
+        typeof SessionRowSchema
+      >
     >
   > = {
     today: defineQuery({
       db,
-      params: SessionListParams,
+      params: SessionListParamsSchema,
       result: SessionRowSchema,
-      sql: `SELECT ${SessionListColumns} FROM sessions
+      sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE DATE(started_at, 'localtime') = DATE('now', 'localtime')
             ORDER BY started_at DESC LIMIT $limit`,
     }),
     '24h': defineQuery({
       db,
-      params: SessionListParams,
+      params: SessionListParamsSchema,
       result: SessionRowSchema,
-      sql: `SELECT ${SessionListColumns} FROM sessions
+      sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE started_at >= DATETIME('now', '-24 hours')
             ORDER BY started_at DESC LIMIT $limit`,
     }),
     '7d': defineQuery({
       db,
-      params: SessionListParams,
+      params: SessionListParamsSchema,
       result: SessionRowSchema,
-      sql: `SELECT ${SessionListColumns} FROM sessions
+      sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE started_at >= DATETIME('now', '-7 days')
             ORDER BY started_at DESC LIMIT $limit`,
     }),
     '30d': defineQuery({
       db,
-      params: SessionListParams,
+      params: SessionListParamsSchema,
       result: SessionRowSchema,
-      sql: `SELECT ${SessionListColumns} FROM sessions
+      sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE started_at >= DATETIME('now', '-30 days')
             ORDER BY started_at DESC LIMIT $limit`,
     }),
     all: defineQuery({
       db,
-      params: SessionListParams,
+      params: SessionListParamsSchema,
       result: SessionRowSchema,
-      sql: `SELECT ${SessionListColumns} FROM sessions
+      sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             ORDER BY started_at DESC LIMIT $limit`,
     }),
   }

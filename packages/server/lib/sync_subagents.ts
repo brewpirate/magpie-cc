@@ -67,7 +67,7 @@ const ParentToolUseRowSchema = z.object({
  * SQL inside {@link syncSubagents}. Nullability matches the table DDL.
  * Timestamp fields use `z.iso.datetime()` per #238.
  */
-const UpsertSubagentSessionParams = z.object({
+const UpsertSubagentSessionParamsSchema = z.object({
   agent_id: z.string(),
   parent_session_id: z.string(),
   parent_tool_use_id: z.string().nullable(),
@@ -438,7 +438,7 @@ export async function syncSubagents(
 
   const upsertSubagentSession = defineQuery({
     db,
-    params: UpsertSubagentSessionParams,
+    params: UpsertSubagentSessionParamsSchema,
     result: z.object({}),
     sql: `
       INSERT INTO subagent_sessions (
