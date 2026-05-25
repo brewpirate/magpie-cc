@@ -21,9 +21,13 @@
       "mcp__github-brewpirate__*"
     ],
     "deny": [
-      "Bash(git push * +*)",
+      "Bash(git push --force*)",  
       "Bash(git push * --force*)", 
-      "Bash(git push * -f)", 
+      "Bash(git push -f)",
+      "Bash(git push * -f)",
+      "Bash(git push +*)",
+      "Bash(git push * +*)",
+      "Bash(git push --delete *)",      // ← new
       "Bash(git push * --delete *)"
     ],
     "ask": [
