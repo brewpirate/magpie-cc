@@ -1,3 +1,4 @@
+import { nowIso } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
@@ -45,7 +46,7 @@ export function writeSystemStateValue(
     upsertSystemState.run({
       key,
       value,
-      updated_at: new Date().toISOString(),
+      updated_at: nowIso(),
     })
   })
 }

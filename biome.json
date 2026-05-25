@@ -145,7 +145,8 @@
         "packages/server/lib/sync_subagents.ts",
         "packages/server/lib/scheduler.ts",
         "packages/server/lib/totp.ts",
-        "packages/server/lib/totp-sessions.ts"
+        "packages/server/lib/totp-sessions.ts",
+        "packages/server/routes/decisions.ts"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"

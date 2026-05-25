@@ -20,7 +20,12 @@
  */
 
 import { join } from 'node:path'
-import { computeModelCostUsd, createLogger, errorMessage } from '@helios/core'
+import {
+  computeModelCostUsd,
+  createLogger,
+  errorMessage,
+  nowIso,
+} from '@helios/core'
 import { listEntries, readBytes, readFile, stat } from '@helios/core/fs'
 import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
@@ -549,7 +554,9 @@ export async function syncSubagents(
   // Parse + assign + write per parent so the stable parent_tool_use_id
   // assignment sees ALL subagents in the same parent at once. Whole batch in
   // a single execWrite so SQLite groups the writes under one BEGIN IMMEDIATE.
-  const nowIso = new Date().toISOString()
+  // Single timestamp for the whole batch so every row written under this
+  // run shares the same `synced_at` — preserves the original semantics.
+  const batchSyncedAt = nowIso()
 
   // Build batch: for each parent, parse all dirty files then assign in one go
   const batch: Array<{
@@ -667,7 +674,7 @@ export async function syncSubagents(
           event_count: rollup.event_count,
           jsonl_path: rollup.jsonl_path,
           file_mtime_ms: rollup.file_mtime_ms,
-          synced_at: nowIso,
+          synced_at: batchSyncedAt,
         })
         upserted++
       } catch (err) {

@@ -1,3 +1,4 @@
+import { nowIso } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
@@ -26,7 +27,7 @@ export function createTotpSession(
   })
 
   const token = crypto.randomUUID()
-  const createdAt = new Date().toISOString()
+  const createdAt = nowIso()
   const expiresAt = new Date(
     Date.now() + durationMinutes * 60 * 1000,
   ).toISOString()
@@ -55,7 +56,7 @@ export function validateTotpSession(db: SqliteAdapter, token: string): boolean {
   })
   const row = findUnexpiredSession.one({
     token,
-    now_iso: new Date().toISOString(),
+    now_iso: nowIso(),
   })
   return row !== null
 }
@@ -71,6 +72,6 @@ export function cleanExpiredTotpSessions(db: SqliteAdapter): void {
     sql: 'DELETE FROM totp_sessions WHERE expires_at <= $now_iso',
   })
   execWrite(db, () => {
-    deleteExpiredSessions.run({ now_iso: new Date().toISOString() })
+    deleteExpiredSessions.run({ now_iso: nowIso() })
   })
 }

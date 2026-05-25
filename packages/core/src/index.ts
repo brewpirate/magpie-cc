@@ -136,6 +136,7 @@ export {
 // Utils
 export { nextFireAt, parseCron } from './utils/cron'
 export { errorMessage } from './utils/errors'
+export { nowIso } from './utils/time'
 
 // Filesystem facade — server-only. Import via the sub-path:
 //

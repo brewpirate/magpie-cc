@@ -1,3 +1,4 @@
+import { nowIso } from '@helios/core'
 import { generateSecret as gen, generateURI, verifySync } from 'otplib'
 import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
@@ -34,7 +35,7 @@ export function setTotpSecret(db: SqliteAdapter, secret: string): void {
     upsertTotpSecret.run({
       key: SECRET_KEY,
       value: secret,
-      updated_at: new Date().toISOString(),
+      updated_at: nowIso(),
     })
   })
 }
