@@ -5,9 +5,9 @@ import {
   setDefaultAdapter,
 } from '@helios/core'
 import { statSync } from '@helios/core/fs'
-import type { Server, ServerWebSocket } from 'bun'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
+import type { Server, ServerWebSocket } from 'bun'
 import { serveStatic } from 'hono/bun'
 import { cors } from 'hono/cors'
 import { config } from './config'
@@ -107,12 +107,16 @@ reconcileRunningOrphans({ db })
 
 const app = new OpenAPIHono()
 
-app.onError((error, c) => {
+app.onError((error, context) => {
   serverLogger.error(
-    { error: error.message, path: c.req.path, method: c.req.method },
+    {
+      error: error.message,
+      path: context.req.path,
+      method: context.req.method,
+    },
     'Unhandled route error',
   )
-  return c.json({ error: 'Internal server error' }, 500)
+  return context.json({ error: 'Internal server error' }, 500)
 })
 
 app.use(
@@ -146,7 +150,7 @@ api.route('/triage', triageRouter(db))
 // Top-level endpoints that sessionsRouter exposes at sub-paths need re-mounting
 // /api/summary lives in sessionsRouter as GET /summary — access via /api/sessions/summary
 // but spec wants /api/summary, so we re-expose it here:
-api.get('/summary', (c) => {
+api.get('/summary', (context) => {
   const today = db
     .prepare(`
     SELECT COUNT(*) AS sessions, SUM(total_tokens) AS tokens, SUM(error_count) AS errors
@@ -166,7 +170,7 @@ api.get('/summary', (c) => {
     FROM sessions WHERE started_at >= datetime('now','-7 days')
   `)
     .get() as { sessions: number; tokens: number | null }
-  return c.json({
+  return context.json({
     today_sessions: today.sessions ?? 0,
     today_tokens: today.tokens ?? 0,
     today_tools: toolCount,
@@ -175,13 +179,13 @@ api.get('/summary', (c) => {
     week_tokens: week.tokens ?? 0,
   })
 })
-api.post('/sync', (c) => {
+api.post('/sync', (context) => {
   try {
     syncSessions(db)
   } catch (_e) {
     // background sync — swallow per the existing fire-and-forget contract
   }
-  return c.json({ started: true })
+  return context.json({ started: true })
 })
 // Tokens (/api/tokens/*) — paths already include full prefix
 api.route('/', tokensRouter(db))
@@ -203,76 +207,80 @@ api.route('/accounts', accountsRouter())
 api.route('/config', configRouter(db))
 
 // Dispatcher trigger
-api.post('/dispatcher/trigger', async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as { task_id?: string }
-  if (!body.task_id) return c.json({ error: 'task_id required' }, 400)
+api.post('/dispatcher/trigger', async (context) => {
+  const body = (await context.req.json().catch(() => ({}))) as {
+    task_id?: string
+  }
+  if (!body.task_id) return context.json({ error: 'task_id required' }, 400)
   const task = db
     .prepare(`SELECT status FROM ops_tasks WHERE task_id=?`)
     .get(body.task_id) as { status: string } | undefined
-  if (!task) return c.json({ error: 'not found' }, 404)
+  if (!task) return context.json({ error: 'not found' }, 404)
   if (task.status !== 'pending')
-    return c.json({ error: `task is '${task.status}', not pending` }, 400)
+    return context.json({ error: `task is '${task.status}', not pending` }, 400)
   dispatcher.enqueue(body.task_id)
-  return c.json({ triggered: true })
+  return context.json({ triggered: true })
 })
 
 // Terminal access (TOTP)
-api.get('/terminal/config', (c) => {
-  return c.json({ auth: getTotpSecret(db) ? 'totp' : 'none' })
+api.get('/terminal/config', (context) => {
+  return context.json({ auth: getTotpSecret(db) ? 'totp' : 'none' })
 })
-api.get('/terminal/totp/status', (c) => {
-  return c.json({ configured: !!getTotpSecret(db) })
+api.get('/terminal/totp/status', (context) => {
+  return context.json({ configured: !!getTotpSecret(db) })
 })
-api.post('/terminal/totp/setup', (c) => {
+api.post('/terminal/totp/setup', (context) => {
   // Generates a fresh secret WITHOUT persisting. Caller verifies a code first
   // via /terminal/totp/confirm to prove the authenticator was successfully seeded.
   const secret = generateTotpSecret()
-  return c.json({ secret, uri: buildAuthUri(secret) })
+  return context.json({ secret, uri: buildAuthUri(secret) })
 })
-api.post('/terminal/totp/confirm', async (c) => {
-  const body = (await c.req.json().catch(() => null)) as {
+api.post('/terminal/totp/confirm', async (context) => {
+  const body = (await context.req.json().catch(() => null)) as {
     secret?: string
     code?: string
   } | null
   if (!(body?.secret && body?.code))
-    return c.json({ error: 'secret and code required' }, 400)
+    return context.json({ error: 'secret and code required' }, 400)
   if (!verifyTotpCode(body.secret, body.code))
-    return c.json({ error: "code didn't verify" }, 400)
+    return context.json({ error: "code didn't verify" }, 400)
   setTotpSecret(db, body.secret)
-  return c.json({ ok: true as const })
+  return context.json({ ok: true as const })
 })
-api.post('/terminal/totp/disable', (c) => {
+api.post('/terminal/totp/disable', (context) => {
   clearTotpSecret(db)
-  return c.json({ ok: true as const })
+  return context.json({ ok: true as const })
 })
 // Verify a TOTP code at runtime and issue a session token so callers don't
 // need to re-enter a code for each reconnect within the configured window.
-api.post('/terminal/totp/verify', async (c) => {
-  const body = (await c.req.json().catch(() => null)) as {
+api.post('/terminal/totp/verify', async (context) => {
+  const body = (await context.req.json().catch(() => null)) as {
     code?: string
   } | null
-  if (!body?.code) return c.json({ error: 'code required' }, 400)
+  if (!body?.code) return context.json({ error: 'code required' }, 400)
   const secret = getTotpSecret(db)
-  if (!secret) return c.json({ error: 'totp not configured' }, 401)
+  if (!secret) return context.json({ error: 'totp not configured' }, 401)
   if (!verifyTotpCode(secret, body.code))
-    return c.json({ error: 'invalid code' }, 401)
+    return context.json({ error: 'invalid code' }, 401)
   const durationMinutes = readTotpSessionDuration(db)
   const session = createTotpSession(db, durationMinutes)
-  return c.json(session)
+  return context.json(session)
 })
 
 // Emergency stop
-api.post('/system/emergency-stop', async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as { task_id?: string }
+api.post('/system/emergency-stop', async (context) => {
+  const body = (await context.req.json().catch(() => ({}))) as {
+    task_id?: string
+  }
   if (body.task_id) {
     dispatcher.emergencyStop(body.task_id)
-    return c.json({ ok: true, stopped: [body.task_id] })
+    return context.json({ ok: true, stopped: [body.task_id] })
   }
   dispatcher.emergencyStopAll()
-  return c.json({ ok: true, stopped: 'all' })
+  return context.json({ ok: true, stopped: 'all' })
 })
-api.get('/system/emergency-stop/status', (c) => {
-  return c.json({
+api.get('/system/emergency-stop/status', (context) => {
+  return context.json({
     running: dispatcher.runningCount(),
     queued: dispatcher.queueDepth(),
   })
@@ -304,12 +312,12 @@ const uiDistPath: string = new URL('../dashboard/dist', import.meta.url)
 app.use('/*', serveStatic({ root: uiDistPath }))
 // API routes that reach notFound are genuine typos — return JSON, not HTML.
 // Non-API routes fall through to index.html so the client-side router handles them.
-app.notFound(async (c) => {
-  if (c.req.path.startsWith('/api/')) {
-    return c.json({ error: 'not found' }, 404)
+app.notFound(async (context) => {
+  if (context.req.path.startsWith('/api/')) {
+    return context.json({ error: 'not found' }, 404)
   }
   const html = await Bun.file(`${uiDistPath}/index.html`).text()
-  return c.html(html)
+  return context.html(html)
 })
 
 // ---- Background loops ----
@@ -371,12 +379,12 @@ setInterval(() => {
 setInterval(
   () => {
     try {
-      const result = runRetention(db)
-      if (result.otelDeleted + result.toolCallsDeleted > 0) {
+      const summary = runRetention(db)
+      if (summary.otelDeleted + summary.toolCallsDeleted > 0) {
         serverLogger.info(
           {
-            otelDeleted: result.otelDeleted,
-            toolCallsDeleted: result.toolCallsDeleted,
+            otelDeleted: summary.otelDeleted,
+            toolCallsDeleted: summary.toolCallsDeleted,
           },
           'retention deleted records',
         )
@@ -403,10 +411,10 @@ const httpServer = Bun.serve<{ sid: string }, never>({
   port: config.port,
   hostname: config.host,
   fetch(
-    req: Request,
+    request: Request,
     server: Server<{ sid: string }>,
   ): Response | Promise<Response> | undefined {
-    const url = new URL(req.url)
+    const url = new URL(request.url)
     if (url.pathname === '/ws/terminal') {
       // TOTP gate (only when a secret is configured)
       const secret = getTotpSecret(db)
@@ -421,17 +429,20 @@ const httpServer = Bun.serve<{ sid: string }, never>({
         }
       }
       const sid = url.searchParams.get('sid') ?? crypto.randomUUID()
-      if (server.upgrade(req, { data: { sid } })) return // WebSocket handed off
+      if (server.upgrade(request, { data: { sid } })) return // WebSocket handed off
       return new Response('expected websocket upgrade', { status: 426 })
     }
-    return app.fetch(req, server)
+    return app.fetch(request, server)
   },
   websocket: {
     open(ws: ServerWebSocket<{ sid: string }>): void {
       terminalWs.open(ws)
     },
-    message(ws: ServerWebSocket<{ sid: string }>, msg: string | Buffer): void {
-      terminalWs.message(ws, msg)
+    message(
+      ws: ServerWebSocket<{ sid: string }>,
+      payload: string | Buffer,
+    ): void {
+      terminalWs.message(ws, payload)
     },
     close(ws: ServerWebSocket<{ sid: string }>): void {
       terminalWs.close(ws)
