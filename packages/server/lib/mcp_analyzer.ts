@@ -149,12 +149,39 @@ const ToolCallToolStatsParams = DateRangeParams.extend({
   prefix_like: z.string(),
 })
 
+/**
+ * Options for {@link getMcpToolStats}. Bundled as an `*Opts` object per
+ * `options-objects.md` because the function takes 3 parameters; `db` is
+ * the active connection, `server` is the MCP server name to drill into,
+ * and `range` is one of the `RangePreset` values (or `'all'`) — passed
+ * through `coerceRangeInput` so unknown values fall back to the `'7d'`
+ * default rather than throwing.
+ */
 export interface GetMcpToolStatsOpts {
   db: SqliteAdapter
   server: string
   range: string
 }
 
+/**
+ * Returns per-tool aggregates for a single MCP server, mirroring
+ * {@link getMcpServers}'s two-source priority but at one level deeper
+ * (tools within a server instead of servers across all tools):
+ *
+ * 1. **otel_events** with `mcp_server_name = $server` and a non-null
+ *    `mcp_tool_name` — the precise source, emitted by Claude Code when
+ *    `OTEL_LOG_TOOL_DETAILS=1` is set. If this source returns any rows,
+ *    it wins outright; no merge with the fallback.
+ * 2. **tool_calls** with names matching `mcp__<server>__%` — the JSONL
+ *    pairing fallback used when otel_events has no records for this
+ *    server (e.g. the operator hasn't enabled OTLP yet).
+ *
+ * Returns an empty array when neither source has any matching tools.
+ *
+ * `p95Ms` is always `null` — the underlying SQL produces avg + max but
+ * not percentiles. `p50Ms` is approximated as `avg_ms` when percentile
+ * data isn't available.
+ */
 export function getMcpToolStats(opts: GetMcpToolStatsOpts): McpToolStats[] {
   const { db, server, range } = opts
   const findOtelToolAggregates = defineQuery({
