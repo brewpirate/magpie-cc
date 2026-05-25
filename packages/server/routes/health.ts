@@ -142,7 +142,7 @@ export function healthRouter(db: SqliteAdapter): OpenAPIHono {
 
   const clearEmergencyStop = defineQuery({
     db,
-    params: z.object({ updated_at: z.string() }),
+    params: z.object({ updated_at: z.iso.datetime() }),
     result: z.object({}),
     sql: "UPDATE system_state SET value='0', updated_at=$updated_at WHERE key='emergency_stop'",
   })
