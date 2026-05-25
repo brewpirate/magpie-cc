@@ -140,7 +140,8 @@
     },
     {
       "includes": [
-        "packages/server/lib/sync_skills.ts"
+        "packages/server/lib/sync_skills.ts",
+        "packages/server/lib/system-state.ts"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"

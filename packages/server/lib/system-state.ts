@@ -1,5 +1,5 @@
-import type { Database } from 'bun:sqlite'
 import { z } from 'zod'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
 const SystemStateValueRowSchema = z.object({ value: z.string().nullable() })
 
@@ -7,11 +7,19 @@ const SystemStateValueRowSchema = z.object({ value: z.string().nullable() })
  * Reads a value from the `system_state` KV table.
  * Returns `null` when the key is absent or stored as an empty string.
  */
-export function readSystemStateValue(db: Database, key: string): string | null {
-  const raw = db.prepare(`SELECT value FROM system_state WHERE key=?`).get(key)
-  if (!raw) return null
-  const value = SystemStateValueRowSchema.parse(raw).value
-  return value === '' || value === null ? null : value
+export function readSystemStateValue(
+  db: SqliteAdapter,
+  key: string,
+): string | null {
+  const findValueByKey = defineQuery({
+    db,
+    params: z.object({ key: z.string() }),
+    result: SystemStateValueRowSchema,
+    sql: 'SELECT value FROM system_state WHERE key = $key',
+  })
+  const row = findValueByKey.one({ key })
+  if (!row) return null
+  return row.value === '' || row.value === null ? null : row.value
 }
 
 /**
@@ -19,11 +27,25 @@ export function readSystemStateValue(db: Database, key: string): string | null {
  * Pass an empty string to logically clear a key without deleting the row.
  */
 export function writeSystemStateValue(
-  db: Database,
+  db: SqliteAdapter,
   key: string,
   value: string,
 ): void {
-  db.prepare(
-    `INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES (?, ?, ?)`,
-  ).run(key, value, new Date().toISOString())
+  const upsertSystemState = defineQuery({
+    db,
+    params: z.object({
+      key: z.string(),
+      value: z.string(),
+      updated_at: z.iso.datetime(),
+    }),
+    result: z.object({}),
+    sql: 'INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES ($key, $value, $updated_at)',
+  })
+  execWrite(db, () => {
+    upsertSystemState.run({
+      key,
+      value,
+      updated_at: new Date().toISOString(),
+    })
+  })
 }
