@@ -1,0 +1,35 @@
+// Node-fs facade gate — flags direct imports of `node:fs` and
+// `node:fs/promises` from anywhere except the facade itself, build
+// scripts, and tests. Production code goes through `@helios/core/fs`,
+// which is the single seam between this codebase and the underlying
+// filesystem runtime.
+//
+// Detection-only: agents see the diagnostic and switch to the facade.
+// No autofix — the facade's surface isn't 1:1 with `node:fs` (e.g.
+// `appendFileSync` semantics differ; `statSync` returns a different
+// shape), so a blind rewrite would mis-fire.
+//
+// Path-aware allowlist lives in `biome.json` `overrides` via negation
+// includes. To allowlist a new path:
+//   - facade extensions → add to the `!packages/core/src/fs/**` block
+//   - one-off carve-outs → add a NEW `!` line under this plugin's
+//     override; do NOT add to the plugin file itself
+//
+// Rationale + facade op map: `.claude/rules/bun-native-apis.md`.
+//
+// Closes the `bun-native-apis.md` enforcement gap (previously
+// review-only) and proves the path-aware allowlist pattern reused by
+// later Tier-1 plugins (#3 db-singleton-injection, #4 process-env-
+// allowlist, #5 use-query-centralization) per
+// `docs/plans/grit-plugin-roadmap.md`.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  `import $_ from "node:fs"`,
+  `import $_ from "node:fs/promises"`,
+  `import $_ from 'node:fs'`,
+  `import $_ from 'node:fs/promises'`
+} as $node where {
+  register_diagnostic(span=$node, message="Direct `node:fs` import — use `@helios/core/fs` facade instead. The facade is the single seam between this codebase and the filesystem runtime, so future swaps (Bun-native, etc.) touch one file rather than N callers. See bun-native-apis.md.", severity="warn")
+}

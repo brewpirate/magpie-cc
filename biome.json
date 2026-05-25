@@ -124,6 +124,19 @@
       "plugins": [
         ".biome-plugins/naming.grit"
       ]
+    },
+    {
+      "includes": [
+        "packages/**/*.ts",
+        "packages/**/*.tsx",
+        "!packages/core/src/fs/**",
+        "!packages/*/scripts/**",
+        "!packages/*/tests/**",
+        "!packages/dashboard/scripts/build*.ts"
+      ],
+      "plugins": [
+        ".biome-plugins/node-fs-facade.grit"
+      ]
     }
   ],
   "vcs": {

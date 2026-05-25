@@ -11,8 +11,8 @@ trigger_phrase:
 
 ## Enforcement
 
-- review-only — "no `node:fs` or `node:fs/promises` imports outside the facade and build scripts"
-- Future candidate for `biome:noRestrictedImports` once the path-pattern config lands (deferred follow-up #204). The allow-list will include `packages/core/src/fs/index.ts`, build scripts, and test files.
+- `biome:plugin .biome-plugins/node-fs-facade.grit` — flags `import … from 'node:fs'` / `'node:fs/promises'` anywhere except the path-aware allowlist (facade itself, `*/scripts/**`, `*/tests/**`, `dashboard/scripts/build*.ts`). Closes Tier-1 plugin #2 of #282. Scope + allowlist live in `biome.json` `overrides`.
+- Native `biome:noRestrictedImports` is still a candidate to replace the custom plugin once Biome's path-pattern config lands (deferred follow-up #204), but the GritQL plugin already covers the rule today.
 
 ## Rule: Use `@helios/core/fs` for All Filesystem Operations
 
