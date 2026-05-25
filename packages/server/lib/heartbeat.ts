@@ -1,7 +1,7 @@
-import type { Database } from 'bun:sqlite'
 import { randomUUID } from 'crypto'
-import { createLogger } from '@helios/core'
-import { execWrite } from 'zqlite'
+import { createLogger, nowIso } from '@helios/core'
+import { z } from 'zod'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
 const logger = createLogger('heartbeat')
 
@@ -9,23 +9,55 @@ const DECISION_RE = /^DECISION:\s*(.+)$/
 const INBOX_RE = /^INBOX:\s*(.+)$/
 
 export function processHeartbeatLine(
-  db: Database,
+  db: SqliteAdapter,
   sessionId: string,
   line: string,
 ): void {
+  // INSERT OR IGNORE + RETURNING is the existing-API answer to "did we
+  // actually insert?" — `.all()` returns the inserted row or empty array
+  // on IGNORE. Same shape as `dispatcher-reconcile.ts`'s
+  // UPDATE…RETURNING pattern. SQLite has supported RETURNING since 3.35.
+  const insertDecisionIfNew = defineQuery({
+    db,
+    params: z.object({
+      decision_id: z.string(),
+      session_id: z.string(),
+      prompt: z.string(),
+      created_at: z.iso.datetime(),
+    }),
+    result: z.object({ decision_id: z.string() }),
+    sql: `INSERT OR IGNORE INTO ops_decisions (decision_id, session_id, prompt, status, created_at)
+          VALUES ($decision_id, $session_id, $prompt, 'pending', $created_at)
+          RETURNING decision_id`,
+  })
+
+  const insertInboxIfNew = defineQuery({
+    db,
+    params: z.object({
+      message_id: z.string(),
+      session_id: z.string(),
+      body: z.string(),
+      created_at: z.iso.datetime(),
+    }),
+    result: z.object({ message_id: z.string() }),
+    sql: `INSERT OR IGNORE INTO ops_inbox (message_id, session_id, body, read, created_at)
+          VALUES ($message_id, $session_id, $body, 0, $created_at)
+          RETURNING message_id`,
+  })
+
   // Skip lines that are inside fenced code blocks — simple toggle tracker is
   // handled by the caller (dispatcher) which passes only non-fence lines.
   const dm = DECISION_RE.exec(line.trim())
   if (dm) {
     const prompt = (dm[1] ?? '').trim()
     execWrite(db, () => {
-      const result = db
-        .prepare(`
-        INSERT OR IGNORE INTO ops_decisions (decision_id, session_id, prompt, status, created_at)
-        VALUES (?, ?, ?, 'pending', ?)
-      `)
-        .run(randomUUID(), sessionId, prompt, new Date().toISOString())
-      if (result.changes > 0) {
+      const inserted = insertDecisionIfNew.all({
+        decision_id: randomUUID(),
+        session_id: sessionId,
+        prompt,
+        created_at: nowIso(),
+      })
+      if (inserted.length > 0) {
         logger.debug({ sessionId, prompt }, 'heartbeat decision created')
       } else {
         logger.debug(
@@ -41,13 +73,13 @@ export function processHeartbeatLine(
   if (im) {
     const body = (im[1] ?? '').trim()
     execWrite(db, () => {
-      const result = db
-        .prepare(`
-        INSERT OR IGNORE INTO ops_inbox (message_id, session_id, body, read, created_at)
-        VALUES (?, ?, ?, 0, ?)
-      `)
-        .run(randomUUID(), sessionId, body, new Date().toISOString())
-      if (result.changes > 0) {
+      const inserted = insertInboxIfNew.all({
+        message_id: randomUUID(),
+        session_id: sessionId,
+        body,
+        created_at: nowIso(),
+      })
+      if (inserted.length > 0) {
         logger.debug({ sessionId, body }, 'heartbeat inbox message created')
       } else {
         logger.debug(

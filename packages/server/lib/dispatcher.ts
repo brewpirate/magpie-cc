@@ -1,6 +1,10 @@
-import type { Database } from 'bun:sqlite'
 import { join } from 'node:path'
-import { createLogger, errorMessage, OpsTaskRowSchema } from '@helios/core'
+import {
+  createLogger,
+  errorMessage,
+  nowIso,
+  OpsTaskRowSchema,
+} from '@helios/core'
 import {
   appendFileSync,
   ensureDirSync,
@@ -15,7 +19,7 @@ import {
   writeFileSync,
 } from '@helios/core/fs'
 import { z } from 'zod'
-import { defineQuery, execWrite } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 import { processHeartbeatLine } from './heartbeat'
 
@@ -29,7 +33,7 @@ const KILL_GRACE_PERIOD_MS = 3000
  * avoid real subprocesses, filesystem collisions, and concurrency-cap timing.
  */
 export interface CreateDispatcherOpts {
-  db: Database
+  db: SqliteAdapter
   /** Injectable for tests; defaults to the facade's `spawnSubprocess`. */
   spawnProcess?: (args: string[], opts?: SpawnSubprocessOptions) => Subprocess
   /** Override the `.tmp` root. Defaults to `join(process.cwd(), '.tmp')`. */
@@ -101,6 +105,50 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     sql: 'SELECT consecutive_failures FROM ops_tasks WHERE task_id = $task_id',
   })
 
+  const setTaskRunning = defineQuery({
+    db,
+    params: z.object({
+      started_at: z.iso.datetime(),
+      task_id: z.string(),
+    }),
+    result: z.object({}),
+    sql: "UPDATE ops_tasks SET status='running', started_at=$started_at WHERE task_id=$task_id",
+  })
+
+  const setTaskSessionId = defineQuery({
+    db,
+    params: z.object({
+      session_id: z.string(),
+      task_id: z.string(),
+    }),
+    result: z.object({}),
+    sql: 'UPDATE ops_tasks SET session_id=$session_id WHERE task_id=$task_id',
+  })
+
+  const setTaskExitStatus = defineQuery({
+    db,
+    params: z.object({
+      status: z.string(),
+      ended_at: z.iso.datetime(),
+      consecutive_failures: z.number().int(),
+      task_id: z.string(),
+    }),
+    result: z.object({}),
+    sql: `UPDATE ops_tasks
+          SET status=$status, ended_at=$ended_at, consecutive_failures=$consecutive_failures
+          WHERE task_id=$task_id`,
+  })
+
+  const setTaskCancelled = defineQuery({
+    db,
+    params: z.object({
+      ended_at: z.iso.datetime(),
+      task_id: z.string(),
+    }),
+    result: z.object({}),
+    sql: "UPDATE ops_tasks SET status='cancelled', ended_at=$ended_at WHERE task_id=$task_id",
+  })
+
   const pidFile = (taskId: string): string => join(pidsDir, `${taskId}.pid`)
   const logFile = (taskId: string): string =>
     join(logsDir, `${taskId}.stderr.log`)
@@ -131,9 +179,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     logger.info({ taskId, pid: proc.pid }, 'task spawned')
 
     execWrite(db, () => {
-      db.prepare(
-        `UPDATE ops_tasks SET status='running', started_at=? WHERE task_id=?`,
-      ).run(new Date().toISOString(), taskId)
+      setTaskRunning.run({ started_at: nowIso(), task_id: taskId })
     })
 
     // Stdout reader — extracts session_id and feeds heartbeat parsing.
@@ -206,10 +252,10 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
           'session id captured',
         )
         execWrite(db, () => {
-          db.prepare(`UPDATE ops_tasks SET session_id=? WHERE task_id=?`).run(
-            event.session_id as string,
-            taskId,
-          )
+          setTaskSessionId.run({
+            session_id: event.session_id as string,
+            task_id: taskId,
+          })
         })
       }
     }
@@ -243,16 +289,12 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     execWrite(db, () => {
       const current = findTaskFailureCount.one({ task_id: taskId })
       const failures = succeeded ? 0 : (current?.consecutive_failures ?? 0) + 1
-      db.prepare(`
-        UPDATE ops_tasks
-        SET status=?, ended_at=?, consecutive_failures=?
-        WHERE task_id=?
-      `).run(
-        succeeded ? 'completed' : 'failed',
-        new Date().toISOString(),
-        failures,
-        taskId,
-      )
+      setTaskExitStatus.run({
+        status: succeeded ? 'completed' : 'failed',
+        ended_at: nowIso(),
+        consecutive_failures: failures,
+        task_id: taskId,
+      })
     })
 
     const next = queue.shift()
@@ -317,9 +359,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     })
 
     execWrite(db, () => {
-      db.prepare(
-        `UPDATE ops_tasks SET status='cancelled', ended_at=? WHERE task_id=?`,
-      ).run(new Date().toISOString(), taskId)
+      setTaskCancelled.run({ ended_at: nowIso(), task_id: taskId })
     })
   }
 
