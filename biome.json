@@ -131,8 +131,7 @@
         "packages/**/*.tsx",
         "!packages/core/src/fs/**",
         "!packages/*/scripts/**",
-        "!packages/*/tests/**",
-        "!packages/dashboard/scripts/build*.ts"
+        "!packages/*/tests/**"
       ],
       "plugins": [
         ".biome-plugins/node-fs-facade.grit"
