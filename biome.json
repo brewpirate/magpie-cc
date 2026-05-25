@@ -117,8 +117,7 @@
       "includes": [
         "packages/core/src/**",
         "packages/zqlite/src/**",
-        "packages/server/lib/**",
-        "packages/server/routes/**",
+        "packages/server/**",
         "packages/dashboard/src/**"
       ],
       "plugins": [

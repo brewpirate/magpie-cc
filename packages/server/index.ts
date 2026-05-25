@@ -4,10 +4,10 @@ import {
   PinoAdapter,
   setDefaultAdapter,
 } from '@helios/core'
-import { statSync } from '@helios/core/fs'
-import type { Server, ServerWebSocket } from 'bun'
+import { readFile, statSync } from '@helios/core/fs'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
+import type { Server, ServerWebSocket } from 'bun'
 import { serveStatic } from 'hono/bun'
 import { cors } from 'hono/cors'
 import { config } from './config'
@@ -308,7 +308,7 @@ app.notFound(async (c) => {
   if (c.req.path.startsWith('/api/')) {
     return c.json({ error: 'not found' }, 404)
   }
-  const html = await Bun.file(`${uiDistPath}/index.html`).text()
+  const html = await readFile(`${uiDistPath}/index.html`)
   return c.html(html)
 })
 
