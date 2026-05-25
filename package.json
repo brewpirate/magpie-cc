@@ -24,6 +24,7 @@
     "format:fix": "npx @biomejs/biome format --write",
     "lint": "bun x @biomejs/biome lint",
     "lint:fix": "bun x @biomejs/biome lint --fix",
+    "lint:error": "bun x @biomejs/biome lint --diagnostic-level=error",
     "fix": "bun run format:fix && bun run lint:fix",
     "check": "tsc --noEmit -p packages/core/tsconfig.json && tsc --noEmit -p packages/server/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.json && tsc --noEmit -p packages/dashboard/tsconfig.test.json && tsc --noEmit -p packages/zqlite/tsconfig.json",
     "tailwind-fix": "cd packages/dashboard && bun x @tailwindcss/upgrade --force src/app.css src/routes/terminal.css",

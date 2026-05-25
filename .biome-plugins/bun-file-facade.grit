@@ -43,5 +43,5 @@ or {
   // compile time and creates no runtime dependency. Idiom from
   // biomejs/gritql-stdlib imports.grit.
   $node <: not includes "import type",
-  register_diagnostic(span=$node, message="Direct `Bun.file`/`Bun.write`/`Bun.Glob` or value-import from 'bun' — use `@helios/core/fs` facade instead (`readFile`, `writeFile`, `exists`, `fileSize`, `readBytes`, …). The facade is the single seam between this codebase and the filesystem runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="warn")
+  register_diagnostic(span=$node, message="Direct `Bun.file`/`Bun.write`/`Bun.Glob` or value-import from 'bun' — use `@helios/core/fs` facade instead (`readFile`, `writeFile`, `exists`, `fileSize`, `readBytes`, …). The facade is the single seam between this codebase and the filesystem runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="error")
 }

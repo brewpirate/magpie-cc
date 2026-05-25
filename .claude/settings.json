@@ -33,7 +33,6 @@
       "Bash(git push * --delete *)"
     ],
     "ask": [
-      "Bash(git commit *)",
       "Bash(git * main *)",
       "mcp__github-brewpirate__merge_pull_request",
       "mcp__github-brewpirate__push_files"
