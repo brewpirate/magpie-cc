@@ -34,11 +34,13 @@
 // independently caught by the naming convention itself (lib/route code
 // types the parameter `db: SqliteAdapter`).
 //
-// **Expected fires**: ~73 production sites across server lib/route code
-// at landing time. Detection-only (no autofix); per-route migration to
-// `defineQuery` is per-site follow-up work. The gate's job is to make
-// each violation visible on every lint run so the migration is
-// continuous, not a single overwhelming sweep.
+// **Expected fires**: ~177 production sites across server lib/route code
+// at landing time (counted via AST matching, which correctly catches
+// multiline `db\n  .prepare(...)` splits that line-based greps miss).
+// Detection-only (no autofix); per-route migration to `defineQuery` is
+// per-site follow-up work. The gate's job is to make each violation
+// visible on every lint run so the migration is continuous, not a
+// single overwhelming sweep.
 //
 // Companion to `node-fs-facade.grit` / `bun-file-facade.grit` /
 // `bun-spawn-facade.grit` (filesystem + subprocess seams) and
@@ -54,7 +56,8 @@ or {
   `db.prepare`,
   `db.exec`,
   `db.query`,
-  `db.run`
+  `db.run`,
+  `db.transaction`
 } as $node where {
-  register_diagnostic(span=$node, message="Raw `db.prepare`/`db.exec`/`db.query`/`db.run` — route this through zqlite's machinery (`defineQuery({ db, params, result, sql })` for reads/writes, invoked inside `execWrite(db, …)` for writes). The current call bypasses Zod-validated params + rows and falls through to bun:sqlite directly, defeating the purpose of the zqlite layer. See database-access.md.", severity="warn")
+  register_diagnostic(span=$node, message="Raw `db.prepare`/`db.exec`/`db.query`/`db.run`/`db.transaction` — route this through zqlite's machinery (`defineQuery({ db, params, result, sql })` for reads/writes, invoked inside `execWrite(db, …)` for writes/transactions). The current call bypasses Zod-validated params + rows AND zqlite's BEGIN IMMEDIATE + rollback semantics, defeating the purpose of the zqlite layer. See database-access.md.", severity="warn")
 }

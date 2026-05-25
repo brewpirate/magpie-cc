@@ -11,7 +11,7 @@ trigger_phrase:
 
 ## Enforcement
 
-- `biome:plugin .biome-plugins/db-via-zqlite.grit` — flags raw `db.prepare()` / `db.exec()` / `db.query()` / `db.run()` calls in `packages/server/**/*.ts` outside `db.ts`, `migrations/**`, `scripts/**`, and `tests/**`. Closes the previously review-only rule. Detection-only (no autofix); migrate per call site to `defineQuery` + `execWrite`.
+- `biome:plugin .biome-plugins/db-via-zqlite.grit` — flags raw `db.prepare()` / `db.exec()` / `db.query()` / `db.run()` / `db.transaction()` calls in `packages/server/**/*.ts` outside `db.ts`, `migrations/**`, `scripts/**`, and `tests/**`. Closes the previously review-only rule. Detection-only (no autofix); migrate per call site to `defineQuery` + `execWrite` (the latter wraps `BEGIN IMMEDIATE` with proper rollback semantics, replacing direct `db.transaction()` use).
 - `scanner:duplication` (existing) — bans `.all() / .get(...) as <Type>` casts that bypass `defineQuery` + a validated row schema (per #236). Complement to this plugin: the scanner catches the validated-row-schema half, the plugin catches the validated-call-shape half.
 - review-only — the *semantic* choice of how to split a complex query across multiple `defineQuery` handles vs. extending zqlite to support a missing pattern.
 
@@ -71,7 +71,7 @@ execWrite(db, () => {
 
 ## Why
 
-Raw `db.prepare()` / `db.exec()` / `db.query()` / `db.run()` calls reintroduce the very problems `zqlite` was built to solve:
+Raw `db.prepare()` / `db.exec()` / `db.query()` / `db.run()` / `db.transaction()` calls reintroduce the very problems `zqlite` was built to solve:
 
 - **Unvalidated input**: positional `?` binds accept any value the caller hands them; named `$param` binds via `defineQuery` parse through a Zod schema first.
 - **Unvalidated row shape**: `.all() as Foo[]` is a lie the type system enables; `.all(params)` via `defineQuery` returns the row schema's `z.infer<...>` *because the rows were actually parsed*.
