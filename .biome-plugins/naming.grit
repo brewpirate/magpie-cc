@@ -117,5 +117,26 @@ or {
       r"^er$"
     },
     register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="warn")
+  },
+  // Advisory tier — generic-but-valid names. Surfaces as `info` (does NOT
+  // fail CI) and is consumed by the PR reviewer workflow as a nit. The PR
+  // author must acknowledge each nit (fix OR explicit wontfix), but is not
+  // required to act on it. Rationale lives in
+  // `feedback_agent_codebase_inverts_conventions` — greppability wins in
+  // an agent-driven codebase, even at the cost of a few extra characters.
+  JsIdentifierBinding() as $name where {
+    $name <: or {
+      r"^index$",
+      r"^count$",
+      r"^value$",
+      r"^result$",
+      r"^data$",
+      r"^item$",
+      r"^entry$",
+      r"^text$",
+      r"^name$",
+      r"^id$"
+    },
+    register_diagnostic(span=$name, message="Generic name — consider a more specific one (`index` → `rowIndex`, `count` → `errorCount`, `data` → `sessions`). Greppability wins in an agent codebase. See naming-and-style.md.", severity="info")
   }
 }
