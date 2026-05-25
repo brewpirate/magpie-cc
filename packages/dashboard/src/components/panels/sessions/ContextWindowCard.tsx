@@ -104,7 +104,7 @@ const LARGE_WINDOW_AUTOCOMPACT_FLOOR = 800_000
 const SMALL_WINDOW_AUTOCOMPACT_FLOOR = 150_000
 
 export function findAutocompactDrops(
-  series: ReadonlyArray<{ idx: number; total: number }>,
+  series: ReadonlyArray<{ index: number; total: number }>,
 ): AutocompactDrop[] {
   const drops: AutocompactDrop[] = []
   for (let i = 1; i < series.length; i++) {
@@ -144,7 +144,7 @@ function modelIdSuggests1m(modelIds: readonly string[]): boolean {
  */
 export function detectContextWindow(opts: {
   modelIds: readonly string[]
-  growthSeries: ReadonlyArray<{ idx: number; total: number }>
+  growthSeries: ReadonlyArray<{ index: number; total: number }>
   peakUsedTokens: number
 }): { window: number; reason: ContextDetectionReason } {
   if (opts.peakUsedTokens > CONTEXT_WINDOW_DEFAULT) {
@@ -192,7 +192,7 @@ interface ContextStats {
   /** Where the peak landed as a fraction of {@link contextWindowTokens}. */
   peakUsedPct: number
   /** Per-event running context size for the growth chart. */
-  growthSeries: Array<{ idx: number; total: number }>
+  growthSeries: Array<{ index: number; total: number }>
   /** Active window size we settled on (200K or 1M) — surfaced in the UI. */
   contextWindowTokens: number
   /** Why we picked that window size — surfaced as a hint below the headline. */
@@ -240,7 +240,7 @@ function computeContextStats(
   // bracketed `[1m]` suffix that's still present on the wire-level value,
   // and either source is fair game for the detector.
   let peakUsedTokens = 0
-  const growthSeries: Array<{ idx: number; total: number }> = []
+  const growthSeries: Array<{ index: number; total: number }> = []
   const observedModelIds = new Set<string>()
   if (sessionModelId != null && sessionModelId.length > 0) {
     observedModelIds.add(sessionModelId)
@@ -258,7 +258,7 @@ function computeContextStats(
       (usage.cache_read_input_tokens ?? 0) +
       (usage.cache_creation_input_tokens ?? 0)
     if (total > peakUsedTokens) peakUsedTokens = total
-    growthSeries.push({ idx: index, total })
+    growthSeries.push({ index, total })
     index++
   }
 
@@ -469,7 +469,7 @@ export function ContextWindowCard({
                     />
                   </linearGradient>
                 </defs>
-                <XAxis dataKey="idx" hide />
+                <XAxis dataKey="index" hide />
                 <YAxis hide domain={[0, stats.contextWindowTokens]} />
                 <Area
                   type="monotone"

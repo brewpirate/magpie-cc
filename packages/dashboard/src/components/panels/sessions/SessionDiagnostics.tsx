@@ -53,7 +53,7 @@ function computeDiagnostics(opts: ComputeDiagnosticsOpts): DiagnosticCounts {
   let errors = 0
   let tasksCreated = 0
   let estimatedCost = 0
-  const growth: Array<{ idx: number; total: number }> = []
+  const growth: Array<{ index: number; total: number }> = []
   let index = 0
 
   for (const event of opts.events) {
@@ -73,7 +73,7 @@ function computeDiagnostics(opts: ComputeDiagnosticsOpts): DiagnosticCounts {
         (usage.input_tokens ?? 0) +
         (usage.cache_read_input_tokens ?? 0) +
         (usage.cache_creation_input_tokens ?? 0)
-      growth.push({ idx: index, total })
+      growth.push({ index, total })
       index++
 
       // Coarse cost estimate when session.cost_usd is missing — Sonnet-rate
