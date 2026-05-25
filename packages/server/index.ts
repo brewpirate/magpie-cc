@@ -272,7 +272,7 @@ api.get('/terminal/config', (context) => {
   return context.json({ auth: getTotpSecret(db) ? 'totp' : 'none' })
 })
 api.get('/terminal/totp/status', (context) => {
-  return context.json({ configured: !!getTotpSecret(db) })
+  return context.json({ configured: Boolean(getTotpSecret(db)) })
 })
 api.post('/terminal/totp/setup', (context) => {
   // Generates a fresh secret WITHOUT persisting. Caller verifies a code first

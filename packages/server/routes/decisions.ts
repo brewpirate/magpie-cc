@@ -283,7 +283,7 @@ export function decisionsRouter(
         decision_id: id,
       })
     })
-    return context.json({ ok: true, injected: !!task }, 200)
+    return context.json({ ok: true, injected: Boolean(task) }, 200)
   })
 
   app.openapi(dismissDecision, (context) => {

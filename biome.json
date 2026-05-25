@@ -54,6 +54,8 @@
         "noUselessTypeConstraint": "error",
         "noExcessiveNestedTestSuites": "error",
         "useSimplifiedLogicExpression": "error",
+        "noImplicitCoercions": "error",
+        "noUselessStringConcat": "error",
         "useMaxParams": "error"
       },
       "recommended": true,
@@ -156,7 +158,8 @@
         "packages/server/routes/tasks.ts",
         "packages/server/index.ts",
         "packages/server/routes/tokens.ts",
-        "packages/server/routes/sessions.ts"
+        "packages/server/routes/sessions.ts",
+        "packages/server/lib/sync_sessions.ts"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"

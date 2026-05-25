@@ -371,7 +371,7 @@ export const useTask = (
     queryKey: ['task', id],
     queryFn: () => api.task(id),
     refetchInterval: 5000,
-    enabled: !!id,
+    enabled: Boolean(id),
   })
 export const useSchedules = hookFor({
   queryKey: 'schedules',

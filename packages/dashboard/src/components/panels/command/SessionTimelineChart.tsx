@@ -475,7 +475,7 @@ function SessionTimelineChartInner({
                   y={3}
                   width={barWidth}
                   height={LANE_HEIGHT - 6}
-                  fill={toolColor(event.tool_name, !!event.error)}
+                  fill={toolColor(event.tool_name, Boolean(event.error))}
                   opacity={isSel ? 1 : 0.85}
                   stroke={isSel ? '#fff' : 'none'}
                   strokeWidth={1}
