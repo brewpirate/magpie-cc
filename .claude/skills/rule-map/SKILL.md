@@ -15,7 +15,7 @@ description: >
 
 | Rule | Key constraint |
 |------|---------------|
-| `the-craft.md` | Operating posture wins over everything. Assume wrong, stop on surprise, one thing at a time, ask before continuing, nothing done until seen it run. |
+| `the-posture.md` | Operating posture wins over everything. Agent-built codebase — defaults from typical projects are wrong here. Verbose+plain+boring code (Atwood: write for a junior, not to impress). Assume wrong, stop on surprise, one thing at a time, ask before continuing, nothing done until seen it run. |
 | `agent-discipline.md` | No TODOs in delivered code. No gold plating. Never weaken tests. STUCK after 2 failed approaches. |
 
 ## By Task Type
@@ -42,7 +42,7 @@ description: >
 
 When two rules conflict, surface it immediately — do not silently pick a side. Precedence order:
 
-1. `the-craft.md` (wins over everything)
+1. `the-posture.md` (wins over everything)
 2. `hard-requirements.md` (non-negotiable tech constraints)
 3. All other rules (use judgment; name which rule you're prioritizing and why)
 

@@ -47,8 +47,25 @@ jobs:
             REPO: ${{ github.repository }}
             PR NUMBER: ${{ github.event.pull_request.number }}
 
-            You are reviewing this PR. Be concise and direct — match the
-            posture of `.claude/rules/the-craft.md` in this repo.
+            ## RECALIBRATE FIRST
+
+            This is an **agent-built codebase**. Read
+            `.claude/rules/the-posture.md` BEFORE applying any
+            code-review heuristic. Defaults from typical projects
+            ("shorter is better," "this comment is redundant," "use
+            the idiom," "DRY this") are deliberately wrong here.
+            Verbose + plain + boring + heavily-commented code is the
+            target, following Jeff Atwood's principle: write code a
+            junior developer can read; do not write code to impress
+            senior developers.
+
+            If you're about to suggest brevity, comment removal, or
+            an "idiomatic shortcut," that's the signal it's wrong
+            here. Read the-posture first.
+
+            You are reviewing this PR. Be concise and direct — match
+            the posture of `.claude/rules/the-posture.md` in this
+            repo.
 
             ## Steps
 
@@ -66,8 +83,11 @@ jobs:
                  visible in the diff.
                - `agent-discipline.md` — flag TODO/FIXME/HACK comments,
                  gold plating, weakened tests, hardcoded magic values.
-               - `the-craft.md` — flag confident claims unsupported by
-                 receipts or skipped verification.
+               - `the-posture.md` — flag confident claims unsupported
+                 by receipts or skipped verification. Also flag
+                 cleverness, terseness, "idiomatic shortcuts," and any
+                 suggestion that would shorten verbose names or remove
+                 intent-carrying comments.
             4. Run a security pass on the changed lines: injection,
                authentication/authorization bypass, secret leakage, unsafe
                deserialisation, OWASP top-10 patterns. Same posture as
