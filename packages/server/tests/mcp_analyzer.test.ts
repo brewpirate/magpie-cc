@@ -55,7 +55,7 @@ describe("getMcpToolStats", () => {
     insertOtelEvent(db, "notion", "search", 1200, true);
     insertOtelEvent(db, "notion", "get_page", 400, false);
 
-    const tools = getMcpToolStats(db, "notion", "all");
+    const tools = getMcpToolStats({ db, server: "notion", range: "all" });
     const search = tools.find(t => t.tool === "search");
     const getPage = tools.find(t => t.tool === "get_page");
 
@@ -68,7 +68,7 @@ describe("getMcpToolStats", () => {
     insertToolCall(db, "mcp__github__list_repos", 700);
     insertToolCall(db, "mcp__github__create_pr", 300, "timeout");
 
-    const tools = getMcpToolStats(db, "github", "all");
+    const tools = getMcpToolStats({ db, server: "github", range: "all" });
     const list = tools.find(t => t.tool === "list_repos");
     expect(list?.callCount).toBe(2);
   });

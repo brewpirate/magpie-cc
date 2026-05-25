@@ -1,7 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { createLogger, errorMessage, splitMcpToolName } from '@helios/core'
 import { z } from 'zod'
-import { execWrite } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
 const logger = createLogger('otlp')
 
@@ -194,8 +193,53 @@ function nanoToIso(nano: string | number | undefined): string {
   return new Date(ms).toISOString()
 }
 
+/**
+ * Param schema for the `otel_events` row insert. One named field per column;
+ * all columns except `event_name`, `timestamp`, and `received_at` are
+ * nullable because the OTLP parser produces `null` whenever the attribute
+ * source is missing or unparseable. Matches the column order in the
+ * `INSERT INTO otel_events` SQL inside {@link insertLogBatch}.
+ */
+const InsertOtelEventParams = z.object({
+  event_name: z.string(),
+  session_id: z.string().nullable(),
+  prompt_id: z.string().nullable(),
+  timestamp: z.string(),
+  model: z.string().nullable(),
+  tool_name: z.string().nullable(),
+  tool_success: z.number().nullable(),
+  tool_duration_ms: z.number().nullable(),
+  tool_error: z.string().nullable(),
+  cost_usd: z.number().nullable(),
+  api_duration_ms: z.number().nullable(),
+  input_tokens: z.number().nullable(),
+  output_tokens: z.number().nullable(),
+  cache_read_tokens: z.number().nullable(),
+  cache_create_tokens: z.number().nullable(),
+  speed: z.string().nullable(),
+  error_message: z.string().nullable(),
+  status_code: z.string().nullable(),
+  attempt_count: z.number().nullable(),
+  skill_name: z.string().nullable(),
+  skill_source: z.string().nullable(),
+  prompt_length: z.number().nullable(),
+  decision: z.string().nullable(),
+  decision_source: z.string().nullable(),
+  request_id: z.string().nullable(),
+  tool_result_size_bytes: z.number().nullable(),
+  mcp_server_scope: z.string().nullable(),
+  plugin_name: z.string().nullable(),
+  plugin_version: z.string().nullable(),
+  marketplace_name: z.string().nullable(),
+  install_trigger: z.string().nullable(),
+  mcp_server_name: z.string().nullable(),
+  mcp_tool_name: z.string().nullable(),
+  received_at: z.string(),
+})
+type InsertOtelEventRow = z.infer<typeof InsertOtelEventParams>
+
 export function insertLogBatch(
-  db: Database,
+  db: SqliteAdapter,
   payload: unknown,
 ): InsertBatchResult {
   const parsed = OtlpLogsPayload.safeParse(payload)
@@ -206,20 +250,32 @@ export function insertLogBatch(
     }
   }
 
-  const stmt = db.prepare(`
-    INSERT INTO otel_events (
-      event_name, session_id, prompt_id, timestamp, model, tool_name,
-      tool_success, tool_duration_ms, tool_error, cost_usd, api_duration_ms,
-      input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
-      speed, error_message, status_code, attempt_count, skill_name,
-      skill_source, prompt_length, decision, decision_source, request_id,
-      tool_result_size_bytes, mcp_server_scope, plugin_name, plugin_version,
-      marketplace_name, install_trigger, mcp_server_name, mcp_tool_name,
-      received_at
-    ) VALUES (
-      ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?
-    )
-  `)
+  const insertOtelEvent = defineQuery({
+    db,
+    params: InsertOtelEventParams,
+    result: z.object({}),
+    sql: `
+      INSERT INTO otel_events (
+        event_name, session_id, prompt_id, timestamp, model, tool_name,
+        tool_success, tool_duration_ms, tool_error, cost_usd, api_duration_ms,
+        input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
+        speed, error_message, status_code, attempt_count, skill_name,
+        skill_source, prompt_length, decision, decision_source, request_id,
+        tool_result_size_bytes, mcp_server_scope, plugin_name, plugin_version,
+        marketplace_name, install_trigger, mcp_server_name, mcp_tool_name,
+        received_at
+      ) VALUES (
+        $event_name, $session_id, $prompt_id, $timestamp, $model, $tool_name,
+        $tool_success, $tool_duration_ms, $tool_error, $cost_usd, $api_duration_ms,
+        $input_tokens, $output_tokens, $cache_read_tokens, $cache_create_tokens,
+        $speed, $error_message, $status_code, $attempt_count, $skill_name,
+        $skill_source, $prompt_length, $decision, $decision_source, $request_id,
+        $tool_result_size_bytes, $mcp_server_scope, $plugin_name, $plugin_version,
+        $marketplace_name, $install_trigger, $mcp_server_name, $mcp_tool_name,
+        $received_at
+      )
+    `,
+  })
 
   const now = new Date().toISOString()
   const dropped: DropReason[] = []
@@ -235,7 +291,7 @@ export function insertLogBatch(
             continue
           }
           try {
-            stmt.run(...prepared.row)
+            insertOtelEvent.run(prepared.row)
             inserted++
           } catch (err) {
             dropped.push({ kind: 'insert_error', error: errorMessage(err) })
@@ -257,7 +313,7 @@ export function insertLogBatch(
   return result
 }
 
-type PreparedRow = { row: ReadonlyArray<string | number | null> }
+type PreparedRow = { row: InsertOtelEventRow }
 type RecordOutcome = PreparedRow | DropReason
 
 /**
@@ -310,71 +366,101 @@ function parseLogRecord(
   const mcp = parseMcpToolName(attributes)
   const toolName = String(attributes['tool.name'] ?? attributes.tool_name ?? '')
 
-  const row: ReadonlyArray<string | number | null> = [
-    String(attributes['event.name'] ?? attributes.event_name ?? ''),
-    String(attributes['session.id'] ?? attributes.session_id ?? '') || null,
-    String(attributes['prompt.id'] ?? attributes.prompt_id ?? '') || null,
+  const row: InsertOtelEventRow = {
+    event_name: String(attributes['event.name'] ?? attributes.event_name ?? ''),
+    session_id:
+      String(attributes['session.id'] ?? attributes.session_id ?? '') || null,
+    prompt_id:
+      String(attributes['prompt.id'] ?? attributes.prompt_id ?? '') || null,
     timestamp,
-    String(attributes.model ?? '') || null,
-    toolName || null,
+    model: String(attributes.model ?? '') || null,
+    tool_name: toolName || null,
     // Claude Code v2.1.x emits `success` (flat string), not `tool.success`;
     // the bool-coerce helper handles both shapes and the literal-string form
     // ("false" being truthy as a string had previously been a silent bug).
-    coerceOtlpBool(
+    tool_success: coerceOtlpBool(
       attributes['tool.success'] ??
         attributes.tool_success ??
         attributes.success,
     ),
     // Same drift: Claude sends `duration_ms` (flat) on tool_result events.
-    Number(
-      attributes['tool.duration_ms'] ??
-        attributes.tool_duration_ms ??
-        attributes.duration_ms ??
-        NaN,
-    ) || null,
-    String(attributes['tool.error'] ?? attributes.tool_error ?? '') || null,
-    Number(attributes.cost_usd ?? NaN) || null,
-    Number(
-      attributes['api.duration_ms'] ?? attributes.api_duration_ms ?? NaN,
-    ) || null,
-    Number(attributes.input_tokens ?? NaN) || null,
-    Number(attributes.output_tokens ?? NaN) || null,
-    Number(attributes.cache_read_input_tokens ?? NaN) || null,
-    Number(attributes.cache_creation_input_tokens ?? NaN) || null,
-    String(attributes.speed ?? '') || null,
-    String(attributes['error.message'] ?? attributes.error_message ?? '') ||
+    tool_duration_ms:
+      Number(
+        attributes['tool.duration_ms'] ??
+          attributes.tool_duration_ms ??
+          attributes.duration_ms ??
+          NaN,
+      ) || null,
+    tool_error:
+      String(attributes['tool.error'] ?? attributes.tool_error ?? '') || null,
+    cost_usd: Number(attributes.cost_usd ?? NaN) || null,
+    api_duration_ms:
+      Number(
+        attributes['api.duration_ms'] ?? attributes.api_duration_ms ?? NaN,
+      ) || null,
+    input_tokens: Number(attributes.input_tokens ?? NaN) || null,
+    output_tokens: Number(attributes.output_tokens ?? NaN) || null,
+    cache_read_tokens:
+      Number(attributes.cache_read_input_tokens ?? NaN) || null,
+    cache_create_tokens:
+      Number(attributes.cache_creation_input_tokens ?? NaN) || null,
+    speed: String(attributes.speed ?? '') || null,
+    error_message:
+      String(attributes['error.message'] ?? attributes.error_message ?? '') ||
       bodyText,
-    String(attributes['http.status_code'] ?? attributes.status_code ?? '') ||
+    status_code:
+      String(attributes['http.status_code'] ?? attributes.status_code ?? '') ||
       null,
-    Number(attributes.attempt_count ?? NaN) || null,
-    String(attributes['skill.name'] ?? attributes.skill_name ?? '') || null,
-    String(attributes['skill.source'] ?? attributes.skill_source ?? '') || null,
-    Number(attributes['prompt.length'] ?? attributes.prompt_length ?? NaN) ||
+    attempt_count: Number(attributes.attempt_count ?? NaN) || null,
+    skill_name:
+      String(attributes['skill.name'] ?? attributes.skill_name ?? '') || null,
+    skill_source:
+      String(attributes['skill.source'] ?? attributes.skill_source ?? '') ||
+      null,
+    prompt_length:
+      Number(attributes['prompt.length'] ?? attributes.prompt_length ?? NaN) ||
       null,
     // Claude tool_decision events send `decision_type` rather than `decision`.
-    String(attributes.decision ?? attributes.decision_type ?? '') || null,
-    String(attributes['decision.source'] ?? attributes.decision_source ?? '') ||
+    decision:
+      String(attributes.decision ?? attributes.decision_type ?? '') || null,
+    decision_source:
+      String(
+        attributes['decision.source'] ?? attributes.decision_source ?? '',
+      ) || null,
+    request_id:
+      String(attributes['request.id'] ?? attributes.request_id ?? '') || null,
+    tool_result_size_bytes:
+      Number(attributes.tool_result_size_bytes ?? NaN) || null,
+    mcp_server_scope: String(attributes.mcp_server_scope ?? '') || null,
+    plugin_name:
+      String(attributes['plugin.name'] ?? attributes.plugin_name ?? '') || null,
+    plugin_version:
+      String(attributes['plugin.version'] ?? attributes.plugin_version ?? '') ||
       null,
-    String(attributes['request.id'] ?? attributes.request_id ?? '') || null,
-    Number(attributes.tool_result_size_bytes ?? NaN) || null,
-    String(attributes.mcp_server_scope ?? '') || null,
-    String(attributes['plugin.name'] ?? attributes.plugin_name ?? '') || null,
-    String(attributes['plugin.version'] ?? attributes.plugin_version ?? '') ||
-      null,
-    String(
-      attributes['marketplace.name'] ?? attributes.marketplace_name ?? '',
-    ) || null,
-    String(attributes.install_trigger ?? '') || null,
-    mcp?.server || null,
-    mcp?.tool || null,
-    receivedAt,
-  ]
+    marketplace_name:
+      String(
+        attributes['marketplace.name'] ?? attributes.marketplace_name ?? '',
+      ) || null,
+    install_trigger: String(attributes.install_trigger ?? '') || null,
+    mcp_server_name: mcp?.server || null,
+    mcp_tool_name: mcp?.tool || null,
+    received_at: receivedAt,
+  }
 
   return { row }
 }
 
+const InsertOtelMetricParams = z.object({
+  metric_name: z.string(),
+  metric_type: z.string(),
+  value: z.number(),
+  session_id: z.string().nullable(),
+  model: z.string().nullable(),
+  timestamp: z.string(),
+})
+
 export function insertMetricBatch(
-  db: Database,
+  db: SqliteAdapter,
   payload: unknown,
 ): InsertBatchResult {
   const parsed = OtlpMetricsPayload.safeParse(payload)
@@ -385,10 +471,15 @@ export function insertMetricBatch(
     }
   }
 
-  const stmt = db.prepare(`
-    INSERT INTO otel_metrics (metric_name, metric_type, value, session_id, model, timestamp)
-    VALUES (?,?,?,?,?,?)
-  `)
+  const insertOtelMetric = defineQuery({
+    db,
+    params: InsertOtelMetricParams,
+    result: z.object({}),
+    sql: `
+      INSERT INTO otel_metrics (metric_name, metric_type, value, session_id, model, timestamp)
+      VALUES ($metric_name, $metric_type, $value, $session_id, $model, $timestamp)
+    `,
+  })
 
   const dropped: DropReason[] = []
   let inserted = 0
@@ -427,16 +518,17 @@ export function insertMetricBatch(
                 })
                 continue
               }
-              stmt.run(
-                metric.name,
-                metricType,
+              insertOtelMetric.run({
+                metric_name: metric.name,
+                metric_type: metricType,
                 value,
-                String(
-                  attributes['session.id'] ?? attributes.session_id ?? '',
-                ) || null,
-                String(attributes.model ?? '') || null,
+                session_id:
+                  String(
+                    attributes['session.id'] ?? attributes.session_id ?? '',
+                  ) || null,
+                model: String(attributes.model ?? '') || null,
                 timestamp,
-              )
+              })
               inserted++
             } catch (err) {
               dropped.push({ kind: 'insert_error', error: errorMessage(err) })
@@ -484,12 +576,26 @@ const LAST_OTLP_INGEST_KEY = 'last_otlp_ingest'
  * restarts and carries the discriminated drop reasons.
  */
 export function recordLastOtlpIngest(
-  db: Database,
+  db: SqliteAdapter,
   ingest: LastOtlpIngest,
 ): void {
-  db.prepare(
-    `INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES (?, ?, ?)`,
-  ).run(LAST_OTLP_INGEST_KEY, JSON.stringify(ingest), ingest.at)
+  const upsertLastOtlpIngest = defineQuery({
+    db,
+    params: z.object({
+      key: z.string(),
+      value: z.string(),
+      updated_at: z.string(),
+    }),
+    result: z.object({}),
+    sql: 'INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES ($key, $value, $updated_at)',
+  })
+  execWrite(db, () => {
+    upsertLastOtlpIngest.run({
+      key: LAST_OTLP_INGEST_KEY,
+      value: JSON.stringify(ingest),
+      updated_at: ingest.at,
+    })
+  })
 }
 
 /**
@@ -500,15 +606,17 @@ export function recordLastOtlpIngest(
  */
 const LastOtlpValueRowSchema = z.object({ value: z.string().nullable() })
 
-export function readLastOtlpIngest(db: Database): LastOtlpIngest | null {
-  const raw = db
-    .prepare(`SELECT value FROM system_state WHERE key=?`)
-    .get(LAST_OTLP_INGEST_KEY)
-  if (!raw) return null
-  const { value } = LastOtlpValueRowSchema.parse(raw)
-  if (!value) return null
+export function readLastOtlpIngest(db: SqliteAdapter): LastOtlpIngest | null {
+  const findLastOtlpIngestRow = defineQuery({
+    db,
+    params: z.object({ key: z.string() }),
+    result: LastOtlpValueRowSchema,
+    sql: 'SELECT value FROM system_state WHERE key = $key',
+  })
+  const row = findLastOtlpIngestRow.one({ key: LAST_OTLP_INGEST_KEY })
+  if (!row?.value) return null
   try {
-    const parsed = LastOtlpIngestSchema.safeParse(JSON.parse(value))
+    const parsed = LastOtlpIngestSchema.safeParse(JSON.parse(row.value))
     return parsed.success ? parsed.data : null
   } catch {
     return null
