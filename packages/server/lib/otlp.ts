@@ -204,7 +204,7 @@ const InsertOtelEventParams = z.object({
   event_name: z.string(),
   session_id: z.string().nullable(),
   prompt_id: z.string().nullable(),
-  timestamp: z.string(),
+  timestamp: z.iso.datetime(),
   model: z.string().nullable(),
   tool_name: z.string().nullable(),
   tool_success: z.number().nullable(),
@@ -234,7 +234,7 @@ const InsertOtelEventParams = z.object({
   install_trigger: z.string().nullable(),
   mcp_server_name: z.string().nullable(),
   mcp_tool_name: z.string().nullable(),
-  received_at: z.string(),
+  received_at: z.iso.datetime(),
 })
 type InsertOtelEventRow = z.infer<typeof InsertOtelEventParams>
 
@@ -456,7 +456,7 @@ const InsertOtelMetricParams = z.object({
   value: z.number(),
   session_id: z.string().nullable(),
   model: z.string().nullable(),
-  timestamp: z.string(),
+  timestamp: z.iso.datetime(),
 })
 
 export function insertMetricBatch(
@@ -584,7 +584,7 @@ export function recordLastOtlpIngest(
     params: z.object({
       key: z.string(),
       value: z.string(),
-      updated_at: z.string(),
+      updated_at: z.iso.datetime(),
     }),
     result: z.object({}),
     sql: 'INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES ($key, $value, $updated_at)',

@@ -89,7 +89,7 @@ export function mcpRouter(db: SqliteAdapter): OpenAPIHono {
       tools: z.string().nullable(),
       total_tokens: z.number().nullable(),
       error: z.string().nullable(),
-      measured_at: z.string(),
+      measured_at: z.iso.datetime(),
     }),
     result: z.object({}),
     sql: `INSERT OR REPLACE INTO mcp_stats (server, tools, total_tokens, error, measured_at)

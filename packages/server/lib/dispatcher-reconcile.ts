@@ -162,7 +162,7 @@ export function reconcileRunningOrphans(
   const failRunningOrphan = defineQuery({
     db,
     params: z.object({
-      ended_at: z.string(),
+      ended_at: z.iso.datetime(),
       output_summary: z.string(),
       consecutive_failures: z.number().int(),
       task_id: z.string(),
