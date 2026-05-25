@@ -1,6 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { type Tag, TagSchema } from '@helios/core'
 import { z } from 'zod'
+import type { SqliteAdapter } from 'zqlite'
 
 const SessionTagRowSchema = TagSchema.extend({ session_id: z.string() })
 
@@ -19,7 +19,7 @@ const SessionTagRowSchema = TagSchema.extend({ session_id: z.string() })
  * @param rows - Session rows to decorate; must each have a `session_id` field
  */
 export function attachTagsToSessions<T extends { session_id: string }>(
-  db: Database,
+  db: SqliteAdapter,
   rows: T[],
 ): (T & { tags: Tag[] })[] {
   if (rows.length === 0) return rows as (T & { tags: Tag[] })[]

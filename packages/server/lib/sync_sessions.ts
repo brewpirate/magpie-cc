@@ -1,4 +1,3 @@
-import type { Database } from 'bun:sqlite'
 import {
   createLogger,
   errorMessage,
@@ -11,10 +10,10 @@ import {
   readFileSync,
   statSync,
 } from '@helios/core/fs'
-import { localDayString } from './daybucket'
 import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import { execWrite } from 'zqlite'
+import { execWrite, type SqliteAdapter } from 'zqlite'
+import { localDayString } from './daybucket'
 import { config } from '../config'
 import { getDb } from '../db'
 import { CountRowSchema } from './queries/common'
@@ -442,7 +441,7 @@ function readFullFile(path: string): string | null {
  * Errors swallowed silently — the field is metadata, not load-bearing.
  */
 function backfillForkLineageIfMissing(opts: {
-  db: Database
+  db: SqliteAdapter
   fullPath: string
   sessionId: string
 }): void {
@@ -509,7 +508,7 @@ function backfillForkLineageIfMissing(opts: {
  * event. One-time cost per pre-007 session; subsequent syncs no-op.
  */
 function backfillGitBranchesIfMissing(opts: {
-  db: Database
+  db: SqliteAdapter
   fullPath: string
   sessionId: string
 }): void {
@@ -601,7 +600,7 @@ function backfillGitBranchesIfMissing(opts: {
  * token_usage.
  */
 function backfillPrsIfMissing(opts: {
-  db: Database
+  db: SqliteAdapter
   fullPath: string
   sessionId: string
 }): void {
@@ -679,7 +678,7 @@ function backfillPrsIfMissing(opts: {
  * every session start and carries no signal.
  */
 function backfillLifecycleCountsIfMissing(opts: {
-  db: Database
+  db: SqliteAdapter
   fullPath: string
   sessionId: string
 }): void {
@@ -746,7 +745,7 @@ function backfillLifecycleCountsIfMissing(opts: {
  * Per-file errors (parse failures, write failures) are collected into the
  * result rather than aborting the whole sync.
  */
-export function syncSessions(db: Database, _once = false): SyncResult {
+export function syncSessions(db: SqliteAdapter, _once = false): SyncResult {
   const result: SyncResult = {
     sessionsSynced: 0,
     tokenRecordsSynced: 0,

@@ -1,7 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { SessionRowSchema } from '@helios/core'
 import { z } from 'zod'
-import { defineQuery, type QueryHandle } from 'zqlite'
+import { defineQuery, type QueryHandle, type SqliteAdapter } from 'zqlite'
 import { dateFilterFor, localDayString, type Range } from '../daybucket'
 import { CountRowSchema } from './common'
 import { attachTagsToSessions } from './session-tags'
@@ -49,7 +48,7 @@ export type SessionSort = 'recent' | 'duration_desc' | 'tokens_desc'
 export type SessionsRange = Range | 'all'
 
 export interface ListSessionsOpts {
-  db: Database
+  db: SqliteAdapter
   range: SessionsRange
   page: number
   limit: number
@@ -253,9 +252,9 @@ interface ListSessionsQueries {
  * vanish with the database. `WeakMap` keeps the cache GC-able when the
  * caller drops its db reference.
  */
-const queryCache = new WeakMap<Database, ListSessionsQueries>()
+const queryCache = new WeakMap<SqliteAdapter, ListSessionsQueries>()
 
-function buildListSessionsQueries(db: Database): ListSessionsQueries {
+function buildListSessionsQueries(db: SqliteAdapter): ListSessionsQueries {
   const count = defineQuery({
     db,
     params: CountListedSessionsParamsSchema,
@@ -279,7 +278,7 @@ function buildListSessionsQueries(db: Database): ListSessionsQueries {
   return { count, bySort }
 }
 
-function getListSessionsQueries(db: Database): ListSessionsQueries {
+function getListSessionsQueries(db: SqliteAdapter): ListSessionsQueries {
   let cached = queryCache.get(db)
   if (!cached) {
     cached = buildListSessionsQueries(db)
@@ -376,7 +375,10 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
  * unfinished / ok). Bucket logic is mutually exclusive — each session lands
  * in exactly one column per day.
  */
-export function getSessionOutcomes(db: Database, range: Range): OutcomesResult {
+export function getSessionOutcomes(
+  db: SqliteAdapter,
+  range: Range,
+): OutcomesResult {
   const filterClause = dateFilterFor(range, 'started_at')
 
   const daily = db
@@ -401,7 +403,7 @@ export function getSessionOutcomes(db: Database, range: Range): OutcomesResult {
  * Limited to 20 — the dashboard's by-project view shows a fixed list.
  */
 export function getSessionsByProject(
-  db: Database,
+  db: SqliteAdapter,
   range: Range,
 ): ByProjectResult {
   const filterClause = dateFilterFor(range, 'started_at')

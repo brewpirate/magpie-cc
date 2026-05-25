@@ -155,7 +155,8 @@
         "packages/server/routes/schedules.ts",
         "packages/server/routes/tasks.ts",
         "packages/server/index.ts",
-        "packages/server/routes/tokens.ts"
+        "packages/server/routes/tokens.ts",
+        "packages/server/routes/sessions.ts"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"

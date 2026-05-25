@@ -1,7 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { LiveSessionStateRowSchema, type Tag } from '@helios/core'
 import { z } from 'zod'
-import { defineQuery } from 'zqlite'
+import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { attachTagsToSessions } from './queries/session-tags'
 
 const LIVE_WINDOW_MS = 5 * 60 * 1000
@@ -51,7 +50,7 @@ type LiveSessionJoinedRow = z.infer<typeof LiveSessionJoinedRowSchema>
  * `current_tool`); the override and tag tables are LEFT-joined in.
  */
 export function getLiveSessions(
-  db: Database,
+  db: SqliteAdapter,
 ): (LiveSessionJoinedRow & { tags: Tag[] })[] {
   const cutoff = new Date(Date.now() - LIVE_WINDOW_MS).toISOString()
   // The three-OR WHERE clause is intentionally kept after issue #154.
@@ -88,7 +87,7 @@ export function getLiveSessions(
 }
 
 export function getLiveSessionState(
-  db: Database,
+  db: SqliteAdapter,
   sessionId: string,
 ): {
   state: string | null
