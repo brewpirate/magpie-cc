@@ -1,6 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { z } from 'zod'
-import { tokenUsageDateClause, type Range } from '../daybucket'
+import { defineQuery, type SqliteAdapter } from 'zqlite'
+import { type Range, tokenUsageOffsetDays } from '../daybucket'
 
 const RawCacheRowSchema = z.object({
   input: z.number().nullable(),
@@ -59,29 +59,43 @@ function hitRate(row: RawCacheRow, billable: number): number {
  * Zero billable tokens yield `hit_rate: 0` (never NaN/Infinity).
  */
 export function getCacheMetrics(
-  db: Database,
+  db: SqliteAdapter,
   range: Range,
 ): CacheMetricsResult {
-  const dateClause = tokenUsageDateClause(range)
+  const offsetDays = tokenUsageOffsetDays(range)
 
-  const totals = RawCacheRowSchema.parse(
-    db
-      .prepare(
-        `SELECT SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${dateClause}`,
-      )
-      .get(),
-  )
+  const sumCacheTotals = defineQuery({
+    db,
+    params: z.object({ offset_days: z.number().int() }),
+    result: RawCacheRowSchema,
+    sql: `SELECT SUM(input_tokens) AS input,
+                 SUM(cache_read_tokens) AS cache_read,
+                 SUM(cache_create_tokens) AS cache_create
+          FROM token_usage
+          WHERE date >= DATE('now', '-' || $offset_days || ' days', 'localtime')`,
+  })
+  const sumCacheDaily = defineQuery({
+    db,
+    params: z.object({ offset_days: z.number().int() }),
+    result: RawDailyCacheRowSchema,
+    sql: `SELECT date,
+                 SUM(input_tokens) AS input,
+                 SUM(cache_read_tokens) AS cache_read,
+                 SUM(cache_create_tokens) AS cache_create
+          FROM token_usage
+          WHERE date >= DATE('now', '-' || $offset_days || ' days', 'localtime')
+          GROUP BY date
+          ORDER BY date`,
+  })
+
+  const totals = sumCacheTotals.one({ offset_days: offsetDays }) ?? {
+    input: 0,
+    cache_read: 0,
+    cache_create: 0,
+  }
   const billable = billableTokens(totals)
 
-  const dailyRows = z
-    .array(RawDailyCacheRowSchema)
-    .parse(
-      db
-        .prepare(
-          `SELECT date, SUM(input_tokens) AS input, SUM(cache_read_tokens) AS cache_read, SUM(cache_create_tokens) AS cache_create FROM token_usage WHERE ${dateClause} GROUP BY date ORDER BY date`,
-        )
-        .all(),
-    )
+  const dailyRows = sumCacheDaily.all({ offset_days: offsetDays })
 
   const daily: CacheMetricsDailyRow[] = dailyRows.map((dailyRow) => {
     const dailyBillable = billableTokens(dailyRow)

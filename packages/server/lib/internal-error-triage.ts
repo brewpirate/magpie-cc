@@ -1,5 +1,5 @@
-import type { Database } from 'bun:sqlite'
 import { z } from 'zod'
+import { defineQuery, type SqliteAdapter } from 'zqlite'
 
 const STEM_MAX_LENGTH = 200
 const SAMPLE_SESSION_LIMIT = 3
@@ -90,7 +90,7 @@ export type InternalErrorTriageReport = z.infer<
  * truncated.
  */
 export interface TriageInternalErrorsOpts {
-  db: Database
+  db: SqliteAdapter
   daysWindow: number
   topStems: number
 }
@@ -129,23 +129,26 @@ export function triageInternalErrors(
   opts: TriageInternalErrorsOpts,
 ): InternalErrorTriageReport {
   const { db, daysWindow, topStems } = opts
-  const params: string[] = []
-  let where = `event_name = 'internal_error' AND error_message IS NOT NULL`
-  if (daysWindow > 0) {
-    where += ` AND timestamp >= ?`
-    const cutoffIso = new Date(
-      Date.now() - daysWindow * MS_PER_DAY,
-    ).toISOString()
-    params.push(cutoffIso)
-  }
-  const rows = z.array(RawErrorRowSchema).parse(
-    db
-      .prepare(
-        `SELECT error_message, session_id, tool_name, mcp_server_name, timestamp
-       FROM otel_events WHERE ${where} ORDER BY timestamp ASC`,
-      )
-      .all(...params),
-  )
+  // `cutoff_iso` is NULL-guarded so the same handle covers both the
+  // unbounded-history scan (daysWindow === 0) and the time-windowed
+  // variant. Computing the cutoff once in JS keeps the SQL static
+  // regardless of branch.
+  const cutoffIso: string | null =
+    daysWindow > 0
+      ? new Date(Date.now() - daysWindow * MS_PER_DAY).toISOString()
+      : null
+  const listInternalErrors = defineQuery({
+    db,
+    params: z.object({ cutoff_iso: z.string().nullable() }),
+    result: RawErrorRowSchema,
+    sql: `SELECT error_message, session_id, tool_name, mcp_server_name, timestamp
+          FROM otel_events
+          WHERE event_name = 'internal_error'
+            AND error_message IS NOT NULL
+            AND ($cutoff_iso IS NULL OR timestamp >= $cutoff_iso)
+          ORDER BY timestamp ASC`,
+  })
+  const rows = listInternalErrors.all({ cutoff_iso: cutoffIso })
 
   const buckets = new Map<string, StemBucket>()
   for (const row of rows) {

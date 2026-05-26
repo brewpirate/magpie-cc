@@ -19,16 +19,15 @@ import { type Migration, migrateAddColumn, type SqliteAdapter } from 'zqlite'
  */
 export const sessionPrs: Migration = {
   version: 8,
-  up: (db: SqliteAdapter): void => {
-    db.prepare(CREATE_SESSION_PRS_DDL).run()
-    for (const indexDdl of SESSION_PRS_INDEX_DDL) {
-      db.prepare(indexDdl).run()
-    }
-    migrateAddColumn({
-      db,
-      table: 'sessions',
-      column: 'prs_scanned',
-      definition: 'INTEGER NOT NULL DEFAULT 0',
-    })
-  },
+  up: [
+    CREATE_SESSION_PRS_DDL,
+    ...SESSION_PRS_INDEX_DDL,
+    (db: SqliteAdapter) =>
+      migrateAddColumn({
+        db,
+        table: 'sessions',
+        column: 'prs_scanned',
+        definition: 'INTEGER NOT NULL DEFAULT 0',
+      }),
+  ],
 }

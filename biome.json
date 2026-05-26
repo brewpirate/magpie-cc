@@ -142,24 +142,9 @@
     },
     {
       "includes": [
-        "packages/server/lib/sync_skills.ts",
-        "packages/server/lib/system-state.ts",
-        "packages/server/lib/sync_subagents.ts",
-        "packages/server/lib/scheduler.ts",
-        "packages/server/lib/totp.ts",
-        "packages/server/lib/totp-sessions.ts",
-        "packages/server/routes/decisions.ts",
-        "packages/server/routes/triage.ts",
-        "packages/server/lib/dispatcher.ts",
-        "packages/server/lib/heartbeat.ts",
-        "packages/server/routes/inbox.ts",
-        "packages/server/routes/tags.ts",
-        "packages/server/routes/schedules.ts",
-        "packages/server/routes/tasks.ts",
-        "packages/server/index.ts",
-        "packages/server/routes/tokens.ts",
-        "packages/server/routes/sessions.ts",
-        "packages/server/lib/sync_sessions.ts"
+        "packages/**/*.ts",
+        "packages/**/*.tsx",
+        "!packages/zqlite/**"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"

@@ -9,9 +9,18 @@ import { VALID_IDENTIFIER } from './identifiers'
 import type { SqliteAdapter } from './types'
 
 /**
+ * Step inside a mixed-form {@link Migration.up} array. Each entry is either
+ * a single DDL/DML SQL string or a callback that receives the adapter. Lets a
+ * migration interleave declarative DDL with imperative helpers (e.g.
+ * {@link migrateAddColumn}) inside one ordered list, without forcing the
+ * whole `up` body into callback form just to use one helper.
+ */
+export type MigrationStep = string | ((db: SqliteAdapter) => void)
+
+/**
  * A single versioned migration step.
  *
- * `up` accepts three forms — pick whichever fits the migration:
+ * `up` accepts four forms — pick whichever fits the migration:
  *
  * - `string` — a single SQL statement. The original form; stays the obvious
  *   choice for one-off DDL changes.
@@ -23,14 +32,19 @@ import type { SqliteAdapter } from './types'
  *   that need conditional logic, intermediate `PRAGMA table_info` checks,
  *   or programmatic SQL generation. Throws inside the callback roll the
  *   surrounding transaction back; `schema_version` is not bumped.
+ * - `MigrationStep[]` — mixed array of strings + callbacks. Use when a
+ *   migration declares static DDL (CREATE TABLE / CREATE INDEX strings) and
+ *   also invokes zqlite helpers like {@link migrateAddColumn}. Lets the
+ *   migration stay declarative for the DDL half without forcing the whole
+ *   body into a callback that hand-rolls `db.prepare(ddl).run()` per statement.
  *
- *   Do not call `db.transaction()` inside the callback — the body is already
+ *   Do not call `db.transaction()` inside any callback — the body is already
  *   running inside an open transaction. bun:sqlite would emulate the nested
  *   call with a savepoint, which works but obscures the rollback semantics.
  */
 export interface Migration {
   version: number
-  up: string | string[] | ((db: SqliteAdapter) => void)
+  up: string | string[] | ((db: SqliteAdapter) => void) | MigrationStep[]
 }
 
 /**
@@ -83,15 +97,19 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
  */
 function applyMigrationBody(
   db: SqliteAdapter,
-  up: string | string[] | ((db: SqliteAdapter) => void),
+  up: string | string[] | ((db: SqliteAdapter) => void) | MigrationStep[],
 ): void {
   if (typeof up === 'function') {
     up(db)
     return
   }
   if (Array.isArray(up)) {
-    for (const sql of up) {
-      db.prepare(sql).run()
+    for (const step of up) {
+      if (typeof step === 'function') {
+        step(db)
+      } else {
+        db.prepare(step).run()
+      }
     }
     return
   }

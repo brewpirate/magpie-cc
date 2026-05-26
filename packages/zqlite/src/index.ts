@@ -1,4 +1,6 @@
 export { zSqliteBool } from './bool'
+export type { ConfigureZqliteAdapterOpts } from './configure'
+export { configureZqliteAdapter } from './configure'
 export type { ZodToSqliteDDLOpts } from './ddl'
 export { zodToSqliteDDL } from './ddl'
 export {
@@ -20,7 +22,7 @@ export {
   zJsonArray,
   zJsonSchema,
 } from './json'
-export type { Migration } from './migrate'
+export type { Migration, MigrationStep } from './migrate'
 export { migrate, migrateAddColumn, migrateDropColumn } from './migrate'
 export type { DefineQueryOptions, QueryHandle } from './query'
 export { defineQuery } from './query'

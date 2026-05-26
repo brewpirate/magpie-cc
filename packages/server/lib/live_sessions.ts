@@ -94,11 +94,11 @@ export function getLiveSessionState(
   current_tool: string | null
   updated_at: string
 } | null {
-  const raw = db
-    .prepare(
-      'SELECT state, current_tool, updated_at FROM live_session_state WHERE session_id = ?',
-    )
-    .get(sessionId)
-  if (!raw) return null
-  return LiveSessionStateProjectionSchema.parse(raw)
+  const findLiveSessionState = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: LiveSessionStateProjectionSchema,
+    sql: 'SELECT state, current_tool, updated_at FROM live_session_state WHERE session_id = $session_id',
+  })
+  return findLiveSessionState.one({ session_id: sessionId })
 }

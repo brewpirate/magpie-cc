@@ -13,8 +13,8 @@
  *
  * No storage. Compute on demand. The markdown file is canonical.
  */
-import type { Database } from 'bun:sqlite'
 import { z } from 'zod'
+import { defineQuery, type SqliteAdapter } from 'zqlite'
 
 export type LinkTier = 'active-during' | 'adjacent' | 'same-day'
 
@@ -122,7 +122,7 @@ const SessionRowWithEffectiveEndSchema = SessionRowSchema.extend({
  * adjacent are both empty.
  */
 export function findSessionsForTime(
-  db: Database,
+  db: SqliteAdapter,
   date: string,
   hhmm: string,
 ): SessionLink[] {
@@ -134,43 +134,43 @@ export function findSessionsForTime(
   // back to the most recent tool_calls.ts; if even that is null (rare —
   // brand-new session with no tool calls yet), use a 24h grace window so
   // we still catch the just-started case.
-  const active = z.array(SessionRowSchema).parse(
-    db
-      .prepare(`
-      SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at, s.last_event_ts
-      FROM sessions s
-      WHERE s.started_at IS NOT NULL
-        AND datetime(s.started_at) <= datetime(?)
-        AND datetime(?) <= datetime(
-          COALESCE(
-            s.ended_at,
-            (SELECT MAX(ts) FROM tool_calls WHERE session_id = s.session_id),
-            datetime(s.started_at, '+1 day')
-          )
-        )
-    `)
-      .all(tIso, tIso),
-  )
+  const findActiveDuringSessions = defineQuery({
+    db,
+    params: z.object({ at_iso: z.string() }),
+    result: SessionRowSchema,
+    sql: `SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at, s.last_event_ts
+          FROM sessions s
+          WHERE s.started_at IS NOT NULL
+            AND datetime(s.started_at) <= datetime($at_iso)
+            AND datetime($at_iso) <= datetime(
+              COALESCE(
+                s.ended_at,
+                (SELECT MAX(ts) FROM tool_calls WHERE session_id = s.session_id),
+                datetime(s.started_at, '+1 day')
+              )
+            )`,
+  })
+  const active = findActiveDuringSessions.all({ at_iso: tIso })
 
   const activeIds = new Set(active.map((session) => session.session_id))
 
   // adjacent: |T - started| < 5min OR |T - (ended | last_tool | started)| < 5min,
   // excluding sessions already in active. Compute delta_seconds as the
   // smaller of the two boundary distances.
-  const adjacentRows = z.array(SessionRowWithEffectiveEndSchema).parse(
-    db
-      .prepare(`
-      SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at, s.last_event_ts,
-             COALESCE(
-               s.ended_at,
-               (SELECT MAX(ts) FROM tool_calls WHERE session_id = s.session_id),
-               s.started_at
-             ) AS effective_end
-      FROM sessions s
-      WHERE s.started_at IS NOT NULL
-    `)
-      .all(),
-  )
+  const listSessionsWithEffectiveEnd = defineQuery({
+    db,
+    params: z.object({}),
+    result: SessionRowWithEffectiveEndSchema,
+    sql: `SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at, s.last_event_ts,
+                 COALESCE(
+                   s.ended_at,
+                   (SELECT MAX(ts) FROM tool_calls WHERE session_id = s.session_id),
+                   s.started_at
+                 ) AS effective_end
+          FROM sessions s
+          WHERE s.started_at IS NOT NULL`,
+  })
+  const adjacentRows = listSessionsWithEffectiveEnd.all({})
 
   type AdjacentLink = SessionLinkBase & {
     tier: 'adjacent'
@@ -213,17 +213,17 @@ export function findSessionsForTime(
   }
 
   // same-day fallback: only when active + adjacent are both empty
-  const sameDay = z.array(SessionRowSchema).parse(
-    db
-      .prepare(`
-      SELECT session_id, cwd, title, started_at, ended_at, last_event_ts
-      FROM sessions
-      WHERE started_at IS NOT NULL
-        AND DATE(started_at, 'localtime') = DATE(?)
-      ORDER BY started_at DESC
-    `)
-      .all(date),
-  )
+  const findSessionsForLocalDay = defineQuery({
+    db,
+    params: z.object({ local_day: z.string() }),
+    result: SessionRowSchema,
+    sql: `SELECT session_id, cwd, title, started_at, ended_at, last_event_ts
+          FROM sessions
+          WHERE started_at IS NOT NULL
+            AND DATE(started_at, 'localtime') = DATE($local_day)
+          ORDER BY started_at DESC`,
+  })
+  const sameDay = findSessionsForLocalDay.all({ local_day: date })
 
   return sameDay.map<SessionLink>((session) => ({
     ...session,
@@ -236,7 +236,7 @@ export function findSessionsForTime(
  * The end-to-end function consumed by the diary route.
  */
 export function resolveEntry(
-  db: Database,
+  db: SqliteAdapter,
   date: string,
   content: string,
 ): ParsedDiaryEntry {
