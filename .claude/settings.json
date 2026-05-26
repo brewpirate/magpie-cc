@@ -35,7 +35,6 @@
       "Bash(git commit --no-verify*)",
       "Bash(git commit * --no-verify*)",
       "Bash(git commit *-n*)"
-      "Bash(git commit *-n*)"
     ],
     "ask": [
       "Bash(git * main *)",
