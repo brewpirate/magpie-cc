@@ -122,13 +122,18 @@ async function scan(): Promise<Match[]> {
   return matches
 }
 
-async function main(): Promise<void> {
+/**
+ * Detector entry point used by the {@link "./scan"} harness. Returns
+ * a clean signal when no violations exist, or a formatted multi-line
+ * report (pattern label → hit list → guidance, grouped) when they do.
+ *
+ * The report shape is intentionally per-detector (not unified across
+ * scanners) — discipline groups by pattern label, which is the right
+ * natural grouping for "show me all the TODO breadcrumbs."
+ */
+export async function run(): Promise<{ ok: boolean; report: string }> {
   const matches = await scan()
-
-  if (matches.length === 0) {
-    console.log('\x1b[32mNo discipline violations.\x1b[0m')
-    return
-  }
+  if (matches.length === 0) return { ok: true, report: '' }
 
   const byLabel = new Map<string, Match[]>()
   for (const match of matches) {
@@ -137,22 +142,30 @@ async function main(): Promise<void> {
     byLabel.set(match.pattern.label, bucket)
   }
 
+  const lines: string[] = []
   for (const [label, hits] of byLabel) {
     const pattern = hits[0].pattern
-    console.log(
+    lines.push(
       `\x1b[33m[${hits.length} ${hits.length === 1 ? 'hit' : 'hits'}]\x1b[0m ${label}`,
     )
     for (const hit of hits.slice(0, 8)) {
-      console.log(`  ${hit.file}:${hit.line}  ${hit.text}`)
+      lines.push(`  ${hit.file}:${hit.line}  ${hit.text}`)
     }
     if (hits.length > 8) {
-      console.log(`  ... and ${hits.length - 8} more`)
+      lines.push(`  ... and ${hits.length - 8} more`)
     }
-    console.log(`  → ${pattern.guidance}`)
-    console.log()
+    lines.push(`  → ${pattern.guidance}`)
+    lines.push('')
   }
-
-  process.exit(1)
+  return { ok: false, report: lines.join('\n') }
 }
 
-main()
+if (import.meta.main) {
+  const result = await run()
+  if (result.ok) {
+    console.log('\x1b[32mNo discipline violations.\x1b[0m')
+  } else {
+    process.stdout.write(result.report)
+    process.exit(1)
+  }
+}

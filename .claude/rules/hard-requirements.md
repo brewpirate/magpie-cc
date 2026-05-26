@@ -15,8 +15,9 @@ These requirements are **non-negotiable**. Violations must be flagged and correc
 - `biome:noConsole` — `createLogger()` enforced; explicit overrides in `biome.json` for exempt paths
 - `biome:noNestedTernary` / `noUselessTernary` / `noUselessTypeConstraint` — auto-fixable
 - `scanner:discipline` — no commented-out code (TODO/FIXME/HACK + `@ts-ignore` substring; commented-out *blocks* remain review-only because the heuristic isn't reliable)
+- `scanner:tsdoc-presence` — `bun scripts/detect-tsdoc.ts`, runs in pre-commit + CI. Flags exported declarations missing a preceding `/** */` block under the scoped roots. First-turn scope: `packages/core/src/**`. Carve-outs (encoded in the scanner, not per-file): `db/tables/**` accepts a file-level packageDocumentation block in lieu of per-export TSDoc; `schemas/**` skips `const XSchema = z.object(…)` literals and `type X = z.infer<typeof XSchema>` derivations. Closes the previously review-only "TSDoc presence" gap; ratchet widens scope in follow-ups (`packages/zqlite/src/**`, then `packages/server/**`).
 - `package.json` peerDeps lock — Zod 4.x (not lint-gated; structural)
-- review-only — TSDoc presence on exported symbols (`useTsdoc` not in Biome 2.4.14)
+- review-only — TSDoc *content* on exported symbols outside `packages/core/src/**` (until the scanner scope widens). The scanner checks presence only; reviewers still weigh whether the WHY is captured.
 
 ## Technology Versions
 

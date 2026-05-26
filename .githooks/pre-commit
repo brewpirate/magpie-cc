@@ -29,17 +29,14 @@ bun run lint
 echo "==> Type checking..."
 bun run check
 
-echo "==> Scanning for known duplications..."
-# Fast greps for repo-specific repeated patterns (errorMessage(err), inline
-# `.claude` joins, etc.). Catches the next consolidation candidate before it
-# becomes the next 40-site cleanup. See scripts/detect-duplication.ts.
-bun scripts/detect-duplication.ts
-
-echo "==> Scanning for discipline violations..."
-# Grep-gate for rules Biome 2.4.14 can't enforce: no TODO/FIXME/HACK breadcrumbs,
-# no @ts-ignore (use @ts-expect-error with a reason). See scripts/detect-discipline.ts
-# and agent-discipline.md / typescript-patterns.md.
-bun scripts/detect-discipline.ts
+echo "==> Running scanner harness..."
+# Single entry point for every `scripts/detect-*.ts` gate. The
+# canonical detector list lives in scripts/scan.ts's DETECTORS array
+# — do not duplicate it here (the previous enumeration drifted three
+# times before this line was rewritten not to enumerate at all). Each
+# detector is also runnable individually via `bun scripts/detect-<name>.ts`
+# for debugging.
+bun scripts/scan.ts
 
 # Frontend bundle regression ratchet (#176): statically importing any module
 # that pulls a Node-only builtin (e.g. `async_hooks` via `@mastra/core/observability`)

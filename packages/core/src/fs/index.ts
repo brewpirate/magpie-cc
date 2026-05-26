@@ -374,6 +374,8 @@ export function fileSize(path: string): Promise<number> {
   return Promise.resolve(Bun.file(path).size)
 }
 
+const BUN_FILE_MISSING_MTIME_SENTINEL = 2 ** 52 - 1
+
 /**
  * Last-modified timestamp as milliseconds since epoch, matching
  * `fs.stat.mtimeMs`. Returns 0 for missing files — the underlying
@@ -386,7 +388,6 @@ export function fileSize(path: string): Promise<number> {
  *
  * To convert to ISO: `new Date(await lastModifiedMs(path)).toISOString()`.
  */
-const BUN_FILE_MISSING_MTIME_SENTINEL = 2 ** 52 - 1
 export function lastModifiedMs(path: string): Promise<number> {
   const raw = Bun.file(path).lastModified
   return Promise.resolve(raw === BUN_FILE_MISSING_MTIME_SENTINEL ? 0 : raw)

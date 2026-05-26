@@ -45,11 +45,13 @@ jobs:
       - name: Dead-code detection (knip)
         run: bun run knip:ci
 
-      - name: Duplication scan
-        run: bun scripts/detect-duplication.ts
-
-      - name: Discipline scan
-        run: bun scripts/detect-discipline.ts
+      - name: Scanner harness
+        # Single entry point for every scripts/detect-*.ts gate. Each
+        # detector remains runnable standalone for local debugging
+        # (`bun scripts/detect-<name>.ts`); CI uses the harness so new
+        # detectors slot in via scripts/scan.ts's DETECTORS list with
+        # no workflow edit. Header in scripts/scan.ts has the rationale.
+        run: bun scripts/scan.ts
 
   test:
     name: Tests
