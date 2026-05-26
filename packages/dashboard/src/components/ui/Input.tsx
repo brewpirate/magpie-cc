@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cn } from './utils'
 
+/** shadcn `Input` primitive — single-line text input matching project tokens for border, focus ring, and disabled state. */
 export const Input = React.forwardRef<
   HTMLInputElement,
   React.InputHTMLAttributes<HTMLInputElement>

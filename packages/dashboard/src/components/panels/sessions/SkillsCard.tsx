@@ -107,6 +107,7 @@ function aggregate(opts: {
   )
 }
 
+/** Props for the per-session skills-usage card on `/sessions/$id`. */
 export interface SkillsCardProps {
   sessionId: string
   events: readonly SessionEvent[]

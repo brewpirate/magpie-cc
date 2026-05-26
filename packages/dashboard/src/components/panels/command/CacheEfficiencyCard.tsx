@@ -58,6 +58,11 @@ function SparkTooltip({
   )
 }
 
+/**
+ * Command-page card surfacing prompt-cache hit ratio over the selected
+ * range. High cache use signals the agent is reusing context across
+ * turns; low / dropping use signals cache invalidation or context churn.
+ */
 export function CacheEfficiencyCard({
   range,
 }: {

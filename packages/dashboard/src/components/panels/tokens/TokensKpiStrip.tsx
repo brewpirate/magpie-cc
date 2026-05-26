@@ -21,6 +21,7 @@ function deltaBadge(
   )
 }
 
+/** Top-of-Tokens-page KPI strip — headline totals (tokens, cost, sessions, prompts) for the selected range. */
 export function TokensKpiStrip({
   query,
 }: {

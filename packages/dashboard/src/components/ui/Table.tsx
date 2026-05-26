@@ -1,6 +1,12 @@
 import * as React from 'react'
 import { cn } from './utils'
 
+/**
+ * shadcn `Table` family — minimal-style data table primitives composed by
+ * the dashboard's row-density panels (TopSessionsTable, Tasks list, etc.).
+ * Wraps the native `<table>` in an `overflow-auto` div so wide tables
+ * scroll horizontally inside their card instead of expanding the page.
+ */
 export const Table = React.forwardRef<
   HTMLTableElement,
   React.HTMLAttributes<HTMLTableElement>
@@ -15,6 +21,7 @@ export const Table = React.forwardRef<
 ))
 Table.displayName = 'Table'
 
+/** `<thead>` slot for {@link Table} — bottom-border on its rows separates the header from the body. */
 export const TableHeader = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
@@ -27,6 +34,7 @@ export const TableHeader = React.forwardRef<
 ))
 TableHeader.displayName = 'TableHeader'
 
+/** `<tbody>` slot for {@link Table} — strips the bottom border on the last row so the table flows to the card edge. */
 export const TableBody = React.forwardRef<
   HTMLTableSectionElement,
   React.HTMLAttributes<HTMLTableSectionElement>
@@ -39,6 +47,7 @@ export const TableBody = React.forwardRef<
 ))
 TableBody.displayName = 'TableBody'
 
+/** `<tr>` slot for {@link Table} — bottom border + hover/selected affordances for navigable rows. */
 export const TableRow = React.forwardRef<
   HTMLTableRowElement,
   React.HTMLAttributes<HTMLTableRowElement>
@@ -54,6 +63,7 @@ export const TableRow = React.forwardRef<
 ))
 TableRow.displayName = 'TableRow'
 
+/** `<th>` slot for {@link Table} — monospace column header with muted text. */
 export const TableHead = React.forwardRef<
   HTMLTableCellElement,
   React.ThHTMLAttributes<HTMLTableCellElement>
@@ -69,6 +79,7 @@ export const TableHead = React.forwardRef<
 ))
 TableHead.displayName = 'TableHead'
 
+/** `<td>` slot for {@link Table} — minimum vertical padding to keep dense rows compact. */
 export const TableCell = React.forwardRef<
   HTMLTableCellElement,
   React.TdHTMLAttributes<HTMLTableCellElement>

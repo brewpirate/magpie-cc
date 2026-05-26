@@ -168,6 +168,7 @@ function aggregateBreakdown(
   }
 }
 
+/** Props for the per-session token-breakdown card — input/output/cache split over the session lifetime. */
 export interface TokenBreakdownCardProps {
   events: readonly SessionEvent[]
   session: Session | undefined

@@ -109,6 +109,7 @@ function CustomTooltip({
   )
 }
 
+/** Tokens-page panel histogramming prompt-size distribution. Surfaces "are most prompts small/large" without staring at the timeline. */
 export function PromptDistributionChart({
   query,
 }: {

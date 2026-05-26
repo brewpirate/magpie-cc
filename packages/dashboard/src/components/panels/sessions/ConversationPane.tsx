@@ -193,11 +193,13 @@ export const SIDE_CHANNEL_EVENT_TYPES: ReadonlySet<string> = new Set([
   'file-history-snapshot',
 ])
 
+/** Props for {@link EventCard}. `tiers` carries the p50/p75/p95 latency thresholds so each card can color its duration relative to the session's distribution. */
 export interface EventCardProps {
   event: SessionEvent
   tiers: { p50: number; p75: number; p95: number }
 }
 
+/** Memoized card rendering one event in the conversation pane — text turn, tool call, tool result, etc. Memo-keyed by event identity so scrolling a long session doesn't re-render unchanged cards. */
 export const EventCard = memo(function EventCard({
   event,
   tiers,

@@ -2,6 +2,11 @@ import { AlertTriangle } from 'lucide-react'
 import type React from 'react'
 import { useAttention } from '@/hooks/useQueries'
 
+/**
+ * Top-of-page banner that surfaces "needs attention" items (pending
+ * decisions, errored tasks). Returns `null` when nothing needs
+ * attention so the page header stays compact during quiet periods.
+ */
 export function AttentionBar(): React.ReactElement | null {
   const { data } = useAttention()
   if (!data || data.all_clear) return null

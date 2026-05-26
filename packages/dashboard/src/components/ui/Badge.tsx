@@ -26,10 +26,20 @@ const badgeVariants = cva(
   },
 )
 
+/**
+ * Props for {@link Badge}. Inherits standard span attrs (omitting the
+ * native HTML `color` attr so the variant prop owns it) and adds the
+ * cva-derived `color` discriminator.
+ */
 export interface BadgeProps
   extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'color'>,
     VariantProps<typeof badgeVariants> {}
 
+/**
+ * Pill-shaped status indicator with the project's `pill-*` color tokens.
+ * Used in every list row that surfaces categorical state (task state,
+ * session source, signal kind). Defaults to the neutral palette.
+ */
 export function Badge({
   color,
   className,
@@ -40,6 +50,12 @@ export function Badge({
 
 type BadgeColor = NonNullable<VariantProps<typeof badgeVariants>['color']>
 
+/**
+ * Domain-specific wrapper that maps a task / session `state` string to
+ * the right {@link Badge} color. `null` renders as a neutral `idle`
+ * pill; unknown states fall through to neutral so the UI never crashes
+ * on a state we haven't mapped yet.
+ */
 export function StatePill({
   state,
 }: {

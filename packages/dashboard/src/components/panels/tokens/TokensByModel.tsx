@@ -96,6 +96,7 @@ function PieTooltip({
   )
 }
 
+/** Tokens-page panel grouping spend by model. Shows the operator which models dominated this range (commonly Opus vs Sonnet). */
 export function TokensByModel({
   query,
 }: {

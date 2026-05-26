@@ -1,6 +1,12 @@
 import { AlertCircle } from 'lucide-react'
 import type React from 'react'
 
+/**
+ * Inline error banner for panels whose query failed. Pairs an alert
+ * icon with the error message; optional `label` prefixes the error
+ * (e.g. `"cost by outcome: request failed"`). Used by every panel
+ * that surfaces `isError` from its query hook.
+ */
 export function PanelError({
   error,
   label,

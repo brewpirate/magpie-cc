@@ -230,6 +230,7 @@ function SortHeader({
   )
 }
 
+/** Tokens-page table listing top sessions by total tokens for the selected range. Rows link into the session detail page for drill-down. */
 export function TopSessionsTable({
   query,
 }: {

@@ -253,7 +253,12 @@ function tokensQs(
   return searchParams.toString()
 }
 
-// ---- Fetchers ----
+/**
+ * The dashboard's full API client — one method per server endpoint,
+ * each returning a Zod-parsed response. `useQueries.ts` hooks reference
+ * methods here; routes / components never call `fetch` directly.
+ * Adding a new endpoint = adding a method here plus a hook in useQueries.
+ */
 export const api = {
   health: (): Promise<HealthResponse> =>
     apiFetch<HealthResponse>('/api/health'),

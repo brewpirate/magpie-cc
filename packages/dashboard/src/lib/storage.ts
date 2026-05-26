@@ -19,6 +19,11 @@ export interface StorageKey<T> {
   remove: () => void
 }
 
+/**
+ * Options for {@link createStorageKey}. Pairs a localStorage slot name
+ * with a Zod schema so corrupted / legacy / cross-version data falls
+ * through to the default instead of crashing on read.
+ */
 export interface CreateStorageKeyOpts<T> {
   /** The `localStorage` key string. Conventional prefix is `cc:` or `cc-`. */
   key: string

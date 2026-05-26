@@ -91,6 +91,7 @@ function useClipboardCopy(): {
   return { state, copy }
 }
 
+/** Props for the session-detail-page identity header. Each optional field is a separate JSONL-derived data slice the header renders when present. */
 export interface SessionIdentityProps {
   session: Session
   eventCount: number | undefined

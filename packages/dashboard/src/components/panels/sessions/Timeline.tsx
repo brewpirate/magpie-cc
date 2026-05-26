@@ -337,6 +337,7 @@ function BrushEventMarkers({
   )
 }
 
+/** Props for the per-session events timeline on `/sessions/$id_/events`. */
 export interface TimelineProps {
   sessionId: string
   events: readonly SessionEvent[]

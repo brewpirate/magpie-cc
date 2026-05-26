@@ -186,6 +186,11 @@ function AccountSwitcherModal({
   )
 }
 
+/**
+ * Sidebar card listing all OAuth-credentialed Claude Code accounts and
+ * letting the operator switch between them. Backed by the accounts
+ * route; switching updates the on-disk credential store.
+ */
 export function AccountSwitcherCard(): React.ReactElement {
   const { data, isLoading } = useAccounts()
   const { data: summary } = useSummary()

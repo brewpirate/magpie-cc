@@ -173,6 +173,7 @@ function LineageIndicator({
   return null
 }
 
+/** Props for the related-sessions list card — sibling sessions in the same project. */
 export interface SessionListCardProps {
   session: Session
   status: SessionStatus

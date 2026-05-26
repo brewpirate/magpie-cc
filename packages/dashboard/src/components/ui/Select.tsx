@@ -3,9 +3,13 @@ import * as SelectPrimitive from '@radix-ui/react-select'
 import { Check, ChevronDown } from 'lucide-react'
 import { cn } from './utils'
 
+/** Radix `Select.Root` re-export — provides the controlled-select container with our own type annotation surface. */
 export const Select: typeof SelectPrimitive.Root = SelectPrimitive.Root
+
+/** Radix `Select.Value` re-export — renders the currently-selected option's text inside the trigger. */
 export const SelectValue: typeof SelectPrimitive.Value = SelectPrimitive.Value
 
+/** Trigger button for {@link Select} — styled to match the project's input tokens and shows the chevron-down affordance. */
 export const SelectTrigger = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Trigger>
@@ -30,6 +34,7 @@ export const SelectTrigger = React.forwardRef<
 ))
 SelectTrigger.displayName = SelectPrimitive.Trigger.displayName
 
+/** Popover content for {@link Select} — portaled, animated, and positioned via Radix's `popper` mode by default. */
 export const SelectContent = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Content>
@@ -64,6 +69,7 @@ export const SelectContent = React.forwardRef<
 ))
 SelectContent.displayName = SelectPrimitive.Content.displayName
 
+/** Individual option within {@link SelectContent} — shows the check indicator when selected. */
 export const SelectItem = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Item>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Item>
@@ -88,6 +94,7 @@ export const SelectItem = React.forwardRef<
 ))
 SelectItem.displayName = SelectPrimitive.Item.displayName
 
+/** Group-label slot within {@link SelectContent} — muted, non-interactive header for grouped options. */
 export const SelectLabel = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Label>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Label>
@@ -103,6 +110,7 @@ export const SelectLabel = React.forwardRef<
 ))
 SelectLabel.displayName = SelectPrimitive.Label.displayName
 
+/** Visual divider between option groups inside {@link SelectContent}. */
 export const SelectSeparator = React.forwardRef<
   React.ComponentRef<typeof SelectPrimitive.Separator>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Separator>

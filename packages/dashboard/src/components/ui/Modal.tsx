@@ -11,6 +11,11 @@ interface ModalProps {
   className?: string
 }
 
+/**
+ * Centered overlay dialog with a title bar and dismissal-on-overlay-click.
+ * Used for confirm prompts and small editor surfaces; for side panels
+ * use {@link Sheet} instead.
+ */
 export function Modal({
   open,
   onClose,

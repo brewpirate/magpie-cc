@@ -1,6 +1,13 @@
 import * as React from 'react'
 import { cn } from './utils'
 
+/**
+ * shadcn `Card` primitive — bordered, padded container with the
+ * `rounded-card` token and the `animate-fade-in` mount animation. The
+ * dashboard's panels (per-feature cards on every page) compose `Card` +
+ * the matching `CardHeader` / `CardTitle` / `CardContent` etc. children
+ * rather than rolling their own.
+ */
 export const Card = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
@@ -16,6 +23,11 @@ export const Card = React.forwardRef<
 ))
 Card.displayName = 'Card'
 
+/**
+ * Header slot for {@link Card}. Bottom margin + column-flex stacks
+ * `CardTitle` above `CardDescription`. No bottom border — the visual
+ * hierarchy comes from font weight, not divider lines.
+ */
 export const CardHeader = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
@@ -28,6 +40,12 @@ export const CardHeader = React.forwardRef<
 ))
 CardHeader.displayName = 'CardHeader'
 
+/**
+ * Title slot for {@link CardHeader} — renders as an `h3` with the
+ * project's small/semibold treatment. Wrap with a `Tooltip` if the
+ * title needs hover-explained context (a common pattern on dense KPI
+ * cards).
+ */
 export const CardTitle = React.forwardRef<
   HTMLHeadingElement,
   React.HTMLAttributes<HTMLHeadingElement>
@@ -40,6 +58,11 @@ export const CardTitle = React.forwardRef<
 ))
 CardTitle.displayName = 'CardTitle'
 
+/**
+ * Subtitle / "what this card shows" slot for {@link CardHeader}.
+ * Smaller and muted relative to {@link CardTitle}; intended for one-
+ * sentence prose context, not metric values.
+ */
 export const CardDescription = React.forwardRef<
   HTMLParagraphElement,
   React.HTMLAttributes<HTMLParagraphElement>
@@ -52,6 +75,12 @@ export const CardDescription = React.forwardRef<
 ))
 CardDescription.displayName = 'CardDescription'
 
+/**
+ * Main body slot for {@link Card}. Deliberately style-light — most
+ * cards lay out their own content with bespoke grids/flexes inside
+ * `CardContent`. Exists so component shapes stay consistent even when
+ * the body has no extra wrapper styling.
+ */
 export const CardContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
@@ -60,6 +89,11 @@ export const CardContent = React.forwardRef<
 ))
 CardContent.displayName = 'CardContent'
 
+/**
+ * Footer slot for {@link Card} — divides off the bottom with a top
+ * border and provides default flex-row alignment for the trailing
+ * action row (commonly a link, a "view all" button, or summary metadata).
+ */
 export const CardFooter = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>

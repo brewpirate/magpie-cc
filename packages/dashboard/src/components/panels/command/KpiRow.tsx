@@ -4,6 +4,12 @@ import { Tile } from '@/components/ui/Tile'
 import { useSummary } from '@/hooks/useQueries'
 import { fmtK } from '@/lib/format'
 
+/**
+ * Top-of-command-page row of headline KPI {@link Tile}s — total
+ * sessions, total tokens, total cost, etc. for the current day.
+ * Returns `null` until `/api/summary` resolves so the page doesn't
+ * flash empty tiles.
+ */
 export function KpiRow(): React.ReactElement | null {
   const { data, isLoading } = useSummary()
   if (isLoading)

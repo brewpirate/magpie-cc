@@ -100,9 +100,17 @@ function aggregateGit(events: readonly SessionEvent[]): GitStats {
   return stats
 }
 
+/** Props for {@link GitStatsCard}. */
 export interface GitStatsCardProps {
   events: readonly SessionEvent[]
   branch: string | null
+}
+
+const TOP_FILES_LIMIT = 5
+
+function basename(path: string): string {
+  const slash = path.lastIndexOf('/')
+  return slash === -1 ? path : path.slice(slash + 1)
 }
 
 /**
@@ -112,13 +120,6 @@ export interface GitStatsCardProps {
  * without scrolling the event log. Counts are conservative — a commit
  * inside a heredoc body or quoted string would be missed.
  */
-const TOP_FILES_LIMIT = 5
-
-function basename(path: string): string {
-  const slash = path.lastIndexOf('/')
-  return slash === -1 ? path : path.slice(slash + 1)
-}
-
 export function GitStatsCard({
   events,
   branch,

@@ -121,6 +121,7 @@ function CustomTooltip({
   )
 }
 
+/** Tokens-page main chart — stacked area of input/output/cache tokens per bucket over the selected range. Bucket width follows the range (hour ≤ 7d, day > 7d). */
 export function TokensTimeline({
   query,
 }: {

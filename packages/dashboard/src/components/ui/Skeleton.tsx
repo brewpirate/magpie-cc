@@ -1,6 +1,11 @@
 import type React from 'react'
 import { cn } from './utils'
 
+/**
+ * Animated placeholder div for loading states — a muted block that
+ * pulses while the data it represents is being fetched. Sized via
+ * `className` (h-*, w-*). Building block for {@link SkeletonCard}.
+ */
 export function Skeleton({
   className,
 }: {
@@ -9,6 +14,11 @@ export function Skeleton({
   return <div className={cn('animate-pulse rounded bg-muted', className)} />
 }
 
+/**
+ * Card-shaped loading placeholder — bordered, padded box with four
+ * stacked {@link Skeleton} rows mimicking a typical KPI card's
+ * title / metric / detail layout.
+ */
 export function SkeletonCard(): React.ReactElement {
   return (
     <div className="space-y-3 rounded-card border border-border bg-card p-6">
@@ -20,6 +30,11 @@ export function SkeletonCard(): React.ReactElement {
   )
 }
 
+/**
+ * Centered "no data" message for empty list/table results. Pairs a
+ * primary message with optional secondary detail. Used wherever a
+ * query succeeds but returns 0 rows.
+ */
 export function EmptyState({
   message,
   detail,

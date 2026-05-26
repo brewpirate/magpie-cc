@@ -22,6 +22,7 @@ function cleanRunScore(session: TokensSessionRow): number {
   )
 }
 
+/** Props for the "clean-run streak" tile on the main dashboard. */
 export interface CleanRunTileProps {
   range?: '7d' | '30d'
 }

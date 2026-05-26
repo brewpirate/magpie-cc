@@ -141,6 +141,11 @@ function ServerRow({
   )
 }
 
+/**
+ * Skills-page panel listing MCP server stats and per-tool latency. Owns
+ * its own range state since the skills page doesn't share the Tokens
+ * page's range bar.
+ */
 export function MCPPanel(): React.ReactElement {
   const [range, setRange] = useState<Range>('7d')
   const { data, isLoading } = useMcp(range)

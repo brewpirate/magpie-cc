@@ -103,6 +103,11 @@ function StatusComponentList({
   )
 }
 
+/**
+ * Command-page card surfacing the public claude.ai status feed
+ * (operational / degraded / incident). Refetches periodically so the
+ * dashboard reflects upstream incidents without manual reload.
+ */
 export function ClaudeStatusCard(): React.ReactElement {
   const { data, isLoading, error, isFetching, refetch, dataUpdatedAt } =
     useClaudeStatus()

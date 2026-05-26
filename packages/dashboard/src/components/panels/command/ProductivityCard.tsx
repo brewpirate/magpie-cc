@@ -75,6 +75,11 @@ function densifySeries(
   return series
 }
 
+/**
+ * Command-page card showing tokens-per-hour productivity over the
+ * range, bucketed by day. Useful for spotting trend changes (skipped
+ * day, anomalously high day) without scanning the full timeline.
+ */
 export function ProductivityCard({
   range,
 }: {

@@ -11,6 +11,12 @@ interface SheetProps {
   children: React.ReactNode
 }
 
+/**
+ * Right-edge slide-in panel for composer / editor surfaces (new schedule,
+ * new tag, edit settings). Default width 460px; passes `open`/`onClose`
+ * through to the consumer. For modal-style center overlays use
+ * {@link Modal} instead.
+ */
 export function Sheet({
   open,
   onClose,

@@ -1,5 +1,11 @@
 import type React from 'react'
 
+/**
+ * Headline-metric tile primitive — label + big monospace value + optional
+ * sublabel. Used in the dashboard's KPI rows and "leaderboard" cards
+ * (longest session, highest tokens, etc.). `danger` flips the value to
+ * the red status token for "bad numbers" framing.
+ */
 export function Tile({
   label,
   value,

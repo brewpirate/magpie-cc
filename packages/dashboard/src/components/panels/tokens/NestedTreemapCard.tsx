@@ -235,6 +235,11 @@ const GROUPBY_LABEL: Record<GroupBy, string> = {
   tools: 'tools',
 }
 
+/**
+ * Two-level treemap on `/tokens` — model → tool decomposition of
+ * total tokens for the selected range. Lets the operator see at a
+ * glance which (model, tool) pairs dominated spend.
+ */
 export function NestedTreemapCard({
   query,
   onSelectCwd,

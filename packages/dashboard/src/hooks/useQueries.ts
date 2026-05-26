@@ -175,6 +175,11 @@ const tokensSessionsQuery = hookFor<
   ) => api.tokensSessions(query, opts),
   staleTime: 60_000,
 })
+/**
+ * Paginated session list filtered to a token-usage range + sort/limit/offset.
+ * Thin wrapper around the cached `tokensSessionsQuery` factory so callers
+ * can omit the `opts` bag while keeping the cache key stable.
+ */
 export const useTokensSessions = (
   query: TokensQuery,
   opts?: { limit?: number; offset?: number; sort?: TokensSort },
@@ -214,6 +219,7 @@ const sessionsQuery = hookFor<
   queryFn: (params: Record<string, string> | undefined) => api.sessions(params),
   staleTime: 30_000,
 })
+/** Paginated session list for `/sessions` index page. Params are forwarded to the server as a query string. */
 export const useSessions = (
   params?: Record<string, string>,
 ): ReturnType<typeof sessionsQuery> => sessionsQuery(params)
@@ -223,6 +229,7 @@ const mcpQuery = hookFor<[string], Awaited<ReturnType<typeof api.mcp>>>({
   queryFn: (range: string) => api.mcp(range),
   staleTime: 60_000,
 })
+/** MCP-server aggregate stats for the given range (defaults to `'7d'`). Drives the MCP panel's server list. */
 export const useMcp = (range = '7d'): ReturnType<typeof mcpQuery> =>
   mcpQuery(range)
 
@@ -252,6 +259,7 @@ const skillsQuery = hookFor<
   queryFn: (params: Record<string, string> | undefined) => api.skills(params),
   staleTime: 60_000,
 })
+/** Claude Code skills list — filtered server-side by `environment`/`user_invocable` when present in `params`. */
 export const useSkills = (
   params?: Record<string, string>,
 ): ReturnType<typeof skillsQuery> => skillsQuery(params)
@@ -266,6 +274,7 @@ const triageQuery = hookFor<
   // Each call cold-reads up to {limit} JSONLs server-side; revalidate sparingly.
   staleTime: 30_000,
 })
+/** Sessions ordered for the triage page. Cold-reads JSONLs server-side per session — stale time intentionally short so user actions reflect quickly. */
 export const useTriageSessions = (
   params?: Record<string, string>,
 ): ReturnType<typeof triageQuery> => triageQuery(params)
@@ -297,6 +306,12 @@ type JudgeSignalVars = {
   anchor_uuid: string
   judgment: SignalLabelJudgment
 }
+/**
+ * Mutation that sets/replaces the ground-truth judgment for a single
+ * signal fire (composite key: `(session_id, signal_kind, anchor_uuid)`).
+ * On success invalidates the session's signal-list cache so the
+ * judgment button reflects the new state without a manual refetch.
+ */
 export const useJudgeSignalFire = (): UseMutationResult<
   Awaited<ReturnType<typeof api.judgeSignalFire>>,
   Error,
@@ -331,6 +346,11 @@ type UnjudgeSignalVars = {
   signal_kind: string
   anchor_uuid: string
 }
+/**
+ * Mirror of {@link useJudgeSignalFire} for the clear path — removes the
+ * ground-truth judgment for a single signal fire. Idempotent server-side
+ * (DELETE on an absent key is a no-op).
+ */
 export const useUnjudgeSignalFire = (): UseMutationResult<
   Awaited<ReturnType<typeof api.unjudgeSignalFire>>,
   Error,
@@ -362,6 +382,7 @@ const tasksQuery = hookFor<
   queryFn: (params: Record<string, string> | undefined) => api.tasks(params),
   refetchInterval: 5000,
 })
+/** Mission-control task list with optional query-string filters. Polls every 5s so the Tasks page reflects spawn / completion without manual refresh. */
 export const useTasks = (
   params?: Record<string, string>,
 ): ReturnType<typeof tasksQuery> => tasksQuery(params)
@@ -392,6 +413,7 @@ const decisionsQuery = hookFor<
   queryFn: (status: string | undefined) => api.decisions(status),
   refetchInterval: 10_000,
 })
+/** Human-in-the-loop decisions list, optionally filtered by status. Polls every 10s so newly-raised decisions appear without manual refresh. */
 export const useDecisions = (
   status?: string,
 ): ReturnType<typeof decisionsQuery> => decisionsQuery(status)
@@ -404,6 +426,7 @@ const inboxQuery = hookFor<
   queryFn: (unreadOnly: boolean | undefined) => api.inbox(unreadOnly),
   refetchInterval: 10_000,
 })
+/** Inbox-messages list, optionally filtered to unread. Polls every 10s. */
 export const useInbox = (unreadOnly?: boolean): ReturnType<typeof inboxQuery> =>
   inboxQuery(unreadOnly)
 
@@ -539,13 +562,14 @@ export const useTags = hookFor({
   staleTime: 30_000,
 })
 
+type RenameSessionVars = { sessionId: string; userTitle: string | null }
+
 /**
  * Renames a session via `PATCH /sessions/:id/title`. Invalidates the
  * per-session `session` key so the detail page picks up the new
  * `user_title`, plus the `sessions` and `liveSessions` list keys because the
  * resolved title (`user_title ?? title`) is rendered in every list row.
  */
-type RenameSessionVars = { sessionId: string; userTitle: string | null }
 export function useRenameSession(): UseMutationResult<
   Awaited<ReturnType<typeof api.renameSession>>,
   Error,
@@ -566,13 +590,14 @@ export function useRenameSession(): UseMutationResult<
   })
 }
 
+type SessionTagVars = { sessionId: string; tagId: string }
+
 /**
  * Attaches a tag to a session. Invalidates the per-session `session` key and
  * both list keys (`sessions`, `liveSessions`) because each row carries its own
  * server-derived `tags` array — a list refetch is the only way the new chip
  * appears without a full reload.
  */
-type SessionTagVars = { sessionId: string; tagId: string }
 export function useAttachTag(): UseMutationResult<
   Awaited<ReturnType<typeof api.attachTag>>,
   Error,
@@ -801,11 +826,9 @@ export const useSessionSubagents = hookFor({
 })
 
 /**
- * Fetches a sub-agent's conversation under a parent session. Uses an
- * options object per `options-objects.md` (3+ params). The `limit`
- * argument is part of the queryKey — pass
- * {@link SESSION_CONVERSATION_LIMIT} to share the cache with peers
- * unless you intentionally want a separate slice.
+ * Options bag for {@link useSubagentConversation}. Three fields → options
+ * object per `options-objects.md` (3+ params). `limit` is part of the
+ * queryKey, so all three fields participate in cache identity.
  */
 export interface UseSubagentConversationOpts {
   parentSessionId: string
@@ -813,6 +836,12 @@ export interface UseSubagentConversationOpts {
   limit: number
 }
 
+/**
+ * Fetches a sub-agent's conversation under a parent session. The `limit`
+ * argument is part of the queryKey — pass
+ * {@link SESSION_CONVERSATION_LIMIT} to share the cache with peers
+ * unless you intentionally want a separate slice.
+ */
 export const useSubagentConversation = (
   opts: UseSubagentConversationOpts,
 ): UseQueryResult<

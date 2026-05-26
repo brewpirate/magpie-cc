@@ -83,8 +83,8 @@ const INCLUDE_GLOBS = [
   'packages/core/src/**/*.ts',
   'packages/server/**/*.ts',
   'packages/zqlite/src/**/*.ts',
-  // Dashboard added in the next commit of this PR after the
-  // remaining 124 fires there are swept.
+  'packages/dashboard/src/**/*.ts',
+  'packages/dashboard/src/**/*.tsx',
 ]
 const EXCLUDE_SUBSTRINGS = [
   'node_modules',
@@ -255,6 +255,34 @@ function hasFileLevelPackageDoc(sourceFile: ts.SourceFile): boolean {
   return false
 }
 
+function isTanstackRouteExport(node: ts.Node): boolean {
+  // TanStack Router file-based-routing: every route file exports a
+  // `const Route = createFileRoute('/path')({ component: ... })` and
+  // the root file exports `const Route = createRootRoute({...})`. The
+  // file path IS the URL, the component IS the entry point — TSDoc on
+  // these would restate the file path. Carve out both shapes; any
+  // non-Route export in a route file is still flagged.
+  if (!ts.isVariableStatement(node)) return false
+  const declarators = node.declarationList.declarations
+  if (declarators.length !== 1) return false
+  const declarator = declarators[0]
+  if (!declarator || !ts.isIdentifier(declarator.name)) return false
+  if (declarator.name.text !== 'Route') return false
+  const initializer = declarator.initializer
+  if (!initializer || !ts.isCallExpression(initializer)) return false
+  // Shape 1: `createRootRoute({...})` — single call on identifier.
+  if (ts.isIdentifier(initializer.expression)) {
+    return initializer.expression.text === 'createRootRoute'
+  }
+  // Shape 2: `createFileRoute('/path')({...})` — call on a call.
+  if (ts.isCallExpression(initializer.expression)) {
+    const callee = initializer.expression.expression
+    if (!ts.isIdentifier(callee)) return false
+    return callee.text === 'createFileRoute'
+  }
+  return false
+}
+
 function isHookFactoryExport(node: ts.Node): boolean {
   // Dashboard's `hookFor({queryKey, queryFn, staleTime, refetchInterval})`
   // factory: every `export const useFoo = hookFor({...})` is uniform
@@ -392,6 +420,7 @@ function scanFile(filePath: string, content: string): Hit[] {
     // own field names (queryKey, queryFn, staleTime) describe each
     // hook completely; a TSDoc would restate them.
     if (isHookFactoryExport(statement)) continue
+    if (isTanstackRouteExport(statement)) continue
     const { line, character } = sourceFile.getLineAndCharacterOfPosition(
       statement.getStart(sourceFile),
     )

@@ -83,6 +83,7 @@ function CustomTooltip({
   )
 }
 
+/** Tokens-page panel showing prompt-cache hit ratio over the selected range. Pairs with {@link EffectiveVsRawPanel} to visualise cache savings. */
 export function CacheLeveragePanel({
   query,
 }: {
