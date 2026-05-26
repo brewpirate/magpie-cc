@@ -66,9 +66,7 @@ function ScheduleComposerSheet({
 
   function toggleDow(day: number): void {
     setDows((prev) =>
-      prev.includes(day)
-        ? prev.filter((entry) => entry !== day)
-        : [...prev, day],
+      prev.includes(day) ? prev.filter((dow) => dow !== day) : [...prev, day],
     )
   }
 

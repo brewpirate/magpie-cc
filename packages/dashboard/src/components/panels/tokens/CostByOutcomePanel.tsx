@@ -56,18 +56,18 @@ function OutcomeTooltip({
   return (
     <div className="rounded-md border border-border bg-card px-3 py-2 text-xs shadow-md">
       <p className="mb-1 font-medium text-foreground">{label}</p>
-      {payload.map((entry) => (
-        <div key={entry.name} className="flex items-center gap-2">
+      {payload.map((payloadEntry) => (
+        <div key={payloadEntry.name} className="flex items-center gap-2">
           <span
             className="inline-block h-2 w-2 rounded-full"
-            style={{ background: entry.color }}
+            style={{ background: payloadEntry.color }}
           />
           <span className="text-muted-foreground">
-            {OUTCOME_CONFIG[entry.name as keyof typeof OUTCOME_CONFIG]?.label ??
-              entry.name}
+            {OUTCOME_CONFIG[payloadEntry.name as keyof typeof OUTCOME_CONFIG]
+              ?.label ?? payloadEntry.name}
           </span>
           <span className="font-medium text-foreground">
-            {fmtCost(entry.value)}
+            {fmtCost(payloadEntry.value)}
           </span>
         </div>
       ))}
@@ -150,7 +150,9 @@ export function CostByOutcomePanel({
 
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-6 pb-4 text-xs">
         {activeOutcomes.map((outcome) => {
-          const row = data.by_outcome.find((entry) => entry.outcome === outcome)
+          const row = data.by_outcome.find(
+            (outcomeRow) => outcomeRow.outcome === outcome,
+          )
           if (!row) return null
           return (
             <div key={outcome} className="flex items-center gap-1.5">

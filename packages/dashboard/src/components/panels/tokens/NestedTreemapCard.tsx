@@ -266,13 +266,13 @@ export function NestedTreemapCard({
 
   const { data, isLoading, isError } = useTreemapData(groupBy, metric, query)
   const items = useMemo(
-    () => (data ?? []).filter((item) => item.size > 0),
+    () => (data ?? []).filter((leaf) => leaf.size > 0),
     [data],
   )
   const isToolMode = groupBy === 'tools'
   const formatValue = (value: number): string =>
     isToolMode ? value.toLocaleString() : fmtTokens(value)
-  const totalSize = items.reduce((sum, item) => sum + item.size, 0)
+  const totalSize = items.reduce((sum, leaf) => sum + leaf.size, 0)
   const topThree = [...items]
     .sort((first, second) => second.size - first.size)
     .slice(0, 3)

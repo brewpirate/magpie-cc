@@ -69,16 +69,16 @@ export function ToolSequenceCard({
                 Thrashing sessions ({thrashing.length})
               </p>
               <div className="space-y-1">
-                {thrashing.slice(0, 5).map((entry) => (
+                {thrashing.slice(0, 5).map((thrashEntry) => (
                   <div
-                    key={`${entry.session_id}-${entry.pair}`}
+                    key={`${thrashEntry.session_id}-${thrashEntry.pair}`}
                     className="flex items-center justify-between text-xs"
                   >
                     <span className="font-mono text-status-amber">
-                      {entry.pair}
+                      {thrashEntry.pair}
                     </span>
                     <span className="font-mono text-muted-foreground">
-                      {shortId(entry.session_id)} ×{entry.cycles}
+                      {shortId(thrashEntry.session_id)} ×{thrashEntry.cycles}
                     </span>
                   </div>
                 ))}

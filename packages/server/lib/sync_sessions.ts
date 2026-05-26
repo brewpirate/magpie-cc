@@ -1197,8 +1197,11 @@ export function syncSessions(db: SqliteAdapter, _once = false): SyncResult {
     if (!projEntry.isDirectory) continue
     const projPath = join(projectsPath, projEntry.name)
     const jsonlFiles = listEntriesSync(projPath)
-      .filter((entry) => !entry.isDirectory && entry.name.endsWith('.jsonl'))
-      .map((entry) => entry.name)
+      .filter(
+        (jsonlEntry) =>
+          !jsonlEntry.isDirectory && jsonlEntry.name.endsWith('.jsonl'),
+      )
+      .map((jsonlEntry) => jsonlEntry.name)
 
     for (const file of jsonlFiles) {
       const fullPath = join(projPath, file)

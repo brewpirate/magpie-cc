@@ -38,7 +38,10 @@ try {
     try {
       const health = (await fetch(
         `http://127.0.0.1:${PORT}/api/system/health`,
-      ).then((r) => r.json())) as Record<string, unknown>
+      ).then((healthResponse) => healthResponse.json())) as Record<
+        string,
+        unknown
+      >
       const drops = (health.otel_drops_total as number) ?? 0
       if (drops > 0) warn(`OTEL drops: ${drops} — check attribute schema`)
       else pass('OTEL drops: 0')
@@ -145,10 +148,12 @@ try {
 // 9. systemd user services
 if (spawnSync('which', ['systemctl'], { encoding: 'utf8' }).status === 0) {
   const unit = 'com.commandcentre.dashboard'
-  const r = spawnSync('systemctl', ['--user', 'is-active', `${unit}.service`], {
-    encoding: 'utf8',
-  })
-  const state = r.stdout.trim()
+  const probe = spawnSync(
+    'systemctl',
+    ['--user', 'is-active', `${unit}.service`],
+    { encoding: 'utf8' },
+  )
+  const state = probe.stdout.trim()
   if (state === 'active') pass(`systemd: ${unit} active`)
   else if (state === 'inactive')
     warn(

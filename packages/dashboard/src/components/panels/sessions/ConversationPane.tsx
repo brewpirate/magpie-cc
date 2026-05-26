@@ -538,7 +538,9 @@ const Block = memo(function Block({
     } else if (Array.isArray(content)) {
       previewStr = content
         .map(
-          (entry) => (entry as { text?: string }).text ?? JSON.stringify(entry),
+          (contentBlock) =>
+            (contentBlock as { text?: string }).text ??
+            JSON.stringify(contentBlock),
         )
         .join('\n')
     } else {

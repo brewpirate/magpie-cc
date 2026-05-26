@@ -195,10 +195,10 @@ function KeyValueEditor({
             value={row.key}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
               update(
-                rows.map((entry) =>
-                  entry.id === row.id
-                    ? { ...entry, key: event.target.value }
-                    : entry,
+                rows.map((kvEntry) =>
+                  kvEntry.id === row.id
+                    ? { ...kvEntry, key: event.target.value }
+                    : kvEntry,
                 ),
               )
             }
@@ -209,10 +209,10 @@ function KeyValueEditor({
             value={row.value}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
               update(
-                rows.map((entry) =>
-                  entry.id === row.id
-                    ? { ...entry, value: event.target.value }
-                    : entry,
+                rows.map((kvEntry) =>
+                  kvEntry.id === row.id
+                    ? { ...kvEntry, value: event.target.value }
+                    : kvEntry,
                 ),
               )
             }
@@ -222,7 +222,7 @@ function KeyValueEditor({
           <button
             type="button"
             onClick={(): void =>
-              update(rows.filter((entry) => entry.id !== row.id))
+              update(rows.filter((kvEntry) => kvEntry.id !== row.id))
             }
             className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove row"
@@ -279,7 +279,7 @@ function StringListEditor({
 
   function update(nextRows: SLEntry[]): void {
     setRows(nextRows)
-    onChange(nextRows.map((entry) => entry.value).filter(Boolean))
+    onChange(nextRows.map((listEntry) => listEntry.value).filter(Boolean))
   }
 
   return (
@@ -290,10 +290,10 @@ function StringListEditor({
             value={row.value}
             onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
               update(
-                rows.map((entry) =>
-                  entry.id === row.id
-                    ? { ...entry, value: event.target.value }
-                    : entry,
+                rows.map((listEntry) =>
+                  listEntry.id === row.id
+                    ? { ...listEntry, value: event.target.value }
+                    : listEntry,
                 ),
               )
             }
@@ -303,7 +303,7 @@ function StringListEditor({
           <button
             type="button"
             onClick={(): void =>
-              update(rows.filter((entry) => entry.id !== row.id))
+              update(rows.filter((listEntry) => listEntry.id !== row.id))
             }
             className="shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove entry"
@@ -362,9 +362,9 @@ function HookRulesEditor({
   function update(nextRows: HookEntry[]): void {
     setRows(nextRows)
     onChange(
-      nextRows.map((entry) => ({
-        matcher: entry.matcher,
-        hooks: [{ type: 'command' as const, command: entry.command }],
+      nextRows.map((hookRule) => ({
+        matcher: hookRule.matcher,
+        hooks: [{ type: 'command' as const, command: hookRule.command }],
       })),
     )
   }
@@ -389,10 +389,10 @@ function HookRulesEditor({
                 value={row.matcher}
                 onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   update(
-                    rows.map((entry) =>
-                      entry.id === row.id
-                        ? { ...entry, matcher: event.target.value }
-                        : entry,
+                    rows.map((hookRule) =>
+                      hookRule.id === row.id
+                        ? { ...hookRule, matcher: event.target.value }
+                        : hookRule,
                     ),
                   )
                 }
@@ -412,10 +412,10 @@ function HookRulesEditor({
                 value={row.command}
                 onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
                   update(
-                    rows.map((entry) =>
-                      entry.id === row.id
-                        ? { ...entry, command: event.target.value }
-                        : entry,
+                    rows.map((hookRule) =>
+                      hookRule.id === row.id
+                        ? { ...hookRule, command: event.target.value }
+                        : hookRule,
                     ),
                   )
                 }
@@ -427,7 +427,7 @@ function HookRulesEditor({
           <button
             type="button"
             onClick={(): void =>
-              update(rows.filter((entry) => entry.id !== row.id))
+              update(rows.filter((hookRule) => hookRule.id !== row.id))
             }
             className="mt-5 shrink-0 p-1 text-muted-foreground transition-colors hover:text-status-red"
             aria-label="Remove rule"

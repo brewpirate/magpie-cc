@@ -1051,11 +1051,11 @@ export function sessionsRouter(
     let limit: number
     let sessions: z.infer<typeof SessionSchema>[]
     try {
-      const result = listSessions({ db, ...rest, hasErrors, tagSlugs })
-      total = result.total
-      page = result.page
-      limit = result.limit
-      sessions = z.array(SessionSchema).parse(result.sessions)
+      const sessionsPage = listSessions({ db, ...rest, hasErrors, tagSlugs })
+      total = sessionsPage.total
+      page = sessionsPage.page
+      limit = sessionsPage.limit
+      sessions = z.array(SessionSchema).parse(sessionsPage.sessions)
     } catch (err) {
       return context.json(
         {
@@ -1143,22 +1143,22 @@ export function sessionsRouter(
       })
 
       while (Date.now() - startedAt < HARD_LIMIT_MS) {
-        const result = await readSession(db, id, {
+        const sessionChunk = await readSession(db, id, {
           offset: lastSent,
           limit: 500,
         })
-        if (!result) {
+        if (!sessionChunk) {
           await stream.writeSSE({ event: 'error', data: 'session not found' })
           break
         }
-        if (result.events.length > 0) {
-          for (const conversationEvent of result.events) {
+        if (sessionChunk.events.length > 0) {
+          for (const conversationEvent of sessionChunk.events) {
             await stream.writeSSE({
               event: 'event',
               data: JSON.stringify(conversationEvent),
             })
           }
-          lastSent += result.events.length
+          lastSent += sessionChunk.events.length
           lastDeliveredAt = Date.now()
         } else if (Date.now() - lastDeliveredAt > QUIET_LIMIT_MS) {
           // Session has been silent — close so we don't burn resources on idle tail
@@ -1337,20 +1337,21 @@ export function sessionsRouter(
       parent_session_id: id,
     })
     if (!row) return context.json({ error: 'subagent not found' }, 404)
-    const result = await readSubagent(db, agent_id, {
+    const subagentEvents = await readSubagent(db, agent_id, {
       from_ms: from ? Date.parse(from) : undefined,
       to_ms: to ? Date.parse(to) : undefined,
       limit,
       offset,
     })
-    if (!result) return context.json({ error: 'subagent not found' }, 404)
+    if (!subagentEvents)
+      return context.json({ error: 'subagent not found' }, 404)
     return context.json(
       {
         agent_id,
         parent_session_id: id,
         cwd: row.cwd,
-        total: result.total,
-        events: result.events as unknown as Record<string, unknown>[],
+        total: subagentEvents.total,
+        events: subagentEvents.events as unknown as Record<string, unknown>[],
       },
       200,
     )
@@ -1359,20 +1360,21 @@ export function sessionsRouter(
   app.openapi(getSessionConversation, async (context) => {
     const { id } = context.req.valid('param')
     const { from, to, limit, offset } = context.req.valid('query')
-    const result = await readSession(db, id, {
+    const sessionEvents = await readSession(db, id, {
       from_ms: from ? Date.parse(from) : undefined,
       to_ms: to ? Date.parse(to) : undefined,
       limit,
       offset,
     })
-    if (!result) return context.json({ error: 'session JSONL not found' }, 404)
+    if (!sessionEvents)
+      return context.json({ error: 'session JSONL not found' }, 404)
     const cwdRow = findSessionCwd.one({ session_id: id })
     return context.json(
       {
         session_id: id,
         cwd: cwdRow?.cwd ?? null,
-        total: result.total,
-        events: result.events as unknown as Record<string, unknown>[],
+        total: sessionEvents.total,
+        events: sessionEvents.events as unknown as Record<string, unknown>[],
       },
       200,
     )

@@ -632,9 +632,9 @@ function TerminalPage(): React.ReactElement {
               }
               className="cursor-pointer rounded border border-[#2a2a3d] bg-[#12121a] px-2 py-1 font-mono text-[#e8e8f0] text-xs hover:border-[#3d3d5c] focus:border-[#4d7cff] focus:outline-none"
             >
-              {Object.keys(TERMINAL_THEMES).map((name) => (
-                <option key={name} value={name}>
-                  {name}
+              {Object.keys(TERMINAL_THEMES).map((themeName) => (
+                <option key={themeName} value={themeName}>
+                  {themeName}
                 </option>
               ))}
             </select>

@@ -28,7 +28,7 @@ const FALLBACK_PALETTE = [
 ]
 
 function modelColor(name: string, fallbackIndex: number): string {
-  const hint = MODEL_COLOR_HINT.find((entry) => entry.match.test(name))
+  const hint = MODEL_COLOR_HINT.find((candidate) => candidate.match.test(name))
   return hint
     ? hint.color
     : FALLBACK_PALETTE[fallbackIndex % FALLBACK_PALETTE.length]

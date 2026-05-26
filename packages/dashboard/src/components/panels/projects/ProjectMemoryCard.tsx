@@ -179,8 +179,8 @@ export function ProjectMemoryCard({
   if (isLoading) return <SkeletonCard />
 
   const items = data?.items ?? []
-  const activeItems = items.filter((item) => item.enabled)
-  const backupItems = items.filter((item) => !item.enabled)
+  const activeItems = items.filter((memoryItem) => memoryItem.enabled)
+  const backupItems = items.filter((memoryItem) => !memoryItem.enabled)
   const isOutOfSync = audit !== undefined && !audit.ok
 
   return (
@@ -224,18 +224,22 @@ export function ProjectMemoryCard({
           </p>
         ) : (
           <div className="space-y-1 pb-2">
-            {activeItems.map((item) => (
+            {activeItems.map((memoryItem) => (
               <MemoryRow
-                key={item.filename}
-                item={item}
+                key={memoryItem.filename}
+                item={memoryItem}
                 onView={(): void => {
-                  void openView(item)
+                  void openView(memoryItem)
                 }}
                 onEdit={(): void => {
-                  void openEdit(item)
+                  void openEdit(memoryItem)
                 }}
-                onDisable={(): void => disableMutation.mutate(item.filename)}
-                onDelete={(): void => deleteMutation.mutate(item.filename)}
+                onDisable={(): void =>
+                  disableMutation.mutate(memoryItem.filename)
+                }
+                onDelete={(): void =>
+                  deleteMutation.mutate(memoryItem.filename)
+                }
                 disabling={disableMutation.isPending}
                 deleting={deleteMutation.isPending}
               />
@@ -250,18 +254,22 @@ export function ProjectMemoryCard({
                     </p>
                   </div>
                 )}
-                {backupItems.map((item) => (
+                {backupItems.map((memoryItem) => (
                   <MemoryRow
-                    key={item.filename}
-                    item={item}
+                    key={memoryItem.filename}
+                    item={memoryItem}
                     onView={(): void => {
-                      void openView(item)
+                      void openView(memoryItem)
                     }}
                     onEdit={(): void => {
-                      void openEdit(item)
+                      void openEdit(memoryItem)
                     }}
-                    onEnable={(): void => enableMutation.mutate(item.filename)}
-                    onDelete={(): void => deleteMutation.mutate(item.filename)}
+                    onEnable={(): void =>
+                      enableMutation.mutate(memoryItem.filename)
+                    }
+                    onDelete={(): void =>
+                      deleteMutation.mutate(memoryItem.filename)
+                    }
                     enabling={enableMutation.isPending}
                     deleting={deleteMutation.isPending}
                     dimmed

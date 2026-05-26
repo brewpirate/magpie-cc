@@ -102,17 +102,59 @@ const shouldRetry = attemptCount < maxRetries
 
 ### Loop and Callback Variables: Name the Element
 
+Gated by `.biome-plugins/naming.grit` info tier — flags iteration
+callbacks (`.map` / `.filter` / `.find` / `.forEach` / `.some` /
+`.every` / `.flatMap` / `.reduce`-element) and `for (let|const X …)`
+loops whose variable is generic (`index`, `count`, `value`, `result`,
+`data`, `item`, `entry`, `text`, `name`, `id`, `obj`, `arr`).
+
 ```typescript
 // WRONG — single-char or generic names
 issues.filter(x => x.state === 'NEW')
 for (const i of items) { ... }
-entries.map(e => e.timestamp)
+entries.map(entry => entry.timestamp)
+sessions.map(item => item.id)
 
-// CORRECT — named elements
+// CORRECT — named for what the collection iterates
 issues.filter(issue => issue.state === 'NEW')
 for (const issue of issues) { ... }
-entries.map(entry => entry.timestamp)
+entries.map(dirEntry => dirEntry.timestamp)
+sessions.map(session => session.id)
 ```
+
+**Secondary benefit — scope hygiene.** Generic iteration names
+(`name`, `id`, `value`) collide more easily with outer-scope
+identifiers than specific ones (`themeName`, `sessionId`,
+`payloadEntry`); when both bindings share a name, both versions
+type-check and the shadow is invisible at review. The mechanical
+rename forces every reference inside the callback to be re-checked
+against the renamed binding, which surfaces stale references the
+type-checker can't. Treat each info-tier fire as a chance to verify
+scope, not as a style nit.
+
+### Out of scope for the iteration-context match (not active carve-outs)
+
+The info tier is **scoped to iteration contexts** specifically because
+the surrounding collection names the better variable. There is no
+exemption logic for the shapes below — the iteration-scoped AST
+match simply doesn't reach them. The earlier broad
+`JsIdentifierBinding` match was tried in PR #302 and produced
+~70% library-idiom floor noise at the time of that PR (re-measure
+before citing that number as still authoritative):
+
+| Shape | Why exempt |
+|---|---|
+| `const { data, isLoading } = useX()` | TanStack Query field name is `data`; aliasing every site is verbose for marginal benefit |
+| `const { id } = context.req.valid('param')` | Hono validation destructure matches the route param schema name directly |
+| `tickFormatter={(value: number) => …}` | Recharts callback API |
+| `methodName: (id: string, name: string) => …` | Single-purpose API method param shorthand; domain-anchored |
+| `const [text, setText] = useState('')` | `useState` convention — the surrounding `setX` setter disambiguates |
+| `const result = …` standalone locals | Judgement call best left to review rather than a gate |
+
+If a NEW shape surfaces high-signal fires that aren't covered above,
+extend the gate (in `.biome-plugins/naming.grit`'s third tier) by
+adding the specific AST pattern rather than reverting to a broader
+`JsIdentifierBinding` match.
 
 ### Destructuring: Don't Rename to Abbreviations
 
@@ -141,10 +183,13 @@ for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) { render(rows[rowInde
 rows.map((row, rowIndex) => <Row key={rowIndex} />)
 ```
 
-The naming gate (`.biome-plugins/naming.grit`) still allowlists `i`/`j`/`k`, so this
-is **review-only** until a dedicated sweep renames the existing counters and tightens
-the allowlist (#271). `n` is *not* exempt — it is never a loop counter in this
-codebase, only a mis-named count.
+The naming gate (`.biome-plugins/naming.grit`) info tier now fires on
+`for (let index = …)` / `for (const index of …)` directly (no longer
+review-only after the sweep in #302). The single-char allowlist
+(`i`/`j`/`k`) at the warn tier is unchanged — those are exempt loop
+counters; the info-tier fires above are about the `index` / `count`
+class of generic-but-verbose names. `n` is *not* exempt — it is never
+a loop counter in this codebase, only a mis-named count.
 
 **Remaining exception**: math/unit abbreviations in pure formatting functions
 (`s`, `m`, `h`, `d` for seconds/minutes/hours/days).
