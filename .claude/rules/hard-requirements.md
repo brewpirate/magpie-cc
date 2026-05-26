@@ -15,7 +15,7 @@ These requirements are **non-negotiable**. Violations must be flagged and correc
 - `biome:noConsole` — `createLogger()` enforced; explicit overrides in `biome.json` for exempt paths
 - `biome:noNestedTernary` / `noUselessTernary` / `noUselessTypeConstraint` — auto-fixable
 - `scanner:discipline` — no commented-out code (TODO/FIXME/HACK + `@ts-ignore` substring; commented-out *blocks* remain review-only because the heuristic isn't reliable)
-- `scanner:tsdoc-presence` — `bun scripts/detect-tsdoc.ts`, runs in pre-commit + CI via `scripts/scan.ts`. Flags **top-level declarations** (exported AND module-internal) missing a preceding `/** */` block under the scoped roots. First-turn scope: `packages/core/src/**`. Carve-outs (encoded in the scanner, not per-file): `db/tables/**` accepts a file-level packageDocumentation block in lieu of per-export TSDoc; Zod-literal `const XSchema = z.object(…)` and `type X = z.infer<typeof XSchema>` shapes are skipped wherever they appear (universal carve-out); `hookFor({...})` factory hooks in the dashboard are skipped (template-shape); function overload signatures without a body are skipped (the implementation signature carries the doc). Closes the previously review-only "TSDoc presence" gap; ratchet widens scope in follow-ups (`packages/zqlite/src/**`, then `packages/server/**`, then `packages/dashboard/src/**`).
+- `scanner:tsdoc-presence` — `bun scripts/detect-tsdoc.ts`, runs in pre-commit + CI via `scripts/scan.ts`. Flags **exported top-level declarations** missing a preceding `/** */` block under the scoped roots (scope: `packages/**/*.ts` + `.tsx`, excluding tests / scripts / generated route tree). Carve-outs (encoded in the scanner, not per-file): `db/tables/**` accepts a file-level packageDocumentation block in lieu of per-export TSDoc; Zod-literal `const XSchema = z.object(…)` and `type X = z.infer<typeof XSchema>` shapes are skipped wherever they appear (universal carve-out); `hookFor({...})` factory hooks in the dashboard are skipped (template-shape); TanStack Router `Route` declarations are skipped (file path is the URL); function overload signatures without a body are skipped (the implementation signature carries the doc). Closes the previously review-only "TSDoc presence" gap.
 - `package.json` peerDeps lock — Zod 4.x (not lint-gated; structural)
 - review-only — TSDoc *content* on exported symbols outside `packages/core/src/**` (until the scanner scope widens). The scanner checks presence only; reviewers still weigh whether the WHY is captured.
 
@@ -43,9 +43,9 @@ See `typescript-patterns.md` for rules (no `any`, explicit return types, etc.)
 
 Use **TSDoc** format, not JSDoc closure style. Types come from the TypeScript signature — never repeat them in tags.
 
-**Rule**: All **top-level** functions, classes, interfaces, types, enums, and `const`/`let`/`var` declarations need a `/** */` block comment explaining WHY/context, not restating the signature. This applies regardless of `export` status — module-internal helpers (`function isToolUseBlock`, `const SEARCH_MINUTES = 8 * 24 * 60`) benefit from the WHY just as much as public API, because the next reader is a fresh agent with no priors. The "exported only" scope is a human-codebase reflex; this codebase wants the wider check.
+**Rule**: All **exported** top-level functions, classes, interfaces, types, enums, and `const`/`let`/`var` declarations need a `/** */` block comment explaining WHY/context, not restating the signature.
 
-Inside function bodies, `//` line comments are the canonical format for inline rationale — TSDoc is reserved for declaration-level documentation.
+Inside function bodies, `//` line comments are the canonical format for inline rationale — TSDoc is reserved for declaration-level documentation. Module-internal helpers (non-exported declarations) are review-only — adding TSDoc is encouraged when the WHY is non-obvious, but not gated.
 
 **Rule**: `@param name - desc` (TSDoc style, no `{Type}` in the tag). Required when purpose is non-obvious.
 
