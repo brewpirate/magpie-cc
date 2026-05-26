@@ -239,7 +239,7 @@ export function inboxRouter(
   app.openapi(createMessage, (context) => {
     const { session_id, body } = context.req.valid('json')
     const messageId = randomUUIDv7()
-    insertInboxMessage.runTx({
+    insertInboxMessage.runInTransaction({
       message_id: messageId,
       session_id,
       body,
@@ -252,7 +252,7 @@ export function inboxRouter(
     const { id } = context.req.valid('param')
     if (!inboxExists.one({ id }))
       return context.json({ error: 'not found' }, 404)
-    markInboxRead.runTx({ id })
+    markInboxRead.runInTransaction({ id })
     return context.json({ ok: true as const }, 200)
   })
 
@@ -276,7 +276,7 @@ export function inboxRouter(
     const { id } = context.req.valid('param')
     if (!inboxExists.one({ id }))
       return context.json({ error: 'not found' }, 404)
-    deleteInboxMessage.runTx({ id })
+    deleteInboxMessage.runInTransaction({ id })
     return context.json({ ok: true as const }, 200)
   })
 

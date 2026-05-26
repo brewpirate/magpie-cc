@@ -481,7 +481,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     const { id } = context.req.valid('param')
     const body = context.req.valid('json')
     const judgedAt = nowIso()
-    upsertSignalJudgment.runTx({
+    upsertSignalJudgment.runInTransaction({
       session_id: id,
       signal_kind: body.signal_kind,
       anchor_uuid: body.anchor_uuid,
@@ -505,7 +505,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(deleteSignalJudgment, (context) => {
     const { id } = context.req.valid('param')
     const body = context.req.valid('json')
-    deleteSignalJudgmentRow.runTx({
+    deleteSignalJudgmentRow.runInTransaction({
       session_id: id,
       signal_kind: body.signal_kind,
       anchor_uuid: body.anchor_uuid,

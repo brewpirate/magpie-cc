@@ -41,7 +41,7 @@ export function writeSystemStateValue(
     }),
     sql: 'INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES ($key, $value, $updated_at)',
   })
-  upsertSystemState.runTx({
+  upsertSystemState.runInTransaction({
     key,
     value,
     updated_at: nowIso(),

@@ -370,7 +370,7 @@ export function tasksRouter(
     const taskId = randomUUIDv7()
     const needsApproval = requires_approval ?? false
     const initialStatus = needsApproval ? 'awaiting_approval' : 'pending'
-    insertTask.runTx({
+    insertTask.runInTransaction({
       task_id: taskId,
       title,
       prompt,
@@ -436,7 +436,7 @@ export function tasksRouter(
     if (task.status === 'running') {
       dispatcher.emergencyStop(id)
     } else {
-      cancelPendingTask.runTx({ ended_at: nowIso(), task_id: id })
+      cancelPendingTask.runInTransaction({ ended_at: nowIso(), task_id: id })
     }
     return context.json({ ok: true as const }, 200)
   })
@@ -450,7 +450,7 @@ export function tasksRouter(
         { error: `task is '${task.status}', not awaiting_approval` },
         400,
       )
-    approveAwaitingTask.runTx({ approved_at: nowIso(), task_id: id })
+    approveAwaitingTask.runInTransaction({ approved_at: nowIso(), task_id: id })
     dispatcher.enqueue(id)
     return context.json({ approved: true }, 200)
   })
@@ -464,7 +464,7 @@ export function tasksRouter(
         { error: `task is '${task.status}' — only failed tasks can be re-run` },
         400,
       )
-    resetTaskForRerun.runTx({ task_id: id })
+    resetTaskForRerun.runInTransaction({ task_id: id })
     dispatcher.enqueue(id)
     return context.json({ rerun: true, task_id: id }, 200)
   })
@@ -475,7 +475,7 @@ export function tasksRouter(
     if (!task) return context.json({ error: 'not found' }, 404)
     if (['pending', 'running'].includes(task.status))
       return context.json({ error: 'cancel task before deleting' }, 400)
-    deleteTaskRow.runTx({ task_id: id })
+    deleteTaskRow.runInTransaction({ task_id: id })
     return context.json({ ok: true as const }, 200)
   })
 

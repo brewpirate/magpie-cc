@@ -229,7 +229,7 @@ setInterval(async () => {
     // Subagent sync runs after main sync so tool_calls is populated for the
     // parent_tool_use_id correlation.
     await syncSubagents(db)
-    insertSyncHeartbeat.runTx({ created_at: nowIso() })
+    insertSyncHeartbeat.runInTransaction({ created_at: nowIso() })
   } catch (error) {
     serverLogger.warn({ error: errorMessage(error) }, 'sync loop error')
   } finally {

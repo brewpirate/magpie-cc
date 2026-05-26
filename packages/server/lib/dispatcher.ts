@@ -174,7 +174,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
 
     logger.info({ taskId, pid: proc.pid }, 'task spawned')
 
-    setTaskRunning.runTx({ started_at: nowIso(), task_id: taskId })
+    setTaskRunning.runInTransaction({ started_at: nowIso(), task_id: taskId })
 
     // Stdout reader — extracts session_id and feeds heartbeat parsing.
     // Wrapped in a try/catch because processStdoutLine can throw (e.g.
@@ -245,7 +245,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
           { taskId, sessionId: event.session_id },
           'session id captured',
         )
-        setTaskSessionId.runTx({
+        setTaskSessionId.runInTransaction({
           session_id: event.session_id as string,
           task_id: taskId,
         })
@@ -350,7 +350,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
       /* ignore */
     })
 
-    setTaskCancelled.runTx({ ended_at: nowIso(), task_id: taskId })
+    setTaskCancelled.runInTransaction({ ended_at: nowIso(), task_id: taskId })
   }
 
   function emergencyStopAll(): void {

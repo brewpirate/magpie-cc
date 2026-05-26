@@ -24,7 +24,7 @@ export interface DefineWriteOptions<P extends z.ZodObject<z.ZodRawShape>> {
 }
 
 /**
- * The shape returned by every write — both `.run` and `.runTx`. Mirrors the
+ * The shape returned by every write — both `.run` and `.runInTransaction`. Mirrors the
  * native return of `bun:sqlite`, `better-sqlite3`, and Node's `node:sqlite`.
  *
  * Re-exported from `./types` (where `SqliteRunResult` lives as part of the
@@ -37,11 +37,12 @@ export type WriteResult = SqliteRunResult
  * serializes params before binding, then returns the driver-reported
  * `{ changes, lastInsertRowid }` after executing the statement.
  *
- * `.run` executes the statement outside any transaction. `.runTx` wraps the
- * single statement in `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK` — use it when
- * a single-statement write previously needed `execWrite(db, () => stmt.run(…))`.
- * Multi-statement writes still belong inside an explicit `execWrite` block;
- * `.runTx` cannot batch siblings.
+ * `.run` executes the statement outside any transaction. `.runInTransaction`
+ * wraps the single statement in `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK` —
+ * use it when a single-statement write previously needed
+ * `execWrite(db, () => writeHandle.run(…))`. Multi-statement writes still
+ * belong inside an explicit `execWrite` block; `.runInTransaction` cannot
+ * batch siblings.
  */
 export interface WriteHandle<P extends z.ZodObject<z.ZodRawShape>> {
   /** Executes the statement and returns the driver-reported result. */
@@ -52,7 +53,7 @@ export interface WriteHandle<P extends z.ZodObject<z.ZodRawShape>> {
    * `TransactionRollbackError` carrying both the trigger and the rollback
    * failure (same semantics as `execWrite`).
    */
-  runTx(params: z.infer<P>): WriteResult
+  runInTransaction(params: z.infer<P>): WriteResult
 }
 
 /**
@@ -73,7 +74,7 @@ export interface WriteHandle<P extends z.ZodObject<z.ZodRawShape>> {
  * @param options.params - Schema for query parameters; validated before binding
  * @param options.sql - SQL with `$param` named placeholders
  *
- * @returns An object with `.run()` and `.runTx()` methods bound to the
+ * @returns An object with `.run()` and `.runInTransaction()` methods bound to the
  * prepared statement. Pass `db` to this function, not to the methods.
  */
 export function defineWrite<P extends z.ZodObject<z.ZodRawShape>>(
@@ -91,7 +92,7 @@ export function defineWrite<P extends z.ZodObject<z.ZodRawShape>>(
 
   return {
     run: (params: z.infer<P>): WriteResult => executeRun(params),
-    runTx: (params: z.infer<P>): WriteResult =>
+    runInTransaction: (params: z.infer<P>): WriteResult =>
       execWrite(db, () => executeRun(params)),
   }
 }

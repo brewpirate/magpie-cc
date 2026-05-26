@@ -133,8 +133,8 @@ export function defineDynamicQuery<
     activeWhere: readonly WK[],
     orderBy: OK | undefined,
   ): SqliteStatement {
-    const key = cacheKey(activeWhere, orderBy)
-    const cached = statementCache.get(key)
+    const signature = cacheKey(activeWhere, orderBy)
+    const cached = statementCache.get(signature)
     if (cached) return cached
 
     let fullSql = baseSql
@@ -147,7 +147,7 @@ export function defineDynamicQuery<
     }
 
     const statement = db.prepare(fullSql)
-    statementCache.set(key, statement)
+    statementCache.set(signature, statement)
     return statement
   }
 

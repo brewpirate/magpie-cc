@@ -279,7 +279,7 @@ export function decisionsRouter(
       ? findRunningTaskForSession.one({ session_id: decision.session_id })
       : null
     if (task) dispatcher.injectMessage(task.task_id, answer)
-    answerDecisionById.runTx({
+    answerDecisionById.runInTransaction({
       answer,
       answered_at: nowIso(),
       decision_id: id,
@@ -293,7 +293,7 @@ export function decisionsRouter(
     if (!decision) return context.json({ error: 'not found' }, 404)
     if (decision.status !== 'pending')
       return context.json({ error: 'already resolved' }, 400)
-    dismissDecisionById.runTx({
+    dismissDecisionById.runInTransaction({
       answered_at: nowIso(),
       decision_id: id,
     })

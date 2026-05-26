@@ -1599,7 +1599,7 @@ export function sessionsRouter(
     const { cwd } = context.req.valid('json')
 
     const syncedAt = nowIso()
-    insertSessionPlaceholder.runTx({
+    insertSessionPlaceholder.runInTransaction({
       session_id: id,
       cwd,
       synced_at: syncedAt,
@@ -1671,7 +1671,7 @@ export function sessionsRouter(
     if (!tagExists) return context.json({ error: 'tag not found' }, 404)
 
     const createdAt = nowIso()
-    attachSessionTag.runTx({
+    attachSessionTag.runInTransaction({
       session_id: id,
       tag_id: tagId,
       created_at: createdAt,
@@ -1686,7 +1686,7 @@ export function sessionsRouter(
     // Detach is idempotent (deleting a non-existent row is a no-op) so we
     // don't bother validating the session/tag exists — the client wants
     // the attachment gone either way.
-    detachSessionTag.runTx({ session_id: id, tag_id: tagId })
+    detachSessionTag.runInTransaction({ session_id: id, tag_id: tagId })
     return context.body(null, 204)
   })
 

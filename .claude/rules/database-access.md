@@ -20,12 +20,12 @@ trigger_phrase:
 `zqlite` exists specifically to be the database access layer for this codebase. Every read and write transaction goes through it:
 
 - **Reads**: `defineQuery({ db, params, result, sql })` returns a handle with `.one(params)` / `.all(params)` methods. Both ends are Zod-validated.
-- **Writes**: `defineWrite({ db, params, sql })` returns a handle with `.run(params)` and `.runTx(params)`. Both return the driver's `{ changes, lastInsertRowid }`. Use `.runTx` for a single-statement write (wraps `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK` inline); use `execWrite(db, () => { … })` only when batching two or more `.run()` calls into one transaction.
+- **Writes**: `defineWrite({ db, params, sql })` returns a handle with `.run(params)` and `.runInTransaction(params)`. Both return the driver's `{ changes, lastInsertRowid }`. Use `.runInTransaction` for a single-statement write (wraps `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK` inline); use `execWrite(db, () => { … })` only when batching two or more `.run()` calls into one transaction.
 - **Schema-derived**: when a row schema already exists (e.g. `SkillRowSchema`), prefer `createInsertSchema(RowSchema)` / `createSelectSchema(RowSchema)` / `createUpdateSchema(RowSchema)` over hand-writing the params schema.
 - **Migrations**: `migrate(db, migrations)` runs versioned migrations from `packages/server/migrations/`.
 
 ```typescript
-// CORRECT — single-statement write uses .runTx
+// CORRECT — single-statement write uses .runInTransaction
 import { defineWrite } from 'zqlite'
 
 const updateSkillAutonomy = defineWrite({
@@ -37,7 +37,7 @@ const updateSkillAutonomy = defineWrite({
   sql: 'UPDATE skills SET autonomy_level = $autonomy_level WHERE name = $name',
 })
 
-updateSkillAutonomy.runTx({ name, autonomy_level })
+updateSkillAutonomy.runInTransaction({ name, autonomy_level })
 ```
 
 ```typescript

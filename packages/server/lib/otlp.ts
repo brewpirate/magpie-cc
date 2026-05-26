@@ -615,7 +615,7 @@ export function recordLastOtlpIngest(
     }),
     sql: 'INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES ($key, $value, $updated_at)',
   })
-  upsertLastOtlpIngest.runTx({
+  upsertLastOtlpIngest.runInTransaction({
     key: LAST_OTLP_INGEST_KEY,
     value: JSON.stringify(ingest),
     updated_at: ingest.at,

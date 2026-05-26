@@ -201,7 +201,9 @@ export function healthRouter(db: SqliteAdapter): OpenAPIHono {
     const row = findSystemStateByKey.one({ key: 'emergency_stop' })
     if (!row || row.value !== '1')
       return context.json({ error: 'not in emergency stop' }, 400)
-    clearEmergencyStop.runTx({ updated_at: new Date().toISOString() })
+    clearEmergencyStop.runInTransaction({
+      updated_at: new Date().toISOString(),
+    })
     return context.json({ resumed: true }, 200)
   })
 

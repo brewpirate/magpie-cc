@@ -297,7 +297,7 @@ export function schedulesRouter(db: SqliteAdapter): OpenAPIHono {
     if (!parseCron(cron))
       return context.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
     const scheduleId = randomUUIDv7()
-    insertSchedule.runTx({
+    insertSchedule.runInTransaction({
       schedule_id: scheduleId,
       title,
       cron,
@@ -333,7 +333,7 @@ export function schedulesRouter(db: SqliteAdapter): OpenAPIHono {
     if (cron && !parseCron(cron))
       return context.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
     const newCron = cron ?? existing.cron
-    updateSchedule.runTx({
+    updateSchedule.runInTransaction({
       title: title ?? existing.title,
       cron: newCron,
       prompt: prompt ?? existing.prompt,

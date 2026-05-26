@@ -40,7 +40,7 @@ export function setTotpSecret(db: SqliteAdapter, secret: string): void {
     }),
     sql: 'INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES ($key, $value, $updated_at)',
   })
-  upsertTotpSecret.runTx({
+  upsertTotpSecret.runInTransaction({
     key: SECRET_KEY,
     value: secret,
     updated_at: nowIso(),
@@ -57,7 +57,7 @@ export function clearTotpSecret(db: SqliteAdapter): void {
     params: z.object({ key: z.string() }),
     sql: 'DELETE FROM system_state WHERE key = $key',
   })
-  deleteTotpSecret.runTx({ key: SECRET_KEY })
+  deleteTotpSecret.runInTransaction({ key: SECRET_KEY })
 }
 
 /**

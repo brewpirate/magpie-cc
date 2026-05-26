@@ -223,7 +223,7 @@ export function tagsRouter(db: SqliteAdapter): OpenAPIHono {
     }
 
     const tagId = randomUUIDv7()
-    insertTag.runTx({
+    insertTag.runInTransaction({
       tag_id: tagId,
       name,
       slug,
@@ -273,7 +273,7 @@ export function tagsRouter(db: SqliteAdapter): OpenAPIHono {
       }
     }
 
-    updateTagNameAndSlug.runTx({ name, slug: newSlug, tag_id: id })
+    updateTagNameAndSlug.runInTransaction({ name, slug: newSlug, tag_id: id })
 
     const updated = findTagById.one({ id })
     if (!updated) return context.json({ error: 'not found' }, 404)

@@ -30,7 +30,7 @@ export function createTotpSession(
   const expiresAt = new Date(
     Date.now() + durationMinutes * 60 * 1000,
   ).toISOString()
-  insertTotpSession.runTx({
+  insertTotpSession.runInTransaction({
     token,
     created_at: createdAt,
     expires_at: expiresAt,
@@ -67,5 +67,5 @@ export function cleanExpiredTotpSessions(db: SqliteAdapter): void {
     params: z.object({ now_iso: z.iso.datetime() }),
     sql: 'DELETE FROM totp_sessions WHERE expires_at <= $now_iso',
   })
-  deleteExpiredSessions.runTx({ now_iso: nowIso() })
+  deleteExpiredSessions.runInTransaction({ now_iso: nowIso() })
 }

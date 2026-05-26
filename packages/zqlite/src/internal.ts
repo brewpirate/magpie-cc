@@ -24,8 +24,8 @@ export function prefixParamKeys(
 ): Record<string, SqliteBindable> {
   if (prefix === '') return row
   const prefixed: Record<string, SqliteBindable> = {}
-  for (const [key, value] of Object.entries(row)) {
-    prefixed[`${prefix}${key}`] = value
+  for (const [columnKey, bindableValue] of Object.entries(row)) {
+    prefixed[`${prefix}${columnKey}`] = bindableValue
   }
   return prefixed
 }
@@ -65,18 +65,21 @@ export function buildRowCoercer(
 
   const fieldCoercers: FieldCoercer[] = []
 
-  for (const [key, fieldType] of Object.entries(schema.shape)) {
+  for (const [columnKey, fieldType] of Object.entries(schema.shape)) {
     const inner = unwrapType(fieldType)
     if (inner instanceof z.ZodBoolean) {
       fieldCoercers.push({
-        key,
-        coerce: (value: unknown): unknown => value === 1 || value === true,
+        key: columnKey,
+        coerce: (rawColumnValue: unknown): unknown =>
+          rawColumnValue === 1 || rawColumnValue === true,
       })
     } else if (inner instanceof z.ZodDate) {
       fieldCoercers.push({
-        key,
-        coerce: (value: unknown): unknown =>
-          typeof value === 'string' ? new Date(value) : value,
+        key: columnKey,
+        coerce: (rawColumnValue: unknown): unknown =>
+          typeof rawColumnValue === 'string'
+            ? new Date(rawColumnValue)
+            : rawColumnValue,
       })
     }
   }
@@ -86,8 +89,8 @@ export function buildRowCoercer(
 
   return (row: Record<string, unknown>): Record<string, unknown> => {
     const coerced = { ...row }
-    for (const { key, coerce } of fieldCoercers) {
-      if (key in coerced) coerced[key] = coerce(coerced[key])
+    for (const { key: columnKey, coerce } of fieldCoercers) {
+      if (columnKey in coerced) coerced[columnKey] = coerce(coerced[columnKey])
     }
     return coerced
   }

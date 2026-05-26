@@ -162,7 +162,7 @@ export function skillsRouter(db: SqliteAdapter): OpenAPIHono {
     const { autonomy_level } = context.req.valid('json')
     if (!skillExists.one({ name }))
       return context.json({ error: 'not found' }, 404)
-    updateSkillAutonomy.runTx({ name, autonomy_level })
+    updateSkillAutonomy.runInTransaction({ name, autonomy_level })
     return context.json({ updated: true }, 200)
   })
 

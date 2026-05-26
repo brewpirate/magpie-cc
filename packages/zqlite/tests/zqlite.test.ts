@@ -1547,7 +1547,7 @@ describe('defineWrite — .run()', () => {
   })
 })
 
-describe('defineWrite — .runTx()', () => {
+describe('defineWrite — .runInTransaction()', () => {
   test('commits the statement on success and returns the result', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
     const insertItem = defineWrite({
@@ -1555,7 +1555,7 @@ describe('defineWrite — .runTx()', () => {
       params: z.object({ id: z.number().int() }),
       sql: 'INSERT INTO items VALUES ($id)',
     })
-    const result = insertItem.runTx({ id: 1 })
+    const result = insertItem.runInTransaction({ id: 1 })
     expect(result.changes).toBe(1)
     const row = db.query<{ id: number }, []>('SELECT id FROM items').get()
     expect(row?.id).toBe(1)
@@ -1569,7 +1569,7 @@ describe('defineWrite — .runTx()', () => {
       params: z.object({ id: z.number().int(), label: z.string() }),
       sql: 'INSERT INTO items VALUES ($id, $label)',
     })
-    expect(() => insertItem.runTx({ id: 2, label: 'existing' })).toThrow()
+    expect(() => insertItem.runInTransaction({ id: 2, label: 'existing' })).toThrow()
     const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
     expect(count?.n).toBe(1)
   })
@@ -1582,7 +1582,7 @@ describe('defineWrite — .runTx()', () => {
       sql: 'INSERT INTO items VALUES ($id)',
     })
     // @ts-expect-error — bad shape, BEGIN IMMEDIATE fires before parse so ROLLBACK runs
-    expect(() => insertItem.runTx({ id: 'not-a-number' })).toThrow()
+    expect(() => insertItem.runInTransaction({ id: 'not-a-number' })).toThrow()
     const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
     expect(count?.n).toBe(0)
   })
