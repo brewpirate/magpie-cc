@@ -1,0 +1,43 @@
+// use-query centralization gate — flags `useQuery`, `useInfiniteQuery`,
+// and `useQueries` call expressions outside the dashboard's central
+// query-hooks module. Production code reads server state via
+// `packages/dashboard/src/hooks/useQueries.ts` (each hook there centralises
+// its queryKey + queryFn + refetchInterval); component-level `useQuery(...)`
+// calls fragment the cache-key namespace and bypass the single point of
+// refetch-cadence configuration.
+//
+// **First turn — loose**: `useMutation` is NOT flagged. Many panel /
+// route components declare mutations inline (delete, save, retry, etc.)
+// and a strict centralization rule would force a large preparatory
+// sweep before the gate could land. The plan in #282 calls for a
+// second-turn ratchet to fold `useMutation` in once the inline mutations
+// have been triaged.
+//
+// Detection-only: agents see the diagnostic and either (a) move the call
+// into `useQueries.ts` as a new exported hook, or (b) use `hookFor(...)`
+// from `hooks/use-query-factory.ts` when the only shape is a queryKey +
+// queryFn + staleTime.
+//
+// Path-aware allowlist lives in `biome.json` `overrides` via negation
+// includes. The two paths exempted are the centralisation layer itself:
+//   - `!packages/dashboard/src/hooks/useQueries.ts` — the canonical home
+//     for every query hook
+//   - `!packages/dashboard/src/hooks/use-query-factory.ts` — `hookFor`
+//     wraps `useQuery` once on behalf of `useQueries.ts`; the factory IS
+//     part of the centralisation layer
+//
+// To allowlist a new path: add a NEW `!` line under this plugin's
+// override block in `biome.json`; do NOT add it to this plugin file.
+//
+// Closes the `react-patterns.md` "Data Fetching" centralisation rule
+// (previously review-only) per `docs/plans/grit-plugin-roadmap.md`.
+engine biome(1.0)
+language js(typescript, jsx)
+
+or {
+  `useQuery($_)`,
+  `useInfiniteQuery($_)`,
+  `useQueries($_)`
+} as $call where {
+  register_diagnostic(span=$call, message="Component-level `useQuery` / `useInfiniteQuery` / `useQueries` call — move this hook into `packages/dashboard/src/hooks/useQueries.ts` (or use `hookFor(...)` from `use-query-factory.ts` for the queryKey+queryFn+staleTime shape). Centralised hooks keep cache-key shapes consistent and the refetch-cadence policy in one place. `useMutation` is allowed inline at this ratchet — the second turn of this plugin (#282) will fold mutations in. See react-patterns.md.", severity="error")
+}

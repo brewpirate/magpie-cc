@@ -1,10 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
+import { useSessionTimeline } from '@/hooks/useQueries'
 import { AlertTriangle, Scissors } from 'lucide-react'
 import type React from 'react'
 import { useMemo } from 'react'
 import { findAutocompactDrops } from '@/components/panels/sessions/ContextWindowCard'
 import { cn } from '@/components/ui/utils'
-import { api, type SessionEvent } from '@/lib/api'
+import type { SessionEvent } from '@/lib/api'
 import { fmtCost } from '@/lib/format'
 
 interface DiagnosticCounts {
@@ -118,11 +118,7 @@ export function SessionDiagnostics({
   events,
   costUsd,
 }: SessionDiagnosticsProps): React.ReactElement {
-  const { data: timelineData } = useQuery({
-    queryKey: ['session-timeline', sessionId],
-    queryFn: () => api.sessionTimeline(sessionId),
-    staleTime: 60_000,
-  })
+  const { data: timelineData } = useSessionTimeline(sessionId)
 
   const counts = useMemo(
     () =>

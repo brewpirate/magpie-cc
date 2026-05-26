@@ -1,8 +1,8 @@
 import { errorMessage } from '@helios/core'
-import { useQuery } from '@tanstack/react-query'
+import { useSessionTimelineLive } from '@/hooks/useQueries'
 import type React from 'react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { api, type SessionTimeline } from '@/lib/api'
+import type { SessionTimeline } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 
 type SelectedEvent =
@@ -78,12 +78,7 @@ export function SessionTimelineChart({
   onSelectAgent,
   onSelectEvent,
 }: SessionTimelineChartProps): React.ReactElement | null {
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['session-timeline', sessionId],
-    queryFn: () => api.sessionTimeline(sessionId),
-    staleTime: 30_000,
-    refetchInterval: 30_000,
-  })
+  const { data, isLoading, isError, error } = useSessionTimelineLive(sessionId)
 
   const [zoom, setZoom] = useState<1 | 2 | 4>(1)
   const [hideAgents, setHideAgents] = useState(false)

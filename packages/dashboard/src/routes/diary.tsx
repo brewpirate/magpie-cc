@@ -1,10 +1,10 @@
-import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowUpRight, ExternalLink, Plus, Search } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import { useDiaryEntries, useDiaryEntry } from '@/hooks/useQueries'
 import {
   api,
   type DiaryBlock,
@@ -57,11 +57,7 @@ function DiaryPage(): React.ReactElement {
     isLoading: listLoading,
     isError: listError,
     error: listErrorVal,
-  } = useQuery({
-    queryKey: ['diary-entries'],
-    queryFn: () => api.diaryEntries(),
-    staleTime: 30_000,
-  })
+  } = useDiaryEntries()
 
   // Auto-select most recent on first load
   const entries = list?.entries ?? []
@@ -72,12 +68,7 @@ function DiaryPage(): React.ReactElement {
     isLoading: entryLoading,
     isError: entryError,
     error: entryErrorVal,
-  } = useQuery({
-    queryKey: ['diary-entry', effectiveDate],
-    queryFn: () => api.diaryEntry(effectiveDate as string),
-    staleTime: 30_000,
-    enabled: Boolean(effectiveDate),
-  })
+  } = useDiaryEntry(effectiveDate)
 
   const filtered = useMemo<DiaryEntrySummary[]>(() => {
     if (!search.trim()) return entries

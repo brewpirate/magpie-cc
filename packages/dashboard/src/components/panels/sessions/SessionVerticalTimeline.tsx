@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import { useSessionTimeline } from '@/hooks/useQueries'
 import {
   AlertTriangle,
   Bot,
@@ -13,7 +13,7 @@ import {
 import type React from 'react'
 import { useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
-import { api, type SessionEvent } from '@/lib/api'
+import type { SessionEvent } from '@/lib/api'
 import { fmtTokens, shortenToolName } from '@/lib/format'
 import {
   COMPACTION_MIN_DROP_FRACTION,
@@ -354,11 +354,7 @@ export function SessionVerticalTimeline({
 }: SessionVerticalTimelineProps): React.ReactElement {
   const [enabled, setEnabled] = useState<ReadonlySet<LaneKey>>(DEFAULT_ENABLED)
 
-  const { data: timelineData } = useQuery({
-    queryKey: ['session-timeline', sessionId],
-    queryFn: () => api.sessionTimeline(sessionId),
-    staleTime: 60_000,
-  })
+  const { data: timelineData } = useSessionTimeline(sessionId)
 
   const items = useMemo(() => {
     const startedMs = startedAt ? new Date(startedAt).getTime() : 0

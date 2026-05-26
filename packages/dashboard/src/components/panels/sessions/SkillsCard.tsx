@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useSessionTimeline } from '@/hooks/useQueries'
 import type React from 'react'
 import { useMemo } from 'react'
-import { api, type SessionEvent } from '@/lib/api'
+import type { SessionEvent } from '@/lib/api'
 
 const COMMAND_NAME_PATTERN = /<command-name>([^<]+)<\/command-name>/gu
 
@@ -122,11 +122,7 @@ export function SkillsCard({
   sessionId,
   events,
 }: SkillsCardProps): React.ReactElement {
-  const { data, isLoading } = useQuery({
-    queryKey: ['session-timeline', sessionId],
-    queryFn: () => api.sessionTimeline(sessionId),
-    staleTime: 60_000,
-  })
+  const { data, isLoading } = useSessionTimeline(sessionId)
 
   const rows = useMemo(
     () => aggregate({ markers: data?.skill_markers ?? [], events }),

@@ -738,3 +738,146 @@ export function useImportAccount(): UseMutationResult<
     onSuccess: () => invalidateAccounts(qc),
   })
 }
+
+// ── Session detail hooks ────────────────────────────────────────────────
+//
+// Centralised here per `react-patterns.md` "Data Fetching" rule and
+// enforced by `.biome-plugins/use-query-centralization.grit`. Each
+// hook owns its queryKey shape + staleTime + refetch cadence so the
+// dashboard's cache-key namespace is consistent and refetch policy is
+// auditable from one file.
+
+/**
+ * Default event-window size for {@link useSessionConversation} and
+ * {@link useSubagentConversation}. The limit is part of the queryKey
+ * (`sessionConversationQueryKey`), so any drift between callers would
+ * produce a different cache entry — silently breaking the shared-cache
+ * property that lets the events route's SSE handler hydrate the overview
+ * page on navigation. Imported by both `/sessions/$id` and
+ * `/sessions/$id_/events` so the constant is structural, not duplicated.
+ */
+export const SESSION_CONVERSATION_LIMIT = 5000
+
+/**
+ * Stable queryKey for {@link useSessionConversation}. Exported so the
+ * events route can address the same cache entry from its EventSource
+ * stream handler (`queryClient.setQueryData(sessionConversationQueryKey(id, limit), …)`)
+ * without re-declaring the key shape and risking drift.
+ */
+export const sessionConversationQueryKey = (
+  id: string,
+  limit: number,
+): ReadonlyArray<string | number> => ['session-conversation', id, limit]
+
+/**
+ * Fetches the full event stream for a single session. The `limit`
+ * argument is part of the queryKey, so two callers passing different
+ * limits get two distinct cache entries — pass
+ * {@link SESSION_CONVERSATION_LIMIT} unless you have a reason to diverge.
+ * Companion key-builder: {@link sessionConversationQueryKey}.
+ */
+export const useSessionConversation = (
+  id: string,
+  limit: number,
+): UseQueryResult<Awaited<ReturnType<typeof api.sessionConversation>>, Error> =>
+  useQuery({
+    queryKey: sessionConversationQueryKey(id, limit),
+    queryFn: () => api.sessionConversation(id, { limit }),
+    staleTime: 30_000,
+  })
+
+export const useSessionSubagents = hookFor({
+  queryKey: 'session-subagents',
+  queryFn: api.sessionSubagents,
+  staleTime: 60_000,
+})
+
+/**
+ * Fetches a sub-agent's conversation under a parent session. Uses an
+ * options object per `options-objects.md` (3+ params). The `limit`
+ * argument is part of the queryKey — pass
+ * {@link SESSION_CONVERSATION_LIMIT} to share the cache with peers
+ * unless you intentionally want a separate slice.
+ */
+export interface UseSubagentConversationOpts {
+  parentSessionId: string
+  agentId: string
+  limit: number
+}
+
+export const useSubagentConversation = (
+  opts: UseSubagentConversationOpts,
+): UseQueryResult<
+  Awaited<ReturnType<typeof api.subagentConversation>>,
+  Error
+> => {
+  const { parentSessionId, agentId, limit } = opts
+  return useQuery({
+    queryKey: ['subagent-conversation', parentSessionId, agentId, limit],
+    queryFn: () =>
+      api.subagentConversation(parentSessionId, agentId, { limit }),
+    staleTime: 30_000,
+  })
+}
+
+/**
+ * Session-timeline query for read-only sites (vertical-timeline card,
+ * skills card, diagnostics card). 60s staleTime; no refetch interval.
+ * The actively-monitored chart uses {@link useSessionTimelineLive}
+ * instead, which polls every 30s.
+ */
+export const useSessionTimeline = hookFor({
+  queryKey: 'session-timeline',
+  queryFn: api.sessionTimeline,
+  staleTime: 60_000,
+})
+
+/**
+ * Session-timeline query for the active SessionTimelineChart. 30s
+ * staleTime + 30s refetchInterval so the chart picks up new tool calls
+ * as the session runs. Read-only sites that don't need the polling
+ * cadence use {@link useSessionTimeline}.
+ *
+ * Uses a `'live'` discriminator in the queryKey so the cache entry is
+ * separate from {@link useSessionTimeline}'s. Sharing the key would let
+ * the more aggressive refetch policy win whenever both hooks are
+ * mounted (the staleTime split becomes a dead letter under shared keys
+ * — TanStack Query treats them as one entry). Keeping the keys
+ * distinct preserves each hook's intended cadence at the cost of one
+ * extra network fetch when both are mounted on the same page; that
+ * tradeoff is correct because the live chart should poll regardless of
+ * what a read-only card last fetched.
+ */
+export const useSessionTimelineLive = (
+  sessionId: string,
+): UseQueryResult<Awaited<ReturnType<typeof api.sessionTimeline>>, Error> =>
+  useQuery({
+    queryKey: ['session-timeline', sessionId, 'live'],
+    queryFn: () => api.sessionTimeline(sessionId),
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+  })
+
+// ── Diary hooks ─────────────────────────────────────────────────────────
+
+export const useDiaryEntries = hookFor({
+  queryKey: 'diary-entries',
+  queryFn: api.diaryEntries,
+  staleTime: 30_000,
+})
+
+/**
+ * Diary-entry fetch gated by a non-null date param — the diary route
+ * auto-selects the most recent entry on mount, so `effectiveDate` is
+ * `null` until that selection resolves. `enabled` keeps the query
+ * idle in that gap rather than firing with an empty id.
+ */
+export const useDiaryEntry = (
+  date: string | null,
+): UseQueryResult<Awaited<ReturnType<typeof api.diaryEntry>>, Error> =>
+  useQuery({
+    queryKey: ['diary-entry', date],
+    queryFn: () => api.diaryEntry(date as string),
+    staleTime: 30_000,
+    enabled: date !== null,
+  })
