@@ -51,6 +51,9 @@ jobs:
       - name: Discipline scan
         run: bun scripts/detect-discipline.ts
 
+      - name: TSDoc-presence scan
+        run: bun scripts/detect-tsdoc.ts
+
   test:
     name: Tests
     runs-on: ubuntu-latest

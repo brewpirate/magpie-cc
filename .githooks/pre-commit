@@ -41,6 +41,13 @@ echo "==> Scanning for discipline violations..."
 # and agent-discipline.md / typescript-patterns.md.
 bun scripts/detect-discipline.ts
 
+echo "==> Scanning for missing TSDoc..."
+# TS-compiler-based gate closing the hard-requirements.md TSDoc gap (biome
+# 2.4.14 has no useTsdoc; biome's GritQL surface has no comment-trivia
+# primitive). Flags exported declarations without a preceding /** */
+# block under the scoped roots in scripts/detect-tsdoc.ts.
+bun scripts/detect-tsdoc.ts
+
 # Frontend bundle regression ratchet (#176): statically importing any module
 # that pulls a Node-only builtin (e.g. `async_hooks` via `@mastra/core/observability`)
 # into the browser bundle fails `target: 'browser'`. CI already gates on this,
