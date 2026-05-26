@@ -837,12 +837,22 @@ export const useSessionTimeline = hookFor({
  * staleTime + 30s refetchInterval so the chart picks up new tool calls
  * as the session runs. Read-only sites that don't need the polling
  * cadence use {@link useSessionTimeline}.
+ *
+ * Uses a `'live'` discriminator in the queryKey so the cache entry is
+ * separate from {@link useSessionTimeline}'s. Sharing the key would let
+ * the more aggressive refetch policy win whenever both hooks are
+ * mounted (the staleTime split becomes a dead letter under shared keys
+ * — TanStack Query treats them as one entry). Keeping the keys
+ * distinct preserves each hook's intended cadence at the cost of one
+ * extra network fetch when both are mounted on the same page; that
+ * tradeoff is correct because the live chart should poll regardless of
+ * what a read-only card last fetched.
  */
 export const useSessionTimelineLive = (
   sessionId: string,
 ): UseQueryResult<Awaited<ReturnType<typeof api.sessionTimeline>>, Error> =>
   useQuery({
-    queryKey: ['session-timeline', sessionId],
+    queryKey: ['session-timeline', sessionId, 'live'],
     queryFn: () => api.sessionTimeline(sessionId),
     staleTime: 30_000,
     refetchInterval: 30_000,
