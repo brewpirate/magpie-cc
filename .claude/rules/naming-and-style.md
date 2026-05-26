@@ -200,14 +200,51 @@ if ((Date.now() - ts) / 1000 > OTEL_WARNING_THRESHOLD_SECONDS) { ... }
 
 ## `process.env` Access
 
-Server configuration is read directly from `process.env` in `packages/server/index.ts` at startup:
+### Enforcement
+
+- `biome:style/noProcessEnv` (error) — flags every `process.env.X` read; allowlist scoped via `biome.json` `overrides`. Zero fires at the current ratchet.
+
+### Rule
+
+Every server runtime read of `process.env` flows through `packages/server/config.ts`. Call sites import `config` and read `config.dbPath`, `config.port`, etc.; they never touch `process.env` directly.
 
 ```typescript
-const PORT = parseInt(process.env.PORT ?? '8765', 10)
-const HOST = process.env.HOST ?? '127.0.0.1'
+// WRONG — touches process.env in a route/lib file
+const port = parseInt(process.env.PORT ?? '8765', 10)
+
+// CORRECT — read the validated, typed surface from config.ts
+import { config } from '../config'
+const port = config.port
 ```
 
-Env vars are acceptable in: `index.ts` (server config), `db.ts` (`CC_DB_PATH`), scripts, and route handlers where a specific env override is intentional (e.g., `CLAUDE_SWITCH_DIR` in `accounts.ts`).
+`config.ts` does two passes through env at module load:
+
+1. Eager `EnvSchema.safeParse(process.env)` — fail-fast at startup on malformed values.
+2. Lazy property getters per field — each access re-reads `process.env` so per-test `process.env.X = ...` mutations are picked up by production code on the next call.
+
+### Allowlist (per `biome.json` `overrides`)
+
+The seam — `process.env` reads pass `noProcessEnv` here only:
+
+| Path | Why |
+|---|---|
+| `packages/server/config.ts` | The seam itself — the only runtime layer that reads `process.env` |
+| `packages/server/scripts/**` | One-shot operator scripts; tooling, not runtime |
+| `packages/dashboard/scripts/**` | Build scripts |
+| `packages/dashboard/playwright.config.ts` | Test framework config |
+| `packages/core/src/logger/**` | Bootstrapping read (`LOG_LEVEL`) that runs before `config.ts` is importable |
+
+Tests are excluded from biome globally via `files.includes` (`!!**/tests`), so `process.env.X = ...` test setup doesn't fire the gate.
+
+### How to apply
+
+If a new runtime call site needs an env var:
+
+1. Add the field to `EnvSchema` in `config.ts`.
+2. Add a getter that returns the validated/defaulted value.
+3. Read `config.<field>` at the call site.
+
+Never add a new path to the allowlist for runtime code. The allowlist is documented above and any addition is a confession that `config.ts` is missing a field — fix that instead.
 
 ## DRY & Reuse
 
