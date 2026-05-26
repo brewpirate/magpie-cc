@@ -6,7 +6,7 @@ import {
   randomUUIDv7,
 } from '@helios/core'
 import { z } from 'zod'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 
 const logger = createLogger('scheduler')
 
@@ -28,7 +28,7 @@ export function materializeSchedules(db: SqliteAdapter): void {
     `,
   })
 
-  const insertOpsTask = defineQuery({
+  const insertOpsTask = defineWrite({
     db,
     params: z.object({
       task_id: z.string(),
@@ -39,21 +39,19 @@ export function materializeSchedules(db: SqliteAdapter): void {
       schedule_id: z.string(),
       created_at: z.iso.datetime(),
     }),
-    result: z.object({}),
     sql: `
       INSERT INTO ops_tasks (task_id, title, prompt, cwd, model, schedule_id, status, created_at)
       VALUES ($task_id, $title, $prompt, $cwd, $model, $schedule_id, 'pending', $created_at)
     `,
   })
 
-  const updateScheduleFireTimes = defineQuery({
+  const updateScheduleFireTimes = defineWrite({
     db,
     params: z.object({
       last_fire_at: z.iso.datetime(),
       next_fire_at: z.iso.datetime().nullable(),
       schedule_id: z.string(),
     }),
-    result: z.object({}),
     sql: `
       UPDATE ops_schedules
       SET last_fire_at = $last_fire_at, next_fire_at = $next_fire_at

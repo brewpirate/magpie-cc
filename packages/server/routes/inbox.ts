@@ -7,7 +7,7 @@ import {
   randomUUIDv7,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import {
   CountRowSchema,
@@ -171,7 +171,7 @@ export function inboxRouter(
     sql: `SELECT ${INBOX_LIST_COLUMNS} ${INBOX_LIST_FROM} WHERE i.read = 0 ${INBOX_LIST_TAIL}`,
   })
 
-  const insertInboxMessage = defineQuery({
+  const insertInboxMessage = defineWrite({
     db,
     params: z.object({
       message_id: z.string(),
@@ -179,22 +179,19 @@ export function inboxRouter(
       body: z.string(),
       created_at: z.iso.datetime(),
     }),
-    result: z.object({}),
     sql: `INSERT INTO ops_inbox (message_id, session_id, body, read, created_at)
           VALUES ($message_id, $session_id, $body, 0, $created_at)`,
   })
 
-  const markInboxRead = defineQuery({
+  const markInboxRead = defineWrite({
     db,
     params: z.object({ id: z.string() }),
-    result: z.object({}),
     sql: 'UPDATE ops_inbox SET read=1 WHERE message_id=$id',
   })
 
-  const deleteInboxMessage = defineQuery({
+  const deleteInboxMessage = defineWrite({
     db,
     params: z.object({ id: z.string() }),
-    result: z.object({}),
     sql: 'DELETE FROM ops_inbox WHERE message_id=$id',
   })
 
@@ -242,13 +239,11 @@ export function inboxRouter(
   app.openapi(createMessage, (context) => {
     const { session_id, body } = context.req.valid('json')
     const messageId = randomUUIDv7()
-    execWrite(db, () => {
-      insertInboxMessage.run({
-        message_id: messageId,
-        session_id,
-        body,
-        created_at: nowIso(),
-      })
+    insertInboxMessage.runTx({
+      message_id: messageId,
+      session_id,
+      body,
+      created_at: nowIso(),
     })
     return context.json({ message_id: messageId }, 201)
   })
@@ -257,9 +252,7 @@ export function inboxRouter(
     const { id } = context.req.valid('param')
     if (!inboxExists.one({ id }))
       return context.json({ error: 'not found' }, 404)
-    execWrite(db, () => {
-      markInboxRead.run({ id })
-    })
+    markInboxRead.runTx({ id })
     return context.json({ ok: true as const }, 200)
   })
 
@@ -283,9 +276,7 @@ export function inboxRouter(
     const { id } = context.req.valid('param')
     if (!inboxExists.one({ id }))
       return context.json({ error: 'not found' }, 404)
-    execWrite(db, () => {
-      deleteInboxMessage.run({ id })
-    })
+    deleteInboxMessage.runTx({ id })
     return context.json({ ok: true as const }, 200)
   })
 

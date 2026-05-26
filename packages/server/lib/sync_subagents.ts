@@ -28,7 +28,7 @@ import {
 } from '@helios/core'
 import { listEntries, readBytes, readFile, stat } from '@helios/core/fs'
 import { z } from 'zod'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 
 /**
@@ -440,10 +440,9 @@ export async function syncSubagents(
     sql: 'SELECT agent_id, file_mtime_ms FROM subagent_sessions',
   })
 
-  const upsertSubagentSession = defineQuery({
+  const upsertSubagentSession = defineWrite({
     db,
     params: UpsertSubagentSessionParamsSchema,
-    result: z.object({}),
     sql: `
       INSERT INTO subagent_sessions (
         agent_id, parent_session_id, parent_tool_use_id,

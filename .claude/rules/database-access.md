@@ -20,29 +20,43 @@ trigger_phrase:
 `zqlite` exists specifically to be the database access layer for this codebase. Every read and write transaction goes through it:
 
 - **Reads**: `defineQuery({ db, params, result, sql })` returns a handle with `.one(params)` / `.all(params)` methods. Both ends are Zod-validated.
-- **Writes**: `defineQuery` with `result: z.object({})`, invoked inside `execWrite(db, () => …)`. `execWrite` wraps in `BEGIN IMMEDIATE` and rolls back on throw.
+- **Writes**: `defineWrite({ db, params, sql })` returns a handle with `.run(params)` and `.runTx(params)`. Both return the driver's `{ changes, lastInsertRowid }`. Use `.runTx` for a single-statement write (wraps `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK` inline); use `execWrite(db, () => { … })` only when batching two or more `.run()` calls into one transaction.
 - **Schema-derived**: when a row schema already exists (e.g. `SkillRowSchema`), prefer `createInsertSchema(RowSchema)` / `createSelectSchema(RowSchema)` / `createUpdateSchema(RowSchema)` over hand-writing the params schema.
 - **Migrations**: `migrate(db, migrations)` runs versioned migrations from `packages/server/migrations/`.
 
 ```typescript
-// CORRECT — defineQuery + execWrite
-import { defineQuery, execWrite } from 'zqlite'
+// CORRECT — single-statement write uses .runTx
+import { defineWrite } from 'zqlite'
 
-const deleteAllSkills = defineQuery({
+const updateSkillAutonomy = defineWrite({
+  db,
+  params: z.object({
+    name: z.string(),
+    autonomy_level: z.enum(['auto', 'review', 'manual']),
+  }),
+  sql: 'UPDATE skills SET autonomy_level = $autonomy_level WHERE name = $name',
+})
+
+updateSkillAutonomy.runTx({ name, autonomy_level })
+```
+
+```typescript
+// CORRECT — multi-statement write keeps execWrite around the .run() calls
+import { defineWrite, execWrite } from 'zqlite'
+
+const deleteAllSkills = defineWrite({
   db,
   params: z.object({}),
-  result: z.object({}),
   sql: 'DELETE FROM skills',
 })
 
-const insertSkill = defineQuery({
+const insertSkill = defineWrite({
   db,
   params: z.object({
     name: z.string(),
     environment: z.string(),
     description: z.string().nullable(),
   }),
-  result: z.object({}),
   sql: 'INSERT INTO skills (name, environment, description) VALUES ($name, $environment, $description)',
 })
 

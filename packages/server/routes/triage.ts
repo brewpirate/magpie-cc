@@ -9,7 +9,7 @@ import {
   type StruggleSignalKind,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import { readSession } from '../lib/session_reader'
 
 /** Row shape for {@link findSignalLabelsForSession}. */
@@ -324,7 +324,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     }),
   }
 
-  const upsertSignalJudgment = defineQuery({
+  const upsertSignalJudgment = defineWrite({
     db,
     params: z.object({
       session_id: z.string(),
@@ -334,7 +334,6 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
       judged_at: z.iso.datetime(),
       notes: z.string().nullable(),
     }),
-    result: z.object({}),
     sql: `INSERT INTO signal_labels (session_id, signal_kind, anchor_uuid, judgment, judged_at, notes)
           VALUES ($session_id, $signal_kind, $anchor_uuid, $judgment, $judged_at, $notes)
           ON CONFLICT(session_id, signal_kind, anchor_uuid) DO UPDATE SET
@@ -343,14 +342,13 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
             notes = excluded.notes`,
   })
 
-  const deleteSignalJudgmentRow = defineQuery({
+  const deleteSignalJudgmentRow = defineWrite({
     db,
     params: z.object({
       session_id: z.string(),
       signal_kind: z.string(),
       anchor_uuid: z.string(),
     }),
-    result: z.object({}),
     sql: `DELETE FROM signal_labels
           WHERE session_id = $session_id
             AND signal_kind = $signal_kind
@@ -489,15 +487,13 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     const { id } = context.req.valid('param')
     const body = context.req.valid('json')
     const judgedAt = nowIso()
-    execWrite(db, () => {
-      upsertSignalJudgment.run({
-        session_id: id,
-        signal_kind: body.signal_kind,
-        anchor_uuid: body.anchor_uuid,
-        judgment: body.judgment,
-        judged_at: judgedAt,
-        notes: body.notes ?? null,
-      })
+    upsertSignalJudgment.runTx({
+      session_id: id,
+      signal_kind: body.signal_kind,
+      anchor_uuid: body.anchor_uuid,
+      judgment: body.judgment,
+      judged_at: judgedAt,
+      notes: body.notes ?? null,
     })
     return context.json(
       {
@@ -515,12 +511,10 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(deleteSignalJudgment, (context) => {
     const { id } = context.req.valid('param')
     const body = context.req.valid('json')
-    execWrite(db, () => {
-      deleteSignalJudgmentRow.run({
-        session_id: id,
-        signal_kind: body.signal_kind,
-        anchor_uuid: body.anchor_uuid,
-      })
+    deleteSignalJudgmentRow.runTx({
+      session_id: id,
+      signal_kind: body.signal_kind,
+      anchor_uuid: body.anchor_uuid,
     })
     return context.body(null, 204)
   })

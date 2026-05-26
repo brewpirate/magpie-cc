@@ -42,4 +42,10 @@ export {
 
 export { execWrite } from './transaction'
 
-export type { SqliteAdapter, SqliteStatement } from './types'
+export type { SqliteAdapter, SqliteRunResult, SqliteStatement } from './types'
+export type {
+  DefineWriteOptions,
+  WriteHandle,
+  WriteResult,
+} from './write'
+export { defineWrite } from './write'

@@ -20,28 +20,25 @@
  * same outcome). Run once per environment after deploying #154.
  */
 import { z } from 'zod'
-import { defineQuery, execWrite } from 'zqlite'
+import { defineQuery, defineWrite, execWrite } from 'zqlite'
 import { getDb } from '../db'
 import { CountRowSchema } from '../lib/queries/common'
 import { syncSessions } from '../lib/sync_sessions'
 
 const db = getDb()
 
-// Each statement here is parameterless — routed through `defineQuery` so the
-// script obeys the same gate the rest of the server does. The empty
-// `z.object({})` params / result schemas are intentional: the writes have no
-// bind variables and the count queries return a single `n` we hand to
-// `CountRowSchema`.
-const deleteJsonlOffsets = defineQuery({
+// Each statement here is parameterless — routed through zqlite so the script
+// obeys the same gate the rest of the server does. Writes go through
+// `defineWrite` (no result shape needed); the count queries return a single
+// `n` validated against `CountRowSchema`.
+const deleteJsonlOffsets = defineWrite({
   db,
   params: z.object({}),
-  result: z.object({}),
   sql: 'DELETE FROM jsonl_offsets',
 })
-const clearSessionsEndedAt = defineQuery({
+const clearSessionsEndedAt = defineWrite({
   db,
   params: z.object({}),
-  result: z.object({}),
   sql: 'UPDATE sessions SET ended_at = NULL',
 })
 const countEndedSessions = defineQuery({

@@ -1,7 +1,7 @@
 import { nowIso } from '@helios/core'
 import { generateSecret as gen, generateURI, verifySync } from 'otplib'
 import { z } from 'zod'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 
 const SECRET_KEY = 'terminal_totp_secret'
 // One step (30s) of tolerance on each side to absorb device clock drift
@@ -31,22 +31,19 @@ export function getTotpSecret(db: SqliteAdapter): string | null {
  * rotation is a future concern).
  */
 export function setTotpSecret(db: SqliteAdapter, secret: string): void {
-  const upsertTotpSecret = defineQuery({
+  const upsertTotpSecret = defineWrite({
     db,
     params: z.object({
       key: z.string(),
       value: z.string(),
       updated_at: z.iso.datetime(),
     }),
-    result: z.object({}),
     sql: 'INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES ($key, $value, $updated_at)',
   })
-  execWrite(db, () => {
-    upsertTotpSecret.run({
-      key: SECRET_KEY,
-      value: secret,
-      updated_at: nowIso(),
-    })
+  upsertTotpSecret.runTx({
+    key: SECRET_KEY,
+    value: secret,
+    updated_at: nowIso(),
   })
 }
 
@@ -55,15 +52,12 @@ export function setTotpSecret(db: SqliteAdapter, secret: string): void {
  * action. Subsequent terminal connects skip the second factor.
  */
 export function clearTotpSecret(db: SqliteAdapter): void {
-  const deleteTotpSecret = defineQuery({
+  const deleteTotpSecret = defineWrite({
     db,
     params: z.object({ key: z.string() }),
-    result: z.object({}),
     sql: 'DELETE FROM system_state WHERE key = $key',
   })
-  execWrite(db, () => {
-    deleteTotpSecret.run({ key: SECRET_KEY })
-  })
+  deleteTotpSecret.runTx({ key: SECRET_KEY })
 }
 
 /**

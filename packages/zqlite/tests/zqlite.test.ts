@@ -8,6 +8,7 @@ import {
   createUpdateSchema,
   defineQuery,
   DuplicateMigrationVersionError,
+  defineWrite,
   execWrite,
   InvalidColumnDefinitionError,
   InvalidIdentifierError,
@@ -1470,5 +1471,118 @@ describe('execWrite', () => {
       .all()
       .map((row) => row.id)
     expect(ids).toEqual([1])
+  })
+})
+
+// ---------------------------------------------------------------------------
+// defineWrite
+// ---------------------------------------------------------------------------
+
+describe('defineWrite — .run()', () => {
+  test('inserts a row and returns { changes, lastInsertRowid }', () => {
+    db.run(`CREATE TABLE notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL
+    )`)
+    const insertNote = defineWrite({
+      db,
+      params: z.object({ title: z.string() }),
+      sql: 'INSERT INTO notes (title) VALUES ($title)',
+    })
+    const result = insertNote.run({ title: 'First' })
+    expect(result.changes).toBe(1)
+    expect(Number(result.lastInsertRowid)).toBe(1)
+
+    const second = insertNote.run({ title: 'Second' })
+    expect(second.changes).toBe(1)
+    expect(Number(second.lastInsertRowid)).toBe(2)
+  })
+
+  test('reports changes for UPDATE matching multiple rows', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, done INTEGER NOT NULL)')
+    db.run('INSERT INTO items VALUES (1, 0), (2, 0), (3, 1)')
+    const markAllDone = defineWrite({
+      db,
+      params: z.object({}),
+      sql: 'UPDATE items SET done = 1 WHERE done = 0',
+    })
+    const result = markAllDone.run({})
+    expect(result.changes).toBe(2)
+  })
+
+  test('reports zero changes for DELETE matching nothing', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    const deleteMissing = defineWrite({
+      db,
+      params: z.object({ id: z.number().int() }),
+      sql: 'DELETE FROM items WHERE id = $id',
+    })
+    const result = deleteMissing.run({ id: 999 })
+    expect(result.changes).toBe(0)
+  })
+
+  test('validates params via Zod before binding (rejects bad shape)', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    const insertItem = defineWrite({
+      db,
+      params: z.object({ id: z.number().int() }),
+      sql: 'INSERT INTO items VALUES ($id)',
+    })
+    // @ts-expect-error — intentionally passing wrong type to confirm Zod rejects
+    expect(() => insertItem.run({ id: 'not-a-number' })).toThrow()
+  })
+
+  test('serializes boolean params to 0/1 like defineQuery does', () => {
+    db.run('CREATE TABLE flags (id INTEGER PRIMARY KEY, active INTEGER NOT NULL)')
+    const insertFlag = defineWrite({
+      db,
+      params: z.object({ id: z.number().int(), active: z.boolean() }),
+      sql: 'INSERT INTO flags VALUES ($id, $active)',
+    })
+    insertFlag.run({ id: 1, active: true })
+    insertFlag.run({ id: 2, active: false })
+    const rows = db.query<{ active: number }, []>('SELECT active FROM flags ORDER BY id').all()
+    expect(rows.map((r) => r.active)).toEqual([1, 0])
+  })
+})
+
+describe('defineWrite — .runTx()', () => {
+  test('commits the statement on success and returns the result', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    const insertItem = defineWrite({
+      db,
+      params: z.object({ id: z.number().int() }),
+      sql: 'INSERT INTO items VALUES ($id)',
+    })
+    const result = insertItem.runTx({ id: 1 })
+    expect(result.changes).toBe(1)
+    const row = db.query<{ id: number }, []>('SELECT id FROM items').get()
+    expect(row?.id).toBe(1)
+  })
+
+  test('rolls back when the statement throws (UNIQUE violation)', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT UNIQUE NOT NULL)')
+    db.run("INSERT INTO items VALUES (1, 'existing')")
+    const insertItem = defineWrite({
+      db,
+      params: z.object({ id: z.number().int(), label: z.string() }),
+      sql: 'INSERT INTO items VALUES ($id, $label)',
+    })
+    expect(() => insertItem.runTx({ id: 2, label: 'existing' })).toThrow()
+    const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
+    expect(count?.n).toBe(1)
+  })
+
+  test('rolls back and rethrows when Zod validation fails', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
+    const insertItem = defineWrite({
+      db,
+      params: z.object({ id: z.number().int() }),
+      sql: 'INSERT INTO items VALUES ($id)',
+    })
+    // @ts-expect-error — bad shape, BEGIN IMMEDIATE fires before parse so ROLLBACK runs
+    expect(() => insertItem.runTx({ id: 'not-a-number' })).toThrow()
+    const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
+    expect(count?.n).toBe(0)
   })
 })

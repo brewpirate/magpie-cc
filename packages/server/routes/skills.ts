@@ -1,6 +1,6 @@
 import { ErrorSchema, SkillSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import { syncSkills } from '../lib/sync_skills'
 
 const getSkills = createRoute({
@@ -134,13 +134,12 @@ export function skillsRouter(db: SqliteAdapter): OpenAPIHono {
     sql: 'SELECT name FROM skills WHERE name = $name',
   })
 
-  const updateSkillAutonomy = defineQuery({
+  const updateSkillAutonomy = defineWrite({
     db,
     params: z.object({
       name: z.string(),
       autonomy_level: z.enum(['auto', 'review', 'manual']),
     }),
-    result: z.object({}),
     sql: 'UPDATE skills SET autonomy_level = $autonomy_level WHERE name = $name',
   })
 
@@ -171,9 +170,7 @@ export function skillsRouter(db: SqliteAdapter): OpenAPIHono {
     const { autonomy_level } = context.req.valid('json')
     if (!skillExists.one({ name }))
       return context.json({ error: 'not found' }, 404)
-    execWrite(db, () => {
-      updateSkillAutonomy.run({ name, autonomy_level })
-    })
+    updateSkillAutonomy.runTx({ name, autonomy_level })
     return context.json({ updated: true }, 200)
   })
 

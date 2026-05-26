@@ -10,7 +10,7 @@ import {
   TagSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 
 /**
  * Normalises a tag display name into its deduplication key. Lowercased and
@@ -161,7 +161,7 @@ export function tagsRouter(db: SqliteAdapter): OpenAPIHono {
     sql: 'SELECT * FROM ops_tags ORDER BY name ASC',
   })
 
-  const insertTag = defineQuery({
+  const insertTag = defineWrite({
     db,
     params: z.object({
       tag_id: z.string(),
@@ -169,32 +169,28 @@ export function tagsRouter(db: SqliteAdapter): OpenAPIHono {
       slug: z.string(),
       created_at: z.iso.datetime(),
     }),
-    result: z.object({}),
     sql: 'INSERT INTO ops_tags (tag_id, name, slug, color, created_at) VALUES ($tag_id, $name, $slug, NULL, $created_at)',
   })
 
-  const updateTagNameAndSlug = defineQuery({
+  const updateTagNameAndSlug = defineWrite({
     db,
     params: z.object({
       name: z.string(),
       slug: z.string(),
       tag_id: z.string(),
     }),
-    result: z.object({}),
     sql: 'UPDATE ops_tags SET name = $name, slug = $slug WHERE tag_id = $tag_id',
   })
 
-  const deleteSessionTagsByTagId = defineQuery({
+  const deleteSessionTagsByTagId = defineWrite({
     db,
     params: z.object({ tag_id: z.string() }),
-    result: z.object({}),
     sql: 'DELETE FROM ops_session_tags WHERE tag_id = $tag_id',
   })
 
-  const deleteTagById = defineQuery({
+  const deleteTagById = defineWrite({
     db,
     params: z.object({ tag_id: z.string() }),
-    result: z.object({}),
     sql: 'DELETE FROM ops_tags WHERE tag_id = $tag_id',
   })
 
@@ -227,13 +223,11 @@ export function tagsRouter(db: SqliteAdapter): OpenAPIHono {
     }
 
     const tagId = randomUUIDv7()
-    execWrite(db, () => {
-      insertTag.run({
-        tag_id: tagId,
-        name,
-        slug,
-        created_at: nowIso(),
-      })
+    insertTag.runTx({
+      tag_id: tagId,
+      name,
+      slug,
+      created_at: nowIso(),
     })
 
     const created = findTagById.one({ id: tagId })
@@ -279,9 +273,7 @@ export function tagsRouter(db: SqliteAdapter): OpenAPIHono {
       }
     }
 
-    execWrite(db, () => {
-      updateTagNameAndSlug.run({ name, slug: newSlug, tag_id: id })
-    })
+    updateTagNameAndSlug.runTx({ name, slug: newSlug, tag_id: id })
 
     const updated = findTagById.one({ id })
     if (!updated) return context.json({ error: 'not found' }, 404)

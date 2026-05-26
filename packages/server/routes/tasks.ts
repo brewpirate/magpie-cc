@@ -8,7 +8,7 @@ import {
   TaskSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import { CountRowSchema } from '../lib/queries/common'
 
@@ -286,10 +286,9 @@ export function tasksRouter(
     assigned_skill: z.string().nullable(),
   })
 
-  const insertTask = defineQuery({
+  const insertTask = defineWrite({
     db,
     params: InsertTaskParamsSchema,
-    result: z.object({}),
     sql: `
       INSERT INTO ops_tasks
         (task_id, title, prompt, cwd, model, status, created_at,
@@ -300,40 +299,36 @@ export function tasksRouter(
     `,
   })
 
-  const cancelPendingTask = defineQuery({
+  const cancelPendingTask = defineWrite({
     db,
     params: z.object({
       ended_at: z.iso.datetime(),
       task_id: z.string(),
     }),
-    result: z.object({}),
     sql: "UPDATE ops_tasks SET status='cancelled', ended_at=$ended_at WHERE task_id=$task_id",
   })
 
-  const approveAwaitingTask = defineQuery({
+  const approveAwaitingTask = defineWrite({
     db,
     params: z.object({
       approved_at: z.iso.datetime(),
       task_id: z.string(),
     }),
-    result: z.object({}),
     sql: "UPDATE ops_tasks SET status='pending', approved_at=$approved_at WHERE task_id=$task_id",
   })
 
-  const resetTaskForRerun = defineQuery({
+  const resetTaskForRerun = defineWrite({
     db,
     params: z.object({ task_id: z.string() }),
-    result: z.object({}),
     sql: `UPDATE ops_tasks
           SET status='pending', started_at=NULL, ended_at=NULL,
               session_id=NULL, output_summary=NULL
           WHERE task_id=$task_id`,
   })
 
-  const deleteTaskRow = defineQuery({
+  const deleteTaskRow = defineWrite({
     db,
     params: z.object({ task_id: z.string() }),
-    result: z.object({}),
     sql: 'DELETE FROM ops_tasks WHERE task_id=$task_id',
   })
 
@@ -375,23 +370,21 @@ export function tasksRouter(
     const taskId = randomUUIDv7()
     const needsApproval = requires_approval ?? false
     const initialStatus = needsApproval ? 'awaiting_approval' : 'pending'
-    execWrite(db, () => {
-      insertTask.run({
-        task_id: taskId,
-        title,
-        prompt,
-        cwd: cwd ?? null,
-        model: model ?? null,
-        status: initialStatus,
-        created_at: nowIso(),
-        priority: priority ?? 'medium',
-        quadrant: quadrant ?? null,
-        requires_approval: needsApproval ? 1 : 0,
-        risk_level: risk_level ?? 'low',
-        dry_run: dry_run ? 1 : 0,
-        execution_mode: execution_mode ?? 'stream',
-        assigned_skill: assigned_skill ?? null,
-      })
+    insertTask.runTx({
+      task_id: taskId,
+      title,
+      prompt,
+      cwd: cwd ?? null,
+      model: model ?? null,
+      status: initialStatus,
+      created_at: nowIso(),
+      priority: priority ?? 'medium',
+      quadrant: quadrant ?? null,
+      requires_approval: needsApproval ? 1 : 0,
+      risk_level: risk_level ?? 'low',
+      dry_run: dry_run ? 1 : 0,
+      execution_mode: execution_mode ?? 'stream',
+      assigned_skill: assigned_skill ?? null,
     })
     if (!needsApproval) dispatcher.enqueue(taskId)
     let createdTask: z.infer<typeof TaskSchema>
@@ -443,9 +436,7 @@ export function tasksRouter(
     if (task.status === 'running') {
       dispatcher.emergencyStop(id)
     } else {
-      execWrite(db, () => {
-        cancelPendingTask.run({ ended_at: nowIso(), task_id: id })
-      })
+      cancelPendingTask.runTx({ ended_at: nowIso(), task_id: id })
     }
     return context.json({ ok: true as const }, 200)
   })
@@ -459,9 +450,7 @@ export function tasksRouter(
         { error: `task is '${task.status}', not awaiting_approval` },
         400,
       )
-    execWrite(db, () => {
-      approveAwaitingTask.run({ approved_at: nowIso(), task_id: id })
-    })
+    approveAwaitingTask.runTx({ approved_at: nowIso(), task_id: id })
     dispatcher.enqueue(id)
     return context.json({ approved: true }, 200)
   })
@@ -475,9 +464,7 @@ export function tasksRouter(
         { error: `task is '${task.status}' — only failed tasks can be re-run` },
         400,
       )
-    execWrite(db, () => {
-      resetTaskForRerun.run({ task_id: id })
-    })
+    resetTaskForRerun.runTx({ task_id: id })
     dispatcher.enqueue(id)
     return context.json({ rerun: true, task_id: id }, 200)
   })
@@ -488,9 +475,7 @@ export function tasksRouter(
     if (!task) return context.json({ error: 'not found' }, 404)
     if (['pending', 'running'].includes(task.status))
       return context.json({ error: 'cancel task before deleting' }, 400)
-    execWrite(db, () => {
-      deleteTaskRow.run({ task_id: id })
-    })
+    deleteTaskRow.runTx({ task_id: id })
     return context.json({ ok: true as const }, 200)
   })
 

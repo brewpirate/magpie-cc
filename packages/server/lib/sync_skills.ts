@@ -2,7 +2,7 @@ import { exists, listEntries, readFile, stat } from '@helios/core/fs'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { z } from 'zod'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 import { getDb } from '../db'
 
@@ -160,10 +160,9 @@ export async function syncSkills(db: SqliteAdapter): Promise<number> {
     all.push(...(await scanSkillsDir(directory, env)))
   }
 
-  const deleteAllSkills = defineQuery({
+  const deleteAllSkills = defineWrite({
     db,
     params: z.object({}),
-    result: z.object({}),
     sql: 'DELETE FROM skills',
   })
 
@@ -171,10 +170,9 @@ export async function syncSkills(db: SqliteAdapter): Promise<number> {
   // (from SkillRowSchema's z.enum(...).default('review')) takes over.
   // Hard-coding the literal here would silently drift if the row-schema
   // default ever changes.
-  const insertSkill = defineQuery({
+  const insertSkill = defineWrite({
     db,
     params: InsertSkillParamsSchema,
-    result: z.object({}),
     sql: `
       INSERT INTO skills (name, environment, description, path, user_invocable, script_count, last_modified)
       VALUES ($name, $environment, $description, $path, $user_invocable, $script_count, $last_modified)
