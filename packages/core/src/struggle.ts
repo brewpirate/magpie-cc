@@ -306,6 +306,13 @@ const RARE_COMMAND_PATTERNS: ReadonlyArray<{
   { pattern: /\blsof\b/u, family: 'investigation' },
 ]
 
+/**
+ * Minimal local shape for a Claude API `tool_use` content block — enough for
+ * the signal detectors to read the tool name and input. We don't import the
+ * Anthropic SDK type here because the engine only needs structural matching
+ * (the {@link isToolUseBlock} predicate), and pulling in the SDK type would
+ * add a cross-package dep this module doesn't otherwise need.
+ */
 interface ToolUseBlock {
   type: 'tool_use'
   id?: string
@@ -313,6 +320,12 @@ interface ToolUseBlock {
   input?: unknown
 }
 
+/**
+ * Minimal local shape for a Claude API `tool_result` content block. Same
+ * "structural-only, don't import SDK" rationale as {@link ToolUseBlock}.
+ * The `is_error` flag distinguishes stderr-style results, which is what
+ * the S3 (stderr-retry) detector keys on.
+ */
 interface ToolResultBlock {
   type: 'tool_result'
   tool_use_id?: string
@@ -320,6 +333,12 @@ interface ToolResultBlock {
   content?: unknown
 }
 
+/**
+ * Type-narrowing predicate for {@link ToolUseBlock}. Returns true for any
+ * object whose `type` field equals the literal `'tool_use'` — narrows
+ * `unknown` to {@link ToolUseBlock} so downstream code can read `.name`
+ * and `.input` without further checks.
+ */
 function isToolUseBlock(block: unknown): block is ToolUseBlock {
   return (
     typeof block === 'object' &&
@@ -328,6 +347,10 @@ function isToolUseBlock(block: unknown): block is ToolUseBlock {
   )
 }
 
+/**
+ * Type-narrowing predicate for {@link ToolResultBlock}. Mirror of
+ * {@link isToolUseBlock} for the result side.
+ */
 function isToolResultBlock(block: unknown): block is ToolResultBlock {
   return (
     typeof block === 'object' &&
@@ -347,6 +370,14 @@ function toolCallKey(toolName: string, input: unknown): string {
   return `${toolName}|${JSON.stringify(input ?? null)}`
 }
 
+/**
+ * Per-cluster state tracked by the S1 (duplicate-tool) detector. A cluster is
+ * a chain of identical `(tool, input)` calls landing within
+ * {@link DUPLICATE_TOOL_WINDOW_EVENTS} of each other. We hold one of these
+ * per active key; once a signal has fired we keep mutating `count` on
+ * follow-on hits so the UI shows the final cluster size, not just the
+ * snapshot at fire-time.
+ */
 interface ClusterState {
   toolName: string
   lastIndex: number
@@ -493,12 +524,22 @@ function detectStderrRetry(
   return signals
 }
 
+/**
+ * Minimal local shape for a Claude API `thinking` content block. The S4
+ * (thinking-spike) detector compares signature lengths across blocks, so
+ * we only need to see `signature` structurally. Same "don't import SDK
+ * type" rationale as {@link ToolUseBlock}.
+ */
 interface ThinkingBlock {
   type: 'thinking'
   thinking?: unknown
   signature?: unknown
 }
 
+/**
+ * Type-narrowing predicate for {@link ThinkingBlock}. Mirror of
+ * {@link isToolUseBlock} for the thinking content block kind.
+ */
 function isThinkingBlock(block: unknown): block is ThinkingBlock {
   return (
     typeof block === 'object' &&
@@ -776,6 +817,15 @@ function detectRareCommand(
   ]
 }
 
+/**
+ * S5 detector — fires when {@link OUTPUT_COLLAPSE_MIN_RUN} or more consecutive
+ * assistant turns have `output_tokens` below
+ * {@link OUTPUT_COLLAPSE_TOKEN_THRESHOLD}. A collapse usually means the agent
+ * has stopped producing meaningful output (terse one-liners, "ok", etc.) which
+ * correlates with the agent losing the thread or hitting a refusal loop. The
+ * anchor uuid is the first low-token turn in the run, so the UI can highlight
+ * where the collapse began rather than where it finally crossed the threshold.
+ */
 function detectOutputCollapse(
   events: readonly StruggleSourceEvent[],
 ): StruggleSignalEvent[] {

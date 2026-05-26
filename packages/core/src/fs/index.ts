@@ -374,6 +374,12 @@ export function fileSize(path: string): Promise<number> {
   return Promise.resolve(Bun.file(path).size)
 }
 
+/**
+ * Bun-specific sentinel returned by `Bun.file(missing).lastModified` for
+ * paths that don't exist (currently `2^52 - 1`). {@link lastModifiedMs}
+ * translates this to `0` so callers can use `mtime > 0` as the
+ * "file has been touched" test rather than having to know the sentinel.
+ */
 const BUN_FILE_MISSING_MTIME_SENTINEL = 2 ** 52 - 1
 
 /**

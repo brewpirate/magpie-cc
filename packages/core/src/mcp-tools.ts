@@ -7,7 +7,19 @@ export interface McpToolName {
   tool: string
 }
 
+/**
+ * Wire-protocol prefix that distinguishes MCP tool names from native
+ * Claude Code tool names. Every MCP tool name starts with this; the rest
+ * is `<server>__<tool>` (see {@link MCP_SEGMENT_SEPARATOR}).
+ */
 const MCP_PREFIX = 'mcp__'
+
+/**
+ * Separator between server and tool segments inside an MCP wire name.
+ * Double underscore was chosen by Anthropic so single-underscore identifiers
+ * inside server/tool names survive splitting; that's why this isn't `_` or
+ * a character-class regex.
+ */
 const MCP_SEGMENT_SEPARATOR = '__'
 
 /**

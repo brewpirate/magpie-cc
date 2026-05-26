@@ -1,9 +1,18 @@
 /**
  * TSDoc-presence scanner — closes the `hard-requirements.md` TSDoc gap
  * that Biome 2.4.14 leaves open (no `useTsdoc` rule; biome's GritQL
- * surface has no comment-trivia primitive). Flags exported declarations
- * (function, class, interface, type-alias, enum, namespace/module,
- * variable-statement) that lack a preceding `/** … *​/` block comment.
+ * surface has no comment-trivia primitive). Flags **top-level
+ * declarations** (function, class, interface, type-alias, enum,
+ * namespace/module, variable-statement) that lack a preceding
+ * `/** … *​/` block comment.
+ *
+ * **Scope is ALL top-level decls, not just exports.** In an agent-driven
+ * codebase the next reader has no priors regardless of export status —
+ * a module-internal helper like `isToolUseBlock` or a magic-named
+ * constant like `const SEARCH_MINUTES = 8 * 24 * 60` needs the WHY just
+ * as much as a public API. The "exported only" scope is a human-codebase
+ * reflex; this codebase wants the wider check. See hard-requirements.md
+ * TSDoc section.
  *
  * Why a TypeScript-compiler scanner instead of a GritQL plugin
  * (empirically verified on biome v2.4, not just doc-surveyed):
@@ -88,20 +97,6 @@ interface Hit {
   column: number
   kind: string
   name: string
-}
-
-function hasExportModifier(node: ts.Node): boolean {
-  // Modifiers live on the node's modifier list (TS 5+). The `ExportKeyword`
-  // is the marker for `export function X` / `export class X` / etc. We treat
-  // `export default` the same way — both surface API and both need docs.
-  const modifiers = ts.canHaveModifiers(node)
-    ? ts.getModifiers(node)
-    : undefined
-  if (!modifiers) return false
-  for (const modifier of modifiers) {
-    if (modifier.kind === ts.SyntaxKind.ExportKeyword) return true
-  }
-  return false
 }
 
 function getDeclarationName(node: ts.Node): string {
@@ -238,6 +233,38 @@ function hasFileLevelPackageDoc(sourceFile: ts.SourceFile): boolean {
   return false
 }
 
+function isHookFactoryExport(node: ts.Node): boolean {
+  // Dashboard's `hookFor({queryKey, queryFn, staleTime, refetchInterval})`
+  // factory: every `export const useFoo = hookFor({...})` is uniform
+  // template shape. The TSDoc would restate the factory's own field
+  // names (queryKey, queryFn, cache policy) — pure signature-restate.
+  // The factory call IS the documentation; field names describe the
+  // behavior. Custom-implemented hooks (arrow function body, not
+  // hookFor) are still flagged because they encode non-uniform logic.
+  if (!ts.isVariableStatement(node)) return false
+  const declarators = node.declarationList.declarations
+  if (declarators.length !== 1) return false
+  const declarator = declarators[0]
+  if (!declarator || !ts.isIdentifier(declarator.name)) return false
+  if (!declarator.name.text.startsWith('use')) return false
+  const initializer = declarator.initializer
+  if (!initializer || !ts.isCallExpression(initializer)) return false
+  const callee = initializer.expression
+  if (!ts.isIdentifier(callee)) return false
+  return callee.text === 'hookFor'
+}
+
+function isOverloadSignature(node: ts.Node): boolean {
+  // TypeScript function overloads: an `export function foo(): X` with no
+  // body is an overload signature; only the LAST signature (the
+  // implementation, which has a `body`) carries the canonical TSDoc.
+  // Flagging each overload separately would force redundant docs and is
+  // a false positive — the implementation signature's doc covers the
+  // whole overload set.
+  if (!ts.isFunctionDeclaration(node)) return false
+  return node.body === undefined
+}
+
 function isInferredFromSchemaType(node: ts.Node): boolean {
   // Type aliases of the form `type X = z.infer<typeof YSchema>` are pure
   // derivations — the schema body IS the documentation. Adding prose here
@@ -316,20 +343,39 @@ function scanFile(filePath: string, content: string): Hit[] {
   // Only walk top-level statements — nested declarations (a function inside
   // a function, a class member, etc.) are out of scope for this rule. The
   // hard-requirements.md TSDoc rule applies to module-level exports.
-  for (const statement of sourceFile.statements) {
+  //
+  // Overload tracking — a `function foo(): X` declaration without a body is
+  // an overload signature. Only the LAST signature (the implementation,
+  // which has a body) carries the canonical TSDoc; flagging each overload
+  // separately would force redundant docs. Track signature streaks: an
+  // overload-without-body skips the doc check entirely.
+  // Scope: ALL top-level declarations, not just exported ones. In an
+  // agent-driven codebase the next reader has no priors regardless of
+  // export status — a module-internal helper like `isToolUseBlock` or
+  // a magic-named constant like `const SEARCH_MINUTES = 8 * 24 * 60`
+  // needs the WHY just as much as a public API. The "exported only"
+  // scope is a human-codebase reflex; this codebase wants the wider
+  // check. See hard-requirements.md TSDoc section.
+  for (let index = 0; index < sourceFile.statements.length; index++) {
+    const statement = sourceFile.statements[index]
+    if (!statement) continue
     if (!isDocumentable(statement)) continue
-    if (!hasExportModifier(statement)) continue
+    if (isOverloadSignature(statement)) continue
     if (hasLeadingJSDoc(statement, sourceFile)) continue
-    // Zod-schema-literal carve-out — only applies inside the
-    // schemas/ directory family. Outside, an export named `*Schema`
-    // initialised to `z.object(...)` could be anywhere and still
-    // benefits from prose. Covers both the `const XSchema = z.object`
-    // shape and the `type X = z.infer<typeof XSchema>` shape — both
-    // are self-documenting via the underlying schema body.
-    if (filePath.includes('packages/core/src/schemas/')) {
-      if (isSchemaLiteralExport(statement)) continue
-      if (isInferredFromSchemaType(statement)) continue
-    }
+    // Zod-schema-literal carve-out — applies universally, not path-scoped.
+    // The structural check (`const XSchema = z.object(...)` or
+    // `type X = z.infer<typeof Y>`) is principled wherever it appears:
+    // the schema body IS the documentation. Originally restricted to
+    // `packages/core/src/schemas/**`, widened to all paths once the
+    // pattern showed up in `dashboard/src/lib/schemas.ts` and
+    // `server/lib/otlp.ts` with the same self-documenting property.
+    if (isSchemaLiteralExport(statement)) continue
+    if (isInferredFromSchemaType(statement)) continue
+    // hookFor-factory carve-out — uniform template shape on the
+    // dashboard's TanStack Query hook factory. The factory call's
+    // own field names (queryKey, queryFn, staleTime) describe each
+    // hook completely; a TSDoc would restate them.
+    if (isHookFactoryExport(statement)) continue
     const { line, character } = sourceFile.getLineAndCharacterOfPosition(
       statement.getStart(sourceFile),
     )
@@ -365,6 +411,214 @@ async function scan(): Promise<Hit[]> {
 }
 
 /**
+ * One pending conversion in `--fix` mode: a contiguous run of `//` line
+ * comments sitting directly above a top-level declaration that should
+ * be promoted to a `/** *​/` TSDoc block.
+ */
+interface CommentConversion {
+  filePath: string
+  /** Byte offset where the `//` run starts. */
+  start: number
+  /** Byte offset where the `//` run ends (just after the trailing newline). */
+  end: number
+  /** Indentation prefix to use on the rewritten TSDoc lines. */
+  indent: string
+  /** Comment text lines, with `//` prefix stripped and one leading space trimmed. */
+  textLines: readonly string[]
+}
+
+/**
+ * Finds runs of `//` line comments directly above top-level declarations
+ * that should be converted to TSDoc. Skips:
+ *
+ *   - Declarations that already have a `/** *​/` block (don't double-up).
+ *   - Single-line `//` runs (one-liners are too often section markers
+ *     like `// Schemas — MCP` to safely auto-convert; multi-line runs
+ *     are nearly always genuine documentation).
+ *   - Section-divider patterns within the run (e.g. `// ---- Section ----`
+ *     or `// ==========`) — kept as-is even when adjacent to prose, so
+ *     the run is converted only if every line is prose-shaped.
+ *
+ * The conversion preserves the indentation of the original `//` lines so
+ * declarations nested inside namespaces or module blocks still align.
+ */
+function collectLineCommentConversions(
+  filePath: string,
+  content: string,
+): CommentConversion[] {
+  const conversions: CommentConversion[] = []
+  const sourceFile = ts.createSourceFile(
+    filePath,
+    content,
+    ts.ScriptTarget.Latest,
+    /* setParentNodes */ true,
+    ts.ScriptKind.TS,
+  )
+  for (const statement of sourceFile.statements) {
+    if (!isDocumentable(statement)) continue
+    if (isOverloadSignature(statement)) continue
+    if (hasLeadingJSDoc(statement, sourceFile)) continue
+    const fullStart = statement.getFullStart()
+    const ranges = ts.getLeadingCommentRanges(content, fullStart) ?? []
+    const lineComments = ranges.filter(
+      (range) => range.kind === ts.SyntaxKind.SingleLineCommentTrivia,
+    )
+    if (lineComments.length < 2) continue
+    // The TS API returns ranges for the whole leading trivia span. We
+    // want only the trailing contiguous run — comments separated from
+    // the declaration by anything other than whitespace are unrelated.
+    const lastRange = lineComments[lineComments.length - 1]
+    if (!lastRange) continue
+    // Require the gap between the last `//` and the declaration to be
+    // pure whitespace (the comment is "directly above" the decl).
+    const gapText = content.slice(lastRange.end, statement.getStart())
+    if (/\S/.test(gapText)) continue
+    // Walk backward to find the start of the contiguous `//` run —
+    // consecutive line-comment ranges with only whitespace between them.
+    const runStartIndex = (() => {
+      for (let index = lineComments.length - 1; index > 0; index--) {
+        const current = lineComments[index]
+        const previous = lineComments[index - 1]
+        if (!current || !previous) return index
+        const between = content.slice(previous.end, current.pos)
+        // Allow only whitespace (with at most one blank line) between
+        // adjacent comments — anything else breaks the run.
+        if (!/^[ \t\r\n]*$/.test(between)) return index
+        // Reject if there's more than one newline between (a blank line
+        // separates two unrelated comment groups).
+        const newlineCount = (between.match(/\n/g) ?? []).length
+        if (newlineCount > 1) return index
+      }
+      return 0
+    })()
+    const runComments = lineComments.slice(runStartIndex)
+    if (runComments.length < 2) continue
+    const textLines = runComments.map((range) => {
+      const text = content.slice(range.pos, range.end)
+      // Strip leading `//` and at most one space; keep the rest verbatim
+      // so any internal indentation (e.g. bullet markers) survives.
+      const withoutPrefix = text.replace(/^\/\/ ?/, '')
+      return withoutPrefix
+    })
+    // Refuse if any line looks like a section divider (`---`, `===`,
+    // `***`, repeated underscores). These belong as `//` markers, not
+    // TSDoc prose.
+    const hasDivider = textLines.some((textLine) =>
+      /^[-=*_]{3,}$/.test(textLine.trim()),
+    )
+    if (hasDivider) continue
+    const firstRange = runComments[0]
+    if (!firstRange) continue
+    // Indent from the column of the first `//` in the run.
+    const lineStart =
+      content.lastIndexOf('\n', firstRange.pos - 1) + 1
+    const indent = content.slice(lineStart, firstRange.pos)
+    if (/\S/.test(indent)) continue
+    // The replace span runs from the start of the first comment's line
+    // (so we replace any leading whitespace) to just past the end of
+    // the run, including the trailing newline if any.
+    const runEnd = lastRange.end
+    const trailingNewlineMatch = content.slice(runEnd).match(/^\r?\n/)
+    const replaceEnd = trailingNewlineMatch
+      ? runEnd + trailingNewlineMatch[0].length
+      : runEnd
+    conversions.push({
+      filePath,
+      start: lineStart,
+      end: replaceEnd,
+      indent,
+      textLines,
+    })
+  }
+  return conversions
+}
+
+/**
+ * Renders a {@link CommentConversion} as a `/** ... *​/` TSDoc block with
+ * the original indentation preserved on each line. Includes a trailing
+ * newline so the rewritten file ends each block on its own line.
+ */
+function renderTsdocBlock(conversion: CommentConversion): string {
+  const { indent, textLines } = conversion
+  const lines: string[] = []
+  lines.push(`${indent}/**`)
+  for (const textLine of textLines) {
+    if (textLine.trim().length === 0) {
+      lines.push(`${indent} *`)
+    } else {
+      lines.push(`${indent} * ${textLine}`)
+    }
+  }
+  lines.push(`${indent} */`)
+  return `${lines.join('\n')}\n`
+}
+
+/**
+ * Apply every collected conversion to the file's text. Walks the
+ * conversion list in REVERSE order so earlier edits don't shift the
+ * offsets of later ones — the standard text-rewrite approach when
+ * working from AST-derived absolute positions.
+ */
+function applyConversions(
+  content: string,
+  conversions: readonly CommentConversion[],
+): string {
+  const sorted = [...conversions].sort((a, b) => b.start - a.start)
+  let output = content
+  for (const conversion of sorted) {
+    const replacement = renderTsdocBlock(conversion)
+    output =
+      output.slice(0, conversion.start) +
+      replacement +
+      output.slice(conversion.end)
+  }
+  return output
+}
+
+/**
+ * `--fix` mode entry point. Walks the same file set as the detector,
+ * collects line-comment-above-declaration runs, rewrites each as a
+ * TSDoc block, and writes the file back. Returns a per-file summary.
+ */
+async function runFix(): Promise<void> {
+  let totalConversions = 0
+  let filesChanged = 0
+  for (const includeGlob of INCLUDE_GLOBS) {
+    const glob = new Glob(includeGlob)
+    for await (const filePath of glob.scan('.')) {
+      let shouldSkip = false
+      for (const exclude of EXCLUDE_SUBSTRINGS) {
+        if (filePath.includes(exclude)) {
+          shouldSkip = true
+          break
+        }
+      }
+      if (shouldSkip) continue
+      const content = await Bun.file(filePath).text()
+      const conversions = collectLineCommentConversions(filePath, content)
+      if (conversions.length === 0) continue
+      const output = applyConversions(content, conversions)
+      await Bun.write(filePath, output)
+      filesChanged += 1
+      totalConversions += conversions.length
+      console.log(`  ${filePath}  (${conversions.length} converted)`)
+    }
+  }
+  if (totalConversions === 0) {
+    console.log(
+      '\x1b[32mNo // comment runs to convert.\x1b[0m',
+    )
+    return
+  }
+  console.log(
+    `\n\x1b[32m${totalConversions} comment run(s) → TSDoc across ${filesChanged} file(s).\x1b[0m`,
+  )
+  console.log(
+    '  Re-run `bun scripts/detect-tsdoc.ts` to verify the scanner agrees the conversions satisfy the rule.',
+  )
+}
+
+/**
  * Detector entry point used by the {@link "./scan"} harness. Same
  * shape as the other detect-*.ts modules — returns `{ok, report}`
  * rather than printing + exiting. Standalone-runnable via the
@@ -390,12 +644,20 @@ export async function run(): Promise<{ ok: boolean; report: string }> {
 }
 
 if (import.meta.main) {
-  const result = await run()
-  if (result.ok) {
-    console.log('\x1b[32mNo missing TSDoc on exported symbols.\x1b[0m')
+  // `--fix` mode is a one-shot rewrite tool; the default invocation
+  // (no flag) is the read-only scanner the harness expects. Keeping
+  // both behaviors in one file because they share the AST analysis
+  // and the carve-outs — splitting would risk drift.
+  if (process.argv.includes('--fix')) {
+    await runFix()
   } else {
-    process.stdout.write(result.report)
-    if (!result.report.endsWith('\n')) process.stdout.write('\n')
-    process.exit(1)
+    const result = await run()
+    if (result.ok) {
+      console.log('\x1b[32mNo missing TSDoc on exported symbols.\x1b[0m')
+    } else {
+      process.stdout.write(result.report)
+      if (!result.report.endsWith('\n')) process.stdout.write('\n')
+      process.exit(1)
+    }
   }
 }

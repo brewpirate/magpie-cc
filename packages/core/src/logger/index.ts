@@ -4,8 +4,20 @@ import type { BoundLogger, LoggerAdapter } from './types'
 export { PinoAdapter } from './adapters/pino'
 export type { BoundLogger, LoggerAdapter }
 
+/**
+ * Process-wide singleton logger adapter. Lazily constructed by
+ * {@link getDefaultAdapter} so loading this module doesn't allocate a Pino
+ * instance for callers that intend to replace it via
+ * {@link setDefaultAdapter} (which is what `index.ts` does at server
+ * startup to add a file destination).
+ */
 let defaultAdapter: LoggerAdapter | undefined
 
+/**
+ * Lazy accessor for {@link defaultAdapter}. First call constructs a
+ * {@link PinoAdapter} with default settings; subsequent calls return the
+ * existing instance unless {@link setDefaultAdapter} has replaced it.
+ */
 function getDefaultAdapter(): LoggerAdapter {
   if (defaultAdapter === undefined) {
     defaultAdapter = new PinoAdapter()
@@ -27,13 +39,29 @@ export function setDefaultAdapter(adapter: LoggerAdapter): void {
   defaultAdapter = adapter
 }
 
-// Cache of module → BoundLogger per adapter instance. Cleared implicitly when
-// the adapter is replaced — the WeakMap key (old adapter) becomes unreachable.
+/**
+ * Cache of `module → BoundLogger` per adapter instance. WeakMap-keyed by
+ * adapter so that replacing the default adapter via
+ * {@link setDefaultAdapter} drops the old cache implicitly — the old
+ * adapter becomes unreachable, GC eventually reclaims its entry, and no
+ * stale logger references point at the dead adapter.
+ *
+ * The two-level shape (adapter → module → logger) means a single module
+ * name yields different logger instances across adapter swaps, which is
+ * what we want: each adapter's logger carries adapter-specific state.
+ */
 const adapterLoggerCache = new WeakMap<
   LoggerAdapter,
   Map<string, BoundLogger>
 >()
 
+/**
+ * Returns a cached {@link BoundLogger} for `(module, adapter)`, creating
+ * one via the adapter's `createRootLogger` if not yet cached. The proxy
+ * loggers returned by {@link createLogger} call this on every log line
+ * with the current default adapter — cheap because the WeakMap+Map lookup
+ * is O(1) and the cache hit rate is effectively 100% after warmup.
+ */
 function resolveAdapterLogger(
   module: string,
   adapter: LoggerAdapter,

@@ -70,7 +70,20 @@ export const DEFAULT_MODEL_PRICING: ModelPricing = {
   cacheRead: 0.3,
 }
 
+/**
+ * Strips a trailing instance suffix like `[1m]` from a model id. Anthropic
+ * uses these to flag long-context / non-default variants that share pricing
+ * with the base model, so they're removed before the {@link MODEL_PRICING}
+ * lookup.
+ */
 const INSTANCE_SUFFIX = /\[[^\]]+\]$/
+
+/**
+ * Strips a trailing `-YYYYMMDD` datestamp from a model id. Anthropic publishes
+ * dated snapshots (`claude-opus-4-7-20251001`) that share pricing with their
+ * base alias (`claude-opus-4-7`); the datestamp is removed before
+ * {@link MODEL_PRICING} lookup so both forms resolve.
+ */
 const DATESTAMP_SUFFIX = /-\d{8}$/
 
 /**
@@ -110,8 +123,25 @@ export interface ComputeModelCostUsdOpts {
   cacheReadTokens: number
 }
 
+/**
+ * Decimal places retained when persisting computed costs. Four places ($0.0001)
+ * matches Anthropic's published per-million-token rates and keeps single-call
+ * costs distinguishable for low-token operations.
+ */
 const COST_DECIMAL_PLACES = 4
+
+/**
+ * Multiplier used to round a float USD value to {@link COST_DECIMAL_PLACES}
+ * via `Math.round(value * factor) / factor`. Stored as a separate const so the
+ * rounding factor and the place count can't drift apart.
+ */
 const COST_ROUNDING_FACTOR: number = 10 ** COST_DECIMAL_PLACES
+
+/**
+ * Anthropic publishes pricing per million tokens; their per-token rate is
+ * {@link ModelPricing} field / this constant. Named for readability at the
+ * single multiplication site rather than left as a literal `1_000_000`.
+ */
 const TOKENS_PER_MILLION = 1_000_000
 
 /**
