@@ -5,13 +5,30 @@
  * (function, class, interface, type-alias, enum, namespace/module,
  * variable-statement) that lack a preceding `/** … *​/` block comment.
  *
- * Why a TypeScript-compiler scanner instead of a GritQL plugin: biome
- * v2.4's GritQL recipes + reference don't expose comment-matching
- * primitives, so "preceded by JSDoc" isn't expressible at the plugin
- * layer. The TS compiler API has `ts.getJSDocCommentsAndTags(node)`
- * built in. Per the roadmap (`docs/plans/grit-plugin-roadmap.md`
- * §"Cross-cutting design notes"), scripts/detect-*.ts and GritQL
- * coexist — the scanner covers what GritQL can't reach.
+ * Why a TypeScript-compiler scanner instead of a GritQL plugin
+ * (empirically verified on biome v2.4, not just doc-surveyed):
+ *
+ *   - `$fn <: not after  '/** $_ *​/'` — fires on documented AND
+ *     undocumented functions. `after`/`before` match sibling AST
+ *     nodes, NOT leading-trivia comments. Comment is attached as
+ *     trivia inside the declaration's range, so the predicate
+ *     doesn't see it.
+ *   - `$fn <: not preceded_by '/** $_ *​/'` — silently no-op.
+ *     `preceded_by` isn't a registered predicate in biome's GritQL
+ *     subset; biome fails open rather than erroring.
+ *   - `'/** $doc *​/ export function ...'` (positive doc-capture
+ *     pattern) — silently no-op. The comment isn't part of the
+ *     declaration's text in the CST that GritQL matches against.
+ *   - `not $fn <: contains '/** $_ *​/'` — fires on both. `contains`
+ *     checks the function body, not its surroundings.
+ *
+ * Conclusion: biome v2.4 GritQL cannot inspect leading comments,
+ * either via positive doc-capture or via negative-predicate.
+ * Trivia is unreachable. The TS compiler API exposes attached JSDoc
+ * directly via `ts.getJSDocCommentsAndTags(node)`. Per the roadmap
+ * (`docs/plans/grit-plugin-roadmap.md` §"Cross-cutting design notes"),
+ * scripts/detect-*.ts and GritQL coexist — the scanner covers what
+ * GritQL can't reach.
  *
  * Scope (first turn): `packages/core/src/**`, excluding tests and
  * `*.test.ts`. Per #282 Tier-1 plan: smallest cleanest package first;
