@@ -30,6 +30,7 @@
 
 import { run as runDiscipline } from './detect-discipline'
 import { run as runDuplication } from './detect-duplication'
+import { run as runTsdoc } from './detect-tsdoc'
 
 /**
  * A detector reports either a clean signal (`ok: true`, no report) or
@@ -77,6 +78,11 @@ const DETECTORS: readonly DetectorEntry[] = [
     name: 'discipline',
     describe: 'TODO/FIXME/HACK/@ts-ignore breadcrumbs',
     run: runDiscipline,
+  },
+  {
+    name: 'tsdoc',
+    describe: 'Exported declarations missing /** */ block',
+    run: runTsdoc,
   },
 ]
 

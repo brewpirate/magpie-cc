@@ -51,6 +51,14 @@ export interface StruggleSourceEvent {
   }
 }
 
+/**
+ * Discriminator for the heuristic-detected "struggle" signals an agent
+ * session can emit. Each kind names a distinct failure-or-friction
+ * mode that surfaces in the session timeline (duplicate tool calls,
+ * stderr-retry loops, time gaps, etc.). The union is closed — adding a
+ * new signal requires extending {@link StruggleEvidence} and
+ * {@link STRUGGLE_WEIGHTS} together so scoring stays exhaustive.
+ */
 export type StruggleSignalKind =
   | 'duplicate-tool'
   | 'output-collapse'
@@ -111,6 +119,12 @@ export type StruggleEvidence =
       examples: readonly string[]
     }
 
+/**
+ * One emitted struggle signal — a detection event with its evidence
+ * payload. Tied to a specific event in the session timeline by `uuid`
+ * (or `null` when the detector can't pin the anchor exactly, e.g. a
+ * gap detected from a time delta between two events).
+ */
 export interface StruggleSignalEvent {
   kind: StruggleSignalKind
   /** Anchor uuid for this signal — the event it fired on, or null when unknown. */
@@ -118,6 +132,13 @@ export interface StruggleSignalEvent {
   evidence: StruggleEvidence
 }
 
+/**
+ * Aggregated struggle score for a session. `total` is the weighted sum
+ * across all detected signals (weights in {@link STRUGGLE_WEIGHTS});
+ * `byKind` retains the unweighted per-kind counts so consumers can
+ * surface "which failure mode dominated" without re-deriving from the
+ * event list. `events` is the audit trail in detection order.
+ */
 export interface StruggleScore {
   total: number
   byKind: Record<StruggleSignalKind, number>
