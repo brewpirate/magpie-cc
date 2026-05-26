@@ -1,4 +1,4 @@
-import type { Database } from 'bun:sqlite'
+import type { SqliteAdapter } from 'zqlite'
 import { readSystemStateValue } from './system-state'
 
 /**
@@ -21,7 +21,7 @@ export const LOG_FILE_PATH_KEY = 'log_file_path'
  * Re-read on each call (single-row SELECT) so the toggle takes effect without
  * a server restart.
  */
-export function readLogDebugEnabled(db: Database): boolean {
+export function readLogDebugEnabled(db: SqliteAdapter): boolean {
   return readSystemStateValue(db, LOG_DEBUG_ENABLED_KEY) === 'true'
 }
 
@@ -30,6 +30,6 @@ export function readLogDebugEnabled(db: Database): boolean {
  * Changes take effect on next server restart (pino destination cannot be
  * hot-reloaded after the process starts).
  */
-export function readLogFilePath(db: Database): string | null {
+export function readLogFilePath(db: SqliteAdapter): string | null {
   return readSystemStateValue(db, LOG_FILE_PATH_KEY)
 }
