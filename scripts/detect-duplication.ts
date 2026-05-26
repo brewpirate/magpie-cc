@@ -109,19 +109,53 @@ async function scanPattern(
   return { label: displayLabel, matches, fileCount: files.size }
 }
 
-async function main(): Promise<void> {
-  const userPattern = process.argv[2]
+/**
+ * Detector entry point used by the {@link "./scan"} harness. Walks
+ * every {@link KNOWN_PATTERNS} entry against the source tree and
+ * reports any pattern appearing in {@link THRESHOLD} or more files.
+ *
+ * The harness invocation does NOT accept the `argv[2]` ad-hoc-pattern
+ * override — that's a debug ergonomic available only when running the
+ * file directly (`bun scripts/detect-duplication.ts <regex>`). Inside
+ * a harness run the pattern set is exactly {@link KNOWN_PATTERNS}, so
+ * the ratchet is deterministic across CI and pre-commit.
+ */
+export async function run(): Promise<{ ok: boolean; report: string }> {
+  const lines: string[] = []
   let foundDuplication = false
 
-  const patterns = userPattern
-    ? [{ label: userPattern, pattern: userPattern }]
-    : KNOWN_PATTERNS
-
-  for (const { label, pattern } of patterns) {
+  for (const { label, pattern } of KNOWN_PATTERNS) {
     const result = await scanPattern(pattern, label)
+    if (result.fileCount < THRESHOLD) continue
+    foundDuplication = true
+    lines.push(
+      `\x1b[33m[${result.matches.length} hits in ${result.fileCount} files]\x1b[0m ${result.label}`,
+    )
+    for (const match of result.matches.slice(0, 8)) {
+      lines.push(`  ${match.file}:${match.line}  ${match.text}`)
+    }
+    if (result.matches.length > 8) {
+      lines.push(`  ... and ${result.matches.length - 8} more`)
+    }
+    lines.push('')
+  }
+  if (!foundDuplication) return { ok: true, report: '' }
+  lines.push(
+    'Patterns appearing in 3+ files should be extracted to a shared helper.',
+  )
+  return { ok: false, report: lines.join('\n') }
+}
 
-    if (result.fileCount >= THRESHOLD) {
-      foundDuplication = true
+if (import.meta.main) {
+  const userPattern = process.argv[2]
+  // Debug ergonomic: when invoked directly with a user pattern, run only
+  // that one rather than the KNOWN_PATTERNS sweep. The harness path
+  // never takes this branch — argv is empty there.
+  if (userPattern !== undefined) {
+    const result = await scanPattern(userPattern, userPattern)
+    if (result.fileCount < THRESHOLD) {
+      console.log('\x1b[32mNo duplication above threshold.\x1b[0m')
+    } else {
       console.log(
         `\x1b[33m[${result.matches.length} hits in ${result.fileCount} files]\x1b[0m ${result.label}`,
       )
@@ -131,18 +165,15 @@ async function main(): Promise<void> {
       if (result.matches.length > 8) {
         console.log(`  ... and ${result.matches.length - 8} more`)
       }
-      console.log()
+      process.exit(1)
+    }
+  } else {
+    const result = await run()
+    if (result.ok) {
+      console.log('\x1b[32mNo duplication above threshold.\x1b[0m')
+    } else {
+      process.stdout.write(result.report)
+      process.exit(1)
     }
   }
-
-  if (!foundDuplication) {
-    console.log('\x1b[32mNo duplication above threshold.\x1b[0m')
-  } else {
-    console.log(
-      'Patterns appearing in 3+ files should be extracted to a shared helper.',
-    )
-    process.exit(1)
-  }
 }
-
-main()

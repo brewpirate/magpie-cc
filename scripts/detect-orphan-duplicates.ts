@@ -233,7 +233,27 @@ export function formatOrphanReport(orphans: CandidatePair[]): string {
   return header + body + '\n'
 }
 
-// CLI entry point — only runs when this file is executed directly.
+/**
+ * Detector entry point used by the {@link "./scan"} harness. Returns
+ * a clean signal when every overlapping-basename pair has at least
+ * one re-export shim side, or a formatted report listing each drift
+ * vector (both-sides-real cases) when violations exist.
+ *
+ * cwd-rebasing — the standalone CLI does `process.chdir` to the repo
+ * root before scanning so paths are repo-relative regardless of where
+ * the user invokes from. Inside the harness `run()`, the same chdir
+ * happens so each detector is invoked from the same cwd the
+ * standalone invocation would use. Idempotent — chdir-to-existing-cwd
+ * is a no-op.
+ */
+export async function run(): Promise<{ ok: boolean; report: string }> {
+  const root = resolve(import.meta.dir, '..')
+  process.chdir(root)
+  const { orphans } = scanAllPairs()
+  if (orphans.length === 0) return { ok: true, report: '' }
+  return { ok: false, report: formatOrphanReport(orphans) }
+}
+
 if (import.meta.main) {
   const root = resolve(import.meta.dir, '..')
   process.chdir(root)
