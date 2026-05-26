@@ -116,7 +116,7 @@ or {
       r"^sk$",
       r"^er$"
     },
-    register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="warn")
+    register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="error")
   },
   // Advisory tier — generic-but-valid names. Surfaces as `info` (does NOT
   // fail CI) and is consumed by the PR reviewer workflow as a nit. The PR

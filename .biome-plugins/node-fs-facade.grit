@@ -31,5 +31,5 @@ or {
   `import $_ from 'node:fs'`,
   `import $_ from 'node:fs/promises'`
 } as $node where {
-  register_diagnostic(span=$node, message="Direct `node:fs` import — use `@helios/core/fs` facade instead. The facade is the single seam between this codebase and the filesystem runtime, so future swaps (Bun-native, etc.) touch one file rather than N callers. See bun-native-apis.md.", severity="warn")
+  register_diagnostic(span=$node, message="Direct `node:fs` import — use `@helios/core/fs` facade instead. The facade is the single seam between this codebase and the filesystem runtime, so future swaps (Bun-native, etc.) touch one file rather than N callers. See bun-native-apis.md.", severity="error")
 }
