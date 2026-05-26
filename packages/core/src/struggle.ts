@@ -388,7 +388,7 @@ function detectDuplicateTools(
         }
       } else {
         active.set(key, {
-          toolName: toolName,
+          toolName,
           lastIndex: eventIndex,
           startUuid: event.uuid ?? null,
           count: 1,

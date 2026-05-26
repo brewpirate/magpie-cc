@@ -1033,7 +1033,7 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
         session_count: 0,
         total_cost: 0,
       }
-      const costs = handles.costs.all(params).map((costRow) => costRow.cost_usd)
+      const costs = handles.costs.all(params).map((cost) => cost.cost_usd)
       return {
         outcome,
         session_count: row.session_count,

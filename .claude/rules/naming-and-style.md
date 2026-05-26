@@ -122,39 +122,25 @@ entries.map(dirEntry => dirEntry.timestamp)
 sessions.map(session => session.id)
 ```
 
-**Why this matters beyond style — variable-shadow bugs.** Generic
-iteration names are exactly the names most likely to collide with an
-outer-scope variable, and when both scopes have the same name both
-versions type-check. PR #302 caught two latent bugs surfaced by the
-mechanical rename:
+**Secondary benefit — scope hygiene.** Generic iteration names
+(`name`, `id`, `value`) collide more easily with outer-scope
+identifiers than specific ones (`themeName`, `sessionId`,
+`payloadEntry`); when both bindings share a name, both versions
+type-check and the shadow is invisible at review. The mechanical
+rename forces every reference inside the callback to be re-checked
+against the renamed binding, which surfaces stale references the
+type-checker can't. Treat each info-tier fire as a chance to verify
+scope, not as a style nit.
 
-```tsx
-// Before — `name` is the OUTER component prop (e.g. settings.name),
-// NOT the iteration variable. Every <option> rendered the same
-// (wrong) value. Both versions compiled cleanly.
-{Object.keys(TERMINAL_THEMES).map((name) => (
-  <option key={name} value={name}>{name}</option>
-))}
-
-// After the rename — the bug becomes a compile error if any
-// reference was stale, or visibly wrong if it shipped.
-{Object.keys(TERMINAL_THEMES).map((themeName) => (
-  <option key={themeName} value={themeName}>{themeName}</option>
-))}
-```
-
-A specific name like `themeName` cannot accidentally shadow the way
-a generic name can, and the rename forces every reference to be
-re-checked against the new variable name. Treat each info-tier fire
-as a chance to verify scope, not as a style nit. See memory entry
-`feedback_naming_gate_surfaces_shadows`.
-
-### Deliberately NOT flagged (idiom-anchored shapes)
+### Out of scope for the iteration-context match (not active carve-outs)
 
 The info tier is **scoped to iteration contexts** specifically because
-the surrounding collection names the better variable. The following
-generic-binding shapes are common library idioms where rename would
-fight the API and the gate skips them on purpose:
+the surrounding collection names the better variable. There is no
+exemption logic for the shapes below — the iteration-scoped AST
+match simply doesn't reach them. The earlier broad
+`JsIdentifierBinding` match was tried in PR #302 and produced
+~70% library-idiom floor noise at the time of that PR (re-measure
+before citing that number as still authoritative):
 
 | Shape | Why exempt |
 |---|---|
@@ -166,9 +152,9 @@ fight the API and the gate skips them on purpose:
 | `const result = …` standalone locals | Judgement call best left to review rather than a gate |
 
 If a NEW shape surfaces high-signal fires that aren't covered above,
-extend the gate (in `.biome-plugins/naming.grit`'s third tier) rather
-than reverting to a broader `JsIdentifierBinding` match — the broader
-match was tried and produced ~70% library-idiom floor noise.
+extend the gate (in `.biome-plugins/naming.grit`'s third tier) by
+adding the specific AST pattern rather than reverting to a broader
+`JsIdentifierBinding` match.
 
 ### Destructuring: Don't Rename to Abbreviations
 

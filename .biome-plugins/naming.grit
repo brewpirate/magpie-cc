@@ -134,23 +134,23 @@ or {
   // surrounding collection NAMES the better variable for the agent
   // (`sessions.map((s) => …)` → `sessions.map((session) => …)`).
   //
-  // **Deliberately NOT fired on:**
-  // - `const { data, isLoading } = useX()` — TanStack idiom; renaming via
-  //   `{ data: xData }` is verbose for marginal benefit and the library
-  //   field name is `data`.
-  // - `const { id } = context.req.valid('param')` — Hono validation
-  //   destructure; matches the route param schema name directly.
-  // - `tickFormatter={(value: number) => …}` — Recharts callback API.
-  // - `methodName: (id: string, name: string) => …` — single-purpose
-  //   API method param shorthand; domain-anchored.
-  // - `const [text, setText] = useState('')` — `useState` first element
-  //   convention; the surrounding `setX` setter disambiguates.
-  // - `const result = …` standalone locals — judgement call best left to
-  //   review rather than a gate.
+  // **Shapes the previous broader match caught but this iteration-scoped
+  // match does not — kept out on purpose** (these are not active
+  // exemptions; the AST shape simply doesn't reach them). Authoritative
+  // list lives in `.claude/rules/naming-and-style.md` "Out of scope for
+  // the iteration-context match". Sketch:
+  //   • TanStack `const { data } = useX()` destructure
+  //   • Hono `const { id } = context.req.valid('param')` destructure
+  //   • Recharts `tickFormatter={(value: number) => …}` callbacks
+  //   • API method param shorthand `methodName: (id, name) => …`
+  //   • `useState` `const [text, setText] = useState('')` convention
+  //   • Standalone `const result = …` locals
   //
   // If a new shape turns out to be high-signal and not covered here, add a
   // new pattern below rather than reverting to the broader `JsIdentifierBinding`
-  // match (which catches ~150+ idiom-anchored sites the team won't rename).
+  // match. The broader match was tried earlier in PR #302 and produced
+  // ~70% library-idiom floor noise across this codebase at the time —
+  // re-measure before citing that number as still authoritative.
   or {
     `$_.map(($name) => $_)`,
     `$_.map($name => $_)`,
