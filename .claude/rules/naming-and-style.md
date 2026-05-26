@@ -102,17 +102,73 @@ const shouldRetry = attemptCount < maxRetries
 
 ### Loop and Callback Variables: Name the Element
 
+Gated by `.biome-plugins/naming.grit` info tier — flags iteration
+callbacks (`.map` / `.filter` / `.find` / `.forEach` / `.some` /
+`.every` / `.flatMap` / `.reduce`-element) and `for (let|const X …)`
+loops whose variable is generic (`index`, `count`, `value`, `result`,
+`data`, `item`, `entry`, `text`, `name`, `id`, `obj`, `arr`).
+
 ```typescript
 // WRONG — single-char or generic names
 issues.filter(x => x.state === 'NEW')
 for (const i of items) { ... }
-entries.map(e => e.timestamp)
+entries.map(entry => entry.timestamp)
+sessions.map(item => item.id)
 
-// CORRECT — named elements
+// CORRECT — named for what the collection iterates
 issues.filter(issue => issue.state === 'NEW')
 for (const issue of issues) { ... }
-entries.map(entry => entry.timestamp)
+entries.map(dirEntry => dirEntry.timestamp)
+sessions.map(session => session.id)
 ```
+
+**Why this matters beyond style — variable-shadow bugs.** Generic
+iteration names are exactly the names most likely to collide with an
+outer-scope variable, and when both scopes have the same name both
+versions type-check. PR #302 caught two latent bugs surfaced by the
+mechanical rename:
+
+```tsx
+// Before — `name` is the OUTER component prop (e.g. settings.name),
+// NOT the iteration variable. Every <option> rendered the same
+// (wrong) value. Both versions compiled cleanly.
+{Object.keys(TERMINAL_THEMES).map((name) => (
+  <option key={name} value={name}>{name}</option>
+))}
+
+// After the rename — the bug becomes a compile error if any
+// reference was stale, or visibly wrong if it shipped.
+{Object.keys(TERMINAL_THEMES).map((themeName) => (
+  <option key={themeName} value={themeName}>{themeName}</option>
+))}
+```
+
+A specific name like `themeName` cannot accidentally shadow the way
+a generic name can, and the rename forces every reference to be
+re-checked against the new variable name. Treat each info-tier fire
+as a chance to verify scope, not as a style nit. See memory entry
+`feedback_naming_gate_surfaces_shadows`.
+
+### Deliberately NOT flagged (idiom-anchored shapes)
+
+The info tier is **scoped to iteration contexts** specifically because
+the surrounding collection names the better variable. The following
+generic-binding shapes are common library idioms where rename would
+fight the API and the gate skips them on purpose:
+
+| Shape | Why exempt |
+|---|---|
+| `const { data, isLoading } = useX()` | TanStack Query field name is `data`; aliasing every site is verbose for marginal benefit |
+| `const { id } = context.req.valid('param')` | Hono validation destructure matches the route param schema name directly |
+| `tickFormatter={(value: number) => …}` | Recharts callback API |
+| `methodName: (id: string, name: string) => …` | Single-purpose API method param shorthand; domain-anchored |
+| `const [text, setText] = useState('')` | `useState` convention — the surrounding `setX` setter disambiguates |
+| `const result = …` standalone locals | Judgement call best left to review rather than a gate |
+
+If a NEW shape surfaces high-signal fires that aren't covered above,
+extend the gate (in `.biome-plugins/naming.grit`'s third tier) rather
+than reverting to a broader `JsIdentifierBinding` match — the broader
+match was tried and produced ~70% library-idiom floor noise.
 
 ### Destructuring: Don't Rename to Abbreviations
 
@@ -141,10 +197,13 @@ for (let rowIndex = 0; rowIndex < rows.length; rowIndex++) { render(rows[rowInde
 rows.map((row, rowIndex) => <Row key={rowIndex} />)
 ```
 
-The naming gate (`.biome-plugins/naming.grit`) still allowlists `i`/`j`/`k`, so this
-is **review-only** until a dedicated sweep renames the existing counters and tightens
-the allowlist (#271). `n` is *not* exempt — it is never a loop counter in this
-codebase, only a mis-named count.
+The naming gate (`.biome-plugins/naming.grit`) info tier now fires on
+`for (let index = …)` / `for (const index of …)` directly (no longer
+review-only after the sweep in #302). The single-char allowlist
+(`i`/`j`/`k`) at the warn tier is unchanged — those are exempt loop
+counters; the info-tier fires above are about the `index` / `count`
+class of generic-but-verbose names. `n` is *not* exempt — it is never
+a loop counter in this codebase, only a mis-named count.
 
 **Remaining exception**: math/unit abbreviations in pure formatting functions
 (`s`, `m`, `h`, `d` for seconds/minutes/hours/days).
