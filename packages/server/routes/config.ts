@@ -1,6 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { ErrorSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import type { SqliteAdapter } from 'zqlite'
 import {
   LOG_DEBUG_ENABLED_KEY,
   LOG_FILE_PATH_KEY,
@@ -22,14 +22,14 @@ const DEFAULT_CORS_ORIGINS = '*'
  * Reads the current cors origins setting from system_state.
  * Used by index.ts to refresh the cached value after a config save.
  */
-export function readCorsOrigins(db: Database): string {
+export function readCorsOrigins(db: SqliteAdapter): string {
   return readSystemStateValue(db, CORS_ORIGINS_KEY) ?? DEFAULT_CORS_ORIGINS
 }
 
 /**
  * Reads the current TOTP session duration in minutes from system_state.
  */
-export function readTotpSessionDuration(db: Database): number {
+export function readTotpSessionDuration(db: SqliteAdapter): number {
   const raw = readSystemStateValue(db, TOTP_SESSION_DURATION_KEY)
   if (raw === null) return DEFAULT_SESSION_DURATION
   const parsed = parseInt(raw, 10)
@@ -137,7 +137,7 @@ const putLoggingConfig = createRoute({
  * HTTP route group for terminal + TOTP configuration the dashboard owns.
  * Backed by `system_state`; powers the Config page's editor.
  */
-export function configRouter(db: Database): OpenAPIHono {
+export function configRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(getTerminalConfig, (context) => {

@@ -28,28 +28,17 @@ import { syncSkills } from './lib/sync_skills'
 import { syncSubagents } from './lib/sync_subagents'
 import { writeSystemStateValue } from './lib/system-state'
 import { terminalWs } from './lib/terminal_ws'
-import {
-  buildAuthUri,
-  clearTotpSecret,
-  generateTotpSecret,
-  getTotpSecret,
-  setTotpSecret,
-  verifyTotpCode,
-} from './lib/totp'
+import { getTotpSecret, verifyTotpCode } from './lib/totp'
 import {
   cleanExpiredTotpSessions,
-  createTotpSession,
   validateTotpSession,
 } from './lib/totp-sessions'
 import { accountsRouter } from './routes/accounts'
 import { ccSettingsRouter } from './routes/cc_settings'
-import {
-  configRouter,
-  readCorsOrigins,
-  readTotpSessionDuration,
-} from './routes/config'
+import { configRouter, readCorsOrigins } from './routes/config'
 import { decisionsRouter } from './routes/decisions'
 import { diaryRouter } from './routes/diary'
+import { dispatcherRouter } from './routes/dispatcher'
 import { firehoseRouter } from './routes/firehose'
 import { healthRouter } from './routes/health'
 import { inboxRouter } from './routes/inbox'
@@ -61,8 +50,10 @@ import { schedulesRouter } from './routes/schedules'
 import { sessionsRouter } from './routes/sessions'
 import { skillsRouter } from './routes/skills'
 import { statusRouter } from './routes/status'
+import { summaryRouter } from './routes/summary'
 import { tagsRouter } from './routes/tags'
 import { tasksRouter } from './routes/tasks'
+import { terminalRouter } from './routes/terminal'
 import { tokensRouter } from './routes/tokens'
 import { triageRouter } from './routes/triage'
 
@@ -86,53 +77,6 @@ const insertSyncHeartbeat = defineQuery({
   params: z.object({ created_at: z.iso.datetime() }),
   result: z.object({}),
   sql: "INSERT INTO activities (event_type, detail, created_at) VALUES ('sync_loop_heartbeat', '', $created_at)",
-})
-
-/**
- * Dashboard `/api/summary` aggregates. Date predicates use SQLite's
- * `'localtime'` modifier so "today" matches the operator's wall clock; for
- * the week query we use UTC `datetime('now', '-7 days')` matching the
- * original behaviour.
- */
-const findTodaySessionsSummary = defineQuery({
-  db,
-  params: z.object({}),
-  result: z.object({
-    sessions: z.number().int(),
-    tokens: z.number().nullable(),
-    errors: z.number().nullable(),
-  }),
-  sql: `SELECT COUNT(*) AS sessions, SUM(total_tokens) AS tokens, SUM(error_count) AS errors
-        FROM sessions WHERE DATE(started_at,'localtime')=DATE('now','localtime')`,
-})
-
-const findTodayToolCount = defineQuery({
-  db,
-  params: z.object({}),
-  result: z.object({ n: z.number().int() }),
-  sql: "SELECT COUNT(*) AS n FROM tool_calls WHERE DATE(ts,'localtime')=DATE('now','localtime')",
-})
-
-const findWeekSessionsSummary = defineQuery({
-  db,
-  params: z.object({}),
-  result: z.object({
-    sessions: z.number().int(),
-    tokens: z.number().nullable(),
-  }),
-  sql: `SELECT COUNT(*) AS sessions, SUM(total_tokens) AS tokens
-        FROM sessions WHERE started_at >= datetime('now','-7 days')`,
-})
-
-/**
- * Dispatcher trigger lookup — same shape as routes/tasks.ts's findTaskStatus
- * but local to this module (the routes-level handle isn't exported).
- */
-const findTaskStatusForTrigger = defineQuery({
-  db,
-  params: z.object({ task_id: z.string() }),
-  result: z.object({ status: z.string() }),
-  sql: 'SELECT status FROM ops_tasks WHERE task_id = $task_id',
 })
 
 /**
@@ -211,41 +155,12 @@ api.route('/', healthRouter(db))
  */
 const obs = observabilityRouter(db)
 api.route('/', obs)
-// Sessions (/sessions/*, summary, sync)
+// Sessions (/sessions/*)
 api.route('/sessions', sessionsRouter(db, dispatcher))
 api.route('/projects', projectsRouter(db))
 api.route('/triage', triageRouter(db))
-// Top-level endpoints that sessionsRouter exposes at sub-paths need re-mounting
-// /api/summary lives in sessionsRouter as GET /summary — access via /api/sessions/summary
-// but spec wants /api/summary, so we re-expose it here:
-api.get('/summary', (context) => {
-  const today = findTodaySessionsSummary.one({}) ?? {
-    sessions: 0,
-    tokens: null,
-    errors: null,
-  }
-  const toolCount = findTodayToolCount.one({})?.n ?? 0
-  const week = findWeekSessionsSummary.one({}) ?? {
-    sessions: 0,
-    tokens: null,
-  }
-  return context.json({
-    today_sessions: today.sessions ?? 0,
-    today_tokens: today.tokens ?? 0,
-    today_tools: toolCount,
-    today_errors: today.errors ?? 0,
-    week_sessions: week.sessions ?? 0,
-    week_tokens: week.tokens ?? 0,
-  })
-})
-api.post('/sync', (context) => {
-  try {
-    syncSessions(db)
-  } catch (_e) {
-    // background sync — swallow per the existing fire-and-forget contract
-  }
-  return context.json({ started: true })
-})
+// Dashboard main-page aggregates: GET /api/summary, POST /api/sync.
+api.route('/', summaryRouter(db))
 // Tokens (/api/tokens/*) — paths already include full prefix
 api.route('/', tokensRouter(db))
 // MCP + Skills + Firehose
@@ -265,83 +180,10 @@ api.route('/status', statusRouter())
 api.route('/accounts', accountsRouter())
 api.route('/config', configRouter(db))
 
-// Dispatcher trigger
-api.post('/dispatcher/trigger', async (context) => {
-  const body = (await context.req.json().catch(() => ({}))) as {
-    task_id?: string
-  }
-  if (!body.task_id) return context.json({ error: 'task_id required' }, 400)
-  const task = findTaskStatusForTrigger.one({ task_id: body.task_id })
-  if (!task) return context.json({ error: 'not found' }, 404)
-  if (task.status !== 'pending')
-    return context.json({ error: `task is '${task.status}', not pending` }, 400)
-  dispatcher.enqueue(body.task_id)
-  return context.json({ triggered: true })
-})
-
-// Terminal access (TOTP)
-api.get('/terminal/config', (context) => {
-  return context.json({ auth: getTotpSecret(db) ? 'totp' : 'none' })
-})
-api.get('/terminal/totp/status', (context) => {
-  return context.json({ configured: Boolean(getTotpSecret(db)) })
-})
-api.post('/terminal/totp/setup', (context) => {
-  // Generates a fresh secret WITHOUT persisting. Caller verifies a code first
-  // via /terminal/totp/confirm to prove the authenticator was successfully seeded.
-  const secret = generateTotpSecret()
-  return context.json({ secret, uri: buildAuthUri(secret) })
-})
-api.post('/terminal/totp/confirm', async (context) => {
-  const body = (await context.req.json().catch(() => null)) as {
-    secret?: string
-    code?: string
-  } | null
-  if (!(body?.secret && body?.code))
-    return context.json({ error: 'secret and code required' }, 400)
-  if (!verifyTotpCode(body.secret, body.code))
-    return context.json({ error: "code didn't verify" }, 400)
-  setTotpSecret(db, body.secret)
-  return context.json({ ok: true as const })
-})
-api.post('/terminal/totp/disable', (context) => {
-  clearTotpSecret(db)
-  return context.json({ ok: true as const })
-})
-// Verify a TOTP code at runtime and issue a session token so callers don't
-// need to re-enter a code for each reconnect within the configured window.
-api.post('/terminal/totp/verify', async (context) => {
-  const body = (await context.req.json().catch(() => null)) as {
-    code?: string
-  } | null
-  if (!body?.code) return context.json({ error: 'code required' }, 400)
-  const secret = getTotpSecret(db)
-  if (!secret) return context.json({ error: 'totp not configured' }, 401)
-  if (!verifyTotpCode(secret, body.code))
-    return context.json({ error: 'invalid code' }, 401)
-  const durationMinutes = readTotpSessionDuration(db)
-  const session = createTotpSession(db, durationMinutes)
-  return context.json(session)
-})
-
-// Emergency stop
-api.post('/system/emergency-stop', async (context) => {
-  const body = (await context.req.json().catch(() => ({}))) as {
-    task_id?: string
-  }
-  if (body.task_id) {
-    dispatcher.emergencyStop(body.task_id)
-    return context.json({ ok: true, stopped: [body.task_id] })
-  }
-  dispatcher.emergencyStopAll()
-  return context.json({ ok: true, stopped: 'all' })
-})
-api.get('/system/emergency-stop/status', (context) => {
-  return context.json({
-    running: dispatcher.runningCount(),
-    queued: dispatcher.queueDepth(),
-  })
-})
+// Dispatcher controls: trigger + emergency-stop (per-task and stop-all).
+api.route('/', dispatcherRouter(db, dispatcher))
+// Terminal access (TOTP setup / confirm / verify / disable + config probe).
+api.route('/', terminalRouter(db))
 
 app.route('/api', api)
 
