@@ -17,7 +17,7 @@ These requirements are **non-negotiable**. Violations must be flagged and correc
 - `scanner:discipline` — no commented-out code (TODO/FIXME/HACK + `@ts-ignore` substring; commented-out *blocks* remain review-only because the heuristic isn't reliable)
 - `scanner:tsdoc-presence` — `bun scripts/detect-tsdoc.ts`, runs in pre-commit + CI via `scripts/scan.ts`. Flags **exported top-level declarations** missing a preceding `/** */` block under the scoped roots (scope: `packages/**/*.ts` + `.tsx`, excluding tests / scripts / generated route tree). Carve-outs (encoded in the scanner, not per-file): `db/tables/**` accepts a file-level packageDocumentation block in lieu of per-export TSDoc; Zod-literal `const XSchema = z.object(…)` and `type X = z.infer<typeof XSchema>` shapes are skipped wherever they appear (universal carve-out); `hookFor({...})` factory hooks in the dashboard are skipped (template-shape); TanStack Router `Route` declarations are skipped (file path is the URL); function overload signatures without a body are skipped (the implementation signature carries the doc). Closes the previously review-only "TSDoc presence" gap.
 - `package.json` peerDeps lock — Zod 4.x (not lint-gated; structural)
-- review-only — TSDoc *content* on exported symbols outside `packages/core/src/**` (until the scanner scope widens). The scanner checks presence only; reviewers still weigh whether the WHY is captured.
+- review-only — TSDoc *content* quality across all exported symbols. The scanner checks presence only; reviewers still weigh whether each block captures the WHY rather than restating the signature. Issue #311 tracks adding `@microsoft/tsdoc` syntax validation as a second pass on top of presence.
 
 ## Technology Versions
 
