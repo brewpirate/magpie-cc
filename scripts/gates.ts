@@ -66,8 +66,12 @@ const GATES: readonly Gate[] = [
     command: ['bun', 'run', 'knip:ci'],
   },
   {
+    // Canonical detector list lives in scripts/scan.ts's DETECTORS
+    // array. Do not enumerate detectors here — the enumeration drifted
+    // three times across PR #304's review cycles before the prose was
+    // rewritten not to enumerate at all.
     name: 'scan',
-    describe: 'scanner harness (duplication + discipline + tsdoc)',
+    describe: 'scanner harness (see scripts/scan.ts DETECTORS)',
     command: ['bun', 'scripts/scan.ts'],
   },
   {

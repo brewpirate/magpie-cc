@@ -17,10 +17,12 @@
  * `bun scripts/detect-discipline.ts` when iterating on one detector.
  *
  * **Diagnostic format is per-detector, not unified.** Each detector
- * has its own natural grouping (discipline groups by pattern label;
- * duplication groups by KNOWN_PATTERN; orphan-duplicates groups by
- * directory pair). Forcing a single shape would lose information.
- * The harness only orchestrates run order + aggregates the exit code.
+ * picks the natural grouping for its rule (label / pattern / directory
+ * pair / declaration kind). Forcing a single shape would lose
+ * information. The harness only orchestrates run order + aggregates
+ * the exit code. See each detector's `run()` for its specific
+ * report format — do not enumerate the formats here, that
+ * enumeration drifts the moment a new detector lands.
  *
  * **Exit codes:**
  *   0 — all detectors clean

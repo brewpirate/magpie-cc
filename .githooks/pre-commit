@@ -30,12 +30,12 @@ echo "==> Type checking..."
 bun run check
 
 echo "==> Running scanner harness..."
-# Single entry point for all detect-*.ts gates: duplication (known-pattern
-# ratchet), discipline (TODO/FIXME/HACK/@ts-ignore breadcrumbs), orphan-
-# duplicates (directory-pair drift). Each detector is also runnable
-# individually via `bun scripts/detect-<name>.ts` for debugging. See
-# scripts/scan.ts header for the rationale (one CI step, one pre-commit
-# line, future detectors slot in via the DETECTORS list).
+# Single entry point for every `scripts/detect-*.ts` gate. The
+# canonical detector list lives in scripts/scan.ts's DETECTORS array
+# — do not duplicate it here (the previous enumeration drifted three
+# times before this line was rewritten not to enumerate at all). Each
+# detector is also runnable individually via `bun scripts/detect-<name>.ts`
+# for debugging.
 bun scripts/scan.ts
 
 # Frontend bundle regression ratchet (#176): statically importing any module
