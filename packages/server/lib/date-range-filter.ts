@@ -286,27 +286,6 @@ export function tokenUsageOffsetDays(range: Range): number {
 }
 
 /**
- * Filter clause for the `token_usage.date` column over the given range.
- * Unlike {@link dateFilterFor}, this compares the column directly against
- * `DATE('now', ...)` because the sync writer already stores it as a
- * localtime day stamp — wrapping it in `DATE(col, 'localtime')` would be
- * redundant and slightly slower at scan time.
- */
-export function tokenUsageDateClause(range: Range): string {
-  switch (range) {
-    case 'today':
-      return "date = DATE('now', 'localtime')"
-    case '24h':
-      // token_usage stores date-only; include today and yesterday to cover a rolling 24h window
-      return "date >= DATE('now', '-1 day', 'localtime')"
-    case '7d':
-      return "date >= DATE('now', '-6 days', 'localtime')"
-    case '30d':
-      return "date >= DATE('now', '-29 days', 'localtime')"
-  }
-}
-
-/**
  * Validate and coerce a query string range param into a {@link Range}.
  * Falls back to `'7d'` if the value isn't a recognised preset.
  */

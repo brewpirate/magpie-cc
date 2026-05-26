@@ -11,6 +11,5 @@ export {
   type Range,
   type RangeCutoff,
   rangeCutoffFor,
-  tokenUsageDateClause,
   tokenUsageOffsetDays,
 } from './date-range-filter'
