@@ -8,6 +8,7 @@ import {
   createUpdateSchema,
   defineQuery,
   DuplicateMigrationVersionError,
+  defineDynamicQuery,
   defineWrite,
   execWrite,
   InvalidColumnDefinitionError,
@@ -1584,5 +1585,171 @@ describe('defineWrite — .runTx()', () => {
     expect(() => insertItem.runTx({ id: 'not-a-number' })).toThrow()
     const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
     expect(count?.n).toBe(0)
+  })
+})
+
+// ---------------------------------------------------------------------------
+// defineDynamicQuery
+// ---------------------------------------------------------------------------
+
+describe('defineDynamicQuery', () => {
+  function seedSessions(): void {
+    db.run(`CREATE TABLE sessions (
+      session_id TEXT PRIMARY KEY,
+      cwd TEXT NOT NULL,
+      total_tokens INTEGER NOT NULL,
+      started_at TEXT NOT NULL
+    )`)
+    db.run(`INSERT INTO sessions VALUES
+      ('s1', '/a', 100, '2026-01-01T00:00:00.000Z'),
+      ('s2', '/a', 50, '2026-01-02T00:00:00.000Z'),
+      ('s3', '/b', 200, '2026-01-03T00:00:00.000Z')`)
+  }
+
+  const SessionRowSchema = z.object({
+    session_id: z.string(),
+    cwd: z.string(),
+    total_tokens: z.number().int(),
+    started_at: z.iso.datetime(),
+  })
+
+  test('composes no WHERE / no ORDER BY → base SELECT', () => {
+    seedSessions()
+    const list = defineDynamicQuery({
+      db,
+      params: z.object({}),
+      result: SessionRowSchema,
+      sql: 'SELECT * FROM sessions',
+    })
+    const rows = list.all({ params: {} })
+    expect(rows.length).toBe(3)
+  })
+
+  test('activates a single WHERE fragment', () => {
+    seedSessions()
+    const list = defineDynamicQuery({
+      db,
+      params: z.object({ cwd: z.string() }),
+      result: SessionRowSchema,
+      sql: 'SELECT * FROM sessions',
+      where: { cwd: 'cwd = $cwd' },
+    })
+    const rows = list.all({ params: { cwd: '/a' }, where: ['cwd'] })
+    expect(rows.map((row) => row.session_id).sort()).toEqual(['s1', 's2'])
+  })
+
+  test('AND-joins multiple WHERE fragments', () => {
+    seedSessions()
+    const list = defineDynamicQuery({
+      db,
+      params: z.object({ cwd: z.string(), min_tokens: z.number().int() }),
+      result: SessionRowSchema,
+      sql: 'SELECT * FROM sessions',
+      where: {
+        cwd: 'cwd = $cwd',
+        minTokens: 'total_tokens >= $min_tokens',
+      },
+    })
+    const rows = list.all({
+      params: { cwd: '/a', min_tokens: 75 },
+      where: ['cwd', 'minTokens'],
+    })
+    expect(rows.map((row) => row.session_id)).toEqual(['s1'])
+  })
+
+  test('omits inactive WHERE fragments (no IS NULL OR …)', () => {
+    seedSessions()
+    const list = defineDynamicQuery({
+      db,
+      params: z.object({ cwd: z.string().nullable() }),
+      result: SessionRowSchema,
+      sql: 'SELECT * FROM sessions',
+      where: { cwd: 'cwd = $cwd' },
+    })
+    // cwd is null in params but we don't activate the fragment — all rows returned
+    const rows = list.all({ params: { cwd: null } })
+    expect(rows.length).toBe(3)
+  })
+
+  test('applies ORDER BY from the named alias', () => {
+    seedSessions()
+    const list = defineDynamicQuery({
+      db,
+      params: z.object({}),
+      result: SessionRowSchema,
+      sql: 'SELECT * FROM sessions',
+      order: {
+        tokens: 'total_tokens DESC',
+        oldest: 'started_at ASC',
+      },
+    })
+    const byTokens = list.all({ params: {}, orderBy: 'tokens' })
+    expect(byTokens.map((row) => row.session_id)).toEqual(['s3', 's1', 's2'])
+    const byOldest = list.all({ params: {}, orderBy: 'oldest' })
+    expect(byOldest.map((row) => row.session_id)).toEqual(['s1', 's2', 's3'])
+  })
+
+  test('caches the prepared statement per (where, orderBy) signature', () => {
+    seedSessions()
+    let prepareCount = 0
+    const adapter = {
+      prepare: (sql: string) => {
+        prepareCount += 1
+        return db.prepare(sql)
+      },
+      transaction: <T>(fn: () => T) => db.transaction(fn),
+    }
+    const list = defineDynamicQuery({
+      db: adapter,
+      params: z.object({ cwd: z.string() }),
+      result: SessionRowSchema,
+      sql: 'SELECT * FROM sessions',
+      where: { cwd: 'cwd = $cwd' },
+      order: { tokens: 'total_tokens DESC' },
+    })
+    list.all({ params: { cwd: '/a' }, where: ['cwd'] })
+    list.all({ params: { cwd: '/b' }, where: ['cwd'] })
+    expect(prepareCount).toBe(1)
+    list.all({ params: { cwd: '/a' }, where: ['cwd'], orderBy: 'tokens' })
+    expect(prepareCount).toBe(2)
+  })
+
+  test('one() returns null on no match, parsed row on match', () => {
+    seedSessions()
+    const find = defineDynamicQuery({
+      db,
+      params: z.object({ session_id: z.string() }),
+      result: SessionRowSchema,
+      sql: 'SELECT * FROM sessions',
+      where: { byId: 'session_id = $session_id' },
+    })
+    expect(find.one({ params: { session_id: 'missing' }, where: ['byId'] })).toBeNull()
+    const row = find.one({ params: { session_id: 's1' }, where: ['byId'] })
+    expect(row?.session_id).toBe('s1')
+  })
+
+  test('order of activeWhere does not change the cached statement', () => {
+    seedSessions()
+    let prepareCount = 0
+    const adapter = {
+      prepare: (sql: string) => {
+        prepareCount += 1
+        return db.prepare(sql)
+      },
+      transaction: <T>(fn: () => T) => db.transaction(fn),
+    }
+    const list = defineDynamicQuery({
+      db: adapter,
+      params: z.object({ cwd: z.string(), min_tokens: z.number().int() }),
+      result: SessionRowSchema,
+      sql: 'SELECT * FROM sessions',
+      where: {
+        cwd: 'cwd = $cwd',
+        minTokens: 'total_tokens >= $min_tokens',
+      },
+    })
+    list.all({ params: { cwd: '/a', min_tokens: 0 }, where: ['cwd', 'minTokens'] })
+    list.all({ params: { cwd: '/a', min_tokens: 0 }, where: ['minTokens', 'cwd'] })
+    expect(prepareCount).toBe(1)
   })
 })

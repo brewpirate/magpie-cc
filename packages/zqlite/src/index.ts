@@ -24,6 +24,11 @@ export {
 } from './json'
 export type { Migration, MigrationStep } from './migrate'
 export { migrate, migrateAddColumn, migrateDropColumn } from './migrate'
+export type {
+  DefineDynamicQueryOptions,
+  DynamicQueryHandle,
+} from './dynamic'
+export { defineDynamicQuery } from './dynamic'
 export type { DefineQueryOptions, QueryHandle } from './query'
 export { defineQuery } from './query'
 export type {

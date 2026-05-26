@@ -1,5 +1,6 @@
 import type { z } from 'zod'
-import { type SqliteBindable, serializeRow } from './serialize'
+import { prefixParamKeys } from './internal'
+import { serializeRow } from './serialize'
 import { execWrite } from './transaction'
 import type { SqliteAdapter, SqliteRunResult } from './types'
 
@@ -52,29 +53,6 @@ export interface WriteHandle<P extends z.ZodObject<z.ZodRawShape>> {
    * failure (same semantics as `execWrite`).
    */
   runTx(params: z.infer<P>): WriteResult
-}
-
-/**
- * Applies the driver's param key prefix to a serialized params object.
- * `bun:sqlite` requires `{ $name: value }` for `$name` placeholders;
- * `better-sqlite3` requires `{ name: value }` (no prefix). Passing the wrong
- * format silently binds nothing — no error, every param becomes NULL.
- *
- * Duplicated structurally from `query.ts` to keep the two primitives
- * independently readable; the function is one loop and inlining the body at
- * both call sites would be cheaper than the import. Reconsider extracting if
- * a third primitive needs the same step.
- */
-function prefixParamKeys(
-  row: Record<string, SqliteBindable>,
-  prefix: string,
-): Record<string, SqliteBindable> {
-  if (prefix === '') return row
-  const prefixed: Record<string, SqliteBindable> = {}
-  for (const [key, value] of Object.entries(row)) {
-    prefixed[`${prefix}${key}`] = value
-  }
-  return prefixed
 }
 
 /**

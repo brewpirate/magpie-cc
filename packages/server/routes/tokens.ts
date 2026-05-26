@@ -11,7 +11,7 @@ import {
   TokensSummaryResponseSchema,
   TokensTimelineResponseSchema,
 } from '@helios/core'
-import { defineQuery, type QueryHandle, type SqliteAdapter } from 'zqlite'
+import { defineDynamicQuery, defineQuery, type SqliteAdapter } from 'zqlite'
 import { parseRangeQuery, type ResolvedRange } from '../lib/date-range-filter'
 import { CountRowSchema } from '../lib/queries/common'
 
@@ -632,7 +632,15 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   })
 
   // ─── sessions list + count (getSessions) ──────────────────────────────
-  // 4 sort columns × NULL-guard cwd = 4 list handles + 1 count handle.
+  // Previously: 4 hand-rolled handles (one per ORDER BY column) wrapping the
+  // same WHERE clause via the `$x IS NULL OR col = $x` SQL idiom. Now a single
+  // `defineDynamicQuery` handle composes the WHERE + ORDER BY shape per call;
+  // inactive predicates are omitted from the SQL entirely (index-friendly).
+  //
+  // LIMIT / OFFSET ride on the ORDER BY entries because SQLite requires them
+  // to follow ORDER BY, and the dynamic primitive currently exposes only the
+  // ORDER BY tail. Extending the primitive with a separate pagination slot is
+  // a future follow-up if a second list endpoint adopts the same pattern.
   const SessionsListParamsSchema = DateRangeParamsSchema.extend({
     cwd: z.string().nullable(),
     limit: z.number().int(),
@@ -646,39 +654,27 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
      WHERE oe.session_id = s.session_id
        AND oe.event_name = 'compaction') AS compaction_count
   `
-  const SESSIONS_LIST_WHERE = `
-    WHERE ($from_iso IS NULL OR started_at >= $from_iso)
-      AND ($to_iso IS NULL OR started_at <= $to_iso)
-      AND ($cwd IS NULL OR cwd = $cwd)
-  `
 
-  function buildSessionsListHandle(
-    orderColumn: string,
-  ): QueryHandle<
-    typeof SessionsListParamsSchema,
-    typeof SessionsItemRowSchema
-  > {
-    return defineQuery({
-      db,
-      params: SessionsListParamsSchema,
-      result: SessionsItemRowSchema,
-      sql: `SELECT ${SESSIONS_LIST_PROJECTION}
-            FROM sessions s
-            ${SESSIONS_LIST_WHERE}
-            ORDER BY ${orderColumn} DESC NULLS LAST
-            LIMIT $limit OFFSET $offset`,
-    })
-  }
+  const SESSIONS_LIST_PAGINATION_TAIL =
+    'DESC NULLS LAST LIMIT $limit OFFSET $offset'
 
-  const listSessionsBy: Record<
-    'tokens' | 'cost' | 'started_at' | 'effective_tokens',
-    QueryHandle<typeof SessionsListParamsSchema, typeof SessionsItemRowSchema>
-  > = {
-    tokens: buildSessionsListHandle('total_tokens'),
-    cost: buildSessionsListHandle('cost_usd'),
-    started_at: buildSessionsListHandle('started_at'),
-    effective_tokens: buildSessionsListHandle('effective_tokens'),
-  }
+  const listSessions = defineDynamicQuery({
+    db,
+    params: SessionsListParamsSchema,
+    result: SessionsItemRowSchema,
+    sql: `SELECT ${SESSIONS_LIST_PROJECTION} FROM sessions s`,
+    where: {
+      from: 'started_at >= $from_iso',
+      to: 'started_at <= $to_iso',
+      cwd: 'cwd = $cwd',
+    },
+    order: {
+      tokens: `total_tokens ${SESSIONS_LIST_PAGINATION_TAIL}`,
+      cost: `cost_usd ${SESSIONS_LIST_PAGINATION_TAIL}`,
+      started_at: `started_at ${SESSIONS_LIST_PAGINATION_TAIL}`,
+      effective_tokens: `effective_tokens ${SESSIONS_LIST_PAGINATION_TAIL}`,
+    },
+  })
 
   const countSessions = defineQuery({
     db,
@@ -1017,13 +1013,20 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
     else if (query.sort === 'cost') sortKey = 'cost'
     else if (query.sort === 'started_at') sortKey = 'started_at'
     else sortKey = 'effective_tokens'
-    const listHandle = listSessionsBy[sortKey]
-    const items = listHandle.all({
-      from_iso: window.fromIso,
-      to_iso: window.toIso,
-      cwd: query.cwd ?? null,
-      limit: query.limit,
-      offset: query.offset,
+    const activeWhere: Array<'from' | 'to' | 'cwd'> = []
+    if (window.fromIso !== null) activeWhere.push('from')
+    if (window.toIso !== null) activeWhere.push('to')
+    if (query.cwd !== undefined) activeWhere.push('cwd')
+    const items = listSessions.all({
+      params: {
+        from_iso: window.fromIso,
+        to_iso: window.toIso,
+        cwd: query.cwd ?? null,
+        limit: query.limit,
+        offset: query.offset,
+      },
+      where: activeWhere,
+      orderBy: sortKey,
     })
     const total =
       countSessions.one({

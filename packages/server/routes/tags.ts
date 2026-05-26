@@ -4,6 +4,7 @@ import {
   errorMessage,
   nowIso,
   OkSchema,
+  OpsTagRowInsertSchema,
   OpsTagRowSchema,
   PatchTagBody,
   randomUUIDv7,
@@ -161,14 +162,13 @@ export function tagsRouter(db: SqliteAdapter): OpenAPIHono {
     sql: 'SELECT * FROM ops_tags ORDER BY name ASC',
   })
 
+  // `color` is in `OpsTagRowInsertSchema` (optional because nullable in the
+  // row schema), but the SQL hard-codes NULL for the color column and never
+  // binds `$color`. Callers continue to omit `color` — the schema accepts that
+  // and the literal NULL in the VALUES list is the actual write.
   const insertTag = defineWrite({
     db,
-    params: z.object({
-      tag_id: z.string(),
-      name: z.string(),
-      slug: z.string(),
-      created_at: z.iso.datetime(),
-    }),
+    params: OpsTagRowInsertSchema,
     sql: 'INSERT INTO ops_tags (tag_id, name, slug, color, created_at) VALUES ($tag_id, $name, $slug, NULL, $created_at)',
   })
 

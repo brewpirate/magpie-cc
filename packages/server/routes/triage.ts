@@ -4,6 +4,7 @@ import {
   nowIso,
   type SignalLabelJudgment,
   SignalLabelJudgmentSchema,
+  SignalLabelRowInsertSchema,
   type StruggleScore,
   type StruggleSignalEvent,
   type StruggleSignalKind,
@@ -326,14 +327,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
 
   const upsertSignalJudgment = defineWrite({
     db,
-    params: z.object({
-      session_id: z.string(),
-      signal_kind: z.string(),
-      anchor_uuid: z.string(),
-      judgment: z.string(),
-      judged_at: z.iso.datetime(),
-      notes: z.string().nullable(),
-    }),
+    params: SignalLabelRowInsertSchema,
     sql: `INSERT INTO signal_labels (session_id, signal_kind, anchor_uuid, judgment, judged_at, notes)
           VALUES ($session_id, $signal_kind, $anchor_uuid, $judgment, $judged_at, $notes)
           ON CONFLICT(session_id, signal_kind, anchor_uuid) DO UPDATE SET
