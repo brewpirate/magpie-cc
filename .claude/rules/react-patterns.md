@@ -12,9 +12,10 @@ trigger_phrase:
 ## Enforcement
 
 - `biome:useSortedClasses` — Tailwind class ordering, auto-fixed
+- `biome:plugin .biome-plugins/use-query-centralization.grit` — flags `useQuery` / `useInfiniteQuery` / `useQueries` outside `packages/dashboard/src/hooks/useQueries.ts` and the `use-query-factory.ts` helper. First turn (current): `useMutation` is **not** flagged — inline mutations are common across panels and need a triage pass before the gate folds them in. Second turn (#282 item 5 ratchet): flip on `useMutation` too.
 - `tsc` — TanStack Router auto-generated `routeTree.gen.ts` typings, component prop types
 - `react-doctor` — UX-level regression score (CI gate, see `hard-requirements.md`)
-- review-only — query-hook centralisation in `useQueries.ts`, design-token usage (no arbitrary Tailwind values), `cn()` helper usage, `@/` alias preference
+- review-only — `useMutation` centralisation (until the second-turn ratchet), design-token usage (no arbitrary Tailwind values), `cn()` helper usage, `@/` alias preference
 
 ## Stack
 

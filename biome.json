@@ -149,6 +149,16 @@
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"
       ]
+    },
+    {
+      "includes": [
+        "packages/dashboard/src/**",
+        "!packages/dashboard/src/hooks/useQueries.ts",
+        "!packages/dashboard/src/hooks/use-query-factory.ts"
+      ],
+      "plugins": [
+        ".biome-plugins/use-query-centralization.grit"
+      ]
     }
   ],
   "vcs": {

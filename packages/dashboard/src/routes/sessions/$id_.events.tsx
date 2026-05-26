@@ -1,5 +1,9 @@
 import { errorMessage } from '@helios/core'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQueryClient } from '@tanstack/react-query'
+import {
+  sessionConversationQueryKey,
+  useSessionConversation,
+} from '@/hooks/useQueries'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import type React from 'react'
@@ -10,7 +14,7 @@ import {
   type TimelineMode,
 } from '@/components/panels/sessions/Timeline'
 import { cn } from '@/components/ui/utils'
-import { api, type SessionEvent } from '@/lib/api'
+import type { SessionEvent } from '@/lib/api'
 
 type LiveState = 'connecting' | 'live' | 'idle' | 'off'
 
@@ -39,13 +43,11 @@ function SessionEventsPage(): React.ReactElement {
   } | null>(null)
   const [timelineMode, setTimelineMode] = useState<TimelineMode>('counts')
 
-  const queryKey = useMemo(() => ['session-conversation', id], [id])
-  const { data, isLoading, error } = useQuery({
-    queryKey,
-    queryFn: () =>
-      api.sessionConversation(id, { limit: SESSION_CONVERSATION_LIMIT }),
-    staleTime: 30_000,
-  })
+  const { data, isLoading, error } = useSessionConversation(
+    id,
+    SESSION_CONVERSATION_LIMIT,
+  )
+  const queryKey = sessionConversationQueryKey(id, SESSION_CONVERSATION_LIMIT)
 
   useEffect(() => {
     if (!data) return

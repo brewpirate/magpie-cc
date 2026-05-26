@@ -738,3 +738,105 @@ export function useImportAccount(): UseMutationResult<
     onSuccess: () => invalidateAccounts(qc),
   })
 }
+
+// ── Session detail hooks ────────────────────────────────────────────────
+//
+// Centralised here per `react-patterns.md` "Data Fetching" rule and
+// enforced by `.biome-plugins/use-query-centralization.grit`. Each
+// hook owns its queryKey shape + staleTime + refetch cadence so the
+// dashboard's cache-key namespace is consistent and refetch policy is
+// auditable from one file.
+
+/**
+ * Stable queryKey for {@link useSessionConversation}. Exported so the
+ * events route can address the same cache entry from its EventSource
+ * stream handler (`queryClient.setQueryData(sessionConversationQueryKey(id, limit), …)`)
+ * without re-declaring the key shape and risking drift.
+ */
+export const sessionConversationQueryKey = (
+  id: string,
+  limit: number,
+): ReadonlyArray<string | number> => ['session-conversation', id, limit]
+
+export const useSessionConversation = (
+  id: string,
+  limit: number,
+): UseQueryResult<Awaited<ReturnType<typeof api.sessionConversation>>, Error> =>
+  useQuery({
+    queryKey: sessionConversationQueryKey(id, limit),
+    queryFn: () => api.sessionConversation(id, { limit }),
+    staleTime: 30_000,
+  })
+
+export const useSessionSubagents = hookFor({
+  queryKey: 'session-subagents',
+  queryFn: api.sessionSubagents,
+  staleTime: 60_000,
+})
+
+export const useSubagentConversation = (
+  parentSessionId: string,
+  agentId: string,
+  limit: number,
+): UseQueryResult<
+  Awaited<ReturnType<typeof api.subagentConversation>>,
+  Error
+> =>
+  useQuery({
+    queryKey: ['subagent-conversation', parentSessionId, agentId, limit],
+    queryFn: () =>
+      api.subagentConversation(parentSessionId, agentId, { limit }),
+    staleTime: 30_000,
+  })
+
+/**
+ * Session-timeline query for read-only sites (vertical-timeline card,
+ * skills card, diagnostics card). 60s staleTime; no refetch interval.
+ * The actively-monitored chart uses {@link useSessionTimelineLive}
+ * instead, which polls every 30s.
+ */
+export const useSessionTimeline = hookFor({
+  queryKey: 'session-timeline',
+  queryFn: api.sessionTimeline,
+  staleTime: 60_000,
+})
+
+/**
+ * Session-timeline query for the active SessionTimelineChart. 30s
+ * staleTime + 30s refetchInterval so the chart picks up new tool calls
+ * as the session runs. Read-only sites that don't need the polling
+ * cadence use {@link useSessionTimeline}.
+ */
+export const useSessionTimelineLive = (
+  sessionId: string,
+): UseQueryResult<Awaited<ReturnType<typeof api.sessionTimeline>>, Error> =>
+  useQuery({
+    queryKey: ['session-timeline', sessionId],
+    queryFn: () => api.sessionTimeline(sessionId),
+    staleTime: 30_000,
+    refetchInterval: 30_000,
+  })
+
+// ── Diary hooks ─────────────────────────────────────────────────────────
+
+export const useDiaryEntries = hookFor({
+  queryKey: 'diary-entries',
+  queryFn: api.diaryEntries,
+  staleTime: 30_000,
+})
+
+/**
+ * Diary-entry fetch gated by a non-null date param — the diary route
+ * auto-selects the most recent entry on mount, so `effectiveDate` is
+ * `null` until that selection resolves. `enabled` keeps the query
+ * idle in that gap rather than firing with an empty id.
+ */
+export const useDiaryEntry = (
+  date: string | null,
+): UseQueryResult<Awaited<ReturnType<typeof api.diaryEntry>>, Error> =>
+  useQuery({
+    queryKey: ['diary-entry', date],
+    queryFn: () => api.diaryEntry(date as string),
+    staleTime: 30_000,
+    enabled: date !== null,
+  })

@@ -1,5 +1,4 @@
 import { errorMessage } from '@helios/core'
-import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Check, Pencil, Plus, X } from 'lucide-react'
 import type React from 'react'
@@ -25,10 +24,13 @@ import {
   useDetachTag,
   useLiveSessions,
   useRenameSession,
+  useSessionConversation,
   useSessionDetails,
+  useSessionSubagents,
+  useSubagentConversation,
   useTags,
 } from '@/hooks/useQueries'
-import { api, type Subagent, type Tag } from '@/lib/api'
+import type { Subagent, Tag } from '@/lib/api'
 import { fmtTokens, shortId } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
 
@@ -95,12 +97,7 @@ function SessionDetailPage(): React.ReactElement {
   const { id } = Route.useParams()
   const [openAgent, setOpenAgent] = useState<Subagent | null>(null)
 
-  const queryKey = useMemo(() => ['session-conversation', id], [id])
-  const { data, isLoading, error } = useQuery({
-    queryKey,
-    queryFn: () => api.sessionConversation(id, { limit: 5000 }),
-    staleTime: 30_000,
-  })
+  const { data, isLoading, error } = useSessionConversation(id, 5000)
 
   // Heartbeat-based live signal. SSE moved to the /events sub-route so the
   // overview doesn't open a per-event stream just to render the timeline.
@@ -282,11 +279,8 @@ function SubagentsSection({
   parentSessionId: string
   onOpen: (sa: Subagent) => void
 }): React.ReactElement {
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['session-subagents', parentSessionId],
-    queryFn: () => api.sessionSubagents(parentSessionId),
-    staleTime: 60_000,
-  })
+  const { data, isLoading, isError, error } =
+    useSessionSubagents(parentSessionId)
 
   if (isError)
     return (
@@ -392,14 +386,11 @@ function SubagentDrawer({
   subagent: Subagent
   onClose: () => void
 }): React.ReactElement {
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ['subagent-conversation', parentSessionId, subagent.agent_id],
-    queryFn: () =>
-      api.subagentConversation(parentSessionId, subagent.agent_id, {
-        limit: 5000,
-      }),
-    staleTime: 30_000,
-  })
+  const { data, isLoading, isError, error } = useSubagentConversation(
+    parentSessionId,
+    subagent.agent_id,
+    5000,
+  )
 
   // Esc to close + body-scroll lock
   useEffect(() => {
