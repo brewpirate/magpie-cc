@@ -1,14 +1,21 @@
 /**
  * Full-gate runner — single command that runs every check the
  * codebase requires to consider a change ready. Used as the canonical
- * "am I ready to push?" entry point and as the body of pre-commit.
+ * "am I ready to push?" entry point for developers.
  *
- * **Why this exists.** Before this script, pre-commit and CI each
- * listed every gate as a separate invocation. Adding a new gate
- * (a new scanner, a new lint stage) meant editing pre-commit AND CI
- * AND remembering to teach the team. This script collapses the list
- * to one entry point; future gates slot in via the {@link GATES}
- * array and pick up pre-commit + CI + any other caller for free.
+ * **Current callers.** `bun scripts/gates.ts` is run by developers
+ * directly. Pre-commit and CI still call individual stages today
+ * (CI in particular benefits from the quality + test parallel split,
+ * so wiring gates.ts there would serialize the parallelism). A
+ * future PR may converge pre-commit onto this entry point; CI is
+ * unlikely to, by design.
+ *
+ * **Why this exists.** Adding a new gate (a new scanner, a new lint
+ * stage) previously meant teaching every caller — every developer's
+ * pre-push routine, every contributor's mental checklist. This
+ * script collapses the list to one entry point that developers can
+ * trust to be complete; future gates slot in via the {@link GATES}
+ * array and pick up every developer-side caller for free.
  *
  * **Layering.** `gates.ts` is one level above {@link "./scan"} —
  * `scan.ts` aggregates the detect-*.ts modules; `gates.ts` runs
