@@ -62,11 +62,12 @@ interface DetectorEntry {
  * highest-signal first so a fast bail surfaces the most-common breakage.
  *
  * **What's NOT here:** `detect-orphan-duplicates.ts` is excluded
- * deliberately — it was never wired into pre-commit or CI before this
- * refactor, only run manually for ad-hoc directory-drift audits. Adding
- * it now would be a new gate, which is out of scope for this pure-
- * refactor PR. Wire it in a separate PR if/when the codebase wants the
- * ratchet.
+ * deliberately — it was never wired into pre-commit or CI before,
+ * only run manually for ad-hoc directory-drift audits. Wiring it here
+ * would silently flip a previously opt-in tool into a blocking gate
+ * without an explicit ratchet decision. Add it in a dedicated PR
+ * (with the scope sweep that would accompany any new ratchet), not
+ * as a drive-by include here.
  */
 const DETECTORS: readonly DetectorEntry[] = [
   {

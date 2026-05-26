@@ -296,12 +296,12 @@ function scanFile(filePath: string, content: string): Hit[] {
     ts.ScriptKind.TS,
   )
 
-  const templateShape = isTemplateShapeDir(filePath)
+  const isInTemplateShapeDir = isTemplateShapeDir(filePath)
 
   // Template-shape directories: require a single file-level
   // packageDocumentation block instead of per-export TSDoc. With the
   // file-level doc present, skip the per-export walk entirely.
-  if (templateShape) {
+  if (isInTemplateShapeDir) {
     if (hasFileLevelPackageDoc(sourceFile)) return hits
     hits.push({
       file: filePath,
@@ -349,14 +349,14 @@ async function scan(): Promise<Hit[]> {
   for (const includeGlob of INCLUDE_GLOBS) {
     const glob = new Glob(includeGlob)
     for await (const filePath of glob.scan('.')) {
-      let skip = false
+      let shouldSkip = false
       for (const exclude of EXCLUDE_SUBSTRINGS) {
         if (filePath.includes(exclude)) {
-          skip = true
+          shouldSkip = true
           break
         }
       }
-      if (skip) continue
+      if (shouldSkip) continue
       const content = await Bun.file(filePath).text()
       allHits.push(...scanFile(filePath, content))
     }

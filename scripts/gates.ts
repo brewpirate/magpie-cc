@@ -67,7 +67,7 @@ const GATES: readonly Gate[] = [
   },
   {
     name: 'scan',
-    describe: 'scanner harness (duplication + discipline)',
+    describe: 'scanner harness (duplication + discipline + tsdoc)',
     command: ['bun', 'scripts/scan.ts'],
   },
   {
