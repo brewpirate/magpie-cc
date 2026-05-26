@@ -79,6 +79,11 @@ const postMcpMeasure = createRoute({
   },
 })
 
+/**
+ * HTTP route group for MCP server diagnostics. Surfaces per-server tool
+ * counts, error states, and last-seen timestamps from the `mcp_stats`
+ * table; the dashboard's MCP panel reads from this group.
+ */
 export function mcpRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 

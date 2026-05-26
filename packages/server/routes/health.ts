@@ -102,6 +102,11 @@ const postEmergencyResume = createRoute({
   },
 })
 
+/**
+ * HTTP route group for `/api/health` and `/api/system/health` — readiness
+ * + OTEL-pipeline diagnostics. Read by the dashboard's status strip and
+ * `cc doctor`.
+ */
 export function healthRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 

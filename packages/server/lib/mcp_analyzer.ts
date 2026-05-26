@@ -18,6 +18,11 @@ const ToolAggregateRowSchema = z.object({
   errors: z.number().nullable(),
 })
 
+/**
+ * Aggregate statistics for one MCP server over a range. Computed from the
+ * `mcp_stats` table joined against tool-call latency rows; consumed by the
+ * dashboard MCP panel's per-server card.
+ */
 export interface McpServerStats {
   server: string
   totalCalls: number
@@ -27,6 +32,11 @@ export interface McpServerStats {
   lastSeen: string | null
 }
 
+/**
+ * Aggregate statistics for one MCP tool (server scoped) — latency
+ * percentiles, call counts, error rate. Mirrors {@link McpServerStats}
+ * at the tool granularity for the per-tool drill-down view.
+ */
 export interface McpToolStats {
   tool: string
   callCount: number

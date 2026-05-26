@@ -16,6 +16,12 @@
 import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 
+/**
+ * Strength tier for a session linked from a diary entry. `active-during` is
+ * the strongest (session was running while the diary entry's timeblock was
+ * recorded); `adjacent` is within {@link ADJACENT_WINDOW_SECONDS} of the
+ * block start; `same-day` is the weakest fallback (just shares the date).
+ */
 export type LinkTier = 'active-during' | 'adjacent' | 'same-day'
 
 interface SessionLinkBase {
@@ -27,17 +33,35 @@ interface SessionLinkBase {
   last_event_ts: string | null
 }
 
+/**
+ * Discriminated union representing one session linked from a diary block,
+ * with tier-specific extra fields. `adjacent` carries `delta_seconds` (gap
+ * between block time and session start/end) so the UI can label the link
+ * ("12 min before"); the other tiers don't need a delta.
+ */
 export type SessionLink =
   | (SessionLinkBase & { tier: 'active-during' })
   | (SessionLinkBase & { tier: 'adjacent'; delta_seconds: number })
   | (SessionLinkBase & { tier: 'same-day' })
 
+/**
+ * One `## HH:MM` block parsed out of a daily diary markdown file. `time` is
+ * the heading's literal `HH:MM`; `body` is the markdown content below the
+ * heading; `sessions` is the set of {@link SessionLink}s the linker
+ * attached based on the block's time.
+ */
 export interface DiaryBlock {
   time: string // "HH:MM" as written
   body: string // markdown body of this block (no leading heading line)
   sessions: SessionLink[]
 }
 
+/**
+ * Output of parsing one daily diary markdown file — its preamble (everything
+ * before the first time block) plus the ordered list of {@link DiaryBlock}s.
+ * Consumed by the diary route to render the entry, and by the linker that
+ * attaches sessions to each block.
+ */
 export interface ParsedDiaryEntry {
   /** Content before the first `## HH:MM` heading (typically the `# YYYY-MM-DD` title). */
   preamble: string

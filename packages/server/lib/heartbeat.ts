@@ -7,6 +7,13 @@ const logger = createLogger('heartbeat')
 const DECISION_RE = /^DECISION:\s*(.+)$/
 const INBOX_RE = /^INBOX:\s*(.+)$/
 
+/**
+ * Parses one heartbeat-output line from a running task and dispatches
+ * side effects. `DECISION:` lines surface a human-in-the-loop question
+ * into `ops_decisions`; `INBOX:` lines record an operator-visible message
+ * in `ops_inbox`. Other lines are ignored — the heartbeat protocol is
+ * line-based and additive.
+ */
 export function processHeartbeatLine(
   db: SqliteAdapter,
   sessionId: string,

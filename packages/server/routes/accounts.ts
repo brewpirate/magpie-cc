@@ -303,6 +303,11 @@ function formatRateLimitTier(raw: string): string {
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
+/**
+ * HTTP route group for the Claude Code account / login state. Reads
+ * the on-disk OAuth credential file and surfaces the current identity
+ * + account switcher to the dashboard sidebar.
+ */
 export function accountsRouter(): OpenAPIHono {
   const app = new OpenAPIHono()
 

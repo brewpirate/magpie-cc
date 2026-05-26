@@ -769,6 +769,12 @@ const deleteSessionTag = createRoute({
   },
 })
 
+/**
+ * HTTP route group for `/api/sessions` — list / detail / conversation
+ * streaming / subagent / lineage endpoints. The largest router in the
+ * codebase; mounted AFTER observabilityRouter so its `:id` catch-all
+ * doesn't shadow `/sessions/cost-by-outcome` etc.
+ */
 export function sessionsRouter(
   db: SqliteAdapter,
   dispatcher: Dispatcher,

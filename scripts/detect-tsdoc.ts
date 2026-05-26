@@ -81,10 +81,10 @@ import * as ts from 'typescript'
 
 const INCLUDE_GLOBS = [
   'packages/core/src/**/*.ts',
-  // Widened in the final commit of this PR after the sweep clears
-  // the 178 fires currently outstanding in server + dashboard.
-  // Keeping core-only here so the intermediate sweep commits don't
-  // each have to satisfy the full gate.
+  'packages/server/**/*.ts',
+  'packages/zqlite/src/**/*.ts',
+  // Dashboard added in the next commit of this PR after the
+  // remaining 124 fires there are swept.
 ]
 const EXCLUDE_SUBSTRINGS = [
   'node_modules',

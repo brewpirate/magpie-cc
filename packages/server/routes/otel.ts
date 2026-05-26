@@ -70,6 +70,11 @@ function persistIngest(opts: {
   })
 }
 
+/**
+ * OTLP ingest router mounted under `/v1/*` (outside the `/api` namespace
+ * because Claude Code's exporter POSTs there directly). Persists log + metric
+ * batches into the database via `lib/otlp.ts`.
+ */
 export function otelRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 

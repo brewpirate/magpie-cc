@@ -201,6 +201,11 @@ const deleteTask = createRoute({
   },
 })
 
+/**
+ * HTTP route group for the Mission Control task queue — listing, creating,
+ * canceling, and emergency-stopping running tasks. Backed by `ops_tasks`;
+ * dispatcher injection drives spawn/stop side effects on writes.
+ */
 export function tasksRouter(
   db: SqliteAdapter,
   dispatcher: Dispatcher,

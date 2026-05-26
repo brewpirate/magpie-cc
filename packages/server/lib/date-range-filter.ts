@@ -6,7 +6,16 @@
 
 import { z } from '@hono/zod-openapi'
 
+/**
+ * Range preset accepted by every date-filtered route. `'all'` disables
+ * the date predicate entirely (resolves to a no-op `1=1` clause).
+ */
 export type RangePreset = 'today' | '24h' | '7d' | '30d' | 'all'
+
+/**
+ * Bucket granularity for time-series queries. Hourly for windows ≤7d
+ * (capped by {@link HOURLY_MAX_SECONDS}); daily for wider windows.
+ */
 export type Bucket = 'hour' | 'day'
 
 const HOUR_SECONDS = 3600
@@ -144,6 +153,11 @@ function computePresetFrom(
   }
 }
 
+/**
+ * Options for {@link buildDateFilter}. `column` is the SQL column name to
+ * filter on (literal-trusted, not user input); `range` is the resolved
+ * descriptor from {@link parseRangeQuery}.
+ */
 export interface BuildDateFilterOpts {
   column: string
   range: ResolvedRange
@@ -177,6 +191,10 @@ export function buildDateFilter(opts: BuildDateFilterOpts): {
   }
 }
 
+/**
+ * Options for {@link bucketExpr}. `column` is the column-text to wrap in
+ * the bucket expression; `bucket` selects hour vs day granularity.
+ */
 export interface BucketExprOpts {
   column: string
   bucket: Bucket
@@ -205,6 +223,14 @@ export function bucketExpr(opts: BucketExprOpts): string {
  */
 export type Range = 'today' | '24h' | '7d' | '30d'
 
+/**
+ * Returns a fully-baked SQL WHERE-clause snippet for a calendar-day range
+ * filter on `column`. Unlike {@link buildDateFilter}, this form embeds the
+ * cutoff directly in SQL (via `DATE('now', '-N days', 'localtime')`) so the
+ * comparison stays in SQLite's timezone — the same TZ the indexed column
+ * uses. `column` is interpolated literally and must come from a controlled
+ * literal set (never user input).
+ */
 export function dateFilterFor(
   range: Range,
   column: string = 'timestamp',
@@ -250,6 +276,12 @@ export interface RangeCutoff {
   hoursWindow: number | null
 }
 
+/**
+ * Maps a {@link Range} preset to the {@link RangeCutoff} flavour each
+ * `defineQuery` caller should bind. See {@link RangeCutoff} for the full
+ * rationale on why we use integer offsets / hour windows rather than
+ * pre-computed ISO strings (TZ portability with `bun test`).
+ */
 export function rangeCutoffFor(range: Range): RangeCutoff {
   switch (range) {
     case 'today':
@@ -318,6 +350,13 @@ export function localDayString(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
+/**
+ * Options for {@link buildOlderThanFilter}. `column` is the SQL column to
+ * compare (literal-trusted); `olderThanDays` is the retention horizon
+ * (rows whose local-calendar day is before today − (N − 1) days are
+ * matched). Same JS-side cutoff trick as {@link buildDateFilter} — the
+ * bound value is stable for the prepared statement's lifetime.
+ */
 export interface BuildOlderThanFilterOpts {
   column: string
   olderThanDays: number

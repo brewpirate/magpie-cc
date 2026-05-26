@@ -133,6 +133,13 @@ const InsertSkillParamsSchema = z.object({
   last_modified: z.iso.datetime().nullable(),
 })
 
+/**
+ * Walks the global + per-project Claude Code skills directories, parses
+ * each skill's `SKILL.md` frontmatter, and upserts a row into the
+ * `skills` table. Returns the count of skills processed. Called from
+ * the background sync loop so the dashboard's Skills page stays in sync
+ * with on-disk additions without a server restart.
+ */
 export async function syncSkills(db: SqliteAdapter): Promise<number> {
   const home = homedir()
   const sources: Array<{ dir: string; env: string }> = [

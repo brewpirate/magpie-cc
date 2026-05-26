@@ -40,6 +40,13 @@ export interface AppendOtlpDebugDumpOpts {
   now?: Date
 }
 
+/**
+ * Appends a raw OTLP payload to the debug-dump file (under the data dir)
+ * when operator debug mode is enabled via {@link LOG_DEBUG_ENABLED_KEY}.
+ * Used to capture exactly what Claude Code's exporter sent when the
+ * parser drops a record — the debug file lets us replay normalisation
+ * without rebuilding from logs.
+ */
 export function appendOtlpDebugDump(opts: AppendOtlpDebugDumpOpts): void {
   const { db, kind, body, dataDir, now } = opts
   if (!readLogDebugEnabled(db)) return

@@ -47,6 +47,12 @@ export type SessionSort = 'recent' | 'duration_desc' | 'tokens_desc'
  */
 export type SessionsRange = Range | 'all'
 
+/**
+ * Options bag for {@link listSessions}. `range` is required (the route's
+ * range param). All other filters (`source`, `model`, `hasErrors`,
+ * `tagSlugs`, `sort`) are optional — `listSessions` picks the matching
+ * SQL shape based on which are present.
+ */
 export interface ListSessionsOpts {
   db: SqliteAdapter
   range: SessionsRange
@@ -336,6 +342,13 @@ function rangeToDateParams(range: SessionsRange): {
   }
 }
 
+/**
+ * Paginated session list with multi-filter support. Powers the dashboard's
+ * Sessions index page. The shape variations driven by `source` / `model` /
+ * `hasErrors` / `tagSlugs` resolve via a cached `defineQuery` handle per
+ * combination (see `getListSessionsQueries`); the route doesn't reach for
+ * raw `db.prepare`.
+ */
 export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
   const { db, range, page, limit, source, model, hasErrors, tagSlugs, sort } =
     opts

@@ -180,6 +180,11 @@ const parseNl = createRoute({
   },
 })
 
+/**
+ * HTTP route group for cron-driven task schedules. Backed by `ops_schedules`;
+ * `lib/scheduler.ts` polls these rows and materializes tasks via the
+ * dispatcher when their next fire time elapses.
+ */
 export function schedulesRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 

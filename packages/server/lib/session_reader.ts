@@ -27,6 +27,14 @@ const utf8Decoder = new TextDecoder()
 const PathRowSchema = z.object({ path: z.string() })
 const JsonlPathRowSchema = z.object({ jsonl_path: z.string() })
 
+/**
+ * Normalised event row produced by parsing a session JSONL line. Mirrors
+ * the Claude Code wire shape closely enough that downstream consumers
+ * (timeline, conversation pane, sync) can treat one ParsedEvent as one
+ * row regardless of which JSONL version emitted it. Optional fields are
+ * those that may be absent on older session shapes; consumers should
+ * default to null/undefined rather than throwing.
+ */
 export interface ParsedEvent {
   /** Stable identifier from the JSONL line */
   uuid?: string

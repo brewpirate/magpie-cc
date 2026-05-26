@@ -89,6 +89,11 @@ const SkillRowSchema = z.object({
   last_modified: z.iso.datetime().nullable(),
 })
 
+/**
+ * HTTP route group for `/api/skills` — Claude Code skills discovered on
+ * disk under `~/.claude/skills/` (global) and per-project. Powers the
+ * dashboard's Skills page; CRUD-free (the filesystem is the source of truth).
+ */
 export function skillsRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 

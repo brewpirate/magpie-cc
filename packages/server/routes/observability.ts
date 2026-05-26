@@ -460,6 +460,13 @@ const EditMissesSessionRowSchema = z.object({
   failure_count: z.number().int(),
 })
 
+/**
+ * HTTP route group powering the dashboard's observability page — token
+ * usage, cache efficiency, tool latency, sequence/regression panels.
+ * Mounted before sessionsRouter so its specific paths
+ * (e.g. `/sessions/cost-by-outcome`) aren't shadowed by the `/sessions/:id`
+ * catch-all.
+ */
 export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 

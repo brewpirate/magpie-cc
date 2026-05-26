@@ -382,6 +382,12 @@ const LOW_SAMPLE_THRESHOLD = 50
  */
 const TOP_N_PROJECTS = 10
 
+/**
+ * HTTP route group powering the dashboard's Tokens page — timeline, summary,
+ * per-session / per-model / per-tool / per-project breakdowns, cache leverage,
+ * prompt distribution. Backed primarily by `otel_events` for hourly windows
+ * and `sessions` for daily aggregates.
+ */
 export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 

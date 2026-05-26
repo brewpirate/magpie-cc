@@ -133,6 +133,10 @@ const putLoggingConfig = createRoute({
   },
 })
 
+/**
+ * HTTP route group for terminal + TOTP configuration the dashboard owns.
+ * Backed by `system_state`; powers the Config page's editor.
+ */
 export function configRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 

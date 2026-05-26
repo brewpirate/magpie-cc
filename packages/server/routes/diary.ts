@@ -323,6 +323,11 @@ const openInEditor = createRoute({
   },
 })
 
+/**
+ * HTTP route group for diary entries — markdown files stored under
+ * `~/.claude/diary/`. Lists / reads / writes operator notes; the dashboard's
+ * diary page reads from this group exclusively.
+ */
 export function diaryRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
@@ -493,7 +498,12 @@ export function diaryRouter(db: Database): OpenAPIHono {
   return app
 }
 
-// Export internals for tests
+/**
+ * Test-only re-export of file-local helpers. Lets unit tests assert
+ * on path resolution / parsing / spawn behaviour without making these
+ * part of the module's public API. The `_` prefix marks it
+ * not-for-production-consumer use.
+ */
 export const _internals: {
   safeFilePath: typeof safeFilePath
   countEntries: typeof countEntries
