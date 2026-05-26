@@ -36,6 +36,11 @@ const getClaudeStatus = createRoute({
   },
 })
 
+/**
+ * HTTP route group exposing Anthropic's public Claude-status feed (proxied
+ * so the dashboard can render the badge without leaking the upstream URL).
+ * Pure fetch + forward; no DB dependency.
+ */
 export function statusRouter(): OpenAPIHono {
   const app = new OpenAPIHono()
 

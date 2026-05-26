@@ -96,6 +96,7 @@ function ProjectPieTooltip({
   )
 }
 
+/** Tokens-page panel grouping spend by cwd (project). Clicking a project applies a cwd filter to the rest of the page's panels. */
 export function TokensByProject({
   query,
   onSelectCwd,

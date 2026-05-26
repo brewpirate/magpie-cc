@@ -16,15 +16,25 @@ import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 
-// Single decoder reused per parse for byte-range UTF-8 slicing. Uint8Array
-// has no `.toString('utf8', start, end)` (that's Buffer-specific), so
-// `new TextDecoder().decode(bytes.subarray(start, end))` is the replacement
-// for the per-line decode loop in parseChunk.
+/**
+ * Single decoder reused per parse for byte-range UTF-8 slicing. Uint8Array
+ * has no `.toString('utf8', start, end)` (that's Buffer-specific), so
+ * `new TextDecoder().decode(bytes.subarray(start, end))` is the replacement
+ * for the per-line decode loop in parseChunk.
+ */
 const utf8Decoder = new TextDecoder()
 
 const PathRowSchema = z.object({ path: z.string() })
 const JsonlPathRowSchema = z.object({ jsonl_path: z.string() })
 
+/**
+ * Normalised event row produced by parsing a session JSONL line. Mirrors
+ * the Claude Code wire shape closely enough that downstream consumers
+ * (timeline, conversation pane, sync) can treat one ParsedEvent as one
+ * row regardless of which JSONL version emitted it. Optional fields are
+ * those that may be absent on older session shapes; consumers should
+ * default to null/undefined rather than throwing.
+ */
 export interface ParsedEvent {
   /** Stable identifier from the JSONL line */
   uuid?: string

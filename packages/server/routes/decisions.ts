@@ -135,6 +135,11 @@ const dismissDecision = createRoute({
   },
 })
 
+/**
+ * HTTP route group for human-in-the-loop decision requests raised by
+ * running tasks. Backed by `ops_decisions`; injects the answer back into
+ * the dispatcher so the spawned task resumes with the operator's reply.
+ */
 export function decisionsRouter(
   db: SqliteAdapter,
   dispatcher: Dispatcher,

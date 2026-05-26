@@ -23,6 +23,12 @@ function fmtNow(): string {
   })
 }
 
+/**
+ * Modal exposed via global keyboard shortcut to append a quick note to
+ * the current day's diary entry. Writes via the diary API; closes on
+ * submit or Esc. `onSaved` lets the caller invalidate the diary list
+ * cache so the new entry shows immediately.
+ */
 export function QuickCaptureModal({
   open,
   onClose,

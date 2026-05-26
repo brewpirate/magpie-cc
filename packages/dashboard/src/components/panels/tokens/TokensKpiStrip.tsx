@@ -21,6 +21,7 @@ function deltaBadge(
   )
 }
 
+/** Top-of-Tokens-page KPI strip — headline totals (tokens, cost, sessions, prompts) for the selected range. */
 export function TokensKpiStrip({
   query,
 }: {
@@ -39,9 +40,11 @@ export function TokensKpiStrip({
   if (isError) return <PanelError error={error} label="summary" />
   if (!data) return null
 
-  // cache_read_share is the fraction of total_tokens served from cache. NOT a
-  // cost-savings number — cache_read still bills at ~10%, which surfaces in
-  // cost_usd. Label the tile to match.
+  /**
+   * cache_read_share is the fraction of total_tokens served from cache. NOT a
+   * cost-savings number — cache_read still bills at ~10%, which surfaces in
+   * cost_usd. Label the tile to match.
+   */
   const readShare =
     data.cache_read_share != null
       ? `${(data.cache_read_share * 100).toFixed(0)}% from cache`

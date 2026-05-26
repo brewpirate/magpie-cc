@@ -14,6 +14,7 @@ import {
  *  loosest threshold that still excludes purely-walked-away sessions. */
 const MIN_ACTIVITY_TOKENS_PER_HOUR = 500
 
+/** Props for the "longest active session" tile on the main dashboard. Filters out walked-away sessions via {@link MIN_ACTIVITY_TOKENS_PER_HOUR}. */
 export interface LongestSessionTileProps {
   /** Range filter — passed through to the underlying sessions query. */
   range?: '7d' | '30d' | 'all'

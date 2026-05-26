@@ -4,6 +4,7 @@ import type { TokensQuery } from '@/lib/api'
 type Preset = 'today' | '24h' | '7d' | '30d'
 const PRESETS: Preset[] = ['today', '24h', '7d', '30d']
 
+/** Props for {@link WindowControlBar} — owns the range + cwd state externally; `showCwd`/`showCustom` toggle off the extras for pages that don't support them. */
 export interface WindowControlBarProps {
   value: TokensQuery
   onChange: (next: TokensQuery) => void
@@ -18,8 +19,10 @@ const tzName: string =
     ? Intl.DateTimeFormat().resolvedOptions().timeZone
     : 'local'
 
-// Convert ISO → datetime-local input value (YYYY-MM-DDTHH:mm) in the user's
-// local zone. The native input doesn't accept timezone offsets.
+/**
+ * Convert ISO → datetime-local input value (YYYY-MM-DDTHH:mm) in the user's
+ * local zone. The native input doesn't accept timezone offsets.
+ */
 function isoToLocalInput(iso: string): string {
   const date = new Date(iso)
   const pad = (value: number): string => String(value).padStart(2, '0')
@@ -31,6 +34,12 @@ function localInputToIso(local: string): string {
   return new Date(local).toISOString()
 }
 
+/**
+ * Range + cwd-filter control strip shared across every Tokens-page
+ * panel. Renders preset buttons (Today / 24h / 7d / 30d) plus an
+ * optional custom-from/to picker and the current cwd-filter chip.
+ * State is owned by the caller; this component is presentational.
+ */
 export function WindowControlBar({
   value,
   onChange,

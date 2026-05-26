@@ -6,8 +6,10 @@ import { useProjectDetail } from '@/hooks/useQueries'
 import { fmtCost, fmtDuration, fmtTokens, relTime } from '@/lib/format'
 import { effectiveTokensTone, latencyTone } from '@/lib/tone'
 
-// Count-based tone for the error tile — a raw count, not a rate, so it has
-// its own tiny ladder rather than reusing `errorRateTone`.
+/**
+ * Count-based tone for the error tile — a raw count, not a rate, so it has
+ * its own tiny ladder rather than reusing `errorRateTone`.
+ */
 function errorCountTone(count: number): string {
   if (count >= 10) return 'text-status-red'
   if (count >= 1) return 'text-status-amber'

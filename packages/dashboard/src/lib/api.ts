@@ -233,10 +233,12 @@ async function apiFetch<T>(
   return data
 }
 
-// Serialize a TokensQuery to a URL search string. `cwd` is included by default
-// when present and truthy; `omitCwd: true` strips it for endpoints (notably
-// /by-project) that intentionally ignore the cwd filter — keeps the URL
-// honest by not carrying parameters the server discards.
+/**
+ * Serialize a TokensQuery to a URL search string. `cwd` is included by default
+ * when present and truthy; `omitCwd: true` strips it for endpoints (notably
+ * /by-project) that intentionally ignore the cwd filter — keeps the URL
+ * honest by not carrying parameters the server discards.
+ */
 function tokensQs(
   query: TokensQuery,
   opts: { omitCwd?: boolean } = {},
@@ -251,7 +253,12 @@ function tokensQs(
   return searchParams.toString()
 }
 
-// ---- Fetchers ----
+/**
+ * The dashboard's full API client — one method per server endpoint,
+ * each returning a Zod-parsed response. `useQueries.ts` hooks reference
+ * methods here; routes / components never call `fetch` directly.
+ * Adding a new endpoint = adding a method here plus a hook in useQueries.
+ */
 export const api = {
   health: (): Promise<HealthResponse> =>
     apiFetch<HealthResponse>('/api/health'),

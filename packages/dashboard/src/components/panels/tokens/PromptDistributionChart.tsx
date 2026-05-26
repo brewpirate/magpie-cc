@@ -19,8 +19,10 @@ import type { TokensPromptDistributionResponse, TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 import { promptSizeTone } from '@/lib/tone'
 
-// One histogram bin from the prompt-distribution response. Picked off the
-// response schema so any drift surfaces at compile time.
+/**
+ * One histogram bin from the prompt-distribution response. Picked off the
+ * response schema so any drift surfaces at compile time.
+ */
 type HistogramRow = TokensPromptDistributionResponse['histogram'][number]
 
 interface ChartBucket {
@@ -107,6 +109,7 @@ function CustomTooltip({
   )
 }
 
+/** Tokens-page panel histogramming prompt-size distribution. Surfaces "are most prompts small/large" without staring at the timeline. */
 export function PromptDistributionChart({
   query,
 }: {

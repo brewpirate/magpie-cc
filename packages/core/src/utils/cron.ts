@@ -35,6 +35,14 @@ export function parseCron(
   return { minute, hour, dows: daysOfWeek }
 }
 
+/**
+ * Forward-search horizon for {@link nextFireAt} — 8 days expressed as
+ * minutes (8 × 24 × 60). 8 covers any weekly schedule across a single
+ * DST transition or month boundary; beyond that the cron is either
+ * unreachable in normal cadence or malformed. Kept as a literal product
+ * so the 8-day intent is visible at the read site rather than buried in
+ * an opaque 11520.
+ */
 const SEARCH_MINUTES = 8 * 24 * 60
 
 /**

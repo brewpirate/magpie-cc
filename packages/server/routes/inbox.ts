@@ -136,6 +136,12 @@ const deleteMessage = createRoute({
   },
 })
 
+/**
+ * HTTP route group for `/api/inbox` — messages a running task can post for
+ * the operator (questions, status updates) plus the operator's replies.
+ * Backed by `ops_inbox`; injects message events into the dispatcher so the
+ * spawned task picks up replies on its next tick.
+ */
 export function inboxRouter(
   db: SqliteAdapter,
   dispatcher: Dispatcher,

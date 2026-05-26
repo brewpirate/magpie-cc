@@ -16,6 +16,11 @@ import {
   splitCwd,
 } from '@/lib/format'
 
+/**
+ * Command-page card listing currently-active Claude Code sessions
+ * (polls `/api/sessions/live` on a short interval). Links into each
+ * session's detail page for triage.
+ */
 export function LiveSessionsCard(): React.ReactElement {
   const { data, isLoading } = useLiveSessions()
   const sessions = data?.sessions ?? []

@@ -23,6 +23,11 @@ export function relTime(timestamp: string | null): string {
   )
 }
 
+/**
+ * Options for {@link relativeTime}. Tunes the labels emitted for the
+ * null / zero / "just now" / past / future cases so different surfaces
+ * can use the same time-math without sharing the same wording.
+ */
 export interface RelativeTimeOpts {
   /** Label returned when `deltaMs` is null or undefined. Default `'—'`. */
   zeroLabel?: string
@@ -167,6 +172,7 @@ export function fmtMs(ms: number | null | undefined): string {
 
 const MS_PER_SECOND = 1000
 const MS_PER_MINUTE: number = 60 * MS_PER_SECOND
+/** Milliseconds in one hour (60 × 60 × 1000). Exported because several time-math callers prefer named units over literals. */
 export const MS_PER_HOUR: number = 60 * MS_PER_MINUTE
 const MS_PER_DAY: number = 24 * MS_PER_HOUR
 

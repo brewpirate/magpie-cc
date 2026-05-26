@@ -160,6 +160,7 @@ function extractTasks(events: readonly SessionEvent[]): TaskRecord[] {
   )
 }
 
+/** Props for the per-session tasks card on `/sessions/$id` — shows TodoWrite/etc tasks the agent created during this session. */
 export interface TasksCardProps {
   events: readonly SessionEvent[]
 }

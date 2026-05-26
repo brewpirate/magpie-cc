@@ -18,6 +18,11 @@ const ToolAggregateRowSchema = z.object({
   errors: z.number().nullable(),
 })
 
+/**
+ * Aggregate statistics for one MCP server over a range. Computed from the
+ * `mcp_stats` table joined against tool-call latency rows; consumed by the
+ * dashboard MCP panel's per-server card.
+ */
 export interface McpServerStats {
   server: string
   totalCalls: number
@@ -27,6 +32,11 @@ export interface McpServerStats {
   lastSeen: string | null
 }
 
+/**
+ * Aggregate statistics for one MCP tool (server scoped) — latency
+ * percentiles, call counts, error rate. Mirrors {@link McpServerStats}
+ * at the tool granularity for the per-tool drill-down view.
+ */
 export interface McpToolStats {
   tool: string
   callCount: number
@@ -36,13 +46,15 @@ export interface McpToolStats {
   errorRate: number
 }
 
-// Date-range predicates use NULL-guard params instead of dynamic SQL
-// fragments via buildDateFilter — the `ResolvedRange` already exposes
-// `fromIso` / `toIso` as nullable, so we pass them through directly and let
-// the static SQL short-circuit when both are null (the `'all'` preset).
-// This is the same insight that closed Gap #1 (dispatcher-reconcile's
-// `result.changes` use case via UPDATE … RETURNING) — the existing API
-// handles the case without needing an extension.
+/**
+ * Date-range predicates use NULL-guard params instead of dynamic SQL
+ * fragments via buildDateFilter — the `ResolvedRange` already exposes
+ * `fromIso` / `toIso` as nullable, so we pass them through directly and let
+ * the static SQL short-circuit when both are null (the `'all'` preset).
+ * This is the same insight that closed Gap #1 (dispatcher-reconcile's
+ * `result.changes` use case via UPDATE … RETURNING) — the existing API
+ * handles the case without needing an extension.
+ */
 
 const DateRangeParams = z.object({
   from_iso: z.string().nullable(),

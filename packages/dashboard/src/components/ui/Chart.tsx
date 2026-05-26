@@ -9,6 +9,13 @@ const THEMES = { light: '', dark: '.dark' } as const
 const INITIAL_DIMENSION = { width: 320, height: 200 } as const
 type TooltipNameType = number | string
 
+/**
+ * Per-series chart config consumed by the dashboard's recharts panels.
+ * Keys correspond to the dataKey of each series; values carry the
+ * legend label (defaulted from the key), an optional icon, and color
+ * info (CSS var or theme tokens). Shape mirrors shadcn-charts so each
+ * panel passes one object and gets matching legend + tooltip styling.
+ */
 export type ChartConfig = Record<
   string,
   {

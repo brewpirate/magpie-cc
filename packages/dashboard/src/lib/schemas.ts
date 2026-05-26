@@ -234,6 +234,12 @@ export const SessionTimelineSchema = z.object({
 })
 export type SessionTimeline = z.infer<typeof SessionTimelineSchema>
 
+/**
+ * One row of a session's parsed JSONL stream. `.passthrough()` lets the
+ * schema accept unknown fields the server may add — the wire format
+ * evolves faster than the dashboard's typed surface and we'd rather
+ * forward extra metadata to consumers than drop it on parse.
+ */
 export const SessionEventSchema = z
   .object({
     uuid: z.string().optional(),
@@ -409,6 +415,13 @@ export type ClaudeSettingsSshConfig = z.infer<
   typeof ClaudeSettingsSshConfigSchema
 >
 
+/**
+ * Schema for the contents of `~/.claude/settings.json` (the Claude Code
+ * settings file the dashboard's Config page edits). Field-by-field
+ * mirror of Claude Code's accepted top-level keys; uses
+ * `.passthrough()` so the dashboard never drops a setting it doesn't
+ * yet know about during a round-trip read/write.
+ */
 export const ClaudeSettingsSchema = z
   .object({
     // ── General ──────────────────────────────────────────────────
@@ -849,6 +862,12 @@ export const ProjectMemoryItemSchema = z.object({
 })
 export type ProjectMemoryItem = z.infer<typeof ProjectMemoryItemSchema>
 
+/**
+ * Detail-view extension of `ProjectMemoryItemSchema` — adds the full
+ * markdown `body`. Lighter list-view schemas omit the body to keep
+ * the index page payload small; this schema is parsed only on
+ * detail-fetch paths.
+ */
 export const ProjectMemoryDetailSchema = ProjectMemoryItemSchema.extend({
   body: z.string(),
 })

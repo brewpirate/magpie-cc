@@ -54,6 +54,7 @@ function aggregateTools(events: readonly SessionEvent[]): ToolRow[] {
     )
 }
 
+/** Props for the per-session tools card — aggregates tool-call counts + latency from the conversation events. */
 export interface ToolsCardProps {
   events: readonly SessionEvent[]
 }

@@ -132,6 +132,11 @@ const deleteTag = createRoute({
   },
 })
 
+/**
+ * HTTP route group for user-defined tags applied to sessions. CRUD on
+ * `ops_tags` plus the `ops_session_tags` bridge table; powers the
+ * dashboard sidebar's "Tags" section and the per-session tag chips.
+ */
 export function tagsRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 

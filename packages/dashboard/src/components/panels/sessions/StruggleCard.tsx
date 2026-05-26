@@ -27,6 +27,7 @@ export interface StruggleCardProps {
   events: readonly SessionEvent[]
 }
 
+/** Human-readable labels for each {@link StruggleSignalKind}. Centralised here so the card and any future evidence panels render the same wording. */
 export const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
   'duplicate-tool': 'Duplicate tool calls',
   'output-collapse': 'Output-token collapse',
@@ -87,6 +88,12 @@ export function summarizeEvidence(evidence: StruggleEvidence): string {
   return `${evidence.consecutiveTurns} turns < ${OUTPUT_COLLAPSE_TOKEN_THRESHOLD} tokens`
 }
 
+/**
+ * Per-session struggle-detector readout. Runs the engine in
+ * {@link computeStruggleScore} over the session's events and surfaces
+ * the resulting signals + total score. Drives the "is this session
+ * stuck" triage signal on `/sessions/$id`.
+ */
 export function StruggleCard({
   events,
 }: StruggleCardProps): React.ReactElement {

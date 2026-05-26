@@ -9,6 +9,11 @@ const EPOCH_TOLERANCE_SEC = 30
 
 const TotpSecretRowSchema = z.object({ value: z.string().nullable() })
 
+/**
+ * Reads the persisted TOTP shared secret from `system_state`. Returns
+ * `null` when no secret has been set yet — the terminal-WS gate treats
+ * that as "TOTP disabled" and skips the second factor entirely.
+ */
 export function getTotpSecret(db: SqliteAdapter): string | null {
   const findTotpSecret = defineQuery({
     db,
@@ -20,6 +25,11 @@ export function getTotpSecret(db: SqliteAdapter): string | null {
   return row ? row.value : null
 }
 
+/**
+ * Persists the TOTP shared secret to `system_state`. Replaces any
+ * existing secret (only one is supported at a time — multi-secret
+ * rotation is a future concern).
+ */
 export function setTotpSecret(db: SqliteAdapter, secret: string): void {
   const upsertTotpSecret = defineQuery({
     db,
@@ -40,6 +50,10 @@ export function setTotpSecret(db: SqliteAdapter, secret: string): void {
   })
 }
 
+/**
+ * Removes the persisted TOTP secret. Operator-driven "disable TOTP"
+ * action. Subsequent terminal connects skip the second factor.
+ */
 export function clearTotpSecret(db: SqliteAdapter): void {
   const deleteTotpSecret = defineQuery({
     db,
@@ -52,10 +66,22 @@ export function clearTotpSecret(db: SqliteAdapter): void {
   })
 }
 
+/**
+ * Thin wrapper over `otplib.generateSecret` — kept in this module so
+ * `routes/config.ts` doesn't import the otplib surface directly and
+ * future secret-strength tuning lives in one file.
+ */
 export function generateTotpSecret(): string {
   return gen()
 }
 
+/**
+ * Verifies a 6-digit TOTP code against the shared secret with
+ * {@link EPOCH_TOLERANCE_SEC} tolerance on each side (covers device
+ * clock drift up to one 30-s step). Defensive about the otplib v13 vs
+ * older return-shape difference — falls back to `false` on any
+ * structural surprise rather than throwing through the request path.
+ */
 export function verifyTotpCode(secret: string, code: string): boolean {
   if (!/^\d{6}$/.test(code.trim())) return false
   try {
@@ -78,6 +104,11 @@ export function verifyTotpCode(secret: string, code: string): boolean {
   }
 }
 
+/**
+ * Builds the `otpauth://...` URI an authenticator app reads to register
+ * the secret (rendered as a QR code in the Config page). `label` and
+ * `issuer` show up in the operator's authenticator app entry.
+ */
 export function buildAuthUri(
   secret: string,
   label = 'Command Centre',

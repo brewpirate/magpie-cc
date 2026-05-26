@@ -86,6 +86,12 @@ export function getLiveSessions(
   return attachTagsToSessions(db, raw)
 }
 
+/**
+ * Returns the most recent `state` + `current_tool` heartbeat for a session,
+ * or both `null` when no heartbeat exists. Read by the dashboard's per-
+ * session header to show "running tool X" without polling the full
+ * conversation stream.
+ */
 export function getLiveSessionState(
   db: SqliteAdapter,
   sessionId: string,

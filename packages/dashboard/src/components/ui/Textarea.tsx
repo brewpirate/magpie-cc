@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { cn } from './utils'
 
+/** shadcn `Textarea` primitive — vertically-resizable textarea matching {@link Input}'s style tokens. */
 export const Textarea = React.forwardRef<
   HTMLTextAreaElement,
   React.TextareaHTMLAttributes<HTMLTextAreaElement>

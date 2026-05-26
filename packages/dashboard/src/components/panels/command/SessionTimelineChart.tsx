@@ -38,6 +38,7 @@ const RIGHT_MARGIN = 60
 const AXIS_HEIGHT = 24
 const MARKER_ROW_HEIGHT = 14
 
+/** Props for {@link SessionTimelineChart} — owns brush state externally and dispatches both agent-click and event-click events for the wrapping page. */
 export interface SessionTimelineChartProps {
   sessionId: string
   brushedRange?: { start_ms: number; end_ms: number } | null
@@ -47,6 +48,7 @@ export interface SessionTimelineChartProps {
   onSelectEvent?: (event: TimelineEventDetail) => void
 }
 
+/** Payload passed to `onSelectEvent` callbacks — everything the details pane needs to render the clicked event without re-fetching. */
 export interface TimelineEventDetail {
   tool_use_id: string
   tool_name: string
@@ -72,6 +74,12 @@ function toolColor(toolName: string, hasError: boolean): string {
   return TOOL_COLOR[toolName] ?? '#64748b'
 }
 
+/**
+ * Multi-lane timeline of one session's events (main agent, subagents,
+ * skills, errors), with brush-to-zoom + click-to-inspect. Drives the
+ * left-hand panel of `/sessions/$id_/events`; the details pane on the
+ * right hydrates from the `onSelectEvent` callback.
+ */
 export function SessionTimelineChart({
   sessionId,
   brushedRange,

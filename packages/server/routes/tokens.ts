@@ -15,13 +15,15 @@ import { defineQuery, type QueryHandle, type SqliteAdapter } from 'zqlite'
 import { parseRangeQuery, type ResolvedRange } from '../lib/date-range-filter'
 import { CountRowSchema } from '../lib/queries/common'
 
-// Row schemas for the per-endpoint queries. Each is the `result` schema on
-// the corresponding `defineQuery` handle below — defineQuery parses rows
-// at the DB boundary instead of relying on a downstream `.parse()` call.
-//
-// Where the query has multiple SQL shapes (cwd-JOIN vs no-JOIN; sort
-// column variants), per-shape handles share the result schema and differ
-// only in their static SQL.
+/**
+ * Row schemas for the per-endpoint queries. Each is the `result` schema on
+ * the corresponding `defineQuery` handle below — defineQuery parses rows
+ * at the DB boundary instead of relying on a downstream `.parse()` call.
+ *
+ * Where the query has multiple SQL shapes (cwd-JOIN vs no-JOIN; sort
+ * column variants), per-shape handles share the result schema and differ
+ * only in their static SQL.
+ */
 const TimelinePointRowSchema = z.object({
   ts: z.string(),
   input: z.number(),
@@ -38,10 +40,12 @@ const PeakBurnRowSchema = z.object({
 
 const PromptLengthRowSchema = z.object({ n: z.number() })
 
-// SUM over NOT NULL token columns within a GROUP that has rows is non-null;
-// the by-* queries have GROUP BY clauses that exclude empty groups, so we can
-// type these as non-null at the boundary even though SQLite's SUM returns
-// null on truly-empty inputs.
+/**
+ * SUM over NOT NULL token columns within a GROUP that has rows is non-null;
+ * the by-* queries have GROUP BY clauses that exclude empty groups, so we can
+ * type these as non-null at the boundary even though SQLite's SUM returns
+ * null on truly-empty inputs.
+ */
 const ByModelRowSchema = z.object({
   model: z.string(),
   tokens: z.number(),
@@ -86,8 +90,10 @@ const ToolValueRowSchema = z.object({
   v: z.number(),
 })
 
-// Common query schema shared by every endpoint on this router.
-// Flat object (not ZodIntersection) so hono/zod-openapi accepts it as RouteParameter.
+/**
+ * Common query schema shared by every endpoint on this router.
+ * Flat object (not ZodIntersection) so hono/zod-openapi accepts it as RouteParameter.
+ */
 const TokensQuerySchema = z.object({
   range: z.enum(['today', '24h', '7d', '30d']).optional(),
   from: z.iso.datetime().optional(),
@@ -105,8 +111,10 @@ type WindowQuery = Pick<
   'range' | 'from' | 'to'
 >
 
-// Cross-field validation that can't live in the route schema (ZodEffects not
-// accepted by hono/zod-openapi RouteParameter). Call at the top of each handler.
+/**
+ * Cross-field validation that can't live in the route schema (ZodEffects not
+ * accepted by hono/zod-openapi RouteParameter). Call at the top of each handler.
+ */
 function validateWindow(query: WindowQuery): string | null {
   if ((query.from && !query.to) || (query.to && !query.from))
     return 'from and to must be provided together'
@@ -198,9 +206,11 @@ const getByModel = createRoute({
   },
 })
 
-// by-project intentionally does NOT accept ?cwd — filtering by a single cwd
-// would always yield a one-row response, which is useless. The page hides
-// this panel when a cwd filter is active.
+/**
+ * by-project intentionally does NOT accept ?cwd — filtering by a single cwd
+ * would always yield a one-row response, which is useless. The page hides
+ * this panel when a cwd filter is active.
+ */
 const ByProjectQuerySchema = TokensQuerySchema.omit({ cwd: true })
 
 const getByProject = createRoute({
@@ -344,9 +354,11 @@ const getSummary = createRoute({
   },
 })
 
-// Shared param shapes for the date-range queries. Range filtering uses
-// NULL-guard params instead of dynamic SQL fragments — the `'all'` preset
-// passes both nulls and the predicates short-circuit to true.
+/**
+ * Shared param shapes for the date-range queries. Range filtering uses
+ * NULL-guard params instead of dynamic SQL fragments — the `'all'` preset
+ * passes both nulls and the predicates short-circuit to true.
+ */
 const DateRangeParamsSchema = z.object({
   from_iso: z.string().nullable(),
   to_iso: z.string().nullable(),
@@ -358,14 +370,24 @@ const DateRangeWithCwdParamsSchema = DateRangeParamsSchema.extend({
 
 const PEAK_BURN_WINDOW_MIN = 5
 
-// Below this many prompts in the window, percentiles are too noisy to plot
-// confidently — empirically, p95 swings >10% with one new sample at n<50.
+/**
+ * Below this many prompts in the window, percentiles are too noisy to plot
+ * confidently — empirically, p95 swings >10% with one new sample at n<50.
+ */
 const LOW_SAMPLE_THRESHOLD = 50
 
-// Cap by-project response so a long tail of single-touch cwds doesn't
-// overflow the chart. Surplus rows are summed into "other".
+/**
+ * Cap by-project response so a long tail of single-touch cwds doesn't
+ * overflow the chart. Surplus rows are summed into "other".
+ */
 const TOP_N_PROJECTS = 10
 
+/**
+ * HTTP route group powering the dashboard's Tokens page — timeline, summary,
+ * per-session / per-model / per-tool / per-project breakdowns, cache leverage,
+ * prompt distribution. Backed primarily by `otel_events` for hourly windows
+ * and `sessions` for daily aggregates.
+ */
 export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 

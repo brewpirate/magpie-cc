@@ -1,6 +1,11 @@
 import { useState } from 'react'
 import { dashboardTheme } from '@/lib/storage-keys'
 
+/**
+ * Discriminator for the dashboard's color scheme. Persisted in
+ * localStorage via {@link dashboardTheme}; applied to `<html>` as a
+ * `dark` class so Tailwind's `dark:` variants take effect.
+ */
 export type Theme = 'light' | 'dark'
 
 function applyTheme(theme: Theme): void {

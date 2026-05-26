@@ -99,6 +99,7 @@ function computeDiagnostics(opts: ComputeDiagnosticsOpts): DiagnosticCounts {
   }
 }
 
+/** Props for the diagnostics card on `/sessions/$id` — surfaces parse errors, sync drift, and other "this session row may be wrong" signals. */
 export interface SessionDiagnosticsProps {
   sessionId: string
   events: readonly SessionEvent[]

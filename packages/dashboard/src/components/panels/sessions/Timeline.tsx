@@ -157,9 +157,11 @@ interface BrushMarker {
   fraction: number
 }
 
-// Non-global so `.test()` is stateless across calls — a `/g` regex maintains
-// `lastIndex` between invocations and would skip every other match in a
-// session with many slash commands.
+/**
+ * Non-global so `.test()` is stateless across calls — a `/g` regex maintains
+ * `lastIndex` between invocations and would skip every other match in a
+ * session with many slash commands.
+ */
 const COMMAND_NAME_TEST = /<command-name>[^<]+<\/command-name>/u
 
 function eventHasError(content: unknown): boolean {
@@ -335,6 +337,7 @@ function BrushEventMarkers({
   )
 }
 
+/** Props for the per-session events timeline on `/sessions/$id_/events`. */
 export interface TimelineProps {
   sessionId: string
   events: readonly SessionEvent[]

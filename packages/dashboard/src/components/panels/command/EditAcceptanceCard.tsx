@@ -69,6 +69,11 @@ function summariseByTool(rows: EditDecisionsByToolRow[]): PerToolSummary[] {
   )
 }
 
+/**
+ * Command-page card showing the operator's edit-acceptance rate over the
+ * selected range — what percentage of Claude Code's proposed edits the
+ * user accepted vs. rejected. Drives "is the agent on-task" telemetry.
+ */
 export function EditAcceptanceCard({
   range,
 }: {

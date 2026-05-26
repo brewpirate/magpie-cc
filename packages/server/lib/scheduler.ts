@@ -10,6 +10,12 @@ import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
 const logger = createLogger('scheduler')
 
+/**
+ * Walks `ops_schedules` and materializes any schedule whose `next_fire_at`
+ * has elapsed into a `ops_tasks` row. Idempotent — already-materialized
+ * rows skip via the dedup on `(schedule_id, scheduled_for)`. Called on
+ * the background scheduler-tick interval from `index.ts`.
+ */
 export function materializeSchedules(db: SqliteAdapter): void {
   const findDueSchedules = defineQuery({
     db,

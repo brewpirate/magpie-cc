@@ -1,6 +1,12 @@
 import type { ITheme } from '@xterm/xterm'
 
-// Canonical color palettes — sourced from each theme's official spec
+/**
+ * Curated xterm.js color themes available in the dashboard's terminal
+ * page picker. Keyed by user-facing display name (matches what the
+ * Config page's Select renders). Each value is the full xterm `ITheme` —
+ * palettes are sourced from each theme's official spec. Adding a new
+ * theme is one entry; the picker auto-discovers it.
+ */
 export const TERMINAL_THEMES: Record<string, ITheme> = {
   Dashboard: {
     background: '#0a0a0f',
@@ -189,5 +195,8 @@ export const TERMINAL_THEMES: Record<string, ITheme> = {
   },
 }
 
+/** Union of valid theme keys derived from {@link TERMINAL_THEMES}. Adding a theme automatically widens this type. */
 export type ThemeName = keyof typeof TERMINAL_THEMES
+
+/** Default terminal theme applied when no `localStorage` selection exists yet. */
 export const DEFAULT_THEME: ThemeName = 'Dashboard'

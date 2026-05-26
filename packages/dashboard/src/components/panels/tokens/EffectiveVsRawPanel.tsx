@@ -90,6 +90,7 @@ function savingsTone(pct: number): string {
   return ratioTone(pct / 100)
 }
 
+/** Tokens-page panel comparing "raw tokens charged" vs "effective tokens" (raw minus cache reads). Quantifies the prompt-cache savings as concrete tokens, not just a ratio. */
 export function EffectiveVsRawPanel({
   query,
 }: {

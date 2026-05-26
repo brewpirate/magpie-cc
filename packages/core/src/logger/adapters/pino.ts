@@ -1,6 +1,15 @@
 import pino, { type Logger, type LoggerOptions } from 'pino'
 import type { BoundLogger, LoggerAdapter } from '../types'
 
+/**
+ * Thin adapter over a `pino.Logger` that conforms to {@link BoundLogger}.
+ * Exists so the logger interface stays portable — every method just
+ * forwards to the underlying pino call with the project's
+ * fields-first / message-last argument order (see hard-requirements.md
+ * "Logging"). The `child()` method wraps the pino child logger in a new
+ * `PinoBoundLogger` instance so child loggers also conform to the
+ * project-facing interface, not raw pino.
+ */
 class PinoBoundLogger implements BoundLogger {
   constructor(private readonly pinoLogger: Logger) {}
 

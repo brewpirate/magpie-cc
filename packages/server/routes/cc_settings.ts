@@ -171,6 +171,12 @@ const deleteBackup = createRoute({
 
 // ---- Router ----
 
+/**
+ * HTTP route group for `/api/cc-settings` — reads and writes
+ * `~/.claude/settings.json` directly (no DB), with timestamped backups
+ * pruned to {@link MAX_BACKUPS}. Powers the Config page's Claude Code
+ * settings editor.
+ */
 export function ccSettingsRouter(): OpenAPIHono {
   const app = new OpenAPIHono()
 
@@ -270,6 +276,11 @@ export function ccSettingsRouter(): OpenAPIHono {
   return app
 }
 
+/**
+ * Test-only re-export of file-local helpers. Lets unit tests assert on
+ * `pruneBackups` without making it part of the module's public API
+ * surface. The `_` prefix marks it as not-for-production-consumer use.
+ */
 export const _internals: { pruneBackups: typeof pruneBackups } = {
   pruneBackups,
 }

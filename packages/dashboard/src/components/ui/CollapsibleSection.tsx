@@ -14,6 +14,12 @@ interface CollapsibleSectionProps {
   children: React.ReactNode
 }
 
+/**
+ * Section header with a click-to-collapse body. Used inside panels to
+ * group secondary information that the user can hide to reduce density
+ * (e.g. session diagnostics on `/sessions/$id`). State persists per
+ * `id` in localStorage so the user's collapse choice survives reloads.
+ */
 export function CollapsibleSection({
   id,
   title,

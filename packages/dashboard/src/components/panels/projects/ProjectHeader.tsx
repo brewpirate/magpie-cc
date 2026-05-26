@@ -8,8 +8,10 @@ import { useProjectDetail } from '@/hooks/useQueries'
 import { relTime, splitCwd } from '@/lib/format'
 import { ProjectMasterList } from './ProjectMasterList'
 
-// A project counts as "active" when its most recent session activity is
-// within this window — mirrors the stale-session heuristic used elsewhere.
+/**
+ * A project counts as "active" when its most recent session activity is
+ * within this window — mirrors the stale-session heuristic used elsewhere.
+ */
 const ACTIVE_THRESHOLD_MS = 15 * 60 * 1000
 
 type SortKey = 'recent' | 'tokens' | 'cost' | 'errors' | 'sessions'

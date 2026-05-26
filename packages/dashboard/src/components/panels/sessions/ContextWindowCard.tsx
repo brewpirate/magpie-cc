@@ -103,6 +103,13 @@ const LARGE_WINDOW_AUTOCOMPACT_FLOOR = 800_000
 /** Peak threshold above which an autocompact event is consistent with the 200K ceiling. */
 const SMALL_WINDOW_AUTOCOMPACT_FLOOR = 150_000
 
+/**
+ * Detects auto-compact events in a token-total series — a sudden drop
+ * from above {@link SMALL_WINDOW_AUTOCOMPACT_FLOOR} to a much lower value
+ * with no operator-issued `/clear`. Each return entry marks where the
+ * agent's context was rolled up; the card overlays these as vertical
+ * markers so the operator can see when compactions happened.
+ */
 export function findAutocompactDrops(
   series: ReadonlyArray<{ index: number; total: number }>,
 ): AutocompactDrop[] {
@@ -291,6 +298,7 @@ function computeContextStats(
   }
 }
 
+/** Props for the per-session context-window card — chart of token totals over event index with auto-compact + clear markers. */
 export interface ContextWindowCardProps {
   events: readonly SessionEvent[]
   /**

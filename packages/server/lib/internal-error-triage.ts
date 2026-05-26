@@ -8,11 +8,13 @@ const TOP_MCP_LIMIT = 5
 const MS_PER_DAY = 86_400_000
 const PERCENT_TENTHS = 1000
 
-// Replacement order matters: UUID first (otherwise inner digit runs would be
-// caught by the long-digit regex), then timestamps, then hex, then paths,
-// then bare line:col tails, then long digit runs. Each regex is tight enough
-// to avoid clobbering legitimate text — `\b` boundaries on numbers keep short
-// values like HTTP status codes (429, 500) intact for triage.
+/**
+ * Replacement order matters: UUID first (otherwise inner digit runs would be
+ * caught by the long-digit regex), then timestamps, then hex, then paths,
+ * then bare line:col tails, then long digit runs. Each regex is tight enough
+ * to avoid clobbering legitimate text — `\b` boundaries on numbers keep short
+ * values like HTTP status codes (429, 500) intact for triage.
+ */
 const UUID_REGEX =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 const ISO_TIMESTAMP_REGEX = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?/g

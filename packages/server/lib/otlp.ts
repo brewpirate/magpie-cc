@@ -4,8 +4,10 @@ import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
 const logger = createLogger('otlp')
 
-// ---- OTLP/HTTP JSON structure ----
-// attributes is [{key, value: {stringValue | intValue | boolValue | doubleValue}}]
+/**
+ * ---- OTLP/HTTP JSON structure ----
+ * attributes is [{key, value: {stringValue | intValue | boolValue | doubleValue}}]
+ */
 const OtlpAnyValue = z.object({
   stringValue: z.string().optional(),
   intValue: z.union([z.number(), z.string()]).optional(),
@@ -27,6 +29,12 @@ const LogRecord = z.object({
 
 const ScopeLogs = z.object({ logRecords: z.array(LogRecord).default([]) })
 const ResourceLogs = z.object({ scopeLogs: z.array(ScopeLogs).default([]) })
+/**
+ * Top-level Zod schema for an OTLP/HTTP logs payload (the body Claude
+ * Code's exporter POSTs to `/v1/logs`). Mirrors the protobuf shape:
+ * `resourceLogs[].scopeLogs[].logRecords[]`. Used by the otel router to
+ * validate at the seam before persisting via {@link insertLogBatch}.
+ */
 export const OtlpLogsPayload = z.object({
   resourceLogs: z.array(ResourceLogs).default([]),
 })
@@ -51,6 +59,12 @@ const ScopeMetrics = z.object({ metrics: z.array(Metric).default([]) })
 const ResourceMetrics = z.object({
   scopeMetrics: z.array(ScopeMetrics).default([]),
 })
+/**
+ * Top-level Zod schema for an OTLP/HTTP metrics payload (the body Claude
+ * Code's exporter POSTs to `/v1/metrics`). Mirrors the protobuf shape:
+ * `resourceMetrics[].scopeMetrics[].metrics[]`. Used by the otel router
+ * to validate before persisting via {@link insertMetricBatch}.
+ */
 export const OtlpMetricsPayload = z.object({
   resourceMetrics: z.array(ResourceMetrics).default([]),
 })
@@ -238,6 +252,14 @@ const InsertOtelEventParams = z.object({
 })
 type InsertOtelEventRow = z.infer<typeof InsertOtelEventParams>
 
+/**
+ * Persist one OTLP/HTTP logs payload — validates against
+ * {@link OtlpLogsPayload}, normalises the nested resource/scope/log
+ * shape into flat `otel_events` rows, and inserts them in a single
+ * `execWrite` transaction. Returns the row count + any drop reasons
+ * surfaced during normalisation so the otel router can report them
+ * in `/api/system/health`.
+ */
 export function insertLogBatch(
   db: SqliteAdapter,
   payload: unknown,
@@ -459,6 +481,13 @@ const InsertOtelMetricParams = z.object({
   timestamp: z.iso.datetime(),
 })
 
+/**
+ * Persist one OTLP/HTTP metrics payload — validates against
+ * {@link OtlpMetricsPayload}, expands each metric's data points into
+ * one `otel_metrics` row per point, and inserts in a single
+ * `execWrite` transaction. Mirror of {@link insertLogBatch} for the
+ * metrics path.
+ */
 export function insertMetricBatch(
   db: SqliteAdapter,
   payload: unknown,
@@ -598,14 +627,14 @@ export function recordLastOtlpIngest(
   })
 }
 
+const LastOtlpValueRowSchema = z.object({ value: z.string().nullable() })
+
 /**
  * Read the `system_state.last_otlp_ingest` blob and validate it against
  * {@link LastOtlpIngestSchema}. Returns `null` when no batch has been ingested
  * yet or when the stored JSON fails validation (e.g. shape drift across
  * versions).
  */
-const LastOtlpValueRowSchema = z.object({ value: z.string().nullable() })
-
 export function readLastOtlpIngest(db: SqliteAdapter): LastOtlpIngest | null {
   const findLastOtlpIngestRow = defineQuery({
     db,

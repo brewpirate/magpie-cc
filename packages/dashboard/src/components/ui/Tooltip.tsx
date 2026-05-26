@@ -2,9 +2,11 @@ import * as React from 'react'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
 import { cn } from './utils'
 
+/** Radix `Tooltip.Provider` re-export — mount at the app root so child triggers can share delay-group configuration. */
 export const TooltipProvider: typeof TooltipPrimitive.Provider =
   TooltipPrimitive.Provider
 
+/** Styled tooltip bubble — bordered, padded, monospace-xs, with side-aware enter/exit animations. */
 export const TooltipContent = React.forwardRef<
   React.ElementRef<typeof TooltipPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof TooltipPrimitive.Content>

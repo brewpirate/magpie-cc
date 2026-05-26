@@ -329,6 +329,7 @@ function formatItemTime(tsMs: number): string {
   })
 }
 
+/** Props for the vertical timeline card on `/sessions/$id` — top-to-bottom event list scoped to one session. */
 export interface SessionVerticalTimelineProps {
   sessionId: string
   events: readonly SessionEvent[]

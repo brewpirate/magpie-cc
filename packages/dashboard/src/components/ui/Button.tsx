@@ -28,12 +28,24 @@ const buttonVariants = cva(
   },
 )
 
+/**
+ * Props for {@link Button}. Inherits standard button attrs + cva
+ * variant props (`variant`, `size`). `asChild` follows the Radix Slot
+ * pattern — when true, props are forwarded to the single child instead
+ * of rendering a `<button>` (lets a `<Link>` adopt button styling).
+ */
 export interface ButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement>,
     VariantProps<typeof buttonVariants> {
   asChild?: boolean
 }
 
+/**
+ * shadcn-style `Button` primitive with the project's variant set
+ * (primary / secondary / ghost / danger) and size set (sm / md).
+ * Defaults to secondary @ md. Use `asChild` to wrap a non-button
+ * trigger (typically a routing Link) without losing button styling.
+ */
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className, variant, size, asChild = false, ...props }, ref) => {
     const Component = asChild ? Slot : 'button'

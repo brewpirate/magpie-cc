@@ -35,8 +35,10 @@ const LOW_OUTPUT_DENSITY_THRESHOLD = 0.05
 const PAGE_SIZE = 10
 const OUTLIER_COST_MULTIPLIER = 3
 
-// Compact "when" — bare unit, no "ago" suffix (the column header carries the
-// meaning) and no "just now" tier (small deltas render as `'5s'`).
+/**
+ * Compact "when" — bare unit, no "ago" suffix (the column header carries the
+ * meaning) and no "just now" tier (small deltas render as `'5s'`).
+ */
 function fmtWhen(timestamp: string | null): string {
   return relativeTime(
     timestamp ? Date.now() - new Date(timestamp).getTime() : null,
@@ -228,6 +230,7 @@ function SortHeader({
   )
 }
 
+/** Tokens-page table listing top sessions by total tokens for the selected range. Rows link into the session detail page for drill-down. */
 export function TopSessionsTable({
   query,
 }: {

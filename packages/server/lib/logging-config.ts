@@ -1,7 +1,19 @@
 import type { Database } from 'bun:sqlite'
 import { readSystemStateValue } from './system-state'
 
+/**
+ * `system_state` key holding the operator-toggled debug-logging flag.
+ * Stringly-typed `'true'`/`'false'` — the value layer uses
+ * {@link readLogDebugEnabled} to coerce.
+ */
 export const LOG_DEBUG_ENABLED_KEY = 'log_debug_enabled'
+
+/**
+ * `system_state` key holding the configured pino destination file path.
+ * Read once at server startup (pino destinations can't be hot-swapped
+ * after the logger is constructed) — value lookup via
+ * {@link readLogFilePath}.
+ */
 export const LOG_FILE_PATH_KEY = 'log_file_path'
 
 /**

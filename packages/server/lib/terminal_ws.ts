@@ -108,6 +108,12 @@ function spawnSession(sid: string): Session {
   return session
 }
 
+/**
+ * Hono WebSocket handler exporting the terminal protocol — open/close/
+ * message events backed by an in-memory `sessions` map keyed by the
+ * shell session id. Spawned PTYs live across reconnects so the operator
+ * can disconnect / reconnect without losing scrollback or background work.
+ */
 export const terminalWs = {
   open(ws: ServerWebSocket<WSData>): void {
     const sid = ws.data.sid
