@@ -27,95 +27,28 @@
 engine biome(1.0)
 language js(typescript, jsx)
 
+// **PERFORMANCE NOTE.** The two `JsIdentifierBinding()` blocks below
+// each walk every identifier in every file. Optimisations applied:
+//
+//   1. Regex alternations collapsed to a single anchored regex string
+//      per tier instead of `or { r"^x$", r"^y$", ... }`. Modern regex
+//      engines build one DFA from `^(x|y|...)$` and match in one pass;
+//      the `or { ... }` form was evaluating each alternative sequentially
+//      per identifier and was the single biggest hot spot.
+//   2. The single-char tier's exemption regex is anchored once.
+//
+// Same coverage as the previous tiered form. If a name slips that
+// should be flagged, add it to the matching `^(...|...)$` alternation —
+// DO NOT split back into `or { r"...", r"..." }` because that re-introduces
+// per-alternative evaluation cost.
 or {
   JsIdentifierBinding() as $name where {
     $name <: r"^[a-z]$",
-    not $name <: or {
-      r"^i$",
-      r"^j$",
-      r"^k$",
-      r"^_$",
-      r"^z$",
-      r"^e$"
-    },
+    not $name <: r"^(?:i|j|k|_|z|e)$",
     register_diagnostic(span=$name, message="Single-character name — use a descriptive name. Exempt: loop counters i/j/k, underscore, Zod's z, and React event `e`. See naming-and-style.md.", severity="warn")
   },
   JsIdentifierBinding() as $name where {
-    $name <: or {
-      r"^acc$",
-      r"^amt$",
-      r"^arr$",
-      r"^attr$",
-      r"^attrs$",
-      r"^attType$",
-      r"^auth$",
-      r"^btn$",
-      r"^cb$",
-      r"^cfg$",
-      r"^cnt$",
-      r"^conf$",
-      r"^ctx$",
-      r"^cur$",
-      r"^curr$",
-      r"^dest$",
-      r"^df$",
-      r"^dir$",
-      r"^dirs$",
-      r"^dist$",
-      r"^doc$",
-      r"^docs$",
-      r"^dst$",
-      r"^el$",
-      r"^elem$",
-      r"^elems$",
-      r"^ev$",
-      r"^evt$",
-      r"^ext$",
-      r"^exts$",
-      r"^func$",
-      r"^hdr$",
-      r"^idx$",
-      r"^len$",
-      r"^lib$",
-      r"^mod$",
-      r"^msg$",
-      r"^num$",
-      r"^obj$",
-      r"^pkg$",
-      r"^qs$",
-      r"^qty$",
-      r"^req$",
-      r"^res$",
-      r"^ret$",
-      r"^retval$",
-      r"^sep$",
-      r"^sig$",
-      r"^src$",
-      r"^stdDev$",
-      r"^str$",
-      r"^tbl$",
-      r"^temp$",
-      r"^tit$",
-      r"^tmp$",
-      r"^ts$",
-      r"^util$",
-      r"^utils$",
-      r"^val$",
-      r"^vars$",
-      r"^ver$",
-      r"^win$",
-      r"^bx$",
-      r"^cmd$",
-      r"^dec$",
-      r"^dur$",
-      r"^hi$",
-      r"^lo$",
-      r"^mem$",
-      r"^prs$",
-      r"^wf$",
-      r"^sk$",
-      r"^er$"
-    },
+    $name <: r"^(?:acc|amt|arr|attr|attrs|attType|auth|btn|cb|cfg|cnt|conf|ctx|cur|curr|dest|df|dir|dirs|dist|doc|docs|dst|el|elem|elems|ev|evt|ext|exts|func|hdr|idx|len|lib|mod|msg|num|obj|pkg|qs|qty|req|res|ret|retval|sep|sig|src|stdDev|str|tbl|temp|tit|tmp|ts|util|utils|val|vars|ver|win|bx|cmd|dec|dur|hi|lo|mem|prs|wf|sk|er)$",
     register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="error")
   },
   // Advisory tier — generic names where the surrounding AST gives the agent
