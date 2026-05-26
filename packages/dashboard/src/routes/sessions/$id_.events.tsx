@@ -1,6 +1,7 @@
 import { errorMessage } from '@helios/core'
 import { useQueryClient } from '@tanstack/react-query'
 import {
+  SESSION_CONVERSATION_LIMIT,
   sessionConversationQueryKey,
   useSessionConversation,
 } from '@/hooks/useQueries'
@@ -17,8 +18,6 @@ import { cn } from '@/components/ui/utils'
 import type { SessionEvent } from '@/lib/api'
 
 type LiveState = 'connecting' | 'live' | 'idle' | 'off'
-
-const SESSION_CONVERSATION_LIMIT = 5000
 
 export const Route = createFileRoute('/sessions/$id_/events')({
   component: SessionEventsPage,

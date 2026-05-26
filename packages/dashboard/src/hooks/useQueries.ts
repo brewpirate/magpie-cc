@@ -748,6 +748,17 @@ export function useImportAccount(): UseMutationResult<
 // auditable from one file.
 
 /**
+ * Default event-window size for {@link useSessionConversation} and
+ * {@link useSubagentConversation}. The limit is part of the queryKey
+ * (`sessionConversationQueryKey`), so any drift between callers would
+ * produce a different cache entry — silently breaking the shared-cache
+ * property that lets the events route's SSE handler hydrate the overview
+ * page on navigation. Imported by both `/sessions/$id` and
+ * `/sessions/$id_/events` so the constant is structural, not duplicated.
+ */
+export const SESSION_CONVERSATION_LIMIT = 5000
+
+/**
  * Stable queryKey for {@link useSessionConversation}. Exported so the
  * events route can address the same cache entry from its EventSource
  * stream handler (`queryClient.setQueryData(sessionConversationQueryKey(id, limit), …)`)
@@ -758,6 +769,13 @@ export const sessionConversationQueryKey = (
   limit: number,
 ): ReadonlyArray<string | number> => ['session-conversation', id, limit]
 
+/**
+ * Fetches the full event stream for a single session. The `limit`
+ * argument is part of the queryKey, so two callers passing different
+ * limits get two distinct cache entries — pass
+ * {@link SESSION_CONVERSATION_LIMIT} unless you have a reason to diverge.
+ * Companion key-builder: {@link sessionConversationQueryKey}.
+ */
 export const useSessionConversation = (
   id: string,
   limit: number,
@@ -774,20 +792,33 @@ export const useSessionSubagents = hookFor({
   staleTime: 60_000,
 })
 
+/**
+ * Fetches a sub-agent's conversation under a parent session. Uses an
+ * options object per `options-objects.md` (3+ params). The `limit`
+ * argument is part of the queryKey — pass
+ * {@link SESSION_CONVERSATION_LIMIT} to share the cache with peers
+ * unless you intentionally want a separate slice.
+ */
+export interface UseSubagentConversationOpts {
+  parentSessionId: string
+  agentId: string
+  limit: number
+}
+
 export const useSubagentConversation = (
-  parentSessionId: string,
-  agentId: string,
-  limit: number,
+  opts: UseSubagentConversationOpts,
 ): UseQueryResult<
   Awaited<ReturnType<typeof api.subagentConversation>>,
   Error
-> =>
-  useQuery({
+> => {
+  const { parentSessionId, agentId, limit } = opts
+  return useQuery({
     queryKey: ['subagent-conversation', parentSessionId, agentId, limit],
     queryFn: () =>
       api.subagentConversation(parentSessionId, agentId, { limit }),
     staleTime: 30_000,
   })
+}
 
 /**
  * Session-timeline query for read-only sites (vertical-timeline card,

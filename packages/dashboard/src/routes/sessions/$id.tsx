@@ -24,6 +24,7 @@ import {
   useDetachTag,
   useLiveSessions,
   useRenameSession,
+  SESSION_CONVERSATION_LIMIT,
   useSessionConversation,
   useSessionDetails,
   useSessionSubagents,
@@ -97,7 +98,10 @@ function SessionDetailPage(): React.ReactElement {
   const { id } = Route.useParams()
   const [openAgent, setOpenAgent] = useState<Subagent | null>(null)
 
-  const { data, isLoading, error } = useSessionConversation(id, 5000)
+  const { data, isLoading, error } = useSessionConversation(
+    id,
+    SESSION_CONVERSATION_LIMIT,
+  )
 
   // Heartbeat-based live signal. SSE moved to the /events sub-route so the
   // overview doesn't open a per-event stream just to render the timeline.
@@ -386,11 +390,11 @@ function SubagentDrawer({
   subagent: Subagent
   onClose: () => void
 }): React.ReactElement {
-  const { data, isLoading, isError, error } = useSubagentConversation(
+  const { data, isLoading, isError, error } = useSubagentConversation({
     parentSessionId,
-    subagent.agent_id,
-    5000,
-  )
+    agentId: subagent.agent_id,
+    limit: SESSION_CONVERSATION_LIMIT,
+  })
 
   // Esc to close + body-scroll lock
   useEffect(() => {
