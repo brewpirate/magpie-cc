@@ -11,11 +11,15 @@ export type Bucket = 'hour' | 'day'
 
 const HOUR_SECONDS = 3600
 const DAY_SECONDS = 86_400
-// Bucket boundary: hourly for ≤7d, daily for >7d. +60s slack so that
-// "exactly 7d" requests still resolve to hourly (the natural reading of "≤7d").
+/**
+ * Bucket boundary: hourly for ≤7d, daily for >7d. +60s slack so that
+ * "exactly 7d" requests still resolve to hourly (the natural reading of "≤7d").
+ */
 const HOURLY_MAX_SECONDS: number = 7 * DAY_SECONDS + 60
-// Cap custom windows to a year and change. Without this, an attacker (or a
-// curious user) can type from=1970-01-01 and trigger a full table scan.
+/**
+ * Cap custom windows to a year and change. Without this, an attacker (or a
+ * curious user) can type from=1970-01-01 and trigger a full table scan.
+ */
 const MAX_WINDOW_SECONDS: number = 366 * DAY_SECONDS
 
 /**

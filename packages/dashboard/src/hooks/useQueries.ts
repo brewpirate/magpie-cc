@@ -157,8 +157,10 @@ export const useTokensSummary = hookFor({
   staleTime: 60_000,
 })
 
-// Wraps the factory so callers can omit `opts` while preserving the legacy
-// queryKey shape `['tokensSessions', q, opts]` when `opts` is undefined.
+/**
+ * Wraps the factory so callers can omit `opts` while preserving the legacy
+ * queryKey shape `['tokensSessions', q, opts]` when `opts` is undefined.
+ */
 const tokensSessionsQuery = hookFor<
   [
     TokensQuery,
@@ -224,8 +226,10 @@ const mcpQuery = hookFor<[string], Awaited<ReturnType<typeof api.mcp>>>({
 export const useMcp = (range = '7d'): ReturnType<typeof mcpQuery> =>
   mcpQuery(range)
 
-// Hand-written: passes `enabled` to useQuery, which the hookFor factory does
-// not support. Inlining keeps the gate behavior obvious at the call site.
+/**
+ * Hand-written: passes `enabled` to useQuery, which the hookFor factory does
+ * not support. Inlining keeps the gate behavior obvious at the call site.
+ */
 export const useMcpTools = (opts: {
   server: string
   range?: string
@@ -362,8 +366,10 @@ export const useTasks = (
   params?: Record<string, string>,
 ): ReturnType<typeof tasksQuery> => tasksQuery(params)
 
-// Hand-written: gates the query with `enabled: !!id` so it does not fire
-// during route transitions before an id is bound.
+/**
+ * Hand-written: gates the query with `enabled: !!id` so it does not fire
+ * during route transitions before an id is bound.
+ */
 export const useTask = (
   id: string,
 ): UseQueryResult<Awaited<ReturnType<typeof api.task>>, Error> =>
@@ -518,12 +524,14 @@ export const useProjectMemoryAudit = hookFor({
   staleTime: 30_000,
 })
 
-// ── Sessions: rename + tags (issue #113 Phase 2) ─────────────────────────
-//
-// The mutations all invalidate the relevant query keys so list rows, the
-// detail page, and the sidebar's tag list refresh together. Tag-attachment
-// mutations also invalidate `sessions` because the per-row `tags` array is
-// derived server-side.
+/**
+ * ── Sessions: rename + tags (issue #113 Phase 2) ─────────────────────────
+ *
+ * The mutations all invalidate the relevant query keys so list rows, the
+ * detail page, and the sidebar's tag list refresh together. Tag-attachment
+ * mutations also invalidate `sessions` because the per-row `tags` array is
+ * derived server-side.
+ */
 
 export const useTags = hookFor({
   queryKey: 'tags',

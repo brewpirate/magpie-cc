@@ -24,8 +24,10 @@ import { getDb } from '../db'
 import { localDayString } from './daybucket'
 import { CountRowSchema } from './queries/common'
 
-// Reused decoder for byte-range → UTF-8 string conversion. Uint8Array
-// has no `.toString('utf8', start, end)` — that's Buffer-specific.
+/**
+ * Reused decoder for byte-range → UTF-8 string conversion. Uint8Array
+ * has no `.toString('utf8', start, end)` — that's Buffer-specific.
+ */
 const utf8Decoder = new TextDecoder()
 
 const OffsetRowSchema = z.object({
@@ -851,10 +853,12 @@ export function accumulateLines(
   return { toolCalls, parseErrorCount }
 }
 
-// First 8 KB is more than enough to span line 0 in every Claude JSONL we've
-// inspected — the first hook-event line is typically a few KB; reading
-// further wastes IO. If line 0 ever grows beyond this we'll see it in the
-// log message below and bump the constant.
+/**
+ * First 8 KB is more than enough to span line 0 in every Claude JSONL we've
+ * inspected — the first hook-event line is typically a few KB; reading
+ * further wastes IO. If line 0 ever grows beyond this we'll see it in the
+ * log message below and bump the constant.
+ */
 const FORK_BACKFILL_HEAD_BYTES = 8 * 1024
 
 /**

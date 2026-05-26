@@ -233,10 +233,12 @@ async function apiFetch<T>(
   return data
 }
 
-// Serialize a TokensQuery to a URL search string. `cwd` is included by default
-// when present and truthy; `omitCwd: true` strips it for endpoints (notably
-// /by-project) that intentionally ignore the cwd filter — keeps the URL
-// honest by not carrying parameters the server discards.
+/**
+ * Serialize a TokensQuery to a URL search string. `cwd` is included by default
+ * when present and truthy; `omitCwd: true` strips it for endpoints (notably
+ * /by-project) that intentionally ignore the cwd filter — keeps the URL
+ * honest by not carrying parameters the server discards.
+ */
 function tokensQs(
   query: TokensQuery,
   opts: { omitCwd?: boolean } = {},

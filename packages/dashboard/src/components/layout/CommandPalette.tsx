@@ -15,9 +15,11 @@ import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
 const ITEM_CLASS =
   'flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm text-muted-foreground aria-selected:bg-muted aria-selected:text-foreground'
 
-// Match `/sessions/<uuid>` (case-insensitive) — used to detect when the
-// user is currently on a session detail page so the palette can offer
-// context-aware "Rename this session" / "Tag this session" commands.
+/**
+ * Match `/sessions/<uuid>` (case-insensitive) — used to detect when the
+ * user is currently on a session detail page so the palette can offer
+ * context-aware "Rename this session" / "Tag this session" commands.
+ */
 const SESSION_DETAIL_RE =
   /^\/sessions\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i
 

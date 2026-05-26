@@ -343,9 +343,11 @@ const getEditMisses = createRoute({
   },
 })
 
-// All these queries build SQL conditionally (date filter, cwd join, etc) so
-// they keep raw SQL and parse results through Zod row schemas. Not a fit for
-// defineQuery's static-SQL constraint.
+/**
+ * All these queries build SQL conditionally (date filter, cwd join, etc) so
+ * they keep raw SQL and parse results through Zod row schemas. Not a fit for
+ * defineQuery's static-SQL constraint.
+ */
 const FiresRowSchema = z.object({
   hook_name: z.string().nullable(),
   plugin_name: z.string().nullable(),
@@ -360,9 +362,11 @@ const ObsByProjectRowSchema = z.object({
   tool_count: z.number().nullable(),
 })
 
-// session_id from tool_calls JOIN with sessions on session_id is non-null by
-// construction — the JOIN drops orphan rows. Tighten to match the route's
-// response contract.
+/**
+ * session_id from tool_calls JOIN with sessions on session_id is non-null by
+ * construction — the JOIN drops orphan rows. Tighten to match the route's
+ * response contract.
+ */
 const AgentFanoutRowSchema = z.object({
   session_id: z.string(),
   title: z.string().nullable(),

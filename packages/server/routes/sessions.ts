@@ -169,9 +169,11 @@ const logger = createLogger('sessions')
 
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-// agent_id is the hex part of the JSONL filename (`agent-<hex>.jsonl`) — the
-// `agent-` prefix is stripped at ingest in sync_subagents.ts, so the regex
-// matches the bare hex.
+/**
+ * agent_id is the hex part of the JSONL filename (`agent-<hex>.jsonl`) — the
+ * `agent-` prefix is stripped at ingest in sync_subagents.ts, so the regex
+ * matches the bare hex.
+ */
 const AGENT_ID_RE = /^[0-9a-f]{1,64}$/i
 
 /**
@@ -527,8 +529,10 @@ const TimelineEventSchema = z.object({
   error: z.string().nullable(),
 })
 
-// The timeline endpoint only needs a handful of subagent fields; .pick() keeps
-// the schema in sync with SubagentSchema while limiting validation cost.
+/**
+ * The timeline endpoint only needs a handful of subagent fields; .pick() keeps
+ * the schema in sync with SubagentSchema while limiting validation cost.
+ */
 const SubagentSummarySchema = SubagentSchema.pick({
   agent_id: true,
   parent_tool_use_id: true,

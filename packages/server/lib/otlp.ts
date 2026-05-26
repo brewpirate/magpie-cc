@@ -4,8 +4,10 @@ import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
 const logger = createLogger('otlp')
 
-// ---- OTLP/HTTP JSON structure ----
-// attributes is [{key, value: {stringValue | intValue | boolValue | doubleValue}}]
+/**
+ * ---- OTLP/HTTP JSON structure ----
+ * attributes is [{key, value: {stringValue | intValue | boolValue | doubleValue}}]
+ */
 const OtlpAnyValue = z.object({
   stringValue: z.string().optional(),
   intValue: z.union([z.number(), z.string()]).optional(),

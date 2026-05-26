@@ -36,13 +36,15 @@ export interface McpToolStats {
   errorRate: number
 }
 
-// Date-range predicates use NULL-guard params instead of dynamic SQL
-// fragments via buildDateFilter — the `ResolvedRange` already exposes
-// `fromIso` / `toIso` as nullable, so we pass them through directly and let
-// the static SQL short-circuit when both are null (the `'all'` preset).
-// This is the same insight that closed Gap #1 (dispatcher-reconcile's
-// `result.changes` use case via UPDATE … RETURNING) — the existing API
-// handles the case without needing an extension.
+/**
+ * Date-range predicates use NULL-guard params instead of dynamic SQL
+ * fragments via buildDateFilter — the `ResolvedRange` already exposes
+ * `fromIso` / `toIso` as nullable, so we pass them through directly and let
+ * the static SQL short-circuit when both are null (the `'all'` preset).
+ * This is the same insight that closed Gap #1 (dispatcher-reconcile's
+ * `result.changes` use case via UPDATE … RETURNING) — the existing API
+ * handles the case without needing an extension.
+ */
 
 const DateRangeParams = z.object({
   from_iso: z.string().nullable(),

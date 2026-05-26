@@ -66,17 +66,21 @@ import { tasksRouter } from './routes/tasks'
 import { tokensRouter } from './routes/tokens'
 import { triageRouter } from './routes/triage'
 
-// Create logger before opening the DB so any throw out of initSchema (e.g.
-// MissingTableError, ColumnTypeMismatchError, TransactionRollbackError from
-// the zqlite migration helpers) is logged with structured context against
-// the resolved path. The proxy logger picks up the file adapter once the
-// DB is open and we read the configured destination.
+/**
+ * Create logger before opening the DB so any throw out of initSchema (e.g.
+ * MissingTableError, ColumnTypeMismatchError, TransactionRollbackError from
+ * the zqlite migration helpers) is logged with structured context against
+ * the resolved path. The proxy logger picks up the file adapter once the
+ * DB is open and we read the configured destination.
+ */
 const serverLogger = createLogger('server')
 serverLogger.info({ dbPath: config.dbPath }, 'opening database')
 const db = getDb()
 
-// Heartbeat row for the periodic sync loop — written once per tick so
-// system health checks can observe sync-loop liveness without parsing logs.
+/**
+ * Heartbeat row for the periodic sync loop — written once per tick so
+ * system health checks can observe sync-loop liveness without parsing logs.
+ */
 const insertSyncHeartbeat = defineQuery({
   db,
   params: z.object({ created_at: z.iso.datetime() }),
@@ -84,10 +88,12 @@ const insertSyncHeartbeat = defineQuery({
   sql: "INSERT INTO activities (event_type, detail, created_at) VALUES ('sync_loop_heartbeat', '', $created_at)",
 })
 
-// Dashboard `/api/summary` aggregates. Date predicates use SQLite's
-// `'localtime'` modifier so "today" matches the operator's wall clock; for
-// the week query we use UTC `datetime('now', '-7 days')` matching the
-// original behaviour.
+/**
+ * Dashboard `/api/summary` aggregates. Date predicates use SQLite's
+ * `'localtime'` modifier so "today" matches the operator's wall clock; for
+ * the week query we use UTC `datetime('now', '-7 days')` matching the
+ * original behaviour.
+ */
 const findTodaySessionsSummary = defineQuery({
   db,
   params: z.object({}),
@@ -118,8 +124,10 @@ const findWeekSessionsSummary = defineQuery({
         FROM sessions WHERE started_at >= datetime('now','-7 days')`,
 })
 
-// Dispatcher trigger lookup — same shape as routes/tasks.ts's findTaskStatus
-// but local to this module (the routes-level handle isn't exported).
+/**
+ * Dispatcher trigger lookup — same shape as routes/tasks.ts's findTaskStatus
+ * but local to this module (the routes-level handle isn't exported).
+ */
 const findTaskStatusForTrigger = defineQuery({
   db,
   params: z.object({ task_id: z.string() }),
@@ -127,8 +135,10 @@ const findTaskStatusForTrigger = defineQuery({
   sql: 'SELECT status FROM ops_tasks WHERE task_id = $task_id',
 })
 
-// Configure log destination before any request handler runs. The proxy
-// loggers in lib/* will pick up the new adapter on their next call.
+/**
+ * Configure log destination before any request handler runs. The proxy
+ * loggers in lib/* will pick up the new adapter on their next call.
+ */
 const logFilePath = readLogFilePath(db)
 if (logFilePath) {
   let resolvedLogPath = logFilePath
@@ -195,8 +205,10 @@ app.route('/v1', v1)
 const api = new OpenAPIHono()
 // Health (/, /system/health, /system/state)
 api.route('/', healthRouter(db))
-// Observability — must be mounted before sessionsRouter to prevent the sessions
-// /{id} catch-all from intercepting /sessions/cost-by-outcome etc.
+/**
+ * Observability — must be mounted before sessionsRouter to prevent the sessions
+ * /{id} catch-all from intercepting /sessions/cost-by-outcome etc.
+ */
 const obs = observabilityRouter(db)
 api.route('/', obs)
 // Sessions (/sessions/*, summary, sync)

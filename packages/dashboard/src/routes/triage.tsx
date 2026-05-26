@@ -30,8 +30,10 @@ type SortDir = 'asc' | 'desc'
 const VALID_RANGES: Range[] = ['24h', '7d', '30d']
 const ALL_PROJECTS = '__all__'
 
-// Minimum sparkbar width as a percentage of the cell. Sub-1% bars read as
-// "empty" and lose the visual cue that the row has any signal at all.
+/**
+ * Minimum sparkbar width as a percentage of the cell. Sub-1% bars read as
+ * "empty" and lose the visual cue that the row has any signal at all.
+ */
 const MIN_BAR_WIDTH_PERCENT = 4
 
 export const Route = createFileRoute('/triage')({
@@ -78,10 +80,12 @@ type SignalBadgeColor =
   | 'pink'
   | 'lime'
 
-// Chip classes mirror the pill-* rules in app.css so a chip and its matching
-// row pill read as the same colour family. Active state fills the chip; the
-// inactive state keeps the hue but at low intensity so the legend is always
-// visible.
+/**
+ * Chip classes mirror the pill-* rules in app.css so a chip and its matching
+ * row pill read as the same colour family. Active state fills the chip; the
+ * inactive state keeps the hue but at low intensity so the legend is always
+ * visible.
+ */
 const SIGNAL_CHIP_ACTIVE: Record<SignalBadgeColor, string> = {
   red: 'border-status-red/40 bg-status-red/15 text-status-red',
   purple: 'border-status-purple/40 bg-status-purple/15 text-status-purple',

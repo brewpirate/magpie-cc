@@ -18,8 +18,10 @@ const tzName: string =
     ? Intl.DateTimeFormat().resolvedOptions().timeZone
     : 'local'
 
-// Convert ISO → datetime-local input value (YYYY-MM-DDTHH:mm) in the user's
-// local zone. The native input doesn't accept timezone offsets.
+/**
+ * Convert ISO → datetime-local input value (YYYY-MM-DDTHH:mm) in the user's
+ * local zone. The native input doesn't accept timezone offsets.
+ */
 function isoToLocalInput(iso: string): string {
   const date = new Date(iso)
   const pad = (value: number): string => String(value).padStart(2, '0')

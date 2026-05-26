@@ -21,6 +21,7 @@ import { useMemo, useState } from 'react'
 import { cn } from '@/components/ui/utils'
 import { relTime, shortCwd, shortId, shortModel, splitCwd } from '@/lib/format'
 
+/** Formats a session's `started_at` as `MMM D, YYYY` for the header footer band. Returns `—` for null inputs. */
 function formatStartedAt(startedAt: string | null): string {
   if (startedAt === null) return '—'
   const date = new Date(startedAt)
@@ -31,6 +32,7 @@ function formatStartedAt(startedAt: string | null): string {
   })
 }
 
+/** Returns the directory name two levels up from `cwd` (the typical "project group" name like `ai-projects`). Null when the path is too shallow. */
 function parentScopeOf(cwd: string | null): string | null {
   if (cwd === null) return null
   const parts = cwd.split('/').filter(Boolean)

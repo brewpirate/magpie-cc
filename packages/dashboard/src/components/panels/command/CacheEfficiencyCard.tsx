@@ -17,8 +17,10 @@ import { ratioTone } from '@/lib/tone'
 
 type Range = 'today' | '24h' | '7d' | '30d'
 
-// Row type for the spark tooltip — picked off `CacheResponse['daily']`
-// element so any schema drift surfaces at compile time.
+/**
+ * Row type for the spark tooltip — picked off `CacheResponse['daily']`
+ * element so any schema drift surfaces at compile time.
+ */
 type CacheDailyRow = CacheResponse['daily'][number]
 
 const TARGET_HIT_RATE = 0.7

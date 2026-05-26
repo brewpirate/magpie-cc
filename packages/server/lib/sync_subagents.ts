@@ -31,10 +31,12 @@ import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 
-// Single decoder reused per parse for byte-range UTF-8 slicing. Uint8Array
-// has no `.toString('utf8', start, end)` (that's Buffer-specific), so
-// `new TextDecoder().decode(bytes.subarray(start, end))` is the replacement
-// for the per-line decode loop in parseSubagentFile.
+/**
+ * Single decoder reused per parse for byte-range UTF-8 slicing. Uint8Array
+ * has no `.toString('utf8', start, end)` (that's Buffer-specific), so
+ * `new TextDecoder().decode(bytes.subarray(start, end))` is the replacement
+ * for the per-line decode loop in parseSubagentFile.
+ */
 const utf8Decoder = new TextDecoder()
 
 const ExistingMtimeRowSchema = z.object({
@@ -93,9 +95,11 @@ const UpsertSubagentSessionParamsSchema = z.object({
 
 const logger = createLogger('sync-subagents')
 
-// Subagent first-event must fall within this window of a parent Task tool_use
-// to be considered a candidate match. Observed deltas are <10ms in practice;
-// 2s gives a generous margin for clock skew or buffered writes.
+/**
+ * Subagent first-event must fall within this window of a parent Task tool_use
+ * to be considered a candidate match. Observed deltas are <10ms in practice;
+ * 2s gives a generous margin for clock skew or buffered writes.
+ */
 export const SUBAGENT_MATCH_WINDOW_MS = 2000
 // Validate the conventional Claude Code subagent filename shape.
 const AGENT_FILENAME_RE = /^agent-[0-9a-f]+\.jsonl$/i

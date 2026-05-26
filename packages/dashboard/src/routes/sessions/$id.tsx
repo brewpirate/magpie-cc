@@ -259,8 +259,10 @@ function fmtDuration(ms: number | null): string {
   return `${(ms / 3_600_000).toFixed(1)}h`
 }
 
-// Pass-through from each subagent's `.meta.json#agentType`; sync code does not enumerate
-// these keys, so unknown values fall through to neutral styling via agentTypeClass().
+/**
+ * Pass-through from each subagent's `.meta.json#agentType`; sync code does not enumerate
+ * these keys, so unknown values fall through to neutral styling via agentTypeClass().
+ */
 const AGENT_TYPE_COLOR: Record<string, string> = {
   Explore: 'text-status-cyan border-status-cyan/30 bg-status-cyan/5',
   'general-purpose':

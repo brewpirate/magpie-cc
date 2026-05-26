@@ -104,8 +104,10 @@ function envOptional(key: keyof z.infer<typeof EnvSchema>): string | null {
 }
 
 const userHome = homedir()
-// Default mirrors `db.ts`'s historical literal: relative path resolved against
-// `process.cwd()` at read time. Operators set `CC_DB_PATH` for production.
+/**
+ * Default mirrors `db.ts`'s historical literal: relative path resolved against
+ * `process.cwd()` at read time. Operators set `CC_DB_PATH` for production.
+ */
 const defaultDbPath = './data/command-centre.db'
 
 /**

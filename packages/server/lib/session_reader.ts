@@ -16,10 +16,12 @@ import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 
-// Single decoder reused per parse for byte-range UTF-8 slicing. Uint8Array
-// has no `.toString('utf8', start, end)` (that's Buffer-specific), so
-// `new TextDecoder().decode(bytes.subarray(start, end))` is the replacement
-// for the per-line decode loop in parseChunk.
+/**
+ * Single decoder reused per parse for byte-range UTF-8 slicing. Uint8Array
+ * has no `.toString('utf8', start, end)` (that's Buffer-specific), so
+ * `new TextDecoder().decode(bytes.subarray(start, end))` is the replacement
+ * for the per-line decode loop in parseChunk.
+ */
 const utf8Decoder = new TextDecoder()
 
 const PathRowSchema = z.object({ path: z.string() })
