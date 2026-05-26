@@ -39,10 +39,10 @@ const SessionGateRowSchema = z.object({
 })
 
 /**
- * Row shape for the `SELECT 1 AS x` sentinel checks the backfill helpers
- * use to decide whether they have work to do for a given session.
+ * Row shape for the `SELECT 1 AS exists_row` sentinel checks the backfill
+ * helpers use to decide whether they have work to do for a given session.
  */
-const SentinelGateRowSchema = z.object({ x: z.number().int() })
+const SentinelGateRowSchema = z.object({ exists_row: z.number().int() })
 
 const SessionIdParamsSchema = z.object({ session_id: z.string() })
 
@@ -241,7 +241,7 @@ function buildSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
       db,
       params: SessionIdParamsSchema,
       result: SentinelGateRowSchema,
-      sql: 'SELECT 1 AS x FROM sessions WHERE session_id = $session_id AND forked_from_session_id IS NULL',
+      sql: 'SELECT 1 AS exists_row FROM sessions WHERE session_id = $session_id AND forked_from_session_id IS NULL',
     }),
     updateForkLineage: defineQuery({
       db,
@@ -257,7 +257,7 @@ function buildSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
       db,
       params: SessionIdParamsSchema,
       result: SentinelGateRowSchema,
-      sql: `SELECT 1 AS x FROM sessions s
+      sql: `SELECT 1 AS exists_row FROM sessions s
             WHERE s.session_id = $session_id
               AND s.git_branch IS NOT NULL
               AND NOT EXISTS (
@@ -301,7 +301,7 @@ function buildSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
       db,
       params: SessionIdParamsSchema,
       result: SentinelGateRowSchema,
-      sql: 'SELECT 1 AS x FROM sessions WHERE session_id = $session_id AND prs_scanned = 0',
+      sql: 'SELECT 1 AS exists_row FROM sessions WHERE session_id = $session_id AND prs_scanned = 0',
     }),
     upsertSessionPr: defineQuery({
       db,
@@ -322,7 +322,7 @@ function buildSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
       db,
       params: SessionIdParamsSchema,
       result: SentinelGateRowSchema,
-      sql: 'SELECT 1 AS x FROM sessions WHERE session_id = $session_id AND lifecycle_scanned = 0',
+      sql: 'SELECT 1 AS exists_row FROM sessions WHERE session_id = $session_id AND lifecycle_scanned = 0',
     }),
     updateLifecycleCounts: defineQuery({
       db,

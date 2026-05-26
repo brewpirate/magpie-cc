@@ -19,7 +19,10 @@ import { streamSSE } from 'hono/streaming'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
-import { createFindRunningTaskForSession } from '../lib/queries/common'
+import {
+  CountRowSchema,
+  createFindRunningTaskForSession,
+} from '../lib/queries/common'
 import {
   getSessionOutcomes,
   getSessionsByProject,
@@ -99,10 +102,7 @@ const ToolCallRowSchema = z.object({
 })
 
 /** Row shape for the EXISTS check on `sessions.session_id`. */
-const SessionExistsRowSchema = z.object({ x: z.number().int() })
-
-/** Row shape for the ancestor recursive CTE — returns a single COUNT row. */
-const AncestorCountRowSchema = z.object({ n: z.number().int() })
+const SessionExistsRowSchema = z.object({ exists_row: z.number().int() })
 
 /** Row shape for {@link findSessionPrs} — pull request references for a session. */
 const SessionPrRowSchema = z.object({
@@ -883,7 +883,7 @@ export function sessionsRouter(
     db,
     params: z.object({ session_id: z.string() }),
     result: SessionExistsRowSchema,
-    sql: 'SELECT 1 AS x FROM sessions WHERE session_id = $session_id',
+    sql: 'SELECT 1 AS exists_row FROM sessions WHERE session_id = $session_id',
   })
 
   const findSessionPrs = defineQuery({
@@ -903,7 +903,7 @@ export function sessionsRouter(
   const countSessionAncestors = defineQuery({
     db,
     params: z.object({ session_id: z.string() }),
-    result: AncestorCountRowSchema,
+    result: CountRowSchema,
     sql: `WITH RECURSIVE ancestors(session_id, depth) AS (
             SELECT forked_from_session_id, 1
             FROM sessions
