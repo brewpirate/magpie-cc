@@ -218,23 +218,70 @@ export function dateFilterFor(
 }
 
 /**
- * Filter clause for the `token_usage.date` column over the given range.
- * Unlike {@link dateFilterFor}, this compares the column directly against
- * `DATE('now', ...)` because the sync writer already stores it as a
- * localtime day stamp — wrapping it in `DATE(col, 'localtime')` would be
- * redundant and slightly slower at scan time.
+ * SQL-evaluated cutoff knobs for `defineQuery` callers. The range maps to
+ * one of two flavours and the other field is `null`:
+ *
+ * - **`offsetDays`** — count of days to subtract from `'now'` in SQLite.
+ *   Use for ranges that want day-precision (`'today'`, `'7d'`, `'30d'`):
+ *
+ *     `WHERE ($offset_days IS NULL OR DATE(col, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))`
+ *
+ *   `'today'` → `offsetDays = 0`; `>=` is equivalent to `=` because the
+ *   filtered columns can't be future-dated.
+ *
+ * - **`hoursWindow`** — count of hours back from `'now'` (rolling).
+ *   Use for `'24h'`:
+ *
+ *     `WHERE ($hours_window IS NULL OR col >= DATETIME('now', '-' || $hours_window || ' hours'))`
+ *
+ * Both cutoffs are computed inside SQLite (using `'now'` + `'localtime'`)
+ * so the comparison stays in SQLite's timezone — the same zone the
+ * compared columns are evaluated under. A JS-side cutoff (via
+ * `localDayString(new Date())`) would silently break under runtimes that
+ * override `process.env.TZ` independently of the system, notably
+ * `bun test` which pins `TZ=UTC` while SQLite still reads the system TZ.
  */
-export function tokenUsageDateClause(range: Range): string {
+export interface RangeCutoff {
+  offsetDays: number | null
+  hoursWindow: number | null
+}
+
+export function rangeCutoffFor(range: Range): RangeCutoff {
   switch (range) {
     case 'today':
-      return "date = DATE('now', 'localtime')"
+      return { offsetDays: 0, hoursWindow: null }
     case '24h':
-      // token_usage stores date-only; include today and yesterday to cover a rolling 24h window
-      return "date >= DATE('now', '-1 day', 'localtime')"
+      return { offsetDays: null, hoursWindow: 24 }
     case '7d':
-      return "date >= DATE('now', '-6 days', 'localtime')"
+      return { offsetDays: 6, hoursWindow: null }
     case '30d':
-      return "date >= DATE('now', '-29 days', 'localtime')"
+      return { offsetDays: 29, hoursWindow: null }
+  }
+}
+
+/**
+ * Days-offset for the token_usage range presets. Pair with a defineQuery
+ * binding that computes the cutoff inside SQLite:
+ *
+ *   WHERE date >= DATE('now', '-' || $offset_days || ' days', 'localtime')
+ *
+ * Computing the cutoff in SQL keeps the comparison fully inside SQLite's
+ * timezone (which is the server's system TZ). A JS-side cutoff (via
+ * `localDayString(new Date())`) would disagree with SQLite under any
+ * runtime that overrides `process.env.TZ` independently of the system —
+ * notably `bun test`, which pins TZ=UTC for determinism while SQLite
+ * still reads the system zone.
+ */
+export function tokenUsageOffsetDays(range: Range): number {
+  switch (range) {
+    case 'today':
+      return 0
+    case '24h':
+      return 1
+    case '7d':
+      return 6
+    case '30d':
+      return 29
   }
 }
 

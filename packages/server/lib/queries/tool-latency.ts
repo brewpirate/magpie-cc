@@ -1,6 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { z } from 'zod'
-import { dateFilterFor, type Range } from '../daybucket'
+import { defineQuery, type SqliteAdapter } from 'zqlite'
+import { type Range, rangeCutoffFor } from '../daybucket'
 
 const ToolAggregateRowSchema = z.object({
   tool_name: z.string(),
@@ -59,35 +59,114 @@ function percentile(
  * counted. Sorted descending by p95 so callers see the slowest tools first.
  */
 export function getToolLatency(
-  db: Database,
+  db: SqliteAdapter,
   range: Range,
   cwd?: string,
 ): ToolLatencyResult {
-  const filterClause = dateFilterFor(range, 'ts')
-  const cwdJoin = cwd ? 'JOIN sessions s USING (session_id)' : ''
-  const cwdClause = cwd ? 'AND s.cwd = ?' : ''
+  const { offsetDays, hoursWindow } = rangeCutoffFor(range)
 
-  const aggregates = z
-    .array(ToolAggregateRowSchema)
-    .parse(
-      db
-        .prepare(
-          `SELECT tc.tool_name, COUNT(*) AS call_count, MAX(tc.duration_ms) AS max_ms, SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count FROM tool_calls tc ${cwdJoin} WHERE tc.duration_ms IS NOT NULL AND ${filterClause} ${cwdClause} GROUP BY tc.tool_name`,
-        )
-        .all(...(cwd ? [cwd] : [])),
-    )
+  // Aggregate handles split by cwd shape. The JOIN-bearing variant can't be
+  // NULL-guarded — SQLite would still join the table even when `$cwd` is
+  // NULL, materialising the cross-product. A per-shape handle keeps the
+  // join out of the no-filter path.
+  const aggregateNoCwd = defineQuery({
+    db,
+    params: z.object({
+      offset_days: z.number().int().nullable(),
+      hours_window: z.number().int().nullable(),
+    }),
+    result: ToolAggregateRowSchema,
+    sql: `SELECT tc.tool_name,
+                 COUNT(*) AS call_count,
+                 MAX(tc.duration_ms) AS max_ms,
+                 SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count
+          FROM tool_calls tc
+          WHERE tc.duration_ms IS NOT NULL
+            AND ($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+            AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))
+          GROUP BY tc.tool_name`,
+  })
+  const aggregateForCwd = defineQuery({
+    db,
+    params: z.object({
+      offset_days: z.number().int().nullable(),
+      hours_window: z.number().int().nullable(),
+      cwd: z.string(),
+    }),
+    result: ToolAggregateRowSchema,
+    sql: `SELECT tc.tool_name,
+                 COUNT(*) AS call_count,
+                 MAX(tc.duration_ms) AS max_ms,
+                 SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count
+          FROM tool_calls tc
+          JOIN sessions s USING (session_id)
+          WHERE tc.duration_ms IS NOT NULL
+            AND s.cwd = $cwd
+            AND ($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+            AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))
+          GROUP BY tc.tool_name`,
+  })
+  const durationsNoCwd = defineQuery({
+    db,
+    params: z.object({
+      tool_name: z.string(),
+      offset_days: z.number().int().nullable(),
+      hours_window: z.number().int().nullable(),
+    }),
+    result: DurationRowSchema,
+    sql: `SELECT tc.duration_ms FROM tool_calls tc
+          WHERE tc.tool_name = $tool_name
+            AND tc.duration_ms IS NOT NULL
+            AND ($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+            AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))
+          ORDER BY tc.duration_ms`,
+  })
+  const durationsForCwd = defineQuery({
+    db,
+    params: z.object({
+      tool_name: z.string(),
+      offset_days: z.number().int().nullable(),
+      hours_window: z.number().int().nullable(),
+      cwd: z.string(),
+    }),
+    result: DurationRowSchema,
+    sql: `SELECT tc.duration_ms FROM tool_calls tc
+          JOIN sessions s USING (session_id)
+          WHERE tc.tool_name = $tool_name
+            AND tc.duration_ms IS NOT NULL
+            AND s.cwd = $cwd
+            AND ($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+            AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))
+          ORDER BY tc.duration_ms`,
+  })
+
+  const aggregates =
+    cwd !== undefined
+      ? aggregateForCwd.all({
+          offset_days: offsetDays,
+          hours_window: hoursWindow,
+          cwd,
+        })
+      : aggregateNoCwd.all({
+          offset_days: offsetDays,
+          hours_window: hoursWindow,
+        })
 
   const tools: ToolLatencyRow[] = aggregates.map((tool) => {
-    const durations = z
-      .array(DurationRowSchema)
-      .parse(
-        db
-          .prepare(
-            `SELECT tc.duration_ms FROM tool_calls tc ${cwdJoin} WHERE tc.tool_name=? AND tc.duration_ms IS NOT NULL AND ${filterClause} ${cwdClause} ORDER BY tc.duration_ms`,
-          )
-          .all(...(cwd ? [tool.tool_name, cwd] : [tool.tool_name])),
-      )
-      .map((row) => row.duration_ms)
+    const durations = (
+      cwd !== undefined
+        ? durationsForCwd.all({
+            tool_name: tool.tool_name,
+            offset_days: offsetDays,
+            hours_window: hoursWindow,
+            cwd,
+          })
+        : durationsNoCwd.all({
+            tool_name: tool.tool_name,
+            offset_days: offsetDays,
+            hours_window: hoursWindow,
+          })
+    ).map((row) => row.duration_ms)
 
     return {
       tool_name: tool.tool_name,

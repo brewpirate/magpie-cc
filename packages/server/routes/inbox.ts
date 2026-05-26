@@ -1,13 +1,13 @@
-import type { Database } from 'bun:sqlite'
 import {
   ErrorSchema,
   errorMessage,
   InboxMessageSchema,
+  nowIso,
   OkSchema,
+  randomUUIDv7,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { randomUUID } from 'crypto'
-import { defineQuery, execWrite } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import {
   CountRowSchema,
@@ -136,14 +136,62 @@ const deleteMessage = createRoute({
   },
 })
 
-export function inboxRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
+export function inboxRouter(
+  db: SqliteAdapter,
+  dispatcher: Dispatcher,
+): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  // The inbox list query has two shapes (with/without unread filter) and a
-  // synthetic `session_title` column from a LEFT JOIN — the InboxMessageSchema
-  // domain schema is the right boundary check, so we keep raw SQL and parse
-  // through that schema. Two static defineQuery handles instead would mean
-  // duplicating the JOIN.
+  // The inbox list query has two shapes (with/without unread filter). Per the
+  // database-access.md "Dynamic SQL" rule, two static defineQuery handles
+  // (one per shape) replace the previous template-interpolation. The JOIN
+  // duplication is the price of static SQL — kept tight via a shared
+  // `INBOX_LIST_COLUMNS` constant.
+  const INBOX_LIST_COLUMNS = `i.*, s.title AS session_title`
+  const INBOX_LIST_FROM = `FROM ops_inbox i LEFT JOIN sessions s ON s.session_id = i.session_id`
+  const INBOX_LIST_TAIL = `ORDER BY i.read ASC, i.created_at DESC LIMIT 100`
+
+  const listInboxAll = defineQuery({
+    db,
+    params: z.object({}),
+    result: InboxMessageSchema,
+    sql: `SELECT ${INBOX_LIST_COLUMNS} ${INBOX_LIST_FROM} ${INBOX_LIST_TAIL}`,
+  })
+
+  const listInboxUnread = defineQuery({
+    db,
+    params: z.object({}),
+    result: InboxMessageSchema,
+    sql: `SELECT ${INBOX_LIST_COLUMNS} ${INBOX_LIST_FROM} WHERE i.read = 0 ${INBOX_LIST_TAIL}`,
+  })
+
+  const insertInboxMessage = defineQuery({
+    db,
+    params: z.object({
+      message_id: z.string(),
+      session_id: z.string(),
+      body: z.string(),
+      created_at: z.iso.datetime(),
+    }),
+    result: z.object({}),
+    sql: `INSERT INTO ops_inbox (message_id, session_id, body, read, created_at)
+          VALUES ($message_id, $session_id, $body, 0, $created_at)`,
+  })
+
+  const markInboxRead = defineQuery({
+    db,
+    params: z.object({ id: z.string() }),
+    result: z.object({}),
+    sql: 'UPDATE ops_inbox SET read=1 WHERE message_id=$id',
+  })
+
+  const deleteInboxMessage = defineQuery({
+    db,
+    params: z.object({ id: z.string() }),
+    result: z.object({}),
+    sql: 'DELETE FROM ops_inbox WHERE message_id=$id',
+  })
+
   const countUnread = defineQuery({
     db,
     params: z.object({}),
@@ -171,16 +219,8 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
     const { unread } = context.req.valid('query')
     let messages: z.infer<typeof InboxMessageSchema>[]
     try {
-      messages = z.array(InboxMessageSchema).parse(
-        db
-          .prepare(`
-        SELECT i.*, s.title AS session_title
-        FROM ops_inbox i LEFT JOIN sessions s ON s.session_id = i.session_id
-        ${unread === 'true' ? 'WHERE i.read = 0' : ''}
-        ORDER BY i.read ASC, i.created_at DESC LIMIT 100
-      `)
-          .all(),
-      )
+      messages =
+        unread === 'true' ? listInboxUnread.all({}) : listInboxAll.all({})
     } catch (err) {
       return context.json(
         {
@@ -195,11 +235,14 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
 
   app.openapi(createMessage, (context) => {
     const { session_id, body } = context.req.valid('json')
-    const messageId = randomUUID()
+    const messageId = randomUUIDv7()
     execWrite(db, () => {
-      db.prepare(
-        `INSERT INTO ops_inbox (message_id, session_id, body, read, created_at) VALUES (?,?,?,0,?)`,
-      ).run(messageId, session_id, body, new Date().toISOString())
+      insertInboxMessage.run({
+        message_id: messageId,
+        session_id,
+        body,
+        created_at: nowIso(),
+      })
     })
     return context.json({ message_id: messageId }, 201)
   })
@@ -209,7 +252,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
     if (!inboxExists.one({ id }))
       return context.json({ error: 'not found' }, 404)
     execWrite(db, () => {
-      db.prepare(`UPDATE ops_inbox SET read=1 WHERE message_id=?`).run(id)
+      markInboxRead.run({ id })
     })
     return context.json({ ok: true as const }, 200)
   })
@@ -235,7 +278,7 @@ export function inboxRouter(db: Database, dispatcher: Dispatcher): OpenAPIHono {
     if (!inboxExists.one({ id }))
       return context.json({ error: 'not found' }, 404)
     execWrite(db, () => {
-      db.prepare(`DELETE FROM ops_inbox WHERE message_id=?`).run(id)
+      deleteInboxMessage.run({ id })
     })
     return context.json({ ok: true as const }, 200)
   })

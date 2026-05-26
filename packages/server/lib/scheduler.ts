@@ -1,27 +1,70 @@
-import type { Database } from 'bun:sqlite'
-import { createLogger, nextFireAt, OpsScheduleRowSchema } from '@helios/core'
-import { randomUUID } from 'crypto'
+import {
+  createLogger,
+  nextFireAt,
+  nowIso,
+  OpsScheduleRowSchema,
+  randomUUIDv7,
+} from '@helios/core'
 import { z } from 'zod'
-import { execWrite } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
 const logger = createLogger('scheduler')
 
-export function materializeSchedules(db: Database): void {
-  const now = new Date()
-  const nowIso = now.toISOString()
+export function materializeSchedules(db: SqliteAdapter): void {
+  const findDueSchedules = defineQuery({
+    db,
+    params: z.object({ now_iso: z.iso.datetime() }),
+    result: OpsScheduleRowSchema,
+    sql: `
+      SELECT * FROM ops_schedules
+      WHERE enabled = 1
+        AND (next_fire_at IS NULL OR next_fire_at <= $now_iso)
+    `,
+  })
 
-  const due = z.array(OpsScheduleRowSchema).parse(
-    db
-      .prepare(`
-    SELECT * FROM ops_schedules
-    WHERE enabled = 1
-      AND (next_fire_at IS NULL OR next_fire_at <= ?)
-  `)
-      .all(nowIso),
-  )
+  const insertOpsTask = defineQuery({
+    db,
+    params: z.object({
+      task_id: z.string(),
+      title: z.string(),
+      prompt: z.string(),
+      cwd: z.string().nullable(),
+      model: z.string().nullable(),
+      schedule_id: z.string(),
+      created_at: z.iso.datetime(),
+    }),
+    result: z.object({}),
+    sql: `
+      INSERT INTO ops_tasks (task_id, title, prompt, cwd, model, schedule_id, status, created_at)
+      VALUES ($task_id, $title, $prompt, $cwd, $model, $schedule_id, 'pending', $created_at)
+    `,
+  })
+
+  const updateScheduleFireTimes = defineQuery({
+    db,
+    params: z.object({
+      last_fire_at: z.iso.datetime(),
+      next_fire_at: z.iso.datetime().nullable(),
+      schedule_id: z.string(),
+    }),
+    result: z.object({}),
+    sql: `
+      UPDATE ops_schedules
+      SET last_fire_at = $last_fire_at, next_fire_at = $next_fire_at
+      WHERE schedule_id = $schedule_id
+    `,
+  })
+
+  // Capture one timestamp for the whole pass so the `now_iso` predicate the
+  // SELECT runs against matches the `last_fire_at` / `created_at` values we
+  // write back. `now` (Date) is also needed for `nextFireAt(...)` below.
+  const now = new Date()
+  const capturedAt = nowIso()
+
+  const due = findDueSchedules.all({ now_iso: capturedAt })
 
   for (const sched of due) {
-    const taskId = randomUUID()
+    const taskId = randomUUIDv7()
     const next = nextFireAt(sched.cron, now)
 
     logger.info(
@@ -30,24 +73,21 @@ export function materializeSchedules(db: Database): void {
     )
 
     execWrite(db, () => {
-      db.prepare(`
-        INSERT INTO ops_tasks (task_id, title, prompt, cwd, model, schedule_id, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending', ?)
-      `).run(
-        taskId,
-        sched.title,
-        sched.prompt,
-        sched.cwd,
-        sched.model,
-        sched.schedule_id,
-        nowIso,
-      )
+      insertOpsTask.run({
+        task_id: taskId,
+        title: sched.title,
+        prompt: sched.prompt,
+        cwd: sched.cwd,
+        model: sched.model,
+        schedule_id: sched.schedule_id,
+        created_at: capturedAt,
+      })
 
-      db.prepare(`
-        UPDATE ops_schedules
-        SET last_fire_at = ?, next_fire_at = ?
-        WHERE schedule_id = ?
-      `).run(nowIso, next?.toISOString() ?? null, sched.schedule_id)
+      updateScheduleFireTimes.run({
+        last_fire_at: capturedAt,
+        next_fire_at: next?.toISOString() ?? null,
+        schedule_id: sched.schedule_id,
+      })
     })
   }
 }

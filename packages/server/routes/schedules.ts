@@ -1,20 +1,20 @@
-import type { Database } from 'bun:sqlite'
-import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { randomUUID } from 'crypto'
-import { defineQuery, execWrite } from 'zqlite'
-import { config } from '../config'
 import {
   CreateScheduleBody,
   ErrorSchema,
   errorMessage,
   nextFireAt,
+  nowIso,
   OkSchema,
   OpsScheduleRowSchema,
-  parseCron,
   PatchScheduleBody,
+  parseCron,
+  randomUUIDv7,
   ScheduleSchema,
   TaskSchema,
 } from '@helios/core'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { config } from '../config'
 
 const ScheduleIdParam = z.object({ id: z.string() })
 
@@ -180,7 +180,7 @@ const parseNl = createRoute({
   },
 })
 
-export function schedulesRouter(db: Database): OpenAPIHono {
+export function schedulesRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const findScheduleById = defineQuery({
@@ -197,16 +197,89 @@ export function schedulesRouter(db: Database): OpenAPIHono {
     sql: 'SELECT schedule_id FROM ops_schedules WHERE schedule_id = $id',
   })
 
+  const listAllSchedules = defineQuery({
+    db,
+    params: z.object({}),
+    result: ScheduleSchema,
+    sql: 'SELECT * FROM ops_schedules ORDER BY created_at DESC',
+  })
+
+  const InsertScheduleParamsSchema = z.object({
+    schedule_id: z.string(),
+    title: z.string(),
+    cron: z.string(),
+    prompt: z.string(),
+    cwd: z.string().nullable(),
+    model: z.string().nullable(),
+    next_fire_at: z.iso.datetime().nullable(),
+    created_at: z.iso.datetime(),
+  })
+
+  const insertSchedule = defineQuery({
+    db,
+    params: InsertScheduleParamsSchema,
+    result: z.object({}),
+    sql: `INSERT INTO ops_schedules (
+            schedule_id, title, cron, prompt, cwd, model, enabled, next_fire_at, created_at
+          ) VALUES (
+            $schedule_id, $title, $cron, $prompt, $cwd, $model, 1, $next_fire_at, $created_at
+          )`,
+  })
+
+  const UpdateScheduleParamsSchema = z.object({
+    title: z.string(),
+    cron: z.string(),
+    prompt: z.string(),
+    cwd: z.string().nullable(),
+    model: z.string().nullable(),
+    enabled: z.number(),
+    next_fire_at: z.iso.datetime().nullable(),
+    schedule_id: z.string(),
+  })
+
+  const updateSchedule = defineQuery({
+    db,
+    params: UpdateScheduleParamsSchema,
+    result: z.object({}),
+    sql: `UPDATE ops_schedules
+          SET title=$title, cron=$cron, prompt=$prompt, cwd=$cwd, model=$model,
+              enabled=$enabled, next_fire_at=$next_fire_at
+          WHERE schedule_id=$schedule_id`,
+  })
+
+  const cancelPendingTasksForSchedule = defineQuery({
+    db,
+    params: z.object({
+      ended_at: z.iso.datetime(),
+      schedule_id: z.string(),
+    }),
+    result: z.object({}),
+    sql: `UPDATE ops_tasks SET status='cancelled', ended_at=$ended_at
+          WHERE schedule_id=$schedule_id AND status='pending'`,
+  })
+
+  const deleteScheduleRow = defineQuery({
+    db,
+    params: z.object({ schedule_id: z.string() }),
+    result: z.object({}),
+    sql: 'DELETE FROM ops_schedules WHERE schedule_id=$schedule_id',
+  })
+
+  const listScheduleRuns = defineQuery({
+    db,
+    params: z.object({
+      schedule_id: z.string(),
+      limit: z.number().int(),
+    }),
+    result: TaskSchema,
+    sql: `SELECT * FROM ops_tasks WHERE schedule_id=$schedule_id
+          ORDER BY created_at DESC LIMIT $limit`,
+  })
+
   app.openapi(getSchedules, (context) => {
     let schedules: z.infer<typeof ScheduleSchema>[]
     try {
-      schedules = z
-        .array(ScheduleSchema)
-        .parse(
-          db
-            .prepare(`SELECT * FROM ops_schedules ORDER BY created_at DESC`)
-            .all(),
-        )
+      schedules = listAllSchedules.all({})
     } catch (err) {
       return context.json(
         {
@@ -222,30 +295,25 @@ export function schedulesRouter(db: Database): OpenAPIHono {
     const { title, cron, prompt, cwd, model } = context.req.valid('json')
     if (!parseCron(cron))
       return context.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
-    const scheduleId = randomUUID()
-    const now = new Date().toISOString()
-    const next = nextFireAt(cron)?.toISOString() ?? null
+    const scheduleId = randomUUIDv7()
     execWrite(db, () => {
-      db.prepare(
-        `INSERT INTO ops_schedules (schedule_id, title, cron, prompt, cwd, model, enabled, next_fire_at, created_at) VALUES (?,?,?,?,?,?,1,?,?)`,
-      ).run(
-        scheduleId,
+      insertSchedule.run({
+        schedule_id: scheduleId,
         title,
         cron,
         prompt,
-        cwd ?? null,
-        model ?? null,
-        next,
-        now,
-      )
+        cwd: cwd ?? null,
+        model: model ?? null,
+        next_fire_at: nextFireAt(cron)?.toISOString() ?? null,
+        created_at: nowIso(),
+      })
     })
+    // findScheduleById returns the row through OpsScheduleRowSchema, but the
+    // API contract is ScheduleSchema — re-parse so the API boundary catches
+    // any drift between the two shapes (same pattern as the original code).
     let created: z.infer<typeof ScheduleSchema>
     try {
-      created = ScheduleSchema.parse(
-        db
-          .prepare(`SELECT * FROM ops_schedules WHERE schedule_id=?`)
-          .get(scheduleId),
-      )
+      created = ScheduleSchema.parse(findScheduleById.one({ id: scheduleId }))
     } catch (err) {
       return context.json(
         {
@@ -267,24 +335,20 @@ export function schedulesRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
     const newCron = cron ?? existing.cron
     execWrite(db, () => {
-      db.prepare(
-        `UPDATE ops_schedules SET title=?,cron=?,prompt=?,cwd=?,model=?,enabled=?,next_fire_at=? WHERE schedule_id=?`,
-      ).run(
-        title ?? existing.title,
-        newCron,
-        prompt ?? existing.prompt,
-        cwd !== undefined ? cwd : existing.cwd,
-        model !== undefined ? model : existing.model,
-        enabled !== undefined ? Number(enabled) : existing.enabled,
-        nextFireAt(newCron)?.toISOString() ?? null,
-        id,
-      )
+      updateSchedule.run({
+        title: title ?? existing.title,
+        cron: newCron,
+        prompt: prompt ?? existing.prompt,
+        cwd: cwd !== undefined ? cwd : existing.cwd,
+        model: model !== undefined ? model : existing.model,
+        enabled: enabled !== undefined ? Number(enabled) : existing.enabled,
+        next_fire_at: nextFireAt(newCron)?.toISOString() ?? null,
+        schedule_id: id,
+      })
     })
     let updated: z.infer<typeof ScheduleSchema>
     try {
-      updated = ScheduleSchema.parse(
-        db.prepare(`SELECT * FROM ops_schedules WHERE schedule_id=?`).get(id),
-      )
+      updated = ScheduleSchema.parse(findScheduleById.one({ id }))
     } catch (err) {
       return context.json(
         {
@@ -301,10 +365,11 @@ export function schedulesRouter(db: Database): OpenAPIHono {
     if (!scheduleExists.one({ id }))
       return context.json({ error: 'not found' }, 404)
     execWrite(db, () => {
-      db.prepare(
-        `UPDATE ops_tasks SET status='cancelled', ended_at=? WHERE schedule_id=? AND status='pending'`,
-      ).run(new Date().toISOString(), id)
-      db.prepare(`DELETE FROM ops_schedules WHERE schedule_id=?`).run(id)
+      cancelPendingTasksForSchedule.run({
+        ended_at: nowIso(),
+        schedule_id: id,
+      })
+      deleteScheduleRow.run({ schedule_id: id })
     })
     return context.json({ ok: true as const }, 200)
   })
@@ -316,15 +381,7 @@ export function schedulesRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'not found' }, 404)
     let tasks: z.infer<typeof TaskSchema>[]
     try {
-      tasks = z
-        .array(TaskSchema)
-        .parse(
-          db
-            .prepare(
-              `SELECT * FROM ops_tasks WHERE schedule_id=? ORDER BY created_at DESC LIMIT ?`,
-            )
-            .all(id, limit),
-        )
+      tasks = listScheduleRuns.all({ schedule_id: id, limit })
     } catch (err) {
       return context.json(
         {

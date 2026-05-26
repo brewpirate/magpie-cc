@@ -1,6 +1,7 @@
 import {
   computeStruggleScore,
   ErrorSchema,
+  nowIso,
   type SignalLabelJudgment,
   SignalLabelJudgmentSchema,
   type StruggleScore,
@@ -8,8 +9,7 @@ import {
   type StruggleSignalKind,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import type { Database } from 'bun:sqlite'
-import { defineQuery } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import { readSession } from '../lib/session_reader'
 
 /** Row shape for {@link findSignalLabelsForSession}. */
@@ -126,14 +126,6 @@ export function durationHours(
   const end = ended_at ? Date.parse(ended_at) : Date.now()
   if (Number.isNaN(end) || end <= start) return null
   return (end - start) / MS_PER_HOUR
-}
-
-const dateClauseFor: Record<'today' | '24h' | '7d' | '30d' | 'all', string> = {
-  today: "DATE(started_at, 'localtime') = DATE('now', 'localtime')",
-  '24h': "started_at >= DATETIME('now', '-24 hours')",
-  '7d': "started_at >= DATETIME('now', '-7 days')",
-  '30d': "started_at >= DATETIME('now', '-30 days')",
-  all: '1=1',
 }
 
 // ─── Per-fire labeling ──────────────────────────────────────────────────
@@ -262,7 +254,7 @@ interface SignalFireWithLabel {
  * Also exposes per-fire detail at `/sessions/:id/signals` for ground-truth
  * labeling.
  */
-export function triageRouter(db: Database): OpenAPIHono {
+export function triageRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const findSignalLabelsForSession = defineQuery({
@@ -274,20 +266,100 @@ export function triageRouter(db: Database): OpenAPIHono {
           WHERE session_id = $session_id`,
   })
 
+  // One defineQuery handle per range shape — the `WHERE ${dateClause}`
+  // fragment varies across 5 fixed SQL expressions (most reference
+  // SQLite's `DATETIME('now', ...)` which can't be parameterised), so
+  // per-shape handles are the right pattern per database-access.md's
+  // "Dynamic SQL" section. Projection columns and the LIMIT are shared.
+  const SessionListParamsSchema = z.object({ limit: z.number().int() })
+  const SESSION_LIST_COLUMNS = 'session_id, cwd, started_at, ended_at'
+
+  const findRecentSessionsByRange: Record<
+    'today' | '24h' | '7d' | '30d' | 'all',
+    ReturnType<
+      typeof defineQuery<
+        typeof SessionListParamsSchema,
+        typeof SessionRowSchema
+      >
+    >
+  > = {
+    today: defineQuery({
+      db,
+      params: SessionListParamsSchema,
+      result: SessionRowSchema,
+      sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
+            WHERE DATE(started_at, 'localtime') = DATE('now', 'localtime')
+            ORDER BY started_at DESC LIMIT $limit`,
+    }),
+    '24h': defineQuery({
+      db,
+      params: SessionListParamsSchema,
+      result: SessionRowSchema,
+      sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
+            WHERE started_at >= DATETIME('now', '-24 hours')
+            ORDER BY started_at DESC LIMIT $limit`,
+    }),
+    '7d': defineQuery({
+      db,
+      params: SessionListParamsSchema,
+      result: SessionRowSchema,
+      sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
+            WHERE started_at >= DATETIME('now', '-7 days')
+            ORDER BY started_at DESC LIMIT $limit`,
+    }),
+    '30d': defineQuery({
+      db,
+      params: SessionListParamsSchema,
+      result: SessionRowSchema,
+      sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
+            WHERE started_at >= DATETIME('now', '-30 days')
+            ORDER BY started_at DESC LIMIT $limit`,
+    }),
+    all: defineQuery({
+      db,
+      params: SessionListParamsSchema,
+      result: SessionRowSchema,
+      sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
+            ORDER BY started_at DESC LIMIT $limit`,
+    }),
+  }
+
+  const upsertSignalJudgment = defineQuery({
+    db,
+    params: z.object({
+      session_id: z.string(),
+      signal_kind: z.string(),
+      anchor_uuid: z.string(),
+      judgment: z.string(),
+      judged_at: z.iso.datetime(),
+      notes: z.string().nullable(),
+    }),
+    result: z.object({}),
+    sql: `INSERT INTO signal_labels (session_id, signal_kind, anchor_uuid, judgment, judged_at, notes)
+          VALUES ($session_id, $signal_kind, $anchor_uuid, $judgment, $judged_at, $notes)
+          ON CONFLICT(session_id, signal_kind, anchor_uuid) DO UPDATE SET
+            judgment = excluded.judgment,
+            judged_at = excluded.judged_at,
+            notes = excluded.notes`,
+  })
+
+  const deleteSignalJudgmentRow = defineQuery({
+    db,
+    params: z.object({
+      session_id: z.string(),
+      signal_kind: z.string(),
+      anchor_uuid: z.string(),
+    }),
+    result: z.object({}),
+    sql: `DELETE FROM signal_labels
+          WHERE session_id = $session_id
+            AND signal_kind = $signal_kind
+            AND anchor_uuid = $anchor_uuid`,
+  })
+
   app.openapi(getTriageSessions, async (context) => {
     const { range, limit } = context.req.valid('query')
-    const dateClause = dateClauseFor[range]
-
-    const rows = db
-      .prepare(
-        `SELECT session_id, cwd, started_at, ended_at
-         FROM sessions
-         WHERE ${dateClause}
-         ORDER BY started_at DESC
-         LIMIT ?`,
-      )
-      .all(limit)
-    const sessions = z.array(SessionRowSchema).parse(rows)
+    const sessions = findRecentSessionsByRange[range].all({ limit })
 
     const ranked: Array<{
       row: SessionRow
@@ -416,22 +488,17 @@ export function triageRouter(db: Database): OpenAPIHono {
   app.openapi(postSignalJudgment, (context) => {
     const { id } = context.req.valid('param')
     const body = context.req.valid('json')
-    const judgedAt = new Date().toISOString()
-    db.prepare(
-      `INSERT INTO signal_labels (session_id, signal_kind, anchor_uuid, judgment, judged_at, notes)
-       VALUES (?, ?, ?, ?, ?, ?)
-       ON CONFLICT(session_id, signal_kind, anchor_uuid) DO UPDATE SET
-         judgment = excluded.judgment,
-         judged_at = excluded.judged_at,
-         notes = excluded.notes`,
-    ).run(
-      id,
-      body.signal_kind,
-      body.anchor_uuid,
-      body.judgment,
-      judgedAt,
-      body.notes ?? null,
-    )
+    const judgedAt = nowIso()
+    execWrite(db, () => {
+      upsertSignalJudgment.run({
+        session_id: id,
+        signal_kind: body.signal_kind,
+        anchor_uuid: body.anchor_uuid,
+        judgment: body.judgment,
+        judged_at: judgedAt,
+        notes: body.notes ?? null,
+      })
+    })
     return context.json(
       {
         session_id: id,
@@ -448,10 +515,13 @@ export function triageRouter(db: Database): OpenAPIHono {
   app.openapi(deleteSignalJudgment, (context) => {
     const { id } = context.req.valid('param')
     const body = context.req.valid('json')
-    db.prepare(
-      `DELETE FROM signal_labels
-       WHERE session_id = ? AND signal_kind = ? AND anchor_uuid = ?`,
-    ).run(id, body.signal_kind, body.anchor_uuid)
+    execWrite(db, () => {
+      deleteSignalJudgmentRow.run({
+        session_id: id,
+        signal_kind: body.signal_kind,
+        anchor_uuid: body.anchor_uuid,
+      })
+    })
     return context.body(null, 204)
   })
 

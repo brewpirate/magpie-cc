@@ -54,6 +54,8 @@
         "noUselessTypeConstraint": "error",
         "noExcessiveNestedTestSuites": "error",
         "useSimplifiedLogicExpression": "error",
+        "noImplicitCoercions": "error",
+        "noUselessStringConcat": "error",
         "useMaxParams": "error"
       },
       "recommended": true,
@@ -140,11 +142,9 @@
     },
     {
       "includes": [
-        "packages/server/**/*.ts",
-        "!packages/server/db.ts",
-        "!packages/server/migrations/**",
-        "!packages/server/scripts/**",
-        "!packages/server/tests/**"
+        "packages/**/*.ts",
+        "packages/**/*.tsx",
+        "!packages/zqlite/**"
       ],
       "plugins": [
         ".biome-plugins/db-via-zqlite.grit"

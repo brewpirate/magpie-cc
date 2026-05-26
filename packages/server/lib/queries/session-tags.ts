@@ -1,6 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { type Tag, TagSchema } from '@helios/core'
 import { z } from 'zod'
+import { defineQuery, type SqliteAdapter } from 'zqlite'
 
 const SessionTagRowSchema = TagSchema.extend({ session_id: z.string() })
 
@@ -19,23 +19,29 @@ const SessionTagRowSchema = TagSchema.extend({ session_id: z.string() })
  * @param rows - Session rows to decorate; must each have a `session_id` field
  */
 export function attachTagsToSessions<T extends { session_id: string }>(
-  db: Database,
+  db: SqliteAdapter,
   rows: T[],
 ): (T & { tags: Tag[] })[] {
   if (rows.length === 0) return rows as (T & { tags: Tag[] })[]
   const ids = rows.map((row) => row.session_id)
-  const placeholders = ids.map(() => '?').join(',')
-  const tagRows = z.array(SessionTagRowSchema).parse(
-    db
-      .prepare(
-        `SELECT st.session_id, t.tag_id, t.name, t.slug, t.color, t.created_at
-         FROM ops_session_tags st
-         JOIN ops_tags t ON t.tag_id = st.tag_id
-         WHERE st.session_id IN (${placeholders})
-         ORDER BY t.name ASC`,
-      )
-      .all(...ids),
-  )
+  // `json_each($session_ids_json)` expands the JSON-encoded id array inside
+  // the IN clause so the prepared statement stays static regardless of how
+  // many sessions the caller passes. The dashboard always hands us 50-200
+  // ids; the JSON expansion is cheaper than rebuilding the SQL string and
+  // re-preparing on every call.
+  const listTagsForSessions = defineQuery({
+    db,
+    params: z.object({ session_ids_json: z.string() }),
+    result: SessionTagRowSchema,
+    sql: `SELECT st.session_id, t.tag_id, t.name, t.slug, t.color, t.created_at
+          FROM ops_session_tags st
+          JOIN ops_tags t ON t.tag_id = st.tag_id
+          WHERE st.session_id IN (SELECT value FROM json_each($session_ids_json))
+          ORDER BY t.name ASC`,
+  })
+  const tagRows = listTagsForSessions.all({
+    session_ids_json: JSON.stringify(ids),
+  })
   const bySession = new Map<string, Tag[]>()
   for (const tr of tagRows) {
     const { session_id, ...tag } = tr

@@ -1,8 +1,9 @@
-import type { Database } from 'bun:sqlite'
+import { join, resolve } from 'node:path'
 import {
   createLogger,
   errorMessage,
   ForkedFromSchema,
+  nowIso,
   SessionRowSchema,
 } from '@helios/core'
 import {
@@ -11,12 +12,16 @@ import {
   readFileSync,
   statSync,
 } from '@helios/core/fs'
-import { localDayString } from './daybucket'
-import { join, resolve } from 'node:path'
 import { z } from 'zod'
-import { execWrite } from 'zqlite'
+import {
+  defineQuery,
+  execWrite,
+  type QueryHandle,
+  type SqliteAdapter,
+} from 'zqlite'
 import { config } from '../config'
 import { getDb } from '../db'
+import { localDayString } from './daybucket'
 import { CountRowSchema } from './queries/common'
 
 // Reused decoder for byte-range → UTF-8 string conversion. Uint8Array
@@ -32,6 +37,445 @@ const SessionGateRowSchema = z.object({
   ended_at: z.iso.datetime().nullable(),
   last_event_ts: z.iso.datetime().nullable(),
 })
+
+/**
+ * Row shape for the `SELECT 1 AS exists_row` sentinel checks the backfill
+ * helpers use to decide whether they have work to do for a given session.
+ */
+const SentinelGateRowSchema = z.object({ exists_row: z.number().int() })
+
+const SessionIdParamsSchema = z.object({ session_id: z.string() })
+
+const FullPathParamsSchema = z.object({ path: z.string() })
+
+const UpdateForkLineageParamsSchema = z.object({
+  session_id: z.string(),
+  forked_from_session_id: z.string(),
+  forked_from_message_uuid: z.string(),
+})
+
+const UpsertGitBranchParamsSchema = z.object({
+  session_id: z.string(),
+  git_branch: z.string(),
+  first_seen_at: z.string(),
+  last_seen_at: z.string(),
+})
+
+const SetGitBranchActiveParamsSchema = z.object({
+  session_id: z.string(),
+  git_branch: z.string(),
+})
+
+const UpsertSessionPrParamsSchema = z.object({
+  session_id: z.string(),
+  pr_repository: z.string(),
+  pr_number: z.number().int(),
+  pr_url: z.string(),
+  first_seen_at: z.string(),
+})
+
+const UpdateLifecycleCountsParamsSchema = z.object({
+  session_id: z.string(),
+  resume_count: z.number().int(),
+  compact_count: z.number().int(),
+  clear_count: z.number().int(),
+})
+
+/**
+ * 26-column session upsert. Mirrors the original INSERT … ON CONFLICT …
+ * DO UPDATE statement at the main accumulator's write step. Field order
+ * here matches the SQL VALUES clause to keep cross-reference easy when
+ * the schema evolves.
+ */
+const UpsertSessionParamsSchema = z.object({
+  session_id: z.string(),
+  source: z.string(),
+  cwd: z.string().nullable(),
+  git_branch: z.string().nullable(),
+  model: z.string().nullable(),
+  started_at: z.string().nullable(),
+  ended_at: z.string().nullable(),
+  last_event_ts: z.string().nullable(),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  cache_read_tokens: z.number(),
+  cache_create_tokens: z.number(),
+  total_tokens: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number().nullable(),
+  duration_ms: z.number().nullable(),
+  error_count: z.number().int(),
+  rate_limit_hit: z.number().int(),
+  stop_reason: z.string().nullable(),
+  title: z.string().nullable(),
+  forked_from_session_id: z.string().nullable(),
+  forked_from_message_uuid: z.string().nullable(),
+  resume_count: z.number().int(),
+  compact_count: z.number().int(),
+  clear_count: z.number().int(),
+  synced_at: z.string(),
+})
+
+const UpsertTokenUsageParamsSchema = z.object({
+  date: z.string(),
+  model: z.string(),
+  source: z.string(),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  cache_read_tokens: z.number(),
+  cache_create_tokens: z.number(),
+})
+
+const UpsertToolCallParamsSchema = z.object({
+  session_id: z.string(),
+  tool_use_id: z.string(),
+  tool_name: z.string(),
+  ts: z.string(),
+  duration_ms: z.number().nullable(),
+  error: z.string().nullable(),
+})
+
+const UpsertJsonlOffsetParamsSchema = z.object({
+  path: z.string(),
+  offset: z.number().int(),
+  mtime: z.number(),
+  session_id: z.string(),
+})
+
+/**
+ * The full set of prepared statements `sync_sessions.ts` needs. Built once
+ * per {@link SqliteAdapter} and cached in {@link queryCache} (a `WeakMap`)
+ * so callers — the syncSessions main loop and each backfill helper — share
+ * one prepared statement per `db` instance, mirroring the same per-db
+ * caching pattern used in `queries/session-stats.ts`.
+ */
+interface SyncSessionsQueries {
+  findForkLineageNeedsBackfill: QueryHandle<
+    typeof SessionIdParamsSchema,
+    typeof SentinelGateRowSchema
+  >
+  updateForkLineage: QueryHandle<
+    typeof UpdateForkLineageParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  findGitBranchesNeedsBackfill: QueryHandle<
+    typeof SessionIdParamsSchema,
+    typeof SentinelGateRowSchema
+  >
+  upsertGitBranch: QueryHandle<
+    typeof UpsertGitBranchParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  setGitBranchActive: QueryHandle<
+    typeof SetGitBranchActiveParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  updateSessionGitBranchIfDifferent: QueryHandle<
+    typeof SetGitBranchActiveParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  findPrsNeedsBackfill: QueryHandle<
+    typeof SessionIdParamsSchema,
+    typeof SentinelGateRowSchema
+  >
+  upsertSessionPr: QueryHandle<
+    typeof UpsertSessionPrParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  markPrsScanned: QueryHandle<
+    typeof SessionIdParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  findLifecycleNeedsBackfill: QueryHandle<
+    typeof SessionIdParamsSchema,
+    typeof SentinelGateRowSchema
+  >
+  updateLifecycleCounts: QueryHandle<
+    typeof UpdateLifecycleCountsParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  findJsonlOffset: QueryHandle<
+    typeof FullPathParamsSchema,
+    typeof OffsetRowSchema
+  >
+  findSessionGateRow: QueryHandle<
+    typeof SessionIdParamsSchema,
+    typeof SessionGateRowSchema
+  >
+  findSessionRow: QueryHandle<
+    typeof SessionIdParamsSchema,
+    typeof SessionRowSchema
+  >
+  upsertSession: QueryHandle<
+    typeof UpsertSessionParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  upsertTokenUsage: QueryHandle<
+    typeof UpsertTokenUsageParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  markPrsAndLifecycleScanned: QueryHandle<
+    typeof SessionIdParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  upsertToolCall: QueryHandle<
+    typeof UpsertToolCallParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  upsertJsonlOffset: QueryHandle<
+    typeof UpsertJsonlOffsetParamsSchema,
+    z.ZodObject<Record<string, never>>
+  >
+  countAllSessions: QueryHandle<
+    z.ZodObject<Record<string, never>>,
+    typeof CountRowSchema
+  >
+}
+
+const EmptyParamsSchema = z.object({})
+const EmptyResultSchema = z.object({})
+
+function buildSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
+  return {
+    findForkLineageNeedsBackfill: defineQuery({
+      db,
+      params: SessionIdParamsSchema,
+      result: SentinelGateRowSchema,
+      sql: 'SELECT 1 AS exists_row FROM sessions WHERE session_id = $session_id AND forked_from_session_id IS NULL',
+    }),
+    updateForkLineage: defineQuery({
+      db,
+      params: UpdateForkLineageParamsSchema,
+      result: EmptyResultSchema,
+      sql: `UPDATE sessions
+            SET forked_from_session_id = $forked_from_session_id,
+                forked_from_message_uuid = $forked_from_message_uuid
+            WHERE session_id = $session_id
+              AND forked_from_session_id IS NULL`,
+    }),
+    findGitBranchesNeedsBackfill: defineQuery({
+      db,
+      params: SessionIdParamsSchema,
+      result: SentinelGateRowSchema,
+      sql: `SELECT 1 AS exists_row FROM sessions s
+            WHERE s.session_id = $session_id
+              AND s.git_branch IS NOT NULL
+              AND NOT EXISTS (
+                SELECT 1 FROM session_git_branches b WHERE b.session_id = s.session_id
+              )`,
+    }),
+    upsertGitBranch: defineQuery({
+      db,
+      params: UpsertGitBranchParamsSchema,
+      result: EmptyResultSchema,
+      sql: `INSERT INTO session_git_branches
+              (session_id, git_branch, first_seen_at, last_seen_at, is_last_active)
+            VALUES ($session_id, $git_branch, $first_seen_at, $last_seen_at, 0)
+            ON CONFLICT(session_id, git_branch) DO UPDATE SET
+              first_seen_at = MIN(first_seen_at, excluded.first_seen_at),
+              last_seen_at  = MAX(last_seen_at,  excluded.last_seen_at)`,
+    }),
+    setGitBranchActive: defineQuery({
+      db,
+      params: SetGitBranchActiveParamsSchema,
+      result: EmptyResultSchema,
+      sql: `UPDATE session_git_branches
+            SET is_last_active = CASE WHEN git_branch = $git_branch THEN 1 ELSE 0 END
+            WHERE session_id = $session_id`,
+    }),
+    // Correct `sessions.git_branch` for pre-007 rows that captured the
+    // first-sight value instead of the last-sight one. The `git_branch !=
+    // $git_branch` guard makes the write a no-op when the column already
+    // matches, so the gate doesn't bounce the same row on every sync.
+    updateSessionGitBranchIfDifferent: defineQuery({
+      db,
+      params: SetGitBranchActiveParamsSchema,
+      result: EmptyResultSchema,
+      sql: `UPDATE sessions
+            SET git_branch = $git_branch
+            WHERE session_id = $session_id
+              AND git_branch IS NOT NULL
+              AND git_branch != $git_branch`,
+    }),
+    findPrsNeedsBackfill: defineQuery({
+      db,
+      params: SessionIdParamsSchema,
+      result: SentinelGateRowSchema,
+      sql: 'SELECT 1 AS exists_row FROM sessions WHERE session_id = $session_id AND prs_scanned = 0',
+    }),
+    upsertSessionPr: defineQuery({
+      db,
+      params: UpsertSessionPrParamsSchema,
+      result: EmptyResultSchema,
+      sql: `INSERT INTO session_prs
+              (session_id, pr_repository, pr_number, pr_url, first_seen_at)
+            VALUES ($session_id, $pr_repository, $pr_number, $pr_url, $first_seen_at)
+            ON CONFLICT(session_id, pr_repository, pr_number) DO NOTHING`,
+    }),
+    markPrsScanned: defineQuery({
+      db,
+      params: SessionIdParamsSchema,
+      result: EmptyResultSchema,
+      sql: 'UPDATE sessions SET prs_scanned = 1 WHERE session_id = $session_id',
+    }),
+    findLifecycleNeedsBackfill: defineQuery({
+      db,
+      params: SessionIdParamsSchema,
+      result: SentinelGateRowSchema,
+      sql: 'SELECT 1 AS exists_row FROM sessions WHERE session_id = $session_id AND lifecycle_scanned = 0',
+    }),
+    updateLifecycleCounts: defineQuery({
+      db,
+      params: UpdateLifecycleCountsParamsSchema,
+      result: EmptyResultSchema,
+      sql: `UPDATE sessions
+            SET resume_count = $resume_count,
+                compact_count = $compact_count,
+                clear_count = $clear_count,
+                lifecycle_scanned = 1
+            WHERE session_id = $session_id`,
+    }),
+    findJsonlOffset: defineQuery({
+      db,
+      params: FullPathParamsSchema,
+      result: OffsetRowSchema,
+      sql: 'SELECT offset, mtime FROM jsonl_offsets WHERE path = $path',
+    }),
+    findSessionGateRow: defineQuery({
+      db,
+      params: SessionIdParamsSchema,
+      result: SessionGateRowSchema,
+      sql: 'SELECT ended_at, last_event_ts FROM sessions WHERE session_id = $session_id',
+    }),
+    findSessionRow: defineQuery({
+      db,
+      params: SessionIdParamsSchema,
+      result: SessionRowSchema,
+      sql: 'SELECT * FROM sessions WHERE session_id = $session_id',
+    }),
+    upsertSession: defineQuery({
+      db,
+      params: UpsertSessionParamsSchema,
+      result: EmptyResultSchema,
+      sql: `INSERT INTO sessions (
+              session_id, source, cwd, git_branch, model, started_at, ended_at, last_event_ts,
+              input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
+              total_tokens, effective_tokens, cost_usd, duration_ms, error_count,
+              rate_limit_hit, stop_reason, title,
+              forked_from_session_id, forked_from_message_uuid,
+              resume_count, compact_count, clear_count,
+              synced_at
+            ) VALUES (
+              $session_id, $source, $cwd, $git_branch, $model, $started_at, $ended_at, $last_event_ts,
+              $input_tokens, $output_tokens, $cache_read_tokens, $cache_create_tokens,
+              $total_tokens, $effective_tokens, $cost_usd, $duration_ms, $error_count,
+              $rate_limit_hit, $stop_reason, $title,
+              $forked_from_session_id, $forked_from_message_uuid,
+              $resume_count, $compact_count, $clear_count,
+              $synced_at
+            )
+            ON CONFLICT(session_id) DO UPDATE SET
+              -- source is unconditional because every writer normalises to
+              -- 'ide'. If a future provisioner sets a different value the
+              -- placeholder protection here will need the same CASE WHEN
+              -- backstop that cwd got in #155.
+              source = excluded.source,
+              -- Placeholder rows from #155 set cwd before any JSONL exists.
+              -- Preserve it if a later sync encounters a partial JSONL whose
+              -- first events lack a cwd field — matches the ended_at /
+              -- stop_reason / title preservation pattern below.
+              cwd = CASE WHEN excluded.cwd IS NOT NULL THEN excluded.cwd ELSE sessions.cwd END,
+              git_branch = excluded.git_branch,
+              model = excluded.model,
+              started_at = excluded.started_at,
+              ended_at = CASE WHEN excluded.ended_at IS NOT NULL THEN excluded.ended_at ELSE sessions.ended_at END,
+              last_event_ts = excluded.last_event_ts,
+              input_tokens = excluded.input_tokens,
+              output_tokens = excluded.output_tokens,
+              cache_read_tokens = excluded.cache_read_tokens,
+              cache_create_tokens = excluded.cache_create_tokens,
+              total_tokens = excluded.total_tokens,
+              effective_tokens = excluded.effective_tokens,
+              cost_usd = excluded.cost_usd,
+              duration_ms = excluded.duration_ms,
+              error_count = excluded.error_count,
+              rate_limit_hit = excluded.rate_limit_hit,
+              stop_reason = CASE WHEN excluded.stop_reason IS NOT NULL THEN excluded.stop_reason ELSE sessions.stop_reason END,
+              title = CASE WHEN excluded.title IS NOT NULL THEN excluded.title ELSE sessions.title END,
+              -- Fork provenance is immutable once set: a session's root never
+              -- changes mid-life. Preserve any existing non-NULL value so an
+              -- incremental sync that reads past the copied prefix (where
+              -- forkedFrom no longer appears on each line) doesn't NULL it
+              -- out. Issue #175.
+              forked_from_session_id = CASE WHEN excluded.forked_from_session_id IS NOT NULL THEN excluded.forked_from_session_id ELSE sessions.forked_from_session_id END,
+              forked_from_message_uuid = CASE WHEN excluded.forked_from_message_uuid IS NOT NULL THEN excluded.forked_from_message_uuid ELSE sessions.forked_from_message_uuid END,
+              -- Lifecycle counters (issue #176). Always write — the
+              -- accumulator reconstructs from the existing row + tails new
+              -- events, so excluded.* already contains the cumulative
+              -- total, never a delta to add.
+              resume_count = excluded.resume_count,
+              compact_count = excluded.compact_count,
+              clear_count = excluded.clear_count,
+              synced_at = excluded.synced_at`,
+    }),
+    upsertTokenUsage: defineQuery({
+      db,
+      params: UpsertTokenUsageParamsSchema,
+      result: EmptyResultSchema,
+      sql: `INSERT INTO token_usage (date, model, source, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens)
+            VALUES ($date, $model, $source, $input_tokens, $output_tokens, $cache_read_tokens, $cache_create_tokens)
+            ON CONFLICT(date, model, source) DO UPDATE SET
+              input_tokens = input_tokens + excluded.input_tokens,
+              output_tokens = output_tokens + excluded.output_tokens,
+              cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens,
+              cache_create_tokens = cache_create_tokens + excluded.cache_create_tokens`,
+    }),
+    markPrsAndLifecycleScanned: defineQuery({
+      db,
+      params: SessionIdParamsSchema,
+      result: EmptyResultSchema,
+      sql: 'UPDATE sessions SET prs_scanned = 1, lifecycle_scanned = 1 WHERE session_id = $session_id',
+    }),
+    upsertToolCall: defineQuery({
+      db,
+      params: UpsertToolCallParamsSchema,
+      result: EmptyResultSchema,
+      sql: `INSERT OR REPLACE INTO tool_calls
+              (session_id, tool_use_id, tool_name, ts, duration_ms, error)
+            VALUES ($session_id, $tool_use_id, $tool_name, $ts, $duration_ms, $error)`,
+    }),
+    upsertJsonlOffset: defineQuery({
+      db,
+      params: UpsertJsonlOffsetParamsSchema,
+      result: EmptyResultSchema,
+      sql: `INSERT OR REPLACE INTO jsonl_offsets (path, offset, mtime, session_id)
+            VALUES ($path, $offset, $mtime, $session_id)`,
+    }),
+    countAllSessions: defineQuery({
+      db,
+      params: EmptyParamsSchema,
+      result: CountRowSchema,
+      sql: 'SELECT COUNT(*) AS n FROM sessions',
+    }),
+  }
+}
+
+/**
+ * Per-database query cache. Tests spin up a fresh in-memory `Database` for
+ * each test, so each `db` gets its own set of prepared statements that
+ * vanish with the database. `WeakMap` keeps the cache GC-able when the
+ * caller drops its db reference.
+ */
+const queryCache = new WeakMap<SqliteAdapter, SyncSessionsQueries>()
+
+function getSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
+  let queries = queryCache.get(db)
+  if (!queries) {
+    queries = buildSyncSessionsQueries(db)
+    queryCache.set(db, queries)
+  }
+  return queries
+}
 
 const logger = createLogger('sync-sessions')
 
@@ -442,16 +886,15 @@ function readFullFile(path: string): string | null {
  * Errors swallowed silently — the field is metadata, not load-bearing.
  */
 function backfillForkLineageIfMissing(opts: {
-  db: Database
+  db: SqliteAdapter
   fullPath: string
   sessionId: string
 }): void {
   const { db, fullPath, sessionId } = opts
-  const needsBackfill = db
-    .prepare(
-      'SELECT 1 AS x FROM sessions WHERE session_id = ? AND forked_from_session_id IS NULL',
-    )
-    .get(sessionId)
+  const queries = getSyncSessionsQueries(db)
+  const needsBackfill = queries.findForkLineageNeedsBackfill.one({
+    session_id: sessionId,
+  })
   if (!needsBackfill) return
 
   let buf: Uint8Array
@@ -478,13 +921,11 @@ function backfillForkLineageIfMissing(opts: {
   if (!parsed.success) return
 
   execWrite(db, () => {
-    db.prepare(
-      `UPDATE sessions
-       SET forked_from_session_id = ?,
-           forked_from_message_uuid = ?
-       WHERE session_id = ?
-         AND forked_from_session_id IS NULL`,
-    ).run(parsed.data.sessionId, parsed.data.messageUuid, sessionId)
+    queries.updateForkLineage.run({
+      session_id: sessionId,
+      forked_from_session_id: parsed.data.sessionId,
+      forked_from_message_uuid: parsed.data.messageUuid,
+    })
   })
   logger.debug(
     { sessionId, root: parsed.data.sessionId },
@@ -509,21 +950,15 @@ function backfillForkLineageIfMissing(opts: {
  * event. One-time cost per pre-007 session; subsequent syncs no-op.
  */
 function backfillGitBranchesIfMissing(opts: {
-  db: Database
+  db: SqliteAdapter
   fullPath: string
   sessionId: string
 }): void {
   const { db, fullPath, sessionId } = opts
-  const needsBackfill = db
-    .prepare(
-      `SELECT 1 AS x FROM sessions s
-       WHERE s.session_id = ?
-         AND s.git_branch IS NOT NULL
-         AND NOT EXISTS (
-           SELECT 1 FROM session_git_branches b WHERE b.session_id = s.session_id
-         )`,
-    )
-    .get(sessionId)
+  const queries = getSyncSessionsQueries(db)
+  const needsBackfill = queries.findGitBranchesNeedsBackfill.one({
+    session_id: sessionId,
+  })
   if (!needsBackfill) return
 
   const raw = readFullFile(fullPath)
@@ -556,31 +991,26 @@ function backfillGitBranchesIfMissing(opts: {
 
   execWrite(db, () => {
     for (const [branchName, branchTimestamps] of seen) {
-      db.prepare(`
-        INSERT INTO session_git_branches
-          (session_id, git_branch, first_seen_at, last_seen_at, is_last_active)
-        VALUES (?, ?, ?, ?, 0)
-        ON CONFLICT(session_id, git_branch) DO UPDATE SET
-          first_seen_at = MIN(first_seen_at, excluded.first_seen_at),
-          last_seen_at  = MAX(last_seen_at,  excluded.last_seen_at)
-      `).run(
-        sessionId,
-        branchName,
-        branchTimestamps.firstTs,
-        branchTimestamps.lastTs,
-      )
+      queries.upsertGitBranch.run({
+        session_id: sessionId,
+        git_branch: branchName,
+        first_seen_at: branchTimestamps.firstTs,
+        last_seen_at: branchTimestamps.lastTs,
+      })
     }
     if (lastBranch !== null) {
-      db.prepare(
-        'UPDATE session_git_branches SET is_last_active = CASE WHEN git_branch = ? THEN 1 ELSE 0 END WHERE session_id = ?',
-      ).run(lastBranch, sessionId)
+      queries.setGitBranchActive.run({
+        session_id: sessionId,
+        git_branch: lastBranch,
+      })
       // Correct `sessions.git_branch` for pre-007 rows that captured the
       // first-sight value instead of the last-sight one. Without this the
       // primary chip in the UI (sourced from sessions.git_branch) would
       // disagree with the `is_last_active` row in the join table.
-      db.prepare(
-        'UPDATE sessions SET git_branch = ? WHERE session_id = ? AND git_branch IS NOT NULL AND git_branch != ?',
-      ).run(lastBranch, sessionId, lastBranch)
+      queries.updateSessionGitBranchIfDifferent.run({
+        session_id: sessionId,
+        git_branch: lastBranch,
+      })
     }
   })
   logger.debug({ sessionId, branchCount: seen.size }, 'git branches backfilled')
@@ -601,16 +1031,15 @@ function backfillGitBranchesIfMissing(opts: {
  * token_usage.
  */
 function backfillPrsIfMissing(opts: {
-  db: Database
+  db: SqliteAdapter
   fullPath: string
   sessionId: string
 }): void {
   const { db, fullPath, sessionId } = opts
-  const needsBackfill = db
-    .prepare(
-      'SELECT 1 AS x FROM sessions WHERE session_id = ? AND prs_scanned = 0',
-    )
-    .get(sessionId)
+  const queries = getSyncSessionsQueries(db)
+  const needsBackfill = queries.findPrsNeedsBackfill.one({
+    session_id: sessionId,
+  })
   if (!needsBackfill) return
 
   const raw = readFullFile(fullPath)
@@ -652,16 +1081,15 @@ function backfillPrsIfMissing(opts: {
   // re-scanned. The PR inserts and the sentinel flip share one transaction.
   execWrite(db, () => {
     for (const pr of seen.values()) {
-      db.prepare(`
-        INSERT INTO session_prs
-          (session_id, pr_repository, pr_number, pr_url, first_seen_at)
-        VALUES (?, ?, ?, ?, ?)
-        ON CONFLICT(session_id, pr_repository, pr_number) DO NOTHING
-      `).run(sessionId, pr.repository, pr.number, pr.url, pr.firstTs)
+      queries.upsertSessionPr.run({
+        session_id: sessionId,
+        pr_repository: pr.repository,
+        pr_number: pr.number,
+        pr_url: pr.url,
+        first_seen_at: pr.firstTs,
+      })
     }
-    db.prepare('UPDATE sessions SET prs_scanned = 1 WHERE session_id = ?').run(
-      sessionId,
-    )
+    queries.markPrsScanned.run({ session_id: sessionId })
   })
   logger.debug({ sessionId, prCount: seen.size }, 'session prs backfilled')
 }
@@ -679,16 +1107,15 @@ function backfillPrsIfMissing(opts: {
  * every session start and carries no signal.
  */
 function backfillLifecycleCountsIfMissing(opts: {
-  db: Database
+  db: SqliteAdapter
   fullPath: string
   sessionId: string
 }): void {
   const { db, fullPath, sessionId } = opts
-  const needsBackfill = db
-    .prepare(
-      'SELECT 1 AS x FROM sessions WHERE session_id = ? AND lifecycle_scanned = 0',
-    )
-    .get(sessionId)
+  const queries = getSyncSessionsQueries(db)
+  const needsBackfill = queries.findLifecycleNeedsBackfill.one({
+    session_id: sessionId,
+  })
   if (!needsBackfill) return
 
   const raw = readFullFile(fullPath)
@@ -719,14 +1146,12 @@ function backfillLifecycleCountsIfMissing(opts: {
   }
 
   execWrite(db, () => {
-    db.prepare(
-      `UPDATE sessions
-       SET resume_count = ?,
-           compact_count = ?,
-           clear_count = ?,
-           lifecycle_scanned = 1
-       WHERE session_id = ?`,
-    ).run(resumeCount, compactCount, clearCount, sessionId)
+    queries.updateLifecycleCounts.run({
+      session_id: sessionId,
+      resume_count: resumeCount,
+      compact_count: compactCount,
+      clear_count: clearCount,
+    })
   })
   logger.debug(
     { sessionId, resumeCount, compactCount, clearCount },
@@ -746,7 +1171,8 @@ function backfillLifecycleCountsIfMissing(opts: {
  * Per-file errors (parse failures, write failures) are collected into the
  * result rather than aborting the whole sync.
  */
-export function syncSessions(db: Database, _once = false): SyncResult {
+export function syncSessions(db: SqliteAdapter, _once = false): SyncResult {
+  const queries = getSyncSessionsQueries(db)
   const result: SyncResult = {
     sessionsSynced: 0,
     tokenRecordsSynced: 0,
@@ -785,10 +1211,7 @@ export function syncSessions(db: Database, _once = false): SyncResult {
         if (!fileStat) continue
 
         // Check offset record
-        const offsetRaw = db
-          .prepare('SELECT offset, mtime FROM jsonl_offsets WHERE path = ?')
-          .get(fullPath)
-        const offsetRow = offsetRaw ? OffsetRowSchema.parse(offsetRaw) : null
+        const offsetRow = queries.findJsonlOffset.one({ path: fullPath })
 
         const mtimeChanged =
           !offsetRow || Math.abs(offsetRow.mtime - fileStat.mtimeMs) > 100
@@ -814,14 +1237,9 @@ export function syncSessions(db: Database, _once = false): SyncResult {
         // nor `last_event_ts` populated, about to receive its first events).
         // Queried after the mtime gate so skipped files don't pay the extra
         // SELECT.
-        const sessionRaw = db
-          .prepare(
-            'SELECT ended_at, last_event_ts FROM sessions WHERE session_id = ?',
-          )
-          .get(sessionId)
-        const sessionRow = sessionRaw
-          ? SessionGateRowSchema.parse(sessionRaw)
-          : null
+        const sessionRow = queries.findSessionGateRow.one({
+          session_id: sessionId,
+        })
 
         // Re-read from 0 only for the narrow placeholder case described above.
         // For all other rows the offset is trusted.
@@ -850,11 +1268,10 @@ export function syncSessions(db: Database, _once = false): SyncResult {
             ? emptyAccum(sessionId)
             : (() => {
                 // Reconstruct from existing session row for incremental updates
-                const raw = db
-                  .prepare('SELECT * FROM sessions WHERE session_id = ?')
-                  .get(sessionId)
-                if (!raw) return emptyAccum(sessionId)
-                const row = SessionRowSchema.parse(raw)
+                const row = queries.findSessionRow.one({
+                  session_id: sessionId,
+                })
+                if (!row) return emptyAccum(sessionId)
                 const restored = emptyAccum(sessionId)
                 restored.cwd = row.cwd
                 restored.gitBranch = row.git_branch
@@ -903,7 +1320,7 @@ export function syncSessions(db: Database, _once = false): SyncResult {
           accumulator.inputTokens +
           accumulator.outputTokens +
           accumulator.cacheCreateTokens
-        const syncedAt = new Date().toISOString()
+        const syncedAt = nowIso()
 
         execWrite(db, () => {
           // Upsert session — `ended_at` is write-forward (only set by real
@@ -911,108 +1328,47 @@ export function syncSessions(db: Database, _once = false): SyncResult {
           // result event from clobbering it). `last_event_ts` is always
           // overwritten because MAX-ts is monotonically increasing per
           // sync, so excluded.last_event_ts is always ≥ the stored value.
-          db.prepare(`
-            INSERT INTO sessions (
-              session_id, source, cwd, git_branch, model, started_at, ended_at, last_event_ts,
-              input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
-              total_tokens, effective_tokens, cost_usd, duration_ms, error_count,
-              rate_limit_hit, stop_reason, title,
-              forked_from_session_id, forked_from_message_uuid,
-              resume_count, compact_count, clear_count,
-              synced_at
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            ON CONFLICT(session_id) DO UPDATE SET
-              -- source is unconditional because every writer normalises to
-              -- 'ide'. If a future provisioner sets a different value the
-              -- placeholder protection here will need the same CASE WHEN
-              -- backstop that cwd got in #155.
-              source = excluded.source,
-              -- Placeholder rows from #155 set cwd before any JSONL exists.
-              -- Preserve it if a later sync encounters a partial JSONL whose
-              -- first events lack a cwd field — matches the ended_at /
-              -- stop_reason / title preservation pattern below.
-              cwd = CASE WHEN excluded.cwd IS NOT NULL THEN excluded.cwd ELSE sessions.cwd END,
-              git_branch = excluded.git_branch,
-              model = excluded.model,
-              started_at = excluded.started_at,
-              ended_at = CASE WHEN excluded.ended_at IS NOT NULL THEN excluded.ended_at ELSE sessions.ended_at END,
-              last_event_ts = excluded.last_event_ts,
-              input_tokens = excluded.input_tokens,
-              output_tokens = excluded.output_tokens,
-              cache_read_tokens = excluded.cache_read_tokens,
-              cache_create_tokens = excluded.cache_create_tokens,
-              total_tokens = excluded.total_tokens,
-              effective_tokens = excluded.effective_tokens,
-              cost_usd = excluded.cost_usd,
-              duration_ms = excluded.duration_ms,
-              error_count = excluded.error_count,
-              rate_limit_hit = excluded.rate_limit_hit,
-              stop_reason = CASE WHEN excluded.stop_reason IS NOT NULL THEN excluded.stop_reason ELSE sessions.stop_reason END,
-              title = CASE WHEN excluded.title IS NOT NULL THEN excluded.title ELSE sessions.title END,
-              -- Fork provenance is immutable once set: a session's root never
-              -- changes mid-life. Preserve any existing non-NULL value so an
-              -- incremental sync that reads past the copied prefix (where
-              -- forkedFrom no longer appears on each line) doesn't NULL it
-              -- out. Issue #175.
-              forked_from_session_id = CASE WHEN excluded.forked_from_session_id IS NOT NULL THEN excluded.forked_from_session_id ELSE sessions.forked_from_session_id END,
-              forked_from_message_uuid = CASE WHEN excluded.forked_from_message_uuid IS NOT NULL THEN excluded.forked_from_message_uuid ELSE sessions.forked_from_message_uuid END,
-              -- Lifecycle counters (issue #176). Always write — the
-              -- accumulator reconstructs from the existing row + tails new
-              -- events, so excluded.* already contains the cumulative
-              -- total, never a delta to add.
-              resume_count = excluded.resume_count,
-              compact_count = excluded.compact_count,
-              clear_count = excluded.clear_count,
-              synced_at = excluded.synced_at
-          `).run(
-            accumulator.sessionId,
-            accumulator.source,
-            accumulator.cwd,
-            accumulator.gitBranch,
-            accumulator.model,
-            accumulator.startedAt,
-            accumulator.resultEndedAt,
-            accumulator.lastEventTs,
-            accumulator.inputTokens,
-            accumulator.outputTokens,
-            accumulator.cacheReadTokens,
-            accumulator.cacheCreateTokens,
-            totalTokens,
-            effectiveTokens,
-            accumulator.costUsd,
-            accumulator.durationMs,
-            accumulator.errorCount,
-            accumulator.rateLimitHit,
-            accumulator.stopReason,
-            accumulator.title,
-            accumulator.forkedFromSessionId,
-            accumulator.forkedFromMessageUuid,
-            accumulator.resumeCount,
-            accumulator.compactCount,
-            accumulator.clearCount,
-            syncedAt,
-          )
+          queries.upsertSession.run({
+            session_id: accumulator.sessionId,
+            source: accumulator.source,
+            cwd: accumulator.cwd,
+            git_branch: accumulator.gitBranch,
+            model: accumulator.model,
+            started_at: accumulator.startedAt,
+            ended_at: accumulator.resultEndedAt,
+            last_event_ts: accumulator.lastEventTs,
+            input_tokens: accumulator.inputTokens,
+            output_tokens: accumulator.outputTokens,
+            cache_read_tokens: accumulator.cacheReadTokens,
+            cache_create_tokens: accumulator.cacheCreateTokens,
+            total_tokens: totalTokens,
+            effective_tokens: effectiveTokens,
+            cost_usd: accumulator.costUsd,
+            duration_ms: accumulator.durationMs,
+            error_count: accumulator.errorCount,
+            rate_limit_hit: accumulator.rateLimitHit,
+            stop_reason: accumulator.stopReason,
+            title: accumulator.title,
+            forked_from_session_id: accumulator.forkedFromSessionId,
+            forked_from_message_uuid: accumulator.forkedFromMessageUuid,
+            resume_count: accumulator.resumeCount,
+            compact_count: accumulator.compactCount,
+            clear_count: accumulator.clearCount,
+            synced_at: syncedAt,
+          })
 
           // Upsert daily token_usage (add-only; safe to re-upsert because we accumulate)
           for (const [key, dayTokens] of accumulator.tokensByDay) {
             const [date = '', model = ''] = key.split('|')
-            db.prepare(`
-              INSERT INTO token_usage (date, model, source, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens)
-              VALUES (?,?,?,?,?,?,?)
-              ON CONFLICT(date, model, source) DO UPDATE SET
-                input_tokens = input_tokens + excluded.input_tokens,
-                output_tokens = output_tokens + excluded.output_tokens,
-                cache_read_tokens = cache_read_tokens + excluded.cache_read_tokens,
-                cache_create_tokens = cache_create_tokens + excluded.cache_create_tokens
-            `).run(
+            queries.upsertTokenUsage.run({
               date,
               model,
-              'ide',
-              dayTokens.input,
-              dayTokens.output,
-              dayTokens.cacheRead,
-              dayTokens.cacheCreate,
-            )
+              source: 'ide',
+              input_tokens: dayTokens.input,
+              output_tokens: dayTokens.output,
+              cache_read_tokens: dayTokens.cacheRead,
+              cache_create_tokens: dayTokens.cacheCreate,
+            })
           }
 
           // session_git_branches writes (issue #178). Upsert one row per
@@ -1024,35 +1380,30 @@ export function syncSessions(db: Database, _once = false): SyncResult {
             branchName,
             branchTimestamps,
           ] of accumulator.gitBranchesSeen) {
-            db.prepare(`
-              INSERT INTO session_git_branches
-                (session_id, git_branch, first_seen_at, last_seen_at, is_last_active)
-              VALUES (?, ?, ?, ?, 0)
-              ON CONFLICT(session_id, git_branch) DO UPDATE SET
-                first_seen_at = MIN(first_seen_at, excluded.first_seen_at),
-                last_seen_at  = MAX(last_seen_at,  excluded.last_seen_at)
-            `).run(
-              sessionId,
-              branchName,
-              branchTimestamps.firstTs,
-              branchTimestamps.lastTs,
-            )
+            queries.upsertGitBranch.run({
+              session_id: sessionId,
+              git_branch: branchName,
+              first_seen_at: branchTimestamps.firstTs,
+              last_seen_at: branchTimestamps.lastTs,
+            })
           }
           if (accumulator.gitBranch !== null) {
-            db.prepare(
-              'UPDATE session_git_branches SET is_last_active = CASE WHEN git_branch = ? THEN 1 ELSE 0 END WHERE session_id = ?',
-            ).run(accumulator.gitBranch, sessionId)
+            queries.setGitBranchActive.run({
+              session_id: sessionId,
+              git_branch: accumulator.gitBranch,
+            })
           }
 
           // session_prs writes (issue #179). One row per unique PR seen;
           // first-seen timestamp is preserved on conflict (DO NOTHING).
           for (const pr of accumulator.prsSeen.values()) {
-            db.prepare(`
-              INSERT INTO session_prs
-                (session_id, pr_repository, pr_number, pr_url, first_seen_at)
-              VALUES (?, ?, ?, ?, ?)
-              ON CONFLICT(session_id, pr_repository, pr_number) DO NOTHING
-            `).run(sessionId, pr.repository, pr.number, pr.url, pr.firstTs)
+            queries.upsertSessionPr.run({
+              session_id: sessionId,
+              pr_repository: pr.repository,
+              pr_number: pr.number,
+              pr_url: pr.url,
+              first_seen_at: pr.firstTs,
+            })
           }
           // Mark PRs + lifecycle scanned (issues #179 / #176) when this
           // was a full read — the accumulator saw every line, so the
@@ -1061,38 +1412,29 @@ export function syncSessions(db: Database, _once = false): SyncResult {
           // alone so the backfills still examine the head, which the
           // tail-only main pass didn't see.
           if (startOffset === 0) {
-            db.prepare(
-              'UPDATE sessions SET prs_scanned = 1, lifecycle_scanned = 1 WHERE session_id = ?',
-            ).run(sessionId)
+            queries.markPrsAndLifecycleScanned.run({ session_id: sessionId })
           }
 
           // tool_calls writes (moved out of accumulateLines so they participate
           // in the same transaction as sessions/token_usage).
           for (const tc of toolCalls) {
-            db.prepare(`
-              INSERT OR REPLACE INTO tool_calls
-                (session_id, tool_use_id, tool_name, ts, duration_ms, error)
-              VALUES (?,?,?,?,?,?)
-            `).run(
-              tc.sessionId,
-              tc.toolUseId,
-              tc.toolName,
-              tc.ts,
-              tc.durationMs,
-              tc.error,
-            )
+            queries.upsertToolCall.run({
+              session_id: tc.sessionId,
+              tool_use_id: tc.toolUseId,
+              tool_name: tc.toolName,
+              ts: tc.ts,
+              duration_ms: tc.durationMs,
+              error: tc.error,
+            })
           }
 
           // Update offset
-          db.prepare(`
-            INSERT OR REPLACE INTO jsonl_offsets (path, offset, mtime, session_id)
-            VALUES (?,?,?,?)
-          `).run(
-            fullPath,
-            startOffset + buf.length,
-            fileStat.mtimeMs,
-            sessionId,
-          )
+          queries.upsertJsonlOffset.run({
+            path: fullPath,
+            offset: startOffset + buf.length,
+            mtime: fileStat.mtimeMs,
+            session_id: sessionId,
+          })
         })
 
         result.sessionsSynced++
@@ -1128,9 +1470,7 @@ if (import.meta.main) {
   const db = getDb()
 
   await syncSessions(db, true)
-  const _count = CountRowSchema.parse(
-    db.prepare('SELECT COUNT(*) as n FROM sessions').get(),
-  ).n
+  const _count = getSyncSessionsQueries(db).countAllSessions.one({})?.n ?? 0
 
   process.exit(0)
 }

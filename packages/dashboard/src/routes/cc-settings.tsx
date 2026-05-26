@@ -1397,7 +1397,9 @@ function ClaudeSettingsPage(): React.ReactElement {
 
     setModel(settings.model ?? '')
     setUseCustomModel(
-      !!settings.model && !KNOWN_MODELS.includes(settings.model),
+      settings.model !== undefined &&
+        settings.model !== '' &&
+        !KNOWN_MODELS.includes(settings.model),
     )
     setAvailableModels(settings.availableModels ?? [])
     setAutoUpdatesChannel(settings.autoUpdatesChannel ?? '')

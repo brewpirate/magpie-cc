@@ -10,10 +10,10 @@
  * byte-bounded LRU when (if) memory becomes a real constraint.
  */
 
-import type { Database } from 'bun:sqlite'
 import { listEntries, readBytes, stat } from '@helios/core/fs'
 import { join } from 'node:path'
 import { z } from 'zod'
+import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 
 // Single decoder reused per parse for byte-range UTF-8 slicing. Uint8Array
@@ -95,16 +95,17 @@ interface ReadOptions {
  * if the session isn't in the table yet.
  */
 export async function findSessionFile(
-  db: Database,
+  db: SqliteAdapter,
   sessionId: string,
 ): Promise<string | null> {
-  const raw = db
-    .prepare(`SELECT path FROM jsonl_offsets WHERE session_id = ? LIMIT 1`)
-    .get(sessionId)
-  if (raw) {
-    const { path } = PathRowSchema.parse(raw)
-    if (path) return path
-  }
+  const findJsonlPathForSession = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: PathRowSchema,
+    sql: 'SELECT path FROM jsonl_offsets WHERE session_id = $session_id LIMIT 1',
+  })
+  const row = findJsonlPathForSession.one({ session_id: sessionId })
+  if (row?.path) return row.path
 
   // Fallback: scan ~/.claude/projects/*/<session>.jsonl
   const root = config.claudeProjectsDir
@@ -278,7 +279,7 @@ async function readByFilepath(
  * hits with advanced mtime.
  */
 export async function readSession(
-  db: Database,
+  db: SqliteAdapter,
   sessionId: string,
   options: ReadOptions = {},
 ): Promise<{ events: ParsedEvent[]; total: number; filepath: string } | null> {
@@ -295,16 +296,17 @@ export async function readSession(
  * unique key.
  */
 export async function readSubagent(
-  db: Database,
+  db: SqliteAdapter,
   agentId: string,
   options: ReadOptions = {},
 ): Promise<{ events: ParsedEvent[]; total: number; filepath: string } | null> {
-  const raw = db
-    .prepare(
-      `SELECT jsonl_path FROM subagent_sessions WHERE agent_id = ? LIMIT 1`,
-    )
-    .get(agentId)
-  if (!raw) return null
-  const { jsonl_path } = JsonlPathRowSchema.parse(raw)
-  return await readByFilepath(jsonl_path, options)
+  const findSubagentJsonlPath = defineQuery({
+    db,
+    params: z.object({ agent_id: z.string() }),
+    result: JsonlPathRowSchema,
+    sql: 'SELECT jsonl_path FROM subagent_sessions WHERE agent_id = $agent_id LIMIT 1',
+  })
+  const row = findSubagentJsonlPath.one({ agent_id: agentId })
+  if (!row) return null
+  return await readByFilepath(row.jsonl_path, options)
 }

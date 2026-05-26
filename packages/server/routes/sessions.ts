@@ -1,9 +1,9 @@
-import type { Database } from 'bun:sqlite'
 import {
   createLogger,
   ErrorSchema,
   errorMessage,
   LiveSessionSchema,
+  nowIso,
   RenameSessionBody,
   SessionBranchSchema,
   SessionForkInfoSchema,
@@ -16,10 +16,13 @@ import {
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
-import { defineQuery, execWrite } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
-import { createFindRunningTaskForSession } from '../lib/queries/common'
+import {
+  CountRowSchema,
+  createFindRunningTaskForSession,
+} from '../lib/queries/common'
 import {
   getSessionOutcomes,
   getSessionsByProject,
@@ -75,6 +78,92 @@ const SessionGitBranchRowSchema = z.object({
   last_seen_at: z.iso.datetime(),
   is_last_active: z.number().int(),
 })
+
+/**
+ * Row shape for the session-detail SELECT (`SELECT s.*, o.user_title …`). We
+ * type the three columns the route actually reads off the raw row and rely on
+ * `z.looseObject` to pass every other `sessions` column through unchanged so
+ * `attachTagsToSessions` (which spreads the row) and the downstream
+ * `z.record(...).parse(withTags)` step still see the full session.
+ */
+const SessionDetailRowSchema = z.looseObject({
+  session_id: z.string(),
+  forked_from_session_id: z.string().nullable(),
+  forked_from_message_uuid: z.string().nullable(),
+})
+
+/** Row shape for the tool_calls SELECT used in {@link getSessionDetail} + timeline. */
+const ToolCallRowSchema = z.object({
+  tool_use_id: z.string(),
+  tool_name: z.string(),
+  ts: z.iso.datetime(),
+  duration_ms: z.number().nullable(),
+  error: z.string().nullable(),
+})
+
+/** Row shape for the EXISTS check on `sessions.session_id`. */
+const SessionExistsRowSchema = z.object({ exists_row: z.number().int() })
+
+/** Row shape for {@link findSessionPrs} — pull request references for a session. */
+const SessionPrRowSchema = z.object({
+  pr_repository: z.string(),
+  pr_number: z.number().int(),
+  pr_url: z.string(),
+  first_seen_at: z.iso.datetime(),
+})
+
+/** Row shape for the subagent_sessions SELECT used by {@link getSessionSubagents}. */
+const SubagentRowSchema = z.object({
+  agent_id: z.string(),
+  parent_tool_use_id: z.string().nullable(),
+  agent_type: z.string().nullable(),
+  description: z.string().nullable(),
+  cwd: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
+  duration_ms: z.number().nullable(),
+  event_count: z.number().int(),
+  input_tokens: z.number(),
+  output_tokens: z.number(),
+  cache_read_tokens: z.number(),
+  cache_create_tokens: z.number(),
+  total_tokens: z.number(),
+  effective_tokens: z.number(),
+})
+
+/** Picked subagent fields for {@link getSessionTimeline}. */
+const SubagentSummaryRowSchema = z.object({
+  agent_id: z.string(),
+  parent_tool_use_id: z.string().nullable(),
+  agent_type: z.string().nullable(),
+  description: z.string().nullable(),
+  total_tokens: z.number(),
+})
+
+/** Row shape for {@link findSessionById} — explicit columns + the EXISTS flag. */
+const SessionByIdRowSchema = z.object({
+  session_id: z.string(),
+  source: z.string().nullable(),
+  cwd: z.string().nullable(),
+  git_branch: z.string().nullable(),
+  model: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
+  last_event_ts: z.iso.datetime().nullable(),
+  total_tokens: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number().nullable(),
+  error_count: z.number(),
+  stop_reason: z.string().nullable(),
+  title: z.string().nullable(),
+  forked_from_session_id: z.string().nullable(),
+  forked_from_message_uuid: z.string().nullable(),
+  has_branches: z.number().int(),
+  user_title: z.string().nullable(),
+})
+
+/** Row shape for the tag-existence point lookup. */
+const TagIdRowSchema = z.object({ tag_id: z.string() })
 
 const logger = createLogger('sessions')
 
@@ -676,33 +765,8 @@ const deleteSessionTag = createRoute({
   },
 })
 
-/**
- * Raw row shape from the `findSessionById` query. `has_branches` arrives as
- * SQLite's 0/1 integer; the function coerces it to a boolean before returning.
- */
-type SessionByIdRaw = {
-  session_id: string
-  source: string | null
-  cwd: string | null
-  git_branch: string | null
-  model: string | null
-  started_at: string | null
-  ended_at: string | null
-  last_event_ts: string | null
-  total_tokens: number
-  effective_tokens: number
-  cost_usd: number | null
-  error_count: number
-  stop_reason: string | null
-  title: string | null
-  forked_from_session_id: string | null
-  forked_from_message_uuid: string | null
-  has_branches: number
-  user_title: string | null
-}
-
 export function sessionsRouter(
-  db: Database,
+  db: SqliteAdapter,
   dispatcher: Dispatcher,
 ): OpenAPIHono {
   const listProjects = defineQuery({
@@ -788,6 +852,184 @@ export function sessionsRouter(
   })
 
   const findRunningTaskForSession = createFindRunningTaskForSession(db)
+
+  // Session detail SELECT joined with the override row so `user_title`
+  // arrives alongside the JSONL-sourced `title`. `z.looseObject` lets every
+  // other `sessions.*` column flow through unchanged so the downstream
+  // `attachTagsToSessions` spread + record parse still see the full row.
+  const findSessionDetail = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: SessionDetailRowSchema,
+    sql: `SELECT s.*, o.user_title AS user_title
+          FROM sessions s
+          LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
+          WHERE s.session_id = $session_id`,
+  })
+
+  const listSessionToolCalls = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: ToolCallRowSchema,
+    sql: `SELECT tool_use_id, tool_name, ts, duration_ms, error
+          FROM tool_calls WHERE session_id = $session_id ORDER BY ts ASC`,
+  })
+
+  // Point-check that a `sessions.session_id` row exists. Used by the
+  // session-detail route to decide whether `forked_from.root_exists` should
+  // be true (parent JSONL still on disk) or false (cleaned up by the 30-day
+  // retention sweep).
+  const findSessionExists = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: SessionExistsRowSchema,
+    sql: 'SELECT 1 AS exists_row FROM sessions WHERE session_id = $session_id',
+  })
+
+  const findSessionPrs = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: SessionPrRowSchema,
+    sql: `SELECT pr_repository, pr_number, pr_url, first_seen_at
+          FROM session_prs
+          WHERE session_id = $session_id
+          ORDER BY first_seen_at DESC`,
+  })
+
+  // Recursive ancestor scan (issue #180). `MAX_LINEAGE_DEPTH` is a
+  // module-level constant interpolated at setup time; the resulting SQL
+  // string is fixed for the lifetime of the prepared statement. Same cycle
+  // guard as {@link findSessionDescendants} above.
+  const countSessionAncestors = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: CountRowSchema,
+    sql: `WITH RECURSIVE ancestors(session_id, depth) AS (
+            SELECT forked_from_session_id, 1
+            FROM sessions
+            WHERE session_id = $session_id AND forked_from_session_id IS NOT NULL
+            UNION ALL
+            SELECT s.forked_from_session_id, a.depth + 1
+            FROM sessions s
+            JOIN ancestors a ON s.session_id = a.session_id
+            WHERE s.forked_from_session_id IS NOT NULL AND a.depth < ${MAX_LINEAGE_DEPTH}
+          )
+          SELECT COUNT(*) AS n FROM ancestors`,
+  })
+
+  const listSubagentsForSession = defineQuery({
+    db,
+    params: z.object({ parent_session_id: z.string() }),
+    result: SubagentRowSchema,
+    sql: `SELECT agent_id, parent_tool_use_id, agent_type, description, cwd,
+                 started_at, ended_at, duration_ms, event_count,
+                 input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
+                 total_tokens, effective_tokens
+          FROM subagent_sessions
+          WHERE parent_session_id = $parent_session_id
+          ORDER BY started_at ASC`,
+  })
+
+  const listSubagentSummariesForSession = defineQuery({
+    db,
+    params: z.object({ parent_session_id: z.string() }),
+    result: SubagentSummaryRowSchema,
+    sql: `SELECT agent_id, parent_tool_use_id, agent_type, description, total_tokens
+          FROM subagent_sessions WHERE parent_session_id = $parent_session_id`,
+  })
+
+  // Used by the title-patch and tag-attach routes. Returns the explicit
+  // session columns plus an EXISTS-derived `has_branches` flag (0/1 from
+  // SQLite, coerced to a boolean in the caller before SessionSchema parse).
+  const findSessionByIdRow = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: SessionByIdRowSchema,
+    sql: `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
+                 s.started_at, s.ended_at, s.last_event_ts,
+                 s.total_tokens, s.effective_tokens,
+                 s.cost_usd, s.error_count, s.stop_reason, s.title,
+                 s.forked_from_session_id, s.forked_from_message_uuid,
+                 EXISTS(SELECT 1 FROM sessions b WHERE b.forked_from_session_id = s.session_id) AS has_branches,
+                 o.user_title AS user_title
+          FROM sessions s
+          LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
+          WHERE s.session_id = $session_id`,
+  })
+
+  const findTagById = defineQuery({
+    db,
+    params: z.object({ tag_id: z.string() }),
+    result: TagIdRowSchema,
+    sql: 'SELECT tag_id FROM ops_tags WHERE tag_id = $tag_id',
+  })
+
+  // Issue #155 — placeholder provisioning. `ON CONFLICT DO NOTHING` makes
+  // the route idempotent: a second POST for the same UUID is a no-op write
+  // followed by a normal post-insert read.
+  const insertSessionPlaceholder = defineQuery({
+    db,
+    params: z.object({
+      session_id: z.string(),
+      cwd: z.string(),
+      synced_at: z.iso.datetime(),
+    }),
+    result: z.object({}),
+    sql: `INSERT INTO sessions (
+            session_id, source, cwd, synced_at,
+            total_tokens, effective_tokens,
+            input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
+            error_count, rate_limit_hit
+          ) VALUES ($session_id, 'ide', $cwd, $synced_at, 0, 0, 0, 0, 0, 0, 0, 0)
+          ON CONFLICT(session_id) DO NOTHING`,
+  })
+
+  // Issue #113 — clearing the user title deletes the override row rather
+  // than storing an explicit NULL, matching the read-side COALESCE.
+  const deleteSessionOverride = defineQuery({
+    db,
+    params: z.object({ session_id: z.string() }),
+    result: z.object({}),
+    sql: 'DELETE FROM ops_session_overrides WHERE session_id = $session_id',
+  })
+
+  const upsertSessionOverride = defineQuery({
+    db,
+    params: z.object({
+      session_id: z.string(),
+      user_title: z.string(),
+      updated_at: z.iso.datetime(),
+    }),
+    result: z.object({}),
+    sql: `INSERT INTO ops_session_overrides (session_id, user_title, updated_at)
+          VALUES ($session_id, $user_title, $updated_at)
+          ON CONFLICT(session_id) DO UPDATE SET
+            user_title = excluded.user_title,
+            updated_at = excluded.updated_at`,
+  })
+
+  // Idempotent — the composite PK silently absorbs the duplicate; no need
+  // to test-then-insert.
+  const attachSessionTag = defineQuery({
+    db,
+    params: z.object({
+      session_id: z.string(),
+      tag_id: z.string(),
+      created_at: z.iso.datetime(),
+    }),
+    result: z.object({}),
+    sql: `INSERT INTO ops_session_tags (session_id, tag_id, created_at)
+          VALUES ($session_id, $tag_id, $created_at)
+          ON CONFLICT(session_id, tag_id) DO NOTHING`,
+  })
+
+  const detachSessionTag = defineQuery({
+    db,
+    params: z.object({ session_id: z.string(), tag_id: z.string() }),
+    result: z.object({}),
+    sql: 'DELETE FROM ops_session_tags WHERE session_id = $session_id AND tag_id = $tag_id',
+  })
+
   const app = new OpenAPIHono()
 
   app.openapi(getSessions, (context) => {
@@ -953,31 +1195,13 @@ export function sessionsRouter(
       return context.json({ error: 'invalid session id' }, 400)
     // LEFT JOIN the override here so `user_title` is on the row alongside
     // the JSONL-sourced `title`. Tags are attached by attachTagsToSessions.
-    const sessionRaw = db
-      .prepare(
-        `SELECT s.*, o.user_title AS user_title
-         FROM sessions s
-         LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
-         WHERE s.session_id = ?`,
-      )
-      .get(id) as
-      | {
-          session_id: string
-          forked_from_session_id: string | null
-          forked_from_message_uuid: string | null
-        }
-      | undefined
+    const sessionRaw = findSessionDetail.one({ session_id: id })
     if (!sessionRaw) return context.json({ error: 'not found' }, 404)
     const [withTags] = attachTagsToSessions(db, [sessionRaw])
     const session = z.record(z.string(), z.unknown()).parse(withTags)
-    const tools = z.array(z.record(z.string(), z.unknown())).parse(
-      db
-        .prepare(`
-      SELECT tool_use_id, tool_name, ts, duration_ms, error
-      FROM tool_calls WHERE session_id=? ORDER BY ts ASC
-    `)
-        .all(id),
-    )
+    const tools = z
+      .array(z.record(z.string(), z.unknown()))
+      .parse(listSessionToolCalls.all({ session_id: id }))
 
     // Fork lineage (issue #175). `forked_from` is the immediate parent
     // pointer; `branches` is every session pointing back to this one. Both
@@ -988,9 +1212,9 @@ export function sessionsRouter(
     // when the root row has been cleaned up (30-day JSONL retention).
     const rootExists =
       sessionRaw.forked_from_session_id !== null
-        ? db
-            .prepare('SELECT 1 AS x FROM sessions WHERE session_id = ?')
-            .get(sessionRaw.forked_from_session_id) !== null
+        ? findSessionExists.one({
+            session_id: sessionRaw.forked_from_session_id,
+          }) !== null
         : false
     const forkedFrom: z.infer<typeof SessionForkInfoSchema> | null =
       sessionRaw.forked_from_session_id !== null &&
@@ -1049,39 +1273,18 @@ export function sessionsRouter(
     // the session actually referenced them. (pr_number is a repo-scoped
     // counter, so it doesn't order reliably across repositories.)
     // State-less — the UI links each `#NNN` to its url.
-    const pullRequests = z.array(SessionPrSchema).parse(
-      db
-        .prepare(
-          `SELECT pr_repository, pr_number, pr_url, first_seen_at
-           FROM session_prs
-           WHERE session_id = ?
-           ORDER BY first_seen_at DESC`,
-        )
-        .all(id),
-    )
+    const pullRequests = z
+      .array(SessionPrSchema)
+      .parse(findSessionPrs.all({ session_id: id }))
 
     // Ancestor recursive CTE (issue #180). Walks `forked_from_session_id`
     // up from this session to the root. Same MAX_LINEAGE_DEPTH cycle
     // guard as the descendant CTE. `descendant_count` + `max_depth`
     // come from the descendant CTE computed above.
-    const ancestorRow = db
-      .prepare(
-        `WITH RECURSIVE ancestors(session_id, depth) AS (
-           SELECT forked_from_session_id, 1
-           FROM sessions
-           WHERE session_id = ? AND forked_from_session_id IS NOT NULL
-           UNION ALL
-           SELECT s.forked_from_session_id, a.depth + 1
-           FROM sessions s
-           JOIN ancestors a ON s.session_id = a.session_id
-           WHERE s.forked_from_session_id IS NOT NULL AND a.depth < ${MAX_LINEAGE_DEPTH}
-         )
-         SELECT COUNT(*) AS n FROM ancestors`,
-      )
-      .get(id) as { n: number }
+    const ancestorRow = countSessionAncestors.one({ session_id: id })
 
     const lineageSummary = SessionLineageSummarySchema.parse({
-      ancestor_count: ancestorRow.n,
+      ancestor_count: ancestorRow?.n ?? 0,
       descendant_count: descendantCount,
       max_depth: maxDepth,
     })
@@ -1106,19 +1309,9 @@ export function sessionsRouter(
       return context.json({ error: 'invalid session id' }, 400)
     let subagents: z.infer<typeof SubagentSchema>[]
     try {
-      subagents = z.array(SubagentSchema).parse(
-        db
-          .prepare(`
-        SELECT agent_id, parent_tool_use_id, agent_type, description, cwd,
-               started_at, ended_at, duration_ms, event_count,
-               input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
-               total_tokens, effective_tokens
-        FROM subagent_sessions
-        WHERE parent_session_id = ?
-        ORDER BY started_at ASC
-      `)
-          .all(id),
-      )
+      subagents = z
+        .array(SubagentSchema)
+        .parse(listSubagentsForSession.all({ parent_session_id: id }))
     } catch (err) {
       return context.json(
         {
@@ -1212,14 +1405,9 @@ export function sessionsRouter(
 
       let tools: z.infer<typeof ToolCallSchema>[]
       try {
-        tools = z.array(ToolCallSchema).parse(
-          db
-            .prepare(`
-          SELECT tool_use_id, tool_name, ts, duration_ms, error
-          FROM tool_calls WHERE session_id = ? ORDER BY ts ASC
-        `)
-            .all(id),
-        )
+        tools = z
+          .array(ToolCallSchema)
+          .parse(listSessionToolCalls.all({ session_id: id }))
       } catch (err) {
         return context.json(
           {
@@ -1231,14 +1419,9 @@ export function sessionsRouter(
 
       let subs: z.infer<typeof SubagentSummarySchema>[]
       try {
-        subs = z.array(SubagentSummarySchema).parse(
-          db
-            .prepare(`
-          SELECT agent_id, parent_tool_use_id, agent_type, description, total_tokens
-          FROM subagent_sessions WHERE parent_session_id = ?
-        `)
-            .all(id),
-        )
+        subs = z
+          .array(SubagentSummarySchema)
+          .parse(listSubagentSummariesForSession.all({ parent_session_id: id }))
       } catch (err) {
         return context.json(
           {
@@ -1384,22 +1567,11 @@ export function sessionsRouter(
   const findSessionById = (
     id: string,
   ):
-    | (Omit<SessionByIdRaw, 'has_branches'> & { has_branches: boolean })
+    | (Omit<z.infer<typeof SessionByIdRowSchema>, 'has_branches'> & {
+        has_branches: boolean
+      })
     | undefined => {
-    const raw = db
-      .prepare(
-        `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
-                s.started_at, s.ended_at, s.last_event_ts,
-                s.total_tokens, s.effective_tokens,
-                s.cost_usd, s.error_count, s.stop_reason, s.title,
-                s.forked_from_session_id, s.forked_from_message_uuid,
-                EXISTS(SELECT 1 FROM sessions b WHERE b.forked_from_session_id = s.session_id) AS has_branches,
-                o.user_title AS user_title
-         FROM sessions s
-         LEFT JOIN ops_session_overrides o ON o.session_id = s.session_id
-         WHERE s.session_id = ?`,
-      )
-      .get(id) as SessionByIdRaw | undefined
+    const raw = findSessionByIdRow.one({ session_id: id })
     if (!raw) return undefined
     // SQLite returns the EXISTS column as 0/1; SessionSchema expects a real
     // boolean. Coerce here so the routes that parse through SessionSchema
@@ -1419,17 +1591,13 @@ export function sessionsRouter(
       return context.json({ error: 'invalid session id' }, 400)
     const { cwd } = context.req.valid('json')
 
-    const now = new Date().toISOString()
+    const syncedAt = nowIso()
     execWrite(db, () => {
-      db.prepare(`
-        INSERT INTO sessions (
-          session_id, source, cwd, synced_at,
-          total_tokens, effective_tokens,
-          input_tokens, output_tokens, cache_read_tokens, cache_create_tokens,
-          error_count, rate_limit_hit
-        ) VALUES (?, 'ide', ?, ?, 0, 0, 0, 0, 0, 0, 0, 0)
-        ON CONFLICT(session_id) DO NOTHING
-      `).run(id, cwd, now)
+      insertSessionPlaceholder.run({
+        session_id: id,
+        cwd,
+        synced_at: syncedAt,
+      })
     })
 
     const row = findSessionById(id)
@@ -1460,22 +1628,16 @@ export function sessionsRouter(
     const { user_title } = context.req.valid('json')
     if (!findSessionById(id)) return context.json({ error: 'not found' }, 404)
 
-    const now = new Date().toISOString()
+    const updatedAt = nowIso()
     execWrite(db, () => {
       if (user_title === null) {
-        // null clears the override; deleting the row is cleaner than
-        // storing an explicit NULL and matches the read-side COALESCE.
-        db.prepare(
-          'DELETE FROM ops_session_overrides WHERE session_id = ?',
-        ).run(id)
+        deleteSessionOverride.run({ session_id: id })
       } else {
-        db.prepare(
-          `INSERT INTO ops_session_overrides (session_id, user_title, updated_at)
-           VALUES (?, ?, ?)
-           ON CONFLICT(session_id) DO UPDATE SET
-             user_title = excluded.user_title,
-             updated_at = excluded.updated_at`,
-        ).run(id, user_title, now)
+        upsertSessionOverride.run({
+          session_id: id,
+          user_title,
+          updated_at: updatedAt,
+        })
       }
     })
 
@@ -1500,20 +1662,16 @@ export function sessionsRouter(
       return context.json({ error: 'invalid session id' }, 400)
     if (!findSessionById(id))
       return context.json({ error: 'session not found' }, 404)
-    const tagExists = db
-      .prepare('SELECT tag_id FROM ops_tags WHERE tag_id = ?')
-      .get(tagId)
+    const tagExists = findTagById.one({ tag_id: tagId })
     if (!tagExists) return context.json({ error: 'tag not found' }, 404)
 
-    const now = new Date().toISOString()
+    const createdAt = nowIso()
     execWrite(db, () => {
-      // Idempotent — composite PK silently absorbs the duplicate; no need
-      // to test-then-insert.
-      db.prepare(
-        `INSERT INTO ops_session_tags (session_id, tag_id, created_at)
-         VALUES (?, ?, ?)
-         ON CONFLICT(session_id, tag_id) DO NOTHING`,
-      ).run(id, tagId, now)
+      attachSessionTag.run({
+        session_id: id,
+        tag_id: tagId,
+        created_at: createdAt,
+      })
     })
     return context.body(null, 204)
   })
@@ -1526,9 +1684,7 @@ export function sessionsRouter(
     // don't bother validating the session/tag exists — the client wants
     // the attachment gone either way.
     execWrite(db, () => {
-      db.prepare(
-        'DELETE FROM ops_session_tags WHERE session_id = ? AND tag_id = ?',
-      ).run(id, tagId)
+      detachSessionTag.run({ session_id: id, tag_id: tagId })
     })
     return context.body(null, 204)
   })

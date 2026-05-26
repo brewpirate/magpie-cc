@@ -1,16 +1,16 @@
-import type { Database } from 'bun:sqlite'
 import {
   CreateTagBody,
   ErrorSchema,
   errorMessage,
+  nowIso,
   OkSchema,
   OpsTagRowSchema,
   PatchTagBody,
+  randomUUIDv7,
   TagSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { randomUUID } from 'crypto'
-import { defineQuery, execWrite } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
 /**
  * Normalises a tag display name into its deduplication key. Lowercased and
@@ -132,7 +132,7 @@ const deleteTag = createRoute({
   },
 })
 
-export function tagsRouter(db: Database): OpenAPIHono {
+export function tagsRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const findTagById = defineQuery({
@@ -149,12 +149,54 @@ export function tagsRouter(db: Database): OpenAPIHono {
     sql: 'SELECT * FROM ops_tags WHERE slug = $slug',
   })
 
+  const listAllTags = defineQuery({
+    db,
+    params: z.object({}),
+    result: TagSchema,
+    sql: 'SELECT * FROM ops_tags ORDER BY name ASC',
+  })
+
+  const insertTag = defineQuery({
+    db,
+    params: z.object({
+      tag_id: z.string(),
+      name: z.string(),
+      slug: z.string(),
+      created_at: z.iso.datetime(),
+    }),
+    result: z.object({}),
+    sql: 'INSERT INTO ops_tags (tag_id, name, slug, color, created_at) VALUES ($tag_id, $name, $slug, NULL, $created_at)',
+  })
+
+  const updateTagNameAndSlug = defineQuery({
+    db,
+    params: z.object({
+      name: z.string(),
+      slug: z.string(),
+      tag_id: z.string(),
+    }),
+    result: z.object({}),
+    sql: 'UPDATE ops_tags SET name = $name, slug = $slug WHERE tag_id = $tag_id',
+  })
+
+  const deleteSessionTagsByTagId = defineQuery({
+    db,
+    params: z.object({ tag_id: z.string() }),
+    result: z.object({}),
+    sql: 'DELETE FROM ops_session_tags WHERE tag_id = $tag_id',
+  })
+
+  const deleteTagById = defineQuery({
+    db,
+    params: z.object({ tag_id: z.string() }),
+    result: z.object({}),
+    sql: 'DELETE FROM ops_tags WHERE tag_id = $tag_id',
+  })
+
   app.openapi(listTags, (context) => {
     let tags: z.infer<typeof TagSchema>[]
     try {
-      tags = z
-        .array(TagSchema)
-        .parse(db.prepare('SELECT * FROM ops_tags ORDER BY name ASC').all())
+      tags = listAllTags.all({})
     } catch (err) {
       return context.json(
         {
@@ -179,12 +221,14 @@ export function tagsRouter(db: Database): OpenAPIHono {
       return context.json(TagSchema.parse(existing), 200)
     }
 
-    const tagId = randomUUID()
-    const now = new Date().toISOString()
+    const tagId = randomUUIDv7()
     execWrite(db, () => {
-      db.prepare(
-        'INSERT INTO ops_tags (tag_id, name, slug, color, created_at) VALUES (?, ?, ?, NULL, ?)',
-      ).run(tagId, name, slug, now)
+      insertTag.run({
+        tag_id: tagId,
+        name,
+        slug,
+        created_at: nowIso(),
+      })
     })
 
     const created = findTagById.one({ id: tagId })
@@ -231,11 +275,7 @@ export function tagsRouter(db: Database): OpenAPIHono {
     }
 
     execWrite(db, () => {
-      db.prepare('UPDATE ops_tags SET name = ?, slug = ? WHERE tag_id = ?').run(
-        name,
-        newSlug,
-        id,
-      )
+      updateTagNameAndSlug.run({ name, slug: newSlug, tag_id: id })
     })
 
     const updated = findTagById.one({ id })
@@ -260,8 +300,8 @@ export function tagsRouter(db: Database): OpenAPIHono {
       // ops_session_tags has ON DELETE CASCADE on tag_id, but FK enforcement
       // is off in newMemoryDb() (db.ts comment) and is only conditionally on
       // in getDb() — explicit cleanup makes the contract identical in both.
-      db.prepare('DELETE FROM ops_session_tags WHERE tag_id = ?').run(id)
-      db.prepare('DELETE FROM ops_tags WHERE tag_id = ?').run(id)
+      deleteSessionTagsByTagId.run({ tag_id: id })
+      deleteTagById.run({ tag_id: id })
     })
     return context.json({ ok: true as const }, 200)
   })

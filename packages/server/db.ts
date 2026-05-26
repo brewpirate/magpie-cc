@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite'
 import { ensureDirSync } from '@helios/core/fs'
 import { dirname } from 'node:path'
-import { type Migration, migrate } from 'zqlite'
+import { configureZqliteAdapter, type Migration, migrate } from 'zqlite'
 import { DEFAULT_DB_PATH as CONFIG_DEFAULT_DB_PATH, config } from './config'
 import { baseline } from './migrations/001_baseline'
 import { sessionOverridesTags } from './migrations/002_session_overrides_tags'
@@ -55,10 +55,7 @@ export function getDb(): Database {
   const dbPath = config.dbPath
   ensureDirSync(dirname(dbPath))
   const db = new Database(dbPath, { create: true })
-  db.exec('PRAGMA journal_mode = WAL')
-  db.exec('PRAGMA synchronous = NORMAL')
-  db.exec('PRAGMA busy_timeout = 5000')
-  db.exec('PRAGMA foreign_keys = ON')
+  configureZqliteAdapter(db, { foreignKeys: true })
   initSchema(db)
   _db = db
   return db
@@ -86,8 +83,9 @@ export function initSchema(db: Database): void {
  */
 export function newMemoryDb(): Database {
   const db = new Database(':memory:')
-  db.exec('PRAGMA journal_mode = WAL')
-  db.exec('PRAGMA busy_timeout = 5000')
+  // Tests deliberately leave foreign_keys OFF; see the function-level
+  // doc comment for the rationale.
+  configureZqliteAdapter(db)
   initSchema(db)
   return db
 }

@@ -1,4 +1,3 @@
-import type { Database } from 'bun:sqlite'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
   ErrorSchema,
@@ -12,18 +11,17 @@ import {
   TokensSummaryResponseSchema,
   TokensTimelineResponseSchema,
 } from '@helios/core'
-import {
-  bucketExpr,
-  buildDateFilter,
-  parseRangeQuery,
-  type ResolvedRange,
-} from '../lib/date-range-filter'
+import { defineQuery, type QueryHandle, type SqliteAdapter } from 'zqlite'
+import { parseRangeQuery, type ResolvedRange } from '../lib/date-range-filter'
 import { CountRowSchema } from '../lib/queries/common'
 
-// Row schemas for the dynamic-SQL query results. Each query in this router
-// builds SQL conditionally (cwd join, range filter, sort column) so they
-// can't be expressed as static defineQuery handles — we keep raw SQL and
-// validate the shape at the boundary via Zod parse.
+// Row schemas for the per-endpoint queries. Each is the `result` schema on
+// the corresponding `defineQuery` handle below — defineQuery parses rows
+// at the DB boundary instead of relying on a downstream `.parse()` call.
+//
+// Where the query has multiple SQL shapes (cwd-JOIN vs no-JOIN; sort
+// column variants), per-shape handles share the result schema and differ
+// only in their static SQL.
 const TimelinePointRowSchema = z.object({
   ts: z.string(),
   input: z.number(),
@@ -346,68 +344,17 @@ const getSummary = createRoute({
   },
 })
 
-// Build the timeline points. Sub-day → otel_events (with optional cwd JOIN);
-// daily → sessions grouped by DATE(started_at). Both produce the same shape.
-function queryTimeline(
-  db: Database,
-  window: ResolvedRange,
-  cwd: string | undefined,
-): Array<{
-  ts: string
-  input: number
-  output: number
-  cache_read: number
-  cache_create: number
-  cost_usd: number | null
-}> {
-  if (window.bucket === 'hour') {
-    const bucketExpression = bucketExpr({
-      column: 'e.timestamp',
-      bucket: 'hour',
-    })
-    const windowFilter = buildDateFilter({
-      column: 'e.timestamp',
-      range: window,
-    })
-    const join = cwd ? 'JOIN sessions s USING (session_id)' : ''
-    const cwdClause = cwd ? 'AND s.cwd = ?' : ''
-    const sql = `
-      SELECT ${bucketExpression} AS ts,
-        COALESCE(SUM(e.input_tokens),0) AS input,
-        COALESCE(SUM(e.output_tokens),0) AS output,
-        COALESCE(SUM(e.cache_read_tokens),0) AS cache_read,
-        COALESCE(SUM(e.cache_create_tokens),0) AS cache_create,
-        SUM(e.cost_usd) AS cost_usd
-      FROM otel_events e
-      ${join}
-      WHERE ${windowFilter.clause}
-        ${cwdClause}
-      GROUP BY ts
-      ORDER BY ts
-    `
-    const binds = cwd ? [...windowFilter.bindings, cwd] : windowFilter.bindings
-    return z.array(TimelinePointRowSchema).parse(db.prepare(sql).all(...binds))
-  }
-  // daily branch — sessions
-  const bucketExpression = bucketExpr({ column: 'started_at', bucket: 'day' })
-  const windowFilter = buildDateFilter({ column: 'started_at', range: window })
-  const cwdClause = cwd ? 'AND cwd = ?' : ''
-  const sql = `
-    SELECT ${bucketExpression} AS ts,
-      COALESCE(SUM(input_tokens),0) AS input,
-      COALESCE(SUM(output_tokens),0) AS output,
-      COALESCE(SUM(cache_read_tokens),0) AS cache_read,
-      COALESCE(SUM(cache_create_tokens),0) AS cache_create,
-      SUM(cost_usd) AS cost_usd
-    FROM sessions
-    WHERE ${windowFilter.clause}
-      ${cwdClause}
-    GROUP BY ts
-    ORDER BY ts
-  `
-  const binds = cwd ? [...windowFilter.bindings, cwd] : windowFilter.bindings
-  return z.array(TimelinePointRowSchema).parse(db.prepare(sql).all(...binds))
-}
+// Shared param shapes for the date-range queries. Range filtering uses
+// NULL-guard params instead of dynamic SQL fragments — the `'all'` preset
+// passes both nulls and the predicates short-circuit to true.
+const DateRangeParamsSchema = z.object({
+  from_iso: z.string().nullable(),
+  to_iso: z.string().nullable(),
+})
+
+const DateRangeWithCwdParamsSchema = DateRangeParamsSchema.extend({
+  cwd: z.string(),
+})
 
 const PEAK_BURN_WINDOW_MIN = 5
 
@@ -419,60 +366,393 @@ const LOW_SAMPLE_THRESHOLD = 50
 // overflow the chart. Surplus rows are summed into "other".
 const TOP_N_PROJECTS = 10
 
-// Peak burn rate over the window: max(input+output) per 5-minute bucket on
-// otel_events. Always reads otel_events regardless of window size — the daily
-// branch can't measure sub-hour bursts anyway. Returns null if no events.
-//
-// IMPORTANT: tok_per_min is the AVERAGE over a 5-minute bucket, not an
-// instantaneous rate. A single-event bucket that fired in the last second
-// will divide its tokens across the full 5 minutes — under-reporting the
-// instantaneous rate. window_minutes is exposed so the UI can label units
-// honestly ("5-min avg") instead of pretending it's per-minute precision.
-function queryPeakBurn(
-  db: Database,
-  window: ResolvedRange,
-  cwd: string | undefined,
-): { tok_per_min: number; window_minutes: number; ts: string } | null {
-  const windowFilter = buildDateFilter({ column: 'e.timestamp', range: window })
-  const join = cwd ? 'JOIN sessions s USING (session_id)' : ''
-  const cwdClause = cwd ? 'AND s.cwd = ?' : ''
-  // Bucket boundary: round down to nearest 5-minute mark in localtime.
-  // Both the format and the offset operate in localtime via the 'localtime'
-  // modifier — applied before the '-N minutes' subtraction.
-  const sql = `
-    SELECT strftime('%Y-%m-%d %H:%M', e.timestamp, 'localtime',
-             '-' || (CAST(strftime('%M', e.timestamp, 'localtime') AS INTEGER) % 5) || ' minutes'
-           ) AS bucket,
-      COALESCE(SUM(e.input_tokens),0) + COALESCE(SUM(e.output_tokens),0) AS toks
-    FROM otel_events e
-    ${join}
-    WHERE ${windowFilter.clause}
-      ${cwdClause}
-    GROUP BY bucket
-    ORDER BY toks DESC
-    LIMIT 1
-  `
-  const binds = cwd ? [...windowFilter.bindings, cwd] : windowFilter.bindings
-  const raw = db.prepare(sql).get(...binds)
-  if (!raw) return null
-  const row = PeakBurnRowSchema.parse(raw)
-  if (row.toks === 0) return null
-  return {
-    tok_per_min: Math.round(row.toks / PEAK_BURN_WINDOW_MIN),
-    window_minutes: PEAK_BURN_WINDOW_MIN,
-    ts: row.bucket,
-  }
-}
-
-export function tokensRouter(db: Database): OpenAPIHono {
+export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
+
+  // ─── queryTimeline handles ────────────────────────────────────────────
+  // 4 SQL shapes: (hour|day) × (cwd|no-cwd). The hour branch reads
+  // otel_events (with optional JOIN sessions for the cwd filter); the day
+  // branch reads sessions. Can't NULL-guard the JOIN, so cwd-vs-no-cwd is
+  // a per-shape handle for the hour branch. The day branch has no JOIN,
+  // so its cwd uses NULL-guard.
+  const TIMELINE_HOUR_PROJECTION = `
+    COALESCE(SUM(e.input_tokens),0) AS input,
+    COALESCE(SUM(e.output_tokens),0) AS output,
+    COALESCE(SUM(e.cache_read_tokens),0) AS cache_read,
+    COALESCE(SUM(e.cache_create_tokens),0) AS cache_create,
+    SUM(e.cost_usd) AS cost_usd
+  `
+
+  const findTimelineHourNoCwd = defineQuery({
+    db,
+    params: DateRangeParamsSchema,
+    result: TimelinePointRowSchema,
+    sql: `SELECT strftime('%Y-%m-%d %H:00', e.timestamp, 'localtime') AS ts,
+            ${TIMELINE_HOUR_PROJECTION}
+          FROM otel_events e
+          WHERE ($from_iso IS NULL OR e.timestamp >= $from_iso)
+            AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
+          GROUP BY ts
+          ORDER BY ts`,
+  })
+
+  const findTimelineHourWithCwd = defineQuery({
+    db,
+    params: DateRangeWithCwdParamsSchema,
+    result: TimelinePointRowSchema,
+    sql: `SELECT strftime('%Y-%m-%d %H:00', e.timestamp, 'localtime') AS ts,
+            ${TIMELINE_HOUR_PROJECTION}
+          FROM otel_events e
+          JOIN sessions s USING (session_id)
+          WHERE ($from_iso IS NULL OR e.timestamp >= $from_iso)
+            AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
+            AND s.cwd = $cwd
+          GROUP BY ts
+          ORDER BY ts`,
+  })
+
+  // Day branch: no JOIN, so cwd uses NULL-guard for a single handle.
+  const findTimelineDay = defineQuery({
+    db,
+    params: DateRangeParamsSchema.extend({ cwd: z.string().nullable() }),
+    result: TimelinePointRowSchema,
+    sql: `SELECT DATE(started_at, 'localtime') AS ts,
+            COALESCE(SUM(input_tokens),0) AS input,
+            COALESCE(SUM(output_tokens),0) AS output,
+            COALESCE(SUM(cache_read_tokens),0) AS cache_read,
+            COALESCE(SUM(cache_create_tokens),0) AS cache_create,
+            SUM(cost_usd) AS cost_usd
+          FROM sessions
+          WHERE ($from_iso IS NULL OR started_at >= $from_iso)
+            AND ($to_iso IS NULL OR started_at <= $to_iso)
+            AND ($cwd IS NULL OR cwd = $cwd)
+          GROUP BY ts
+          ORDER BY ts`,
+  })
+
+  // Helper bundling the 3-handle lookup behind the original queryTimeline shape.
+  function queryTimeline(
+    window: ResolvedRange,
+    cwd: string | undefined,
+  ): z.infer<typeof TimelinePointRowSchema>[] {
+    if (window.bucket === 'hour') {
+      return cwd
+        ? findTimelineHourWithCwd.all({
+            from_iso: window.fromIso,
+            to_iso: window.toIso,
+            cwd,
+          })
+        : findTimelineHourNoCwd.all({
+            from_iso: window.fromIso,
+            to_iso: window.toIso,
+          })
+    }
+    return findTimelineDay.all({
+      from_iso: window.fromIso,
+      to_iso: window.toIso,
+      cwd: cwd ?? null,
+    })
+  }
+
+  // ─── queryPeakBurn handles ───────────────────────────────────────────
+  // Peak burn rate over the window: max(input+output) per 5-minute bucket on
+  // otel_events. Always reads otel_events regardless of window size — the
+  // daily branch can't measure sub-hour bursts anyway. Returns null if no
+  // events.
+  //
+  // IMPORTANT: tok_per_min is the AVERAGE over a 5-minute bucket, not an
+  // instantaneous rate. A single-event bucket that fired in the last second
+  // will divide its tokens across the full 5 minutes — under-reporting the
+  // instantaneous rate. window_minutes is exposed so the UI can label units
+  // honestly ("5-min avg") instead of pretending it's per-minute precision.
+  //
+  // Bucket boundary: round down to nearest 5-minute mark in localtime. Both
+  // the format and the offset operate in localtime via the 'localtime'
+  // modifier — applied before the '-N minutes' subtraction.
+  const PEAK_BURN_BUCKET_EXPR = `
+    strftime('%Y-%m-%d %H:%M', e.timestamp, 'localtime',
+      '-' || (CAST(strftime('%M', e.timestamp, 'localtime') AS INTEGER) % 5) || ' minutes'
+    )
+  `
+  const PEAK_BURN_PROJECTION =
+    'COALESCE(SUM(e.input_tokens),0) + COALESCE(SUM(e.output_tokens),0) AS toks'
+
+  const findPeakBurnNoCwd = defineQuery({
+    db,
+    params: DateRangeParamsSchema,
+    result: PeakBurnRowSchema,
+    sql: `SELECT ${PEAK_BURN_BUCKET_EXPR} AS bucket, ${PEAK_BURN_PROJECTION}
+          FROM otel_events e
+          WHERE ($from_iso IS NULL OR e.timestamp >= $from_iso)
+            AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
+          GROUP BY bucket
+          ORDER BY toks DESC
+          LIMIT 1`,
+  })
+
+  const findPeakBurnWithCwd = defineQuery({
+    db,
+    params: DateRangeWithCwdParamsSchema,
+    result: PeakBurnRowSchema,
+    sql: `SELECT ${PEAK_BURN_BUCKET_EXPR} AS bucket, ${PEAK_BURN_PROJECTION}
+          FROM otel_events e
+          JOIN sessions s USING (session_id)
+          WHERE ($from_iso IS NULL OR e.timestamp >= $from_iso)
+            AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
+            AND s.cwd = $cwd
+          GROUP BY bucket
+          ORDER BY toks DESC
+          LIMIT 1`,
+  })
+
+  function queryPeakBurn(
+    window: ResolvedRange,
+    cwd: string | undefined,
+  ): { tok_per_min: number; window_minutes: number; ts: string } | null {
+    const row = cwd
+      ? findPeakBurnWithCwd.one({
+          from_iso: window.fromIso,
+          to_iso: window.toIso,
+          cwd,
+        })
+      : findPeakBurnNoCwd.one({
+          from_iso: window.fromIso,
+          to_iso: window.toIso,
+        })
+    if (!row || row.toks === 0) return null
+    return {
+      tok_per_min: Math.round(row.toks / PEAK_BURN_WINDOW_MIN),
+      window_minutes: PEAK_BURN_WINDOW_MIN,
+      ts: row.bucket,
+    }
+  }
+
+  // ─── sessions-based hourly fallback (getTimeline) ────────────────────
+  // Used when otel_events has no non-zero buckets in the hourly window.
+  // No JOIN, so cwd uses NULL-guard.
+  const findTimelineHourFromSessions = defineQuery({
+    db,
+    params: DateRangeParamsSchema.extend({ cwd: z.string().nullable() }),
+    result: TimelinePointRowSchema,
+    sql: `SELECT strftime('%Y-%m-%d %H:00', started_at, 'localtime') AS ts,
+            COALESCE(SUM(input_tokens),0) AS input,
+            COALESCE(SUM(output_tokens),0) AS output,
+            COALESCE(SUM(cache_read_tokens),0) AS cache_read,
+            COALESCE(SUM(cache_create_tokens),0) AS cache_create,
+            SUM(cost_usd) AS cost_usd
+          FROM sessions
+          WHERE ($from_iso IS NULL OR started_at >= $from_iso)
+            AND ($to_iso IS NULL OR started_at <= $to_iso)
+            AND ($cwd IS NULL OR cwd = $cwd)
+          GROUP BY ts
+          ORDER BY ts`,
+  })
+
+  // ─── prompt-length distribution (getPromptDistribution) ──────────────
+  const findPromptLengthsNoCwd = defineQuery({
+    db,
+    params: DateRangeParamsSchema,
+    result: PromptLengthRowSchema,
+    sql: `SELECT prompt_length AS n FROM otel_events e
+          WHERE prompt_length IS NOT NULL AND prompt_length > 0
+            AND ($from_iso IS NULL OR e.timestamp >= $from_iso)
+            AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
+          ORDER BY prompt_length`,
+  })
+
+  const findPromptLengthsWithCwd = defineQuery({
+    db,
+    params: DateRangeWithCwdParamsSchema,
+    result: PromptLengthRowSchema,
+    sql: `SELECT prompt_length AS n FROM otel_events e
+          JOIN sessions s USING (session_id)
+          WHERE prompt_length IS NOT NULL AND prompt_length > 0
+            AND ($from_iso IS NULL OR e.timestamp >= $from_iso)
+            AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
+            AND s.cwd = $cwd
+          ORDER BY prompt_length`,
+  })
+
+  // ─── by-model aggregate (getByModel) ─────────────────────────────────
+  // No JOIN — cwd uses NULL-guard for a single handle.
+  const findTokensByModel = defineQuery({
+    db,
+    params: DateRangeParamsSchema.extend({ cwd: z.string().nullable() }),
+    result: ByModelRowSchema,
+    sql: `SELECT COALESCE(model, 'unknown') AS model,
+            SUM(total_tokens) AS tokens,
+            SUM(effective_tokens) AS effective_tokens,
+            SUM(cost_usd) AS cost_usd,
+            AVG(CASE WHEN total_tokens > 0 THEN CAST(output_tokens AS REAL) / total_tokens ELSE NULL END) AS avg_output_density
+          FROM sessions
+          WHERE ($from_iso IS NULL OR started_at >= $from_iso)
+            AND ($to_iso IS NULL OR started_at <= $to_iso)
+            AND ($cwd IS NULL OR cwd = $cwd)
+          GROUP BY model
+          ORDER BY effective_tokens DESC NULLS LAST`,
+  })
+
+  // ─── by-project aggregate (getByProject) ─────────────────────────────
+  // No cwd filter (project endpoint ignores its own cwd input by design).
+  const findTokensByProject = defineQuery({
+    db,
+    params: DateRangeParamsSchema,
+    result: TokensByProjectRowSchema,
+    sql: `SELECT COALESCE(cwd, '(no cwd)') AS cwd,
+            SUM(total_tokens) AS tokens,
+            SUM(effective_tokens) AS effective_tokens,
+            SUM(cost_usd) AS cost_usd
+          FROM sessions
+          WHERE ($from_iso IS NULL OR started_at >= $from_iso)
+            AND ($to_iso IS NULL OR started_at <= $to_iso)
+          GROUP BY cwd
+          ORDER BY effective_tokens DESC NULLS LAST`,
+  })
+
+  // ─── sessions list + count (getSessions) ──────────────────────────────
+  // 4 sort columns × NULL-guard cwd = 4 list handles + 1 count handle.
+  const SessionsListParamsSchema = DateRangeParamsSchema.extend({
+    cwd: z.string().nullable(),
+    limit: z.number().int(),
+    offset: z.number().int(),
+  })
+
+  const SESSIONS_LIST_PROJECTION = `
+    session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at,
+    error_count, stop_reason, output_tokens, cache_read_tokens, cache_create_tokens,
+    (SELECT COUNT(*) FROM otel_events oe
+     WHERE oe.session_id = s.session_id
+       AND oe.event_name = 'compaction') AS compaction_count
+  `
+  const SESSIONS_LIST_WHERE = `
+    WHERE ($from_iso IS NULL OR started_at >= $from_iso)
+      AND ($to_iso IS NULL OR started_at <= $to_iso)
+      AND ($cwd IS NULL OR cwd = $cwd)
+  `
+
+  function buildSessionsListHandle(
+    orderColumn: string,
+  ): QueryHandle<
+    typeof SessionsListParamsSchema,
+    typeof SessionsItemRowSchema
+  > {
+    return defineQuery({
+      db,
+      params: SessionsListParamsSchema,
+      result: SessionsItemRowSchema,
+      sql: `SELECT ${SESSIONS_LIST_PROJECTION}
+            FROM sessions s
+            ${SESSIONS_LIST_WHERE}
+            ORDER BY ${orderColumn} DESC NULLS LAST
+            LIMIT $limit OFFSET $offset`,
+    })
+  }
+
+  const listSessionsBy: Record<
+    'tokens' | 'cost' | 'started_at' | 'effective_tokens',
+    QueryHandle<typeof SessionsListParamsSchema, typeof SessionsItemRowSchema>
+  > = {
+    tokens: buildSessionsListHandle('total_tokens'),
+    cost: buildSessionsListHandle('cost_usd'),
+    started_at: buildSessionsListHandle('started_at'),
+    effective_tokens: buildSessionsListHandle('effective_tokens'),
+  }
+
+  const countSessions = defineQuery({
+    db,
+    params: DateRangeParamsSchema.extend({ cwd: z.string().nullable() }),
+    result: CountRowSchema,
+    sql: `SELECT COUNT(*) AS n FROM sessions
+          WHERE ($from_iso IS NULL OR started_at >= $from_iso)
+            AND ($to_iso IS NULL OR started_at <= $to_iso)
+            AND ($cwd IS NULL OR cwd = $cwd)`,
+  })
+
+  // ─── by-tool aggregate + percentile values (getByTool) ────────────────
+  // Two queries each have 2 cwd shapes (JOIN vs no-JOIN). The second
+  // (percentile values) also filters by an IN-list of tool names — passed
+  // as a JSON array string and expanded via SQLite's `json_each`.
+  const findTokensByToolNoCwd = defineQuery({
+    db,
+    params: DateRangeParamsSchema,
+    result: ByToolRowSchema,
+    sql: `SELECT e.tool_name,
+            COUNT(*) AS call_count,
+            COALESCE(SUM(e.input_tokens), 0) AS total_input_tokens,
+            AVG(e.input_tokens) AS avg_input_tokens
+          FROM otel_events e
+          WHERE e.tool_name IS NOT NULL
+            AND ($from_iso IS NULL OR e.timestamp >= $from_iso)
+            AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
+          GROUP BY e.tool_name
+          ORDER BY total_input_tokens DESC
+          LIMIT 20`,
+  })
+
+  const findTokensByToolWithCwd = defineQuery({
+    db,
+    params: DateRangeWithCwdParamsSchema,
+    result: ByToolRowSchema,
+    sql: `SELECT e.tool_name,
+            COUNT(*) AS call_count,
+            COALESCE(SUM(e.input_tokens), 0) AS total_input_tokens,
+            AVG(e.input_tokens) AS avg_input_tokens
+          FROM otel_events e
+          JOIN sessions s USING (session_id)
+          WHERE e.tool_name IS NOT NULL
+            AND ($from_iso IS NULL OR e.timestamp >= $from_iso)
+            AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
+            AND s.cwd = $cwd
+          GROUP BY e.tool_name
+          ORDER BY total_input_tokens DESC
+          LIMIT 20`,
+  })
+
+  // tool_names_json is a JSON-encoded array of strings. `json_each` flattens
+  // it into a virtual table that's queryable with IN — no dynamic SQL
+  // needed, just a parameter-driven set. Same parameter shape across both
+  // cwd variants.
+  const ToolValuesParamsSchema = DateRangeParamsSchema.extend({
+    tool_names_json: z.string(),
+  })
+  const ToolValuesWithCwdParamsSchema = ToolValuesParamsSchema.extend({
+    cwd: z.string(),
+  })
+
+  const findToolValuesNoCwd = defineQuery({
+    db,
+    params: ToolValuesParamsSchema,
+    result: ToolValueRowSchema,
+    sql: `SELECT e.tool_name, e.input_tokens AS v
+          FROM otel_events e
+          WHERE e.tool_name IN (SELECT value FROM json_each($tool_names_json))
+            AND e.input_tokens IS NOT NULL
+            AND ($from_iso IS NULL OR e.timestamp >= $from_iso)
+            AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
+          ORDER BY e.tool_name, v`,
+  })
+
+  const findToolValuesWithCwd = defineQuery({
+    db,
+    params: ToolValuesWithCwdParamsSchema,
+    result: ToolValueRowSchema,
+    sql: `SELECT e.tool_name, e.input_tokens AS v
+          FROM otel_events e
+          JOIN sessions s USING (session_id)
+          WHERE e.tool_name IN (SELECT value FROM json_each($tool_names_json))
+            AND e.input_tokens IS NOT NULL
+            AND ($from_iso IS NULL OR e.timestamp >= $from_iso)
+            AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
+            AND s.cwd = $cwd
+          ORDER BY e.tool_name, v`,
+  })
 
   app.openapi(getTimeline, (context) => {
     const query = context.req.valid('query')
     const err = validateWindow(query)
     if (err) return context.json({ error: err }, 400)
     const window = parseRangeQuery(query)
-    const otelPoints = queryTimeline(db, window, query.cwd)
+    const otelPoints = queryTimeline(window, query.cwd)
 
     // Sessions fallback: if OTEL has no non-zero buckets in the hourly window,
     // use sessions grouped by hour instead. Sessions have coarser granularity
@@ -496,34 +776,11 @@ export function tokensRouter(db: Database): OpenAPIHono {
 
     // Sessions-based hourly fallback. Uses started_at for bucketing — tokens
     // are attributed to the session start hour, not the API call hour.
-    const bucketExpression = bucketExpr({
-      column: 'started_at',
-      bucket: 'hour',
+    const sessionPoints = findTimelineHourFromSessions.all({
+      from_iso: window.fromIso,
+      to_iso: window.toIso,
+      cwd: query.cwd ?? null,
     })
-    const windowFilter = buildDateFilter({
-      column: 'started_at',
-      range: window,
-    })
-    const cwdClause = query.cwd ? 'AND cwd = ?' : ''
-    const binds = query.cwd
-      ? [...windowFilter.bindings, query.cwd]
-      : windowFilter.bindings
-    const sessionPoints = z.array(TimelinePointRowSchema).parse(
-      db
-        .prepare(
-          `SELECT ${bucketExpression} AS ts,
-           COALESCE(SUM(input_tokens),0) AS input,
-           COALESCE(SUM(output_tokens),0) AS output,
-           COALESCE(SUM(cache_read_tokens),0) AS cache_read,
-           COALESCE(SUM(cache_create_tokens),0) AS cache_create,
-           SUM(cost_usd) AS cost_usd
-         FROM sessions
-         WHERE ${windowFilter.clause} ${cwdClause}
-         GROUP BY ts
-         ORDER BY ts`,
-        )
-        .all(...binds),
-    )
 
     return context.json(
       {
@@ -540,29 +797,17 @@ export function tokensRouter(db: Database): OpenAPIHono {
     const err = validateWindow(query)
     if (err) return context.json({ error: err }, 400)
     const window = parseRangeQuery(query)
-    const windowFilter = buildDateFilter({
-      column: 'e.timestamp',
-      range: window,
-    })
-    const join = query.cwd ? 'JOIN sessions s USING (session_id)' : ''
-    const cwdClause = query.cwd ? 'AND s.cwd = ?' : ''
-    const binds = query.cwd
-      ? [...windowFilter.bindings, query.cwd]
-      : windowFilter.bindings
-    const lengths = z
-      .array(PromptLengthRowSchema)
-      .parse(
-        db
-          .prepare(
-            `SELECT prompt_length AS n FROM otel_events e
-           ${join}
-           WHERE prompt_length IS NOT NULL AND prompt_length > 0
-             AND ${windowFilter.clause} ${cwdClause}
-           ORDER BY prompt_length`,
-          )
-          .all(...binds),
-      )
-      .map((row) => row.n)
+    const lengthRows = query.cwd
+      ? findPromptLengthsWithCwd.all({
+          from_iso: window.fromIso,
+          to_iso: window.toIso,
+          cwd: query.cwd,
+        })
+      : findPromptLengthsNoCwd.all({
+          from_iso: window.fromIso,
+          to_iso: window.toIso,
+        })
+    const lengths = lengthRows.map((row) => row.n)
     const count = lengths.length
     // Nearest-rank percentile: index = ceil(p*n) - 1 for p in (0, 1]. Matches
     // the textbook definition — p=0.5 of [10, 20] returns 10, p=1.0 returns
@@ -620,29 +865,11 @@ export function tokensRouter(db: Database): OpenAPIHono {
   app.openapi(getByModel, (context) => {
     const query = context.req.valid('query')
     const window = parseRangeQuery(query)
-    const windowFilter = buildDateFilter({
-      column: 'started_at',
-      range: window,
+    const rows = findTokensByModel.all({
+      from_iso: window.fromIso,
+      to_iso: window.toIso,
+      cwd: query.cwd ?? null,
     })
-    const cwdClause = query.cwd ? 'AND cwd = ?' : ''
-    const binds = query.cwd
-      ? [...windowFilter.bindings, query.cwd]
-      : windowFilter.bindings
-    const rows = z.array(ByModelRowSchema).parse(
-      db
-        .prepare(
-          `SELECT COALESCE(model, 'unknown') AS model,
-           SUM(total_tokens) AS tokens,
-           SUM(effective_tokens) AS effective_tokens,
-           SUM(cost_usd) AS cost_usd,
-           AVG(CASE WHEN total_tokens > 0 THEN CAST(output_tokens AS REAL) / total_tokens ELSE NULL END) AS avg_output_density
-         FROM sessions
-         WHERE ${windowFilter.clause} ${cwdClause}
-         GROUP BY model
-         ORDER BY effective_tokens DESC NULLS LAST`,
-        )
-        .all(...binds),
-    )
     const totalEff = rows.reduce(
       (sum, row) => sum + (row.effective_tokens ?? 0),
       0,
@@ -657,27 +884,13 @@ export function tokensRouter(db: Database): OpenAPIHono {
   app.openapi(getByProject, (context) => {
     const query = context.req.valid('query')
     const window = parseRangeQuery(query)
-    const windowFilter = buildDateFilter({
-      column: 'started_at',
-      range: window,
-    })
     // by-project ignores its own cwd filter (would always return one row).
     // The page's cwd filter is for cross-panel filtering, not for narrowing
     // this panel.
-    const rows = z.array(TokensByProjectRowSchema).parse(
-      db
-        .prepare(
-          `SELECT COALESCE(cwd, '(no cwd)') AS cwd,
-           SUM(total_tokens) AS tokens,
-           SUM(effective_tokens) AS effective_tokens,
-           SUM(cost_usd) AS cost_usd
-         FROM sessions
-         WHERE ${windowFilter.clause}
-         GROUP BY cwd
-         ORDER BY effective_tokens DESC NULLS LAST`,
-        )
-        .all(...windowFilter.bindings),
-    )
+    const rows = findTokensByProject.all({
+      from_iso: window.fromIso,
+      to_iso: window.toIso,
+    })
     const totalEff = rows.reduce(
       (accumulator, row) => accumulator + (row.effective_tokens ?? 0),
       0,
@@ -717,7 +930,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
   app.openapi(getCacheLeverage, (context) => {
     const query = context.req.valid('query')
     const window = parseRangeQuery(query)
-    const points = queryTimeline(db, window, query.cwd).map((point) => {
+    const points = queryTimeline(window, query.cwd).map((point) => {
       const billable = point.input + point.cache_read + point.cache_create
       const hitDenom = point.cache_read + point.input
       // hit_rate is undefined when a bucket has no input AND no cache_read —
@@ -777,41 +990,25 @@ export function tokensRouter(db: Database): OpenAPIHono {
   app.openapi(getSessions, (context) => {
     const query = context.req.valid('query')
     const window = parseRangeQuery(query)
-    const windowFilter = buildDateFilter({
-      column: 'started_at',
-      range: window,
+    let sortKey: 'tokens' | 'cost' | 'started_at' | 'effective_tokens'
+    if (query.sort === 'tokens') sortKey = 'tokens'
+    else if (query.sort === 'cost') sortKey = 'cost'
+    else if (query.sort === 'started_at') sortKey = 'started_at'
+    else sortKey = 'effective_tokens'
+    const listHandle = listSessionsBy[sortKey]
+    const items = listHandle.all({
+      from_iso: window.fromIso,
+      to_iso: window.toIso,
+      cwd: query.cwd ?? null,
+      limit: query.limit,
+      offset: query.offset,
     })
-    const cwdClause = query.cwd ? 'AND cwd = ?' : ''
-    let orderCol: string
-    if (query.sort === 'tokens') orderCol = 'total_tokens'
-    else if (query.sort === 'cost') orderCol = 'cost_usd'
-    else if (query.sort === 'started_at') orderCol = 'started_at'
-    else orderCol = 'effective_tokens'
-    const itemsBinds = query.cwd
-      ? [...windowFilter.bindings, query.cwd]
-      : windowFilter.bindings
-    const items = z.array(SessionsItemRowSchema).parse(
-      db
-        .prepare(
-          `SELECT session_id, title, cwd, model, total_tokens, effective_tokens, cost_usd, started_at,
-                error_count, stop_reason, output_tokens, cache_read_tokens, cache_create_tokens,
-                (SELECT COUNT(*) FROM otel_events oe
-                 WHERE oe.session_id = s.session_id
-                   AND oe.event_name = 'compaction') AS compaction_count
-         FROM sessions s
-         WHERE ${windowFilter.clause} ${cwdClause}
-         ORDER BY ${orderCol} DESC NULLS LAST
-         LIMIT ? OFFSET ?`,
-        )
-        .all(...itemsBinds, query.limit, query.offset),
-    )
-    const total = CountRowSchema.parse(
-      db
-        .prepare(
-          `SELECT COUNT(*) AS n FROM sessions WHERE ${windowFilter.clause} ${cwdClause}`,
-        )
-        .get(...itemsBinds),
-    ).n
+    const total =
+      countSessions.one({
+        from_iso: window.fromIso,
+        to_iso: window.toIso,
+        cwd: query.cwd ?? null,
+      })?.n ?? 0
     return context.json({ items, total }, 200)
   })
 
@@ -820,52 +1017,37 @@ export function tokensRouter(db: Database): OpenAPIHono {
     const err = validateWindow(query)
     if (err) return context.json({ error: err }, 400)
     const window = parseRangeQuery(query)
-    const windowFilter = buildDateFilter({
-      column: 'e.timestamp',
-      range: window,
-    })
-    const join = query.cwd ? 'JOIN sessions s USING (session_id)' : ''
-    const cwdClause = query.cwd ? 'AND s.cwd = ?' : ''
-    const binds = query.cwd
-      ? [...windowFilter.bindings, query.cwd]
-      : windowFilter.bindings
     // Aggregate call count and total input tokens per tool. Rows with NULL
     // input_tokens are included in call_count but not in the average.
-    const rows = z.array(ByToolRowSchema).parse(
-      db
-        .prepare(
-          `SELECT e.tool_name,
-           COUNT(*) AS call_count,
-           COALESCE(SUM(e.input_tokens), 0) AS total_input_tokens,
-           AVG(e.input_tokens) AS avg_input_tokens
-         FROM otel_events e
-         ${join}
-         WHERE e.tool_name IS NOT NULL
-           AND ${windowFilter.clause} ${cwdClause}
-         GROUP BY e.tool_name
-         ORDER BY total_input_tokens DESC
-         LIMIT 20`,
-        )
-        .all(...binds),
-    )
+    const rows = query.cwd
+      ? findTokensByToolWithCwd.all({
+          from_iso: window.fromIso,
+          to_iso: window.toIso,
+          cwd: query.cwd,
+        })
+      : findTokensByToolNoCwd.all({
+          from_iso: window.fromIso,
+          to_iso: window.toIso,
+        })
     if (rows.length === 0) return context.json({ tools: [] }, 200)
 
     // Single query for all tool percentile values — one round-trip instead of
     // one per tool. Results arrive pre-sorted (tool_name, v) so grouping in JS
-    // is a linear scan with no extra sort.
-    const allValues = z.array(ToolValueRowSchema).parse(
-      db
-        .prepare(
-          `SELECT e.tool_name, e.input_tokens AS v
-         FROM otel_events e
-         ${join}
-         WHERE e.tool_name IN (${rows.map(() => '?').join(',')})
-           AND e.input_tokens IS NOT NULL
-           AND ${windowFilter.clause} ${cwdClause}
-         ORDER BY e.tool_name, v`,
-        )
-        .all(...rows.map((row) => row.tool_name), ...binds),
-    )
+    // is a linear scan with no extra sort. The IN-list is passed as a JSON
+    // array and expanded via SQLite's json_each so the SQL stays static.
+    const toolNamesJson = JSON.stringify(rows.map((row) => row.tool_name))
+    const allValues = query.cwd
+      ? findToolValuesWithCwd.all({
+          from_iso: window.fromIso,
+          to_iso: window.toIso,
+          cwd: query.cwd,
+          tool_names_json: toolNamesJson,
+        })
+      : findToolValuesNoCwd.all({
+          from_iso: window.fromIso,
+          to_iso: window.toIso,
+          tool_names_json: toolNamesJson,
+        })
 
     const valuesByTool = new Map<string, number[]>()
     for (const { tool_name, v: value } of allValues) {
@@ -903,7 +1085,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
   app.openapi(getSummary, (context) => {
     const query = context.req.valid('query')
     const window = parseRangeQuery(query)
-    const points = queryTimeline(db, window, query.cwd)
+    const points = queryTimeline(window, query.cwd)
     let input = 0,
       output = 0,
       cacheRead = 0,
@@ -923,7 +1105,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
     // honest about what it measures: the fraction of tokens served from
     // cache. The previous "savings_pct" framing was misleading.
     const cacheReadShare = total > 0 ? cacheRead / total : null
-    const peak = queryPeakBurn(db, window, query.cwd)
+    const peak = queryPeakBurn(window, query.cwd)
 
     // Previous period: same width shifted back by windowSeconds. Only computed
     // for bounded ranges (fromIso/toIso non-null). The 'all' preset returns
@@ -942,7 +1124,7 @@ export function tokensRouter(db: Database): OpenAPIHono {
         bucket: window.bucket,
         windowSeconds: window.windowSeconds,
       }
-      const prevPoints = queryTimeline(db, prevRange, query.cwd)
+      const prevPoints = queryTimeline(prevRange, query.cwd)
       let prevInput = 0,
         prevOutput = 0,
         prevCacheRead = 0,

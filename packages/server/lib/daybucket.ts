@@ -9,5 +9,7 @@ export {
   localDayString,
   parseRange,
   type Range,
-  tokenUsageDateClause,
+  type RangeCutoff,
+  rangeCutoffFor,
+  tokenUsageOffsetDays,
 } from './date-range-filter'

@@ -14,21 +14,21 @@ import { type Migration, migrateAddColumn, type SqliteAdapter } from 'zqlite'
  */
 export const sessionForkLineage: Migration = {
   version: 6,
-  up: (db: SqliteAdapter): void => {
-    migrateAddColumn({
-      db,
-      table: 'sessions',
-      column: 'forked_from_session_id',
-      definition: 'TEXT',
-    })
-    migrateAddColumn({
-      db,
-      table: 'sessions',
-      column: 'forked_from_message_uuid',
-      definition: 'TEXT',
-    })
-    db.prepare(
-      'CREATE INDEX IF NOT EXISTS idx_sessions_forked_from ON sessions(forked_from_session_id)',
-    ).run()
-  },
+  up: [
+    (db: SqliteAdapter) =>
+      migrateAddColumn({
+        db,
+        table: 'sessions',
+        column: 'forked_from_session_id',
+        definition: 'TEXT',
+      }),
+    (db: SqliteAdapter) =>
+      migrateAddColumn({
+        db,
+        table: 'sessions',
+        column: 'forked_from_message_uuid',
+        definition: 'TEXT',
+      }),
+    'CREATE INDEX IF NOT EXISTS idx_sessions_forked_from ON sessions(forked_from_session_id)',
+  ],
 }

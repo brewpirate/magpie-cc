@@ -1,15 +1,15 @@
-import type { Database } from 'bun:sqlite'
 import {
   AnswerBody,
   DecisionSchema,
   ErrorSchema,
   errorMessage,
+  nowIso,
   OkSchema,
   OpsDecisionRowSchema,
+  randomUUIDv7,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { randomUUID } from 'crypto'
-import { defineQuery, execWrite } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import { createFindRunningTaskForSession } from '../lib/queries/common'
 
@@ -136,7 +136,7 @@ const dismissDecision = createRoute({
 })
 
 export function decisionsRouter(
-  db: Database,
+  db: SqliteAdapter,
   dispatcher: Dispatcher,
 ): OpenAPIHono {
   const app = new OpenAPIHono()
@@ -184,19 +184,50 @@ export function decisionsRouter(
 
   const findRunningTaskForSession = createFindRunningTaskForSession(db)
 
+  // Decisions list is keyed by status — one of three literal enum values.
+  // Using a single defineQuery handle with `status` as a named param is
+  // cleaner than one handle per status (no SQL variance, just bind value).
+  const listDecisionsByStatus = defineQuery({
+    db,
+    params: z.object({ status: z.string() }),
+    result: DecisionSchema,
+    sql: `
+      SELECT d.*, s.title AS session_title
+      FROM ops_decisions d LEFT JOIN sessions s ON s.session_id = d.session_id
+      WHERE d.status = $status ORDER BY d.created_at DESC LIMIT 100
+    `,
+  })
+
+  const answerDecisionById = defineQuery({
+    db,
+    params: z.object({
+      answer: z.string(),
+      answered_at: z.iso.datetime(),
+      decision_id: z.string(),
+    }),
+    result: z.object({}),
+    sql: `UPDATE ops_decisions
+          SET status='answered', answer=$answer, answered_at=$answered_at
+          WHERE decision_id=$decision_id`,
+  })
+
+  const dismissDecisionById = defineQuery({
+    db,
+    params: z.object({
+      answered_at: z.iso.datetime(),
+      decision_id: z.string(),
+    }),
+    result: z.object({}),
+    sql: `UPDATE ops_decisions
+          SET status='dismissed', answered_at=$answered_at
+          WHERE decision_id=$decision_id`,
+  })
+
   app.openapi(getDecisions, (context) => {
     const { status } = context.req.valid('query')
     let decisions: z.infer<typeof DecisionSchema>[]
     try {
-      decisions = z.array(DecisionSchema).parse(
-        db
-          .prepare(`
-        SELECT d.*, s.title AS session_title
-        FROM ops_decisions d LEFT JOIN sessions s ON s.session_id = d.session_id
-        WHERE d.status = ? ORDER BY d.created_at DESC LIMIT 100
-      `)
-          .all(status),
-      )
+      decisions = listDecisionsByStatus.all({ status })
     } catch (err) {
       return context.json(
         {
@@ -212,10 +243,10 @@ export function decisionsRouter(
     const { session_id, prompt } = context.req.valid('json')
     const inserted = execWrite(db, () =>
       insertDecision.one({
-        decision_id: randomUUID(),
+        decision_id: randomUUIDv7(),
         session_id,
         prompt,
-        created_at: new Date().toISOString(),
+        created_at: nowIso(),
       }),
     )
     if (inserted)
@@ -246,11 +277,13 @@ export function decisionsRouter(
       : null
     if (task) dispatcher.injectMessage(task.task_id, answer)
     execWrite(db, () => {
-      db.prepare(
-        `UPDATE ops_decisions SET status='answered', answer=?, answered_at=? WHERE decision_id=?`,
-      ).run(answer, new Date().toISOString(), id)
+      answerDecisionById.run({
+        answer,
+        answered_at: nowIso(),
+        decision_id: id,
+      })
     })
-    return context.json({ ok: true, injected: !!task }, 200)
+    return context.json({ ok: true, injected: Boolean(task) }, 200)
   })
 
   app.openapi(dismissDecision, (context) => {
@@ -260,9 +293,10 @@ export function decisionsRouter(
     if (decision.status !== 'pending')
       return context.json({ error: 'already resolved' }, 400)
     execWrite(db, () => {
-      db.prepare(
-        `UPDATE ops_decisions SET status='dismissed', answered_at=? WHERE decision_id=?`,
-      ).run(new Date().toISOString(), id)
+      dismissDecisionById.run({
+        answered_at: nowIso(),
+        decision_id: id,
+      })
     })
     return context.json({ ok: true as const }, 200)
   })

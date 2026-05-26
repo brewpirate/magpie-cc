@@ -276,7 +276,7 @@ export function NestedTreemapCard({
   const topThree = [...items]
     .sort((first, second) => second.size - first.size)
     .slice(0, 3)
-  const isProjectClickable = groupBy === 'project' && !!onSelectCwd
+  const isProjectClickable = groupBy === 'project' && Boolean(onSelectCwd)
   let metricLabel: string
   if (isToolMode) metricLabel = 'call count'
   else if (metric === 'effective') metricLabel = 'effective tokens'
@@ -330,7 +330,7 @@ export function NestedTreemapCard({
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="project" disabled={!!activeCwd}>
+              <SelectItem value="project" disabled={Boolean(activeCwd)}>
                 Project
               </SelectItem>
               <SelectItem value="model">Model</SelectItem>

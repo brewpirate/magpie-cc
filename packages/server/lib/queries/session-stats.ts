@@ -1,8 +1,7 @@
-import type { Database } from 'bun:sqlite'
 import { SessionRowSchema } from '@helios/core'
 import { z } from 'zod'
-import { defineQuery, type QueryHandle } from 'zqlite'
-import { dateFilterFor, localDayString, type Range } from '../daybucket'
+import { defineQuery, type QueryHandle, type SqliteAdapter } from 'zqlite'
+import { localDayString, type Range, rangeCutoffFor } from '../daybucket'
 import { CountRowSchema } from './common'
 import { attachTagsToSessions } from './session-tags'
 
@@ -49,7 +48,7 @@ export type SessionSort = 'recent' | 'duration_desc' | 'tokens_desc'
 export type SessionsRange = Range | 'all'
 
 export interface ListSessionsOpts {
-  db: Database
+  db: SqliteAdapter
   range: SessionsRange
   page: number
   limit: number
@@ -253,9 +252,9 @@ interface ListSessionsQueries {
  * vanish with the database. `WeakMap` keeps the cache GC-able when the
  * caller drops its db reference.
  */
-const queryCache = new WeakMap<Database, ListSessionsQueries>()
+const queryCache = new WeakMap<SqliteAdapter, ListSessionsQueries>()
 
-function buildListSessionsQueries(db: Database): ListSessionsQueries {
+function buildListSessionsQueries(db: SqliteAdapter): ListSessionsQueries {
   const count = defineQuery({
     db,
     params: CountListedSessionsParamsSchema,
@@ -279,7 +278,7 @@ function buildListSessionsQueries(db: Database): ListSessionsQueries {
   return { count, bySort }
 }
 
-function getListSessionsQueries(db: Database): ListSessionsQueries {
+function getListSessionsQueries(db: SqliteAdapter): ListSessionsQueries {
   let cached = queryCache.get(db)
   if (!cached) {
     cached = buildListSessionsQueries(db)
@@ -376,24 +375,37 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
  * unfinished / ok). Bucket logic is mutually exclusive — each session lands
  * in exactly one column per day.
  */
-export function getSessionOutcomes(db: Database, range: Range): OutcomesResult {
-  const filterClause = dateFilterFor(range, 'started_at')
+export function getSessionOutcomes(
+  db: SqliteAdapter,
+  range: Range,
+): OutcomesResult {
+  const { offsetDays, hoursWindow } = rangeCutoffFor(range)
 
-  const daily = db
-    .prepare(
-      `SELECT DATE(started_at,'localtime') AS date,
+  const selectOutcomesDaily = defineQuery({
+    db,
+    params: z.object({
+      offset_days: z.number().int().nullable(),
+      hours_window: z.number().int().nullable(),
+    }),
+    result: OutcomeDailyRowSchema,
+    sql: `SELECT DATE(started_at,'localtime') AS date,
         SUM(CASE WHEN error_count > 0 THEN 1 ELSE 0 END) AS errored,
         SUM(CASE WHEN rate_limit_hit=1 AND error_count=0 THEN 1 ELSE 0 END) AS rate_limited,
         SUM(CASE WHEN stop_reason='max_tokens' AND rate_limit_hit=0 AND error_count=0 THEN 1 ELSE 0 END) AS truncated,
         SUM(CASE WHEN ended_at IS NULL AND rate_limit_hit=0 AND error_count=0 AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN 1 ELSE 0 END) AS unfinished,
         SUM(CASE WHEN ended_at IS NOT NULL AND error_count=0 AND rate_limit_hit=0 AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN 1 ELSE 0 END) AS ok,
         COUNT(*) AS total
-      FROM sessions WHERE ${filterClause}
+      FROM sessions
+      WHERE ($offset_days IS NULL OR DATE(started_at, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+        AND ($hours_window IS NULL OR started_at >= DATETIME('now', '-' || $hours_window || ' hours'))
       GROUP BY date ORDER BY date`,
-    )
-    .all()
+  })
 
-  return { daily: z.array(OutcomeDailyRowSchema).parse(daily) }
+  const daily = selectOutcomesDaily.all({
+    offset_days: offsetDays,
+    hours_window: hoursWindow,
+  })
+  return { daily }
 }
 
 /**
@@ -401,18 +413,30 @@ export function getSessionOutcomes(db: Database, range: Range): OutcomesResult {
  * Limited to 20 — the dashboard's by-project view shows a fixed list.
  */
 export function getSessionsByProject(
-  db: Database,
+  db: SqliteAdapter,
   range: Range,
 ): ByProjectResult {
-  const filterClause = dateFilterFor(range, 'started_at')
+  const { offsetDays, hoursWindow } = rangeCutoffFor(range)
 
-  const projects = db
-    .prepare(
-      `SELECT cwd, COUNT(*) AS session_count, SUM(effective_tokens) AS effective_tokens
-       FROM sessions WHERE cwd IS NOT NULL AND ${filterClause}
-       GROUP BY cwd ORDER BY effective_tokens DESC LIMIT ${TOP_PROJECTS_LIMIT}`,
-    )
-    .all()
+  const selectTopProjects = defineQuery({
+    db,
+    params: z.object({
+      offset_days: z.number().int().nullable(),
+      hours_window: z.number().int().nullable(),
+    }),
+    result: StatsByProjectRowSchema,
+    sql: `SELECT cwd, COUNT(*) AS session_count, SUM(effective_tokens) AS effective_tokens
+          FROM sessions
+          WHERE cwd IS NOT NULL
+            AND ($offset_days IS NULL OR DATE(started_at, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+            AND ($hours_window IS NULL OR started_at >= DATETIME('now', '-' || $hours_window || ' hours'))
+          GROUP BY cwd ORDER BY effective_tokens DESC LIMIT ${TOP_PROJECTS_LIMIT}`,
+  })
 
-  return { projects: z.array(StatsByProjectRowSchema).parse(projects) }
+  return {
+    projects: selectTopProjects.all({
+      offset_days: offsetDays,
+      hours_window: hoursWindow,
+    }),
+  }
 }

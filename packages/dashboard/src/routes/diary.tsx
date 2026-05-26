@@ -76,7 +76,7 @@ function DiaryPage(): React.ReactElement {
     queryKey: ['diary-entry', effectiveDate],
     queryFn: () => api.diaryEntry(effectiveDate as string),
     staleTime: 30_000,
-    enabled: !!effectiveDate,
+    enabled: Boolean(effectiveDate),
   })
 
   const filtered = useMemo<DiaryEntrySummary[]>(() => {

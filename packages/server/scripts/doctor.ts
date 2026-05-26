@@ -30,9 +30,9 @@ if (majorVersion > 1 || (majorVersion === 1 && minorVersion >= 1)) {
 
 // 2. Server reachable
 try {
-  const res = await fetch(`http://127.0.0.1:${PORT}/api/health`)
-  if (res.ok) {
-    const _data = (await res.json()) as { ok: boolean }
+  const response = await fetch(`http://127.0.0.1:${PORT}/api/health`)
+  if (response.ok) {
+    const _data = (await response.json()) as { ok: boolean }
     pass(`Server reachable at :${PORT}`)
     // 3. System health
     try {
@@ -59,7 +59,7 @@ try {
       warn('Could not fetch /api/system/health')
     }
   } else {
-    fail(`Server returned ${res.status}`)
+    fail(`Server returned ${response.status}`)
   }
 } catch {
   fail(`Server not reachable at :${PORT} — run: ./cc start`)

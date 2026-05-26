@@ -18,15 +18,14 @@ import { type Migration, migrateAddColumn, type SqliteAdapter } from 'zqlite'
  */
 export const lastEventTs: Migration = {
   version: 5,
-  up: (db: SqliteAdapter): void => {
-    migrateAddColumn({
-      db,
-      table: 'sessions',
-      column: 'last_event_ts',
-      definition: 'TEXT',
-    })
-    db.prepare(
-      'UPDATE sessions SET last_event_ts = ended_at WHERE last_event_ts IS NULL AND ended_at IS NOT NULL',
-    ).run()
-  },
+  up: [
+    (db: SqliteAdapter) =>
+      migrateAddColumn({
+        db,
+        table: 'sessions',
+        column: 'last_event_ts',
+        definition: 'TEXT',
+      }),
+    'UPDATE sessions SET last_event_ts = ended_at WHERE last_event_ts IS NULL AND ended_at IS NOT NULL',
+  ],
 }

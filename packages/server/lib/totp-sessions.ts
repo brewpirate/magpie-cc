@@ -1,5 +1,6 @@
-import type { Database } from 'bun:sqlite'
+import { nowIso } from '@helios/core'
 import { z } from 'zod'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
 const DEFAULT_DURATION_MINUTES = 60
 
@@ -11,37 +12,66 @@ const TotpSessionTokenRowSchema = z.object({ token: z.string() })
  * upgrade instead of a fresh 30-second TOTP code.
  */
 export function createTotpSession(
-  db: Database,
+  db: SqliteAdapter,
   durationMinutes: number = DEFAULT_DURATION_MINUTES,
 ): { token: string; expiresAt: string } {
+  const insertTotpSession = defineQuery({
+    db,
+    params: z.object({
+      token: z.string(),
+      created_at: z.iso.datetime(),
+      expires_at: z.iso.datetime(),
+    }),
+    result: z.object({}),
+    sql: 'INSERT INTO totp_sessions (token, created_at, expires_at) VALUES ($token, $created_at, $expires_at)',
+  })
+
   const token = crypto.randomUUID()
-  const createdAt = new Date().toISOString()
+  const createdAt = nowIso()
   const expiresAt = new Date(
     Date.now() + durationMinutes * 60 * 1000,
   ).toISOString()
-  db.prepare(
-    `INSERT INTO totp_sessions (token, created_at, expires_at) VALUES (?, ?, ?)`,
-  ).run(token, createdAt, expiresAt)
+  execWrite(db, () => {
+    insertTotpSession.run({
+      token,
+      created_at: createdAt,
+      expires_at: expiresAt,
+    })
+  })
   return { token, expiresAt }
 }
 
 /**
  * Returns true if the token exists in the DB and has not yet expired.
  */
-export function validateTotpSession(db: Database, token: string): boolean {
-  const raw = db
-    .prepare(`SELECT token FROM totp_sessions WHERE token=? AND expires_at > ?`)
-    .get(token, new Date().toISOString())
-  if (!raw) return false
-  TotpSessionTokenRowSchema.parse(raw)
-  return true
+export function validateTotpSession(db: SqliteAdapter, token: string): boolean {
+  const findUnexpiredSession = defineQuery({
+    db,
+    params: z.object({
+      token: z.string(),
+      now_iso: z.iso.datetime(),
+    }),
+    result: TotpSessionTokenRowSchema,
+    sql: 'SELECT token FROM totp_sessions WHERE token = $token AND expires_at > $now_iso',
+  })
+  const row = findUnexpiredSession.one({
+    token,
+    now_iso: nowIso(),
+  })
+  return row !== null
 }
 
 /**
  * Removes all expired session tokens. Safe to run periodically.
  */
-export function cleanExpiredTotpSessions(db: Database): void {
-  db.prepare(`DELETE FROM totp_sessions WHERE expires_at <= ?`).run(
-    new Date().toISOString(),
-  )
+export function cleanExpiredTotpSessions(db: SqliteAdapter): void {
+  const deleteExpiredSessions = defineQuery({
+    db,
+    params: z.object({ now_iso: z.iso.datetime() }),
+    result: z.object({}),
+    sql: 'DELETE FROM totp_sessions WHERE expires_at <= $now_iso',
+  })
+  execWrite(db, () => {
+    deleteExpiredSessions.run({ now_iso: nowIso() })
+  })
 }

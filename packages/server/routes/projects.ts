@@ -1,4 +1,3 @@
-import type { Database } from 'bun:sqlite'
 import { createHash } from 'node:crypto'
 import { join, sep as pathSeparator, resolve } from 'node:path'
 import {
@@ -12,8 +11,9 @@ import {
 } from '@helios/core/fs'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { z } from 'zod'
+import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
-import { dateFilterFor, type Range } from '../lib/daybucket'
+import { type Range, type RangeCutoff, rangeCutoffFor } from '../lib/daybucket'
 import { CountRowSchema } from '../lib/queries/common'
 
 // ---- Memory file helpers ----
@@ -166,14 +166,6 @@ const PROJECT_RANGE_VALUES = ['today', '24h', '7d', '30d', 'all'] as const
 const SORT_VALUES = ['recent', 'tokens', 'cost', 'errors', 'sessions'] as const
 type SortKey = (typeof SORT_VALUES)[number]
 
-const SORT_COLUMN_MAP: Record<SortKey, string> = {
-  recent: 'last_active_at',
-  tokens: 'effective_tokens',
-  cost: 'cost_usd',
-  errors: 'error_count',
-  sessions: 'session_count',
-} as const
-
 const PROJECT_SESSIONS_LIMIT = 50
 
 /**
@@ -185,12 +177,13 @@ function cwdHash(cwd: string): string {
 }
 
 /**
- * SQL WHERE clause for filtering sessions by date range. Returns `1=1` for
- * the `'all'` preset so callers can always interpolate the result safely.
+ * SQL-evaluated cutoff for the project-page range presets. `'all'`
+ * flattens to `{ offsetDays: null, hoursWindow: null }` so the standard
+ * NULL-guard pattern collapses to "no filter" for the unbounded case.
  */
-function sessionDateFilter(range: ProjectRange): string {
-  if (range === 'all') return '1=1'
-  return dateFilterFor(range as Range, 'started_at')
+function projectRangeCutoffFor(range: ProjectRange): RangeCutoff {
+  if (range === 'all') return { offsetDays: null, hoursWindow: null }
+  return rangeCutoffFor(range)
 }
 
 /**
@@ -226,32 +219,20 @@ interface ResolveResult {
  * Null-cwd sessions are bucketed under the sentinel `'(no cwd)'` — if the
  * hash matches that sentinel, `cwd` is returned as `null`.
  */
-function resolveCwdByHash(db: Database, hash: string): ResolveResult {
+function resolveCwdByHash(db: SqliteAdapter, hash: string): ResolveResult {
   const NO_CWD_SENTINEL = '(no cwd)'
   if (cwdHash(NO_CWD_SENTINEL) === hash) return { cwd: null, found: true }
-  const rows = z
-    .array(CwdRowSchema)
-    .parse(
-      db
-        .prepare('SELECT DISTINCT cwd FROM sessions WHERE cwd IS NOT NULL')
-        .all(),
-    )
+  const listDistinctNonNullCwds = defineQuery({
+    db,
+    params: z.object({}),
+    result: CwdRowSchema,
+    sql: 'SELECT DISTINCT cwd FROM sessions WHERE cwd IS NOT NULL',
+  })
+  const rows = listDistinctNonNullCwds.all({})
   for (const row of rows) {
     if (cwdHash(row.cwd) === hash) return { cwd: row.cwd, found: true }
   }
   return { cwd: null, found: false }
-}
-
-/**
- * Build a SQL predicate that filters sessions to a single project. Null cwd
- * uses `IS NULL` because `= NULL` never matches in SQL.
- */
-function buildCwdClause(cwd: string | null): {
-  clause: string
-  bindings: string[]
-} {
-  if (cwd === null) return { clause: 'cwd IS NULL', bindings: [] }
-  return { clause: 'cwd = ?', bindings: [cwd] }
 }
 
 // ---- Row schemas (used only within this module) ----
@@ -334,35 +315,274 @@ const CwdRowSchema = z.object({ cwd: z.string() })
 /**
  * All project endpoints. Mounted at `/api/projects` in `index.ts`.
  */
-export function projectsRouter(db: Database): OpenAPIHono {
+export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
+
+  // Per-shape handles for the project-page queries. Date filtering uses the
+  // standard NULL-guard pair ($cutoff_date / $cutoff_datetime) so a single
+  // handle covers every range preset including 'all'. cwd filtering uses
+  // `$cwd` (nullable string) plus an `$is_null_cwd` flag (0/1) so the same
+  // handle covers both the specific-cwd and `cwd IS NULL` cases without a
+  // second prepared statement per query.
+
+  /** Per-cwd-shape filter: NULL flag picks `s.cwd IS NULL`, else matches `s.cwd = $cwd`. */
+  const cwdMatchClause = `(($is_null_cwd = 1 AND s.cwd IS NULL) OR ($is_null_cwd = 0 AND s.cwd = $cwd))`
+  /** Standard session date filter — NULL-guarded so 'all' collapses to a no-op. */
+  const sessionDateClause = `($offset_days IS NULL OR DATE(s.started_at, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR s.started_at >= DATETIME('now', '-' || $hours_window || ' hours'))`
+  /** Same shape on the bare `sessions` table (no alias). */
+  const sessionDateClauseBare = `($offset_days IS NULL OR DATE(started_at, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR started_at >= DATETIME('now', '-' || $hours_window || ' hours'))`
+  /** Tool-call timestamp filter — same NULL-guard pair on `tc.ts`. */
+  const toolCallDateClause = `($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))`
+
+  const cwdParamsSchema = z.object({
+    cwd: z.string().nullable(),
+    is_null_cwd: z.number().int(),
+    offset_days: z.number().int().nullable(),
+    hours_window: z.number().int().nullable(),
+  })
+
+  function cwdParams(
+    cwd: string | null,
+    cutoff: RangeCutoff,
+  ): z.infer<typeof cwdParamsSchema> {
+    return {
+      cwd,
+      is_null_cwd: cwd === null ? 1 : 0,
+      offset_days: cutoff.offsetDays,
+      hours_window: cutoff.hoursWindow,
+    }
+  }
+
+  const dateOnlyParamsSchema = z.object({
+    offset_days: z.number().int().nullable(),
+    hours_window: z.number().int().nullable(),
+  })
+
+  const SortKeyEnum = z.enum(SORT_VALUES)
+
+  const listProjectsByRange = defineQuery({
+    db,
+    params: dateOnlyParamsSchema.extend({ sort_key: SortKeyEnum }),
+    result: ProjectListRowSchema,
+    sql: `SELECT
+        COALESCE(s.cwd, '(no cwd)') AS display_cwd,
+        s.cwd AS raw_cwd,
+        COUNT(DISTINCT s.session_id) AS session_count,
+        COALESCE(SUM(s.effective_tokens), 0) AS effective_tokens,
+        COALESCE(SUM(s.cost_usd), 0.0) AS cost_usd,
+        COALESCE(SUM(s.error_count), 0) AS error_count,
+        MAX(s.started_at) AS last_active_at,
+        MAX(CASE WHEN lss.updated_at IS NOT NULL AND lss.updated_at >= DATETIME('now', '-5 minutes') THEN 1 ELSE 0 END) AS is_active
+      FROM sessions s
+      LEFT JOIN live_session_state lss ON lss.session_id = s.session_id
+      WHERE ${sessionDateClause}
+      GROUP BY COALESCE(s.cwd, '(no cwd)')
+      ORDER BY
+        CASE $sort_key WHEN 'recent' THEN last_active_at END DESC,
+        CASE $sort_key WHEN 'tokens' THEN effective_tokens END DESC,
+        CASE $sort_key WHEN 'cost' THEN cost_usd END DESC,
+        CASE $sort_key WHEN 'errors' THEN error_count END DESC,
+        CASE $sort_key WHEN 'sessions' THEN session_count END DESC`,
+  })
+
+  const kpisForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: KpiRowSchema,
+    sql: `SELECT
+        COUNT(*) AS session_count,
+        COALESCE(SUM(effective_tokens), 0) AS effective_tokens,
+        COALESCE(SUM(cost_usd), 0.0) AS cost_usd,
+        COALESCE(SUM(error_count), 0) AS error_count,
+        MAX(started_at) AS last_active_at
+      FROM sessions s
+      WHERE ${cwdMatchClause} AND ${sessionDateClause}`,
+  })
+
+  const durationsForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: DurationRowSchema,
+    sql: `SELECT tc.duration_ms
+      FROM tool_calls tc
+      JOIN sessions s ON s.session_id = tc.session_id
+      WHERE ${cwdMatchClause} AND tc.duration_ms IS NOT NULL AND ${sessionDateClause}
+      ORDER BY tc.duration_ms`,
+  })
+
+  const dailyOutcomesForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: DailyOutcomeRowSchema,
+    sql: `SELECT
+        DATE(started_at, 'localtime') AS date,
+        SUM(CASE WHEN error_count > 0 THEN 1 ELSE 0 END) AS errored,
+        SUM(CASE WHEN rate_limit_hit=1 AND error_count=0 THEN 1 ELSE 0 END) AS rate_limited,
+        SUM(CASE WHEN stop_reason='max_tokens' AND rate_limit_hit=0 AND error_count=0 THEN 1 ELSE 0 END) AS truncated,
+        SUM(CASE WHEN ended_at IS NULL AND rate_limit_hit=0 AND error_count=0 AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN 1 ELSE 0 END) AS unfinished,
+        SUM(CASE WHEN ended_at IS NOT NULL AND error_count=0 AND rate_limit_hit=0 AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN 1 ELSE 0 END) AS ok,
+        COUNT(*) AS total
+      FROM sessions s
+      WHERE ${cwdMatchClause} AND ${sessionDateClause}
+      GROUP BY date ORDER BY date`,
+  })
+
+  const toolAggregatesForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: ToolAggregateRowSchema,
+    sql: `SELECT tc.tool_name,
+        COUNT(*) AS call_count,
+        MAX(tc.duration_ms) AS max_ms,
+        SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count
+      FROM tool_calls tc
+      JOIN sessions s ON s.session_id = tc.session_id
+      WHERE ${cwdMatchClause} AND tc.duration_ms IS NOT NULL AND ${toolCallDateClause}
+      GROUP BY tc.tool_name
+      ORDER BY call_count DESC
+      LIMIT 20`,
+  })
+
+  const toolDurationsForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: ToolDurationRowSchema,
+    sql: `SELECT tc.tool_name, tc.duration_ms
+       FROM tool_calls tc
+       JOIN sessions s ON s.session_id = tc.session_id
+       WHERE ${cwdMatchClause} AND tc.duration_ms IS NOT NULL AND ${toolCallDateClause}
+       ORDER BY tc.tool_name, tc.duration_ms`,
+  })
+
+  const modelsForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: ModelRowSchema,
+    sql: `SELECT
+        COALESCE(model, 'unknown') AS model,
+        COUNT(*) AS session_count,
+        COALESCE(SUM(effective_tokens), 0) AS effective_tokens,
+        COALESCE(SUM(cost_usd), 0.0) AS cost_usd
+      FROM sessions s
+      WHERE ${cwdMatchClause} AND ${sessionDateClause}
+      GROUP BY model
+      ORDER BY effective_tokens DESC`,
+  })
+
+  const cacheDaysForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: CacheDayRowSchema,
+    sql: `SELECT
+        DATE(started_at, 'localtime') AS date,
+        SUM(cache_read_tokens) AS cache_read,
+        SUM(input_tokens) AS input_tokens,
+        SUM(cache_create_tokens) AS cache_create
+      FROM sessions s
+      WHERE ${cwdMatchClause} AND ${sessionDateClause}
+      GROUP BY date ORDER BY date`,
+  })
+
+  const countSessionsForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: CountRowSchema,
+    sql: `SELECT COUNT(*) AS n FROM sessions s
+          WHERE ${cwdMatchClause} AND ${sessionDateClauseBare.replace(
+            /\bstarted_at\b/g,
+            's.started_at',
+          )}`,
+  })
+
+  const ProjectSessionRowSchema = z.object({
+    session_id: z.string(),
+    source: z.string().nullable(),
+    cwd: z.string().nullable(),
+    git_branch: z.string().nullable(),
+    model: z.string().nullable(),
+    started_at: z.iso.datetime().nullable(),
+    ended_at: z.iso.datetime().nullable(),
+    last_event_ts: z.iso.datetime().nullable(),
+    total_tokens: z.number(),
+    effective_tokens: z.number(),
+    cost_usd: z.number().nullable(),
+    error_count: z.number().int(),
+    stop_reason: z.string().nullable(),
+    title: z.string().nullable(),
+  })
+
+  const listSessionsForProject = defineQuery({
+    db,
+    params: cwdParamsSchema.extend({
+      limit: z.number().int(),
+      offset: z.number().int(),
+    }),
+    result: ProjectSessionRowSchema,
+    sql: `SELECT session_id, source, cwd, git_branch, model, started_at, ended_at, last_event_ts,
+                 total_tokens, effective_tokens, cost_usd, error_count, stop_reason, title
+          FROM sessions s
+          WHERE ${cwdMatchClause} AND ${sessionDateClause}
+          ORDER BY started_at DESC LIMIT $limit OFFSET $offset`,
+  })
+
+  const tokenTrendForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: TokenTrendRowSchema,
+    sql: `SELECT date(started_at) AS day,
+        COUNT(*) AS session_count,
+        CAST(AVG(effective_tokens) AS INTEGER) AS avg_tokens,
+        CAST(MAX(effective_tokens) AS INTEGER) AS max_tokens
+      FROM sessions s
+      WHERE ${cwdMatchClause} AND ${sessionDateClause} AND effective_tokens > 0
+      GROUP BY day
+      ORDER BY day ASC`,
+  })
+
+  const toolErrorsForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: ToolErrorRowSchema,
+    sql: `SELECT tc.tool_name,
+        COUNT(*) AS total_calls,
+        SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count,
+        CAST(SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS REAL) / COUNT(*) AS error_rate
+      FROM tool_calls tc
+      JOIN sessions s ON tc.session_id = s.session_id
+      WHERE ${cwdMatchClause} AND ${toolCallDateClause}
+      GROUP BY tc.tool_name
+      HAVING error_count > 0
+      ORDER BY error_count DESC
+      LIMIT 20`,
+  })
+
+  const subagentTypesForProject = defineQuery({
+    db,
+    params: cwdParamsSchema,
+    result: SubagentTypeRowSchema,
+    sql: `SELECT COALESCE(ss.agent_type, 'unnamed') AS agent_type,
+        COUNT(*) AS count,
+        CAST(AVG(ss.total_tokens) AS INTEGER) AS avg_tokens,
+        CAST(SUM(ss.total_tokens) AS INTEGER) AS total_tokens
+      FROM subagent_sessions ss
+      JOIN sessions s ON ss.parent_session_id = s.session_id
+      WHERE ${cwdMatchClause} AND ${sessionDateClause}
+      GROUP BY agent_type
+      ORDER BY count DESC
+      LIMIT 30`,
+  })
 
   // GET /api/projects?range=&sort=
   app.get('/', (context) => {
     const range = parseProjectRange(context.req.query('range'))
     const sortKey = parseSortKey(context.req.query('sort'))
-    const sortColumn = SORT_COLUMN_MAP[sortKey]
-    const dateFilter = sessionDateFilter(range)
+    const cutoff = projectRangeCutoffFor(range)
 
-    const rows = db
-      .prepare(
-        `SELECT
-          COALESCE(s.cwd, '(no cwd)') AS display_cwd,
-          s.cwd AS raw_cwd,
-          COUNT(DISTINCT s.session_id) AS session_count,
-          COALESCE(SUM(s.effective_tokens), 0) AS effective_tokens,
-          COALESCE(SUM(s.cost_usd), 0.0) AS cost_usd,
-          COALESCE(SUM(s.error_count), 0) AS error_count,
-          MAX(s.started_at) AS last_active_at,
-          MAX(CASE WHEN lss.updated_at IS NOT NULL AND lss.updated_at >= DATETIME('now', '-5 minutes') THEN 1 ELSE 0 END) AS is_active
-        FROM sessions s
-        LEFT JOIN live_session_state lss ON lss.session_id = s.session_id
-        WHERE ${dateFilter}
-        GROUP BY COALESCE(s.cwd, '(no cwd)')
-        ORDER BY ${sortColumn} DESC`,
-      )
-      .all()
-    const projectRows = z.array(ProjectListRowSchema).parse(rows)
+    const projectRows = listProjectsByRange.all({
+      offset_days: cutoff.offsetDays,
+      hours_window: cutoff.hoursWindow,
+      sort_key: sortKey,
+    })
 
     const projects = projectRows.map((row) => ({
       hash: cwdHash(row.display_cwd),
@@ -388,37 +608,19 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
-    const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
-    const dateFilter = sessionDateFilter(range)
+    const params = cwdParams(cwd, projectRangeCutoffFor(range))
 
-    const kpis = KpiRowSchema.parse(
-      db
-        .prepare(
-          `SELECT
-          COUNT(*) AS session_count,
-          COALESCE(SUM(effective_tokens), 0) AS effective_tokens,
-          COALESCE(SUM(cost_usd), 0.0) AS cost_usd,
-          COALESCE(SUM(error_count), 0) AS error_count,
-          MAX(started_at) AS last_active_at
-        FROM sessions
-        WHERE ${cwdClause} AND ${dateFilter}`,
-        )
-        .get(...cwdBindings),
-    )
+    const kpis = kpisForProject.one(params) ?? {
+      session_count: 0,
+      effective_tokens: 0,
+      cost_usd: 0,
+      error_count: 0,
+      last_active_at: null,
+    }
 
     // P95 tool latency across all tool_calls for sessions in this project
-    const durations = z
-      .array(DurationRowSchema)
-      .parse(
-        db
-          .prepare(
-            `SELECT tc.duration_ms FROM tool_calls tc
-           JOIN sessions s ON s.session_id = tc.session_id
-           WHERE s.${cwdClause} AND tc.duration_ms IS NOT NULL AND ${dateFilter.replace('started_at', 's.started_at')}
-           ORDER BY tc.duration_ms`,
-          )
-          .all(...cwdBindings),
-      )
+    const durations = durationsForProject
+      .all(params)
       .map((row) => row.duration_ms)
 
     const displayCwd = cwd === null ? '(no cwd)' : cwd
@@ -441,26 +643,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
-    const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
-    const dateFilter = sessionDateFilter(range)
+    const params = cwdParams(cwd, projectRangeCutoffFor(range))
 
-    const daily = z.array(DailyOutcomeRowSchema).parse(
-      db
-        .prepare(
-          `SELECT
-          DATE(started_at, 'localtime') AS date,
-          SUM(CASE WHEN error_count > 0 THEN 1 ELSE 0 END) AS errored,
-          SUM(CASE WHEN rate_limit_hit=1 AND error_count=0 THEN 1 ELSE 0 END) AS rate_limited,
-          SUM(CASE WHEN stop_reason='max_tokens' AND rate_limit_hit=0 AND error_count=0 THEN 1 ELSE 0 END) AS truncated,
-          SUM(CASE WHEN ended_at IS NULL AND rate_limit_hit=0 AND error_count=0 AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN 1 ELSE 0 END) AS unfinished,
-          SUM(CASE WHEN ended_at IS NOT NULL AND error_count=0 AND rate_limit_hit=0 AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN 1 ELSE 0 END) AS ok,
-          COUNT(*) AS total
-        FROM sessions
-        WHERE ${cwdClause} AND ${dateFilter}
-        GROUP BY date ORDER BY date`,
-        )
-        .all(...cwdBindings),
-    )
+    const daily = dailyOutcomesForProject.all(params)
 
     return context.json({ daily })
   })
@@ -474,43 +659,10 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
-    const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
-    const dateFilter = sessionDateFilter(range)
+    const params = cwdParams(cwd, projectRangeCutoffFor(range))
 
-    // Session date filter applied to the joined sessions table
-    const sessionFilter =
-      dateFilter === '1=1'
-        ? '1=1'
-        : dateFilter.replace('started_at', 's.started_at')
-
-    const aggregates = z.array(ToolAggregateRowSchema).parse(
-      db
-        .prepare(
-          `SELECT tc.tool_name,
-          COUNT(*) AS call_count,
-          MAX(tc.duration_ms) AS max_ms,
-          SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count
-        FROM tool_calls tc
-        JOIN sessions s ON s.session_id = tc.session_id
-        WHERE s.${cwdClause} AND tc.duration_ms IS NOT NULL AND ${sessionFilter}
-        GROUP BY tc.tool_name
-        ORDER BY call_count DESC
-        LIMIT 20`,
-        )
-        .all(...cwdBindings),
-    )
-
-    const allDurations = z.array(ToolDurationRowSchema).parse(
-      db
-        .prepare(
-          `SELECT tc.tool_name, tc.duration_ms
-         FROM tool_calls tc
-         JOIN sessions s ON s.session_id = tc.session_id
-         WHERE s.${cwdClause} AND tc.duration_ms IS NOT NULL AND ${sessionFilter}
-         ORDER BY tc.tool_name, tc.duration_ms`,
-        )
-        .all(...cwdBindings),
-    )
+    const aggregates = toolAggregatesForProject.all(params)
+    const allDurations = toolDurationsForProject.all(params)
 
     const durationsByTool = new Map<string, number[]>()
     for (const row of allDurations) {
@@ -541,24 +693,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
-    const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
-    const dateFilter = sessionDateFilter(range)
+    const params = cwdParams(cwd, projectRangeCutoffFor(range))
 
-    const models = z.array(ModelRowSchema).parse(
-      db
-        .prepare(
-          `SELECT
-          COALESCE(model, 'unknown') AS model,
-          COUNT(*) AS session_count,
-          COALESCE(SUM(effective_tokens), 0) AS effective_tokens,
-          COALESCE(SUM(cost_usd), 0.0) AS cost_usd
-        FROM sessions
-        WHERE ${cwdClause} AND ${dateFilter}
-        GROUP BY model
-        ORDER BY effective_tokens DESC`,
-        )
-        .all(...cwdBindings),
-    )
+    const models = modelsForProject.all(params)
 
     return context.json({ models })
   })
@@ -572,23 +709,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
-    const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
-    const dateFilter = sessionDateFilter(range)
+    const params = cwdParams(cwd, projectRangeCutoffFor(range))
 
-    const rows = z.array(CacheDayRowSchema).parse(
-      db
-        .prepare(
-          `SELECT
-          DATE(started_at, 'localtime') AS date,
-          SUM(cache_read_tokens) AS cache_read,
-          SUM(input_tokens) AS input_tokens,
-          SUM(cache_create_tokens) AS cache_create
-        FROM sessions
-        WHERE ${cwdClause} AND ${dateFilter}
-        GROUP BY date ORDER BY date`,
-        )
-        .all(...cwdBindings),
-    )
+    const rows = cacheDaysForProject.all(params)
 
     const daily = rows.map((row) => {
       const cacheRead = row.cache_read ?? 0
@@ -645,27 +768,15 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
-    const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
-    const dateFilter = sessionDateFilter(range)
+    const baseParams = cwdParams(cwd, projectRangeCutoffFor(range))
     const offset = (page - 1) * limit
 
-    const total = CountRowSchema.parse(
-      db
-        .prepare(
-          `SELECT COUNT(*) AS n FROM sessions WHERE ${cwdClause} AND ${dateFilter}`,
-        )
-        .get(...cwdBindings),
-    ).n
-
-    const sessions = db
-      .prepare(
-        `SELECT session_id, source, cwd, git_branch, model, started_at, ended_at, last_event_ts,
-          total_tokens, effective_tokens, cost_usd, error_count, stop_reason, title
-        FROM sessions
-        WHERE ${cwdClause} AND ${dateFilter}
-        ORDER BY started_at DESC LIMIT ? OFFSET ?`,
-      )
-      .all(...cwdBindings, limit, offset)
+    const total = countSessionsForProject.one(baseParams)?.n ?? 0
+    const sessions = listSessionsForProject.all({
+      ...baseParams,
+      limit,
+      offset,
+    })
 
     return context.json({ total, page, limit, sessions })
   })
@@ -681,23 +792,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
-    const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
-    const dateFilter = sessionDateFilter(range)
+    const params = cwdParams(cwd, projectRangeCutoffFor(range))
 
-    const daily = z.array(TokenTrendRowSchema).parse(
-      db
-        .prepare(
-          `SELECT date(started_at) AS day,
-          COUNT(*) AS session_count,
-          CAST(AVG(effective_tokens) AS INTEGER) AS avg_tokens,
-          CAST(MAX(effective_tokens) AS INTEGER) AS max_tokens
-        FROM sessions
-        WHERE ${cwdClause} AND ${dateFilter} AND effective_tokens > 0
-        GROUP BY day
-        ORDER BY day ASC`,
-        )
-        .all(...cwdBindings),
-    )
+    const daily = tokenTrendForProject.all(params)
 
     const totalSessionCount = daily.reduce(
       (sum, row) => sum + row.session_count,
@@ -730,31 +827,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
-    const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
-    const dateFilter = sessionDateFilter(range)
+    const params = cwdParams(cwd, projectRangeCutoffFor(range))
 
-    const sessionFilter =
-      dateFilter === '1=1'
-        ? '1=1'
-        : dateFilter.replace('started_at', 's.started_at')
-
-    const tools = z.array(ToolErrorRowSchema).parse(
-      db
-        .prepare(
-          `SELECT tc.tool_name,
-          COUNT(*) AS total_calls,
-          SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count,
-          CAST(SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS REAL) / COUNT(*) AS error_rate
-        FROM tool_calls tc
-        JOIN sessions s ON tc.session_id = s.session_id
-        WHERE s.${cwdClause} AND ${sessionFilter}
-        GROUP BY tc.tool_name
-        HAVING error_count > 0
-        ORDER BY error_count DESC
-        LIMIT 20`,
-        )
-        .all(...cwdBindings),
-    )
+    const tools = toolErrorsForProject.all(params)
 
     return context.json({ tools })
   })
@@ -769,30 +844,9 @@ export function projectsRouter(db: Database): OpenAPIHono {
       return context.json({ error: 'project not found' }, 404)
 
     const { cwd } = resolved
-    const { clause: cwdClause, bindings: cwdBindings } = buildCwdClause(cwd)
-    const dateFilter = sessionDateFilter(range)
+    const params = cwdParams(cwd, projectRangeCutoffFor(range))
 
-    const sessionFilter =
-      dateFilter === '1=1'
-        ? '1=1'
-        : dateFilter.replace('started_at', 's.started_at')
-
-    const byType = z.array(SubagentTypeRowSchema).parse(
-      db
-        .prepare(
-          `SELECT COALESCE(ss.agent_type, 'unnamed') AS agent_type,
-          COUNT(*) AS count,
-          CAST(AVG(ss.total_tokens) AS INTEGER) AS avg_tokens,
-          CAST(SUM(ss.total_tokens) AS INTEGER) AS total_tokens
-        FROM subagent_sessions ss
-        JOIN sessions s ON ss.parent_session_id = s.session_id
-        WHERE s.${cwdClause} AND ${sessionFilter}
-        GROUP BY agent_type
-        ORDER BY count DESC
-        LIMIT 30`,
-        )
-        .all(...cwdBindings),
-    )
+    const byType = subagentTypesForProject.all(params)
 
     const totalCount = byType.reduce((sum, row) => sum + row.count, 0)
     const totalTokens = byType.reduce((sum, row) => sum + row.total_tokens, 0)

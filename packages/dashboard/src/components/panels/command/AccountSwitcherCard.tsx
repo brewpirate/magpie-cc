@@ -97,7 +97,7 @@ function AccountRow({
       <button
         type="button"
         onClick={(): void => onSwitch(account.id)}
-        disabled={!!switching}
+        disabled={Boolean(switching)}
         className="ml-3 shrink-0 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20 disabled:opacity-50"
       >
         {switching === account.id ? 'Switching…' : 'Switch'}

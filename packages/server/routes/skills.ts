@@ -1,7 +1,6 @@
-import type { Database } from 'bun:sqlite'
 import { ErrorSchema, SkillSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { defineQuery, execWrite } from 'zqlite'
+import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import { syncSkills } from '../lib/sync_skills'
 
 const getSkills = createRoute({
@@ -74,14 +73,54 @@ const patchSkillAutonomy = createRoute({
   },
 })
 
-export function skillsRouter(db: Database): OpenAPIHono {
+/**
+ * Row shape projected by the skills-list SELECT. Independent of the API-level
+ * `SkillSchema` so the DB boundary can be parsed lazily (nullable fields tolerated
+ * here, tightened by `SkillSchema.parse` at the response boundary).
+ */
+const SkillRowSchema = z.object({
+  name: z.string(),
+  environment: z.string(),
+  description: z.string().nullable(),
+  path: z.string(),
+  autonomy_level: z.enum(['auto', 'review', 'manual']),
+  user_invocable: z.number().int(),
+  script_count: z.number().int(),
+  last_modified: z.iso.datetime().nullable(),
+})
+
+export function skillsRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  // The skills list filter is dynamic (two optional predicates compose into
-  // four shapes), so we keep raw SQL and validate the row shape via
-  // SkillRowSchema rather than juggling four defineQuery handles.
+  // Two optional predicates → four shapes. One handle per shape keeps the
+  // SQL static and the row schema validated.
   const SKILLS_LIST_COLUMNS =
     'name, environment, description, path, autonomy_level, user_invocable, script_count, last_modified'
+
+  const listSkillsAll = defineQuery({
+    db,
+    params: z.object({}),
+    result: SkillRowSchema,
+    sql: `SELECT ${SKILLS_LIST_COLUMNS} FROM skills ORDER BY name`,
+  })
+  const listSkillsByEnvironment = defineQuery({
+    db,
+    params: z.object({ environment: z.string() }),
+    result: SkillRowSchema,
+    sql: `SELECT ${SKILLS_LIST_COLUMNS} FROM skills WHERE environment = $environment ORDER BY name`,
+  })
+  const listSkillsUserInvocable = defineQuery({
+    db,
+    params: z.object({}),
+    result: SkillRowSchema,
+    sql: `SELECT ${SKILLS_LIST_COLUMNS} FROM skills WHERE user_invocable = 1 ORDER BY name`,
+  })
+  const listSkillsByEnvUserInvocable = defineQuery({
+    db,
+    params: z.object({ environment: z.string() }),
+    result: SkillRowSchema,
+    sql: `SELECT ${SKILLS_LIST_COLUMNS} FROM skills WHERE environment = $environment AND user_invocable = 1 ORDER BY name`,
+  })
 
   const skillExists = defineQuery({
     db,
@@ -102,20 +141,15 @@ export function skillsRouter(db: Database): OpenAPIHono {
 
   app.openapi(getSkills, (context) => {
     const { environment, user_invocable } = context.req.valid('query')
-    let where = 'WHERE 1=1'
-    const args: (string | number | boolean | null)[] = []
-    if (environment) {
-      where += ' AND environment=?'
-      args.push(environment)
-    }
-    if (user_invocable === '1') {
-      where += ' AND user_invocable=1'
-    }
-    const rows = db
-      .prepare(
-        `SELECT ${SKILLS_LIST_COLUMNS} FROM skills ${where} ORDER BY name`,
-      )
-      .all(...args)
+    const userInvocableOnly = user_invocable === '1'
+    const rows = (() => {
+      if (environment !== undefined && userInvocableOnly)
+        return listSkillsByEnvUserInvocable.all({ environment })
+      if (environment !== undefined)
+        return listSkillsByEnvironment.all({ environment })
+      if (userInvocableOnly) return listSkillsUserInvocable.all({})
+      return listSkillsAll.all({})
+    })()
     // Parse against the API contract (SkillSchema), not the lax row schema —
     // surfaces an autonomy_level outside the enum or a NULL path as a 500
     // rather than silently shipping a contract violation.
