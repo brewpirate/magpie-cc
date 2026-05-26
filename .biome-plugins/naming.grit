@@ -118,13 +118,64 @@ or {
     },
     register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="error")
   },
-  // Advisory tier — generic-but-valid names. Surfaces as `info` (does NOT
-  // fail CI) and is consumed by the PR reviewer workflow as a nit. The PR
-  // author must acknowledge each nit (fix OR explicit wontfix), but is not
-  // required to act on it. Rationale lives in
-  // `feedback_agent_codebase_inverts_conventions` — greppability wins in
-  // an agent-driven codebase, even at the cost of a few extra characters.
-  JsIdentifierBinding() as $name where {
+  // Advisory tier — generic names where the surrounding AST gives the agent
+  // a better one for free. Surfaces as `info` (does NOT fail CI) and is
+  // consumed by the PR reviewer workflow as a nit. The PR author must
+  // acknowledge each nit (fix OR explicit wontfix), but is not required to
+  // act on it. Rationale lives in `feedback_agent_codebase_inverts_conventions`
+  // — greppability wins in an agent-driven codebase, even at the cost of a
+  // few extra characters.
+  //
+  // Scoped to **iteration contexts** specifically: `.map(...)` / `.filter(...)`
+  // / `.find(...)` / `.forEach(...)` / `.some(...)` / `.every(...)` /
+  // `.flatMap(...)` callback params, the second param of `.reduce(...)`
+  // (the accumulated element, not the accumulator), and `for (let X = …)`
+  // / `for (const X of …)` loops. These are the shapes where the
+  // surrounding collection NAMES the better variable for the agent
+  // (`sessions.map((s) => …)` → `sessions.map((session) => …)`).
+  //
+  // **Deliberately NOT fired on:**
+  // - `const { data, isLoading } = useX()` — TanStack idiom; renaming via
+  //   `{ data: xData }` is verbose for marginal benefit and the library
+  //   field name is `data`.
+  // - `const { id } = context.req.valid('param')` — Hono validation
+  //   destructure; matches the route param schema name directly.
+  // - `tickFormatter={(value: number) => …}` — Recharts callback API.
+  // - `methodName: (id: string, name: string) => …` — single-purpose
+  //   API method param shorthand; domain-anchored.
+  // - `const [text, setText] = useState('')` — `useState` first element
+  //   convention; the surrounding `setX` setter disambiguates.
+  // - `const result = …` standalone locals — judgement call best left to
+  //   review rather than a gate.
+  //
+  // If a new shape turns out to be high-signal and not covered here, add a
+  // new pattern below rather than reverting to the broader `JsIdentifierBinding`
+  // match (which catches ~150+ idiom-anchored sites the team won't rename).
+  or {
+    `$_.map(($name) => $_)`,
+    `$_.map($name => $_)`,
+    `$_.map(($name, $_) => $_)`,
+    `$_.filter(($name) => $_)`,
+    `$_.filter($name => $_)`,
+    `$_.filter(($name, $_) => $_)`,
+    `$_.find(($name) => $_)`,
+    `$_.find($name => $_)`,
+    `$_.find(($name, $_) => $_)`,
+    `$_.forEach(($name) => $_)`,
+    `$_.forEach($name => $_)`,
+    `$_.forEach(($name, $_) => $_)`,
+    `$_.some(($name) => $_)`,
+    `$_.some($name => $_)`,
+    `$_.every(($name) => $_)`,
+    `$_.every($name => $_)`,
+    `$_.flatMap(($name) => $_)`,
+    `$_.flatMap($name => $_)`,
+    `$_.reduce(($_, $name) => $_, $_)`,
+    `$_.reduce(($_, $name) => $_)`,
+    `for (let $name = $_; $_; $_) $_`,
+    `for (const $name of $_) $_`,
+    `for (let $name of $_) $_`
+  } where {
     $name <: or {
       r"^index$",
       r"^count$",
@@ -135,8 +186,10 @@ or {
       r"^entry$",
       r"^text$",
       r"^name$",
-      r"^id$"
+      r"^id$",
+      r"^obj$",
+      r"^arr$"
     },
-    register_diagnostic(span=$name, message="Generic name — consider a more specific one (`index` → `rowIndex`, `count` → `errorCount`, `data` → `sessions`). Greppability wins in an agent codebase. See naming-and-style.md.", severity="info")
+    register_diagnostic(span=$name, message="Generic iteration variable — name what it walks (`sessions.map((s) => …)` → `(session) => …`, `for (let i = 0; i < rows.length; ...)` → `rowIndex`). Greppability wins in an agent codebase. See naming-and-style.md.", severity="info")
   }
 }

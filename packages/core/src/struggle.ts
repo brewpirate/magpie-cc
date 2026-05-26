@@ -353,23 +353,23 @@ function detectDuplicateTools(
   const active = new Map<string, ClusterState>()
   const signals: StruggleSignalEvent[] = []
 
-  for (let index = 0; index < events.length; index++) {
-    const event = events[index]
+  for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
+    const event = events[eventIndex]
     if (!event) continue
     const content = event.message?.content
     if (!Array.isArray(content)) continue
     for (const block of content) {
       if (!isToolUseBlock(block)) continue
-      const name = block.name
-      if (typeof name !== 'string' || name.length === 0) continue
-      const key = toolCallKey(name, block.input)
+      const toolName = block.name
+      if (typeof toolName !== 'string' || toolName.length === 0) continue
+      const key = toolCallKey(toolName, block.input)
       const cluster = active.get(key)
       const withinWindow =
         cluster !== undefined &&
-        index - cluster.lastIndex <= DUPLICATE_TOOL_WINDOW_EVENTS
+        eventIndex - cluster.lastIndex <= DUPLICATE_TOOL_WINDOW_EVENTS
       if (cluster !== undefined && withinWindow) {
         cluster.count += 1
-        cluster.lastIndex = index
+        cluster.lastIndex = eventIndex
         if (cluster.signal === null) {
           const signal: StruggleSignalEvent = {
             kind: 'duplicate-tool',
@@ -388,8 +388,8 @@ function detectDuplicateTools(
         }
       } else {
         active.set(key, {
-          toolName: name,
-          lastIndex: index,
+          toolName: toolName,
+          lastIndex: eventIndex,
           startUuid: event.uuid ?? null,
           count: 1,
           signal: null,
@@ -586,8 +586,8 @@ function detectTimeGap(
   const signals: StruggleSignalEvent[] = []
   const thresholdMs = TIME_GAP_THRESHOLD_SECONDS * 1000
 
-  for (let index = 0; index < events.length; index++) {
-    const event = events[index]
+  for (let eventIndex = 0; eventIndex < events.length; eventIndex++) {
+    const event = events[eventIndex]
     if (!event) continue
     if (event.message?.role !== 'assistant') continue
     const timestampMs = event.ts_ms
@@ -605,8 +605,12 @@ function detectTimeGap(
     }
     if (toolName === null) continue
 
-    for (let j = index + 1; j < events.length; j++) {
-      const next = events[j]
+    for (
+      let followIndex = eventIndex + 1;
+      followIndex < events.length;
+      followIndex++
+    ) {
+      const next = events[followIndex]
       if (!next) continue
       if (next.message?.role !== 'user') continue
       const nextTs = next.ts_ms

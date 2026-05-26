@@ -83,9 +83,9 @@ function DiaryPage(): React.ReactElement {
     if (!search.trim()) return entries
     const needle = search.trim().toLowerCase()
     return entries.filter(
-      (entry) =>
-        entry.date.includes(needle) ||
-        entry.preview.toLowerCase().includes(needle),
+      (diaryEntry) =>
+        diaryEntry.date.includes(needle) ||
+        diaryEntry.preview.toLowerCase().includes(needle),
     )
   }, [entries, search])
 

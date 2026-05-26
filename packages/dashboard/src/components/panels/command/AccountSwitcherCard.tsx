@@ -223,7 +223,7 @@ export function AccountSwitcherCard(): React.ReactElement {
   const hasOtherAccounts = accounts.some((account) => !account.isActive)
 
   async function handleSwitch(id: string): Promise<void> {
-    const account = accounts.find((entry) => entry.id === id)
+    const account = accounts.find((candidate) => candidate.id === id)
     const label = account?.username ?? account?.identifier ?? id
     if (
       !window.confirm(
@@ -391,20 +391,20 @@ export function AccountSwitcherCard(): React.ReactElement {
                 {usage.weekly.length > 0 && (
                   <div className="space-y-2">
                     <p className="kicker">7-day window</p>
-                    {usage.weekly.map((item) => (
-                      <div key={item.name} className="space-y-1">
+                    {usage.weekly.map((week) => (
+                      <div key={week.name} className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="truncate text-[11px] text-muted-foreground">
-                            {item.used_pct}%
+                            {week.used_pct}%
                           </span>
                           <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
-                            {item.reset_at &&
-                              `resets in ${resetsIn(item.reset_at)}`}
+                            {week.reset_at &&
+                              `resets in ${resetsIn(week.reset_at)}`}
                           </span>
                         </div>
                         <UsageBar
-                          pct={item.used_pct}
-                          color={usageBarColor(item.used_pct)}
+                          pct={week.used_pct}
+                          color={usageBarColor(week.used_pct)}
                         />
                       </div>
                     ))}

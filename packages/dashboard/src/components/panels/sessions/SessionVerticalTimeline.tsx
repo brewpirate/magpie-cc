@@ -373,7 +373,7 @@ export function SessionVerticalTimeline({
   }, [events, timelineData, startedAt, endedAt])
 
   const visible = useMemo(
-    () => items.filter((item) => enabled.has(item.lane)),
+    () => items.filter((timelineItem) => enabled.has(timelineItem.lane)),
     [items, enabled],
   )
 
@@ -396,7 +396,7 @@ export function SessionVerticalTimeline({
       compaction: 0,
       tool: 0,
     }
-    for (const item of items) counts[item.lane]++
+    for (const timelineItem of items) counts[timelineItem.lane]++
     return counts
   }, [items])
 
@@ -451,8 +451,12 @@ export function SessionVerticalTimeline({
           </p>
         ) : (
           <ol className="space-y-3">
-            {visible.map((item) => (
-              <TimelineRow key={item.key} item={item} sessionId={sessionId} />
+            {visible.map((timelineItem) => (
+              <TimelineRow
+                key={timelineItem.key}
+                item={timelineItem}
+                sessionId={sessionId}
+              />
             ))}
           </ol>
         )}

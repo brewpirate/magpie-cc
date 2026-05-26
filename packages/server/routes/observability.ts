@@ -932,8 +932,8 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
       ) {
         const trailingRates = cacheRates
           .slice(0, -1)
-          .filter((entry) => entry.billable > 0)
-          .map((entry) => entry.rate)
+          .filter((dayRate) => dayRate.billable > 0)
+          .map((dayRate) => dayRate.rate)
         const { deltaPp, severity } = classifyCacheRegression(
           trailingRates,
           todayCacheRate.rate,
@@ -992,8 +992,8 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
     const today_billable = today?.billable ?? 0
     const trailingRates = rates
       .slice(0, -1)
-      .filter((entry) => entry.billable > 0)
-      .map((entry) => entry.rate)
+      .filter((dayRate) => dayRate.billable > 0)
+      .map((dayRate) => dayRate.rate)
     const {
       median: trailing_median,
       deltaPp: delta_pct,
@@ -1033,7 +1033,7 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
         session_count: 0,
         total_cost: 0,
       }
-      const costs = handles.costs.all(params).map((entry) => entry.cost_usd)
+      const costs = handles.costs.all(params).map((costRow) => costRow.cost_usd)
       return {
         outcome,
         session_count: row.session_count,

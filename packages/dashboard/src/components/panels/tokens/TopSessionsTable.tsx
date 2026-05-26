@@ -78,7 +78,7 @@ function stopReasonLabel(reason: string | null): string | null {
 
 function computeMedianCost(items: Array<{ cost_usd: number | null }>): number {
   const costs = items
-    .map((item) => item.cost_usd)
+    .map((sessionRow) => sessionRow.cost_usd)
     .filter((cost): cost is number => cost != null && cost > 0)
     .sort((first, second) => first - second)
   if (costs.length === 0) return 0
@@ -252,11 +252,11 @@ export function TopSessionsTable({
   const medianCost = items.length > 0 ? computeMedianCost(items) : 0
   const top = items[0]
   const pageEffective = items.reduce(
-    (sum, item) => sum + item.effective_tokens,
+    (sum, sessionRow) => sum + sessionRow.effective_tokens,
     0,
   )
   const totalErrors = items.reduce(
-    (sum, item) => sum + (item.error_count ?? 0),
+    (sum, sessionRow) => sum + (sessionRow.error_count ?? 0),
     0,
   )
 

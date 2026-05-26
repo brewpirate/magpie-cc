@@ -9,8 +9,8 @@ export function KpiRow(): React.ReactElement | null {
   if (isLoading)
     return (
       <div className="mb-6 grid grid-cols-4 gap-4">
-        {(['sessions', 'tokens', 'tools', 'errors'] as const).map((id) => (
-          <Skeleton key={id} className="h-20" />
+        {(['sessions', 'tokens', 'tools', 'errors'] as const).map((kpiId) => (
+          <Skeleton key={kpiId} className="h-20" />
         ))}
       </div>
     )

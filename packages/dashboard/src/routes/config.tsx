@@ -320,9 +320,9 @@ function TerminalSettingsSection(): React.ReactElement {
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            {Object.keys(TERMINAL_THEMES).map((name) => (
-              <SelectItem key={name} value={name}>
-                {name}
+            {Object.keys(TERMINAL_THEMES).map((themeName) => (
+              <SelectItem key={themeName} value={themeName}>
+                {themeName}
               </SelectItem>
             ))}
           </SelectContent>

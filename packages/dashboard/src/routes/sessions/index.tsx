@@ -343,7 +343,7 @@ function SessionsListPage(): React.ReactElement {
         score: lastActiveAt({ session, liveIds }),
       }))
       scored.sort((first, second) => second.score - first.score)
-      return scored.map((entry) => entry.session)
+      return scored.map((scoredSession) => scoredSession.session)
     }
     return matched
   }, [sessions, search, project, status, statusOfSession, sort, liveIds])

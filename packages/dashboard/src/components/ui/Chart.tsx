@@ -96,10 +96,11 @@ function ChartStyle({ id, config }: { id: string; config: ChartConfig }): null {
         ([theme, prefix]) => `
 ${prefix} [data-chart=${id}] {
 ${colorConfig
-  .map(([key, itemConfig]) => {
+  .map(([key, tooltipItemConfig]) => {
     const color =
-      itemConfig.theme?.[theme as keyof typeof itemConfig.theme] ??
-      itemConfig.color
+      tooltipItemConfig.theme?.[
+        theme as keyof typeof tooltipItemConfig.theme
+      ] ?? tooltipItemConfig.color
     return color ? `  --color-${key}: ${color};` : null
   })
   .join('\n')}
@@ -155,13 +156,17 @@ function ChartTooltipContent({
 
   const tooltipLabel = React.useMemo(() => {
     if (hideLabel || !payload?.length) return null
-    const [item] = payload
-    const key = `${labelKey ?? item?.dataKey ?? item?.name ?? 'value'}`
-    const itemConfig = getPayloadConfigFromPayload(config, item, key)
+    const [tooltipItem] = payload
+    const key = `${labelKey ?? tooltipItem?.dataKey ?? tooltipItem?.name ?? 'value'}`
+    const tooltipItemConfig = getPayloadConfigFromPayload(
+      config,
+      tooltipItem,
+      key,
+    )
     const value =
       !labelKey && typeof label === 'string'
         ? (config[label]?.label ?? label)
-        : itemConfig?.label
+        : tooltipItemConfig?.label
     if (labelFormatter) {
       return (
         <div className={cn('font-medium', labelClassName)}>
@@ -190,12 +195,17 @@ function ChartTooltipContent({
       {!nestLabel ? tooltipLabel : null}
       <div className="grid gap-1.5">
         {payload
-          .filter((item) => item.type !== 'none')
-          .map((item, index) => {
-            const key = `${nameKey ?? item.name ?? item.dataKey ?? 'value'}`
-            const itemConfig = getPayloadConfigFromPayload(config, item, key)
-            const indicatorColor = color ?? item.payload?.fill ?? item.color
-            const stableKey = `${item.dataKey ?? item.name ?? index}`
+          .filter((tooltipItem) => tooltipItem.type !== 'none')
+          .map((tooltipItem, index) => {
+            const key = `${nameKey ?? tooltipItem.name ?? tooltipItem.dataKey ?? 'value'}`
+            const tooltipItemConfig = getPayloadConfigFromPayload(
+              config,
+              tooltipItem,
+              key,
+            )
+            const indicatorColor =
+              color ?? tooltipItem.payload?.fill ?? tooltipItem.color
+            const stableKey = `${tooltipItem.dataKey ?? tooltipItem.name ?? index}`
 
             return (
               <div
@@ -205,12 +215,20 @@ function ChartTooltipContent({
                   indicator === 'dot' && 'items-center',
                 )}
               >
-                {formatter && item?.value !== undefined && item.name ? (
-                  formatter(item.value, item.name, item, index, item.payload)
+                {formatter &&
+                tooltipItem?.value !== undefined &&
+                tooltipItem.name ? (
+                  formatter(
+                    tooltipItem.value,
+                    tooltipItem.name,
+                    tooltipItem,
+                    index,
+                    tooltipItem.payload,
+                  )
                 ) : (
                   <>
-                    {itemConfig?.icon ? (
-                      <itemConfig.icon />
+                    {tooltipItemConfig?.icon ? (
+                      <tooltipItemConfig.icon />
                     ) : (
                       !hideIndicator && (
                         <div
@@ -242,14 +260,14 @@ function ChartTooltipContent({
                       <div className="grid gap-1.5">
                         {nestLabel ? tooltipLabel : null}
                         <span className="text-muted-foreground">
-                          {itemConfig?.label ?? item.name}
+                          {tooltipItemConfig?.label ?? tooltipItem.name}
                         </span>
                       </div>
-                      {item.value != null && (
+                      {tooltipItem.value != null && (
                         <span className="font-medium font-mono text-foreground tabular-nums">
-                          {typeof item.value === 'number'
-                            ? item.value.toLocaleString()
-                            : String(item.value)}
+                          {typeof tooltipItem.value === 'number'
+                            ? tooltipItem.value.toLocaleString()
+                            : String(tooltipItem.value)}
                         </span>
                       )}
                     </div>

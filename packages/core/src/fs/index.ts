@@ -513,9 +513,9 @@ export async function listEntries(directory: string): Promise<DirEntry[]> {
       withFileTypes: true,
       encoding: 'utf-8',
     })
-    return entries.map((entry) => ({
-      name: entry.name,
-      isDirectory: entry.isDirectory(),
+    return entries.map((dirEntry) => ({
+      name: dirEntry.name,
+      isDirectory: dirEntry.isDirectory(),
     }))
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []
@@ -662,9 +662,9 @@ export function listEntriesSync(directory: string): DirEntry[] {
       withFileTypes: true,
       encoding: 'utf-8',
     })
-    return entries.map((entry) => ({
-      name: entry.name,
-      isDirectory: entry.isDirectory(),
+    return entries.map((dirEntry) => ({
+      name: dirEntry.name,
+      isDirectory: dirEntry.isDirectory(),
     }))
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return []

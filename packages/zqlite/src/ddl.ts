@@ -206,7 +206,7 @@ function resolveColumnType(name: string, inner: AnyZodType): string {
 function resolveCheckConstraint(name: string, inner: AnyZodType): string {
   if (inner instanceof z.ZodEnum) {
     const values = Object.values(inner.def.entries as Record<string, string>)
-      .map((value) => quoteSqlString(value))
+      .map((sqlValue) => quoteSqlString(sqlValue))
       .join(', ')
     return ` CHECK(${name} IN (${values}))`
   }
@@ -220,8 +220,10 @@ function resolveCheckConstraint(name: string, inner: AnyZodType): string {
       return ` CHECK(${name} = ${formatted})`
     }
     const formatted = values
-      .map((value) =>
-        typeof value === 'string' ? quoteSqlString(value) : String(value),
+      .map((sqlValue) =>
+        typeof sqlValue === 'string'
+          ? quoteSqlString(sqlValue)
+          : String(sqlValue),
       )
       .join(', ')
     return ` CHECK(${name} IN (${formatted}))`
