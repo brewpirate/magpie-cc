@@ -42,7 +42,7 @@
     "audit:knip-preserves": "bun scripts/audit-knip-preserves.ts"
   },
   "devDependencies": {
-    "@biomejs/biome": "2.4.14",
+    "@biomejs/biome": "2.4.15",
     "@types/bun": "^1.3.14",
     "knip": "^6.7.0",
     "typescript": "^6.0.3"
