@@ -20,9 +20,9 @@ import {
 import { cn } from '@/components/ui/utils'
 import { useLiveSessions, useTriageSessions } from '@/hooks/useQueries'
 import { fmtSpan, relTime, shortCwd } from '@/lib/format'
-import type { TriageSession } from '@/lib/schemas'
+import type { RangePreset, TriageSession } from '@/lib/schemas'
 
-type Range = '24h' | '7d' | '30d'
+type Range = Exclude<RangePreset, 'today' | 'all'>
 type Tone = 'red' | 'amber' | 'green'
 type SortKey = 'rate' | 'started' | 'duration'
 type SortDir = 'asc' | 'desc'

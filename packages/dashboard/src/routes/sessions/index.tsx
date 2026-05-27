@@ -1,4 +1,5 @@
 import type { Session } from '@helios/core'
+import type { StandardRange } from '@/lib/schemas'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import type React from 'react'
@@ -26,7 +27,7 @@ import type { TokensQuery } from '@/lib/api'
 import { shortId, splitCwd } from '@/lib/format'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 type StatusFilter = 'all' | 'active' | 'completed' | 'errored'
 type GroupMode = 'none' | 'tag'
 type SortMode = 'active' | 'created'

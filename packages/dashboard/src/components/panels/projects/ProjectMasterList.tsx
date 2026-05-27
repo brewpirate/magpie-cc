@@ -5,10 +5,10 @@ import { Input } from '@/components/ui/Input'
 import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useProjects } from '@/hooks/useQueries'
 import { fmtTokens, relTime, shortCwd } from '@/lib/format'
-import type { ProjectListItem } from '@/lib/schemas'
+import type { StandardRange, ProjectListItem } from '@/lib/schemas'
 
 type SortKey = 'recent' | 'tokens' | 'cost' | 'errors' | 'sessions'
-type ProjectRange = 'today' | '24h' | '7d' | '30d'
+type ProjectRange = StandardRange
 
 const SORT_LABELS: Record<SortKey, string> = {
   recent: 'Recent',

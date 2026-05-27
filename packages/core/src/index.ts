@@ -9,11 +9,19 @@ export {
 export type {
   ApiError,
   OkResponse,
+  RangePreset,
   RangeQueryInput,
   UuidParamInput,
 } from './schemas/common'
 // Schemas — common API primitives
-export { ErrorSchema, OkSchema, RangeQuery, UuidParam } from './schemas/common'
+export {
+  ErrorSchema,
+  OkSchema,
+  RANGE_PRESETS,
+  RangePresetSchema,
+  RangeQuery,
+  UuidParam,
+} from './schemas/common'
 export type { McpServer, McpTool } from './schemas/mcp'
 // Schemas — MCP
 export { McpServerSchema, McpToolSchema } from './schemas/mcp'
@@ -71,12 +79,12 @@ export {
   SubagentSchema,
   ToolCallSchema,
 } from './schemas/session'
-export type { CreateTag, PatchTag, Tag } from './schemas/tag'
-// Schemas — tag
-export { CreateTagBody, PatchTagBody, TagSchema } from './schemas/tag'
 export type { Skill } from './schemas/skill'
 // Schemas — skill
 export { SkillSchema } from './schemas/skill'
+export type { CreateTag, PatchTag, Tag } from './schemas/tag'
+// Schemas — tag
+export { CreateTagBody, PatchTagBody, TagSchema } from './schemas/tag'
 export type {
   Answer,
   CreateSchedule,
@@ -185,7 +193,14 @@ export {
   OpsInboxRowSchema,
   OpsInboxRowUpdateSchema,
 } from './db/tables/ops-inbox'
-
+// ops_schedules
+export type { OpsScheduleRow } from './db/tables/ops-schedules'
+export {
+  CREATE_OPS_SCHEDULES_DDL,
+  OpsScheduleRowInsertSchema,
+  OpsScheduleRowSchema,
+  OpsScheduleRowUpdateSchema,
+} from './db/tables/ops-schedules'
 // ops_session_overrides
 export type { OpsSessionOverrideRow } from './db/tables/ops-session-overrides'
 export {
@@ -194,7 +209,6 @@ export {
   OpsSessionOverrideRowSchema,
   OpsSessionOverrideRowUpdateSchema,
 } from './db/tables/ops-session-overrides'
-
 // ops_session_tags
 export type { OpsSessionTagRow } from './db/tables/ops-session-tags'
 export {
@@ -203,7 +217,6 @@ export {
   OpsSessionTagRowInsertSchema,
   OpsSessionTagRowSchema,
 } from './db/tables/ops-session-tags'
-
 // ops_tags
 export type { OpsTagRow } from './db/tables/ops-tags'
 export {
@@ -213,15 +226,6 @@ export {
   OpsTagRowSchema,
   OpsTagRowUpdateSchema,
 } from './db/tables/ops-tags'
-
-// ops_schedules
-export type { OpsScheduleRow } from './db/tables/ops-schedules'
-export {
-  CREATE_OPS_SCHEDULES_DDL,
-  OpsScheduleRowInsertSchema,
-  OpsScheduleRowSchema,
-  OpsScheduleRowUpdateSchema,
-} from './db/tables/ops-schedules'
 
 // ops_tasks
 export type { OpsTaskRow } from './db/tables/ops-tasks'
@@ -245,7 +249,22 @@ export {
   OtelMetricRowInsertSchema,
   OtelMetricRowSchema,
 } from './db/tables/otel'
-
+// session_git_branches (issue #178)
+export type { SessionGitBranchRow } from './db/tables/session-git-branches'
+export {
+  CREATE_SESSION_GIT_BRANCHES_DDL,
+  SESSION_GIT_BRANCHES_INDEX_DDL,
+  SessionGitBranchRowInsertSchema,
+  SessionGitBranchRowSchema,
+} from './db/tables/session-git-branches'
+// session_prs (issue #179)
+export type { SessionPrRow } from './db/tables/session-prs'
+export {
+  CREATE_SESSION_PRS_DDL,
+  SESSION_PRS_INDEX_DDL,
+  SessionPrRowInsertSchema,
+  SessionPrRowSchema,
+} from './db/tables/session-prs'
 // sessions
 export type { SessionRow } from './db/tables/sessions'
 export {
@@ -255,7 +274,18 @@ export {
   SessionRowSchema,
   SessionRowUpdateSchema,
 } from './db/tables/sessions'
-
+// signal_labels — per-signal-fire ground truth (replaces struggle_labels)
+export type {
+  SignalLabelJudgment,
+  SignalLabelRow,
+} from './db/tables/signal-labels'
+export {
+  CREATE_SIGNAL_LABELS_DDL,
+  SIGNAL_LABELS_INDEX_DDL,
+  SignalLabelJudgmentSchema,
+  SignalLabelRowInsertSchema,
+  SignalLabelRowSchema,
+} from './db/tables/signal-labels'
 // skills
 export type { SkillRow } from './db/tables/skills'
 export {
@@ -264,7 +294,6 @@ export {
   SkillRowSchema,
   SkillRowUpdateSchema,
 } from './db/tables/skills'
-
 // subagent_sessions
 export type { SubagentSessionRow } from './db/tables/subagent-sessions'
 export {
@@ -274,25 +303,6 @@ export {
   SubagentSessionRowSchema,
   SubagentSessionRowUpdateSchema,
 } from './db/tables/subagent-sessions'
-
-// session_git_branches (issue #178)
-export type { SessionGitBranchRow } from './db/tables/session-git-branches'
-export {
-  CREATE_SESSION_GIT_BRANCHES_DDL,
-  SESSION_GIT_BRANCHES_INDEX_DDL,
-  SessionGitBranchRowInsertSchema,
-  SessionGitBranchRowSchema,
-} from './db/tables/session-git-branches'
-
-// session_prs (issue #179)
-export type { SessionPrRow } from './db/tables/session-prs'
-export {
-  CREATE_SESSION_PRS_DDL,
-  SESSION_PRS_INDEX_DDL,
-  SessionPrRowInsertSchema,
-  SessionPrRowSchema,
-} from './db/tables/session-prs'
-
 // system, live_session_state, jsonl_offsets, activities
 export type {
   ActivityRow,
@@ -318,7 +328,6 @@ export {
   SystemStateRowSchema,
   SystemStateRowUpdateSchema,
 } from './db/tables/system'
-
 // token_usage
 export type { TokenUsageRow } from './db/tables/token-usage'
 export {
@@ -326,7 +335,6 @@ export {
   TokenUsageRowInsertSchema,
   TokenUsageRowSchema,
 } from './db/tables/token-usage'
-
 // tool_calls
 export type { ToolCallRow } from './db/tables/tool-calls'
 export {
@@ -336,19 +344,6 @@ export {
   ToolCallRowSchema,
 } from './db/tables/tool-calls'
 
-// signal_labels — per-signal-fire ground truth (replaces struggle_labels)
-export type {
-  SignalLabelJudgment,
-  SignalLabelRow,
-} from './db/tables/signal-labels'
-export {
-  CREATE_SIGNAL_LABELS_DDL,
-  SIGNAL_LABELS_INDEX_DDL,
-  SignalLabelJudgmentSchema,
-  SignalLabelRowInsertSchema,
-  SignalLabelRowSchema,
-} from './db/tables/signal-labels'
-
 // totp_sessions
 export type { TotpSessionRow } from './db/tables/totp'
 export {
@@ -357,7 +352,26 @@ export {
   TotpSessionRowInsertSchema,
   TotpSessionRowSchema,
 } from './db/tables/totp'
-
+export type { McpToolName } from './mcp-tools'
+// MCP tool-name wire-format parsing
+export { splitMcpToolName } from './mcp-tools'
+export type { ComputeModelCostUsdOpts, ModelPricing } from './models'
+// Model pricing + id canonicalization (shared by server ingest + dashboard estimate)
+export {
+  canonicalizeModelId,
+  computeModelCostUsd,
+  DEFAULT_MODEL_PRICING,
+  lookupModelPricing,
+  MODEL_PRICING,
+  ModelPricingSchema,
+} from './models'
+export type {
+  StruggleEvidence,
+  StruggleScore,
+  StruggleSignalEvent,
+  StruggleSignalKind,
+  StruggleSourceEvent,
+} from './struggle'
 // struggle-detection engine
 export {
   computeStruggleScore,
@@ -377,23 +391,3 @@ export {
   THINKING_SPIKE_MULTIPLE,
   TIME_GAP_THRESHOLD_SECONDS,
 } from './struggle'
-export type {
-  StruggleEvidence,
-  StruggleScore,
-  StruggleSignalEvent,
-  StruggleSignalKind,
-  StruggleSourceEvent,
-} from './struggle'
-// Model pricing + id canonicalization (shared by server ingest + dashboard estimate)
-export {
-  canonicalizeModelId,
-  computeModelCostUsd,
-  DEFAULT_MODEL_PRICING,
-  lookupModelPricing,
-  MODEL_PRICING,
-  ModelPricingSchema,
-} from './models'
-export type { ComputeModelCostUsdOpts, ModelPricing } from './models'
-// MCP tool-name wire-format parsing
-export { splitMcpToolName } from './mcp-tools'
-export type { McpToolName } from './mcp-tools'

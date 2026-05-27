@@ -12,10 +12,14 @@ import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useCacheEfficiency, useCacheRegression } from '@/hooks/useQueries'
 import { fmtBigInt, formatShortDate } from '@/lib/format'
-import type { CacheRegressionResponse, CacheResponse } from '@/lib/schemas'
+import type {
+  StandardRange,
+  CacheRegressionResponse,
+  CacheResponse,
+} from '@/lib/schemas'
 import { ratioTone } from '@/lib/tone'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 
 /**
  * Row type for the spark tooltip — picked off `CacheResponse['daily']`

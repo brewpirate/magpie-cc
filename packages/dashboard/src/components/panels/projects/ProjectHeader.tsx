@@ -1,4 +1,5 @@
 import { useNavigate, useSearch } from '@tanstack/react-router'
+import type { StandardRange } from '@/lib/schemas'
 import { ChevronDown } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
@@ -39,10 +40,7 @@ export function ProjectHeader({
 
   function handleSortChange(nextSort: SortKey): void {
     navigate({
-      search: (prev: {
-        range: 'today' | '24h' | '7d' | '30d'
-        sort: SortKey
-      }) => ({
+      search: (prev: { range: StandardRange; sort: SortKey }) => ({
         ...prev,
         sort: nextSort,
       }),
@@ -121,7 +119,7 @@ export function ProjectHeader({
         <div className="h-[60vh]">
           <ProjectMasterList
             selectedHash={hash}
-            range={range as 'today' | '24h' | '7d' | '30d'}
+            range={range as StandardRange}
             sort={sort as SortKey}
             onSortChange={handleSortChange}
             onSelect={() => setPickerOpen(false)}

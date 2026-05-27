@@ -1,11 +1,12 @@
 import type React from 'react'
+import type { StandardRange } from '@/lib/schemas'
 import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useToolSequences } from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 
 /**
  * Shows the most common tool-to-tool transition pairs and sessions with

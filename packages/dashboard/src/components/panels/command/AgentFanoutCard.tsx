@@ -1,10 +1,11 @@
 import type React from 'react'
+import type { StandardRange } from '@/lib/schemas'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useAgentFanout } from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 
 /**
  * Lists sessions with the most Agent tool sub-calls for identifying heavy orchestration.

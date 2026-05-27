@@ -11,9 +11,9 @@ import {
 } from '@/components/ui/Table'
 import { useCompactionCliff, usePressure } from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
-import type { ApiErrorRow } from '@/lib/schemas'
+import type { StandardRange, ApiErrorRow } from '@/lib/schemas'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 
 const MS_IN_MINUTE = 60_000
 const MS_IN_HOUR = 3_600_000

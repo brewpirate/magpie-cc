@@ -1,4 +1,5 @@
 import type React from 'react'
+import type { StandardRange } from '@/lib/schemas'
 import {
   Bar,
   BarChart,
@@ -14,7 +15,7 @@ import { useCostByOutcome } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 
 const OUTCOME_ORDER = [
   'ok',

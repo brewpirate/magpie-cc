@@ -4,8 +4,9 @@ import { useEffect } from 'react'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import type { TokensQuery } from '@/lib/api'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
+import type { StandardRange } from '@/lib/schemas'
 
-type ProjectRange = 'today' | '24h' | '7d' | '30d'
+type ProjectRange = StandardRange
 type SortKey = 'recent' | 'tokens' | 'cost' | 'errors' | 'sessions'
 
 const VALID_RANGES: ProjectRange[] = ['today', '24h', '7d', '30d']

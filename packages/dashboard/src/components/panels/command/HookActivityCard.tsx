@@ -1,9 +1,10 @@
 import type React from 'react'
+import type { StandardRange } from '@/lib/schemas'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useHookActivity } from '@/hooks/useQueries'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 
 const HOOK_EVENT_LABEL: Record<string, string> = {
   registered: 'Registered',

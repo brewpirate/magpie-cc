@@ -4,6 +4,7 @@ import {
   errorMessage,
   LiveSessionSchema,
   nowIso,
+  RangePresetSchema,
   RenameSessionBody,
   SessionBranchSchema,
   SessionForkInfoSchema,
@@ -185,8 +186,10 @@ const AGENT_ID_RE = /^[0-9a-f]{1,64}$/i
  */
 const MAX_LINEAGE_DEPTH = 16
 
+// Accepts the bounded presets only (no `'all'`), derived from the core
+// vocabulary via `.exclude` rather than re-listing the literals.
 const RangeQuerySchema = z.object({
-  range: z.enum(['today', '24h', '7d', '30d']).optional().default('7d'),
+  range: RangePresetSchema.exclude(['all']).optional().default('7d'),
 })
 
 const getSessions = createRoute({

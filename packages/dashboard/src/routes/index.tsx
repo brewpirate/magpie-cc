@@ -24,9 +24,9 @@ import { TokensTimeline } from '@/components/panels/tokens/TokensTimeline'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
-import type { TokensQuery } from '@/lib/schemas'
+import type { StandardRange, TokensQuery } from '@/lib/schemas'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
 

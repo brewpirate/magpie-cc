@@ -4,13 +4,17 @@
 // templates, and the local dayFilter helpers in observability.ts and
 // sessions.ts. A bug in any preset boundary now requires a fix in one place.
 
+import { type RangePreset, RangePresetSchema } from '@helios/core'
 import { z } from '@hono/zod-openapi'
 
 /**
  * Range preset accepted by every date-filtered route. `'all'` disables
- * the date predicate entirely (resolves to a no-op `1=1` clause).
+ * the date predicate entirely (resolves to a no-op `1=1` clause). The
+ * vocabulary itself lives in `@helios/core` ({@link RangePresetSchema}); this
+ * module re-exports the type for its existing consumers and owns the SQL
+ * boundary math for each preset.
  */
-export type RangePreset = 'today' | '24h' | '7d' | '30d' | 'all'
+export type { RangePreset }
 
 /**
  * Bucket granularity for time-series queries. Hourly for windows ≤7d
@@ -37,7 +41,7 @@ const MAX_WINDOW_SECONDS: number = 366 * DAY_SECONDS
  */
 export const RangeQuerySchema = z
   .object({
-    range: z.enum(['today', '24h', '7d', '30d', 'all']).optional(),
+    range: RangePresetSchema.optional(),
     from: z.iso.datetime().optional(),
     to: z.iso.datetime().optional(),
   })
@@ -221,7 +225,7 @@ export function bucketExpr(opts: BucketExprOpts): string {
  * `column` is interpolated directly into SQL — callers must pass only string
  * literals from a controlled set, never user input.
  */
-export type Range = 'today' | '24h' | '7d' | '30d'
+export type Range = Exclude<RangePreset, 'all'>
 
 /**
  * Returns a fully-baked SQL WHERE-clause snippet for a calendar-day range

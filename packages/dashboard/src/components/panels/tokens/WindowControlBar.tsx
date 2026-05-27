@@ -1,7 +1,8 @@
 import type React from 'react'
+import type { StandardRange } from '@/lib/schemas'
 import type { TokensQuery } from '@/lib/api'
 
-type Preset = 'today' | '24h' | '7d' | '30d'
+type Preset = StandardRange
 const PRESETS: Preset[] = ['today', '24h', '7d', '30d']
 
 /** Props for {@link WindowControlBar} — owns the range + cwd state externally; `showCwd`/`showCustom` toggle off the extras for pages that don't support them. */

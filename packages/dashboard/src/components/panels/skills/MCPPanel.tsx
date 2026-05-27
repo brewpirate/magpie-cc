@@ -1,4 +1,5 @@
 import { ChevronRight } from 'lucide-react'
+import type { RangePreset } from '@/lib/schemas'
 import type React from 'react'
 import { useState } from 'react'
 import { Badge } from '@/components/ui/Badge'
@@ -16,7 +17,7 @@ import { useMcp, useMcpTools } from '@/hooks/useQueries'
 import type { McpServer } from '@/lib/api'
 import { fmtMs } from '@/lib/format'
 
-type Range = 'today' | '7d' | '30d'
+type Range = Exclude<RangePreset, '24h' | 'all'>
 
 function ToolRow({
   tool,
