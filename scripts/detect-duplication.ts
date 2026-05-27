@@ -55,6 +55,11 @@ const KNOWN_PATTERNS: Array<{ label: string; pattern: string }> = [
     pattern:
       '(_at|_ts|At|Ts|timestamp|started|ended|created|updated|fetched|modified|resets|seen):\\s*z\\.string\\(\\)(\\.datetime\\(\\))?',
   },
+  {
+    label:
+      'inline range-preset literal union — use StandardRange / RangePreset / Exclude<RangePreset, …> from @helios/core instead (see #316)',
+    pattern: "'today'\\s*\\|\\s*'(24h|7d)'",
+  },
 ]
 
 interface Match {

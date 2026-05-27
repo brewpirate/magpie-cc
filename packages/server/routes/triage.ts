@@ -2,6 +2,7 @@ import {
   computeStruggleScore,
   ErrorSchema,
   nowIso,
+  type RangePreset,
   RangePresetSchema,
   type SignalLabelJudgment,
   SignalLabelJudgmentSchema,
@@ -274,7 +275,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
   const SESSION_LIST_COLUMNS = 'session_id, cwd, started_at, ended_at'
 
   const findRecentSessionsByRange: Record<
-    'today' | '24h' | '7d' | '30d' | 'all',
+    RangePreset,
     ReturnType<
       typeof defineQuery<
         typeof SessionListParamsSchema,
