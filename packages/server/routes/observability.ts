@@ -5,10 +5,29 @@ import {
   CompactionCliffResponseSchema,
   CostByOutcomeResponseSchema,
   DecisionLatencyResponseSchema,
+  AgentFanoutRowSchema,
+  ApiErrorRowSchema,
+  CacheTrendRowSchema,
+  CompactionCliffRowSchema,
+  CostByOutcomeDailyRowSchema,
+  CostUsdRowSchema,
+  EditDecisionRowSchema,
+  EditMissesDailyRowSchema,
   EditMissesResponseSchema,
+  EditMissesSessionRowSchema,
+  EditMissesTotalsRowSchema,
+  FiresRowSchema,
+  LatencyRowSchema,
+  MetricDailyRowSchema,
+  MetricSumRowSchema,
+  ObsByProjectRowSchema,
+  OutcomeBucketRowSchema,
+  PendingCountRowSchema,
   RangePresetSchema,
+  StaleSessionRowSchema,
   TokenUsageResponseSchema,
   ToolLatencySchema,
+  ToolSeqRowSchema,
   ToolSequencesResponseSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
@@ -352,117 +371,9 @@ const getEditMisses = createRoute({
  * they keep raw SQL and parse results through Zod row schemas. Not a fit for
  * defineQuery's static-SQL constraint.
  */
-const FiresRowSchema = z.object({
-  hook_name: z.string().nullable(),
-  plugin_name: z.string().nullable(),
-  date: z.string(),
-  fires: z.number().int(),
-})
-
-const ObsByProjectRowSchema = z.object({
-  cwd: z.string(),
-  session_count: z.number().int(),
-  effective_tokens: z.number().nullable(),
-  tool_count: z.number().nullable(),
-})
-
-/**
- * session_id from tool_calls JOIN with sessions on session_id is non-null by
- * construction — the JOIN drops orphan rows. Tighten to match the route's
- * response contract.
- */
-const AgentFanoutRowSchema = z.object({
-  session_id: z.string(),
-  title: z.string().nullable(),
-  agent_calls: z.number().int(),
-})
-
-const EditDecisionRowSchema = z.object({
-  tool_name: z.string().nullable(),
-  decision: z.string().nullable(),
-  count: z.number().int(),
-})
-
-const MetricSumRowSchema = z.object({ total: z.number().nullable() })
-
-const MetricDailyRowSchema = z.object({
-  date: z.string(),
-  metric_name: z.string(),
-  total: z.number().nullable(),
-})
-
-const ApiErrorRowSchema = z.object({
-  event_name: z.string().nullable(),
-  tool_name: z.string().nullable(),
-  error_message: z.string().nullable(),
-  status_code: z.string().nullable(),
-  attempt_count: z.number().nullable(),
-  timestamp: z.iso.datetime().nullable(),
-  model: z.string().nullable(),
-  speed: z.string().nullable(),
-  session_id: z.string().nullable(),
-})
-
-const StaleSessionRowSchema = z.object({
-  session_id: z.string(),
-  started_at: z.iso.datetime(),
-})
-
-const CacheTrendRowSchema = z.object({
-  date: z.string(),
-  input: z.number().nullable(),
-  cache_read: z.number().nullable(),
-  cache_create: z.number().nullable(),
-})
-
-const ToolSeqRowSchema = z.object({
-  session_id: z.string().nullable(),
-  tool_name: z.string().nullable(),
-})
-
-const OutcomeBucketRowSchema = z.object({
-  session_count: z.number().int(),
-  total_cost: z.number(),
-})
-
-const CostUsdRowSchema = z.object({ cost_usd: z.number() })
-
-const CostByOutcomeDailyRowSchema = z.object({
-  date: z.string(),
-  errored: z.number(),
-  rate_limited: z.number(),
-  truncated: z.number(),
-  unfinished: z.number(),
-  ok: z.number(),
-})
-
-const LatencyRowSchema = z.object({ lat_min: z.number() })
-const PendingCountRowSchema = z.object({ cnt: z.number().int() })
-
-const CompactionCliffRowSchema = z.object({
-  session_id: z.string().nullable(),
-  title: z.string().nullable(),
-  compaction_count: z.number().int(),
-  cost_usd: z.number().nullable(),
-  total_tokens: z.number().nullable(),
-  tool_count: z.number().int(),
-})
-
-const EditMissesTotalsRowSchema = z.object({
-  total_edits: z.number().int().nullable(),
-  failure_count: z.number().int().nullable(),
-})
-
-const EditMissesDailyRowSchema = z.object({
-  date: z.string(),
-  total_edits: z.number().int(),
-  failure_count: z.number().int(),
-})
-
-const EditMissesSessionRowSchema = z.object({
-  session_id: z.string(),
-  failure_count: z.number().int(),
-})
+// Query-layer row schemas for this router now live in `@helios/core`
+// (`core/schemas/observability.ts`) and are imported above — all aggregate /
+// joined-projection result rows with no row-table to derive from.
 
 /**
  * HTTP route group powering the dashboard's observability page — token

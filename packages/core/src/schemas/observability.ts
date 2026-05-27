@@ -181,3 +181,138 @@ export const AttentionIssueSchema = z.object({
   message: z.string(),
 })
 export type AttentionIssue = z.infer<typeof AttentionIssueSchema>
+
+// ─── Server query-layer row schemas ─────────────────────────────────────
+// Raw `defineQuery` result rows for the observability routes — aggregates
+// (COUNT/SUM/GROUP BY) and joined projections with no row-table to derive
+// from, so each is a standalone object. Previously hand-declared in
+// `packages/server/routes/observability.ts`; centralised here so the query
+// vocabulary has one home. Names kept observability-specific to stay
+// collision-free in the shared core namespace.
+
+/** Hook/plugin fire counts per day. */
+export const FiresRowSchema = z.object({
+  hook_name: z.string().nullable(),
+  plugin_name: z.string().nullable(),
+  date: z.string(),
+  fires: z.number().int(),
+})
+
+/** Per-project session/token/tool aggregate for the observability page. */
+export const ObsByProjectRowSchema = z.object({
+  cwd: z.string(),
+  session_count: z.number().int(),
+  effective_tokens: z.number().nullable(),
+  tool_count: z.number().nullable(),
+})
+
+/** Per-session subagent (Task tool) call counts. */
+export const AgentFanoutRowSchema = z.object({
+  session_id: z.string(),
+  title: z.string().nullable(),
+  agent_calls: z.number().int(),
+})
+
+/** Edit-tool accept/reject decision counts. */
+export const EditDecisionRowSchema = z.object({
+  tool_name: z.string().nullable(),
+  decision: z.string().nullable(),
+  count: z.number().int(),
+})
+
+/** Single summed-metric aggregate (`SUM(...) AS total`). */
+export const MetricSumRowSchema = z.object({ total: z.number().nullable() })
+
+/** Daily summed-metric aggregate. */
+export const MetricDailyRowSchema = z.object({
+  date: z.string(),
+  metric_name: z.string(),
+  total: z.number().nullable(),
+})
+
+/** API-error event detail row (OTEL). */
+export const ApiErrorRowSchema = z.object({
+  event_name: z.string().nullable(),
+  tool_name: z.string().nullable(),
+  error_message: z.string().nullable(),
+  status_code: z.string().nullable(),
+  attempt_count: z.number().nullable(),
+  timestamp: z.iso.datetime().nullable(),
+  model: z.string().nullable(),
+  speed: z.string().nullable(),
+  session_id: z.string().nullable(),
+})
+
+/** Sessions running longer than a staleness threshold. */
+export const StaleSessionRowSchema = z.object({
+  session_id: z.string(),
+  started_at: z.iso.datetime(),
+})
+
+/** Daily cache input/read/create token trend. */
+export const CacheTrendRowSchema = z.object({
+  date: z.string(),
+  input: z.number().nullable(),
+  cache_read: z.number().nullable(),
+  cache_create: z.number().nullable(),
+})
+
+/** Per-session tool sequence row (session_id + tool_name pairs). */
+export const ToolSeqRowSchema = z.object({
+  session_id: z.string().nullable(),
+  tool_name: z.string().nullable(),
+})
+
+/** Session-count + total-cost bucket for an outcome group. */
+export const OutcomeBucketRowSchema = z.object({
+  session_count: z.number().int(),
+  total_cost: z.number(),
+})
+
+/** Single summed-cost aggregate (`SUM(cost_usd)`). */
+export const CostUsdRowSchema = z.object({ cost_usd: z.number() })
+
+/** Daily outcome-class counts for the cost-by-outcome panel. */
+export const CostByOutcomeDailyRowSchema = z.object({
+  date: z.string(),
+  errored: z.number(),
+  rate_limited: z.number(),
+  truncated: z.number(),
+  unfinished: z.number(),
+  ok: z.number(),
+})
+
+/** Single min-latency aggregate (`MIN(...) AS lat_min`). */
+export const LatencyRowSchema = z.object({ lat_min: z.number() })
+
+/** Single pending-count aggregate (`COUNT(*) AS cnt`). */
+export const PendingCountRowSchema = z.object({ cnt: z.number().int() })
+
+/** Compaction-cliff session row (sessions compacted many times). */
+export const CompactionCliffRowSchema = z.object({
+  session_id: z.string().nullable(),
+  title: z.string().nullable(),
+  compaction_count: z.number().int(),
+  cost_usd: z.number().nullable(),
+  total_tokens: z.number().nullable(),
+  tool_count: z.number().int(),
+})
+
+/** Edit-miss totals (total edits vs failures). */
+export const EditMissesTotalsRowSchema = z.object({
+  total_edits: z.number().int().nullable(),
+  failure_count: z.number().int().nullable(),
+})
+
+/** Daily edit-miss counts. */
+export const EditMissesDailyRowSchema = z.object({
+  date: z.string(),
+  total_edits: z.number().int(),
+  failure_count: z.number().int(),
+})
+
+/** Per-session edit-miss failure counts. */
+export const EditMissesSessionRowSchema = z.object({
+  session_id: z.string(),
+  failure_count: z.number().int(),
+})
