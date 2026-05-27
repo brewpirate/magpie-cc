@@ -1,9 +1,13 @@
 /**
  * TSDoc-presence scanner — closes the `hard-requirements.md` TSDoc gap
  * that Biome 2.4.14 leaves open (no `useTsdoc` rule; biome's GritQL
- * surface has no comment-trivia primitive). Flags exported declarations
+ * surface has no comment-trivia primitive). Flags top-level declarations
  * (function, class, interface, type-alias, enum, namespace/module,
- * variable-statement) that lack a preceding `/** … *​/` block comment.
+ * variable-statement) — **exported AND non-exported** — that lack a
+ * preceding `/** … *​/` block comment. Per `hard-requirements.md`, the
+ * "WHY is non-obvious" judgment is gated mechanically: every top-level
+ * declaration carries a TSDoc block, so a fresh agent never has to
+ * reverse-engineer intent from the body.
  *
  * Why a TypeScript-compiler scanner instead of a GritQL plugin
  * (empirically verified on biome v2.4, not just doc-surveyed):
@@ -84,8 +88,8 @@
  *    implementation signature carries the canonical doc.
  *
  *  The `db/tables/**` carve-out above is the only path-scoped one.
- *  Outside `db/tables/**`, every exported declaration is checked
- *  unless it matches one of the universal shapes above.
+ *  Outside `db/tables/**`, every top-level declaration — exported or
+ *  not — is checked unless it matches one of the universal shapes above.
  *
  * Exit codes:
  *   0 — clean (no missing TSDoc)
@@ -402,7 +406,8 @@ function scanFile(filePath: string, content: string): Hit[] {
 
   // Only walk top-level statements — nested declarations (a function inside
   // a function, a class member, etc.) are out of scope for this rule. The
-  // hard-requirements.md TSDoc rule applies to module-level exports.
+  // hard-requirements.md TSDoc rule applies to ALL module-level declarations,
+  // exported or not (the "WHY is non-obvious" judgment is gated mechanically).
   //
   // Overload signatures (`function foo(): X` declarations without a body)
   // are filtered via {@link isOverloadSignature} below — only the
@@ -410,7 +415,13 @@ function scanFile(filePath: string, content: string): Hit[] {
   // needs the canonical TSDoc.
   for (const statement of sourceFile.statements) {
     if (!isDocumentable(statement)) continue
-    if (!hasExportModifier(statement)) continue
+    // No export-modifier filter: per hard-requirements.md, the rule applies
+    // to ALL top-level declarations, including module-internal helpers. The
+    // "WHY is non-obvious" judgment is gated mechanically — every top-level
+    // function/const/type carries a /** */ block so a fresh agent never has
+    // to reverse-engineer intent from the body. {@link hasExportModifier}
+    // is retained for potential future "exported only" reports but no longer
+    // gates fires.
     if (isOverloadSignature(statement)) continue
     if (hasLeadingJSDoc(statement, sourceFile)) continue
     // Zod-schema-literal carve-out — applies universally, not path-scoped.
@@ -473,7 +484,7 @@ export async function run(): Promise<{ ok: boolean; report: string }> {
   if (hits.length === 0) return { ok: true, report: '' }
   const lines: string[] = []
   lines.push(
-    `\x1b[33m[${hits.length} ${hits.length === 1 ? 'hit' : 'hits'}]\x1b[0m Exported declaration missing /** */ block`,
+    `\x1b[33m[${hits.length} ${hits.length === 1 ? 'hit' : 'hits'}]\x1b[0m Top-level declaration missing /** */ block`,
   )
   for (const hit of hits) {
     lines.push(

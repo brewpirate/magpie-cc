@@ -52,15 +52,12 @@ When you find a broken window mid-task:
 3. **Verify it** — confirm the fix doesn't introduce new issues (run the relevant check)
 4. **Continue** — return to your primary task
 
-If fixing the broken window would require more than ~15 minutes of work or touch more than 3 unrelated files, create a new barf issue for it instead and continue your primary task. This prevents scope explosion while preserving the ratchet.
+If fixing the broken window would require more than ~15 minutes of work or touch more than 3 unrelated files, create a new issue for it instead and continue your primary task. This prevents scope explosion while preserving the ratchet.
 
 ## Duplication
 
 Duplication is a broken window, but its full treatment lives in `dry-and-reuse.md` — the canonical rule for grep-before-writing, where reuse lives, extract-at-3+, and the `scanner:duplication` ratchet. When you hit a third copy mid-task, fix it there and then.
 
-## Porting Tooling From a Sister Repo
-
-If you're porting `detect-duplication.ts` (or any other tool) from a sister repo, read `docs/barf-port-retarget.md` first — the same retarget bug has shipped three times.
 
 ## Conflict with Primary Task
 
