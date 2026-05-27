@@ -288,10 +288,17 @@ Set `paramPrefix: ''` for drivers that expect bare keys in named-parameter bind
 objects (`better-sqlite3`, `node:sqlite`); `bun:sqlite` uses the default `'$'`.
 See [recipes.md → Multiple drivers](./recipes.md#multiple-drivers).
 
-### `configureZqliteAdapter(options)`
+### `configureZqliteAdapter(db, opts?)`
 
-Helper that attaches `paramPrefix` (and other adapter settings) to a raw driver
-connection so it satisfies `SqliteAdapter` cleanly.
+Applies the PRAGMAs that zqlite's read/write machinery assumes — WAL journaling,
+`synchronous = NORMAL`, a 5 s `busy_timeout`, and optionally foreign-key
+enforcement (`foreignKeys: true`). Returns `void`. Call once on a
+freshly-constructed adapter before passing it to `defineQuery`, `execWrite`, and
+`migrate`. All `opts` fields are optional overrides of those defaults.
+
+This does **not** set `paramPrefix` — that's a property you set directly on the
+connection (`Object.assign(db, { paramPrefix: '' })`) for `better-sqlite3` /
+`node:sqlite`. See [recipes.md → Multiple drivers](./recipes.md#multiple-drivers).
 
 ---
 
