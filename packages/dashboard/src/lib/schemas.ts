@@ -195,41 +195,14 @@ export {
   HookActivityRowSchema,
 } from '@helios/core'
 
-/** Recent API-error row surfaced inside the pressure response. */
-export const ApiErrorRowSchema = z.object({
-  event_name: z.string(),
-  error_message: z.string().nullable(),
-  timestamp: z.iso.datetime(),
-  attempt_count: z.number().nullable(),
-  tool_name: z.string().nullable(),
-  status_code: z.string().nullable(),
-  model: z.string().nullable(),
-  speed: z.string().nullable(),
-  session_id: z.string().nullable(),
-})
-export type ApiErrorRow = z.infer<typeof ApiErrorRowSchema>
-
-/** Response of `/api/system/pressure`. */
-export const PressureDataSchema = z.object({
-  retry_exhaustion_count: z.number(),
-  retry_threshold: z.number(),
-  compaction_count: z.number(),
-  recent_api_errors: z.array(ApiErrorRowSchema),
-})
-export type PressureData = z.infer<typeof PressureDataSchema>
-
-export const OtelEventSchema = z.object({
-  id: z.number(),
-  event_name: z.string(),
-  session_id: z.string().nullable(),
-  tool_name: z.string().nullable(),
-  timestamp: z.iso.datetime(),
-  mcp_server_name: z.string().nullable(),
-  mcp_tool_name: z.string().nullable(),
-  error_message: z.string().nullable(),
-  cwd: z.string().nullable().optional(),
-})
-export type OtelEvent = z.infer<typeof OtelEventSchema>
+export {
+  type ApiErrorRow,
+  ApiErrorRowSchema,
+  type OtelEvent,
+  OtelEventSchema,
+  type PressureData,
+  PressureDataSchema,
+} from '@helios/core'
 
 export {
   type ClaudeSettingsBackup,
