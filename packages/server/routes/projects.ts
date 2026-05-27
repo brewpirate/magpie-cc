@@ -4,11 +4,27 @@ import {
   CacheDayRowSchema,
   DailyOutcomeRowSchema,
   DurationRowSchema,
+  ErrorSchema,
   KpiRowSchema,
   ModelRowSchema,
+  OkSchema,
+  ProjectCacheResponseSchema,
   ProjectCwdRowSchema,
+  ProjectDetailSchema,
+  ProjectListResponseSchema,
   ProjectListRowSchema,
-  RANGE_PRESETS,
+  ProjectMemoryAuditSchema,
+  ProjectMemoryDetailSchema,
+  ProjectMemoryListResponseSchema,
+  ProjectModelsResponseSchema,
+  ProjectSessionRowSchema,
+  ProjectSessionsResponseSchema,
+  ProjectSubagentsResponseSchema,
+  ProjectTimelineResponseSchema,
+  ProjectTokenTrendResponseSchema,
+  ProjectToolErrorsResponseSchema,
+  ProjectToolsResponseSchema,
+  RangePresetSchema,
   SubagentTypeRowSchema,
   TokenTrendRowSchema,
   ToolAggregateRowSchema,
@@ -24,8 +40,7 @@ import {
   unlink,
   writeFile,
 } from '@helios/core/fs'
-import { OpenAPIHono } from '@hono/zod-openapi'
-import { z } from 'zod'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 import { type Range, type RangeCutoff, rangeCutoffFor } from '../lib/daybucket'
@@ -180,7 +195,6 @@ function percentile(
 type ProjectRange = Range | 'all'
 
 const SORT_VALUES = ['recent', 'tokens', 'cost', 'errors', 'sessions'] as const
-type SortKey = (typeof SORT_VALUES)[number]
 
 const PROJECT_SESSIONS_LIMIT = 50
 
@@ -200,24 +214,6 @@ function cwdHash(cwd: string): string {
 function projectRangeCutoffFor(range: ProjectRange): RangeCutoff {
   if (range === 'all') return { offsetDays: null, hoursWindow: null }
   return rangeCutoffFor(range)
-}
-
-/**
- * Validate and coerce a raw query string value to a {@link ProjectRange}.
- * Falls back to `'7d'` for unrecognised values.
- */
-function parseProjectRange(raw: unknown): ProjectRange {
-  if (RANGE_PRESETS.includes(raw as ProjectRange)) return raw as ProjectRange
-  return '7d'
-}
-
-/**
- * Validate and coerce a raw query string value to a {@link SortKey}.
- * Falls back to `'recent'` for unrecognised values.
- */
-function parseSortKey(raw: unknown): SortKey {
-  if (SORT_VALUES.includes(raw as SortKey)) return raw as SortKey
-  return 'recent'
 }
 
 interface ResolveResult {
@@ -258,6 +254,389 @@ function resolveCwdByHash(db: SqliteAdapter, hash: string): ResolveResult {
 // lib/queries/tool-latency.ts) are consolidated there; the projects-specific
 // non-null cwd row is ProjectCwdRowSchema (distinct from the nullable
 // SessionCwdRowSchema).
+
+// ---- Route definitions (createRoute) ----
+// All response shapes reference the core `ProjectXResponseSchema` so the
+// `app.openapi` handler returns below are tsc-checked against the documented
+// contract (the dashboard parses against the same schemas via re-export).
+
+const ProjectHashParam = z.object({ hash: z.string() })
+const ProjectMemoryFileParam = z.object({
+  hash: z.string(),
+  filename: z.string(),
+})
+
+// Range/sort queries use `.default(...).catch(...)` to PRESERVE the prior
+// coerce-to-default behavior: the old parseProjectRange/parseSortKey fell back
+// to '7d'/'recent' for BOTH a missing param and an unrecognised value, rather
+// than returning 400. `.default` covers the missing case (zod-openapi treats a
+// bare `.catch` enum as required → 400 on absent), `.catch` covers the
+// present-but-invalid case. The full RangePresetSchema is used (NOT
+// `.exclude(['all'])` like sessions.ts) because the projects page supports the
+// unbounded 'all' preset.
+const RangeQuerySchema = z.object({
+  range: RangePresetSchema.default('7d').catch('7d'),
+})
+const ListQuerySchema = z.object({
+  range: RangePresetSchema.default('7d').catch('7d'),
+  sort: z.enum(SORT_VALUES).default('recent').catch('recent'),
+})
+// page/limit default-then-catch for the same missing-or-invalid reason; the
+// handler still CLAMPS (page >= 1, 1 <= limit <= 200) rather than rejecting
+// out-of-range values, so the schema stays permissive — `.min`/`.max` here
+// would reject+reset instead of clamp, a behavior change we don't want.
+const SessionsQuerySchema = z.object({
+  range: RangePresetSchema.default('7d').catch('7d'),
+  page: z.coerce.number().int().default(1).catch(1),
+  limit: z.coerce
+    .number()
+    .int()
+    .default(PROJECT_SESSIONS_LIMIT)
+    .catch(PROJECT_SESSIONS_LIMIT),
+})
+
+// `{filename, ok}` is the one-off create response; stays inline per the
+// "anonymous inline createRoute body stays local" rule in zod-schemas.md.
+const MemoryCreateResultSchema = z.object({
+  filename: z.string(),
+  ok: z.literal(true),
+})
+
+// Response blocks are written inline (not via a helper) on purpose: a helper
+// that takes `schema: z.ZodTypeAny` would erase the concrete schema type, and
+// `createRoute` needs the literal schema type to infer — and tsc-check — each
+// `app.openapi` handler's return. Verbose-but-explicit is the whole point here
+// (response config is framework boilerplate, exempt from the DRY rule).
+const NOT_FOUND_RESPONSE = {
+  content: { 'application/json': { schema: ErrorSchema } },
+  description: 'Project not found',
+} as const
+const NO_MEMORY_RESPONSE = {
+  content: { 'application/json': { schema: ErrorSchema } },
+  description: 'Project not found or has no cwd',
+} as const
+const MEMORY_NOT_FOUND_RESPONSE = {
+  content: { 'application/json': { schema: ErrorSchema } },
+  description: 'Project or memory file not found',
+} as const
+const INVALID_FILENAME_RESPONSE = {
+  content: { 'application/json': { schema: ErrorSchema } },
+  description: 'Invalid filename',
+} as const
+
+const getProjectsListRoute = createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['Projects'],
+  summary: 'List projects (per-cwd rollup) with range + sort',
+  request: { query: ListQuerySchema },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ProjectListResponseSchema } },
+      description: 'OK',
+    },
+  },
+})
+
+const getProjectDetailRoute = createRoute({
+  method: 'get',
+  path: '/{hash}',
+  tags: ['Projects'],
+  summary: 'Headline KPIs for one project',
+  request: { params: ProjectHashParam, query: RangeQuerySchema },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ProjectDetailSchema } },
+      description: 'OK',
+    },
+    404: NOT_FOUND_RESPONSE,
+  },
+})
+
+const getProjectTimelineRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/timeline',
+  tags: ['Projects'],
+  summary: 'Daily outcome breakdown for one project',
+  request: { params: ProjectHashParam, query: RangeQuerySchema },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: ProjectTimelineResponseSchema },
+      },
+      description: 'OK',
+    },
+    404: NOT_FOUND_RESPONSE,
+  },
+})
+
+const getProjectToolsRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/tools',
+  tags: ['Projects'],
+  summary: 'Per-tool call/p95/error-rate for one project',
+  request: { params: ProjectHashParam, query: RangeQuerySchema },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ProjectToolsResponseSchema } },
+      description: 'OK',
+    },
+    404: NOT_FOUND_RESPONSE,
+  },
+})
+
+const getProjectModelsRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/models',
+  tags: ['Projects'],
+  summary: 'Model-usage rollup for one project',
+  request: { params: ProjectHashParam, query: RangeQuerySchema },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ProjectModelsResponseSchema } },
+      description: 'OK',
+    },
+    404: NOT_FOUND_RESPONSE,
+  },
+})
+
+const getProjectCacheRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/cache',
+  tags: ['Projects'],
+  summary: 'Daily cache hit-rate + overall for one project',
+  request: { params: ProjectHashParam, query: RangeQuerySchema },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ProjectCacheResponseSchema } },
+      description: 'OK',
+    },
+    404: NOT_FOUND_RESPONSE,
+  },
+})
+
+const getProjectSessionsRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/sessions',
+  tags: ['Projects'],
+  summary: 'Paginated session list scoped to one project',
+  request: { params: ProjectHashParam, query: SessionsQuerySchema },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: ProjectSessionsResponseSchema },
+      },
+      description: 'OK',
+    },
+    404: NOT_FOUND_RESPONSE,
+  },
+})
+
+const getProjectTokenTrendRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/token-trend',
+  tags: ['Projects'],
+  summary: 'Daily avg/max effective-tokens trend for one project',
+  request: { params: ProjectHashParam, query: RangeQuerySchema },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: ProjectTokenTrendResponseSchema },
+      },
+      description: 'OK',
+    },
+    404: NOT_FOUND_RESPONSE,
+  },
+})
+
+const getProjectToolErrorsRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/tool-errors',
+  tags: ['Projects'],
+  summary: 'Tools ranked by error count for one project',
+  request: { params: ProjectHashParam, query: RangeQuerySchema },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: ProjectToolErrorsResponseSchema },
+      },
+      description: 'OK',
+    },
+    404: NOT_FOUND_RESPONSE,
+  },
+})
+
+const getProjectSubagentsRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/subagents',
+  tags: ['Projects'],
+  summary: 'Subagent usage breakdown by agent_type for one project',
+  request: { params: ProjectHashParam, query: RangeQuerySchema },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: ProjectSubagentsResponseSchema },
+      },
+      description: 'OK',
+    },
+    404: NOT_FOUND_RESPONSE,
+  },
+})
+
+const getProjectMemoryRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/memory',
+  tags: ['Projects'],
+  summary: 'List active + backup memory files for one project',
+  request: { params: ProjectHashParam },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: ProjectMemoryListResponseSchema },
+      },
+      description: 'OK',
+    },
+    404: NO_MEMORY_RESPONSE,
+  },
+})
+
+const getProjectMemoryAuditRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/memory/audit',
+  tags: ['Projects'],
+  summary: 'Diff active memory files vs the MEMORY.md index',
+  request: { params: ProjectHashParam },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ProjectMemoryAuditSchema } },
+      description: 'OK',
+    },
+    404: NO_MEMORY_RESPONSE,
+  },
+})
+
+const postProjectMemoryAuditFixRoute = createRoute({
+  method: 'post',
+  path: '/{hash}/memory/audit/fix',
+  tags: ['Projects'],
+  summary: 'Regenerate MEMORY.md to repair the index',
+  request: { params: ProjectHashParam },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: OkSchema } },
+      description: 'OK',
+    },
+    404: NO_MEMORY_RESPONSE,
+  },
+})
+
+const getProjectMemoryFileRoute = createRoute({
+  method: 'get',
+  path: '/{hash}/memory/{filename}',
+  tags: ['Projects'],
+  summary: 'Single memory file with body (active or backup)',
+  request: { params: ProjectMemoryFileParam },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: ProjectMemoryDetailSchema } },
+      description: 'OK',
+    },
+    400: INVALID_FILENAME_RESPONSE,
+    404: MEMORY_NOT_FOUND_RESPONSE,
+  },
+})
+
+const postProjectMemoryRoute = createRoute({
+  method: 'post',
+  path: '/{hash}/memory',
+  tags: ['Projects'],
+  summary: 'Create a new memory file',
+  request: {
+    params: ProjectHashParam,
+    body: {
+      content: { 'application/json': { schema: MemoryCreateBodySchema } },
+    },
+  },
+  responses: {
+    201: {
+      content: { 'application/json': { schema: MemoryCreateResultSchema } },
+      description: 'Created',
+    },
+    404: NO_MEMORY_RESPONSE,
+  },
+})
+
+const patchProjectMemoryFileRoute = createRoute({
+  method: 'patch',
+  path: '/{hash}/memory/{filename}',
+  tags: ['Projects'],
+  summary: 'Update a memory file (active or backup)',
+  request: {
+    params: ProjectMemoryFileParam,
+    body: {
+      content: { 'application/json': { schema: MemoryPatchBodySchema } },
+    },
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: OkSchema } },
+      description: 'OK',
+    },
+    400: INVALID_FILENAME_RESPONSE,
+    404: MEMORY_NOT_FOUND_RESPONSE,
+  },
+})
+
+const deleteProjectMemoryFileRoute = createRoute({
+  method: 'delete',
+  path: '/{hash}/memory/{filename}',
+  tags: ['Projects'],
+  summary: 'Permanently delete a memory file',
+  request: { params: ProjectMemoryFileParam },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: OkSchema } },
+      description: 'OK',
+    },
+    400: INVALID_FILENAME_RESPONSE,
+    404: MEMORY_NOT_FOUND_RESPONSE,
+  },
+})
+
+const postProjectMemoryDisableRoute = createRoute({
+  method: 'post',
+  path: '/{hash}/memory/{filename}/disable',
+  tags: ['Projects'],
+  summary: 'Disable a memory file (move active → backup)',
+  request: { params: ProjectMemoryFileParam },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: OkSchema } },
+      description: 'OK',
+    },
+    400: INVALID_FILENAME_RESPONSE,
+    404: MEMORY_NOT_FOUND_RESPONSE,
+  },
+})
+
+const postProjectMemoryEnableRoute = createRoute({
+  method: 'post',
+  path: '/{hash}/memory/{filename}/enable',
+  tags: ['Projects'],
+  summary: 'Enable a memory file (move backup → active)',
+  request: { params: ProjectMemoryFileParam },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: OkSchema } },
+      description: 'OK',
+    },
+    400: INVALID_FILENAME_RESPONSE,
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Project or memory file not found in backup',
+    },
+  },
+})
 
 /**
  * All project endpoints. Mounted at `/api/projects` in `index.ts`.
@@ -370,7 +749,11 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
         SUM(CASE WHEN ended_at IS NOT NULL AND error_count=0 AND rate_limit_hit=0 AND (stop_reason IS NULL OR stop_reason!='max_tokens') THEN 1 ELSE 0 END) AS ok,
         COUNT(*) AS total
       FROM sessions s
-      WHERE ${cwdMatchClause} AND ${sessionDateClause}
+      -- started_at IS NOT NULL: a NULL start has no day bucket, and
+      -- DATE(NULL) would yield a NULL date that violates the row schema's
+      -- non-null date column (the range filter already excludes these for bounded
+      -- presets; this guard also covers the unbounded 'all' case).
+      WHERE ${cwdMatchClause} AND ${sessionDateClause} AND s.started_at IS NOT NULL
       GROUP BY date ORDER BY date`,
   })
 
@@ -426,7 +809,9 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
         SUM(input_tokens) AS input_tokens,
         SUM(cache_create_tokens) AS cache_create
       FROM sessions s
-      WHERE ${cwdMatchClause} AND ${sessionDateClause}
+      -- started_at IS NOT NULL: see dailyOutcomesForProject — DATE(NULL) would
+      -- produce a NULL date that violates CacheDayRowSchema on 'all'.
+      WHERE ${cwdMatchClause} AND ${sessionDateClause} AND s.started_at IS NOT NULL
       GROUP BY date ORDER BY date`,
   })
 
@@ -439,23 +824,6 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
             /\bstarted_at\b/g,
             's.started_at',
           )}`,
-  })
-
-  const ProjectSessionRowSchema = z.object({
-    session_id: z.string(),
-    source: z.string().nullable(),
-    cwd: z.string().nullable(),
-    git_branch: z.string().nullable(),
-    model: z.string().nullable(),
-    started_at: z.iso.datetime().nullable(),
-    ended_at: z.iso.datetime().nullable(),
-    last_event_ts: z.iso.datetime().nullable(),
-    total_tokens: z.number(),
-    effective_tokens: z.number(),
-    cost_usd: z.number().nullable(),
-    error_count: z.number().int(),
-    stop_reason: z.string().nullable(),
-    title: z.string().nullable(),
   })
 
   const listSessionsForProject = defineQuery({
@@ -481,7 +849,9 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
         CAST(AVG(effective_tokens) AS INTEGER) AS avg_tokens,
         CAST(MAX(effective_tokens) AS INTEGER) AS max_tokens
       FROM sessions s
-      WHERE ${cwdMatchClause} AND ${sessionDateClause} AND effective_tokens > 0
+      -- started_at IS NOT NULL: see dailyOutcomesForProject — date(NULL) would
+      -- produce a NULL day that violates TokenTrendRowSchema on 'all'.
+      WHERE ${cwdMatchClause} AND ${sessionDateClause} AND effective_tokens > 0 AND started_at IS NOT NULL
       GROUP BY day
       ORDER BY day ASC`,
   })
@@ -520,9 +890,8 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   })
 
   // GET /api/projects?range=&sort=
-  app.get('/', (context) => {
-    const range = parseProjectRange(context.req.query('range'))
-    const sortKey = parseSortKey(context.req.query('sort'))
+  app.openapi(getProjectsListRoute, (context) => {
+    const { range, sort: sortKey } = context.req.valid('query')
     const cutoff = projectRangeCutoffFor(range)
 
     const projectRows = listProjectsByRange.all({
@@ -543,13 +912,13 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
       is_active: row.is_active === 1,
     }))
 
-    return context.json({ projects })
+    return context.json({ projects }, 200)
   })
 
   // GET /api/projects/:hash?range=
-  app.get('/:hash', (context) => {
-    const hash = context.req.param('hash')
-    const range = parseProjectRange(context.req.query('range'))
+  app.openapi(getProjectDetailRoute, (context) => {
+    const { hash } = context.req.valid('param')
+    const { range } = context.req.valid('query')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -572,19 +941,22 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
 
     const displayCwd = cwd === null ? '(no cwd)' : cwd
 
-    return context.json({
-      hash,
-      display_cwd: displayCwd,
-      raw_cwd: cwd,
-      ...kpis,
-      p95_tool_ms: percentile(durations, 0.95),
-    })
+    return context.json(
+      {
+        hash,
+        display_cwd: displayCwd,
+        raw_cwd: cwd,
+        ...kpis,
+        p95_tool_ms: percentile(durations, 0.95),
+      },
+      200,
+    )
   })
 
   // GET /api/projects/:hash/timeline?range=
-  app.get('/:hash/timeline', (context) => {
-    const hash = context.req.param('hash')
-    const range = parseProjectRange(context.req.query('range'))
+  app.openapi(getProjectTimelineRoute, (context) => {
+    const { hash } = context.req.valid('param')
+    const { range } = context.req.valid('query')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -594,13 +966,13 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
 
     const daily = dailyOutcomesForProject.all(params)
 
-    return context.json({ daily })
+    return context.json({ daily }, 200)
   })
 
   // GET /api/projects/:hash/tools?range=
-  app.get('/:hash/tools', (context) => {
-    const hash = context.req.param('hash')
-    const range = parseProjectRange(context.req.query('range'))
+  app.openapi(getProjectToolsRoute, (context) => {
+    const { hash } = context.req.valid('param')
+    const { range } = context.req.valid('query')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -628,13 +1000,13 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
       error_rate: tool.call_count > 0 ? tool.error_count / tool.call_count : 0,
     }))
 
-    return context.json({ tools })
+    return context.json({ tools }, 200)
   })
 
   // GET /api/projects/:hash/models?range=
-  app.get('/:hash/models', (context) => {
-    const hash = context.req.param('hash')
-    const range = parseProjectRange(context.req.query('range'))
+  app.openapi(getProjectModelsRoute, (context) => {
+    const { hash } = context.req.valid('param')
+    const { range } = context.req.valid('query')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -644,13 +1016,13 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
 
     const models = modelsForProject.all(params)
 
-    return context.json({ models })
+    return context.json({ models }, 200)
   })
 
   // GET /api/projects/:hash/cache?range=
-  app.get('/:hash/cache', (context) => {
-    const hash = context.req.param('hash')
-    const range = parseProjectRange(context.req.query('range'))
+  app.openapi(getProjectCacheRoute, (context) => {
+    const { hash } = context.req.valid('param')
+    const { range } = context.req.valid('query')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -689,27 +1061,18 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     const overallHitRate =
       overallTotal > 0 ? overallCacheRead / overallTotal : 0
 
-    return context.json({ daily, overall_hit_rate: overallHitRate })
+    return context.json({ daily, overall_hit_rate: overallHitRate }, 200)
   })
 
   // GET /api/projects/:hash/sessions?page=&limit=
-  app.get('/:hash/sessions', (context) => {
-    const hash = context.req.param('hash')
-    const page = Math.max(
-      1,
-      parseInt(context.req.query('page') ?? '1', 10) || 1,
-    )
-    const limit = Math.min(
-      200,
-      Math.max(
-        1,
-        parseInt(
-          context.req.query('limit') ?? String(PROJECT_SESSIONS_LIMIT),
-          10,
-        ) || PROJECT_SESSIONS_LIMIT,
-      ),
-    )
-    const range = parseProjectRange(context.req.query('range'))
+  app.openapi(getProjectSessionsRoute, (context) => {
+    const { hash } = context.req.valid('param')
+    const { range, page: rawPage, limit: rawLimit } = context.req.valid('query')
+    // Clamp rather than reject: page >= 1, 1 <= limit <= 200. The query schema
+    // coerces with a default fallback (see SessionsQuerySchema) and the bounds
+    // are enforced here so out-of-range values are clamped, not 400'd.
+    const page = Math.max(1, rawPage)
+    const limit = Math.min(200, Math.max(1, rawLimit))
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -725,15 +1088,15 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
       offset,
     })
 
-    return context.json({ total, page, limit, sessions })
+    return context.json({ total, page, limit, sessions }, 200)
   })
 
   // GET /api/projects/:hash/token-trend?range=
   // Daily avg effective_tokens per session — proxy for session complexity growth.
   // cost_usd is zeroed in this schema version, so tokens are the meaningful signal.
-  app.get('/:hash/token-trend', (context) => {
-    const hash = context.req.param('hash')
-    const range = parseProjectRange(context.req.query('range'))
+  app.openapi(getProjectTokenTrendRoute, (context) => {
+    const { hash } = context.req.valid('param')
+    const { range } = context.req.valid('query')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -760,15 +1123,15 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
           }
         : { avg_tokens: 0, max_tokens: 0 }
 
-    return context.json({ daily, overall })
+    return context.json({ daily, overall }, 200)
   })
 
   // GET /api/projects/:hash/tool-errors?range=
   // Tools ranked by error count — separate from /tools which ranks by call volume.
   // Uses HAVING to preserve the full denominator for accurate error_rate.
-  app.get('/:hash/tool-errors', (context) => {
-    const hash = context.req.param('hash')
-    const range = parseProjectRange(context.req.query('range'))
+  app.openapi(getProjectToolErrorsRoute, (context) => {
+    const { hash } = context.req.valid('param')
+    const { range } = context.req.valid('query')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -778,14 +1141,14 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
 
     const tools = toolErrorsForProject.all(params)
 
-    return context.json({ tools })
+    return context.json({ tools }, 200)
   })
 
   // GET /api/projects/:hash/subagents?range=
   // Subagent usage breakdown by agent_type, joined via parent_session_id.
-  app.get('/:hash/subagents', (context) => {
-    const hash = context.req.param('hash')
-    const range = parseProjectRange(context.req.query('range'))
+  app.openapi(getProjectSubagentsRoute, (context) => {
+    const { hash } = context.req.valid('param')
+    const { range } = context.req.valid('query')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -798,11 +1161,14 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     const totalCount = byType.reduce((sum, row) => sum + row.count, 0)
     const totalTokens = byType.reduce((sum, row) => sum + row.total_tokens, 0)
 
-    return context.json({
-      by_type: byType,
-      total_count: totalCount,
-      total_tokens: totalTokens,
-    })
+    return context.json(
+      {
+        by_type: byType,
+        total_count: totalCount,
+        total_tokens: totalTokens,
+      },
+      200,
+    )
   })
 
   // ---- Memory endpoints ----
@@ -810,8 +1176,8 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   // doesn't swallow the literal string "audit" as a filename param.
 
   // GET /api/projects/:hash/memory — list active + backup files
-  app.get('/:hash/memory', async (context) => {
-    const hash = context.req.param('hash')
+  app.openapi(getProjectMemoryRoute, async (context) => {
+    const { hash } = context.req.valid('param')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -856,12 +1222,12 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
       readDir(backupDir, false),
     ])
 
-    return context.json({ items: [...activeItems, ...backupItems] })
+    return context.json({ items: [...activeItems, ...backupItems] }, 200)
   })
 
   // GET /api/projects/:hash/memory/audit — diff active files vs MEMORY.md
-  app.get('/:hash/memory/audit', async (context) => {
-    const hash = context.req.param('hash')
+  app.openapi(getProjectMemoryAuditRoute, async (context) => {
+    const { hash } = context.req.valid('param')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -874,7 +1240,7 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     const memoryDir = projectMemoryDir(resolved.cwd)
 
     if (!(await exists(memoryDir))) {
-      return context.json({ missing: [], extra: [], ok: true })
+      return context.json({ missing: [], extra: [], ok: true }, 200)
     }
 
     const activeFiles = new Set<string>()
@@ -894,16 +1260,19 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     const missing = [...activeFiles].filter((file) => !indexedFiles.has(file))
     const extra = [...indexedFiles].filter((file) => !activeFiles.has(file))
 
-    return context.json({
-      missing,
-      extra,
-      ok: missing.length === 0 && extra.length === 0,
-    })
+    return context.json(
+      {
+        missing,
+        extra,
+        ok: missing.length === 0 && extra.length === 0,
+      },
+      200,
+    )
   })
 
   // POST /api/projects/:hash/memory/audit/fix — repair MEMORY.md
-  app.post('/:hash/memory/audit/fix', async (context) => {
-    const hash = context.req.param('hash')
+  app.openapi(postProjectMemoryAuditFixRoute, async (context) => {
+    const { hash } = context.req.valid('param')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -916,13 +1285,12 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     const memoryDir = projectMemoryDir(resolved.cwd)
     await ensureDir(memoryDir)
     await regenerateMemoryIndex(memoryDir)
-    return context.json({ ok: true })
+    return context.json({ ok: true as const }, 200)
   })
 
   // GET /api/projects/:hash/memory/:filename — single item with body
-  app.get('/:hash/memory/:filename', async (context) => {
-    const hash = context.req.param('hash')
-    const filename = context.req.param('filename')
+  app.openapi(getProjectMemoryFileRoute, async (context) => {
+    const { hash, filename } = context.req.valid('param')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -956,12 +1324,15 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
 
     const { name, description, type } = parseMemoryFrontmatter(content)
     const body = parseMemoryBody(content)
-    return context.json({ filename, name, description, type, enabled, body })
+    return context.json(
+      { filename, name, description, type, enabled, body },
+      200,
+    )
   })
 
   // POST /api/projects/:hash/memory — create new memory file
-  app.post('/:hash/memory', async (context) => {
-    const hash = context.req.param('hash')
+  app.openapi(postProjectMemoryRoute, async (context) => {
+    const { hash } = context.req.valid('param')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -971,10 +1342,14 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
         404,
       )
 
-    const parsed = MemoryCreateBodySchema.safeParse(await context.req.json())
-    if (!parsed.success)
-      return context.json({ error: parsed.error.message }, 400)
-    const { name, description, type, body: bodyText } = parsed.data
+    // Body validated by createRoute (MemoryCreateBodySchema); `.default()`
+    // fields are applied, so this matches the prior safeParse(...).data.
+    const {
+      name,
+      description,
+      type,
+      body: bodyText,
+    } = context.req.valid('json')
 
     const memoryDir = projectMemoryDir(resolved.cwd)
     await ensureDir(memoryDir)
@@ -999,13 +1374,12 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     renameFileSync(tmpPath, filePath)
     await regenerateMemoryIndex(memoryDir)
 
-    return context.json({ filename, ok: true }, 201)
+    return context.json({ filename, ok: true as const }, 201)
   })
 
   // PATCH /api/projects/:hash/memory/:filename — update a memory file
-  app.patch('/:hash/memory/:filename', async (context) => {
-    const hash = context.req.param('hash')
-    const filename = context.req.param('filename')
+  app.openapi(patchProjectMemoryFileRoute, async (context) => {
+    const { hash, filename } = context.req.valid('param')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -1040,12 +1414,8 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     const current = parseMemoryFrontmatter(existing)
     const currentBody = parseMemoryBody(existing)
 
-    const patchParsed = MemoryPatchBodySchema.safeParse(
-      await context.req.json(),
-    )
-    if (!patchParsed.success)
-      return context.json({ error: patchParsed.error.message }, 400)
-    const patch = patchParsed.data
+    // Body validated by createRoute (MemoryPatchBodySchema).
+    const patch = context.req.valid('json')
 
     const fileContent = serializeMemoryFile({
       name: (patch.name ?? current.name).trim(),
@@ -1061,13 +1431,12 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     // Only regenerate index when updating an active file (name/description may have changed)
     if (isActive) await regenerateMemoryIndex(memoryDir)
 
-    return context.json({ ok: true })
+    return context.json({ ok: true as const }, 200)
   })
 
   // DELETE /api/projects/:hash/memory/:filename — permanently delete
-  app.delete('/:hash/memory/:filename', async (context) => {
-    const hash = context.req.param('hash')
-    const filename = context.req.param('filename')
+  app.openapi(deleteProjectMemoryFileRoute, async (context) => {
+    const { hash, filename } = context.req.valid('param')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -1095,13 +1464,12 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
       return context.json({ error: 'memory file not found' }, 404)
     }
 
-    return context.json({ ok: true })
+    return context.json({ ok: true as const }, 200)
   })
 
   // POST /api/projects/:hash/memory/:filename/disable — move active → backup
-  app.post('/:hash/memory/:filename/disable', async (context) => {
-    const hash = context.req.param('hash')
-    const filename = context.req.param('filename')
+  app.openapi(postProjectMemoryDisableRoute, async (context) => {
+    const { hash, filename } = context.req.valid('param')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -1126,13 +1494,12 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     renameFileSync(activePath, backupPath)
     await regenerateMemoryIndex(memoryDir)
 
-    return context.json({ ok: true })
+    return context.json({ ok: true as const }, 200)
   })
 
   // POST /api/projects/:hash/memory/:filename/enable — move backup → active
-  app.post('/:hash/memory/:filename/enable', async (context) => {
-    const hash = context.req.param('hash')
-    const filename = context.req.param('filename')
+  app.openapi(postProjectMemoryEnableRoute, async (context) => {
+    const { hash, filename } = context.req.valid('param')
     const resolved = resolveCwdByHash(db, hash)
     if (!resolved.found)
       return context.json({ error: 'project not found' }, 404)
@@ -1157,7 +1524,7 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     renameFileSync(backupPath, activePath)
     await regenerateMemoryIndex(memoryDir)
 
-    return context.json({ ok: true })
+    return context.json({ ok: true as const }, 200)
   })
 
   return app
