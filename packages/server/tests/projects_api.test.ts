@@ -167,8 +167,8 @@ describe('GET /api/projects — data endpoints', () => {
       ).run()
     })
     const hash = await hashForCwd(PROJECT_CWD)
-    for (const ep of ['/timeline', '/cache', '/token-trend']) {
-      const res = await get(`/${hash}${ep}?range=all`)
+    for (const endpointPath of ['/timeline', '/cache', '/token-trend']) {
+      const res = await get(`/${hash}${endpointPath}?range=all`)
       expect(res.status).toBe(200)
     }
   })

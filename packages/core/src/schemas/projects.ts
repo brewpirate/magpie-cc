@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SessionRowSchema } from '../db/tables/sessions'
 
 /**
  * Query-layer row schemas for the projects route and the shared tool-latency
@@ -247,22 +248,28 @@ export type ProjectCacheResponse = z.infer<typeof ProjectCacheResponseSchema>
  * deliberately a subset of the full {@link SessionSchema}. Using full
  * `SessionSchema` here would over-claim the contract: the route never emits
  * `tags`, `forked_from_*`, `resume_count`, etc. for this list.
+ *
+ * Derived via {@link SessionRowSchema}`.pick()` (per the Derive-Don't-Parallel-
+ * Declare rule) so column-type changes propagate instead of drifting. The
+ * picked columns are exactly the 14 the query SELECTs — note this inherits
+ * `source: z.string().default('ide')` (non-null) from the row schema, not the
+ * nullable form a hand-written copy previously used.
  */
-export const ProjectSessionRowSchema = z.object({
-  session_id: z.string(),
-  source: z.string().nullable(),
-  cwd: z.string().nullable(),
-  git_branch: z.string().nullable(),
-  model: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-  last_event_ts: z.iso.datetime().nullable(),
-  total_tokens: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number().nullable(),
-  error_count: z.number().int(),
-  stop_reason: z.string().nullable(),
-  title: z.string().nullable(),
+export const ProjectSessionRowSchema = SessionRowSchema.pick({
+  session_id: true,
+  source: true,
+  cwd: true,
+  git_branch: true,
+  model: true,
+  started_at: true,
+  ended_at: true,
+  last_event_ts: true,
+  total_tokens: true,
+  effective_tokens: true,
+  cost_usd: true,
+  error_count: true,
+  stop_reason: true,
+  title: true,
 })
 export type ProjectSessionRow = z.infer<typeof ProjectSessionRowSchema>
 
