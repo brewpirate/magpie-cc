@@ -183,3 +183,50 @@ export const TokensPromptDistributionResponseSchema = z.object({
 export type TokensPromptDistributionResponse = z.infer<
   typeof TokensPromptDistributionResponseSchema
 >
+
+// ─── Server query-layer row schemas ─────────────────────────────────────
+// Raw `defineQuery` result shapes for the tokens routes. The by-* SQL queries
+// return the response-row columns minus the fields the route computes in JS
+// afterward (`share`, percentiles), so these derive from the response row
+// schemas above via `.omit` rather than re-listing columns. The standalone
+// ones below have no response-schema counterpart. Previously hand-declared in
+// `packages/server/routes/tokens.ts`.
+
+/** `by-model` SQL result before the route computes `share`. */
+export const TokensByModelQueryRowSchema = TokensByModelRowSchema.omit({
+  share: true,
+})
+export type TokensByModelQueryRow = z.infer<typeof TokensByModelQueryRowSchema>
+
+/** `by-project` SQL result before the route computes `share`. */
+export const TokensByProjectQueryRowSchema = TokensByProjectRowSchema.omit({
+  share: true,
+})
+export type TokensByProjectQueryRow = z.infer<
+  typeof TokensByProjectQueryRowSchema
+>
+
+/** `by-tool` SQL result before the route computes the p50/p95 percentiles. */
+export const TokensByToolQueryRowSchema = TokensByToolRowSchema.omit({
+  p50_input_tokens: true,
+  p95_input_tokens: true,
+})
+export type TokensByToolQueryRow = z.infer<typeof TokensByToolQueryRowSchema>
+
+/** Peak-burn bucket aggregate (`bucket`, summed `toks`). */
+export const TokensPeakBurnRowSchema = z.object({
+  bucket: z.string(),
+  toks: z.number(),
+})
+export type TokensPeakBurnRow = z.infer<typeof TokensPeakBurnRowSchema>
+
+/** Single prompt-length count/avg aggregate row (`n` may be a float average). */
+export const TokensPromptLengthRowSchema = z.object({ n: z.number() })
+export type TokensPromptLengthRow = z.infer<typeof TokensPromptLengthRowSchema>
+
+/** Generic per-tool numeric-value aggregate (`tool_name`, value `v`). */
+export const TokensToolValueRowSchema = z.object({
+  tool_name: z.string(),
+  v: z.number(),
+})
+export type TokensToolValueRow = z.infer<typeof TokensToolValueRowSchema>

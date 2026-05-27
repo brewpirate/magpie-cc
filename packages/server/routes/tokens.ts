@@ -1,94 +1,34 @@
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
   ErrorSchema,
+  TokensByModelQueryRowSchema,
   TokensByModelResponseSchema,
+  TokensByProjectQueryRowSchema,
   TokensByProjectResponseSchema,
+  TokensByToolQueryRowSchema,
   TokensByToolResponseSchema,
   TokensCacheLeverageResponseSchema,
+  TokensPeakBurnRowSchema,
   TokensPromptDistributionResponseSchema,
+  TokensPromptLengthRowSchema,
+  TokensSessionRowSchema,
   TokensSessionsResponseSchema,
   TokensSortSchema,
   TokensSummaryResponseSchema,
+  TokensTimelinePointSchema,
   TokensTimelineResponseSchema,
+  TokensToolValueRowSchema,
 } from '@helios/core'
 import { defineDynamicQuery, defineQuery, type SqliteAdapter } from 'zqlite'
 import { parseRangeQuery, type ResolvedRange } from '../lib/date-range-filter'
 import { CountRowSchema } from '../lib/queries/common'
 
-/**
- * Row schemas for the per-endpoint queries. Each is the `result` schema on
- * the corresponding `defineQuery` handle below — defineQuery parses rows
- * at the DB boundary instead of relying on a downstream `.parse()` call.
- *
- * Where the query has multiple SQL shapes (cwd-JOIN vs no-JOIN; sort
- * column variants), per-shape handles share the result schema and differ
- * only in their static SQL.
- */
-const TimelinePointRowSchema = z.object({
-  ts: z.string(),
-  input: z.number(),
-  output: z.number(),
-  cache_read: z.number(),
-  cache_create: z.number(),
-  cost_usd: z.number().nullable(),
-})
-
-const PeakBurnRowSchema = z.object({
-  bucket: z.string(),
-  toks: z.number(),
-})
-
-const PromptLengthRowSchema = z.object({ n: z.number() })
-
-/**
- * SUM over NOT NULL token columns within a GROUP that has rows is non-null;
- * the by-* queries have GROUP BY clauses that exclude empty groups, so we can
- * type these as non-null at the boundary even though SQLite's SUM returns
- * null on truly-empty inputs.
- */
-const ByModelRowSchema = z.object({
-  model: z.string(),
-  tokens: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number().nullable(),
-  avg_output_density: z.number().nullable(),
-})
-
-const TokensByProjectRowSchema = z.object({
-  cwd: z.string(),
-  tokens: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number().nullable(),
-})
-
-const SessionsItemRowSchema = z.object({
-  session_id: z.string(),
-  title: z.string().nullable(),
-  cwd: z.string().nullable(),
-  model: z.string().nullable(),
-  total_tokens: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  error_count: z.number().nullable(),
-  stop_reason: z.string().nullable(),
-  output_tokens: z.number().nullable(),
-  cache_read_tokens: z.number().nullable(),
-  cache_create_tokens: z.number().nullable(),
-  compaction_count: z.number().nullable(),
-})
-
-const ByToolRowSchema = z.object({
-  tool_name: z.string(),
-  call_count: z.number().int(),
-  total_input_tokens: z.number(),
-  avg_input_tokens: z.number().nullable(),
-})
-
-const ToolValueRowSchema = z.object({
-  tool_name: z.string(),
-  v: z.number(),
-})
+// Query-layer row schemas for this router now live in `@helios/core`
+// (`core/schemas/tokens.ts`) — the by-* raw rows derive from the response row
+// schemas via `.omit`, the timeline/session rows reuse the existing core
+// schemas, and the standalone aggregates (peak-burn, prompt-length, tool-value)
+// are exported there too. Imported above. defineQuery parses rows at the DB
+// boundary; per-shape SQL variants share one result schema.
 
 /**
  * Common query schema shared by every endpoint on this router.
@@ -408,7 +348,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findTimelineHourNoCwd = defineQuery({
     db,
     params: DateRangeParamsSchema,
-    result: TimelinePointRowSchema,
+    result: TokensTimelinePointSchema,
     sql: `SELECT strftime('%Y-%m-%d %H:00', e.timestamp, 'localtime') AS ts,
             ${TIMELINE_HOUR_PROJECTION}
           FROM otel_events e
@@ -421,7 +361,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findTimelineHourWithCwd = defineQuery({
     db,
     params: DateRangeWithCwdParamsSchema,
-    result: TimelinePointRowSchema,
+    result: TokensTimelinePointSchema,
     sql: `SELECT strftime('%Y-%m-%d %H:00', e.timestamp, 'localtime') AS ts,
             ${TIMELINE_HOUR_PROJECTION}
           FROM otel_events e
@@ -437,7 +377,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findTimelineDay = defineQuery({
     db,
     params: DateRangeParamsSchema.extend({ cwd: z.string().nullable() }),
-    result: TimelinePointRowSchema,
+    result: TokensTimelinePointSchema,
     sql: `SELECT DATE(started_at, 'localtime') AS ts,
             COALESCE(SUM(input_tokens),0) AS input,
             COALESCE(SUM(output_tokens),0) AS output,
@@ -456,7 +396,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   function queryTimeline(
     window: ResolvedRange,
     cwd: string | undefined,
-  ): z.infer<typeof TimelinePointRowSchema>[] {
+  ): z.infer<typeof TokensTimelinePointSchema>[] {
     if (window.bucket === 'hour') {
       return cwd
         ? findTimelineHourWithCwd.all({
@@ -502,7 +442,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findPeakBurnNoCwd = defineQuery({
     db,
     params: DateRangeParamsSchema,
-    result: PeakBurnRowSchema,
+    result: TokensPeakBurnRowSchema,
     sql: `SELECT ${PEAK_BURN_BUCKET_EXPR} AS bucket, ${PEAK_BURN_PROJECTION}
           FROM otel_events e
           WHERE ($from_iso IS NULL OR e.timestamp >= $from_iso)
@@ -515,7 +455,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findPeakBurnWithCwd = defineQuery({
     db,
     params: DateRangeWithCwdParamsSchema,
-    result: PeakBurnRowSchema,
+    result: TokensPeakBurnRowSchema,
     sql: `SELECT ${PEAK_BURN_BUCKET_EXPR} AS bucket, ${PEAK_BURN_PROJECTION}
           FROM otel_events e
           JOIN sessions s USING (session_id)
@@ -555,7 +495,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findTimelineHourFromSessions = defineQuery({
     db,
     params: DateRangeParamsSchema.extend({ cwd: z.string().nullable() }),
-    result: TimelinePointRowSchema,
+    result: TokensTimelinePointSchema,
     sql: `SELECT strftime('%Y-%m-%d %H:00', started_at, 'localtime') AS ts,
             COALESCE(SUM(input_tokens),0) AS input,
             COALESCE(SUM(output_tokens),0) AS output,
@@ -574,7 +514,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findPromptLengthsNoCwd = defineQuery({
     db,
     params: DateRangeParamsSchema,
-    result: PromptLengthRowSchema,
+    result: TokensPromptLengthRowSchema,
     sql: `SELECT prompt_length AS n FROM otel_events e
           WHERE prompt_length IS NOT NULL AND prompt_length > 0
             AND ($from_iso IS NULL OR e.timestamp >= $from_iso)
@@ -585,7 +525,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findPromptLengthsWithCwd = defineQuery({
     db,
     params: DateRangeWithCwdParamsSchema,
-    result: PromptLengthRowSchema,
+    result: TokensPromptLengthRowSchema,
     sql: `SELECT prompt_length AS n FROM otel_events e
           JOIN sessions s USING (session_id)
           WHERE prompt_length IS NOT NULL AND prompt_length > 0
@@ -600,7 +540,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findTokensByModel = defineQuery({
     db,
     params: DateRangeParamsSchema.extend({ cwd: z.string().nullable() }),
-    result: ByModelRowSchema,
+    result: TokensByModelQueryRowSchema,
     sql: `SELECT COALESCE(model, 'unknown') AS model,
             SUM(total_tokens) AS tokens,
             SUM(effective_tokens) AS effective_tokens,
@@ -619,7 +559,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findTokensByProject = defineQuery({
     db,
     params: DateRangeParamsSchema,
-    result: TokensByProjectRowSchema,
+    result: TokensByProjectQueryRowSchema,
     sql: `SELECT COALESCE(cwd, '(no cwd)') AS cwd,
             SUM(total_tokens) AS tokens,
             SUM(effective_tokens) AS effective_tokens,
@@ -661,7 +601,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const listSessions = defineDynamicQuery({
     db,
     params: SessionsListParamsSchema,
-    result: SessionsItemRowSchema,
+    result: TokensSessionRowSchema,
     sql: `SELECT ${SESSIONS_LIST_PROJECTION} FROM sessions s`,
     where: {
       from: 'started_at >= $from_iso',
@@ -693,7 +633,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findTokensByToolNoCwd = defineQuery({
     db,
     params: DateRangeParamsSchema,
-    result: ByToolRowSchema,
+    result: TokensByToolQueryRowSchema,
     sql: `SELECT e.tool_name,
             COUNT(*) AS call_count,
             COALESCE(SUM(e.input_tokens), 0) AS total_input_tokens,
@@ -710,7 +650,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findTokensByToolWithCwd = defineQuery({
     db,
     params: DateRangeWithCwdParamsSchema,
-    result: ByToolRowSchema,
+    result: TokensByToolQueryRowSchema,
     sql: `SELECT e.tool_name,
             COUNT(*) AS call_count,
             COALESCE(SUM(e.input_tokens), 0) AS total_input_tokens,
@@ -740,7 +680,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findToolValuesNoCwd = defineQuery({
     db,
     params: ToolValuesParamsSchema,
-    result: ToolValueRowSchema,
+    result: TokensToolValueRowSchema,
     sql: `SELECT e.tool_name, e.input_tokens AS v
           FROM otel_events e
           WHERE e.tool_name IN (SELECT value FROM json_each($tool_names_json))
@@ -753,7 +693,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
   const findToolValuesWithCwd = defineQuery({
     db,
     params: ToolValuesWithCwdParamsSchema,
-    result: ToolValueRowSchema,
+    result: TokensToolValueRowSchema,
     sql: `SELECT e.tool_name, e.input_tokens AS v
           FROM otel_events e
           JOIN sessions s USING (session_id)
