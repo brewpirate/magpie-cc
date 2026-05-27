@@ -1,5 +1,7 @@
 import {
   ErrorSchema,
+  LoggingConfigBodySchema,
+  LoggingConfigSchema,
   TerminalConfigBodySchema,
   TerminalConfigResponseSchema,
 } from '@helios/core'
@@ -77,16 +79,6 @@ const putTerminalConfig = createRoute({
   },
 })
 
-const LoggingConfigResponseSchema = z.object({
-  debugEnabled: z.boolean(),
-  filePath: z.string().nullable(),
-})
-
-const LoggingConfigBodySchema = z.object({
-  debugEnabled: z.boolean().optional(),
-  filePath: z.string().nullable().optional(),
-})
-
 const getLoggingConfig = createRoute({
   method: 'get',
   path: '/logging',
@@ -95,7 +87,7 @@ const getLoggingConfig = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': { schema: LoggingConfigResponseSchema },
+        'application/json': { schema: LoggingConfigSchema },
       },
       description: 'OK',
     },

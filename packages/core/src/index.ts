@@ -265,6 +265,43 @@ export {
   ProductivityResponseSchema,
   ProductivityTotalsSchema,
 } from './schemas/activity'
+// Schemas — cc-settings
+export type {
+  ClaudeSettings,
+  ClaudeSettingsBackup,
+  ClaudeSettingsHookCommand,
+  ClaudeSettingsHookRule,
+  ClaudeSettingsMcpServer,
+  ClaudeSettingsSshConfig,
+} from './schemas/cc-settings'
+export {
+  ClaudeSettingsBackupSchema,
+  ClaudeSettingsHookCommandSchema,
+  ClaudeSettingsHookRuleSchema,
+  ClaudeSettingsMcpServerSchema,
+  ClaudeSettingsSchema,
+  ClaudeSettingsSshConfigSchema,
+} from './schemas/cc-settings'
+// Schemas — accounts
+export type {
+  AccountsResponse,
+  ClaudeAccount,
+  CurrentIdentity,
+  ImportAccountBody,
+  UsageLimitItem,
+  UsageLimits,
+} from './schemas/accounts'
+export {
+  AccountsResponseSchema,
+  ClaudeAccountSchema,
+  CurrentIdentitySchema,
+  ImportAccountBodySchema,
+  UsageLimitItemSchema,
+  UsageLimitsSchema,
+} from './schemas/accounts'
+// Schemas — logging
+export type { LoggingConfig, LoggingConfigBody } from './schemas/logging'
+export { LoggingConfigBodySchema, LoggingConfigSchema } from './schemas/logging'
 // Schemas — summary
 export type { Summary } from './schemas/summary'
 export { SummarySchema } from './schemas/summary'

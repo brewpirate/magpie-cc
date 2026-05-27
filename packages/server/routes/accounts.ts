@@ -1,5 +1,13 @@
 import { join } from 'node:path'
-import { createLogger, ErrorSchema, errorMessage } from '@helios/core'
+import {
+  AccountsResponseSchema,
+  ClaudeAccountSchema,
+  createLogger,
+  CurrentIdentitySchema,
+  ErrorSchema,
+  errorMessage,
+  UsageLimitsSchema,
+} from '@helios/core'
 import {
   chmodFile,
   ensureDir,
@@ -34,15 +42,6 @@ interface AccountMeta {
   lastUsed: string | null
 }
 
-const AccountSchema = z.object({
-  id: z.string(),
-  identifier: z.string(),
-  username: z.string(),
-  description: z.string(),
-  lastUsed: z.string().nullable(),
-  isActive: z.boolean(),
-})
-
 const getCurrentIdentity = createRoute({
   method: 'get',
   path: '/current-identity',
@@ -51,15 +50,7 @@ const getCurrentIdentity = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({
-            verified: z.boolean(),
-            email: z.string().nullable(),
-            name: z.string().nullable(),
-            plan: z.string().nullable(),
-            subscriptionType: z.string().nullable(),
-          }),
-        },
+        'application/json': { schema: CurrentIdentitySchema },
       },
       description: 'OK',
     },
@@ -74,13 +65,7 @@ const getAccounts = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({
-            accounts: z.array(AccountSchema),
-            active: z.string().nullable(),
-            available: z.boolean(),
-          }),
-        },
+        'application/json': { schema: AccountsResponseSchema },
       },
       description: 'OK',
     },
@@ -180,7 +165,7 @@ const patchAccount = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': { schema: AccountSchema },
+        'application/json': { schema: ClaudeAccountSchema },
       },
       description: 'OK',
     },
@@ -229,31 +214,6 @@ const switchAccount = createRoute({
   },
 })
 
-const UsageLimitItemSchema = z.object({
-  name: z.string(),
-  used_pct: z.number(),
-  reset_at: z.iso.datetime().nullable(),
-  message: z.string().nullable(),
-})
-
-const UsageLimitsResponseSchema = z.object({
-  available: z.boolean(),
-  plan: z.string().nullable(),
-  session: z
-    .object({ used_pct: z.number(), resets_at: z.iso.datetime().nullable() })
-    .nullable(),
-  weekly: z.array(UsageLimitItemSchema),
-  extra_usage: z
-    .object({
-      spent_usd: z.number(),
-      limit_usd: z.number().nullable(),
-      balance_usd: z.number().nullable(),
-      resets_at: z.iso.datetime().nullable(),
-    })
-    .nullable(),
-  fetched_at: z.iso.datetime(),
-})
-
 const getUsageLimits = createRoute({
   method: 'get',
   path: '/usage-limits',
@@ -261,7 +221,7 @@ const getUsageLimits = createRoute({
   summary: 'Fetch plan usage limits from claude.ai',
   responses: {
     200: {
-      content: { 'application/json': { schema: UsageLimitsResponseSchema } },
+      content: { 'application/json': { schema: UsageLimitsSchema } },
       description: 'OK',
     },
   },
