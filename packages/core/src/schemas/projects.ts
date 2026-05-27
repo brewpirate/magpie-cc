@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SessionSchema } from './session'
 
 /**
  * Query-layer row schemas for the projects route and the shared tool-latency
@@ -124,8 +125,7 @@ export const ProjectCwdRowSchema = z.object({ cwd: z.string() })
 //
 // Previously declared inline in `packages/dashboard/src/lib/schemas.ts`;
 // promoted here so both sides reference the same contract.
-
-import { SessionSchema } from './session'
+// (`SessionSchema` for ProjectSessionsResponseSchema is imported at the top.)
 
 /**
  * One row of the master projects list. `hash` is the dashboard's URL-safe
