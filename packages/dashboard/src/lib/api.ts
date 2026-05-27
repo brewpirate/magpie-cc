@@ -9,6 +9,9 @@ import {
   CacheRegressionResponseSchema,
   CacheResponseSchema,
   EditMissesResponseSchema,
+  OutcomeDaySchema,
+  SessionDetailResponseSchema,
+  SessionsResponseSchema,
   TokensByModelResponseSchema,
   TokensByProjectResponseSchema,
   TokensByToolResponseSchema,
@@ -18,6 +21,7 @@ import {
   TokensSummaryResponseSchema,
   TokensTimelineResponseSchema,
 } from '@helios/core'
+import { z } from 'zod'
 import type { ZodType } from 'zod'
 import {
   ClaudeStatusSchema,
@@ -74,6 +78,7 @@ import type {
   ProjectTokenTrendResponse,
   ProjectToolErrorsResponse,
   ProjectToolsResponse,
+  SessionDetailResponse,
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
@@ -158,6 +163,7 @@ export type {
   ProjectToolErrorsResponse,
   ProjectToolsResponse,
   Session,
+  SessionDetailResponse,
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
@@ -284,7 +290,9 @@ export const api = {
     ),
 
   sessions: (params?: Record<string, string>): Promise<SessionsResponse> =>
-    apiFetch<SessionsResponse>(`/api/sessions?${new URLSearchParams(params)}`),
+    apiFetch<SessionsResponse>(`/api/sessions?${new URLSearchParams(params)}`, {
+      schema: SessionsResponseSchema,
+    }),
   triageSessions: (params?: Record<string, string>): Promise<TriageResponse> =>
     apiFetch<TriageResponse>(
       `/api/triage/sessions?${new URLSearchParams(params)}`,
@@ -320,8 +328,10 @@ export const api = {
         body: JSON.stringify(body),
       },
     }),
-  sessionDetails: (id: string): Promise<unknown> =>
-    apiFetch(`/api/sessions/${id}`),
+  sessionDetails: (id: string): Promise<SessionDetailResponse> =>
+    apiFetch<SessionDetailResponse>(`/api/sessions/${id}`, {
+      schema: SessionDetailResponseSchema,
+    }),
 
   // Issue #155 — provision a placeholder row at claude-launch time so the
   // 5 s `/api/sessions/:id` poll stops returning 404 between `claude
@@ -445,7 +455,9 @@ export const api = {
   liveSessionState: (sid: string): Promise<unknown> =>
     apiFetch(`/api/sessions/live/${sid}/state`),
   sessionOutcomes: (range: string): Promise<{ daily: OutcomeDay[] }> =>
-    apiFetch<{ daily: OutcomeDay[] }>(`/api/sessions/outcomes?range=${range}`),
+    apiFetch<{ daily: OutcomeDay[] }>(`/api/sessions/outcomes?range=${range}`, {
+      schema: z.object({ daily: z.array(OutcomeDaySchema) }),
+    }),
   sessionsByProject: (range: string): Promise<{ projects: unknown[] }> =>
     apiFetch<{ projects: unknown[] }>(
       `/api/sessions/by-project?range=${range}`,
