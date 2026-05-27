@@ -72,15 +72,7 @@ export const SystemHealthSchema = z.object({
 })
 export type SystemHealth = z.infer<typeof SystemHealthSchema>
 
-export const SummarySchema = z.object({
-  today_sessions: z.number(),
-  today_tokens: z.number(),
-  today_tools: z.number(),
-  today_errors: z.number(),
-  week_sessions: z.number(),
-  week_tokens: z.number(),
-})
-export type Summary = z.infer<typeof SummarySchema>
+export { type Summary, SummarySchema } from '@helios/core'
 
 // SessionsResponse, SessionDetailResponse, OutcomeDay live in @helios/core
 // (`core/schemas/session.ts`) — the response envelopes are shared with the
@@ -540,40 +532,27 @@ export const UsageLimitsSchema = z.object({
 })
 export type UsageLimits = z.infer<typeof UsageLimitsSchema>
 
-export const TerminalConfigSchema = z.object({
-  totpEnabled: z.boolean(),
-  sessionDurationMinutes: z.number(),
-  corsOrigins: z.string(),
-})
-export type TerminalConfig = z.infer<typeof TerminalConfigSchema>
+export {
+  type TerminalConfigBody,
+  TerminalConfigBodySchema,
+  type TerminalConfigResponse,
+  TerminalConfigResponseSchema,
+} from '@helios/core'
 
-export const TotpSessionSchema = z.object({
-  token: z.string(),
-  expiresAt: z.iso.datetime(),
-})
-export type TotpSession = z.infer<typeof TotpSessionSchema>
-
-/** Probe response for `/api/terminal/config` — reports whether the WS endpoint requires TOTP. */
-export const TerminalAuthModeSchema = z.object({
-  auth: z.enum(['totp', 'none']),
-})
-export type TerminalAuthMode = z.infer<typeof TerminalAuthModeSchema>
+export {
+  type TerminalAuthMode,
+  TerminalAuthModeSchema,
+  type TotpSession,
+  TotpSessionSchema,
+} from '@helios/core'
 
 /** Single project entry returned by `/api/sessions/projects/list`. */
-export const TerminalProjectListItemSchema = z.object({
-  cwd: z.string(),
-  session_count: z.number(),
-  last_active: z.iso.datetime().nullable(),
-})
-export type TerminalProjectListItem = z.infer<
-  typeof TerminalProjectListItemSchema
->
-
-/** Response for `/api/sessions/projects/list` — distinct project cwds by recent activity. */
-export const TerminalProjectsListSchema = z.object({
-  projects: z.array(TerminalProjectListItemSchema),
-})
-export type TerminalProjectsList = z.infer<typeof TerminalProjectsListSchema>
+export {
+  type TerminalProjectListItem,
+  TerminalProjectListItemSchema,
+  type TerminalProjectsList,
+  TerminalProjectsListSchema,
+} from '@helios/core'
 
 export const ImportAccountBodySchema = z.object({
   id: z.string(),

@@ -29,6 +29,7 @@ import {
   SubagentRowSchema,
   SubagentSchema,
   SubagentSummaryRowSchema,
+  TerminalProjectsListSchema,
   ToolCallSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
@@ -226,17 +227,7 @@ const getProjectList = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({
-            projects: z.array(
-              z.object({
-                cwd: z.string(),
-                session_count: z.number(),
-                last_active: z.iso.datetime().nullable(),
-              }),
-            ),
-          }),
-        },
+        'application/json': { schema: TerminalProjectsListSchema },
       },
       description: 'OK',
     },

@@ -1,4 +1,10 @@
-import { OpenAPIHono } from '@hono/zod-openapi'
+import {
+  ErrorSchema,
+  OkSchema,
+  TerminalAuthModeSchema,
+  TotpSessionSchema,
+} from '@helios/core'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { SqliteAdapter } from 'zqlite'
 import {
   buildAuthUri,
@@ -10,6 +16,116 @@ import {
 } from '../lib/totp'
 import { createTotpSession } from '../lib/totp-sessions'
 import { readTotpSessionDuration } from './config'
+
+const getTerminalConfigRoute = createRoute({
+  method: 'get',
+  path: '/terminal/config',
+  tags: ['Terminal'],
+  summary: 'Whether the terminal WebSocket requires a TOTP code',
+  responses: {
+    200: {
+      content: { 'application/json': { schema: TerminalAuthModeSchema } },
+      description: 'OK',
+    },
+  },
+})
+
+const getTotpStatusRoute = createRoute({
+  method: 'get',
+  path: '/terminal/totp/status',
+  tags: ['Terminal'],
+  summary: 'Whether a TOTP secret is configured',
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: z.object({ configured: z.boolean() }) },
+      },
+      description: 'OK',
+    },
+  },
+})
+
+const postTotpSetupRoute = createRoute({
+  method: 'post',
+  path: '/terminal/totp/setup',
+  tags: ['Terminal'],
+  summary: 'Generate a fresh (unpersisted) TOTP secret + provisioning URI',
+  responses: {
+    200: {
+      content: {
+        'application/json': {
+          schema: z.object({ secret: z.string(), uri: z.string() }),
+        },
+      },
+      description: 'OK',
+    },
+  },
+})
+
+const postTotpConfirmRoute = createRoute({
+  method: 'post',
+  path: '/terminal/totp/confirm',
+  tags: ['Terminal'],
+  summary: 'Persist a TOTP secret after the caller proves a working code',
+  request: {
+    body: {
+      required: true,
+      content: {
+        'application/json': {
+          schema: z.object({ secret: z.string(), code: z.string() }),
+        },
+      },
+    },
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: OkSchema } },
+      description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: "Code didn't verify",
+    },
+  },
+})
+
+const postTotpDisableRoute = createRoute({
+  method: 'post',
+  path: '/terminal/totp/disable',
+  tags: ['Terminal'],
+  summary: 'Clear the configured TOTP secret',
+  responses: {
+    200: {
+      content: { 'application/json': { schema: OkSchema } },
+      description: 'OK',
+    },
+  },
+})
+
+const postTotpVerifyRoute = createRoute({
+  method: 'post',
+  path: '/terminal/totp/verify',
+  tags: ['Terminal'],
+  summary: 'Verify a TOTP code and issue a session token',
+  request: {
+    body: {
+      required: true,
+      content: {
+        'application/json': { schema: z.object({ code: z.string() }) },
+      },
+    },
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: TotpSessionSchema } },
+      description: 'OK',
+    },
+    401: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'TOTP not configured or invalid code',
+    },
+  },
+})
 
 /**
  * HTTP route group for terminal-access auth — TOTP setup, confirm,
@@ -24,38 +140,39 @@ import { readTotpSessionDuration } from './config'
 export function terminalRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  app.get('/terminal/config', (context) => {
-    return context.json({ auth: getTotpSecret(db) ? 'totp' : 'none' })
+  app.openapi(getTerminalConfigRoute, (context) => {
+    return context.json(
+      { auth: getTotpSecret(db) ? ('totp' as const) : ('none' as const) },
+      200,
+    )
   })
 
-  app.get('/terminal/totp/status', (context) => {
-    return context.json({ configured: Boolean(getTotpSecret(db)) })
+  app.openapi(getTotpStatusRoute, (context) => {
+    return context.json({ configured: Boolean(getTotpSecret(db)) }, 200)
   })
 
-  app.post('/terminal/totp/setup', (context) => {
+  app.openapi(postTotpSetupRoute, (context) => {
     // Generates a fresh secret WITHOUT persisting. Caller verifies a
     // code first via /terminal/totp/confirm to prove the authenticator
     // was successfully seeded before the secret lands in system_state.
     const secret = generateTotpSecret()
-    return context.json({ secret, uri: buildAuthUri(secret) })
+    return context.json({ secret, uri: buildAuthUri(secret) }, 200)
   })
 
-  app.post('/terminal/totp/confirm', async (context) => {
-    const body = (await context.req.json().catch(() => null)) as {
-      secret?: string
-      code?: string
-    } | null
-    if (!(body?.secret && body?.code))
-      return context.json({ error: 'secret and code required' }, 400)
-    if (!verifyTotpCode(body.secret, body.code))
+  app.openapi(postTotpConfirmRoute, (context) => {
+    // Presence of secret+code is validated by createRoute's request.body;
+    // the handler only does the semantic check (does the code actually
+    // verify against the secret) before persisting.
+    const { secret, code } = context.req.valid('json')
+    if (!verifyTotpCode(secret, code))
       return context.json({ error: "code didn't verify" }, 400)
-    setTotpSecret(db, body.secret)
-    return context.json({ ok: true as const })
+    setTotpSecret(db, secret)
+    return context.json({ ok: true as const }, 200)
   })
 
-  app.post('/terminal/totp/disable', (context) => {
+  app.openapi(postTotpDisableRoute, (context) => {
     clearTotpSecret(db)
-    return context.json({ ok: true as const })
+    return context.json({ ok: true as const }, 200)
   })
 
   /**
@@ -63,18 +180,15 @@ export function terminalRouter(db: SqliteAdapter): OpenAPIHono {
    * don't need to re-enter a code for each reconnect within the
    * configured window. Session duration is owned by routes/config.
    */
-  app.post('/terminal/totp/verify', async (context) => {
-    const body = (await context.req.json().catch(() => null)) as {
-      code?: string
-    } | null
-    if (!body?.code) return context.json({ error: 'code required' }, 400)
+  app.openapi(postTotpVerifyRoute, (context) => {
+    const { code } = context.req.valid('json')
     const secret = getTotpSecret(db)
     if (!secret) return context.json({ error: 'totp not configured' }, 401)
-    if (!verifyTotpCode(secret, body.code))
+    if (!verifyTotpCode(secret, code))
       return context.json({ error: 'invalid code' }, 401)
     const durationMinutes = readTotpSessionDuration(db)
     const session = createTotpSession(db, durationMinutes)
-    return context.json(session)
+    return context.json(session, 200)
   })
 
   return app
