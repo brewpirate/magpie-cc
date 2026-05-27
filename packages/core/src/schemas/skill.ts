@@ -1,4 +1,4 @@
-import type { z } from 'zod'
+import { z } from 'zod'
 import { SkillRowSchema } from '../db/tables/skills'
 
 /**
@@ -9,3 +9,9 @@ import { SkillRowSchema } from '../db/tables/skills'
  */
 export const SkillSchema: typeof SkillRowSchema = SkillRowSchema
 export type Skill = z.infer<typeof SkillSchema>
+
+/** Response of `/api/skills` — list of registered skills, optionally filtered. */
+export const SkillsResponseSchema = z.object({
+  skills: z.array(SkillSchema),
+})
+export type SkillsResponse = z.infer<typeof SkillsResponseSchema>

@@ -9,6 +9,7 @@ import {
   PatchTagBody,
   randomUUIDv7,
   TagSchema,
+  TagsResponseSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
@@ -34,9 +35,7 @@ const listTags = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({ tags: z.array(TagSchema) }),
-        },
+        'application/json': { schema: TagsResponseSchema },
       },
       description: 'OK',
     },

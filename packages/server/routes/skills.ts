@@ -1,4 +1,4 @@
-import { ErrorSchema, SkillSchema } from '@helios/core'
+import { ErrorSchema, SkillSchema, SkillsResponseSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
   defineDynamicQuery,
@@ -22,9 +22,7 @@ const getSkills = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({ skills: z.array(SkillSchema) }),
-        },
+        'application/json': { schema: SkillsResponseSchema },
       },
       description: 'OK',
     },
