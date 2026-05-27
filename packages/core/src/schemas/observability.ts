@@ -316,3 +316,47 @@ export const EditMissesSessionRowSchema = z.object({
   session_id: z.string(),
   failure_count: z.number().int(),
 })
+
+// ─── API response envelopes (drift-killers) ─────────────────────────────
+// These contracts were declared in two places — server inline (loose
+// `z.record(z.string(), z.unknown())` for per-row shapes) AND dashboard
+// (strict row schemas). Adopting the dashboard's strict shape here so both
+// sides reference the same contract. Per fix C, the server tightens to
+// match; tsc surfaces any handler-return mismatches at compile time.
+
+/** One row of the per-day hook-fire breakdown returned by `/api/hooks/activity`. */
+export const HookActivityRowSchema = z.object({
+  hook_name: z.string().nullable(),
+  plugin_name: z.string().nullable(),
+  date: z.string(),
+  fires: z.number(),
+})
+export type HookActivityRow = z.infer<typeof HookActivityRowSchema>
+
+/** Response of `/api/hooks/activity`. */
+export const HookActivityResponseSchema = z.object({
+  totalFires: z.number(),
+  uniqueSessions: z.number(),
+  daily: z.array(HookActivityRowSchema),
+})
+export type HookActivityResponse = z.infer<typeof HookActivityResponseSchema>
+
+/** Per-tool accept-rate row inside the edit-decisions response. */
+export const EditDecisionsByToolRowSchema = z.object({
+  tool_name: z.string(),
+  decision: z.enum(['accept', 'reject']),
+  count: z.number(),
+})
+export type EditDecisionsByToolRow = z.infer<
+  typeof EditDecisionsByToolRowSchema
+>
+
+/** Response of `/api/tools/edit-decisions`. */
+export const EditDecisionsResponseSchema = z.object({
+  total: z.number(),
+  accepted: z.number(),
+  accept_rate: z.number().nullable(),
+  low_sample: z.boolean(),
+  by_tool: z.array(EditDecisionsByToolRowSchema),
+})
+export type EditDecisionsResponse = z.infer<typeof EditDecisionsResponseSchema>

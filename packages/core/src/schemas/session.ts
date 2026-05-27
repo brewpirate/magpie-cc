@@ -391,3 +391,63 @@ export const SessionExistsRowSchema = z.object({
   exists_row: z.number().int(),
 })
 export type SessionExistsRow = z.infer<typeof SessionExistsRowSchema>
+
+// ─── API response envelopes ─────────────────────────────────────────────
+// One contract per endpoint, shared by the server's `createRoute({responses})`
+// and the dashboard's `apiFetch({schema})` parse boundary. Previously declared
+// in two places (server inline + `dashboard/lib/schemas.ts`); centralising here
+// so the contract has one home and drift fails at compile time, not runtime.
+
+/** `GET /api/sessions` paginated list envelope. */
+export const SessionsResponseSchema = z.object({
+  total: z.number(),
+  page: z.number(),
+  limit: z.number(),
+  sessions: z.array(SessionSchema),
+})
+export type SessionsResponse = z.infer<typeof SessionsResponseSchema>
+
+/**
+ * `GET /api/sessions/:id` detail envelope. The server wraps the session row
+ * (with `user_title` + `tags` from the Phase 1 LEFT JOIN) alongside its
+ * tool-call list. The detail page only consumes `.session`; `tools` is kept as
+ * `unknown[]` deliberately — validating it would couple this schema to a
+ * server shape nothing depends on. Issue #113 Phase 2. The lineage fields
+ * (`forked_from`, `branches`, `git_branches`, `prs`, `lineage_summary`) carry
+ * `.default(...)` so older server deployments without those fields still
+ * parse — they were added in #175/#178/#179/#180.
+ */
+export const SessionDetailResponseSchema = z.object({
+  session: SessionSchema,
+  tools: z.array(z.unknown()),
+  forked_from: SessionForkInfoSchema.nullable().default(null),
+  branches: z.array(SessionBranchSchema).default([]),
+  git_branches: z.array(SessionGitBranchSchema).default([]),
+  prs: z.array(SessionPrSchema).default([]),
+  lineage_summary: SessionLineageSummarySchema.default({
+    ancestor_count: 0,
+    descendant_count: 0,
+    max_depth: 0,
+  }),
+})
+export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>
+
+/** One day's row in the `GET /api/sessions/outcomes` daily breakdown. */
+export const OutcomeDaySchema = z.object({
+  date: z.string(),
+  errored: z.number(),
+  rate_limited: z.number(),
+  truncated: z.number(),
+  unfinished: z.number(),
+  ok: z.number(),
+  total: z.number(),
+})
+export type OutcomeDay = z.infer<typeof OutcomeDaySchema>
+
+/** Envelope returned by `GET /api/sessions/outcomes`. */
+export const SessionOutcomesResponseSchema = z.object({
+  daily: z.array(OutcomeDaySchema),
+})
+export type SessionOutcomesResponse = z.infer<
+  typeof SessionOutcomesResponseSchema
+>
