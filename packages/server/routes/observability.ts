@@ -17,6 +17,7 @@ import {
   EditMissesSessionRowSchema,
   EditMissesTotalsRowSchema,
   FiresRowSchema,
+  HookActivityResponseSchema,
   LatencyRowSchema,
   MetricDailyRowSchema,
   MetricSumRowSchema,
@@ -118,11 +119,7 @@ const getHookActivity = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({
-            totalFires: z.number(),
-            uniqueSessions: z.number(),
-            daily: z.array(z.record(z.string(), z.unknown())),
-          }),
+          schema: HookActivityResponseSchema,
         },
       },
       description: 'OK',
@@ -193,6 +190,11 @@ const getEditDecisions = createRoute({
     200: {
       content: {
         'application/json': {
+          // Follow-up: adopt EditDecisionsResponseSchema (in @helios/core)
+          // once this handler filters out null `tool_name` and coerces
+          // `decision` to the enum. The EditDecisionRow query result allows
+          // nulls that the strict schema rejects, so tightening would surface
+          // real handler-side bugs to fix separately.
           schema: z.object({
             total: z.number(),
             accepted: z.number(),
