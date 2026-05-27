@@ -25,8 +25,6 @@ Three packages:
 - `packages/server/` — Hono API server, SQLite, session sync, OTEL ingest
 - `packages/dashboard/` — React SPA (TanStack Router + Query)
 
-There are **no `@barf/*` path aliases**. Each package uses its own convention.
-
 ## Shared Package: `@helios/core`
 
 Domain Zod schemas, the `createLogger()` factory, and cron utilities live in `@helios/core`. Both `packages/server` and `packages/dashboard` depend on it.

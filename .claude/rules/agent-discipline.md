@@ -19,7 +19,7 @@ These are red flags that indicate a task was not completed correctly. Avoid them
 
 ### No TODOs in Delivered Code
 
-Do not leave `// TODO`, `// FIXME`, or `// HACK` comments in code you submit. These indicate you punted on the hard parts. If something genuinely cannot be done within scope, document it in the issue or create a follow-up barf issue — don't leave a breadcrumb in the code.
+Do not leave `// TODO`, `// FIXME`, or `// HACK` comments in code you submit. These indicate you punted on the hard parts. If something genuinely cannot be done within scope, document it in the issue or create a follow-up issue — don't leave a breadcrumb in the code.
 
 ### No Gold Plating
 

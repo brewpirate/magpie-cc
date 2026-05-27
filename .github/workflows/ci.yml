@@ -62,11 +62,6 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v6
-        # argusFoundry is a git submodule (separate private repo) that the
-        # default GITHUB_TOKEN can't access. It's a build tool consumed by
-        # barf at runtime via filesystem paths, not an npm workspace dep,
-        # so CI can skip it. Local dev still uses the submodule.
-
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
         with:
