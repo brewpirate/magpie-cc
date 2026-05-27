@@ -547,20 +547,12 @@ export {
 } from '@helios/core'
 
 /** Single project entry returned by `/api/sessions/projects/list`. */
-export const TerminalProjectListItemSchema = z.object({
-  cwd: z.string(),
-  session_count: z.number(),
-  last_active: z.iso.datetime().nullable(),
-})
-export type TerminalProjectListItem = z.infer<
-  typeof TerminalProjectListItemSchema
->
-
-/** Response for `/api/sessions/projects/list` — distinct project cwds by recent activity. */
-export const TerminalProjectsListSchema = z.object({
-  projects: z.array(TerminalProjectListItemSchema),
-})
-export type TerminalProjectsList = z.infer<typeof TerminalProjectsListSchema>
+export {
+  type TerminalProjectListItem,
+  TerminalProjectListItemSchema,
+  type TerminalProjectsList,
+  TerminalProjectsListSchema,
+} from '@helios/core'
 
 export const ImportAccountBodySchema = z.object({
   id: z.string(),

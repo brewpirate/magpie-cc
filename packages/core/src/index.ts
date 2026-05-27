@@ -234,8 +234,18 @@ export { SkillSchema, SkillsResponseSchema } from './schemas/skill'
 export type { Summary } from './schemas/summary'
 export { SummarySchema } from './schemas/summary'
 // Schemas — terminal
-export type { TerminalAuthMode, TotpSession } from './schemas/terminal'
-export { TerminalAuthModeSchema, TotpSessionSchema } from './schemas/terminal'
+export type {
+  TerminalAuthMode,
+  TerminalProjectListItem,
+  TerminalProjectsList,
+  TotpSession,
+} from './schemas/terminal'
+export {
+  TerminalAuthModeSchema,
+  TerminalProjectListItemSchema,
+  TerminalProjectsListSchema,
+  TotpSessionSchema,
+} from './schemas/terminal'
 export type {
   Answer,
   CreateSchedule,
