@@ -1,10 +1,5 @@
 import {
   type RangePreset,
-  SessionBranchSchema,
-  SessionForkInfoSchema,
-  SessionGitBranchSchema,
-  SessionLineageSummarySchema,
-  SessionPrSchema,
   SessionSchema,
   SignalLabelJudgmentSchema,
 } from '@helios/core'
@@ -91,67 +86,18 @@ export const SummarySchema = z.object({
 })
 export type Summary = z.infer<typeof SummarySchema>
 
-export const SessionsResponseSchema = z.object({
-  total: z.number(),
-  page: z.number(),
-  limit: z.number(),
-  sessions: z.array(SessionSchema),
-})
-export type SessionsResponse = z.infer<typeof SessionsResponseSchema>
-
-/**
- * Envelope returned by `GET /api/sessions/:id`. The server wraps the session
- * row (with `user_title` + `tags` from the Phase 1 LEFT JOIN) alongside its
- * tool-call list. The detail page only consumes `.session`; `tools` is kept as
- * `unknown[]` since no UI surface reads it yet — validating it would couple
- * this schema to a server shape nothing depends on. Issue #113 Phase 2.
- */
-export const SessionDetailResponseSchema = z.object({
-  session: SessionSchema,
-  tools: z.array(z.unknown()),
-  /**
-   * Fork lineage (issue #175). `forked_from` is the immediate-parent pointer
-   * (NULL for root sessions); `branches` is sessions pointing back to this
-   * one. Both default-tolerant on the dashboard side so older server
-   * deployments without the lineage fields don't break the parse.
-   */
-  forked_from: SessionForkInfoSchema.nullable().default(null),
-  branches: z.array(SessionBranchSchema).default([]),
-  /**
-   * Every unique gitBranch value seen in this session's JSONL events (issue
-   * #178). Sorted last-active first by the server; the dashboard uses
-   * `is_last_active` to mark the primary chip and `last_seen_at` to order
-   * the rest.
-   */
-  git_branches: z.array(SessionGitBranchSchema).default([]),
-  /**
-   * Pull requests referenced by this session's `pr-link` events (issue
-   * #179). State-less; the UI renders `#NNN` pills linking to `pr_url`.
-   */
-  prs: z.array(SessionPrSchema).default([]),
-  /**
-   * Recursive ancestor/descendant counts + max depth (issue #180). Defaults
-   * to all-zero so older server deployments without the summary don't
-   * break the parse.
-   */
-  lineage_summary: SessionLineageSummarySchema.default({
-    ancestor_count: 0,
-    descendant_count: 0,
-    max_depth: 0,
-  }),
-})
-export type SessionDetailResponse = z.infer<typeof SessionDetailResponseSchema>
-
-export const OutcomeDaySchema = z.object({
-  date: z.string(),
-  errored: z.number(),
-  rate_limited: z.number(),
-  truncated: z.number(),
-  unfinished: z.number(),
-  ok: z.number(),
-  total: z.number(),
-})
-export type OutcomeDay = z.infer<typeof OutcomeDaySchema>
+// SessionsResponse, SessionDetailResponse, OutcomeDay live in @helios/core
+// (`core/schemas/session.ts`) — the response envelopes are shared with the
+// server's createRoute responses so the dashboard parses against the exact
+// contract the server documents. Re-exported below.
+export {
+  type OutcomeDay,
+  OutcomeDaySchema,
+  type SessionDetailResponse,
+  SessionDetailResponseSchema,
+  type SessionsResponse,
+  SessionsResponseSchema,
+} from '@helios/core'
 
 export const DiaryEntrySummarySchema = z.object({
   date: z.string(),
@@ -293,47 +239,20 @@ export type SessionEvent = z.infer<typeof SessionEventSchema>
 export const ProductivityTotalsSchema = z.record(z.string(), z.number())
 export type ProductivityTotals = z.infer<typeof ProductivityTotalsSchema>
 
-// ── Dashboard-side response schemas for endpoints whose server routes
-// ── declare loose `z.record(z.string(), z.unknown())` for per-row shape.
-// ── These tighten the contract at the dashboard boundary so consumer
-// ── components can drop inline-interface shadows + unsafe casts.
-
-/** One row of the per-day hook-fire breakdown returned by `/api/hooks/activity`. */
-export const HookActivityRowSchema = z.object({
-  hook_name: z.string().nullable(),
-  plugin_name: z.string().nullable(),
-  date: z.string(),
-  fires: z.number(),
-})
-export type HookActivityRow = z.infer<typeof HookActivityRowSchema>
-
-/** Response of `/api/hooks/activity`. */
-export const HookActivityResponseSchema = z.object({
-  totalFires: z.number(),
-  uniqueSessions: z.number().optional(),
-  daily: z.array(HookActivityRowSchema),
-})
-export type HookActivityResponse = z.infer<typeof HookActivityResponseSchema>
-
-/** Per-tool accept-rate row inside the edit-decisions response. */
-export const EditDecisionsByToolRowSchema = z.object({
-  tool_name: z.string(),
-  decision: z.enum(['accept', 'reject']),
-  count: z.number(),
-})
-export type EditDecisionsByToolRow = z.infer<
-  typeof EditDecisionsByToolRowSchema
->
-
-/** Response of `/api/tools/edit-decisions`. */
-export const EditDecisionsResponseSchema = z.object({
-  total: z.number(),
-  accepted: z.number(),
-  accept_rate: z.number().nullable(),
-  low_sample: z.boolean(),
-  by_tool: z.array(EditDecisionsByToolRowSchema),
-})
-export type EditDecisionsResponse = z.infer<typeof EditDecisionsResponseSchema>
+// HookActivity + EditDecisions response contracts live in @helios/core
+// (`core/schemas/observability.ts`) — server tightened from
+// `z.record(z.string(), z.unknown())` to the strict row schemas; dashboard
+// re-exports below.
+export {
+  type EditDecisionsByToolRow,
+  EditDecisionsByToolRowSchema,
+  type EditDecisionsResponse,
+  EditDecisionsResponseSchema,
+  type HookActivityResponse,
+  HookActivityResponseSchema,
+  type HookActivityRow,
+  HookActivityRowSchema,
+} from '@helios/core'
 
 /** Per-day commit / PR / LOC row inside the productivity response. */
 export const ProductivityDailyRowSchema = z.object({

@@ -9,8 +9,19 @@ import {
   CacheRegressionResponseSchema,
   CacheResponseSchema,
   EditMissesResponseSchema,
+  OutcomeDaySchema,
+  SessionDetailResponseSchema,
+  SessionsResponseSchema,
+  TokensByModelResponseSchema,
+  TokensByProjectResponseSchema,
+  TokensByToolResponseSchema,
+  TokensCacheLeverageResponseSchema,
+  TokensPromptDistributionResponseSchema,
+  TokensSessionsResponseSchema,
   TokensSummaryResponseSchema,
+  TokensTimelineResponseSchema,
 } from '@helios/core'
+import { z } from 'zod'
 import type { ZodType } from 'zod'
 import {
   ClaudeStatusSchema,
@@ -67,6 +78,7 @@ import type {
   ProjectTokenTrendResponse,
   ProjectToolErrorsResponse,
   ProjectToolsResponse,
+  SessionDetailResponse,
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
@@ -151,6 +163,7 @@ export type {
   ProjectToolErrorsResponse,
   ProjectToolsResponse,
   Session,
+  SessionDetailResponse,
   SessionEvent,
   SessionsResponse,
   SessionTimeline,
@@ -277,7 +290,9 @@ export const api = {
     ),
 
   sessions: (params?: Record<string, string>): Promise<SessionsResponse> =>
-    apiFetch<SessionsResponse>(`/api/sessions?${new URLSearchParams(params)}`),
+    apiFetch<SessionsResponse>(`/api/sessions?${new URLSearchParams(params)}`, {
+      schema: SessionsResponseSchema,
+    }),
   triageSessions: (params?: Record<string, string>): Promise<TriageResponse> =>
     apiFetch<TriageResponse>(
       `/api/triage/sessions?${new URLSearchParams(params)}`,
@@ -313,8 +328,10 @@ export const api = {
         body: JSON.stringify(body),
       },
     }),
-  sessionDetails: (id: string): Promise<unknown> =>
-    apiFetch(`/api/sessions/${id}`),
+  sessionDetails: (id: string): Promise<SessionDetailResponse> =>
+    apiFetch<SessionDetailResponse>(`/api/sessions/${id}`, {
+      schema: SessionDetailResponseSchema,
+    }),
 
   // Issue #155 — provision a placeholder row at claude-launch time so the
   // 5 s `/api/sessions/:id` poll stops returning 404 between `claude
@@ -438,7 +455,9 @@ export const api = {
   liveSessionState: (sid: string): Promise<unknown> =>
     apiFetch(`/api/sessions/live/${sid}/state`),
   sessionOutcomes: (range: string): Promise<{ daily: OutcomeDay[] }> =>
-    apiFetch<{ daily: OutcomeDay[] }>(`/api/sessions/outcomes?range=${range}`),
+    apiFetch<{ daily: OutcomeDay[] }>(`/api/sessions/outcomes?range=${range}`, {
+      schema: z.object({ daily: z.array(OutcomeDaySchema) }),
+    }),
   sessionsByProject: (range: string): Promise<{ projects: unknown[] }> =>
     apiFetch<{ projects: unknown[] }>(
       `/api/sessions/by-project?range=${range}`,
@@ -528,7 +547,10 @@ export const api = {
     }),
 
   tokensTimeline: (query: TokensQuery): Promise<TokensTimelineResponse> =>
-    apiFetch<TokensTimelineResponse>(`/api/tokens/timeline?${tokensQs(query)}`),
+    apiFetch<TokensTimelineResponse>(
+      `/api/tokens/timeline?${tokensQs(query)}`,
+      { schema: TokensTimelineResponseSchema },
+    ),
   tokensSummary: (query: TokensQuery): Promise<TokensSummaryResponse> =>
     apiFetch<TokensSummaryResponse>(`/api/tokens/summary?${tokensQs(query)}`, {
       schema: TokensSummaryResponseSchema,
@@ -543,6 +565,7 @@ export const api = {
     if (opts?.sort) searchParams.set('sort', opts.sort)
     return apiFetch<TokensSessionsResponse>(
       `/api/tokens/sessions?${searchParams.toString()}`,
+      { schema: TokensSessionsResponseSchema },
     )
   },
   tokensCacheLeverage: (
@@ -550,20 +573,27 @@ export const api = {
   ): Promise<TokensCacheLeverageResponse> =>
     apiFetch<TokensCacheLeverageResponse>(
       `/api/tokens/cache-leverage?${tokensQs(query)}`,
+      { schema: TokensCacheLeverageResponseSchema },
     ),
   tokensByModel: (query: TokensQuery): Promise<TokensByModelResponse> =>
-    apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(query)}`),
+    apiFetch<TokensByModelResponse>(`/api/tokens/by-model?${tokensQs(query)}`, {
+      schema: TokensByModelResponseSchema,
+    }),
   tokensByTool: (query: TokensQuery): Promise<TokensByToolResponse> =>
-    apiFetch<TokensByToolResponse>(`/api/tokens/by-tool?${tokensQs(query)}`),
+    apiFetch<TokensByToolResponse>(`/api/tokens/by-tool?${tokensQs(query)}`, {
+      schema: TokensByToolResponseSchema,
+    }),
   tokensByProject: (query: TokensQuery): Promise<TokensByProjectResponse> =>
     apiFetch<TokensByProjectResponse>(
       `/api/tokens/by-project?${tokensQs(query, { omitCwd: true })}`,
+      { schema: TokensByProjectResponseSchema },
     ),
   tokensPromptDistribution: (
     query: TokensQuery,
   ): Promise<TokensPromptDistributionResponse> =>
     apiFetch<TokensPromptDistributionResponse>(
       `/api/tokens/prompt-distribution?${tokensQs(query)}`,
+      { schema: TokensPromptDistributionResponseSchema },
     ),
 
   sync: (): Promise<unknown> =>
