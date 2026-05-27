@@ -236,12 +236,16 @@ export { SummarySchema } from './schemas/summary'
 // Schemas — terminal
 export type {
   TerminalAuthMode,
+  TerminalConfigBody,
+  TerminalConfigResponse,
   TerminalProjectListItem,
   TerminalProjectsList,
   TotpSession,
 } from './schemas/terminal'
 export {
   TerminalAuthModeSchema,
+  TerminalConfigBodySchema,
+  TerminalConfigResponseSchema,
   TerminalProjectListItemSchema,
   TerminalProjectsListSchema,
   TotpSessionSchema,

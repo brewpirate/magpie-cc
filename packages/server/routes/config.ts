@@ -1,4 +1,8 @@
-import { ErrorSchema } from '@helios/core'
+import {
+  ErrorSchema,
+  TerminalConfigBodySchema,
+  TerminalConfigResponseSchema,
+} from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { SqliteAdapter } from 'zqlite'
 import {
@@ -35,17 +39,6 @@ export function readTotpSessionDuration(db: SqliteAdapter): number {
   const parsed = parseInt(raw, 10)
   return Number.isNaN(parsed) ? DEFAULT_SESSION_DURATION : parsed
 }
-
-const TerminalConfigResponseSchema = z.object({
-  totpEnabled: z.boolean(),
-  sessionDurationMinutes: z.number(),
-  corsOrigins: z.string(),
-})
-
-const TerminalConfigBodySchema = z.object({
-  sessionDurationMinutes: z.number().int().min(1).max(10_080).optional(),
-  corsOrigins: z.string().optional(),
-})
 
 const getTerminalConfig = createRoute({
   method: 'get',

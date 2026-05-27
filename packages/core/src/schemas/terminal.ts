@@ -41,3 +41,29 @@ export const TerminalProjectsListSchema = z.object({
   projects: z.array(TerminalProjectListItemSchema),
 })
 export type TerminalProjectsList = z.infer<typeof TerminalProjectsListSchema>
+
+/**
+ * Response of `GET /api/config/terminal` — the persisted terminal-access
+ * settings. `totpEnabled` is derived server-side (a secret exists), so it is
+ * read-only here and absent from {@link TerminalConfigBodySchema}.
+ */
+export const TerminalConfigResponseSchema = z.object({
+  totpEnabled: z.boolean(),
+  sessionDurationMinutes: z.number(),
+  corsOrigins: z.string(),
+})
+export type TerminalConfigResponse = z.infer<
+  typeof TerminalConfigResponseSchema
+>
+
+/**
+ * Request body for `PUT /api/config/terminal`. Both fields optional (partial
+ * update). `sessionDurationMinutes` is bounded 1–10080 (1 week in minutes);
+ * `totpEnabled` is NOT settable here — TOTP is toggled via the
+ * `/terminal/totp/*` flow, not this config endpoint.
+ */
+export const TerminalConfigBodySchema = z.object({
+  sessionDurationMinutes: z.number().int().min(1).max(10_080).optional(),
+  corsOrigins: z.string().optional(),
+})
+export type TerminalConfigBody = z.infer<typeof TerminalConfigBodySchema>

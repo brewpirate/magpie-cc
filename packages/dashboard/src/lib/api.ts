@@ -59,6 +59,7 @@ import {
   PressureDataSchema,
   ProductivityResponseSchema,
   TerminalAuthModeSchema,
+  TerminalConfigResponseSchema,
   TerminalProjectsListSchema,
 } from './schemas'
 import type {
@@ -120,7 +121,8 @@ import type {
   SystemHealth,
   Tag,
   TerminalAuthMode,
-  TerminalConfig,
+  TerminalConfigBody,
+  TerminalConfigResponse,
   TerminalProjectsList,
   TokensByModelResponse,
   TokensByModelRow,
@@ -206,7 +208,8 @@ export type {
   SystemHealth,
   Tag,
   TerminalAuthMode,
-  TerminalConfig,
+  TerminalConfigBody,
+  TerminalConfigResponse,
   TerminalProjectsList,
   TokensByModelResponse,
   TokensByModelRow,
@@ -682,8 +685,10 @@ export const api = {
       init: { method: 'DELETE' },
     }),
 
-  terminalConfig: (): Promise<TerminalConfig> =>
-    apiFetch<TerminalConfig>('/api/config/terminal'),
+  terminalConfig: (): Promise<TerminalConfigResponse> =>
+    apiFetch<TerminalConfigResponse>('/api/config/terminal', {
+      schema: TerminalConfigResponseSchema,
+    }),
   terminalAuthMode: (): Promise<TerminalAuthMode> =>
     apiFetch<TerminalAuthMode>('/api/terminal/config', {
       schema: TerminalAuthModeSchema,
@@ -692,9 +697,7 @@ export const api = {
     apiFetch<TerminalProjectsList>('/api/sessions/projects/list', {
       schema: TerminalProjectsListSchema,
     }),
-  saveTerminalConfig: (
-    config: Partial<TerminalConfig>,
-  ): Promise<{ ok: boolean }> =>
+  saveTerminalConfig: (config: TerminalConfigBody): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>('/api/config/terminal', {
       init: {
         method: 'PUT',

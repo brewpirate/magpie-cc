@@ -532,12 +532,12 @@ export const UsageLimitsSchema = z.object({
 })
 export type UsageLimits = z.infer<typeof UsageLimitsSchema>
 
-export const TerminalConfigSchema = z.object({
-  totpEnabled: z.boolean(),
-  sessionDurationMinutes: z.number(),
-  corsOrigins: z.string(),
-})
-export type TerminalConfig = z.infer<typeof TerminalConfigSchema>
+export {
+  type TerminalConfigBody,
+  TerminalConfigBodySchema,
+  type TerminalConfigResponse,
+  TerminalConfigResponseSchema,
+} from '@helios/core'
 
 export {
   type TerminalAuthMode,
