@@ -11,8 +11,7 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import { CountRowSchema } from '../lib/queries/common'
-
-const TaskStatusRowSchema = z.object({ status: z.string() })
+import { createFindTaskStatus } from '../lib/queries/tasks'
 
 const ToolTimelineRowSchema = z.object({
   tool_use_id: z.string().nullable(),
@@ -212,12 +211,7 @@ export function tasksRouter(
 ): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  const findTaskStatus = defineQuery({
-    db,
-    params: z.object({ id: z.string() }),
-    result: TaskStatusRowSchema,
-    sql: 'SELECT status FROM ops_tasks WHERE task_id = $id',
-  })
+  const findTaskStatus = createFindTaskStatus(db)
 
   const findToolTimeline = defineQuery({
     db,
@@ -426,7 +420,7 @@ export function tasksRouter(
 
   app.openapi(cancelTask, (context) => {
     const { id } = context.req.valid('param')
-    const task = findTaskStatus.one({ id })
+    const task = findTaskStatus.one({ task_id: id })
     if (!task) return context.json({ error: 'not found' }, 404)
     if (!['pending', 'running'].includes(task.status))
       return context.json(
@@ -443,7 +437,7 @@ export function tasksRouter(
 
   app.openapi(approveTask, (context) => {
     const { id } = context.req.valid('param')
-    const task = findTaskStatus.one({ id })
+    const task = findTaskStatus.one({ task_id: id })
     if (!task) return context.json({ error: 'not found' }, 404)
     if (task.status !== 'awaiting_approval')
       return context.json(
@@ -457,7 +451,7 @@ export function tasksRouter(
 
   app.openapi(rerunTask, (context) => {
     const { id } = context.req.valid('param')
-    const task = findTaskStatus.one({ id })
+    const task = findTaskStatus.one({ task_id: id })
     if (!task) return context.json({ error: 'not found' }, 404)
     if (task.status !== 'failed')
       return context.json(
@@ -471,7 +465,7 @@ export function tasksRouter(
 
   app.openapi(deleteTask, (context) => {
     const { id } = context.req.valid('param')
-    const task = findTaskStatus.one({ id })
+    const task = findTaskStatus.one({ task_id: id })
     if (!task) return context.json({ error: 'not found' }, 404)
     if (['pending', 'running'].includes(task.status))
       return context.json({ error: 'cancel task before deleting' }, 400)
