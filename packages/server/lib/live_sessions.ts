@@ -35,6 +35,13 @@ const LiveSessionJoinedRowSchema = z.object({
   stop_reason: z.string().nullable(),
   title: z.string().nullable(),
   user_title: z.string().nullable(),
+  // Lineage columns carried straight from `sessions`. The route re-parses the
+  // response with `LiveSessionSchema`, which requires these as `.nullable()`
+  // (string|null) — a missing column would arrive as `undefined` and fail
+  // that parse, so they must be SELECTed here even though the live card
+  // doesn't render them yet.
+  forked_from_session_id: z.string().nullable(),
+  forked_from_message_uuid: z.string().nullable(),
   state: z.string().nullable(),
   current_tool: z.string().nullable(),
 })
@@ -70,6 +77,7 @@ export function getLiveSessions(
       SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
              s.started_at, s.ended_at, s.last_event_ts, s.total_tokens, s.effective_tokens,
              s.cost_usd, s.error_count, s.stop_reason, s.title,
+             s.forked_from_session_id, s.forked_from_message_uuid,
              o.user_title AS user_title,
              l.state, l.current_tool
       FROM sessions s
