@@ -336,7 +336,7 @@ export type HookActivityRow = z.infer<typeof HookActivityRowSchema>
 /** Response of `/api/hooks/activity`. */
 export const HookActivityResponseSchema = z.object({
   totalFires: z.number(),
-  uniqueSessions: z.number().optional(),
+  uniqueSessions: z.number(),
   daily: z.array(HookActivityRowSchema),
 })
 export type HookActivityResponse = z.infer<typeof HookActivityResponseSchema>

@@ -443,3 +443,11 @@ export const OutcomeDaySchema = z.object({
   total: z.number(),
 })
 export type OutcomeDay = z.infer<typeof OutcomeDaySchema>
+
+/** Envelope returned by `GET /api/sessions/outcomes`. */
+export const SessionOutcomesResponseSchema = z.object({
+  daily: z.array(OutcomeDaySchema),
+})
+export type SessionOutcomesResponse = z.infer<
+  typeof SessionOutcomesResponseSchema
+>

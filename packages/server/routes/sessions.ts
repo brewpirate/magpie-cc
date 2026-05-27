@@ -4,7 +4,6 @@ import {
   errorMessage,
   LiveSessionSchema,
   nowIso,
-  OutcomeDaySchema,
   RangePresetSchema,
   RenameSessionBody,
   SessionBranchRowSchema,
@@ -21,6 +20,7 @@ import {
   SessionProjectRowSchema,
   SessionPrQueryRowSchema,
   SessionPrSchema,
+  SessionOutcomesResponseSchema,
   SessionsResponseSchema,
   SessionSchema,
   SessionDetailResponseSchema,
@@ -185,7 +185,7 @@ const getOutcomes = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({ daily: z.array(OutcomeDaySchema) }),
+          schema: SessionOutcomesResponseSchema,
         },
       },
       description: 'OK',

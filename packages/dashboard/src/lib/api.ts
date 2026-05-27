@@ -9,8 +9,8 @@ import {
   CacheRegressionResponseSchema,
   CacheResponseSchema,
   EditMissesResponseSchema,
-  OutcomeDaySchema,
   SessionDetailResponseSchema,
+  SessionOutcomesResponseSchema,
   SessionsResponseSchema,
   TokensByModelResponseSchema,
   TokensByProjectResponseSchema,
@@ -21,7 +21,6 @@ import {
   TokensSummaryResponseSchema,
   TokensTimelineResponseSchema,
 } from '@helios/core'
-import { z } from 'zod'
 import type { ZodType } from 'zod'
 import {
   ClaudeStatusSchema,
@@ -456,7 +455,7 @@ export const api = {
     apiFetch(`/api/sessions/live/${sid}/state`),
   sessionOutcomes: (range: string): Promise<{ daily: OutcomeDay[] }> =>
     apiFetch<{ daily: OutcomeDay[] }>(`/api/sessions/outcomes?range=${range}`, {
-      schema: z.object({ daily: z.array(OutcomeDaySchema) }),
+      schema: SessionOutcomesResponseSchema,
     }),
   sessionsByProject: (range: string): Promise<{ projects: unknown[] }> =>
     apiFetch<{ projects: unknown[] }>(
