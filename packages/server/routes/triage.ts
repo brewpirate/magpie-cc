@@ -4,6 +4,7 @@ import {
   nowIso,
   type RangePreset,
   RangePresetSchema,
+  type SessionTimespanRow,
   SessionTimespanRowSchema,
   type SignalLabelJudgment,
   SignalLabelJudgmentSchema,
@@ -94,13 +95,6 @@ const getTriageSessions = createRoute({
     },
   },
 })
-
-interface SessionRow {
-  session_id: string
-  cwd: string | null
-  started_at: string | null
-  ended_at: string | null
-}
 
 /** Milliseconds per hour — used by {@link durationHours}. */
 const MS_PER_HOUR = 60 * 60 * 1000
@@ -354,7 +348,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     const sessions = findRecentSessionsByRange[range].all({ limit })
 
     const ranked: Array<{
-      row: SessionRow
+      row: SessionTimespanRow
       score: StruggleScore
       scorePerHour: number
     }> = []
