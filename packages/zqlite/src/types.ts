@@ -29,16 +29,16 @@ export interface SqliteRunResult {
  */
 export interface SqliteStatement {
   /** Returns the first matching row, or `null` / `undefined` if none. */
-  get(...args: unknown[]): unknown
+  get(...parameters: unknown[]): unknown
   /** Returns all matching rows. */
-  all(...args: unknown[]): unknown[]
+  all(...parameters: unknown[]): unknown[]
   /**
    * Executes a write statement (INSERT / UPDATE / DELETE / DDL) and returns
    * the driver-reported `{ changes, lastInsertRowid }`. Callers that don't
    * need the result can ignore the return value — every supported driver
    * still produces it.
    */
-  run(...args: unknown[]): SqliteRunResult
+  run(...parameters: unknown[]): SqliteRunResult
 }
 
 /**
@@ -72,7 +72,9 @@ export interface SqliteAdapter {
    * function commits on success and rolls back on throw. Matches the API
    * of `bun:sqlite` and `better-sqlite3`.
    */
-  transaction<T>(fn: () => T): () => T
+  transaction<CallbackResult>(
+    callback: () => CallbackResult,
+  ): () => CallbackResult
   /**
    * Prefix applied to each param key before binding named parameters.
    *
