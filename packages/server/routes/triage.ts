@@ -8,6 +8,7 @@ import {
   type SignalLabelJudgment,
   SignalLabelJudgmentSchema,
   SignalLabelRowInsertSchema,
+  SignalLabelRowSchema,
   type StruggleScore,
   type StruggleSignalEvent,
   type StruggleSignalKind,
@@ -16,11 +17,17 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import { readSession } from '../lib/session_reader'
 
-/** Row shape for {@link findSignalLabelsForSession}. */
-const SignalLabelRowSchema = z.object({
-  signal_kind: z.string(),
-  anchor_uuid: z.string(),
-  judgment: z.string(),
+/**
+ * Row shape for {@link findSignalLabelsForSession}. Derived from the core
+ * `SignalLabelRowSchema` table schema (the columns this lookup selects) rather
+ * than re-declaring them — this previously shadowed the core export by hand.
+ * `judgment` is the `SignalLabelJudgmentSchema` enum here, stricter than the
+ * old `z.string()`.
+ */
+const TriageSignalLabelRowSchema = SignalLabelRowSchema.pick({
+  signal_kind: true,
+  anchor_uuid: true,
+  judgment: true,
 })
 
 /**
@@ -254,7 +261,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
   const findSignalLabelsForSession = defineQuery({
     db,
     params: z.object({ session_id: z.string() }),
-    result: SignalLabelRowSchema,
+    result: TriageSignalLabelRowSchema,
     sql: `SELECT signal_kind, anchor_uuid, judgment
           FROM signal_labels
           WHERE session_id = $session_id`,
