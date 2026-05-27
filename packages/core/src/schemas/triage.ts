@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { SignalLabelJudgmentSchema } from '../db/tables/signal-labels'
-import { StruggleEvidenceSchema } from '../struggle'
+import { StruggleEvidenceSchema } from './struggle'
 
 /**
  * An operator-supplied ground-truth label for a single struggle-signal fire,

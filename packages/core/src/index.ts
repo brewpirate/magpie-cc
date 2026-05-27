@@ -645,9 +645,12 @@ export {
   THINKING_SPIKE_MULTIPLE,
   TIME_GAP_THRESHOLD_SECONDS,
 } from './struggle'
-export { StruggleEvidenceSchema } from './struggle'
+// StruggleEvidenceSchema + its inferred StruggleEvidence type live in the
+// schema hub (./schemas/struggle); the remaining engine types stay with the
+// detector in ./struggle.
+export { StruggleEvidenceSchema } from './schemas/struggle'
+export type { StruggleEvidence } from './schemas/struggle'
 export type {
-  StruggleEvidence,
   StruggleScore,
   StruggleSignalEvent,
   StruggleSignalKind,
@@ -675,9 +678,12 @@ export {
   DEFAULT_MODEL_PRICING,
   lookupModelPricing,
   MODEL_PRICING,
-  ModelPricingSchema,
 } from './models'
-export type { ComputeModelCostUsdOpts, ModelPricing } from './models'
+export type { ComputeModelCostUsdOpts } from './models'
+// ModelPricingSchema + its inferred ModelPricing type live in the schema hub
+// (./schemas/models); the pricing data + lookup logic stay in ./models.
+export { ModelPricingSchema } from './schemas/models'
+export type { ModelPricing } from './schemas/models'
 // MCP tool-name wire-format parsing
 export { splitMcpToolName } from './mcp-tools'
 export type { McpToolName } from './mcp-tools'
