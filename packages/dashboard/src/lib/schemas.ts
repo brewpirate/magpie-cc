@@ -1,4 +1,5 @@
 import {
+  type RangePreset,
   SessionBranchSchema,
   SessionForkInfoSchema,
   SessionGitBranchSchema,
@@ -13,7 +14,6 @@ export {
   SignalLabelJudgmentSchema,
 } from '@helios/core'
 
-import type { RangePreset } from '@helios/core'
 import { z } from 'zod'
 
 /**
