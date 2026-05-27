@@ -27,7 +27,7 @@ import {
   RangePresetSchema,
   StaleSessionRowSchema,
   TokenUsageResponseSchema,
-  ToolLatencySchema,
+  ToolLatencyResponseSchema,
   ToolSeqRowSchema,
   ToolSequencesResponseSchema,
 } from '@helios/core'
@@ -100,9 +100,7 @@ const getToolLatency = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({ tools: z.array(ToolLatencySchema) }),
-        },
+        'application/json': { schema: ToolLatencyResponseSchema },
       },
       description: 'OK',
     },

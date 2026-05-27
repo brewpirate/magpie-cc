@@ -3,6 +3,7 @@ import {
   ErrorSchema,
   errorMessage,
   LiveSessionSchema,
+  LiveSessionsResponseSchema,
   nowIso,
   RangePresetSchema,
   RenameSessionBody,
@@ -131,9 +132,7 @@ const getLive = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({ sessions: z.array(LiveSessionSchema) }),
-        },
+        'application/json': { schema: LiveSessionsResponseSchema },
       },
       description: 'OK',
     },

@@ -176,6 +176,12 @@ export const LiveSessionSchema = SessionSchema.extend({
 })
 export type LiveSession = z.infer<typeof LiveSessionSchema>
 
+/** Response of `/api/sessions/live` — every session whose heartbeat is fresh. */
+export const LiveSessionsResponseSchema = z.object({
+  sessions: z.array(LiveSessionSchema),
+})
+export type LiveSessionsResponse = z.infer<typeof LiveSessionsResponseSchema>
+
 /**
  * A subagent session spawned by a parent Claude Code session via the Task
  * tool. Derived from {@link SubagentSessionRowSchema} by omitting storage-only

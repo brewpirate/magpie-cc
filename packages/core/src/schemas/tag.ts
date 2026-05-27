@@ -9,6 +9,12 @@ import { OpsTagRowSchema } from '../db/tables/ops-tags'
 export const TagSchema: typeof OpsTagRowSchema = OpsTagRowSchema
 export type Tag = z.infer<typeof TagSchema>
 
+/** Response of `/api/tags` — list of every tag the user has defined. */
+export const TagsResponseSchema = z.object({
+  tags: z.array(TagSchema),
+})
+export type TagsResponse = z.infer<typeof TagsResponseSchema>
+
 /**
  * Request body for creating a tag. `name` is required and non-empty; the
  * server normalises it into a `slug` (lowercase + trim) and treats a

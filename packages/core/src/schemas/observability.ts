@@ -51,6 +51,12 @@ export const ToolLatencySchema = z.object({
 })
 export type ToolLatency = z.infer<typeof ToolLatencySchema>
 
+/** Response of `/api/tools/latency` — per-tool latency rows over the selected range. */
+export const ToolLatencyResponseSchema = z.object({
+  tools: z.array(ToolLatencySchema),
+})
+export type ToolLatencyResponse = z.infer<typeof ToolLatencyResponseSchema>
+
 // ---- Tool sequences ----
 
 /** Tool transition and thrash-detection result from /tools/sequences. `cycles` counts alternating A→B→A→B repetitions. */

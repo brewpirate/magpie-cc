@@ -22,9 +22,19 @@ export {
   RangeQuery,
   UuidParam,
 } from './schemas/common'
-export type { McpServer, McpTool } from './schemas/mcp'
+export type {
+  McpServer,
+  McpServersResponse,
+  McpTool,
+  McpToolsResponse,
+} from './schemas/mcp'
 // Schemas — MCP
-export { McpServerSchema, McpToolSchema } from './schemas/mcp'
+export {
+  McpServerSchema,
+  McpServersResponseSchema,
+  McpToolSchema,
+  McpToolsResponseSchema,
+} from './schemas/mcp'
 // Schemas — observability route response shapes
 export type {
   AttentionIssue,
@@ -41,6 +51,7 @@ export type {
   TokenUsageDay,
   TokenUsageResponse,
   ToolLatency,
+  ToolLatencyResponse,
   ToolSequencesResponse,
 } from './schemas/observability'
 export {
@@ -75,6 +86,7 @@ export {
   StaleSessionRowSchema,
   TokenUsageDaySchema,
   TokenUsageResponseSchema,
+  ToolLatencyResponseSchema,
   ToolLatencySchema,
   ToolSeqRowSchema,
   ToolSequencesResponseSchema,
@@ -97,6 +109,7 @@ export {
 export type {
   ForkedFrom,
   LiveSession,
+  LiveSessionsResponse,
   OutcomeDay,
   RenameSession,
   Session,
@@ -129,6 +142,7 @@ export type {
 export {
   ForkedFromSchema,
   LiveSessionSchema,
+  LiveSessionsResponseSchema,
   OutcomeDaySchema,
   RenameSessionBody,
   SessionBranchRowSchema,
@@ -157,12 +171,17 @@ export {
   SubagentSummaryRowSchema,
   ToolCallSchema,
 } from './schemas/session'
-export type { CreateTag, PatchTag, Tag } from './schemas/tag'
+export type { CreateTag, PatchTag, Tag, TagsResponse } from './schemas/tag'
 // Schemas — tag
-export { CreateTagBody, PatchTagBody, TagSchema } from './schemas/tag'
-export type { Skill } from './schemas/skill'
+export {
+  CreateTagBody,
+  PatchTagBody,
+  TagSchema,
+  TagsResponseSchema,
+} from './schemas/tag'
+export type { Skill, SkillsResponse } from './schemas/skill'
 // Schemas — skill
-export { SkillSchema } from './schemas/skill'
+export { SkillSchema, SkillsResponseSchema } from './schemas/skill'
 export type {
   Answer,
   CreateSchedule,

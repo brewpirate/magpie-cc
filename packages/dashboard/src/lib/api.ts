@@ -1,9 +1,15 @@
 import type {
   LiveSession,
+  LiveSessionsResponse,
   McpServer,
+  McpServersResponse,
   McpTool,
+  McpToolsResponse,
   Session,
   Skill,
+  SkillsResponse,
+  TagsResponse,
+  ToolLatencyResponse,
 } from '@helios/core'
 import {
   CacheRegressionResponseSchema,
@@ -12,9 +18,14 @@ import {
   CostByOutcomeResponseSchema,
   DecisionLatencyResponseSchema,
   EditMissesResponseSchema,
+  LiveSessionsResponseSchema,
+  McpServersResponseSchema,
+  McpToolsResponseSchema,
   SessionDetailResponseSchema,
   SessionOutcomesResponseSchema,
   SessionsResponseSchema,
+  SkillsResponseSchema,
+  TagsResponseSchema,
   TokensByModelResponseSchema,
   TokensByProjectResponseSchema,
   TokensByToolResponseSchema,
@@ -24,6 +35,7 @@ import {
   TokensSummaryResponseSchema,
   TokensTimelineResponseSchema,
   TokenUsageResponseSchema,
+  ToolLatencyResponseSchema,
   ToolSequencesResponseSchema,
 } from '@helios/core'
 import type { ZodType } from 'zod'
@@ -371,7 +383,8 @@ export const api = {
   // Tag CRUD (issue #113 Phase 2). createTag is idempotent — POST with a
   // duplicate slug returns the existing tag rather than erroring, so callers
   // (e.g. the "quick tag" command-palette flow) don't need to check first.
-  tags: (): Promise<{ tags: Tag[] }> => apiFetch<{ tags: Tag[] }>('/api/tags'),
+  tags: (): Promise<TagsResponse> =>
+    apiFetch<TagsResponse>('/api/tags', { schema: TagsResponseSchema }),
   createTag: (name: string): Promise<Tag> =>
     apiFetch<Tag>('/api/tags', {
       init: {
@@ -454,8 +467,10 @@ export const api = {
       `/api/sessions/${parentId}/subagents/${agentId}/conversation${queryString ? `?${queryString}` : ''}`,
     )
   },
-  liveSessions: (): Promise<{ sessions: LiveSession[] }> =>
-    apiFetch<{ sessions: LiveSession[] }>('/api/sessions/live'),
+  liveSessions: (): Promise<LiveSessionsResponse> =>
+    apiFetch<LiveSessionsResponse>('/api/sessions/live', {
+      schema: LiveSessionsResponseSchema,
+    }),
   liveSessionState: (sid: string): Promise<unknown> =>
     apiFetch(`/api/sessions/live/${sid}/state`),
   sessionOutcomes: (range: string): Promise<{ daily: OutcomeDay[] }> =>
@@ -475,13 +490,13 @@ export const api = {
     apiFetch<CacheResponse>(`/api/usage/cache?range=${range}`, {
       schema: CacheResponseSchema,
     }),
-  toolLatency: (query: TokensQuery): Promise<{ tools: ToolLatency[] }> => {
+  toolLatency: (query: TokensQuery): Promise<ToolLatencyResponse> => {
     const range = 'range' in query ? query.range : '7d'
     const searchParams = new URLSearchParams({ range })
     if (query.cwd) searchParams.set('cwd', query.cwd)
-    return apiFetch<{ tools: ToolLatency[] }>(
-      `/api/tools/latency?${searchParams}`,
-    )
+    return apiFetch<ToolLatencyResponse>(`/api/tools/latency?${searchParams}`, {
+      schema: ToolLatencyResponseSchema,
+    })
   },
   hookActivity: (range: string): Promise<HookActivityResponse> =>
     apiFetch<HookActivityResponse>(`/api/hooks/activity?range=${range}`, {
@@ -508,18 +523,20 @@ export const api = {
       schema: PressureDataSchema,
     }),
 
-  mcp: (range = '7d'): Promise<{ servers: McpServer[] }> =>
-    apiFetch<{ servers: McpServer[] }>(`/api/mcp?range=${range}`),
-  mcpTools: (
-    server: string,
-    range = '7d',
-  ): Promise<{ server: string; tools: McpTool[] }> =>
-    apiFetch<{ server: string; tools: McpTool[] }>(
+  mcp: (range = '7d'): Promise<McpServersResponse> =>
+    apiFetch<McpServersResponse>(`/api/mcp?range=${range}`, {
+      schema: McpServersResponseSchema,
+    }),
+  mcpTools: (server: string, range = '7d'): Promise<McpToolsResponse> =>
+    apiFetch<McpToolsResponse>(
       `/api/mcp/${encodeURIComponent(server)}/tools?range=${range}`,
+      { schema: McpToolsResponseSchema },
     ),
 
-  skills: (params?: Record<string, string>): Promise<{ skills: Skill[] }> =>
-    apiFetch<{ skills: Skill[] }>(`/api/skills?${new URLSearchParams(params)}`),
+  skills: (params?: Record<string, string>): Promise<SkillsResponse> =>
+    apiFetch<SkillsResponse>(`/api/skills?${new URLSearchParams(params)}`, {
+      schema: SkillsResponseSchema,
+    }),
   syncSkills: (): Promise<unknown> =>
     apiFetch('/api/skills/sync', { init: { method: 'POST' } }),
   updateSkillAutonomy: (name: string, level: string): Promise<unknown> =>

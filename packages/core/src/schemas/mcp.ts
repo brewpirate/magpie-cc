@@ -28,3 +28,20 @@ export const McpToolSchema = z.object({
   errorRate: z.number(),
 })
 export type McpTool = z.infer<typeof McpToolSchema>
+
+/** Response of `/api/mcp` — list of per-server aggregate stats. */
+export const McpServersResponseSchema = z.object({
+  servers: z.array(McpServerSchema),
+})
+export type McpServersResponse = z.infer<typeof McpServersResponseSchema>
+
+/**
+ * Response of `/api/mcp/{server}/tools` — per-tool stats for one server.
+ * `server` echoes the path param so callers can disambiguate when caching
+ * multiple servers' tool lists in the same store.
+ */
+export const McpToolsResponseSchema = z.object({
+  server: z.string(),
+  tools: z.array(McpToolSchema),
+})
+export type McpToolsResponse = z.infer<typeof McpToolsResponseSchema>

@@ -1,7 +1,9 @@
 import {
-  McpServerSchema,
+  type McpServerSchema,
+  McpServersResponseSchema,
   McpStatRowInsertSchema,
-  McpToolSchema,
+  type McpToolSchema,
+  McpToolsResponseSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
@@ -18,9 +20,7 @@ const getMcp = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({ servers: z.array(McpServerSchema) }),
-        },
+        'application/json': { schema: McpServersResponseSchema },
       },
       description: 'OK',
     },
@@ -39,12 +39,7 @@ const getMcpTools = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({
-            server: z.string(),
-            tools: z.array(McpToolSchema),
-          }),
-        },
+        'application/json': { schema: McpToolsResponseSchema },
       },
       description: 'OK',
     },
