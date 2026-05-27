@@ -13,16 +13,16 @@ type AnyZodType = z.core.$ZodType
  * Uses `z.core.$ZodType` as the base because Zod 4 types shape values at
  * the `$ZodType` level — concrete schemas satisfy this at runtime.
  */
-export type RefineFn<T extends AnyZodType = AnyZodType> =
+export type RefineFunction<FieldSchema extends AnyZodType = AnyZodType> =
   | AnyZodType
-  | ((schema: T) => AnyZodType)
+  | ((schema: FieldSchema) => AnyZodType)
 
 /**
  * Maps each key in a schema shape to an optional per-field refinement,
  * preserving the original field type for the callback parameter.
  */
-export type Refine<TShape extends z.ZodRawShape> = {
-  [K in keyof TShape]?: RefineFn<TShape[K]>
+export type Refine<SchemaShape extends z.ZodRawShape> = {
+  [Key in keyof SchemaShape]?: RefineFunction<SchemaShape[Key]>
 }
 
 /**
@@ -33,45 +33,50 @@ export type Refine<TShape extends z.ZodRawShape> = {
  * - Required → unchanged (must be provided)
  *
  * Branch order is load-bearing. Zod 4's wrappers can nest in either order
- * (`ZodOptional<ZodNullable<T>>` and `ZodNullable<ZodOptional<T>>` both
+ * (`ZodOptional<ZodNullable<…>>` and `ZodNullable<ZodOptional<…>>` both
  * appear in user schemas), so `ZodOptional` is checked first to short-circuit
  * any optional-shaped field; only then is `ZodNullable` considered. `ZodDefault`
  * is checked last because a defaulted field is conceptually neither
  * optional nor nullable but still needs to become optional at the insert
  * boundary so callers can rely on the DB value.
  */
-export type InsertField<T extends AnyZodType> =
-  T extends z.ZodOptional<AnyZodType>
-    ? T
-    : T extends z.ZodNullable<AnyZodType>
-      ? z.ZodOptional<T>
-      : T extends z.ZodDefault<infer Inner extends AnyZodType>
+export type InsertField<FieldSchema extends AnyZodType> =
+  FieldSchema extends z.ZodOptional<AnyZodType>
+    ? FieldSchema
+    : FieldSchema extends z.ZodNullable<AnyZodType>
+      ? z.ZodOptional<FieldSchema>
+      : FieldSchema extends z.ZodDefault<infer Inner extends AnyZodType>
         ? z.ZodOptional<Inner>
-        : T
+        : FieldSchema
 
 /**
  * Maps a single field type to its update variant: already-optional fields
  * are unchanged; all others are wrapped in `ZodOptional` since PATCH
  * operations only require the fields being changed.
  */
-export type UpdateField<T extends AnyZodType> =
-  T extends z.ZodOptional<AnyZodType> ? T : z.ZodOptional<T>
+export type UpdateField<FieldSchema extends AnyZodType> =
+  FieldSchema extends z.ZodOptional<AnyZodType>
+    ? FieldSchema
+    : z.ZodOptional<FieldSchema>
 
 /** Full insert shape derived from a base schema shape. */
-export type InsertShape<TShape extends z.ZodRawShape> = {
-  [K in keyof TShape]: InsertField<TShape[K]>
+export type InsertShape<SchemaShape extends z.ZodRawShape> = {
+  [Key in keyof SchemaShape]: InsertField<SchemaShape[Key]>
 }
 
 /** Full update shape derived from a base schema shape. */
-export type UpdateShape<TShape extends z.ZodRawShape> = {
-  [K in keyof TShape]: UpdateField<TShape[K]>
+export type UpdateShape<SchemaShape extends z.ZodRawShape> = {
+  [Key in keyof SchemaShape]: UpdateField<SchemaShape[Key]>
 }
 
 /**
  * Applies a refinement to a schema: calls the function if it is one, or
  * returns the replacement schema directly.
  */
-function applyRefinement(schema: AnyZodType, refinement: RefineFn): AnyZodType {
+function applyRefinement(
+  schema: AnyZodType,
+  refinement: RefineFunction,
+): AnyZodType {
   return typeof refinement === 'function' ? refinement(schema) : refinement
 }
 
@@ -83,16 +88,18 @@ function applyRefinement(schema: AnyZodType, refinement: RefineFn): AnyZodType {
  * @param schema - The canonical base schema
  * @param refine - Optional per-field replacements or transform functions
  */
-export function createSelectSchema<T extends z.ZodObject<z.ZodRawShape>>(
-  schema: T,
-  refine: Refine<T['shape']> = {},
-): z.ZodObject<T['shape']> {
+export function createSelectSchema<
+  TableSchema extends z.ZodObject<z.ZodRawShape>,
+>(
+  schema: TableSchema,
+  refine: Refine<TableSchema['shape']> = {},
+): z.ZodObject<TableSchema['shape']> {
   const shape: Record<string, AnyZodType> = {}
   for (const [key, fieldType] of Object.entries(schema.shape)) {
-    const refinement = (refine as Record<string, RefineFn>)[key]
+    const refinement = (refine as Record<string, RefineFunction>)[key]
     shape[key] = refinement ? applyRefinement(fieldType, refinement) : fieldType
   }
-  return z.object(shape) as z.ZodObject<T['shape']>
+  return z.object(shape) as z.ZodObject<TableSchema['shape']>
 }
 
 /**
@@ -106,19 +113,21 @@ export function createSelectSchema<T extends z.ZodObject<z.ZodRawShape>>(
  * @param schema - The canonical base schema
  * @param refine - Optional per-field replacements or transform functions
  */
-export function createInsertSchema<T extends z.ZodObject<z.ZodRawShape>>(
-  schema: T,
-  refine: Refine<T['shape']> = {},
-): z.ZodObject<InsertShape<T['shape']>> {
+export function createInsertSchema<
+  TableSchema extends z.ZodObject<z.ZodRawShape>,
+>(
+  schema: TableSchema,
+  refine: Refine<TableSchema['shape']> = {},
+): z.ZodObject<InsertShape<TableSchema['shape']>> {
   const shape: Record<string, AnyZodType> = {}
   for (const [key, fieldType] of Object.entries(schema.shape)) {
     const insertType = toInsertField(fieldType)
-    const refinement = (refine as Record<string, RefineFn>)[key]
+    const refinement = (refine as Record<string, RefineFunction>)[key]
     shape[key] = refinement
       ? applyRefinement(insertType, refinement)
       : insertType
   }
-  return z.object(shape) as z.ZodObject<InsertShape<T['shape']>>
+  return z.object(shape) as z.ZodObject<InsertShape<TableSchema['shape']>>
 }
 
 /**
@@ -140,19 +149,21 @@ export function createInsertSchema<T extends z.ZodObject<z.ZodRawShape>>(
  * @param schema - The canonical base schema
  * @param refine - Optional per-field replacements or transform functions
  */
-export function createUpdateSchema<T extends z.ZodObject<z.ZodRawShape>>(
-  schema: T,
-  refine: Refine<T['shape']> = {},
-): z.ZodObject<UpdateShape<T['shape']>> {
+export function createUpdateSchema<
+  TableSchema extends z.ZodObject<z.ZodRawShape>,
+>(
+  schema: TableSchema,
+  refine: Refine<TableSchema['shape']> = {},
+): z.ZodObject<UpdateShape<TableSchema['shape']>> {
   const shape: Record<string, AnyZodType> = {}
   for (const [key, fieldType] of Object.entries(schema.shape)) {
     const updateType = toUpdateField(fieldType)
-    const refinement = (refine as Record<string, RefineFn>)[key]
+    const refinement = (refine as Record<string, RefineFunction>)[key]
     shape[key] = refinement
       ? applyRefinement(updateType, refinement)
       : updateType
   }
-  return z.object(shape) as z.ZodObject<UpdateShape<T['shape']>>
+  return z.object(shape) as z.ZodObject<UpdateShape<TableSchema['shape']>>
 }
 
 /**

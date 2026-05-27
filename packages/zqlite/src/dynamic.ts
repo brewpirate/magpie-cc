@@ -16,21 +16,21 @@ import type { SqliteAdapter, SqliteStatement } from './types'
  * because the planner can't fold the constant — explicit activation lets
  * the optimizer see a real, prunable clause.
  *
- * `P` is constrained to `z.ZodObject` for the same reason as `defineQuery`:
- * scalar params silently bind every `$param` to NULL at runtime.
+ * `ParamsSchema` is constrained to `z.ZodObject` for the same reason as
+ * `defineQuery`: scalar params silently bind every `$param` to NULL at runtime.
  */
 export interface DefineDynamicQueryOptions<
-  P extends z.ZodObject<z.ZodRawShape>,
-  R extends z.ZodType,
-  WK extends string,
-  OK extends string,
+  ParamsSchema extends z.ZodObject<z.ZodRawShape>,
+  ResultSchema extends z.ZodType,
+  WhereKey extends string,
+  OrderKey extends string,
 > {
   /** The SQLite database connection to prepare statements against. */
   db: SqliteAdapter
   /** Zod schema for query parameters — validated before binding. */
-  params: P
+  params: ParamsSchema
   /** Zod schema for result rows — validated and coerced after fetching. */
-  result: R
+  result: ResultSchema
   /**
    * Base SELECT statement WITHOUT trailing `WHERE` / `ORDER BY`. May contain
    * `FROM`, `JOIN`, `GROUP BY`, etc. — anything that doesn't vary with the
@@ -42,12 +42,12 @@ export interface DefineDynamicQueryOptions<
    * `WHERE` / `AND`) using `$param` placeholders from {@link params}. Active
    * fragments are AND-joined; inactive ones are omitted entirely.
    */
-  where?: Record<WK, string>
+  where?: Record<WhereKey, string>
   /**
    * Named ORDER BY clauses. Each entry is the body of an ORDER BY (e.g.
    * `'total_tokens DESC'`). Only one entry can be active per query.
    */
-  order?: Record<OK, string>
+  order?: Record<OrderKey, string>
 }
 
 /**
@@ -56,23 +56,23 @@ export interface DefineDynamicQueryOptions<
  * statement; subsequent calls hit the cache.
  */
 export interface DynamicQueryHandle<
-  P extends z.ZodObject<z.ZodRawShape>,
-  R extends z.ZodType,
-  WK extends string,
-  OK extends string,
+  ParamsSchema extends z.ZodObject<z.ZodRawShape>,
+  ResultSchema extends z.ZodType,
+  WhereKey extends string,
+  OrderKey extends string,
 > {
   /** Fetches a single row, or `null` if no row matches. */
   one(opts: {
-    params: z.infer<P>
-    where?: readonly WK[]
-    orderBy?: OK
-  }): z.infer<R> | null
+    params: z.infer<ParamsSchema>
+    where?: readonly WhereKey[]
+    orderBy?: OrderKey
+  }): z.infer<ResultSchema> | null
   /** Fetches all matching rows. Returns an empty array if none match. */
   all(opts: {
-    params: z.infer<P>
-    where?: readonly WK[]
-    orderBy?: OK
-  }): z.infer<R>[]
+    params: z.infer<ParamsSchema>
+    where?: readonly WhereKey[]
+    orderBy?: OrderKey
+  }): z.infer<ResultSchema>[]
 }
 
 /**
@@ -110,28 +110,33 @@ function cacheKey(
  * and cached.
  */
 export function defineDynamicQuery<
-  P extends z.ZodObject<z.ZodRawShape>,
-  R extends z.ZodType,
-  WK extends string = never,
-  OK extends string = never,
+  ParamsSchema extends z.ZodObject<z.ZodRawShape>,
+  ResultSchema extends z.ZodType,
+  WhereKey extends string = never,
+  OrderKey extends string = never,
 >(
-  options: DefineDynamicQueryOptions<P, R, WK, OK>,
-): DynamicQueryHandle<P, R, WK, OK> {
+  options: DefineDynamicQueryOptions<
+    ParamsSchema,
+    ResultSchema,
+    WhereKey,
+    OrderKey
+  >,
+): DynamicQueryHandle<ParamsSchema, ResultSchema, WhereKey, OrderKey> {
   const {
     db,
     params: paramSchema,
     result: resultSchema,
     sql: baseSql,
-    where = {} as Record<WK, string>,
-    order = {} as Record<OK, string>,
+    where = {} as Record<WhereKey, string>,
+    order = {} as Record<OrderKey, string>,
   } = options
   const coerceRow = buildRowCoercer(resultSchema)
   const paramPrefix = db.paramPrefix ?? '$'
   const statementCache = new Map<string, SqliteStatement>()
 
   function getStatement(
-    activeWhere: readonly WK[],
-    orderBy: OK | undefined,
+    activeWhere: readonly WhereKey[],
+    orderBy: OrderKey | undefined,
   ): SqliteStatement {
     const signature = cacheKey(activeWhere, orderBy)
     const cached = statementCache.get(signature)
@@ -151,35 +156,35 @@ export function defineDynamicQuery<
     return statement
   }
 
-  function parseResult(row: unknown, rowIndex?: number): z.infer<R> {
+  function parseResult(row: unknown, rowIndex?: number): z.infer<ResultSchema> {
     const coerced = coerceRow(row as Record<string, unknown>)
     try {
-      return resultSchema.parse(coerced) as z.infer<R>
+      return resultSchema.parse(coerced) as z.infer<ResultSchema>
     } catch (cause) {
       throw new QueryValidationError({ sql: baseSql, rowIndex, cause })
     }
   }
 
   function bind(
-    rawParams: z.infer<P>,
+    rawParams: z.infer<ParamsSchema>,
   ): Record<string, ReturnType<typeof serializeRow>[string]> {
     const parsed = paramSchema.parse(rawParams) as Record<string, unknown>
     return prefixParamKeys(serializeRow(parsed), paramPrefix)
   }
 
   type CallOpts = {
-    params: z.infer<P>
-    where?: readonly WK[]
-    orderBy?: OK
+    params: z.infer<ParamsSchema>
+    where?: readonly WhereKey[]
+    orderBy?: OrderKey
   }
 
   return {
-    one: (opts: CallOpts): z.infer<R> | null => {
+    one: (opts: CallOpts): z.infer<ResultSchema> | null => {
       const statement = getStatement(opts.where ?? [], opts.orderBy)
       const row = statement.get(bind(opts.params))
       return row ? parseResult(row) : null
     },
-    all: (opts: CallOpts): z.infer<R>[] => {
+    all: (opts: CallOpts): z.infer<ResultSchema>[] => {
       const statement = getStatement(opts.where ?? [], opts.orderBy)
       const rows = statement.all(bind(opts.params))
       return rows.map((row, rowIndex) => parseResult(row, rowIndex))

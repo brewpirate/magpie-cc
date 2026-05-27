@@ -3,6 +3,11 @@ export type { ConfigureZqliteAdapterOpts } from './configure'
 export { configureZqliteAdapter } from './configure'
 export type { ZodToSqliteDDLOpts } from './ddl'
 export { zodToSqliteDDL } from './ddl'
+export type {
+  DefineDynamicQueryOptions,
+  DynamicQueryHandle,
+} from './dynamic'
+export { defineDynamicQuery } from './dynamic'
 export {
   ColumnTypeMismatchError,
   DuplicateMigrationVersionError,
@@ -24,18 +29,13 @@ export {
 } from './json'
 export type { Migration, MigrationStep } from './migrate'
 export { migrate, migrateAddColumn, migrateDropColumn } from './migrate'
-export type {
-  DefineDynamicQueryOptions,
-  DynamicQueryHandle,
-} from './dynamic'
-export { defineDynamicQuery } from './dynamic'
 export type { DefineQueryOptions, QueryHandle } from './query'
 export { defineQuery } from './query'
 export type {
   InsertField,
   InsertShape,
   Refine,
-  RefineFn,
+  RefineFunction,
   UpdateField,
   UpdateShape,
 } from './schema'

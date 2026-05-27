@@ -9,16 +9,18 @@ import type { SqliteAdapter, SqliteRunResult } from './types'
  * row-result schema because writes do not return rows — they return
  * `{ changes, lastInsertRowid }` instead.
  *
- * `P` is constrained to `z.ZodObject` so params keys map cleanly onto named
- * SQL placeholders. A scalar params schema would bind every `$param` to NULL
- * at runtime — the type bound rules that out at the type level (same rule as
- * `defineQuery`).
+ * `ParamsSchema` is constrained to `z.ZodObject` so params keys map cleanly
+ * onto named SQL placeholders. A scalar params schema would bind every
+ * `$param` to NULL at runtime — the type bound rules that out at the type
+ * level (same rule as `defineQuery`).
  */
-export interface DefineWriteOptions<P extends z.ZodObject<z.ZodRawShape>> {
+export interface DefineWriteOptions<
+  ParamsSchema extends z.ZodObject<z.ZodRawShape>,
+> {
   /** The SQLite database connection to prepare the statement against. */
   db: SqliteAdapter
   /** Zod schema for query parameters — validated before binding. */
-  params: P
+  params: ParamsSchema
   /** The SQL statement. Use `$param` named placeholders matching `params` keys. */
   sql: string
 }
@@ -44,16 +46,16 @@ export type WriteResult = SqliteRunResult
  * belong inside an explicit `execWrite` block; `.runInTransaction` cannot
  * batch siblings.
  */
-export interface WriteHandle<P extends z.ZodObject<z.ZodRawShape>> {
+export interface WriteHandle<ParamsSchema extends z.ZodObject<z.ZodRawShape>> {
   /** Executes the statement and returns the driver-reported result. */
-  run(params: z.infer<P>): WriteResult
+  run(params: z.infer<ParamsSchema>): WriteResult
   /**
    * Wraps a single execution in `BEGIN IMMEDIATE` / `COMMIT` / `ROLLBACK`.
    * On callback throw, attempts rollback; if rollback itself fails, throws
    * `TransactionRollbackError` carrying both the trigger and the rollback
    * failure (same semantics as `execWrite`).
    */
-  runInTransaction(params: z.infer<P>): WriteResult
+  runInTransaction(params: z.infer<ParamsSchema>): WriteResult
 }
 
 /**
@@ -77,22 +79,22 @@ export interface WriteHandle<P extends z.ZodObject<z.ZodRawShape>> {
  * @returns An object with `.run()` and `.runInTransaction()` methods bound to the
  * prepared statement. Pass `db` to this function, not to the methods.
  */
-export function defineWrite<P extends z.ZodObject<z.ZodRawShape>>(
-  options: DefineWriteOptions<P>,
-): WriteHandle<P> {
+export function defineWrite<ParamsSchema extends z.ZodObject<z.ZodRawShape>>(
+  options: DefineWriteOptions<ParamsSchema>,
+): WriteHandle<ParamsSchema> {
   const { db, params: paramSchema, sql } = options
   const statement = db.prepare(sql)
   const paramPrefix = db.paramPrefix ?? '$'
 
-  function executeRun(params: z.infer<P>): WriteResult {
+  function executeRun(params: z.infer<ParamsSchema>): WriteResult {
     const parsed = paramSchema.parse(params) as Record<string, unknown>
     const serialized = prefixParamKeys(serializeRow(parsed), paramPrefix)
     return statement.run(serialized)
   }
 
   return {
-    run: (params: z.infer<P>): WriteResult => executeRun(params),
-    runInTransaction: (params: z.infer<P>): WriteResult =>
+    run: (params: z.infer<ParamsSchema>): WriteResult => executeRun(params),
+    runInTransaction: (params: z.infer<ParamsSchema>): WriteResult =>
       execWrite(db, () => executeRun(params)),
   }
 }
