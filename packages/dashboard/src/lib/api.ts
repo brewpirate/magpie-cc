@@ -21,6 +21,19 @@ import {
   LiveSessionsResponseSchema,
   McpServersResponseSchema,
   McpToolsResponseSchema,
+  ProjectCacheResponseSchema,
+  ProjectDetailSchema,
+  ProjectListResponseSchema,
+  ProjectMemoryAuditSchema,
+  ProjectMemoryDetailSchema,
+  ProjectMemoryListResponseSchema,
+  ProjectModelsResponseSchema,
+  ProjectSessionsResponseSchema,
+  ProjectSubagentsResponseSchema,
+  ProjectTimelineResponseSchema,
+  ProjectTokenTrendResponseSchema,
+  ProjectToolErrorsResponseSchema,
+  ProjectToolsResponseSchema,
   SessionDetailResponseSchema,
   SessionOutcomesResponseSchema,
   SessionsResponseSchema,
@@ -894,27 +907,35 @@ export const api = {
 
   // Projects
   projects: (range = '7d', sort = 'recent'): Promise<ProjectListResponse> =>
-    apiFetch<ProjectListResponse>(`/api/projects?range=${range}&sort=${sort}`),
+    apiFetch<ProjectListResponse>(`/api/projects?range=${range}&sort=${sort}`, {
+      schema: ProjectListResponseSchema,
+    }),
   projectDetail: (hash: string, range = '7d'): Promise<ProjectDetail> =>
-    apiFetch<ProjectDetail>(`/api/projects/${hash}?range=${range}`),
+    apiFetch<ProjectDetail>(`/api/projects/${hash}?range=${range}`, {
+      schema: ProjectDetailSchema,
+    }),
   projectTimeline: (
     hash: string,
     range = '7d',
   ): Promise<ProjectTimelineResponse> =>
     apiFetch<ProjectTimelineResponse>(
       `/api/projects/${hash}/timeline?range=${range}`,
+      { schema: ProjectTimelineResponseSchema },
     ),
   projectTools: (hash: string, range = '7d'): Promise<ProjectToolsResponse> =>
     apiFetch<ProjectToolsResponse>(
       `/api/projects/${hash}/tools?range=${range}`,
+      { schema: ProjectToolsResponseSchema },
     ),
   projectModels: (hash: string, range = '7d'): Promise<ProjectModelsResponse> =>
     apiFetch<ProjectModelsResponse>(
       `/api/projects/${hash}/models?range=${range}`,
+      { schema: ProjectModelsResponseSchema },
     ),
   projectCache: (hash: string, range = '7d'): Promise<ProjectCacheResponse> =>
     apiFetch<ProjectCacheResponse>(
       `/api/projects/${hash}/cache?range=${range}`,
+      { schema: ProjectCacheResponseSchema },
     ),
   projectSessions: (
     hash: string,
@@ -923,6 +944,7 @@ export const api = {
   ): Promise<ProjectSessionsResponse> =>
     apiFetch<ProjectSessionsResponse>(
       `/api/projects/${hash}/sessions?page=${page}&range=${range}`,
+      { schema: ProjectSessionsResponseSchema },
     ),
   projectTokenTrend: (
     hash: string,
@@ -930,6 +952,7 @@ export const api = {
   ): Promise<ProjectTokenTrendResponse> =>
     apiFetch<ProjectTokenTrendResponse>(
       `/api/projects/${hash}/token-trend?range=${range}`,
+      { schema: ProjectTokenTrendResponseSchema },
     ),
   projectToolErrors: (
     hash: string,
@@ -937,6 +960,7 @@ export const api = {
   ): Promise<ProjectToolErrorsResponse> =>
     apiFetch<ProjectToolErrorsResponse>(
       `/api/projects/${hash}/tool-errors?range=${range}`,
+      { schema: ProjectToolErrorsResponseSchema },
     ),
   projectSubagents: (
     hash: string,
@@ -944,14 +968,19 @@ export const api = {
   ): Promise<ProjectSubagentsResponse> =>
     apiFetch<ProjectSubagentsResponse>(
       `/api/projects/${hash}/subagents?range=${range}`,
+      { schema: ProjectSubagentsResponseSchema },
     ),
   projectMemoryList: (hash: string): Promise<ProjectMemoryListResponse> =>
-    apiFetch<ProjectMemoryListResponse>(`/api/projects/${hash}/memory`),
+    apiFetch<ProjectMemoryListResponse>(`/api/projects/${hash}/memory`, {
+      schema: ProjectMemoryListResponseSchema,
+    }),
   projectMemoryDetail: (
     hash: string,
     filename: string,
   ): Promise<ProjectMemoryDetail> =>
-    apiFetch<ProjectMemoryDetail>(`/api/projects/${hash}/memory/${filename}`),
+    apiFetch<ProjectMemoryDetail>(`/api/projects/${hash}/memory/${filename}`, {
+      schema: ProjectMemoryDetailSchema,
+    }),
   projectMemoryCreate: (
     hash: string,
     body: { name: string; description: string; type: string; body: string },
@@ -1007,7 +1036,9 @@ export const api = {
       { init: { method: 'POST' } },
     ),
   projectMemoryAudit: (hash: string): Promise<ProjectMemoryAudit> =>
-    apiFetch<ProjectMemoryAudit>(`/api/projects/${hash}/memory/audit`),
+    apiFetch<ProjectMemoryAudit>(`/api/projects/${hash}/memory/audit`, {
+      schema: ProjectMemoryAuditSchema,
+    }),
   projectMemoryAuditFix: (hash: string): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/audit/fix`, {
       init: { method: 'POST' },

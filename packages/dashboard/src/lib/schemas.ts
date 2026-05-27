@@ -1,8 +1,4 @@
-import {
-  type RangePreset,
-  SessionSchema,
-  SignalLabelJudgmentSchema,
-} from '@helios/core'
+import { type RangePreset, SignalLabelJudgmentSchema } from '@helios/core'
 
 export {
   type SignalLabelJudgment,
@@ -637,192 +633,58 @@ export {
 } from '@helios/core'
 
 // ---- Projects ----
+// All project response/row schemas live in `@helios/core/schemas/projects.ts`
+// alongside the server-internal query-row schemas, so both sides reference
+// the same API contract. Re-exported here for dashboard import ergonomics.
 
-export const ProjectListItemSchema = z.object({
-  hash: z.string(),
-  display_cwd: z.string(),
-  raw_cwd: z.string().nullable(),
-  session_count: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number(),
-  error_count: z.number(),
-  last_active_at: z.iso.datetime().nullable(),
-  is_active: z.boolean(),
-})
-export type ProjectListItem = z.infer<typeof ProjectListItemSchema>
-
-export const ProjectListResponseSchema = z.object({
-  projects: z.array(ProjectListItemSchema),
-})
-export type ProjectListResponse = z.infer<typeof ProjectListResponseSchema>
-
-export const ProjectDetailSchema = z.object({
-  hash: z.string(),
-  display_cwd: z.string(),
-  raw_cwd: z.string().nullable(),
-  session_count: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number(),
-  error_count: z.number(),
-  last_active_at: z.iso.datetime().nullable(),
-  p95_tool_ms: z.number().nullable(),
-})
-export type ProjectDetail = z.infer<typeof ProjectDetailSchema>
-
-export const ProjectTimelineDaySchema = z.object({
-  date: z.string(),
-  errored: z.number(),
-  rate_limited: z.number(),
-  truncated: z.number(),
-  unfinished: z.number(),
-  ok: z.number(),
-  total: z.number(),
-})
-export type ProjectTimelineDay = z.infer<typeof ProjectTimelineDaySchema>
-
-export const ProjectTimelineResponseSchema = z.object({
-  daily: z.array(ProjectTimelineDaySchema),
-})
-export type ProjectTimelineResponse = z.infer<
-  typeof ProjectTimelineResponseSchema
->
-
-export const ProjectToolRowSchema = z.object({
-  tool_name: z.string(),
-  call_count: z.number(),
-  p95_ms: z.number().nullable(),
-  error_rate: z.number(),
-})
-export type ProjectToolRow = z.infer<typeof ProjectToolRowSchema>
-
-export const ProjectToolsResponseSchema = z.object({
-  tools: z.array(ProjectToolRowSchema),
-})
-export type ProjectToolsResponse = z.infer<typeof ProjectToolsResponseSchema>
-
-export const ProjectModelRowSchema = z.object({
-  model: z.string(),
-  session_count: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number(),
-})
-export type ProjectModelRow = z.infer<typeof ProjectModelRowSchema>
-
-export const ProjectModelsResponseSchema = z.object({
-  models: z.array(ProjectModelRowSchema),
-})
-export type ProjectModelsResponse = z.infer<typeof ProjectModelsResponseSchema>
-
-export const ProjectCacheDaySchema = z.object({
-  date: z.string(),
-  hit_rate: z.number(),
-  cache_read: z.number(),
-  total_input: z.number(),
-})
-export type ProjectCacheDay = z.infer<typeof ProjectCacheDaySchema>
-
-export const ProjectCacheResponseSchema = z.object({
-  daily: z.array(ProjectCacheDaySchema),
-  overall_hit_rate: z.number(),
-})
-export type ProjectCacheResponse = z.infer<typeof ProjectCacheResponseSchema>
-
-export const ProjectSessionsResponseSchema = z.object({
-  total: z.number(),
-  page: z.number(),
-  limit: z.number(),
-  sessions: z.array(SessionSchema),
-})
-export type ProjectSessionsResponse = z.infer<
-  typeof ProjectSessionsResponseSchema
->
-
-export const ProjectTokenTrendDaySchema = z.object({
-  day: z.string(),
-  session_count: z.number(),
-  avg_tokens: z.number(),
-  max_tokens: z.number(),
-})
-export type ProjectTokenTrendDay = z.infer<typeof ProjectTokenTrendDaySchema>
-
-export const ProjectTokenTrendResponseSchema = z.object({
-  daily: z.array(ProjectTokenTrendDaySchema),
-  overall: z.object({
-    avg_tokens: z.number(),
-    max_tokens: z.number(),
-  }),
-})
-export type ProjectTokenTrendResponse = z.infer<
-  typeof ProjectTokenTrendResponseSchema
->
-
-export const ProjectToolErrorRowSchema = z.object({
-  tool_name: z.string(),
-  total_calls: z.number(),
-  error_count: z.number(),
-  error_rate: z.number(),
-})
-export type ProjectToolErrorRow = z.infer<typeof ProjectToolErrorRowSchema>
-
-export const ProjectToolErrorsResponseSchema = z.object({
-  tools: z.array(ProjectToolErrorRowSchema),
-})
-export type ProjectToolErrorsResponse = z.infer<
-  typeof ProjectToolErrorsResponseSchema
->
-
-export const ProjectSubagentTypeRowSchema = z.object({
-  agent_type: z.string(),
-  count: z.number(),
-  avg_tokens: z.number(),
-  total_tokens: z.number(),
-})
-export type ProjectSubagentTypeRow = z.infer<
-  typeof ProjectSubagentTypeRowSchema
->
-
-export const ProjectSubagentsResponseSchema = z.object({
-  by_type: z.array(ProjectSubagentTypeRowSchema),
-  total_count: z.number(),
-  total_tokens: z.number(),
-})
-export type ProjectSubagentsResponse = z.infer<
-  typeof ProjectSubagentsResponseSchema
->
-
-export const ProjectMemoryItemSchema = z.object({
-  filename: z.string(),
-  name: z.string(),
-  description: z.string(),
-  type: z.string(),
-  enabled: z.boolean(),
-})
-export type ProjectMemoryItem = z.infer<typeof ProjectMemoryItemSchema>
-
-/**
- * Detail-view extension of `ProjectMemoryItemSchema` — adds the full
- * markdown `body`. Lighter list-view schemas omit the body to keep
- * the index page payload small; this schema is parsed only on
- * detail-fetch paths.
- */
-export const ProjectMemoryDetailSchema = ProjectMemoryItemSchema.extend({
-  body: z.string(),
-})
-export type ProjectMemoryDetail = z.infer<typeof ProjectMemoryDetailSchema>
-
-export const ProjectMemoryListResponseSchema = z.object({
-  items: z.array(ProjectMemoryItemSchema),
-})
-export type ProjectMemoryListResponse = z.infer<
-  typeof ProjectMemoryListResponseSchema
->
-
-export const ProjectMemoryAuditSchema = z.object({
-  missing: z.array(z.string()),
-  extra: z.array(z.string()),
-  ok: z.boolean(),
-})
-export type ProjectMemoryAudit = z.infer<typeof ProjectMemoryAuditSchema>
+export type {
+  ProjectCacheDay,
+  ProjectCacheResponse,
+  ProjectDetail,
+  ProjectListItem,
+  ProjectListResponse,
+  ProjectMemoryAudit,
+  ProjectMemoryDetail,
+  ProjectMemoryItem,
+  ProjectMemoryListResponse,
+  ProjectModelRow,
+  ProjectModelsResponse,
+  ProjectSessionsResponse,
+  ProjectSubagentTypeRow,
+  ProjectSubagentsResponse,
+  ProjectTimelineDay,
+  ProjectTimelineResponse,
+  ProjectTokenTrendDay,
+  ProjectTokenTrendResponse,
+  ProjectToolErrorRow,
+  ProjectToolErrorsResponse,
+  ProjectToolRow,
+  ProjectToolsResponse,
+} from '@helios/core'
+export {
+  ProjectCacheDaySchema,
+  ProjectCacheResponseSchema,
+  ProjectDetailSchema,
+  ProjectListItemSchema,
+  ProjectListResponseSchema,
+  ProjectMemoryAuditSchema,
+  ProjectMemoryDetailSchema,
+  ProjectMemoryItemSchema,
+  ProjectMemoryListResponseSchema,
+  ProjectModelRowSchema,
+  ProjectModelsResponseSchema,
+  ProjectSessionsResponseSchema,
+  ProjectSubagentTypeRowSchema,
+  ProjectSubagentsResponseSchema,
+  ProjectTimelineDaySchema,
+  ProjectTimelineResponseSchema,
+  ProjectTokenTrendDaySchema,
+  ProjectTokenTrendResponseSchema,
+  ProjectToolErrorRowSchema,
+  ProjectToolErrorsResponseSchema,
+  ProjectToolRowSchema,
+  ProjectToolsResponseSchema,
+} from '@helios/core'
 
 export const LoggingConfigSchema = z.object({
   debugEnabled: z.boolean(),
