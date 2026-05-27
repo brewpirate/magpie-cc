@@ -8,6 +8,9 @@ import type {
 import {
   CacheRegressionResponseSchema,
   CacheResponseSchema,
+  CompactionCliffResponseSchema,
+  CostByOutcomeResponseSchema,
+  DecisionLatencyResponseSchema,
   EditMissesResponseSchema,
   SessionDetailResponseSchema,
   SessionOutcomesResponseSchema,
@@ -20,6 +23,8 @@ import {
   TokensSessionsResponseSchema,
   TokensSummaryResponseSchema,
   TokensTimelineResponseSchema,
+  TokenUsageResponseSchema,
+  ToolSequencesResponseSchema,
 } from '@helios/core'
 import type { ZodType } from 'zod'
 import {
@@ -463,7 +468,9 @@ export const api = {
     ),
 
   tokenUsage: (range: string): Promise<TokenUsageResponse> =>
-    apiFetch<TokenUsageResponse>(`/api/usage/tokens?range=${range}`),
+    apiFetch<TokenUsageResponse>(`/api/usage/tokens?range=${range}`, {
+      schema: TokenUsageResponseSchema,
+    }),
   cacheEfficiency: (range: string): Promise<CacheResponse> =>
     apiFetch<CacheResponse>(`/api/usage/cache?range=${range}`, {
       schema: CacheResponseSchema,
@@ -525,7 +532,9 @@ export const api = {
     }),
 
   toolSequences: (range: string): Promise<ToolSequencesResponse> =>
-    apiFetch<ToolSequencesResponse>(`/api/tools/sequences?range=${range}`),
+    apiFetch<ToolSequencesResponse>(`/api/tools/sequences?range=${range}`, {
+      schema: ToolSequencesResponseSchema,
+    }),
   cacheRegression: (): Promise<CacheRegressionResponse> =>
     apiFetch<CacheRegressionResponse>('/api/usage/cache/regression', {
       schema: CacheRegressionResponseSchema,
@@ -533,12 +542,16 @@ export const api = {
   costByOutcome: (range: string): Promise<CostByOutcomeResponse> =>
     apiFetch<CostByOutcomeResponse>(
       `/api/sessions/cost-by-outcome?range=${range}`,
+      { schema: CostByOutcomeResponseSchema },
     ),
   decisionLatency: (range: string): Promise<DecisionLatencyResponse> =>
-    apiFetch<DecisionLatencyResponse>(`/api/decisions/latency?range=${range}`),
+    apiFetch<DecisionLatencyResponse>(`/api/decisions/latency?range=${range}`, {
+      schema: DecisionLatencyResponseSchema,
+    }),
   compactionCliff: (range: string): Promise<CompactionCliffResponse> =>
     apiFetch<CompactionCliffResponse>(
       `/api/sessions/compaction-cliff?range=${range}`,
+      { schema: CompactionCliffResponseSchema },
     ),
   editMisses: (range: string): Promise<EditMissesResponse> =>
     apiFetch<EditMissesResponse>(`/api/tools/edit-misses?range=${range}`, {
