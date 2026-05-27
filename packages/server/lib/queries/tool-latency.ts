@@ -1,15 +1,7 @@
+import { DurationRowSchema, ToolAggregateRowSchema } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { type Range, rangeCutoffFor } from '../daybucket'
-
-const ToolAggregateRowSchema = z.object({
-  tool_name: z.string(),
-  call_count: z.number().int(),
-  max_ms: z.number().nullable(),
-  error_count: z.number().int(),
-})
-
-const DurationRowSchema = z.object({ duration_ms: z.number() })
 
 const P50 = 0.5
 const P95 = 0.95

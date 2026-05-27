@@ -71,6 +71,21 @@ export {
   ToolSeqRowSchema,
   ToolSequencesResponseSchema,
 } from './schemas/observability'
+// Schemas — projects route + tool-latency query rows
+export {
+  CacheDayRowSchema,
+  DailyOutcomeRowSchema,
+  DurationRowSchema,
+  KpiRowSchema,
+  ModelRowSchema,
+  ProjectCwdRowSchema,
+  ProjectListRowSchema,
+  SubagentTypeRowSchema,
+  TokenTrendRowSchema,
+  ToolAggregateRowSchema,
+  ToolDurationRowSchema,
+  ToolErrorRowSchema,
+} from './schemas/projects'
 export type {
   ForkedFrom,
   LiveSession,
