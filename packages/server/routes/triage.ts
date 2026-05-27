@@ -2,6 +2,8 @@ import {
   computeStruggleScore,
   ErrorSchema,
   nowIso,
+  type RangePreset,
+  RangePresetSchema,
   type SignalLabelJudgment,
   SignalLabelJudgmentSchema,
   SignalLabelRowInsertSchema,
@@ -64,10 +66,7 @@ const getTriageSessions = createRoute({
   summary: 'Sessions ranked by struggle score',
   request: {
     query: z.object({
-      range: z
-        .enum(['today', '24h', '7d', '30d', 'all'])
-        .optional()
-        .default('7d'),
+      range: RangePresetSchema.optional().default('7d'),
       limit: z.coerce
         .number()
         .min(1)
@@ -276,7 +275,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
   const SESSION_LIST_COLUMNS = 'session_id, cwd, started_at, ended_at'
 
   const findRecentSessionsByRange: Record<
-    'today' | '24h' | '7d' | '30d' | 'all',
+    RangePreset,
     ReturnType<
       typeof defineQuery<
         typeof SessionListParamsSchema,

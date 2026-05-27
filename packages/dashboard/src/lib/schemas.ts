@@ -1,4 +1,5 @@
 import {
+  type RangePreset,
   SessionBranchSchema,
   SessionForkInfoSchema,
   SessionGitBranchSchema,
@@ -14,6 +15,23 @@ export {
 } from '@helios/core'
 
 import { z } from 'zod'
+
+/**
+ * Re-exported from `@helios/core` so dashboard components import the range
+ * vocabulary from the schema hub alongside the rest of their types. The
+ * canonical list is {@link RangePreset} in core.
+ */
+export type { RangePreset }
+
+/**
+ * The standard dashboard range-selector vocabulary: the full core
+ * {@link RangePreset} universe minus `'all'` (the unbounded option only a few
+ * history-oriented tiles offer). Most range pickers accept exactly this set;
+ * deriving it from the core type means a change to the preset vocabulary
+ * propagates here instead of drifting across ~26 component-local unions, which
+ * is exactly how `'24h'` and `'all'` previously fell out of sync with core.
+ */
+export type StandardRange = Exclude<RangePreset, 'all'>
 
 export type {
   AttentionIssue,

@@ -6,6 +6,7 @@ import {
   CostByOutcomeResponseSchema,
   DecisionLatencyResponseSchema,
   EditMissesResponseSchema,
+  RangePresetSchema,
   TokenUsageResponseSchema,
   ToolLatencySchema,
   ToolSequencesResponseSchema,
@@ -30,8 +31,11 @@ import {
   TOOLSEQ_LOW_SAMPLE_THRESHOLD,
 } from '../lib/queries/tool-sequences'
 
+// These routes feed `parseRange`, which handles the bounded presets only —
+// so the accepted set is the core vocabulary minus `'all'`, derived via
+// `.exclude` rather than re-listing the literals.
 const RangeQuerySchema = z.object({
-  range: z.enum(['today', '24h', '7d', '30d']).optional().default('7d'),
+  range: RangePresetSchema.exclude(['all']).optional().default('7d'),
 })
 
 const getTokens = createRoute({

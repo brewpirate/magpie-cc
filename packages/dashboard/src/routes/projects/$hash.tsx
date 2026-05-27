@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import type { RangePreset } from '@/lib/schemas'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useState } from 'react'
@@ -18,7 +19,7 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import { lastProjectHash, projectMemoryOpen } from '@/lib/storage-keys'
 
-type ProjectRange = 'today' | '24h' | '7d' | '30d' | 'all'
+type ProjectRange = RangePreset
 type SortKey = 'recent' | 'tokens' | 'cost' | 'errors' | 'sessions'
 
 const VALID_RANGES: ProjectRange[] = ['today', '24h', '7d', '30d', 'all']

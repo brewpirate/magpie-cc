@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router'
+import type { RangePreset } from '@/lib/schemas'
 import type React from 'react'
 import { useSessions } from '@/hooks/useQueries'
 import { fmtCost, fmtTokens, splitCwd } from '@/lib/format'
@@ -6,7 +7,7 @@ import { fmtCost, fmtTokens, splitCwd } from '@/lib/format'
 /** Props for the "highest-tokens session" tile on the main dashboard. */
 export interface HighestTokensTileProps {
   /** Range filter — passed through to the underlying sessions query. */
-  range?: '7d' | '30d' | 'all'
+  range?: Extract<RangePreset, '7d' | '30d' | 'all'>
 }
 
 /**

@@ -1,4 +1,5 @@
 import type React from 'react'
+import type { StandardRange } from '@/lib/schemas'
 import { Bar, BarChart, XAxis } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import {
@@ -16,7 +17,7 @@ import { OUTCOME_CHART_CONFIG } from '@/lib/chartConfigs'
 export function ChartsStrip({
   range,
 }: {
-  range: 'today' | '24h' | '7d' | '30d'
+  range: StandardRange
 }): React.ReactElement {
   const { data, isLoading } = useSessionOutcomes(range)
 

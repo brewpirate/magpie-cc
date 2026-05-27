@@ -3,9 +3,9 @@ import { Line, LineChart, ResponsiveContainer } from 'recharts'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useProductivity } from '@/hooks/useQueries'
-import type { ProductivityDailyRow } from '@/lib/schemas'
+import type { StandardRange, ProductivityDailyRow } from '@/lib/schemas'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 
 type MetricKey =
   | 'claude_code.commit.count'

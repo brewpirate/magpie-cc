@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import type { StandardRange } from '@/lib/schemas'
 import type React from 'react'
 import { useEffect } from 'react'
 import { ChartsStrip } from '@/components/panels/activity/ChartsStrip'
@@ -11,7 +12,7 @@ import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 type Tab = 'session' | 'tools' | 'otel'
 
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']

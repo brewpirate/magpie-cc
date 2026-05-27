@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { join, sep as pathSeparator, resolve } from 'node:path'
+import { RANGE_PRESETS } from '@helios/core'
 import {
   ensureDir,
   exists,
@@ -159,10 +160,11 @@ function percentile(
   return sortedValues[index] ?? null
 }
 
-// Projects page supports the standard Range presets plus 'all' (no date filter).
+// Projects page supports the standard Range presets plus 'all' (no date
+// filter). `Range | 'all'` is structurally the full core RangePreset union;
+// validation reuses the core RANGE_PRESETS list directly.
 type ProjectRange = Range | 'all'
 
-const PROJECT_RANGE_VALUES = ['today', '24h', '7d', '30d', 'all'] as const
 const SORT_VALUES = ['recent', 'tokens', 'cost', 'errors', 'sessions'] as const
 type SortKey = (typeof SORT_VALUES)[number]
 
@@ -191,8 +193,7 @@ function projectRangeCutoffFor(range: ProjectRange): RangeCutoff {
  * Falls back to `'7d'` for unrecognised values.
  */
 function parseProjectRange(raw: unknown): ProjectRange {
-  if (PROJECT_RANGE_VALUES.includes(raw as ProjectRange))
-    return raw as ProjectRange
+  if (RANGE_PRESETS.includes(raw as ProjectRange)) return raw as ProjectRange
   return '7d'
 }
 

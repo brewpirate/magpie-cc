@@ -1,4 +1,5 @@
 import type React from 'react'
+import type { RangePreset } from '@/lib/schemas'
 import { Link } from '@tanstack/react-router'
 import { useTokensSessions } from '@/hooks/useQueries'
 import type { TokensSessionRow } from '@/lib/api'
@@ -24,7 +25,7 @@ function cleanRunScore(session: TokensSessionRow): number {
 
 /** Props for the "clean-run streak" tile on the main dashboard. */
 export interface CleanRunTileProps {
-  range?: '7d' | '30d'
+  range?: Extract<RangePreset, '7d' | '30d'>
 }
 
 /**

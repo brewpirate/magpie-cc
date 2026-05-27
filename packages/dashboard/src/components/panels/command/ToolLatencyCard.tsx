@@ -6,10 +6,10 @@ import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useToolLatency } from '@/hooks/useQueries'
 import { fmtDuration, shortenToolName } from '@/lib/format'
-import type { ToolLatency } from '@/lib/schemas'
+import type { StandardRange, ToolLatency } from '@/lib/schemas'
 import { errorRateTone, latencyTone } from '@/lib/tone'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 
 type SortKey =
   | 'tool_name'

@@ -9,11 +9,19 @@ export {
 export type {
   ApiError,
   OkResponse,
+  RangePreset,
   RangeQueryInput,
   UuidParamInput,
 } from './schemas/common'
 // Schemas — common API primitives
-export { ErrorSchema, OkSchema, RangeQuery, UuidParam } from './schemas/common'
+export {
+  ErrorSchema,
+  OkSchema,
+  RANGE_PRESETS,
+  RangePresetSchema,
+  RangeQuery,
+  UuidParam,
+} from './schemas/common'
 export type { McpServer, McpTool } from './schemas/mcp'
 // Schemas — MCP
 export { McpServerSchema, McpToolSchema } from './schemas/mcp'

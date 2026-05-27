@@ -1,4 +1,5 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
+import type { StandardRange } from '@/lib/schemas'
 import type React from 'react'
 import { useEffect } from 'react'
 import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
@@ -18,7 +19,7 @@ import type { TokensQuery } from '@/lib/api'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
 interface TokensPageSearch {
-  range?: 'today' | '24h' | '7d' | '30d'
+  range?: StandardRange
   from?: string
   to?: string
   cwd?: string

@@ -4,10 +4,14 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useEditDecisions, useEditMisses } from '@/hooks/useQueries'
-import type { EditDecisionsByToolRow, EditMissesResponse } from '@/lib/schemas'
+import type {
+  StandardRange,
+  EditDecisionsByToolRow,
+  EditMissesResponse,
+} from '@/lib/schemas'
 import { acceptRateTone, errorRateTone } from '@/lib/tone'
 
-type Range = 'today' | '24h' | '7d' | '30d'
+type Range = StandardRange
 
 const RANGE_DAYS: Record<Range, number> = {
   today: 1,

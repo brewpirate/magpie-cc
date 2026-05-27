@@ -1,4 +1,5 @@
 import type React from 'react'
+import type { RangePreset } from '@/lib/schemas'
 import { Link } from '@tanstack/react-router'
 import { useSessions } from '@/hooks/useQueries'
 import {
@@ -17,7 +18,7 @@ const MIN_ACTIVITY_TOKENS_PER_HOUR = 500
 /** Props for the "longest active session" tile on the main dashboard. Filters out walked-away sessions via {@link MIN_ACTIVITY_TOKENS_PER_HOUR}. */
 export interface LongestSessionTileProps {
   /** Range filter — passed through to the underlying sessions query. */
-  range?: '7d' | '30d' | 'all'
+  range?: Extract<RangePreset, '7d' | '30d' | 'all'>
 }
 
 /**
