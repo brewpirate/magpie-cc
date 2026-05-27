@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 
 /**
@@ -19,16 +19,14 @@ export function runRetention(db: SqliteAdapter): {
   otelDeleted: number
   toolCallsDeleted: number
 } {
-  const deleteOldOtelEvents = defineQuery({
+  const deleteOldOtelEvents = defineWrite({
     db,
     params: z.object({ days: z.number().int() }),
-    result: z.object({}),
     sql: "DELETE FROM otel_events WHERE received_at < datetime('now', '-' || $days || ' days')",
   })
-  const deleteOldToolCalls = defineQuery({
+  const deleteOldToolCalls = defineWrite({
     db,
     params: z.object({ days: z.number().int() }),
-    result: z.object({}),
     sql: "DELETE FROM tool_calls WHERE ts < datetime('now', '-' || $days || ' days')",
   })
   const probeLastChanges = defineQuery({

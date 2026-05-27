@@ -1,6 +1,6 @@
 import { nowIso } from '@helios/core'
 import { z } from 'zod'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 
 const DEFAULT_DURATION_MINUTES = 60
 
@@ -15,14 +15,13 @@ export function createTotpSession(
   db: SqliteAdapter,
   durationMinutes: number = DEFAULT_DURATION_MINUTES,
 ): { token: string; expiresAt: string } {
-  const insertTotpSession = defineQuery({
+  const insertTotpSession = defineWrite({
     db,
     params: z.object({
       token: z.string(),
       created_at: z.iso.datetime(),
       expires_at: z.iso.datetime(),
     }),
-    result: z.object({}),
     sql: 'INSERT INTO totp_sessions (token, created_at, expires_at) VALUES ($token, $created_at, $expires_at)',
   })
 
@@ -31,12 +30,10 @@ export function createTotpSession(
   const expiresAt = new Date(
     Date.now() + durationMinutes * 60 * 1000,
   ).toISOString()
-  execWrite(db, () => {
-    insertTotpSession.run({
-      token,
-      created_at: createdAt,
-      expires_at: expiresAt,
-    })
+  insertTotpSession.runInTransaction({
+    token,
+    created_at: createdAt,
+    expires_at: expiresAt,
   })
   return { token, expiresAt }
 }
@@ -65,13 +62,10 @@ export function validateTotpSession(db: SqliteAdapter, token: string): boolean {
  * Removes all expired session tokens. Safe to run periodically.
  */
 export function cleanExpiredTotpSessions(db: SqliteAdapter): void {
-  const deleteExpiredSessions = defineQuery({
+  const deleteExpiredSessions = defineWrite({
     db,
     params: z.object({ now_iso: z.iso.datetime() }),
-    result: z.object({}),
     sql: 'DELETE FROM totp_sessions WHERE expires_at <= $now_iso',
   })
-  execWrite(db, () => {
-    deleteExpiredSessions.run({ now_iso: nowIso() })
-  })
+  deleteExpiredSessions.runInTransaction({ now_iso: nowIso() })
 }

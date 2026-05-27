@@ -3,6 +3,11 @@ export type { ConfigureZqliteAdapterOpts } from './configure'
 export { configureZqliteAdapter } from './configure'
 export type { ZodToSqliteDDLOpts } from './ddl'
 export { zodToSqliteDDL } from './ddl'
+export type {
+  DefineDynamicQueryOptions,
+  DynamicQueryHandle,
+} from './dynamic'
+export { defineDynamicQuery } from './dynamic'
 export {
   ColumnTypeMismatchError,
   DuplicateMigrationVersionError,
@@ -30,7 +35,7 @@ export type {
   InsertField,
   InsertShape,
   Refine,
-  RefineFn,
+  RefineFunction,
   UpdateField,
   UpdateShape,
 } from './schema'
@@ -42,4 +47,10 @@ export {
 
 export { execWrite } from './transaction'
 
-export type { SqliteAdapter, SqliteStatement } from './types'
+export type { SqliteAdapter, SqliteRunResult, SqliteStatement } from './types'
+export type {
+  DefineWriteOptions,
+  WriteHandle,
+  WriteResult,
+} from './write'
+export { defineWrite } from './write'

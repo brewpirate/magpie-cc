@@ -16,7 +16,7 @@ import {
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import { getLiveSessionState, getLiveSessions } from '../lib/live_sessions'
 import {
@@ -977,14 +977,13 @@ export function sessionsRouter(
   // Issue #155 — placeholder provisioning. `ON CONFLICT DO NOTHING` makes
   // the route idempotent: a second POST for the same UUID is a no-op write
   // followed by a normal post-insert read.
-  const insertSessionPlaceholder = defineQuery({
+  const insertSessionPlaceholder = defineWrite({
     db,
     params: z.object({
       session_id: z.string(),
       cwd: z.string(),
       synced_at: z.iso.datetime(),
     }),
-    result: z.object({}),
     sql: `INSERT INTO sessions (
             session_id, source, cwd, synced_at,
             total_tokens, effective_tokens,
@@ -996,21 +995,19 @@ export function sessionsRouter(
 
   // Issue #113 — clearing the user title deletes the override row rather
   // than storing an explicit NULL, matching the read-side COALESCE.
-  const deleteSessionOverride = defineQuery({
+  const deleteSessionOverride = defineWrite({
     db,
     params: z.object({ session_id: z.string() }),
-    result: z.object({}),
     sql: 'DELETE FROM ops_session_overrides WHERE session_id = $session_id',
   })
 
-  const upsertSessionOverride = defineQuery({
+  const upsertSessionOverride = defineWrite({
     db,
     params: z.object({
       session_id: z.string(),
       user_title: z.string(),
       updated_at: z.iso.datetime(),
     }),
-    result: z.object({}),
     sql: `INSERT INTO ops_session_overrides (session_id, user_title, updated_at)
           VALUES ($session_id, $user_title, $updated_at)
           ON CONFLICT(session_id) DO UPDATE SET
@@ -1020,23 +1017,21 @@ export function sessionsRouter(
 
   // Idempotent — the composite PK silently absorbs the duplicate; no need
   // to test-then-insert.
-  const attachSessionTag = defineQuery({
+  const attachSessionTag = defineWrite({
     db,
     params: z.object({
       session_id: z.string(),
       tag_id: z.string(),
       created_at: z.iso.datetime(),
     }),
-    result: z.object({}),
     sql: `INSERT INTO ops_session_tags (session_id, tag_id, created_at)
           VALUES ($session_id, $tag_id, $created_at)
           ON CONFLICT(session_id, tag_id) DO NOTHING`,
   })
 
-  const detachSessionTag = defineQuery({
+  const detachSessionTag = defineWrite({
     db,
     params: z.object({ session_id: z.string(), tag_id: z.string() }),
-    result: z.object({}),
     sql: 'DELETE FROM ops_session_tags WHERE session_id = $session_id AND tag_id = $tag_id',
   })
 
@@ -1604,12 +1599,10 @@ export function sessionsRouter(
     const { cwd } = context.req.valid('json')
 
     const syncedAt = nowIso()
-    execWrite(db, () => {
-      insertSessionPlaceholder.run({
-        session_id: id,
-        cwd,
-        synced_at: syncedAt,
-      })
+    insertSessionPlaceholder.runInTransaction({
+      session_id: id,
+      cwd,
+      synced_at: syncedAt,
     })
 
     const row = findSessionById(id)
@@ -1678,12 +1671,10 @@ export function sessionsRouter(
     if (!tagExists) return context.json({ error: 'tag not found' }, 404)
 
     const createdAt = nowIso()
-    execWrite(db, () => {
-      attachSessionTag.run({
-        session_id: id,
-        tag_id: tagId,
-        created_at: createdAt,
-      })
+    attachSessionTag.runInTransaction({
+      session_id: id,
+      tag_id: tagId,
+      created_at: createdAt,
     })
     return context.body(null, 204)
   })
@@ -1695,9 +1686,7 @@ export function sessionsRouter(
     // Detach is idempotent (deleting a non-existent row is a no-op) so we
     // don't bother validating the session/tag exists — the client wants
     // the attachment gone either way.
-    execWrite(db, () => {
-      detachSessionTag.run({ session_id: id, tag_id: tagId })
-    })
+    detachSessionTag.runInTransaction({ session_id: id, tag_id: tagId })
     return context.body(null, 204)
   })
 

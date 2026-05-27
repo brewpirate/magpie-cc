@@ -66,20 +66,20 @@ export function zodToSqliteDDL(opts: ZodToSqliteDDLOpts): string {
   }
 
   const isCompositePrimaryKey = primaryKey.length > 1
-  const cols: string[] = []
+  const columns: string[] = []
 
   for (const [key, fieldType] of Object.entries(schema.shape)) {
     const isSinglePrimaryKey = !isCompositePrimaryKey && primaryKey[0] === key
-    cols.push(
+    columns.push(
       zodFieldToColumn(key, fieldType, { isPrimaryKey: isSinglePrimaryKey }),
     )
   }
 
   if (isCompositePrimaryKey) {
-    cols.push(`PRIMARY KEY (${primaryKey.join(', ')})`)
+    columns.push(`PRIMARY KEY (${primaryKey.join(', ')})`)
   }
 
-  return `CREATE TABLE IF NOT EXISTS ${table} (\n  ${cols.join(',\n  ')}\n)`
+  return `CREATE TABLE IF NOT EXISTS ${table} (\n  ${columns.join(',\n  ')}\n)`
 }
 
 /**
@@ -134,8 +134,8 @@ function resolveDefaultClause(name: string, type: AnyZodType): string {
     cursor = cursor.def.innerType as AnyZodType
   }
   if (!(cursor instanceof z.ZodDefault)) return ''
-  const def = cursor.def as { defaultValue?: unknown }
-  let value = def.defaultValue
+  const definition = cursor.def as { defaultValue?: unknown }
+  let value = definition.defaultValue
   if (typeof value === 'function') {
     value = (value as () => unknown)()
   }

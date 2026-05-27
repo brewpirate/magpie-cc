@@ -1,4 +1,24 @@
 /**
+ * Result returned by `.run()` on a prepared write statement. Matches the
+ * native shape of `bun:sqlite`, `better-sqlite3`, and Node 22's `node:sqlite`
+ * — `lastInsertRowid` is `bigint` under drivers configured for `safeIntegers`
+ * and `number` otherwise, so the union covers both modes.
+ *
+ * Surfaced through {@link SqliteStatement.run} so `defineWrite` can return
+ * affected-row counts and inserted IDs without the read-shaped detour
+ * `defineQuery({…, result: z.object({}) })` used to require.
+ */
+export interface SqliteRunResult {
+  /** Number of rows affected by the statement (driver-reported). */
+  changes: number
+  /**
+   * Row ID of the most recent INSERT on this connection, or 0 for non-INSERT
+   * statements. `bigint` under drivers configured for `safeIntegers`.
+   */
+  lastInsertRowid: number | bigint
+}
+
+/**
  * The subset of a prepared statement that zqlite requires. Satisfied by
  * `bun:sqlite`, `better-sqlite3`, and `node:sqlite` (StatementSync) without
  * any wrapper code.
@@ -9,11 +29,16 @@
  */
 export interface SqliteStatement {
   /** Returns the first matching row, or `null` / `undefined` if none. */
-  get(...args: unknown[]): unknown
+  get(...parameters: unknown[]): unknown
   /** Returns all matching rows. */
-  all(...args: unknown[]): unknown[]
-  /** Executes a write statement (INSERT / UPDATE / DELETE / DDL). */
-  run(...args: unknown[]): void
+  all(...parameters: unknown[]): unknown[]
+  /**
+   * Executes a write statement (INSERT / UPDATE / DELETE / DDL) and returns
+   * the driver-reported `{ changes, lastInsertRowid }`. Callers that don't
+   * need the result can ignore the return value — every supported driver
+   * still produces it.
+   */
+  run(...parameters: unknown[]): SqliteRunResult
 }
 
 /**
@@ -47,7 +72,9 @@ export interface SqliteAdapter {
    * function commits on success and rolls back on throw. Matches the API
    * of `bun:sqlite` and `better-sqlite3`.
    */
-  transaction<T>(fn: () => T): () => T
+  transaction<CallbackResult>(
+    callback: () => CallbackResult,
+  ): () => CallbackResult
   /**
    * Prefix applied to each param key before binding named parameters.
    *

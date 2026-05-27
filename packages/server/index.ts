@@ -12,7 +12,7 @@ import type { Server, ServerWebSocket } from 'bun'
 import { serveStatic } from 'hono/bun'
 import { cors } from 'hono/cors'
 import { z } from 'zod'
-import { defineQuery, execWrite } from 'zqlite'
+import { defineWrite } from 'zqlite'
 import { config } from './config'
 import { getDb } from './db'
 import { createDispatcher } from './lib/dispatcher'
@@ -72,10 +72,9 @@ const db = getDb()
  * Heartbeat row for the periodic sync loop — written once per tick so
  * system health checks can observe sync-loop liveness without parsing logs.
  */
-const insertSyncHeartbeat = defineQuery({
+const insertSyncHeartbeat = defineWrite({
   db,
   params: z.object({ created_at: z.iso.datetime() }),
-  result: z.object({}),
   sql: "INSERT INTO activities (event_type, detail, created_at) VALUES ('sync_loop_heartbeat', '', $created_at)",
 })
 
@@ -230,9 +229,7 @@ setInterval(async () => {
     // Subagent sync runs after main sync so tool_calls is populated for the
     // parent_tool_use_id correlation.
     await syncSubagents(db)
-    execWrite(db, () => {
-      insertSyncHeartbeat.run({ created_at: nowIso() })
-    })
+    insertSyncHeartbeat.runInTransaction({ created_at: nowIso() })
   } catch (error) {
     serverLogger.warn({ error: errorMessage(error) }, 'sync loop error')
   } finally {

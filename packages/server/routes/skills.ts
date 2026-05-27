@@ -1,6 +1,11 @@
 import { ErrorSchema, SkillSchema } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import {
+  defineDynamicQuery,
+  defineQuery,
+  defineWrite,
+  type SqliteAdapter,
+} from 'zqlite'
 import { syncSkills } from '../lib/sync_skills'
 
 const getSkills = createRoute({
@@ -97,34 +102,21 @@ const SkillRowSchema = z.object({
 export function skillsRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  // Two optional predicates → four shapes. One handle per shape keeps the
-  // SQL static and the row schema validated.
+  // Two optional predicates ("environment", "user-invocable only"). Previously
+  // four hand-rolled handles per shape; one composable handle replaces them.
   const SKILLS_LIST_COLUMNS =
     'name, environment, description, path, autonomy_level, user_invocable, script_count, last_modified'
 
-  const listSkillsAll = defineQuery({
+  const listSkills = defineDynamicQuery({
     db,
-    params: z.object({}),
+    params: z.object({ environment: z.string().optional() }),
     result: SkillRowSchema,
-    sql: `SELECT ${SKILLS_LIST_COLUMNS} FROM skills ORDER BY name`,
-  })
-  const listSkillsByEnvironment = defineQuery({
-    db,
-    params: z.object({ environment: z.string() }),
-    result: SkillRowSchema,
-    sql: `SELECT ${SKILLS_LIST_COLUMNS} FROM skills WHERE environment = $environment ORDER BY name`,
-  })
-  const listSkillsUserInvocable = defineQuery({
-    db,
-    params: z.object({}),
-    result: SkillRowSchema,
-    sql: `SELECT ${SKILLS_LIST_COLUMNS} FROM skills WHERE user_invocable = 1 ORDER BY name`,
-  })
-  const listSkillsByEnvUserInvocable = defineQuery({
-    db,
-    params: z.object({ environment: z.string() }),
-    result: SkillRowSchema,
-    sql: `SELECT ${SKILLS_LIST_COLUMNS} FROM skills WHERE environment = $environment AND user_invocable = 1 ORDER BY name`,
+    sql: `SELECT ${SKILLS_LIST_COLUMNS} FROM skills`,
+    where: {
+      environment: 'environment = $environment',
+      userInvocable: 'user_invocable = 1',
+    },
+    order: { name: 'name ASC' },
   })
 
   const skillExists = defineQuery({
@@ -134,27 +126,26 @@ export function skillsRouter(db: SqliteAdapter): OpenAPIHono {
     sql: 'SELECT name FROM skills WHERE name = $name',
   })
 
-  const updateSkillAutonomy = defineQuery({
+  const updateSkillAutonomy = defineWrite({
     db,
     params: z.object({
       name: z.string(),
       autonomy_level: z.enum(['auto', 'review', 'manual']),
     }),
-    result: z.object({}),
     sql: 'UPDATE skills SET autonomy_level = $autonomy_level WHERE name = $name',
   })
 
   app.openapi(getSkills, (context) => {
     const { environment, user_invocable } = context.req.valid('query')
     const userInvocableOnly = user_invocable === '1'
-    const rows = (() => {
-      if (environment !== undefined && userInvocableOnly)
-        return listSkillsByEnvUserInvocable.all({ environment })
-      if (environment !== undefined)
-        return listSkillsByEnvironment.all({ environment })
-      if (userInvocableOnly) return listSkillsUserInvocable.all({})
-      return listSkillsAll.all({})
-    })()
+    const activeWhere: Array<'environment' | 'userInvocable'> = []
+    if (environment !== undefined) activeWhere.push('environment')
+    if (userInvocableOnly) activeWhere.push('userInvocable')
+    const rows = listSkills.all({
+      params: { environment },
+      where: activeWhere,
+      orderBy: 'name',
+    })
     // Parse against the API contract (SkillSchema), not the lax row schema —
     // surfaces an autonomy_level outside the enum or a NULL path as a 500
     // rather than silently shipping a contract violation.
@@ -171,9 +162,7 @@ export function skillsRouter(db: SqliteAdapter): OpenAPIHono {
     const { autonomy_level } = context.req.valid('json')
     if (!skillExists.one({ name }))
       return context.json({ error: 'not found' }, 404)
-    execWrite(db, () => {
-      updateSkillAutonomy.run({ name, autonomy_level })
-    })
+    updateSkillAutonomy.runInTransaction({ name, autonomy_level })
     return context.json({ updated: true }, 200)
   })
 

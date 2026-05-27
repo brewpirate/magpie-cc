@@ -1,6 +1,6 @@
 import { createLogger, errorMessage, splitMcpToolName } from '@helios/core'
 import { z } from 'zod'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 
 const logger = createLogger('otlp')
 
@@ -272,10 +272,9 @@ export function insertLogBatch(
     }
   }
 
-  const insertOtelEvent = defineQuery({
+  const insertOtelEvent = defineWrite({
     db,
     params: InsertOtelEventParams,
-    result: z.object({}),
     sql: `
       INSERT INTO otel_events (
         event_name, session_id, prompt_id, timestamp, model, tool_name,
@@ -500,10 +499,9 @@ export function insertMetricBatch(
     }
   }
 
-  const insertOtelMetric = defineQuery({
+  const insertOtelMetric = defineWrite({
     db,
     params: InsertOtelMetricParams,
-    result: z.object({}),
     sql: `
       INSERT INTO otel_metrics (metric_name, metric_type, value, session_id, model, timestamp)
       VALUES ($metric_name, $metric_type, $value, $session_id, $model, $timestamp)
@@ -608,22 +606,19 @@ export function recordLastOtlpIngest(
   db: SqliteAdapter,
   ingest: LastOtlpIngest,
 ): void {
-  const upsertLastOtlpIngest = defineQuery({
+  const upsertLastOtlpIngest = defineWrite({
     db,
     params: z.object({
       key: z.string(),
       value: z.string(),
       updated_at: z.iso.datetime(),
     }),
-    result: z.object({}),
     sql: 'INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES ($key, $value, $updated_at)',
   })
-  execWrite(db, () => {
-    upsertLastOtlpIngest.run({
-      key: LAST_OTLP_INGEST_KEY,
-      value: JSON.stringify(ingest),
-      updated_at: ingest.at,
-    })
+  upsertLastOtlpIngest.runInTransaction({
+    key: LAST_OTLP_INGEST_KEY,
+    value: JSON.stringify(ingest),
+    updated_at: ingest.at,
   })
 }
 

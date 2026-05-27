@@ -13,7 +13,7 @@ import {
   TaskSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 
 const ScheduleIdParam = z.object({ id: z.string() })
@@ -220,10 +220,9 @@ export function schedulesRouter(db: SqliteAdapter): OpenAPIHono {
     created_at: z.iso.datetime(),
   })
 
-  const insertSchedule = defineQuery({
+  const insertSchedule = defineWrite({
     db,
     params: InsertScheduleParamsSchema,
-    result: z.object({}),
     sql: `INSERT INTO ops_schedules (
             schedule_id, title, cron, prompt, cwd, model, enabled, next_fire_at, created_at
           ) VALUES (
@@ -242,31 +241,28 @@ export function schedulesRouter(db: SqliteAdapter): OpenAPIHono {
     schedule_id: z.string(),
   })
 
-  const updateSchedule = defineQuery({
+  const updateSchedule = defineWrite({
     db,
     params: UpdateScheduleParamsSchema,
-    result: z.object({}),
     sql: `UPDATE ops_schedules
           SET title=$title, cron=$cron, prompt=$prompt, cwd=$cwd, model=$model,
               enabled=$enabled, next_fire_at=$next_fire_at
           WHERE schedule_id=$schedule_id`,
   })
 
-  const cancelPendingTasksForSchedule = defineQuery({
+  const cancelPendingTasksForSchedule = defineWrite({
     db,
     params: z.object({
       ended_at: z.iso.datetime(),
       schedule_id: z.string(),
     }),
-    result: z.object({}),
     sql: `UPDATE ops_tasks SET status='cancelled', ended_at=$ended_at
           WHERE schedule_id=$schedule_id AND status='pending'`,
   })
 
-  const deleteScheduleRow = defineQuery({
+  const deleteScheduleRow = defineWrite({
     db,
     params: z.object({ schedule_id: z.string() }),
-    result: z.object({}),
     sql: 'DELETE FROM ops_schedules WHERE schedule_id=$schedule_id',
   })
 
@@ -301,17 +297,15 @@ export function schedulesRouter(db: SqliteAdapter): OpenAPIHono {
     if (!parseCron(cron))
       return context.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
     const scheduleId = randomUUIDv7()
-    execWrite(db, () => {
-      insertSchedule.run({
-        schedule_id: scheduleId,
-        title,
-        cron,
-        prompt,
-        cwd: cwd ?? null,
-        model: model ?? null,
-        next_fire_at: nextFireAt(cron)?.toISOString() ?? null,
-        created_at: nowIso(),
-      })
+    insertSchedule.runInTransaction({
+      schedule_id: scheduleId,
+      title,
+      cron,
+      prompt,
+      cwd: cwd ?? null,
+      model: model ?? null,
+      next_fire_at: nextFireAt(cron)?.toISOString() ?? null,
+      created_at: nowIso(),
     })
     // findScheduleById returns the row through OpsScheduleRowSchema, but the
     // API contract is ScheduleSchema — re-parse so the API boundary catches
@@ -339,17 +333,15 @@ export function schedulesRouter(db: SqliteAdapter): OpenAPIHono {
     if (cron && !parseCron(cron))
       return context.json({ error: 'invalid cron — use: M H * * DOW' }, 400)
     const newCron = cron ?? existing.cron
-    execWrite(db, () => {
-      updateSchedule.run({
-        title: title ?? existing.title,
-        cron: newCron,
-        prompt: prompt ?? existing.prompt,
-        cwd: cwd !== undefined ? cwd : existing.cwd,
-        model: model !== undefined ? model : existing.model,
-        enabled: enabled !== undefined ? Number(enabled) : existing.enabled,
-        next_fire_at: nextFireAt(newCron)?.toISOString() ?? null,
-        schedule_id: id,
-      })
+    updateSchedule.runInTransaction({
+      title: title ?? existing.title,
+      cron: newCron,
+      prompt: prompt ?? existing.prompt,
+      cwd: cwd !== undefined ? cwd : existing.cwd,
+      model: model !== undefined ? model : existing.model,
+      enabled: enabled !== undefined ? Number(enabled) : existing.enabled,
+      next_fire_at: nextFireAt(newCron)?.toISOString() ?? null,
+      schedule_id: id,
     })
     let updated: z.infer<typeof ScheduleSchema>
     try {

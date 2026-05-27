@@ -19,7 +19,7 @@ import {
   writeFileSync,
 } from '@helios/core/fs'
 import { z } from 'zod'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 import { processHeartbeatLine } from './heartbeat'
 
@@ -105,27 +105,25 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
     sql: 'SELECT consecutive_failures FROM ops_tasks WHERE task_id = $task_id',
   })
 
-  const setTaskRunning = defineQuery({
+  const setTaskRunning = defineWrite({
     db,
     params: z.object({
       started_at: z.iso.datetime(),
       task_id: z.string(),
     }),
-    result: z.object({}),
     sql: "UPDATE ops_tasks SET status='running', started_at=$started_at WHERE task_id=$task_id",
   })
 
-  const setTaskSessionId = defineQuery({
+  const setTaskSessionId = defineWrite({
     db,
     params: z.object({
       session_id: z.string(),
       task_id: z.string(),
     }),
-    result: z.object({}),
     sql: 'UPDATE ops_tasks SET session_id=$session_id WHERE task_id=$task_id',
   })
 
-  const setTaskExitStatus = defineQuery({
+  const setTaskExitStatus = defineWrite({
     db,
     params: z.object({
       status: z.string(),
@@ -133,19 +131,17 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
       consecutive_failures: z.number().int(),
       task_id: z.string(),
     }),
-    result: z.object({}),
     sql: `UPDATE ops_tasks
           SET status=$status, ended_at=$ended_at, consecutive_failures=$consecutive_failures
           WHERE task_id=$task_id`,
   })
 
-  const setTaskCancelled = defineQuery({
+  const setTaskCancelled = defineWrite({
     db,
     params: z.object({
       ended_at: z.iso.datetime(),
       task_id: z.string(),
     }),
-    result: z.object({}),
     sql: "UPDATE ops_tasks SET status='cancelled', ended_at=$ended_at WHERE task_id=$task_id",
   })
 
@@ -178,9 +174,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
 
     logger.info({ taskId, pid: proc.pid }, 'task spawned')
 
-    execWrite(db, () => {
-      setTaskRunning.run({ started_at: nowIso(), task_id: taskId })
-    })
+    setTaskRunning.runInTransaction({ started_at: nowIso(), task_id: taskId })
 
     // Stdout reader — extracts session_id and feeds heartbeat parsing.
     // Wrapped in a try/catch because processStdoutLine can throw (e.g.
@@ -251,11 +245,9 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
           { taskId, sessionId: event.session_id },
           'session id captured',
         )
-        execWrite(db, () => {
-          setTaskSessionId.run({
-            session_id: event.session_id as string,
-            task_id: taskId,
-          })
+        setTaskSessionId.runInTransaction({
+          session_id: event.session_id as string,
+          task_id: taskId,
         })
       }
     }
@@ -358,9 +350,7 @@ export function createDispatcher(opts: CreateDispatcherOpts): Dispatcher {
       /* ignore */
     })
 
-    execWrite(db, () => {
-      setTaskCancelled.run({ ended_at: nowIso(), task_id: taskId })
-    })
+    setTaskCancelled.runInTransaction({ ended_at: nowIso(), task_id: taskId })
   }
 
   function emergencyStopAll(): void {

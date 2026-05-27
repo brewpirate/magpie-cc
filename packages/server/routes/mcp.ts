@@ -1,6 +1,10 @@
-import { McpServerSchema, McpToolSchema } from '@helios/core'
+import {
+  McpServerSchema,
+  McpStatRowInsertSchema,
+  McpToolSchema,
+} from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { getMcpServers, getMcpToolStats } from '../lib/mcp_analyzer'
 
 const getMcp = createRoute({
@@ -87,16 +91,9 @@ const postMcpMeasure = createRoute({
 export function mcpRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  const upsertMcpStat = defineQuery({
+  const upsertMcpStat = defineWrite({
     db,
-    params: z.object({
-      server: z.string(),
-      tools: z.string().nullable(),
-      total_tokens: z.number().nullable(),
-      error: z.string().nullable(),
-      measured_at: z.iso.datetime(),
-    }),
-    result: z.object({}),
+    params: McpStatRowInsertSchema,
     sql: `INSERT OR REPLACE INTO mcp_stats (server, tools, total_tokens, error, measured_at)
           VALUES ($server, $tools, $total_tokens, $error, $measured_at)`,
   })

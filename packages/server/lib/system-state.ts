@@ -1,6 +1,6 @@
 import { nowIso } from '@helios/core'
 import { z } from 'zod'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 
 const SystemStateValueRowSchema = z.object({ value: z.string().nullable() })
 
@@ -32,21 +32,18 @@ export function writeSystemStateValue(
   key: string,
   value: string,
 ): void {
-  const upsertSystemState = defineQuery({
+  const upsertSystemState = defineWrite({
     db,
     params: z.object({
       key: z.string(),
       value: z.string(),
       updated_at: z.iso.datetime(),
     }),
-    result: z.object({}),
     sql: 'INSERT OR REPLACE INTO system_state (key, value, updated_at) VALUES ($key, $value, $updated_at)',
   })
-  execWrite(db, () => {
-    upsertSystemState.run({
-      key,
-      value,
-      updated_at: nowIso(),
-    })
+  upsertSystemState.runInTransaction({
+    key,
+    value,
+    updated_at: nowIso(),
   })
 }

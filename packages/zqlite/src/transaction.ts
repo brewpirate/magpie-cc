@@ -16,16 +16,19 @@ import type { SqliteAdapter } from './types'
  * thrown carrying both the trigger and the rollback failure.
  *
  * @param db - The SQLite database connection
- * @param fn - Synchronous write operations to execute atomically
- * @returns The return value of `fn`
+ * @param writeOperations - Synchronous write operations to execute atomically
+ * @returns The return value of `writeOperations`
  *
  * @throws {@link TransactionRollbackError} when both the callback and
  *   `ROLLBACK` fail. Otherwise re-throws the callback's original error.
  */
-export function execWrite<T>(db: SqliteAdapter, fn: () => T): T {
+export function execWrite<CallbackResult>(
+  db: SqliteAdapter,
+  writeOperations: () => CallbackResult,
+): CallbackResult {
   db.prepare('BEGIN IMMEDIATE').run()
   try {
-    const result = fn()
+    const result = writeOperations()
     db.prepare('COMMIT').run()
     return result
   } catch (originalError) {

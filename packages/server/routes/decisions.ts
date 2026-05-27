@@ -9,7 +9,7 @@ import {
   randomUUIDv7,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
+import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import { createFindRunningTaskForSession } from '../lib/queries/common'
 
@@ -203,26 +203,24 @@ export function decisionsRouter(
     `,
   })
 
-  const answerDecisionById = defineQuery({
+  const answerDecisionById = defineWrite({
     db,
     params: z.object({
       answer: z.string(),
       answered_at: z.iso.datetime(),
       decision_id: z.string(),
     }),
-    result: z.object({}),
     sql: `UPDATE ops_decisions
           SET status='answered', answer=$answer, answered_at=$answered_at
           WHERE decision_id=$decision_id`,
   })
 
-  const dismissDecisionById = defineQuery({
+  const dismissDecisionById = defineWrite({
     db,
     params: z.object({
       answered_at: z.iso.datetime(),
       decision_id: z.string(),
     }),
-    result: z.object({}),
     sql: `UPDATE ops_decisions
           SET status='dismissed', answered_at=$answered_at
           WHERE decision_id=$decision_id`,
@@ -281,12 +279,10 @@ export function decisionsRouter(
       ? findRunningTaskForSession.one({ session_id: decision.session_id })
       : null
     if (task) dispatcher.injectMessage(task.task_id, answer)
-    execWrite(db, () => {
-      answerDecisionById.run({
-        answer,
-        answered_at: nowIso(),
-        decision_id: id,
-      })
+    answerDecisionById.runInTransaction({
+      answer,
+      answered_at: nowIso(),
+      decision_id: id,
     })
     return context.json({ ok: true, injected: Boolean(task) }, 200)
   })
@@ -297,11 +293,9 @@ export function decisionsRouter(
     if (!decision) return context.json({ error: 'not found' }, 404)
     if (decision.status !== 'pending')
       return context.json({ error: 'already resolved' }, 400)
-    execWrite(db, () => {
-      dismissDecisionById.run({
-        answered_at: nowIso(),
-        decision_id: id,
-      })
+    dismissDecisionById.runInTransaction({
+      answered_at: nowIso(),
+      decision_id: id,
     })
     return context.json({ ok: true as const }, 200)
   })
