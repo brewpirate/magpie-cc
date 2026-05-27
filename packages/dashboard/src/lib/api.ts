@@ -58,6 +58,7 @@ import {
   HookActivityResponseSchema,
   PressureDataSchema,
   ProductivityResponseSchema,
+  SessionSignalsResponseSchema,
   TerminalAuthModeSchema,
   TerminalConfigResponseSchema,
   TerminalProjectsListSchema,
@@ -332,6 +333,7 @@ export const api = {
   sessionSignals: (sessionId: string): Promise<SessionSignalsResponse> =>
     apiFetch<SessionSignalsResponse>(
       `/api/triage/sessions/${sessionId}/signals`,
+      { schema: SessionSignalsResponseSchema },
     ),
   judgeSignalFire: (
     sessionId: string,

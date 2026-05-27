@@ -634,6 +634,7 @@ export {
   THINKING_SPIKE_MULTIPLE,
   TIME_GAP_THRESHOLD_SECONDS,
 } from './struggle'
+export { StruggleEvidenceSchema } from './struggle'
 export type {
   StruggleEvidence,
   StruggleScore,
@@ -641,6 +642,21 @@ export type {
   StruggleSignalKind,
   StruggleSourceEvent,
 } from './struggle'
+// Schemas — triage
+export type {
+  SessionSignalsResponse,
+  SignalLabel,
+  SignalFire,
+  TriageResponse,
+  TriageSession,
+} from './schemas/triage'
+export {
+  SessionSignalsResponseSchema,
+  SignalFireSchema,
+  SignalLabelSchema,
+  TriageResponseSchema,
+  TriageSessionSchema,
+} from './schemas/triage'
 // Model pricing + id canonicalization (shared by server ingest + dashboard estimate)
 export {
   canonicalizeModelId,

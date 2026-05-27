@@ -4,15 +4,19 @@ import {
   nowIso,
   type RangePreset,
   RangePresetSchema,
+  SessionSignalsResponseSchema,
   type SessionTimespanRow,
   SessionTimespanRowSchema,
   type SignalLabelJudgment,
   SignalLabelJudgmentSchema,
   SignalLabelRowInsertSchema,
   SignalLabelRowSchema,
+  SignalLabelSchema,
+  type StruggleEvidence,
   type StruggleScore,
   type StruggleSignalEvent,
   type StruggleSignalKind,
+  TriageResponseSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
@@ -37,36 +41,6 @@ const TriageSignalLabelRowSchema = SignalLabelRowSchema.pick({
  * bounded while still surfacing more than the page can comfortably display.
  */
 const MAX_TRIAGE_SESSIONS = 100
-
-const TriageSessionSchema = z.object({
-  session_id: z.string(),
-  cwd: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-  score: z.number(),
-  /**
-   * Score per hour of session duration. The triage list ranks by this rather
-   * than raw score so a long idle session can't outrank a tight 15-minute
-   * struggle burst. Live sessions use `Date.now()` for the open-end of the
-   * span.
-   */
-  score_per_hour: z.number(),
-  by_kind: z.object({
-    'duplicate-tool': z.number(),
-    'output-collapse': z.number(),
-    'stderr-retry': z.number(),
-    'thinking-spike': z.number(),
-    'time-gap': z.number(),
-    'plan-mode-no-exit': z.number(),
-    'task-reminder': z.number(),
-    'rare-command': z.number(),
-  }),
-})
-
-const TriageResponseSchema = z.object({
-  sessions: z.array(TriageSessionSchema),
-  scanned: z.number(),
-})
 
 const getTriageSessions = createRoute({
   method: 'get',
@@ -125,22 +99,6 @@ export function durationHours(
 
 // ─── Per-fire labeling ──────────────────────────────────────────────────
 
-const SignalFireSchema = z.object({
-  kind: z.string(),
-  /** Empty string for session-aggregate signals (S6/S7/S20). */
-  anchor_uuid: z.string(),
-  /** Discriminated by `kind` — see StruggleEvidence in @helios/core. */
-  evidence: z.unknown(),
-  /** Anchor event's wall-clock timestamp, or null for session-aggregate. */
-  ts_ms: z.number().nullable(),
-  judgment: SignalLabelJudgmentSchema.nullable(),
-})
-
-const SignalsResponseSchema = z.object({
-  session_id: z.string(),
-  signals: z.array(SignalFireSchema),
-})
-
 const getSessionSignals = createRoute({
   method: 'get',
   path: '/sessions/{id}/signals',
@@ -151,7 +109,7 @@ const getSessionSignals = createRoute({
   },
   responses: {
     200: {
-      content: { 'application/json': { schema: SignalsResponseSchema } },
+      content: { 'application/json': { schema: SessionSignalsResponseSchema } },
       description: 'OK',
     },
     404: {
@@ -168,15 +126,6 @@ const JudgmentBodySchema = z.object({
   notes: z.string().nullable().optional(),
 })
 
-const SavedLabelSchema = z.object({
-  session_id: z.string(),
-  signal_kind: z.string(),
-  anchor_uuid: z.string(),
-  judgment: SignalLabelJudgmentSchema,
-  judged_at: z.iso.datetime(),
-  notes: z.string().nullable(),
-})
-
 const postSignalJudgment = createRoute({
   method: 'post',
   path: '/sessions/{id}/signals/judge',
@@ -191,7 +140,7 @@ const postSignalJudgment = createRoute({
   },
   responses: {
     200: {
-      content: { 'application/json': { schema: SavedLabelSchema } },
+      content: { 'application/json': { schema: SignalLabelSchema } },
       description: 'OK',
     },
     400: {
@@ -235,7 +184,7 @@ interface LabelKey {
 interface SignalFireWithLabel {
   kind: string
   anchor_uuid: string
-  evidence: unknown
+  evidence: StruggleEvidence
   ts_ms: number | null
   judgment: SignalLabelJudgment | null
 }
