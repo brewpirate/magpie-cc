@@ -90,86 +90,14 @@ export {
   DiarySessionLinkSchema,
 } from '@helios/core'
 
-export const SessionTimelineSchema = z.object({
-  session_id: z.string(),
-  started_ms: z.number(),
-  ended_ms: z.number().nullable(),
-  duration_ms: z.number(),
-  main_lane: z.array(
-    z.object({
-      timestamp_ms: z.number(),
-      tool_use_id: z.string(),
-      tool_name: z.string(),
-      duration_ms: z.number().nullable(),
-      error: z.string().nullable(),
-    }),
-  ),
-  agent_lanes: z.array(
-    z.object({
-      tool_use_id: z.string(),
-      label: z.string(),
-      agent_type: z.string().nullable(),
-      agent_id: z.string().nullable(),
-      started_ms: z.number(),
-      ended_ms: z.number(),
-      token_cost: z.number().nullable(),
-    }),
-  ),
-  skill_markers: z.array(
-    z.object({
-      timestamp_ms: z.number(),
-      skill_name: z.string().nullable(),
-      tool_use_id: z.string(),
-    }),
-  ),
-  error_markers: z.array(
-    z.object({
-      timestamp_ms: z.number(),
-      tool_name: z.string(),
-      message: z.string(),
-      tool_use_id: z.string(),
-    }),
-  ),
-})
-export type SessionTimeline = z.infer<typeof SessionTimelineSchema>
-
-/**
- * One row of a session's parsed JSONL stream. `.passthrough()` lets the
- * schema accept unknown fields the server may add — the wire format
- * evolves faster than the dashboard's typed surface and we'd rather
- * forward extra metadata to consumers than drop it on parse.
- */
-export const SessionEventSchema = z
-  .object({
-    uuid: z.string().optional(),
-    parentUuid: z.string().nullable().optional(),
-    parentToolUseId: z.string().nullable().optional(),
-    type: z.string(),
-    timestamp: z.iso.datetime().optional(),
-    ts_ms: z.number().optional(),
-    forkedFrom: z
-      .object({ sessionId: z.string(), messageUuid: z.string() })
-      .nullable()
-      .optional(),
-    message: z
-      .object({
-        role: z.string().optional(),
-        content: z.unknown().optional(),
-        usage: z
-          .object({
-            input_tokens: z.number().optional(),
-            output_tokens: z.number().optional(),
-            cache_read_input_tokens: z.number().optional(),
-            cache_creation_input_tokens: z.number().optional(),
-          })
-          .optional(),
-      })
-      .optional(),
-    event_index: z.number(),
-    byte_offset: z.number(),
-  })
-  .passthrough()
-export type SessionEvent = z.infer<typeof SessionEventSchema>
+export {
+  type SessionEvent,
+  SessionEventSchema,
+  type SessionTimeline,
+  SessionTimelineSchema,
+  type TimelineEvent,
+  TimelineEventSchema,
+} from '@helios/core'
 
 export {
   type ProductivityDailyRow,

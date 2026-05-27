@@ -26,6 +26,7 @@ import {
   SessionSchema,
   SessionDetailResponseSchema,
   SessionTimelineWindowRowSchema,
+  SessionTimelineSchema,
   SubagentRowSchema,
   SubagentSchema,
   SubagentSummaryRowSchema,
@@ -372,14 +373,6 @@ const getSessionConversation = createRoute({
   },
 })
 
-const TimelineEventSchema = z.object({
-  timestamp_ms: z.number(),
-  tool_use_id: z.string(),
-  tool_name: z.string(),
-  duration_ms: z.number().nullable(),
-  error: z.string().nullable(),
-})
-
 /**
  * The timeline endpoint only needs a handful of subagent fields; .pick() keeps
  * the schema in sync with SubagentSchema while limiting validation cost.
@@ -402,44 +395,7 @@ const getSessionTimeline = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({
-            session_id: z.string(),
-            started_ms: z.number(),
-            ended_ms: z.number().nullable(),
-            duration_ms: z.number(),
-            main_lane: z.array(TimelineEventSchema),
-            agent_lanes: z.array(
-              z.object({
-                tool_use_id: z.string(),
-                label: z.string(),
-                agent_type: z.string().nullable(),
-                agent_id: z.string().nullable(),
-                started_ms: z.number(),
-                ended_ms: z.number(),
-                token_cost: z.number().nullable(),
-              }),
-            ),
-            skill_markers: z.array(
-              z.object({
-                timestamp_ms: z.number(),
-                // null when the upstream ingest didn't capture the skill's
-                // input.name (current state for tool_calls rows). UI renders
-                // a generic "Skill" rather than a placeholder.
-                skill_name: z.string().nullable(),
-                tool_use_id: z.string(),
-              }),
-            ),
-            error_markers: z.array(
-              z.object({
-                timestamp_ms: z.number(),
-                tool_name: z.string(),
-                message: z.string(),
-                tool_use_id: z.string(),
-              }),
-            ),
-          }),
-        },
+        'application/json': { schema: SessionTimelineSchema },
       },
       description: 'OK',
     },
