@@ -64,9 +64,9 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
     'CREATE TABLE IF NOT EXISTS schema_version (version INTEGER PRIMARY KEY)',
   ).run()
   const versionResult = db
-    .prepare('SELECT MAX(version) as v FROM schema_version')
-    .get() as { v: number | null } | null
-  const current = versionResult?.v ?? 0
+    .prepare('SELECT MAX(version) as maxVersion FROM schema_version')
+    .get() as { maxVersion: number | null } | null
+  const current = versionResult?.maxVersion ?? 0
 
   const sorted = [...migrations].sort(
     (first, second) => first.version - second.version,
@@ -83,8 +83,8 @@ export function migrate(db: SqliteAdapter, migrations: Migration[]): void {
     if (migration.version <= current) continue
     db.transaction(() => {
       applyMigrationBody(db, migration.up)
-      db.prepare('INSERT INTO schema_version (version) VALUES ($v)').run({
-        $v: migration.version,
+      db.prepare('INSERT INTO schema_version (version) VALUES ($version)').run({
+        $version: migration.version,
       })
     })()
   }
