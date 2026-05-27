@@ -1,6 +1,20 @@
 import { createHash } from 'node:crypto'
 import { join, sep as pathSeparator, resolve } from 'node:path'
-import { RANGE_PRESETS } from '@helios/core'
+import {
+  CacheDayRowSchema,
+  DailyOutcomeRowSchema,
+  DurationRowSchema,
+  KpiRowSchema,
+  ModelRowSchema,
+  ProjectCwdRowSchema,
+  ProjectListRowSchema,
+  RANGE_PRESETS,
+  SubagentTypeRowSchema,
+  TokenTrendRowSchema,
+  ToolAggregateRowSchema,
+  ToolDurationRowSchema,
+  ToolErrorRowSchema,
+} from '@helios/core'
 import {
   ensureDir,
   exists,
@@ -226,7 +240,7 @@ function resolveCwdByHash(db: SqliteAdapter, hash: string): ResolveResult {
   const listDistinctNonNullCwds = defineQuery({
     db,
     params: z.object({}),
-    result: CwdRowSchema,
+    result: ProjectCwdRowSchema,
     sql: 'SELECT DISTINCT cwd FROM sessions WHERE cwd IS NOT NULL',
   })
   const rows = listDistinctNonNullCwds.all({})
@@ -238,80 +252,12 @@ function resolveCwdByHash(db: SqliteAdapter, hash: string): ResolveResult {
 
 // ---- Row schemas (used only within this module) ----
 
-const ProjectListRowSchema = z.object({
-  display_cwd: z.string(),
-  raw_cwd: z.string().nullable(),
-  session_count: z.number().int(),
-  effective_tokens: z.number(),
-  cost_usd: z.number(),
-  error_count: z.number(),
-  last_active_at: z.iso.datetime().nullable(),
-  is_active: z.number().int(),
-})
-
-const DailyOutcomeRowSchema = z.object({
-  date: z.string(),
-  errored: z.number().int(),
-  rate_limited: z.number().int(),
-  truncated: z.number().int(),
-  unfinished: z.number().int(),
-  ok: z.number().int(),
-  total: z.number().int(),
-})
-
-const ToolAggregateRowSchema = z.object({
-  tool_name: z.string(),
-  call_count: z.number().int(),
-  max_ms: z.number().nullable(),
-  error_count: z.number().int(),
-})
-
-const ModelRowSchema = z.object({
-  model: z.string(),
-  session_count: z.number().int(),
-  effective_tokens: z.number(),
-  cost_usd: z.number(),
-})
-
-const CacheDayRowSchema = z.object({
-  date: z.string(),
-  cache_read: z.number().nullable(),
-  input_tokens: z.number().nullable(),
-  cache_create: z.number().nullable(),
-})
-
-const KpiRowSchema = z.object({
-  session_count: z.number().int(),
-  effective_tokens: z.number(),
-  cost_usd: z.number(),
-  error_count: z.number(),
-  last_active_at: z.iso.datetime().nullable(),
-})
-
-const DurationRowSchema = z.object({ duration_ms: z.number() })
-const ToolDurationRowSchema = z.object({
-  tool_name: z.string(),
-  duration_ms: z.number(),
-})
-const TokenTrendRowSchema = z.object({
-  day: z.string(),
-  session_count: z.number().int(),
-  avg_tokens: z.number().int(),
-  max_tokens: z.number().int(),
-})
-const ToolErrorRowSchema = z.object({
-  tool_name: z.string(),
-  total_calls: z.number().int(),
-  error_count: z.number().int(),
-  error_rate: z.number(),
-})
-const SubagentTypeRowSchema = z.object({
-  agent_type: z.string(),
-  count: z.number().int(),
-  avg_tokens: z.number().int(),
-  total_tokens: z.number().int(),
-})
-const CwdRowSchema = z.object({ cwd: z.string() })
+// Query-layer row schemas for this router now live in `@helios/core`
+// (`core/schemas/projects.ts`) and are imported above. The shared
+// DurationRowSchema / ToolAggregateRowSchema (also used by
+// lib/queries/tool-latency.ts) are consolidated there; the projects-specific
+// non-null cwd row is ProjectCwdRowSchema (distinct from the nullable
+// SessionCwdRowSchema).
 
 /**
  * All project endpoints. Mounted at `/api/projects` in `index.ts`.

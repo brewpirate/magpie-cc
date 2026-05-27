@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { SessionPrRowSchema } from '../db/tables/session-prs'
 import { SessionRowSchema } from '../db/tables/sessions'
 import { SubagentSessionRowSchema } from '../db/tables/subagent-sessions'
 import { ToolCallRowSchema } from '../db/tables/tool-calls'
@@ -200,3 +201,193 @@ export type Subagent = z.infer<typeof SubagentSchema>
  */
 export const ToolCallSchema = ToolCallRowSchema.omit({ session_id: true })
 export type ToolCall = z.infer<typeof ToolCallSchema>
+
+// ─── Server query-layer row schemas ─────────────────────────────────────
+// Shapes returned by the sessions/triage/diary `defineQuery` handles. These
+// were previously hand-declared in `packages/server/routes/sessions.ts`,
+// `routes/triage.ts`, and `lib/diary_links.ts` — including two local
+// `SessionRowSchema` declarations that shadowed the core table schema above.
+// Centralised here so the row vocabulary has one home and projections stay
+// anchored to the row schemas they derive from (see
+// `.claude/rules/zod-schemas.md`). The raw query timeline tool-call result is
+// not re-declared — it is exactly {@link ToolCallSchema}; the PR raw result is
+// exactly {@link SessionPrSchema}'s fields minus URL validation, so it derives
+// from the table schema rather than re-listing the columns.
+
+/**
+ * Minimal session projection for diary time-matching and triage ranking
+ * (`session_id`, `cwd`, timestamps). Replaces the two local `SessionRowSchema`
+ * declarations that shadowed the core table schema. Derived from
+ * {@link SessionRowSchema} so a column rename propagates.
+ */
+export const SessionTimespanRowSchema = SessionRowSchema.pick({
+  session_id: true,
+  cwd: true,
+  started_at: true,
+  ended_at: true,
+})
+export type SessionTimespanRow = z.infer<typeof SessionTimespanRowSchema>
+
+/**
+ * The diary variant additionally carries `title` and `last_event_ts` so the
+ * diary renderer can bound an open-ended session at "last activity". Derived
+ * from {@link SessionRowSchema}.
+ */
+export const SessionDiaryRowSchema = SessionRowSchema.pick({
+  session_id: true,
+  cwd: true,
+  title: true,
+  started_at: true,
+  ended_at: true,
+  last_event_ts: true,
+})
+export type SessionDiaryRow = z.infer<typeof SessionDiaryRowSchema>
+
+/**
+ * Raw row for the session-detail SELECT (`SELECT s.*, o.user_title …`). The
+ * route reads these three columns explicitly and relies on `looseObject` to
+ * pass every other `sessions` column through unchanged for `attachTagsToSessions`.
+ */
+export const SessionDetailRowSchema = z.looseObject({
+  session_id: z.string(),
+  forked_from_session_id: z.string().nullable(),
+  forked_from_message_uuid: z.string().nullable(),
+})
+export type SessionDetailRow = z.infer<typeof SessionDetailRowSchema>
+
+/**
+ * Explicit-column row for `findSessionById`. Derived from {@link SessionRowSchema}
+ * for the storage columns, then extended with `has_branches` (0/1 from a
+ * correlated EXISTS) and `user_title` (from `ops_session_overrides`). `source`
+ * is overridden nullable because the SELECT may surface a legacy NULL.
+ */
+export const SessionByIdRowSchema = SessionRowSchema.pick({
+  session_id: true,
+  cwd: true,
+  git_branch: true,
+  model: true,
+  started_at: true,
+  ended_at: true,
+  last_event_ts: true,
+  total_tokens: true,
+  effective_tokens: true,
+  cost_usd: true,
+  error_count: true,
+  stop_reason: true,
+  title: true,
+  forked_from_session_id: true,
+  forked_from_message_uuid: true,
+}).extend({
+  source: z.string().nullable(),
+  has_branches: z.number().int(),
+  user_title: z.string().nullable(),
+})
+export type SessionByIdRow = z.infer<typeof SessionByIdRowSchema>
+
+/**
+ * Raw PR row for `findSessionPrs`. Derived from the {@link SessionPrRowSchema}
+ * table schema by dropping `session_id` (the query already scopes to one
+ * session). `pr_url` stays a plain string here — the http(s) guard lives on
+ * the API projection {@link SessionPrSchema}, which the route re-validates
+ * through on output.
+ */
+export const SessionPrQueryRowSchema = SessionPrRowSchema.omit({
+  session_id: true,
+})
+export type SessionPrQueryRow = z.infer<typeof SessionPrQueryRowSchema>
+
+/**
+ * Subagent row for `getSessionSubagents`. Derived from
+ * {@link SubagentSessionRowSchema} — the surfaced columns minus the
+ * server-internal ones (`parent_session_id`, `model`, `cost_usd`,
+ * `jsonl_path`, `file_mtime_ms`, `synced_at`).
+ */
+export const SubagentRowSchema = SubagentSessionRowSchema.omit({
+  parent_session_id: true,
+  model: true,
+  cost_usd: true,
+  jsonl_path: true,
+  file_mtime_ms: true,
+  synced_at: true,
+})
+export type SubagentRow = z.infer<typeof SubagentRowSchema>
+
+/**
+ * Narrow subagent projection for the timeline lanes. Derived from
+ * {@link SubagentSessionRowSchema}.
+ */
+export const SubagentSummaryRowSchema = SubagentSessionRowSchema.pick({
+  agent_id: true,
+  parent_tool_use_id: true,
+  agent_type: true,
+  description: true,
+  total_tokens: true,
+})
+export type SubagentSummaryRow = z.infer<typeof SubagentSummaryRowSchema>
+
+/**
+ * Raw row for `findSessionBranches` (pre-mapping). The route appends
+ * `nested_count` after the query and re-validates through
+ * {@link SessionBranchSchema}.
+ */
+export const SessionBranchRowSchema = z.object({
+  session_id: z.string(),
+  started_at: z.iso.datetime().nullable(),
+  message_uuid: z.string(),
+  title: z.string().nullable(),
+  last_event_ts: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
+  user_title: z.string().nullable(),
+})
+export type SessionBranchRow = z.infer<typeof SessionBranchRowSchema>
+
+/**
+ * Raw row for `findSessionGitBranches` (pre-mapping). `is_last_active` arrives
+ * as 0/1 from SQLite; the route coerces to boolean before parsing through
+ * {@link SessionGitBranchSchema}. Named with a `Query` qualifier to avoid
+ * colliding with the `SessionGitBranchRowSchema` table schema in core.
+ */
+export const SessionGitBranchQueryRowSchema = z.object({
+  git_branch: z.string(),
+  first_seen_at: z.iso.datetime(),
+  last_seen_at: z.iso.datetime(),
+  is_last_active: z.number().int(),
+})
+export type SessionGitBranchQueryRow = z.infer<
+  typeof SessionGitBranchQueryRowSchema
+>
+
+/** Recursive-CTE result row for `findSessionDescendants`. */
+export const SessionDescendantRowSchema = z.object({
+  session_id: z.string(),
+  depth: z.number().int(),
+  first_branch_id: z.string(),
+})
+export type SessionDescendantRow = z.infer<typeof SessionDescendantRowSchema>
+
+/** cwd + session-count + last-active aggregate row (sessions-by-project). */
+export const SessionProjectRowSchema = z.object({
+  cwd: z.string(),
+  session_count: z.number().int(),
+  last_active: z.iso.datetime().nullable(),
+})
+export type SessionProjectRow = z.infer<typeof SessionProjectRowSchema>
+
+/** Single nullable-cwd lookup row. */
+export const SessionCwdRowSchema = z.object({ cwd: z.string().nullable() })
+export type SessionCwdRow = z.infer<typeof SessionCwdRowSchema>
+
+/** Started/ended timespan row for the session timeline window query. */
+export const SessionTimelineWindowRowSchema = z.object({
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
+})
+export type SessionTimelineWindowRow = z.infer<
+  typeof SessionTimelineWindowRowSchema
+>
+
+/** EXISTS-probe row (`SELECT 1 AS exists_row …`). */
+export const SessionExistsRowSchema = z.object({
+  exists_row: z.number().int(),
+})
+export type SessionExistsRow = z.infer<typeof SessionExistsRowSchema>

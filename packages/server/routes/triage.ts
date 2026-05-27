@@ -4,9 +4,12 @@ import {
   nowIso,
   type RangePreset,
   RangePresetSchema,
+  type SessionTimespanRow,
+  SessionTimespanRowSchema,
   type SignalLabelJudgment,
   SignalLabelJudgmentSchema,
   SignalLabelRowInsertSchema,
+  SignalLabelRowSchema,
   type StruggleScore,
   type StruggleSignalEvent,
   type StruggleSignalKind,
@@ -15,11 +18,17 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import { readSession } from '../lib/session_reader'
 
-/** Row shape for {@link findSignalLabelsForSession}. */
-const SignalLabelRowSchema = z.object({
-  signal_kind: z.string(),
-  anchor_uuid: z.string(),
-  judgment: z.string(),
+/**
+ * Row shape for {@link findSignalLabelsForSession}. Derived from the core
+ * `SignalLabelRowSchema` table schema (the columns this lookup selects) rather
+ * than re-declaring them — this previously shadowed the core export by hand.
+ * `judgment` is the `SignalLabelJudgmentSchema` enum here, stricter than the
+ * old `z.string()`.
+ */
+const TriageSignalLabelRowSchema = SignalLabelRowSchema.pick({
+  signal_kind: true,
+  anchor_uuid: true,
+  judgment: true,
 })
 
 /**
@@ -85,20 +94,6 @@ const getTriageSessions = createRoute({
       description: 'Engine failure',
     },
   },
-})
-
-interface SessionRow {
-  session_id: string
-  cwd: string | null
-  started_at: string | null
-  ended_at: string | null
-}
-
-const SessionRowSchema = z.object({
-  session_id: z.string(),
-  cwd: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
 })
 
 /** Milliseconds per hour — used by {@link durationHours}. */
@@ -260,7 +255,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
   const findSignalLabelsForSession = defineQuery({
     db,
     params: z.object({ session_id: z.string() }),
-    result: SignalLabelRowSchema,
+    result: TriageSignalLabelRowSchema,
     sql: `SELECT signal_kind, anchor_uuid, judgment
           FROM signal_labels
           WHERE session_id = $session_id`,
@@ -279,14 +274,14 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     ReturnType<
       typeof defineQuery<
         typeof SessionListParamsSchema,
-        typeof SessionRowSchema
+        typeof SessionTimespanRowSchema
       >
     >
   > = {
     today: defineQuery({
       db,
       params: SessionListParamsSchema,
-      result: SessionRowSchema,
+      result: SessionTimespanRowSchema,
       sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE DATE(started_at, 'localtime') = DATE('now', 'localtime')
             ORDER BY started_at DESC LIMIT $limit`,
@@ -294,7 +289,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     '24h': defineQuery({
       db,
       params: SessionListParamsSchema,
-      result: SessionRowSchema,
+      result: SessionTimespanRowSchema,
       sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE started_at >= DATETIME('now', '-24 hours')
             ORDER BY started_at DESC LIMIT $limit`,
@@ -302,7 +297,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     '7d': defineQuery({
       db,
       params: SessionListParamsSchema,
-      result: SessionRowSchema,
+      result: SessionTimespanRowSchema,
       sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE started_at >= DATETIME('now', '-7 days')
             ORDER BY started_at DESC LIMIT $limit`,
@@ -310,7 +305,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     '30d': defineQuery({
       db,
       params: SessionListParamsSchema,
-      result: SessionRowSchema,
+      result: SessionTimespanRowSchema,
       sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE started_at >= DATETIME('now', '-30 days')
             ORDER BY started_at DESC LIMIT $limit`,
@@ -318,7 +313,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     all: defineQuery({
       db,
       params: SessionListParamsSchema,
-      result: SessionRowSchema,
+      result: SessionTimespanRowSchema,
       sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             ORDER BY started_at DESC LIMIT $limit`,
     }),
@@ -353,7 +348,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     const sessions = findRecentSessionsByRange[range].all({ limit })
 
     const ranked: Array<{
-      row: SessionRow
+      row: SessionTimespanRow
       score: StruggleScore
       scorePerHour: number
     }> = []
