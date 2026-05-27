@@ -4,6 +4,7 @@ import {
   errorMessage,
   LiveSessionSchema,
   nowIso,
+  OutcomeDaySchema,
   RangePresetSchema,
   RenameSessionBody,
   SessionBranchRowSchema,
@@ -13,14 +14,16 @@ import {
   SessionDescendantRowSchema,
   SessionDetailRowSchema,
   SessionExistsRowSchema,
-  SessionForkInfoSchema,
+  type SessionForkInfoSchema,
   SessionGitBranchQueryRowSchema,
   SessionGitBranchSchema,
   SessionLineageSummarySchema,
   SessionProjectRowSchema,
   SessionPrQueryRowSchema,
   SessionPrSchema,
+  SessionsResponseSchema,
   SessionSchema,
+  SessionDetailResponseSchema,
   SessionTimelineWindowRowSchema,
   SubagentRowSchema,
   SubagentSchema,
@@ -108,12 +111,7 @@ const getSessions = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({
-            total: z.number(),
-            page: z.number(),
-            limit: z.number(),
-            sessions: z.array(SessionSchema),
-          }),
+          schema: SessionsResponseSchema,
         },
       },
       description: 'OK',
@@ -187,19 +185,7 @@ const getOutcomes = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({
-            daily: z.array(
-              z.object({
-                date: z.string(),
-                errored: z.number(),
-                rate_limited: z.number(),
-                truncated: z.number(),
-                unfinished: z.number(),
-                ok: z.number(),
-                total: z.number(),
-              }),
-            ),
-          }),
+          schema: z.object({ daily: z.array(OutcomeDaySchema) }),
         },
       },
       description: 'OK',
@@ -268,20 +254,7 @@ const getSessionDetail = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({
-            session: z.record(z.string(), z.unknown()),
-            tools: z.array(z.record(z.string(), z.unknown())),
-            /** Issue #175 — immediate-parent pointer; NULL for root sessions. */
-            forked_from: SessionForkInfoSchema.nullable(),
-            /** Issue #175 — sessions that were forked from this one. */
-            branches: z.array(SessionBranchSchema),
-            /** Issue #178 — every unique gitBranch value seen in this session's events. */
-            git_branches: z.array(SessionGitBranchSchema),
-            /** Issue #179 — pull requests referenced via `pr-link` events. */
-            prs: z.array(SessionPrSchema),
-            /** Issue #180 — recursive ancestor/descendant counts + max depth. */
-            lineage_summary: SessionLineageSummarySchema,
-          }),
+          schema: SessionDetailResponseSchema,
         },
       },
       description: 'OK',
@@ -1091,7 +1064,7 @@ export function sessionsRouter(
     const sessionRaw = findSessionDetail.one({ session_id: id })
     if (!sessionRaw) return context.json({ error: 'not found' }, 404)
     const [withTags] = attachTagsToSessions(db, [sessionRaw])
-    const session = z.record(z.string(), z.unknown()).parse(withTags)
+    const session = SessionSchema.parse(withTags)
     const tools = z
       .array(z.record(z.string(), z.unknown()))
       .parse(listSessionToolCalls.all({ session_id: id }))
