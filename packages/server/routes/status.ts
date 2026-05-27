@@ -1,23 +1,7 @@
-import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { ErrorSchema } from '@helios/core'
+import { ClaudeStatusSchema, ErrorSchema } from '@helios/core'
+import { createRoute, OpenAPIHono } from '@hono/zod-openapi'
 
 const CLAUDE_STATUS_URL = 'https://status.claude.com/api/v2/summary.json'
-
-const ClaudeStatusComponentResponse = z.object({
-  id: z.string(),
-  name: z.string(),
-  status: z.string(),
-  group: z.boolean(),
-  showcase: z.boolean(),
-})
-
-const ClaudeStatusResponse = z.object({
-  status: z.object({
-    indicator: z.string(),
-    description: z.string(),
-  }),
-  components: z.array(ClaudeStatusComponentResponse),
-})
 
 const getClaudeStatus = createRoute({
   method: 'get',
@@ -26,7 +10,7 @@ const getClaudeStatus = createRoute({
   summary: 'Proxy for status.claude.com summary',
   responses: {
     200: {
-      content: { 'application/json': { schema: ClaudeStatusResponse } },
+      content: { 'application/json': { schema: ClaudeStatusSchema } },
       description: 'Claude platform status',
     },
     502: {
@@ -50,7 +34,7 @@ export function statusRouter(): OpenAPIHono {
       return context.json({ error: 'upstream unavailable' }, 502)
     const raw = await response.json().catch(() => null)
     if (!raw) return context.json({ error: 'invalid upstream response' }, 502)
-    const parsed = ClaudeStatusResponse.safeParse(raw)
+    const parsed = ClaudeStatusSchema.safeParse(raw)
     if (!parsed.success)
       return context.json({ error: 'upstream shape mismatch' }, 502)
     return context.json(parsed.data, 200)

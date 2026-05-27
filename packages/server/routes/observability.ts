@@ -5,6 +5,7 @@ import {
   CompactionCliffResponseSchema,
   CostByOutcomeResponseSchema,
   DecisionLatencyResponseSchema,
+  ProductivityResponseSchema,
   AgentFanoutRowSchema,
   ApiErrorRowSchema,
   CacheTrendRowSchema,
@@ -216,12 +217,7 @@ const getProductivity = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({
-            totals: z.record(z.string(), z.number()),
-            daily: z.array(z.record(z.string(), z.unknown())),
-          }),
-        },
+        'application/json': { schema: ProductivityResponseSchema },
       },
       description: 'OK',
     },
@@ -805,7 +801,14 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
       })
       totals[metric] = row?.total ?? 0
     }
-    const daily = listProductivityDaily.all(params)
+    // Coalesce each grouped row's total to 0 — the shared MetricDailyRowSchema
+    // types `total` as nullable, but the productivity daily contract is
+    // non-null (a day-bucket with no metric is 0, not absent).
+    const daily = listProductivityDaily.all(params).map((row) => ({
+      date: row.date,
+      metric_name: row.metric_name,
+      total: row.total ?? 0,
+    }))
     return context.json({ totals, daily }, 200)
   })
 

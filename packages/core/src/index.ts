@@ -230,6 +230,41 @@ export {
 export type { Skill, SkillsResponse } from './schemas/skill'
 // Schemas — skill
 export { SkillSchema, SkillsResponseSchema } from './schemas/skill'
+// Schemas — health
+export type { HealthResponse, SystemHealth } from './schemas/health'
+export { HealthResponseSchema, SystemHealthSchema } from './schemas/health'
+// Schemas — status
+export type { ClaudeStatus, ClaudeStatusComponent } from './schemas/status'
+export {
+  ClaudeStatusComponentSchema,
+  ClaudeStatusSchema,
+} from './schemas/status'
+// Schemas — diary
+export type {
+  DiaryBlock,
+  DiaryEntry,
+  DiaryEntrySummary,
+  DiaryLinkTier,
+  DiarySessionLink,
+} from './schemas/diary'
+export {
+  DiaryBlockSchema,
+  DiaryEntrySchema,
+  DiaryEntrySummarySchema,
+  DiaryLinkTierSchema,
+  DiarySessionLinkSchema,
+} from './schemas/diary'
+// Schemas — activity
+export type {
+  ProductivityDailyRow,
+  ProductivityResponse,
+  ProductivityTotals,
+} from './schemas/activity'
+export {
+  ProductivityDailyRowSchema,
+  ProductivityResponseSchema,
+  ProductivityTotalsSchema,
+} from './schemas/activity'
 // Schemas — summary
 export type { Summary } from './schemas/summary'
 export { SummarySchema } from './schemas/summary'
