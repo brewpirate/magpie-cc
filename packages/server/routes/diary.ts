@@ -13,7 +13,11 @@
 
 import type { Database } from 'bun:sqlite'
 import { join, sep as pathSep, resolve } from 'node:path'
-import { ErrorSchema } from '@helios/core'
+import {
+  DiaryEntrySchema,
+  DiaryEntrySummarySchema,
+  ErrorSchema,
+} from '@helios/core'
 import {
   appendFileSync,
   ensureDir,
@@ -170,14 +174,6 @@ function previewSnippet(content: string, maxLen = 140): string {
   return ''
 }
 
-const EntrySummary = z.object({
-  date: z.string(),
-  entry_count: z.number(),
-  preview: z.string(),
-  size_bytes: z.number(),
-  modified_at: z.iso.datetime(),
-})
-
 const listEntries = createRoute({
   method: 'get',
   path: '/entries',
@@ -187,36 +183,12 @@ const listEntries = createRoute({
     200: {
       content: {
         'application/json': {
-          schema: z.object({ entries: z.array(EntrySummary) }),
+          schema: z.object({ entries: z.array(DiaryEntrySummarySchema) }),
         },
       },
       description: 'OK',
     },
   },
-})
-
-const sessionLinkBase = {
-  session_id: z.string(),
-  cwd: z.string().nullable(),
-  title: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-  last_event_ts: z.iso.datetime().nullable(),
-}
-const SessionLinkSchema = z.discriminatedUnion('tier', [
-  z.object({ ...sessionLinkBase, tier: z.literal('active-during') }),
-  z.object({
-    ...sessionLinkBase,
-    tier: z.literal('adjacent'),
-    delta_seconds: z.number(),
-  }),
-  z.object({ ...sessionLinkBase, tier: z.literal('same-day') }),
-])
-
-const DiaryBlockSchema = z.object({
-  time: z.string(),
-  body: z.string(),
-  sessions: z.array(SessionLinkSchema),
 })
 
 const readEntry = createRoute({
@@ -228,17 +200,7 @@ const readEntry = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({
-            date: z.string(),
-            content: z.string(),
-            entry_count: z.number(),
-            size_bytes: z.number(),
-            modified_at: z.iso.datetime(),
-            preamble: z.string(),
-            blocks: z.array(DiaryBlockSchema),
-          }),
-        },
+        'application/json': { schema: DiaryEntrySchema },
       },
       description: 'OK',
     },
@@ -336,7 +298,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
       // If we can't create the dir we likely can't read it either —
       // the scan below will catch that and we'll return an empty list.
     })
-    const entries: z.infer<typeof EntrySummary>[] = []
+    const entries: z.infer<typeof DiaryEntrySummarySchema>[] = []
     // `globFiles(dir, '*.md')` is the facade replacement for
     // `readdirSync(dir)` filtered to `.md` extensions. Returns names
     // relative to `dir`.

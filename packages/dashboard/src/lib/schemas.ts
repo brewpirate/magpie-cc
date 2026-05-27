@@ -55,22 +55,12 @@ export {
   ToolSequencesResponseSchema,
 } from '@helios/core'
 
-export const HealthResponseSchema = z.object({
-  ok: z.boolean(),
-  ts: z.string(),
-})
-export type HealthResponse = z.infer<typeof HealthResponseSchema>
-
-export const SystemHealthSchema = z.object({
-  ok: z.boolean(),
-  uptime_ms: z.number(),
-  memory_rss_mb: z.number(),
-  otel_last_event_at: z.iso.datetime().nullable(),
-  sync_last_at: z.iso.datetime().nullable(),
-  otel_drops_total: z.number(),
-  tzname: z.string(),
-})
-export type SystemHealth = z.infer<typeof SystemHealthSchema>
+export {
+  type HealthResponse,
+  HealthResponseSchema,
+  type SystemHealth,
+  SystemHealthSchema,
+} from '@helios/core'
 
 export { type Summary, SummarySchema } from '@helios/core'
 
@@ -87,61 +77,18 @@ export {
   SessionsResponseSchema,
 } from '@helios/core'
 
-export const DiaryEntrySummarySchema = z.object({
-  date: z.string(),
-  entry_count: z.number(),
-  preview: z.string(),
-  size_bytes: z.number(),
-  modified_at: z.iso.datetime(),
-})
-export type DiaryEntrySummary = z.infer<typeof DiaryEntrySummarySchema>
-
-export const DiaryLinkTierSchema = z.enum([
-  'active-during',
-  'adjacent',
-  'same-day',
-])
-export type DiaryLinkTier = z.infer<typeof DiaryLinkTierSchema>
-
-const DiarySessionLinkBaseSchema = z.object({
-  session_id: z.string(),
-  cwd: z.string().nullable(),
-  title: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-  // P1/#154 — last activity timestamp. Used by consumers that need to
-  // bound rendering at "data ends here" rather than treating a null
-  // ended_at as "still running indefinitely."
-  last_event_ts: z.iso.datetime().nullable(),
-})
-
-export const DiarySessionLinkSchema = z.discriminatedUnion('tier', [
-  DiarySessionLinkBaseSchema.extend({ tier: z.literal('active-during') }),
-  DiarySessionLinkBaseSchema.extend({
-    tier: z.literal('adjacent'),
-    delta_seconds: z.number(),
-  }),
-  DiarySessionLinkBaseSchema.extend({ tier: z.literal('same-day') }),
-])
-export type DiarySessionLink = z.infer<typeof DiarySessionLinkSchema>
-
-export const DiaryBlockSchema = z.object({
-  time: z.string(),
-  body: z.string(),
-  sessions: z.array(DiarySessionLinkSchema),
-})
-export type DiaryBlock = z.infer<typeof DiaryBlockSchema>
-
-export const DiaryEntrySchema = z.object({
-  date: z.string(),
-  content: z.string(),
-  entry_count: z.number(),
-  size_bytes: z.number(),
-  modified_at: z.iso.datetime(),
-  preamble: z.string(),
-  blocks: z.array(DiaryBlockSchema),
-})
-export type DiaryEntry = z.infer<typeof DiaryEntrySchema>
+export {
+  type DiaryBlock,
+  DiaryBlockSchema,
+  type DiaryEntry,
+  DiaryEntrySchema,
+  type DiaryEntrySummary,
+  DiaryEntrySummarySchema,
+  type DiaryLinkTier,
+  DiaryLinkTierSchema,
+  type DiarySessionLink,
+  DiarySessionLinkSchema,
+} from '@helios/core'
 
 export const SessionTimelineSchema = z.object({
   session_id: z.string(),
@@ -224,8 +171,14 @@ export const SessionEventSchema = z
   .passthrough()
 export type SessionEvent = z.infer<typeof SessionEventSchema>
 
-export const ProductivityTotalsSchema = z.record(z.string(), z.number())
-export type ProductivityTotals = z.infer<typeof ProductivityTotalsSchema>
+export {
+  type ProductivityDailyRow,
+  ProductivityDailyRowSchema,
+  type ProductivityResponse,
+  ProductivityResponseSchema,
+  type ProductivityTotals,
+  ProductivityTotalsSchema,
+} from '@helios/core'
 
 // HookActivity + EditDecisions response contracts live in @helios/core
 // (`core/schemas/observability.ts`) — server tightened from
@@ -241,21 +194,6 @@ export {
   type HookActivityRow,
   HookActivityRowSchema,
 } from '@helios/core'
-
-/** Per-day commit / PR / LOC row inside the productivity response. */
-export const ProductivityDailyRowSchema = z.object({
-  date: z.string(),
-  metric_name: z.string(),
-  total: z.number(),
-})
-export type ProductivityDailyRow = z.infer<typeof ProductivityDailyRowSchema>
-
-/** Response of `/api/activity/productivity`. */
-export const ProductivityResponseSchema = z.object({
-  totals: z.record(z.string(), z.number()),
-  daily: z.array(ProductivityDailyRowSchema),
-})
-export type ProductivityResponse = z.infer<typeof ProductivityResponseSchema>
 
 /** Recent API-error row surfaced inside the pressure response. */
 export const ApiErrorRowSchema = z.object({
@@ -780,19 +718,8 @@ export const TriageResponseSchema = z.object({
 })
 export type TriageResponse = z.infer<typeof TriageResponseSchema>
 
-const ClaudeStatusComponentSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  status: z.string(),
-  group: z.boolean(),
-  showcase: z.boolean(),
-})
-
-export const ClaudeStatusSchema = z.object({
-  status: z.object({
-    indicator: z.string(),
-    description: z.string(),
-  }),
-  components: z.array(ClaudeStatusComponentSchema),
-})
-export type ClaudeStatus = z.infer<typeof ClaudeStatusSchema>
+export {
+  type ClaudeStatus,
+  ClaudeStatusComponentSchema,
+  ClaudeStatusSchema,
+} from '@helios/core'

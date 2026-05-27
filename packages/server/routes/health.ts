@@ -1,25 +1,14 @@
+import {
+  ErrorSchema,
+  HealthResponseSchema,
+  SystemHealthSchema,
+} from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
-import { ErrorSchema } from '@helios/core'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import { LastOtlpIngestSchema, readLastOtlpIngest } from '../lib/otlp'
 import { SyncResultSchema } from '../lib/sync_sessions'
 
 const SERVER_STARTED = Date.now()
-
-const HealthResponse = z.object({ ok: z.boolean(), ts: z.string() })
-
-const SystemHealthResponse = z.object({
-  ok: z.boolean(),
-  uptime_ms: z.number(),
-  memory_rss_mb: z.number(),
-  otel_last_event_at: z.iso.datetime().nullable(),
-  sync_last_at: z.iso.datetime().nullable(),
-  // Drops in the most recent OTLP batch (sourced from system_state.last_otlp_ingest).
-  // Previously a process-lifetime counter; switched to per-batch so the warning
-  // signal in SystemHealthStrip reflects current ingest health, not historical drift.
-  otel_drops_total: z.number(),
-  tzname: z.string(),
-})
 
 const SyncStatusResponse = z.object({
   sync: SyncResultSchema.nullable(),
@@ -33,7 +22,7 @@ const getHealth = createRoute({
   summary: 'Liveness check',
   responses: {
     200: {
-      content: { 'application/json': { schema: HealthResponse } },
+      content: { 'application/json': { schema: HealthResponseSchema } },
       description: 'OK',
     },
   },
@@ -46,7 +35,7 @@ const getSystemHealth = createRoute({
   summary: 'Detailed system health',
   responses: {
     200: {
-      content: { 'application/json': { schema: SystemHealthResponse } },
+      content: { 'application/json': { schema: SystemHealthSchema } },
       description: 'OK',
     },
   },
