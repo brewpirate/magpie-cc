@@ -12,7 +12,7 @@ import { createFindTaskStatus } from '../lib/queries/tasks'
  * (per `dependency-injection.md`).
  *
  * The task-status lookup used by `/dispatcher/trigger` comes from the
- * shared `lib/queries/tasks` bundle — the same `findStatus` handle
+ * shared `lib/queries/tasks` bundle — the same `findTaskStatus` handle
  * `routes/tasks.ts` uses, so the two no longer carry near-identical
  * inline copies of the same `SELECT status FROM ops_tasks` query.
  */
