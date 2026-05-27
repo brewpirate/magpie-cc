@@ -230,6 +230,12 @@ export {
 export type { Skill, SkillsResponse } from './schemas/skill'
 // Schemas — skill
 export { SkillSchema, SkillsResponseSchema } from './schemas/skill'
+// Schemas — summary
+export type { Summary } from './schemas/summary'
+export { SummarySchema } from './schemas/summary'
+// Schemas — terminal
+export type { TerminalAuthMode, TotpSession } from './schemas/terminal'
+export { TerminalAuthModeSchema, TotpSessionSchema } from './schemas/terminal'
 export type {
   Answer,
   CreateSchedule,

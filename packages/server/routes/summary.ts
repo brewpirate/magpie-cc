@@ -1,6 +1,35 @@
-import { OpenAPIHono, z } from '@hono/zod-openapi'
+import { SummarySchema } from '@helios/core'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { syncSessions } from '../lib/sync_sessions'
+
+const getSummaryRoute = createRoute({
+  method: 'get',
+  path: '/summary',
+  tags: ['Summary'],
+  summary: 'Main-page headline aggregate (today + rolling week)',
+  responses: {
+    200: {
+      content: { 'application/json': { schema: SummarySchema } },
+      description: 'OK',
+    },
+  },
+})
+
+const postSyncRoute = createRoute({
+  method: 'post',
+  path: '/sync',
+  tags: ['Summary'],
+  summary: 'Trigger a background session sync (fire-and-forget)',
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: z.object({ started: z.boolean() }) },
+      },
+      description: 'Sync started',
+    },
+  },
+})
 
 /**
  * HTTP route group for the dashboard's main-page aggregates and the
@@ -48,7 +77,7 @@ export function summaryRouter(db: SqliteAdapter): OpenAPIHono {
 
   const app = new OpenAPIHono()
 
-  app.get('/summary', (context) => {
+  app.openapi(getSummaryRoute, (context) => {
     const today = findTodaySessionsSummary.one({}) ?? {
       sessions: 0,
       tokens: null,
@@ -59,24 +88,27 @@ export function summaryRouter(db: SqliteAdapter): OpenAPIHono {
       sessions: 0,
       tokens: null,
     }
-    return context.json({
-      today_sessions: today.sessions ?? 0,
-      today_tokens: today.tokens ?? 0,
-      today_tools: toolCount,
-      today_errors: today.errors ?? 0,
-      week_sessions: week.sessions ?? 0,
-      week_tokens: week.tokens ?? 0,
-    })
+    return context.json(
+      {
+        today_sessions: today.sessions ?? 0,
+        today_tokens: today.tokens ?? 0,
+        today_tools: toolCount,
+        today_errors: today.errors ?? 0,
+        week_sessions: week.sessions ?? 0,
+        week_tokens: week.tokens ?? 0,
+      },
+      200,
+    )
   })
 
-  app.post('/sync', (context) => {
+  app.openapi(postSyncRoute, (context) => {
     try {
       syncSessions(db)
     } catch (_e) {
       // background sync — swallow per the existing fire-and-forget
       // contract preserved from index.ts's inlined version.
     }
-    return context.json({ started: true })
+    return context.json({ started: true }, 200)
   })
 
   return app
