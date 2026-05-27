@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { SessionSchema } from './session'
 
 /**
  * Query-layer row schemas for the projects route and the shared tool-latency
@@ -125,7 +124,6 @@ export const ProjectCwdRowSchema = z.object({ cwd: z.string() })
 //
 // Previously declared inline in `packages/dashboard/src/lib/schemas.ts`;
 // promoted here so both sides reference the same contract.
-// (`SessionSchema` for ProjectSessionsResponseSchema is imported at the top.)
 
 /**
  * One row of the master projects list. `hash` is the dashboard's URL-safe
@@ -243,17 +241,43 @@ export const ProjectCacheResponseSchema = z.object({
 export type ProjectCacheResponse = z.infer<typeof ProjectCacheResponseSchema>
 
 /**
- * Response of `/api/projects/{hash}/sessions` — paginated session list
- * scoped to this project. Same shape as the global `SessionsResponseSchema`
- * (in `schemas/session.ts`) but kept distinct so a future scope-only field
- * (e.g. project-level filter status) can be added here without affecting
- * the global sessions list.
+ * One row of the project-scoped session list. This is a NARROW projection —
+ * the `/projects/{hash}/sessions` query selects only the columns the sessions
+ * table renders (it does NOT join tags or compute fork lineage), so this is
+ * deliberately a subset of the full {@link SessionSchema}. Using full
+ * `SessionSchema` here would over-claim the contract: the route never emits
+ * `tags`, `forked_from_*`, `resume_count`, etc. for this list.
+ */
+export const ProjectSessionRowSchema = z.object({
+  session_id: z.string(),
+  source: z.string().nullable(),
+  cwd: z.string().nullable(),
+  git_branch: z.string().nullable(),
+  model: z.string().nullable(),
+  started_at: z.iso.datetime().nullable(),
+  ended_at: z.iso.datetime().nullable(),
+  last_event_ts: z.iso.datetime().nullable(),
+  total_tokens: z.number(),
+  effective_tokens: z.number(),
+  cost_usd: z.number().nullable(),
+  error_count: z.number().int(),
+  stop_reason: z.string().nullable(),
+  title: z.string().nullable(),
+})
+export type ProjectSessionRow = z.infer<typeof ProjectSessionRowSchema>
+
+/**
+ * Response of `/api/projects/{hash}/sessions` — paginated session list scoped
+ * to this project. The `sessions` array uses the narrow
+ * {@link ProjectSessionRowSchema} (NOT full `SessionSchema`) because that is
+ * the exact projection the route's query returns; the dashboard's
+ * ProjectSessionsCard only renders those columns.
  */
 export const ProjectSessionsResponseSchema = z.object({
   total: z.number(),
   page: z.number(),
   limit: z.number(),
-  sessions: z.array(SessionSchema),
+  sessions: z.array(ProjectSessionRowSchema),
 })
 export type ProjectSessionsResponse = z.infer<
   typeof ProjectSessionsResponseSchema
