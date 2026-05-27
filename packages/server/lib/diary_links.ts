@@ -13,6 +13,7 @@
  *
  * No storage. Compute on demand. The markdown file is canonical.
  */
+import { SessionDiaryRowSchema } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 
@@ -127,16 +128,7 @@ export function localToUtcIso(date: string, hhmm: string): string {
   return new Date(`${date}T${hhmm}:00`).toISOString()
 }
 
-const SessionRowSchema = z.object({
-  session_id: z.string(),
-  cwd: z.string().nullable(),
-  title: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-  last_event_ts: z.iso.datetime().nullable(),
-})
-
-const SessionRowWithEffectiveEndSchema = SessionRowSchema.extend({
+const SessionRowWithEffectiveEndSchema = SessionDiaryRowSchema.extend({
   effective_end: z.string().nullable(),
 })
 
@@ -161,7 +153,7 @@ export function findSessionsForTime(
   const findActiveDuringSessions = defineQuery({
     db,
     params: z.object({ at_iso: z.string() }),
-    result: SessionRowSchema,
+    result: SessionDiaryRowSchema,
     sql: `SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at, s.last_event_ts
           FROM sessions s
           WHERE s.started_at IS NOT NULL
@@ -240,7 +232,7 @@ export function findSessionsForTime(
   const findSessionsForLocalDay = defineQuery({
     db,
     params: z.object({ local_day: z.string() }),
-    result: SessionRowSchema,
+    result: SessionDiaryRowSchema,
     sql: `SELECT session_id, cwd, title, started_at, ended_at, last_event_ts
           FROM sessions
           WHERE started_at IS NOT NULL

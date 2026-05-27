@@ -6,13 +6,25 @@ import {
   nowIso,
   RangePresetSchema,
   RenameSessionBody,
+  SessionBranchRowSchema,
   SessionBranchSchema,
+  SessionByIdRowSchema,
+  SessionCwdRowSchema,
+  SessionDescendantRowSchema,
+  SessionDetailRowSchema,
+  SessionExistsRowSchema,
   SessionForkInfoSchema,
+  SessionGitBranchQueryRowSchema,
   SessionGitBranchSchema,
   SessionLineageSummarySchema,
+  SessionProjectRowSchema,
+  SessionPrQueryRowSchema,
   SessionPrSchema,
   SessionSchema,
+  SessionTimelineWindowRowSchema,
+  SubagentRowSchema,
   SubagentSchema,
+  SubagentSummaryRowSchema,
   ToolCallSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
@@ -33,135 +45,11 @@ import { attachTagsToSessions } from '../lib/queries/session-tags'
 import { readSession, readSubagent } from '../lib/session_reader'
 import { syncSessions } from '../lib/sync_sessions'
 
-const ProjectRowSchema = z.object({
-  cwd: z.string(),
-  session_count: z.number().int(),
-  last_active: z.iso.datetime().nullable(),
-})
-
-const CwdRowSchema = z.object({ cwd: z.string().nullable() })
-
-const SessionTimelineWindowRowSchema = z.object({
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-})
-
-/** Row shape for {@link findSessionDescendants} (recursive CTE result). */
-const SessionDescendantRowSchema = z.object({
-  session_id: z.string(),
-  depth: z.number().int(),
-  first_branch_id: z.string(),
-})
-
-/**
- * Raw row shape for {@link findSessionBranches} — pre-mapping. The route
- * adds `nested_count` after the query and re-validates the full shape
- * through {@link SessionBranchSchema}.
- */
-const SessionBranchRowSchema = z.object({
-  session_id: z.string(),
-  started_at: z.iso.datetime().nullable(),
-  message_uuid: z.string(),
-  title: z.string().nullable(),
-  last_event_ts: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-  user_title: z.string().nullable(),
-})
-
-/**
- * Raw row shape for {@link findSessionGitBranches} — pre-mapping.
- * `is_last_active` arrives as 0/1 from SQLite; the route coerces it to
- * boolean before parsing through {@link SessionGitBranchSchema}.
- */
-const SessionGitBranchRowSchema = z.object({
-  git_branch: z.string(),
-  first_seen_at: z.iso.datetime(),
-  last_seen_at: z.iso.datetime(),
-  is_last_active: z.number().int(),
-})
-
-/**
- * Row shape for the session-detail SELECT (`SELECT s.*, o.user_title …`). We
- * type the three columns the route actually reads off the raw row and rely on
- * `z.looseObject` to pass every other `sessions` column through unchanged so
- * `attachTagsToSessions` (which spreads the row) and the downstream
- * `z.record(...).parse(withTags)` step still see the full session.
- */
-const SessionDetailRowSchema = z.looseObject({
-  session_id: z.string(),
-  forked_from_session_id: z.string().nullable(),
-  forked_from_message_uuid: z.string().nullable(),
-})
-
-/** Row shape for the tool_calls SELECT used in {@link getSessionDetail} + timeline. */
-const ToolCallRowSchema = z.object({
-  tool_use_id: z.string(),
-  tool_name: z.string(),
-  ts: z.iso.datetime(),
-  duration_ms: z.number().nullable(),
-  error: z.string().nullable(),
-})
-
-/** Row shape for the EXISTS check on `sessions.session_id`. */
-const SessionExistsRowSchema = z.object({ exists_row: z.number().int() })
-
-/** Row shape for {@link findSessionPrs} — pull request references for a session. */
-const SessionPrRowSchema = z.object({
-  pr_repository: z.string(),
-  pr_number: z.number().int(),
-  pr_url: z.string(),
-  first_seen_at: z.iso.datetime(),
-})
-
-/** Row shape for the subagent_sessions SELECT used by {@link getSessionSubagents}. */
-const SubagentRowSchema = z.object({
-  agent_id: z.string(),
-  parent_tool_use_id: z.string().nullable(),
-  agent_type: z.string().nullable(),
-  description: z.string().nullable(),
-  cwd: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-  duration_ms: z.number().nullable(),
-  event_count: z.number().int(),
-  input_tokens: z.number(),
-  output_tokens: z.number(),
-  cache_read_tokens: z.number(),
-  cache_create_tokens: z.number(),
-  total_tokens: z.number(),
-  effective_tokens: z.number(),
-})
-
-/** Picked subagent fields for {@link getSessionTimeline}. */
-const SubagentSummaryRowSchema = z.object({
-  agent_id: z.string(),
-  parent_tool_use_id: z.string().nullable(),
-  agent_type: z.string().nullable(),
-  description: z.string().nullable(),
-  total_tokens: z.number(),
-})
-
-/** Row shape for {@link findSessionById} — explicit columns + the EXISTS flag. */
-const SessionByIdRowSchema = z.object({
-  session_id: z.string(),
-  source: z.string().nullable(),
-  cwd: z.string().nullable(),
-  git_branch: z.string().nullable(),
-  model: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-  last_event_ts: z.iso.datetime().nullable(),
-  total_tokens: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number().nullable(),
-  error_count: z.number(),
-  stop_reason: z.string().nullable(),
-  title: z.string().nullable(),
-  forked_from_session_id: z.string().nullable(),
-  forked_from_message_uuid: z.string().nullable(),
-  has_branches: z.number().int(),
-  user_title: z.string().nullable(),
-})
+// Query-layer row schemas for this router now live in `@helios/core`
+// (`core/schemas/session.ts`) and are imported above — see that module for
+// the projections deriving from SessionRowSchema / SubagentSessionRowSchema /
+// the session-prs table schema. The raw timeline tool-call result reuses the
+// core `ToolCallSchema`; the raw PR result is `SessionPrQueryRowSchema`.
 
 /** Row shape for the tag-existence point lookup. */
 const TagIdRowSchema = z.object({ tag_id: z.string() })
@@ -201,10 +89,7 @@ const getSessions = createRoute({
     query: z.object({
       page: z.coerce.number().min(1).optional().default(1),
       limit: z.coerce.number().min(1).max(200).optional().default(50),
-      range: z
-        .enum(['today', '24h', '7d', '30d', 'all'])
-        .optional()
-        .default('30d'),
+      range: RangePresetSchema.optional().default('30d'),
       source: z.string().optional(),
       model: z.string().optional(),
       has_errors: z.enum(['true', 'false']).optional(),
@@ -785,7 +670,7 @@ export function sessionsRouter(
   const listProjects = defineQuery({
     db,
     params: z.object({}),
-    result: ProjectRowSchema,
+    result: SessionProjectRowSchema,
     sql: `SELECT cwd, COUNT(*) AS session_count, MAX(started_at) AS last_active
           FROM sessions
           WHERE cwd IS NOT NULL AND TRIM(cwd) != ''
@@ -796,7 +681,7 @@ export function sessionsRouter(
   const findSessionCwd = defineQuery({
     db,
     params: z.object({ session_id: z.string() }),
-    result: CwdRowSchema,
+    result: SessionCwdRowSchema,
     sql: 'SELECT cwd FROM sessions WHERE session_id = $session_id LIMIT 1',
   })
 
@@ -806,7 +691,7 @@ export function sessionsRouter(
       agent_id: z.string(),
       parent_session_id: z.string(),
     }),
-    result: CwdRowSchema,
+    result: SessionCwdRowSchema,
     sql: 'SELECT cwd FROM subagent_sessions WHERE agent_id = $agent_id AND parent_session_id = $parent_session_id LIMIT 1',
   })
 
@@ -857,7 +742,7 @@ export function sessionsRouter(
   const findSessionGitBranches = defineQuery({
     db,
     params: z.object({ session_id: z.string() }),
-    result: SessionGitBranchRowSchema,
+    result: SessionGitBranchQueryRowSchema,
     sql: `SELECT git_branch, first_seen_at, last_seen_at, is_last_active
           FROM session_git_branches
           WHERE session_id = $session_id
@@ -883,7 +768,7 @@ export function sessionsRouter(
   const listSessionToolCalls = defineQuery({
     db,
     params: z.object({ session_id: z.string() }),
-    result: ToolCallRowSchema,
+    result: ToolCallSchema,
     sql: `SELECT tool_use_id, tool_name, ts, duration_ms, error
           FROM tool_calls WHERE session_id = $session_id ORDER BY ts ASC`,
   })
@@ -902,7 +787,7 @@ export function sessionsRouter(
   const findSessionPrs = defineQuery({
     db,
     params: z.object({ session_id: z.string() }),
-    result: SessionPrRowSchema,
+    result: SessionPrQueryRowSchema,
     sql: `SELECT pr_repository, pr_number, pr_url, first_seen_at
           FROM session_prs
           WHERE session_id = $session_id

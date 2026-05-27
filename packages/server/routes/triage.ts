@@ -4,6 +4,7 @@ import {
   nowIso,
   type RangePreset,
   RangePresetSchema,
+  SessionTimespanRowSchema,
   type SignalLabelJudgment,
   SignalLabelJudgmentSchema,
   SignalLabelRowInsertSchema,
@@ -93,13 +94,6 @@ interface SessionRow {
   started_at: string | null
   ended_at: string | null
 }
-
-const SessionRowSchema = z.object({
-  session_id: z.string(),
-  cwd: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-})
 
 /** Milliseconds per hour — used by {@link durationHours}. */
 const MS_PER_HOUR = 60 * 60 * 1000
@@ -279,14 +273,14 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     ReturnType<
       typeof defineQuery<
         typeof SessionListParamsSchema,
-        typeof SessionRowSchema
+        typeof SessionTimespanRowSchema
       >
     >
   > = {
     today: defineQuery({
       db,
       params: SessionListParamsSchema,
-      result: SessionRowSchema,
+      result: SessionTimespanRowSchema,
       sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE DATE(started_at, 'localtime') = DATE('now', 'localtime')
             ORDER BY started_at DESC LIMIT $limit`,
@@ -294,7 +288,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     '24h': defineQuery({
       db,
       params: SessionListParamsSchema,
-      result: SessionRowSchema,
+      result: SessionTimespanRowSchema,
       sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE started_at >= DATETIME('now', '-24 hours')
             ORDER BY started_at DESC LIMIT $limit`,
@@ -302,7 +296,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     '7d': defineQuery({
       db,
       params: SessionListParamsSchema,
-      result: SessionRowSchema,
+      result: SessionTimespanRowSchema,
       sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE started_at >= DATETIME('now', '-7 days')
             ORDER BY started_at DESC LIMIT $limit`,
@@ -310,7 +304,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     '30d': defineQuery({
       db,
       params: SessionListParamsSchema,
-      result: SessionRowSchema,
+      result: SessionTimespanRowSchema,
       sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             WHERE started_at >= DATETIME('now', '-30 days')
             ORDER BY started_at DESC LIMIT $limit`,
@@ -318,7 +312,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     all: defineQuery({
       db,
       params: SessionListParamsSchema,
-      result: SessionRowSchema,
+      result: SessionTimespanRowSchema,
       sql: `SELECT ${SESSION_LIST_COLUMNS} FROM sessions
             ORDER BY started_at DESC LIMIT $limit`,
     }),
