@@ -248,6 +248,35 @@ export const ApiErrorRowSchema = z.object({
   speed: z.string().nullable(),
   session_id: z.string().nullable(),
 })
+export type ApiErrorRow = z.infer<typeof ApiErrorRowSchema>
+
+/**
+ * Response of `/api/system/pressure` — agent-pressure signals. `recent_api_errors`
+ * reuses {@link ApiErrorRowSchema} (the OTEL query row), so `event_name` /
+ * `timestamp` are nullable here: the dashboard's previous non-null copy
+ * over-claimed what the query actually returns.
+ */
+export const PressureDataSchema = z.object({
+  retry_exhaustion_count: z.number(),
+  retry_threshold: z.number(),
+  compaction_count: z.number(),
+  recent_api_errors: z.array(ApiErrorRowSchema),
+})
+export type PressureData = z.infer<typeof PressureDataSchema>
+
+/** One OTEL event row (firehose / event detail views). */
+export const OtelEventSchema = z.object({
+  id: z.number(),
+  event_name: z.string(),
+  session_id: z.string().nullable(),
+  tool_name: z.string().nullable(),
+  timestamp: z.iso.datetime(),
+  mcp_server_name: z.string().nullable(),
+  mcp_tool_name: z.string().nullable(),
+  error_message: z.string().nullable(),
+  cwd: z.string().nullable().optional(),
+})
+export type OtelEvent = z.infer<typeof OtelEventSchema>
 
 /** Sessions running longer than a staleness threshold. */
 export const StaleSessionRowSchema = z.object({

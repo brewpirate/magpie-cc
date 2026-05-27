@@ -37,6 +37,7 @@ export {
 } from './schemas/mcp'
 // Schemas — observability route response shapes
 export type {
+  ApiErrorRow,
   AttentionIssue,
   CacheRegressionResponse,
   CacheResponse,
@@ -48,6 +49,8 @@ export type {
   EditMissesResponse,
   HookActivityResponse,
   HookActivityRow,
+  OtelEvent,
+  PressureData,
   TokenUsageDay,
   TokenUsageResponse,
   ToolLatency,
@@ -57,6 +60,8 @@ export type {
 export {
   AgentFanoutRowSchema,
   ApiErrorRowSchema,
+  OtelEventSchema,
+  PressureDataSchema,
   AttentionIssueSchema,
   CacheRegressionResponseSchema,
   CacheResponseSchema,
@@ -177,13 +182,16 @@ export type {
   SessionPr,
   SessionPrQueryRow,
   SessionOutcomesResponse,
+  SessionEvent,
   SessionProjectRow,
   SessionsResponse,
+  SessionTimeline,
   SessionTimelineWindowRow,
   SessionTimespanRow,
   Subagent,
   SubagentRow,
   SubagentSummaryRow,
+  TimelineEvent,
   ToolCall,
 } from './schemas/session'
 // Schemas — session
@@ -206,17 +214,20 @@ export {
   SessionGitBranchQueryRowSchema,
   SessionGitBranchSchema,
   SessionLineageSummarySchema,
+  SessionEventSchema,
   SessionOutcomesResponseSchema,
   SessionPrQueryRowSchema,
   SessionPrSchema,
   SessionProjectRowSchema,
   SessionSchema,
   SessionsResponseSchema,
+  SessionTimelineSchema,
   SessionTimelineWindowRowSchema,
   SessionTimespanRowSchema,
   SubagentRowSchema,
   SubagentSchema,
   SubagentSummaryRowSchema,
+  TimelineEventSchema,
   ToolCallSchema,
 } from './schemas/session'
 export type { CreateTag, PatchTag, Tag, TagsResponse } from './schemas/tag'
@@ -265,6 +276,43 @@ export {
   ProductivityResponseSchema,
   ProductivityTotalsSchema,
 } from './schemas/activity'
+// Schemas — cc-settings
+export type {
+  ClaudeSettings,
+  ClaudeSettingsBackup,
+  ClaudeSettingsHookCommand,
+  ClaudeSettingsHookRule,
+  ClaudeSettingsMcpServer,
+  ClaudeSettingsSshConfig,
+} from './schemas/cc-settings'
+export {
+  ClaudeSettingsBackupSchema,
+  ClaudeSettingsHookCommandSchema,
+  ClaudeSettingsHookRuleSchema,
+  ClaudeSettingsMcpServerSchema,
+  ClaudeSettingsSchema,
+  ClaudeSettingsSshConfigSchema,
+} from './schemas/cc-settings'
+// Schemas — accounts
+export type {
+  AccountsResponse,
+  ClaudeAccount,
+  CurrentIdentity,
+  ImportAccountBody,
+  UsageLimitItem,
+  UsageLimits,
+} from './schemas/accounts'
+export {
+  AccountsResponseSchema,
+  ClaudeAccountSchema,
+  CurrentIdentitySchema,
+  ImportAccountBodySchema,
+  UsageLimitItemSchema,
+  UsageLimitsSchema,
+} from './schemas/accounts'
+// Schemas — logging
+export type { LoggingConfig, LoggingConfigBody } from './schemas/logging'
+export { LoggingConfigBodySchema, LoggingConfigSchema } from './schemas/logging'
 // Schemas — summary
 export type { Summary } from './schemas/summary'
 export { SummarySchema } from './schemas/summary'
@@ -597,6 +645,7 @@ export {
   THINKING_SPIKE_MULTIPLE,
   TIME_GAP_THRESHOLD_SECONDS,
 } from './struggle'
+export { StruggleEvidenceSchema } from './struggle'
 export type {
   StruggleEvidence,
   StruggleScore,
@@ -604,6 +653,21 @@ export type {
   StruggleSignalKind,
   StruggleSourceEvent,
 } from './struggle'
+// Schemas — triage
+export type {
+  SessionSignalsResponse,
+  SignalLabel,
+  SignalFire,
+  TriageResponse,
+  TriageSession,
+} from './schemas/triage'
+export {
+  SessionSignalsResponseSchema,
+  SignalFireSchema,
+  SignalLabelSchema,
+  TriageResponseSchema,
+  TriageSessionSchema,
+} from './schemas/triage'
 // Model pricing + id canonicalization (shared by server ingest + dashboard estimate)
 export {
   canonicalizeModelId,

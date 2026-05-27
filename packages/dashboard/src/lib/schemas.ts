@@ -1,4 +1,4 @@
-import { type RangePreset, SignalLabelJudgmentSchema } from '@helios/core'
+import type { RangePreset } from '@helios/core'
 
 export {
   type SignalLabelJudgment,
@@ -90,86 +90,14 @@ export {
   DiarySessionLinkSchema,
 } from '@helios/core'
 
-export const SessionTimelineSchema = z.object({
-  session_id: z.string(),
-  started_ms: z.number(),
-  ended_ms: z.number().nullable(),
-  duration_ms: z.number(),
-  main_lane: z.array(
-    z.object({
-      timestamp_ms: z.number(),
-      tool_use_id: z.string(),
-      tool_name: z.string(),
-      duration_ms: z.number().nullable(),
-      error: z.string().nullable(),
-    }),
-  ),
-  agent_lanes: z.array(
-    z.object({
-      tool_use_id: z.string(),
-      label: z.string(),
-      agent_type: z.string().nullable(),
-      agent_id: z.string().nullable(),
-      started_ms: z.number(),
-      ended_ms: z.number(),
-      token_cost: z.number().nullable(),
-    }),
-  ),
-  skill_markers: z.array(
-    z.object({
-      timestamp_ms: z.number(),
-      skill_name: z.string().nullable(),
-      tool_use_id: z.string(),
-    }),
-  ),
-  error_markers: z.array(
-    z.object({
-      timestamp_ms: z.number(),
-      tool_name: z.string(),
-      message: z.string(),
-      tool_use_id: z.string(),
-    }),
-  ),
-})
-export type SessionTimeline = z.infer<typeof SessionTimelineSchema>
-
-/**
- * One row of a session's parsed JSONL stream. `.passthrough()` lets the
- * schema accept unknown fields the server may add — the wire format
- * evolves faster than the dashboard's typed surface and we'd rather
- * forward extra metadata to consumers than drop it on parse.
- */
-export const SessionEventSchema = z
-  .object({
-    uuid: z.string().optional(),
-    parentUuid: z.string().nullable().optional(),
-    parentToolUseId: z.string().nullable().optional(),
-    type: z.string(),
-    timestamp: z.iso.datetime().optional(),
-    ts_ms: z.number().optional(),
-    forkedFrom: z
-      .object({ sessionId: z.string(), messageUuid: z.string() })
-      .nullable()
-      .optional(),
-    message: z
-      .object({
-        role: z.string().optional(),
-        content: z.unknown().optional(),
-        usage: z
-          .object({
-            input_tokens: z.number().optional(),
-            output_tokens: z.number().optional(),
-            cache_read_input_tokens: z.number().optional(),
-            cache_creation_input_tokens: z.number().optional(),
-          })
-          .optional(),
-      })
-      .optional(),
-    event_index: z.number(),
-    byte_offset: z.number(),
-  })
-  .passthrough()
-export type SessionEvent = z.infer<typeof SessionEventSchema>
+export {
+  type SessionEvent,
+  SessionEventSchema,
+  type SessionTimeline,
+  SessionTimelineSchema,
+  type TimelineEvent,
+  TimelineEventSchema,
+} from '@helios/core'
 
 export {
   type ProductivityDailyRow,
@@ -195,88 +123,27 @@ export {
   HookActivityRowSchema,
 } from '@helios/core'
 
-/** Recent API-error row surfaced inside the pressure response. */
-export const ApiErrorRowSchema = z.object({
-  event_name: z.string(),
-  error_message: z.string().nullable(),
-  timestamp: z.iso.datetime(),
-  attempt_count: z.number().nullable(),
-  tool_name: z.string().nullable(),
-  status_code: z.string().nullable(),
-  model: z.string().nullable(),
-  speed: z.string().nullable(),
-  session_id: z.string().nullable(),
-})
-export type ApiErrorRow = z.infer<typeof ApiErrorRowSchema>
+export {
+  type ApiErrorRow,
+  ApiErrorRowSchema,
+  type OtelEvent,
+  OtelEventSchema,
+  type PressureData,
+  PressureDataSchema,
+} from '@helios/core'
 
-/** Response of `/api/system/pressure`. */
-export const PressureDataSchema = z.object({
-  retry_exhaustion_count: z.number(),
-  retry_threshold: z.number(),
-  compaction_count: z.number(),
-  recent_api_errors: z.array(ApiErrorRowSchema),
-})
-export type PressureData = z.infer<typeof PressureDataSchema>
-
-export const OtelEventSchema = z.object({
-  id: z.number(),
-  event_name: z.string(),
-  session_id: z.string().nullable(),
-  tool_name: z.string().nullable(),
-  timestamp: z.iso.datetime(),
-  mcp_server_name: z.string().nullable(),
-  mcp_tool_name: z.string().nullable(),
-  error_message: z.string().nullable(),
-  cwd: z.string().nullable().optional(),
-})
-export type OtelEvent = z.infer<typeof OtelEventSchema>
-
-export const ClaudeSettingsHookCommandSchema = z.object({
-  type: z.literal('command'),
-  command: z.string(),
-})
-export type ClaudeSettingsHookCommand = z.infer<
-  typeof ClaudeSettingsHookCommandSchema
->
-
-export const ClaudeSettingsHookRuleSchema = z.object({
-  matcher: z.string(),
-  hooks: z.array(ClaudeSettingsHookCommandSchema),
-})
-export type ClaudeSettingsHookRule = z.infer<
-  typeof ClaudeSettingsHookRuleSchema
->
-
-export const ClaudeSettingsMcpServerSchema = z.object({
-  type: z.enum(['stdio', 'sse']),
-  command: z.string().optional(),
-  args: z.array(z.string()).optional(),
-  env: z.record(z.string(), z.string()).optional(),
-})
-export type ClaudeSettingsMcpServer = z.infer<
-  typeof ClaudeSettingsMcpServerSchema
->
-
-export const ClaudeSettingsBackupSchema = z.object({
-  filename: z.string(),
-  ts: z.string(),
-  size_bytes: z.number(),
-})
-export type ClaudeSettingsBackup = z.infer<typeof ClaudeSettingsBackupSchema>
-
-const HookRulesSchema = z.array(ClaudeSettingsHookRuleSchema)
-
-export const ClaudeSettingsSshConfigSchema = z.object({
-  id: z.string(),
-  name: z.string(),
-  sshHost: z.string(),
-  sshPort: z.number().optional(),
-  sshIdentityFile: z.string().optional(),
-  startDirectory: z.string().optional(),
-})
-export type ClaudeSettingsSshConfig = z.infer<
-  typeof ClaudeSettingsSshConfigSchema
->
+export {
+  type ClaudeSettingsBackup,
+  ClaudeSettingsBackupSchema,
+  type ClaudeSettingsHookCommand,
+  ClaudeSettingsHookCommandSchema,
+  type ClaudeSettingsHookRule,
+  ClaudeSettingsHookRuleSchema,
+  type ClaudeSettingsMcpServer,
+  ClaudeSettingsMcpServerSchema,
+  type ClaudeSettingsSshConfig,
+  ClaudeSettingsSshConfigSchema,
+} from '@helios/core'
 
 /**
  * Schema for the contents of `~/.claude/settings.json` (the Claude Code
@@ -285,190 +152,18 @@ export type ClaudeSettingsSshConfig = z.infer<
  * `.passthrough()` so the dashboard never drops a setting it doesn't
  * yet know about during a round-trip read/write.
  */
-export const ClaudeSettingsSchema = z
-  .object({
-    // ── General ──────────────────────────────────────────────────
-    model: z.string().optional(),
-    availableModels: z.array(z.string()).optional(),
-    autoUpdatesChannel: z.enum(['stable', 'latest']).optional(),
-    minimumVersion: z.string().optional(),
-    language: z.string().optional(),
-    defaultShell: z.enum(['bash', 'powershell']).optional(),
-    cleanupPeriodDays: z.number().optional(),
-    // ── Model & Thinking ─────────────────────────────────────────
-    effortLevel: z.enum(['low', 'medium', 'high', 'xhigh']).optional(),
-    alwaysThinkingEnabled: z.boolean().optional(),
-    showThinkingSummaries: z.boolean().optional(),
-    // ── UI & Display ─────────────────────────────────────────────
-    theme: z.enum(['dark', 'light', 'system']).optional(),
-    tui: z.enum(['fullscreen', 'default']).optional(),
-    editorMode: z.enum(['normal', 'vim']).optional(),
-    viewMode: z.enum(['default', 'verbose', 'focus']).optional(),
-    preferredNotifChannel: z.string().optional(),
-    autoScrollEnabled: z.boolean().optional(),
-    awaySummaryEnabled: z.boolean().optional(),
-    showTurnDuration: z.boolean().optional(),
-    terminalProgressBarEnabled: z.boolean().optional(),
-    syntaxHighlightingDisabled: z.boolean().optional(),
-    prefersReducedMotion: z.boolean().optional(),
-    spinnerTipsEnabled: z.boolean().optional(),
-    // ── Files & Memory ───────────────────────────────────────────
-    respectGitignore: z.boolean().optional(),
-    autoMemoryEnabled: z.boolean().optional(),
-    autoMemoryDirectory: z.string().optional(),
-    plansDirectory: z.string().optional(),
-    // ── Environment ──────────────────────────────────────────────
-    env: z.record(z.string(), z.string()).optional(),
-    apiKeyHelper: z.string().optional(),
-    // ── Permissions ──────────────────────────────────────────────
-    permissions: z
-      .object({
-        allow: z.array(z.string()).optional(),
-        deny: z.array(z.string()).optional(),
-        ask: z.array(z.string()).optional(),
-        defaultMode: z.string().optional(),
-        additionalDirectories: z.array(z.string()).optional(),
-        disableBypassPermissionsMode: z.string().optional(),
-        skipDangerousModePermissionPrompt: z.boolean().optional(),
-      })
-      .optional(),
-    // ── Hooks ────────────────────────────────────────────────────
-    hooks: z
-      .object({
-        PreToolUse: HookRulesSchema.optional(),
-        PostToolUse: HookRulesSchema.optional(),
-        Notification: HookRulesSchema.optional(),
-        Stop: HookRulesSchema.optional(),
-        SubagentStop: HookRulesSchema.optional(),
-      })
-      .optional(),
-    // ── MCP Servers ──────────────────────────────────────────────
-    mcpServers: z.record(z.string(), ClaudeSettingsMcpServerSchema).optional(),
-    enableAllProjectMcpServers: z.boolean().optional(),
-    enabledMcpjsonServers: z.array(z.string()).optional(),
-    disabledMcpjsonServers: z.array(z.string()).optional(),
-    // ── Attribution & Git ────────────────────────────────────────
-    attribution: z
-      .object({
-        commit: z.string().optional(),
-        pr: z.string().optional(),
-      })
-      .optional(),
-    includeGitInstructions: z.boolean().optional(),
-    prUrlTemplate: z.string().optional(),
-    // ── Agent Teams ──────────────────────────────────────────────
-    teammateMode: z.enum(['auto', 'in-process', 'tmux']).optional(),
-    // ── Voice ────────────────────────────────────────────────────
-    voice: z
-      .object({
-        enabled: z.boolean().optional(),
-        mode: z.enum(['hold', 'tap']).optional(),
-        autoSubmit: z.boolean().optional(),
-      })
-      .optional(),
-    // ── Worktrees ────────────────────────────────────────────────
-    worktree: z
-      .object({
-        baseRef: z.enum(['fresh', 'head']).optional(),
-        symlinkDirectories: z.array(z.string()).optional(),
-        sparsePaths: z.array(z.string()).optional(),
-      })
-      .optional(),
-    // ── Sandbox ──────────────────────────────────────────────────
-    sandbox: z
-      .object({
-        enabled: z.boolean().optional(),
-        failIfUnavailable: z.boolean().optional(),
-        autoAllowBashIfSandboxed: z.boolean().optional(),
-        excludedCommands: z.array(z.string()).optional(),
-        allowUnsandboxedCommands: z.boolean().optional(),
-        filesystem: z
-          .object({
-            allowWrite: z.array(z.string()).optional(),
-            denyWrite: z.array(z.string()).optional(),
-            denyRead: z.array(z.string()).optional(),
-            allowRead: z.array(z.string()).optional(),
-          })
-          .optional(),
-        network: z
-          .object({
-            allowedDomains: z.array(z.string()).optional(),
-            deniedDomains: z.array(z.string()).optional(),
-          })
-          .optional(),
-      })
-      .optional(),
-    // ── SSH ──────────────────────────────────────────────────────
-    sshConfigs: z.array(ClaudeSettingsSshConfigSchema).optional(),
-    // ── Plugins ──────────────────────────────────────────────────
-    enabledPlugins: z.record(z.string(), z.boolean()).optional(),
-    extraKnownMarketplaces: z
-      .record(
-        z.string(),
-        z.object({
-          source: z.object({
-            source: z.enum(['github', 'directory']),
-            repo: z.string().optional(),
-            path: z.string().optional(),
-          }),
-        }),
-      )
-      .optional(),
-  })
-  .passthrough()
-export type ClaudeSettings = z.infer<typeof ClaudeSettingsSchema>
+export { type ClaudeSettings, ClaudeSettingsSchema } from '@helios/core'
 
-export const ClaudeAccountSchema = z.object({
-  id: z.string(),
-  identifier: z.string(),
-  username: z.string(),
-  description: z.string(),
-  lastUsed: z.string().nullable(),
-  isActive: z.boolean(),
-})
-export type ClaudeAccount = z.infer<typeof ClaudeAccountSchema>
-
-export const AccountsResponseSchema = z.object({
-  accounts: z.array(ClaudeAccountSchema),
-  active: z.string().nullable(),
-  available: z.boolean(),
-})
-export type AccountsResponse = z.infer<typeof AccountsResponseSchema>
-
-export const CurrentIdentitySchema = z.object({
-  verified: z.boolean(),
-  email: z.string().nullable(),
-  name: z.string().nullable(),
-  plan: z.string().nullable(),
-  subscriptionType: z.string().nullable(),
-})
-export type CurrentIdentity = z.infer<typeof CurrentIdentitySchema>
-
-const UsageLimitItemSchema = z.object({
-  name: z.string(),
-  used_pct: z.number(),
-  reset_at: z.iso.datetime().nullable(),
-  message: z.string().nullable(),
-})
-
-export const UsageLimitsSchema = z.object({
-  available: z.boolean(),
-  plan: z.string().nullable(),
-  session: z
-    .object({ used_pct: z.number(), resets_at: z.iso.datetime().nullable() })
-    .nullable(),
-  weekly: z.array(UsageLimitItemSchema),
-  extra_usage: z
-    .object({
-      spent_usd: z.number(),
-      limit_usd: z.number().nullable(),
-      balance_usd: z.number().nullable(),
-      resets_at: z.iso.datetime().nullable(),
-    })
-    .nullable(),
-  fetched_at: z.iso.datetime(),
-})
-export type UsageLimits = z.infer<typeof UsageLimitsSchema>
+export {
+  type AccountsResponse,
+  AccountsResponseSchema,
+  type ClaudeAccount,
+  ClaudeAccountSchema,
+  type CurrentIdentity,
+  CurrentIdentitySchema,
+  type UsageLimits,
+  UsageLimitsSchema,
+} from '@helios/core'
 
 export {
   type TerminalConfigBody,
@@ -492,14 +187,10 @@ export {
   TerminalProjectsListSchema,
 } from '@helios/core'
 
-export const ImportAccountBodySchema = z.object({
-  id: z.string(),
-  identifier: z.string(),
-  username: z.string(),
-  description: z.string(),
-  credentials: z.string(),
-})
-export type ImportAccountBody = z.infer<typeof ImportAccountBodySchema>
+export {
+  type ImportAccountBody,
+  ImportAccountBodySchema,
+} from '@helios/core'
 
 export const WindowQuerySchema = z.union([
   z.object({ range: z.enum(['today', '24h', '7d', '30d']) }),
@@ -603,120 +294,24 @@ export {
   ProjectToolsResponseSchema,
 } from '@helios/core'
 
-export const LoggingConfigSchema = z.object({
-  debugEnabled: z.boolean(),
-  filePath: z.string().nullable(),
-})
-export type LoggingConfig = z.infer<typeof LoggingConfigSchema>
+export {
+  type LoggingConfig,
+  LoggingConfigSchema,
+} from '@helios/core'
 
-export const SignalLabelSchema = z.object({
-  session_id: z.string(),
-  signal_kind: z.string(),
-  anchor_uuid: z.string(),
-  judgment: SignalLabelJudgmentSchema,
-  judged_at: z.iso.datetime(),
-  notes: z.string().nullable(),
-})
-export type SignalLabel = z.infer<typeof SignalLabelSchema>
-
-/**
- * Discriminated union mirroring `StruggleEvidence` from `@helios/core`.
- * Kept as a Zod schema in the dashboard so the API boundary validates the
- * shape at runtime — consumers can pass `fire.evidence` to
- * `summarizeEvidence` without an unchecked `as StruggleEvidence` cast.
- *
- * If a new evidence variant is added in core, this union must grow to
- * match or the API parse will reject the unknown kind.
- */
-export const StruggleEvidenceSchema = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('duplicate-tool'),
-    toolName: z.string(),
-    inputHash: z.string(),
-    calls: z.number(),
-  }),
-  z.object({
-    kind: z.literal('output-collapse'),
-    consecutiveTurns: z.number(),
-    lastOutputTokens: z.number(),
-  }),
-  z.object({
-    kind: z.literal('stderr-retry'),
-    toolName: z.string(),
-    retriesWithinWindow: z.number(),
-  }),
-  z.object({
-    kind: z.literal('thinking-spike'),
-    spikeBytes: z.number(),
-    baselineBytes: z.number(),
-  }),
-  z.object({
-    kind: z.literal('time-gap'),
-    toolName: z.string().nullable(),
-    gapSeconds: z.number(),
-  }),
-  z.object({
-    kind: z.literal('plan-mode-no-exit'),
-    unresolvedEntries: z.number(),
-  }),
-  z.object({
-    kind: z.literal('task-reminder'),
-    fires: z.number(),
-  }),
-  z.object({
-    kind: z.literal('rare-command'),
-    families: z.array(z.string()),
-    matches: z.number(),
-    examples: z.array(z.string()),
-  }),
-])
-
-/**
- * A single struggle-signal fire with its evidence and any operator-supplied
- * label. Returned by `GET /api/triage/sessions/:id/signals`.
- */
-export const SignalFireSchema = z.object({
-  kind: z.string(),
-  anchor_uuid: z.string(),
-  evidence: StruggleEvidenceSchema,
-  ts_ms: z.number().nullable(),
-  judgment: SignalLabelJudgmentSchema.nullable(),
-})
-export type SignalFire = z.infer<typeof SignalFireSchema>
-
-export const SessionSignalsResponseSchema = z.object({
-  session_id: z.string(),
-  signals: z.array(SignalFireSchema),
-})
-export type SessionSignalsResponse = z.infer<
-  typeof SessionSignalsResponseSchema
->
-
-export const TriageSessionSchema = z.object({
-  session_id: z.string(),
-  cwd: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-  score: z.number(),
-  score_per_hour: z.number(),
-  by_kind: z.object({
-    'duplicate-tool': z.number(),
-    'output-collapse': z.number(),
-    'stderr-retry': z.number(),
-    'thinking-spike': z.number(),
-    'time-gap': z.number(),
-    'plan-mode-no-exit': z.number(),
-    'task-reminder': z.number(),
-    'rare-command': z.number(),
-  }),
-})
-export type TriageSession = z.infer<typeof TriageSessionSchema>
-
-export const TriageResponseSchema = z.object({
-  sessions: z.array(TriageSessionSchema),
-  scanned: z.number(),
-})
-export type TriageResponse = z.infer<typeof TriageResponseSchema>
+export {
+  StruggleEvidenceSchema,
+  type SessionSignalsResponse,
+  SessionSignalsResponseSchema,
+  type SignalFire,
+  SignalFireSchema,
+  type SignalLabel,
+  SignalLabelSchema,
+  type TriageResponse,
+  TriageResponseSchema,
+  type TriageSession,
+  TriageSessionSchema,
+} from '@helios/core'
 
 export {
   type ClaudeStatus,

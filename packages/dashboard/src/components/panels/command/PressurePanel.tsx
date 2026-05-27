@@ -86,7 +86,7 @@ function ApiErrorRowView({
   row: ApiErrorRow
   zebra: boolean
 }): React.ReactElement {
-  const label = cleanLabel(row.error_message, row.event_name)
+  const label = cleanLabel(row.error_message, row.event_name ?? 'api error')
   const model = shortModel(row.model)
   const session = row.session_id ? shortId(row.session_id) : null
   const statusMeaning = row.status_code
@@ -114,16 +114,16 @@ function ApiErrorRowView({
       />
       <div className="flex flex-col">
         <span className="font-mono text-foreground text-xs">
-          {relativeTime(row.timestamp)}
+          {row.timestamp ? relativeTime(row.timestamp) : '—'}
         </span>
         <span className="font-mono text-muted-foreground text-xs">
-          {formatClock(row.timestamp)}
+          {row.timestamp ? formatClock(row.timestamp) : '—'}
         </span>
       </div>
       <div className="flex min-w-0 flex-col">
         <span
           className="truncate font-mono text-status-red text-xs"
-          title={row.error_message ?? row.event_name}
+          title={row.error_message ?? row.event_name ?? undefined}
         >
           {label}
         </span>

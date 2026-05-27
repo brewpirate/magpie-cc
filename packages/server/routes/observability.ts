@@ -25,6 +25,7 @@ import {
   ObsByProjectRowSchema,
   OutcomeBucketRowSchema,
   PendingCountRowSchema,
+  PressureDataSchema,
   RangePresetSchema,
   StaleSessionRowSchema,
   TokenUsageResponseSchema,
@@ -232,14 +233,7 @@ const getPressure = createRoute({
   responses: {
     200: {
       content: {
-        'application/json': {
-          schema: z.object({
-            retry_exhaustion_count: z.number(),
-            retry_threshold: z.number(),
-            compaction_count: z.number(),
-            recent_api_errors: z.array(z.record(z.string(), z.unknown())),
-          }),
-        },
+        'application/json': { schema: PressureDataSchema },
       },
       description: 'OK',
     },
