@@ -159,15 +159,9 @@ export type ProjectListResponse = z.infer<typeof ProjectListResponseSchema>
  * `is_active` with `p95_tool_ms`: the detail page wants latency, not a "still
  * active right now" badge.
  */
-export const ProjectDetailSchema = z.object({
-  hash: z.string(),
-  display_cwd: z.string(),
-  raw_cwd: z.string().nullable(),
-  session_count: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number(),
-  error_count: z.number(),
-  last_active_at: z.iso.datetime().nullable(),
+export const ProjectDetailSchema = ProjectListItemSchema.omit({
+  is_active: true,
+}).extend({
   p95_tool_ms: z.number().nullable(),
 })
 export type ProjectDetail = z.infer<typeof ProjectDetailSchema>
