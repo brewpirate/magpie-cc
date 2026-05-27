@@ -115,6 +115,11 @@ describe('POST /terminal/totp/verify', () => {
     expect(res.status).toBe(401)
   })
 
+  test('400 (request validation) when body is missing the code field', async () => {
+    const res = await postJson('/terminal/totp/verify', {})
+    expect(res.status).toBe(400)
+  })
+
   // The 200 path issues a TotpSession; asserting its shape requires a valid
   // live code (no code-generator is exported), so this documents the contract
   // the route now references rather than driving it end-to-end.

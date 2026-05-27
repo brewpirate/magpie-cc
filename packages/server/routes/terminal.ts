@@ -69,6 +69,7 @@ const postTotpConfirmRoute = createRoute({
   summary: 'Persist a TOTP secret after the caller proves a working code',
   request: {
     body: {
+      required: true,
       content: {
         'application/json': {
           schema: z.object({ secret: z.string(), code: z.string() }),
@@ -108,6 +109,7 @@ const postTotpVerifyRoute = createRoute({
   summary: 'Verify a TOTP code and issue a session token',
   request: {
     body: {
+      required: true,
       content: {
         'application/json': { schema: z.object({ code: z.string() }) },
       },
