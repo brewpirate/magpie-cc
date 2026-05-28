@@ -119,6 +119,27 @@ const ROW_SPAN_CLASS: Record<MagpieCardSpan, string> = {
 }
 
 /**
+ * Per-rowSpan minimum-height class applied to the EXPANDED card
+ * wrapper. The base row height of 240px (the layout's "1 row tall"
+ * unit) is encoded here rather than on the grid's `grid-auto-rows`
+ * so that COLLAPSED cards can shrink below it — the wrapper drops
+ * the min-height when `collapsed: true`, and the grid's row tracks
+ * size from content (`grid-auto-rows: auto` is the implicit default
+ * in {@link MagpieCardGrid}).
+ *
+ * Multi-row values bake in the inter-row gap (`gap-4` = 16px) so
+ * `rowSpan=2` matches "2 base rows + 1 gap" = 240 + 16 + 240 = 496.
+ * Tailwind JIT requires literal classnames, hence the static table
+ * over a `min-h-[calc(...)]` expression.
+ */
+const EXPANDED_MIN_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
+  1: 'md:min-h-[240px]',
+  2: 'md:min-h-[496px]',
+  3: 'md:min-h-[752px]',
+  4: 'md:min-h-[1008px]',
+}
+
+/**
  * Card shell with header chrome + body slot + grid-span declaration.
  * Composed inside a {@link MagpieCardGrid} which arranges multiple
  * cards according to their declared spans (and any manifest
@@ -162,12 +183,25 @@ export function MagpieCard({
       id={`card-${id}`}
       data-magpie-card-id={id}
       className={cn(
-        'col-span-1',
+        // `self-start` keeps the wrapper from stretching to fill the
+        // grid cell. When neighbours in the same row are expanded
+        // (tall), the cell allocates the row's full height, but the
+        // collapsed card aligns to the top of that space — the
+        // card's border ends at its header, instead of extending
+        // downward through the rest of the cell. Without
+        // `self-start`, `h-full` on the inner Card would re-stretch
+        // the visual.
+        'col-span-1 self-start',
         COL_SPAN_CLASS[defaultColSpan],
         ROW_SPAN_CLASS[defaultRowSpan],
+        // Min-height enforces the "1 row tall" baseline ONLY when
+        // expanded. Collapsing drops the constraint and the wrapper
+        // shrinks to fit the header — that's the user-visible
+        // collapse the layout was missing.
+        !collapsed && EXPANDED_MIN_HEIGHT_CLASS[defaultRowSpan],
       )}
     >
-      <Card className="h-full">
+      <Card className={cn(collapsed ? '' : 'h-full')}>
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-start gap-2">

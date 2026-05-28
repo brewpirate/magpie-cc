@@ -27,11 +27,14 @@ export interface MagpieCardManifestEntry {
    *  the JSX tree; the grid's job is presentation, not lifecycle. */
   hidden?: boolean
   /** When true, the card's body is not rendered — only its header
-   *  stays. The card still occupies its declared footprint in the
-   *  grid (the row height pins to 240px regardless), so a row of
-   *  mixed expanded/collapsed cards keeps a clean baseline. The
-   *  "row shrinks to header height" variant is a future enhancement
-   *  if a real layout needs it. */
+   *  stays — AND the card wrapper drops its `min-height: 240px`
+   *  baseline. A row containing only collapsed cards shrinks to
+   *  header height; a row mixing expanded and collapsed cards
+   *  keeps the row tall (driven by the expanded card's
+   *  min-height) but the collapsed card aligns to the top of its
+   *  cell via `align-self: start` so its border ends at the
+   *  header. The grid track is shared, not selectively shrinkable
+   *  per cell — CSS Grid can't do that. */
   collapsed?: boolean
 }
 
@@ -179,11 +182,13 @@ function HiddenCardsPill({
  * widths. Per-card spans come from either the card's declared
  * defaults or an optional manifest override.
  *
- * Base row height is fixed at `240px` so a `rowSpan={2}` card is
- * exactly 2 × 240px (+ row gap). Strict order, NOT `grid-auto-flow:
- * dense` — anchor links (`#card-foo`) are load-bearing per #224, and
- * dense flow would move cards between visits if a neighbour got
- * hidden.
+ * Row tracks size by content (`grid-auto-rows: auto`); each expanded
+ * card carries a per-rowSpan `min-height` (240px × rowSpan + gaps)
+ * to enforce the "1 row tall" baseline. Collapsed cards drop the
+ * min-height — a row containing only collapsed cards shrinks to
+ * header height. Strict order, NOT `grid-auto-flow: dense` — anchor
+ * links (`#card-foo`) are load-bearing per #224, and dense flow
+ * would move cards between visits if a neighbour got hidden.
  *
  * Manifest precedence: card-declared defaults are the source of
  * truth when no manifest is provided; with a manifest, each entry's
@@ -270,8 +275,13 @@ export function MagpieCardGrid({
     <div>
       <div
         className={cn(
+          // Row tracks size by content (`grid-auto-rows: auto` is the
+          // implicit default) so a fully-collapsed row shrinks to the
+          // height of its headers instead of holding the 240px
+          // baseline. Each expanded {@link MagpieCard} enforces its
+          // own per-rowSpan `min-height` so the baseline survives
+          // wherever an expanded card lives.
           'grid grid-cols-1 gap-4 md:grid-cols-4',
-          '[grid-auto-rows:240px]',
         )}
         data-magpie-card-grid
       >

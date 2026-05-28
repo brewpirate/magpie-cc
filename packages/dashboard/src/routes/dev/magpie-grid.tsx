@@ -72,12 +72,14 @@ function HeaderNote(): React.ReactElement {
         </li>
         <li className="rounded-lg border border-border/60 p-2">
           <p className="font-mono text-foreground text-xs">
-            2. Strict order, fixed 240px row height
+            2. Strict order, per-card min-height
           </p>
           <p className="mt-1 text-muted-foreground text-xs">
-            No `grid-auto-flow: dense` — anchor links (`#card-foo`) stay stable
-            across hides. 4-column base at `md+`, full-width below. Row height
-            pinned so `rowSpan={2}` ≈ 480px + gap.
+            Row tracks size by content; each expanded card enforces a
+            `min-height` (240px × rowSpan + gaps). Collapsed cards drop the
+            constraint so a fully-collapsed row shrinks to header height. No
+            `grid-auto-flow: dense` — anchor links stay stable. 4-column base at
+            `md+`, full-width below.
           </p>
         </li>
       </ul>
@@ -351,8 +353,10 @@ function CollapseChevronSection(): React.ReactElement {
       </h3>
       <p className="text-muted-foreground text-xs">
         Cards inside a grid with `onManifestChange` get a chevron in their
-        header. Click to collapse — the body disappears but the card's footprint
-        stays the same (240px row anchor). Card B starts collapsed via manifest
+        header. Click to collapse — the card shrinks to its header height. A row
+        containing only collapsed cards shrinks too; a row mixing expanded and
+        collapsed cards keeps the expanded card's height and collapsed cards
+        align to the top of their cell. Card B starts collapsed via manifest
         seed.
       </p>
       <MagpieCardGrid manifest={manifest} onManifestChange={setManifest}>
