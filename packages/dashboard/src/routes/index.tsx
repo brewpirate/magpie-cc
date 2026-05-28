@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import type React from 'react'
 import { useEffect } from 'react'
 import { AccountSwitcherCard } from '@/components/panels/command/AccountSwitcherCard'
+import { UsageHistoryCard } from '@/components/panels/command/UsageHistoryCard'
 import { AgentFanoutCard } from '@/components/panels/command/AgentFanoutCard'
 import { AttentionBar } from '@/components/panels/command/AttentionBar'
 import { CacheEfficiencyCard } from '@/components/panels/command/CacheEfficiencyCard'
@@ -82,8 +83,9 @@ function CommandPage(): React.ReactElement {
       <section>
         <SectionLabel label="Live" hint="now" />
         <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 lg:col-span-4">
+          <div className="col-span-12 flex flex-col gap-4 lg:col-span-4">
             <AccountSwitcherCard />
+            <UsageHistoryCard />
           </div>
           <div className="col-span-12 lg:col-span-4">
             <ClaudeStatusCard />
