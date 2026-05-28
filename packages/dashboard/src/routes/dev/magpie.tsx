@@ -52,14 +52,6 @@ interface DemoData {
   items: Array<{ id: string; label: string; value: number }>
 }
 
-/**
- * Fabricates a {@link UseQueryResult} shape from a minimal patch so a
- * demo card can force any lifecycle state without a real hook. Only
- * the fields {@link MagpieQueryCard} reads (`isLoading`, `isError`,
- * `data`, `error`, `refetch`) need to be honest; the rest are cast
- * via `as unknown as` so the v5 type's ~20 fields don't force the
- * caller to populate every one.
- */
 /** Loose `UseQueryResult` patch shape that the demo cells supply. The
  *  real `UseQueryResult.refetch` returns
  *  `Promise<QueryObserverResult<T,E>>`; demos don't model that, so the
@@ -69,8 +61,14 @@ type FakeQueryPatch<T> = Omit<Partial<UseQueryResult<T, Error>>, 'refetch'> & {
   refetch?: () => Promise<unknown>
 }
 
-/** Fabricates a `UseQueryResult<T, Error>` from a minimal patch so a
- *  demo cell can force any lifecycle state without a real hook. */
+/**
+ * Fabricates a {@link UseQueryResult} shape from a minimal patch so a
+ * demo card can force any lifecycle state without a real hook. Only
+ * the fields {@link MagpieQueryCard} reads (`isLoading`, `isError`,
+ * `data`, `error`, `refetch`) need to be honest; the rest are cast
+ * via `as unknown as` so the v5 type's ~20 fields don't force the
+ * caller to populate every one.
+ */
 function fakeQuery<T>(patch: FakeQueryPatch<T>): UseQueryResult<T, Error> {
   const defaults: FakeQueryPatch<T> = {
     isLoading: false,
