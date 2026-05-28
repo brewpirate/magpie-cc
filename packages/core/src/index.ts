@@ -383,10 +383,12 @@ export type {
   TokensSessionRow,
   TokensSessionsResponse,
   TokensSort,
+  TokensQuery,
   TokensSummaryResponse,
   TokensTimelinePoint,
   TokensTimelineResponse,
   TokensToolValueRow,
+  WindowQuery,
 } from './schemas/tokens'
 export {
   TokensByModelQueryRowSchema,
@@ -402,6 +404,7 @@ export {
   TokensPeakBurnRowSchema,
   TokensPromptDistributionResponseSchema,
   TokensPromptLengthRowSchema,
+  TokensQuerySchema,
   TokensSessionRowSchema,
   TokensSessionsResponseSchema,
   TokensSortSchema,
@@ -409,6 +412,7 @@ export {
   TokensTimelinePointSchema,
   TokensTimelineResponseSchema,
   TokensToolValueRowSchema,
+  WindowQuerySchema,
 } from './schemas/tokens'
 
 // Utils

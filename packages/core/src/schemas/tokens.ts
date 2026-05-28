@@ -1,5 +1,38 @@
 import { z } from 'zod'
 
+/**
+ * Window selector accepted by every endpoint that aggregates over a time
+ * window — either a named preset (`today` / `24h` / `7d` / `30d`) or an
+ * explicit `[from, to]` pair. Used by the dashboard's API client and by
+ * Hono route schemas so the boundary stays consistent.
+ */
+export const WindowQuerySchema = z.union([
+  z.object({ range: z.enum(['today', '24h', '7d', '30d']) }),
+  z.object({ from: z.string(), to: z.string() }),
+])
+export type WindowQuery = z.infer<typeof WindowQuerySchema>
+
+/**
+ * Tokens-page request shape — {@link WindowQuerySchema} plus an optional
+ * `cwd` working-directory filter and an optional `account_id` facet
+ * (issue #306, Phase 4). Every Tokens-page endpoint accepts this; the
+ * server's account-facet predicate short-circuits on omission.
+ */
+export const TokensQuerySchema = z.union([
+  z.object({
+    range: z.enum(['today', '24h', '7d', '30d']),
+    cwd: z.string().optional(),
+    account_id: z.string().optional(),
+  }),
+  z.object({
+    from: z.string(),
+    to: z.string(),
+    cwd: z.string().optional(),
+    account_id: z.string().optional(),
+  }),
+])
+export type TokensQuery = z.infer<typeof TokensQuerySchema>
+
 /** Sort dimension for the tokens/sessions endpoint. */
 export const TokensSortSchema = z.enum([
   'effective',

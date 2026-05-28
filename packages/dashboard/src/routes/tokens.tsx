@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import type { StandardRange } from '@/lib/schemas'
 import type React from 'react'
 import { useEffect } from 'react'
+import { AccountFilterSelect } from '@/components/layout/AccountFilterSelect'
 import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
 import { CompactionCliffPanel } from '@/components/panels/tokens/CompactionCliffPanel'
 import { CostByOutcomePanel } from '@/components/panels/tokens/CostByOutcomePanel'
@@ -28,6 +29,11 @@ interface TokensPageSearch {
   from?: string
   to?: string
   cwd?: string
+  /**
+   * Account-facet filter (issue #306, Phase 4). When set, scopes every
+   * panel on the page to sessions / events attributed to that account.
+   */
+  account?: string
 }
 
 /**
@@ -37,13 +43,23 @@ interface TokensPageSearch {
  * 7-day window when no range is present.
  */
 function searchToQuery(search: TokensPageSearch): TokensQuery {
+  // Account-facet param flows through every shape unchanged — it's
+  // additive to the window selection, not a replacement.
+  const accountId = search.account
   if (search.from && search.to) {
-    return search.cwd
-      ? { from: search.from, to: search.to, cwd: search.cwd }
-      : { from: search.from, to: search.to }
+    const base = { from: search.from, to: search.to }
+    return {
+      ...base,
+      ...(search.cwd ? { cwd: search.cwd } : {}),
+      ...(accountId ? { account_id: accountId } : {}),
+    }
   }
   const range = search.range ?? '7d'
-  return search.cwd ? { range, cwd: search.cwd } : { range }
+  return {
+    range,
+    ...(search.cwd ? { cwd: search.cwd } : {}),
+    ...(accountId ? { account_id: accountId } : {}),
+  }
 }
 
 export const Route = createFileRoute('/tokens')({
@@ -62,6 +78,9 @@ export const Route = createFileRoute('/tokens')({
     if (typeof search.from === 'string') out.from = search.from
     if (typeof search.to === 'string') out.to = search.to
     if (typeof search.cwd === 'string') out.cwd = search.cwd
+    if (typeof search.account === 'string' && search.account.length > 0) {
+      out.account = search.account
+    }
     // No URL range and no custom window — pick up the user's last-selected
     // range from localStorage so other pages stay in sync.
     if (out.range == null && out.from == null && out.to == null) {
@@ -103,7 +122,23 @@ function TokensPage(): React.ReactElement {
       nextSearch.to = next.to
     }
     if (next.cwd) nextSearch.cwd = next.cwd
+    // Preserve the account facet across range changes so the operator's
+    // active filter isn't dropped when they switch windows. WindowControlBar
+    // doesn't surface the account control itself.
+    if (search.account) nextSearch.account = search.account
     navigate({ search: nextSearch })
+  }
+
+  // Issue #306, Phase 4. Account-facet setter routes through the page's
+  // URL search params identically to /sessions — `undefined` removes the
+  // filter cleanly.
+  const setAccount = (nextAccount: string | undefined): void => {
+    navigate({
+      search: () => {
+        const { account: _drop, ...rest } = search
+        return nextAccount ? { ...rest, account: nextAccount } : rest
+      },
+    }).catch(() => {})
   }
 
   return (
@@ -117,15 +152,18 @@ function TokensPage(): React.ReactElement {
         </p>
       </div>
 
-      <WindowControlBar
-        value={query}
-        onChange={setQuery}
-        cwdFilter={search.cwd}
-        onClearCwd={(): void => {
-          const { cwd: _drop, ...rest } = search
-          navigate({ search: rest })
-        }}
-      />
+      <div className="flex flex-wrap items-center gap-3">
+        <WindowControlBar
+          value={query}
+          onChange={setQuery}
+          cwdFilter={search.cwd}
+          onClearCwd={(): void => {
+            const { cwd: _drop, ...rest } = search
+            navigate({ search: rest })
+          }}
+        />
+        <AccountFilterSelect value={search.account} onChange={setAccount} />
+      </div>
 
       <TokensKpiStrip query={query} />
       <TokensTimeline query={query} />

@@ -314,6 +314,10 @@ function tokensQs(
     searchParams.set('to', query.to)
   }
   if (query.cwd && !opts.omitCwd) searchParams.set('cwd', query.cwd)
+  // Issue #306, Phase 4. Threaded for every tokens endpoint identically —
+  // the server's account-facet predicate short-circuits on omission so
+  // unfiltered calls stay cheap.
+  if (query.account_id) searchParams.set('account_id', query.account_id)
   return searchParams.toString()
 }
 

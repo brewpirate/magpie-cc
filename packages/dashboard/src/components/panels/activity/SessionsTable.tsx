@@ -28,16 +28,27 @@ function stopReasonColor(reason: string | null): string {
   return 'text-muted-foreground'
 }
 
+/** Props for {@link SessionsTable}. `accountId` (issue #306, Phase 4)
+ *  threads the page-level account facet through so the table reflects the
+ *  same scope the rest of the page does. Undefined disables the filter. */
+export interface SessionsTableProps {
+  accountId?: string
+}
+
 /**
  * Paginated table of session history with token counts, model, outcome, and timestamps.
  */
-export function SessionsTable(): React.ReactElement {
+export function SessionsTable({
+  accountId,
+}: SessionsTableProps = {}): React.ReactElement {
   const [page, setPage] = useState(0)
   const limit = 20
-  const { data, isLoading } = useSessions({
+  const sessionsParams: Record<string, string> = {
     limit: String(limit),
     offset: String(page * limit),
-  })
+  }
+  if (accountId !== undefined) sessionsParams.account_id = accountId
+  const { data, isLoading } = useSessions(sessionsParams)
   const sessions = data?.sessions ?? []
   const total = data?.total ?? 0
 
