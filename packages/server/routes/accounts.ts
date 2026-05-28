@@ -484,12 +484,15 @@ async function fetchUsageFromAnthropic(
     ['Opus (7-day)', usageData.seven_day_opus],
     ['Sonnet (7-day)', usageData.seven_day_sonnet],
   ]
-  for (const [name, window] of windowEntries) {
-    if (window?.utilization !== undefined && window.utilization !== null) {
+  for (const [windowName, usageWindow] of windowEntries) {
+    if (
+      usageWindow?.utilization !== undefined &&
+      usageWindow.utilization !== null
+    ) {
       weekly.push({
-        name,
-        used_pct: Math.round(window.utilization),
-        reset_at: normalizeResetTimestamp(window.resets_at),
+        name: windowName,
+        used_pct: Math.round(usageWindow.utilization),
+        reset_at: normalizeResetTimestamp(usageWindow.resets_at),
         message: null,
       })
     }

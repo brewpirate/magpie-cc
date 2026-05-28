@@ -286,7 +286,7 @@ describe("GET /usage-limits", () => {
     expect(body.notice).toBeNull();
     expect(body.session?.used_pct).toBe(53);
     // 7-day and Sonnet (7-day) windows carry a utilization; Opus is null/skipped.
-    const weeklyNames = body.weekly.map((window) => window.name);
+    const weeklyNames = body.weekly.map((weeklyWindow) => weeklyWindow.name);
     expect(weeklyNames).toContain("7-day");
     expect(weeklyNames).toContain("Sonnet (7-day)");
     expect(weeklyNames).not.toContain("Opus (7-day)");

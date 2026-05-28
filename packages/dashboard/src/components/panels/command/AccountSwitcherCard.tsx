@@ -19,6 +19,11 @@ import {
 import type { ClaudeAccount } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 
+// Debounce window for the account-switch-triggered usage refresh. Long enough
+// to coalesce a rapid burst of swaps into a single refetch, short enough that a
+// single deliberate switch still feels responsive.
+const ACCOUNT_SWITCH_DEBOUNCE_MS = 750
+
 function relTime(timestamp: string | null): string | null {
   if (!timestamp) return null
   const elapsed = Date.now() - new Date(timestamp).getTime()
@@ -230,7 +235,7 @@ export function AccountSwitcherCard(): React.ReactElement {
     () => {
       handleRefresh().catch((_e) => {})
     },
-    { wait: 750 },
+    { wait: ACCOUNT_SWITCH_DEBOUNCE_MS },
   )
 
   useEffect(() => {
