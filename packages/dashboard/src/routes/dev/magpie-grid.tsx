@@ -1,0 +1,346 @@
+import { createFileRoute } from '@tanstack/react-router'
+import type React from 'react'
+import { useState } from 'react'
+import { MagpieCard } from '@/components/magpie/MagpieCard'
+import {
+  MagpieCardGrid,
+  type MagpieCardManifestEntry,
+} from '@/components/magpie/MagpieCardGrid'
+import {
+  Card,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/Card'
+
+/**
+ * `/dev/magpie-grid` — companion demo to `/dev/magpie`. Where the
+ * lifecycle demo shows {@link MagpieQueryCard}'s state slots, this
+ * page demonstrates the {@link MagpieCardGrid} + {@link MagpieCard}
+ * resizable layout primitives shipped in PR 2 of issue #224.
+ *
+ * The page is deterministic — every card renders static dummy
+ * content, no hooks fire — so layout behaviour is observable
+ * regardless of server state.
+ *
+ * Four sections, each in its own grid:
+ *
+ * 1. **Prop-driven spans** — cards declare `defaultColSpan` /
+ *    `defaultRowSpan` directly. No manifest. Demonstrates 1×1,
+ *    2×1, 1×2, 2×2, 4×1 footprints.
+ * 2. **Manifest override** — same cards as #1 but a manifest reshapes
+ *    their layout. Toggle button swaps between the prop-only and
+ *    manifest-overridden layouts so the diff is visible without
+ *    page reload.
+ * 3. **Hidden cards via manifest** — manifest entry `hidden: true`
+ *    removes a card without touching its JSX.
+ * 4. **Anchor-link survival** — three cards with stable ids; the
+ *    page surfaces clickable `#card-foo` links that scroll to each.
+ *    Pin: anchor stability matters when cards get spans (this
+ *    section's strict-order rendering preserves it).
+ */
+export const Route = createFileRoute('/dev/magpie-grid')({
+  component: MagpieCardGridDemoPage,
+})
+
+/**
+ * One-paragraph header that surfaces the two design decisions PR 2
+ * resolves so reviewers landing on this page see the contract
+ * without hunting through the issue.
+ */
+function HeaderNote(): React.ReactElement {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>MagpieCardGrid + MagpieCard — design decisions</CardTitle>
+        <CardDescription>Issue #224, PR 2.</CardDescription>
+      </CardHeader>
+      <ul className="grid gap-2 sm:grid-cols-2">
+        <li className="rounded-lg border border-border/60 p-2">
+          <p className="font-mono text-foreground text-xs">
+            1. Both-API span declaration
+          </p>
+          <p className="mt-1 text-muted-foreground text-xs">
+            `defaultColSpan` / `defaultRowSpan` props are the default; an
+            optional grid-level manifest overrides per-card by id.
+            Migration-path friendly: today's JSX, tomorrow's drag/hide manifest,
+            no breaking change.
+          </p>
+        </li>
+        <li className="rounded-lg border border-border/60 p-2">
+          <p className="font-mono text-foreground text-xs">
+            2. Strict order, fixed 240px row height
+          </p>
+          <p className="mt-1 text-muted-foreground text-xs">
+            No `grid-auto-flow: dense` — anchor links (`#card-foo`) stay stable
+            across hides. 4-column base at `md+`, full-width below. Row height
+            pinned so `rowSpan={2}` ≈ 480px + gap.
+          </p>
+        </li>
+      </ul>
+    </Card>
+  )
+}
+
+/**
+ * Body block that fills a {@link MagpieCard} with a labelled box
+ * showing the card's declared footprint. Helps the eye see which
+ * card is which when several render side-by-side.
+ */
+function DemoBody({ label }: { label: string }): React.ReactElement {
+  return (
+    <div className="flex h-full items-center justify-center rounded-lg border border-border/60 border-dashed p-3 text-muted-foreground text-xs">
+      {label}
+    </div>
+  )
+}
+
+/**
+ * Section 1: cards declare spans via props. No manifest.
+ */
+function PropSpansSection(): React.ReactElement {
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold text-foreground text-sm">
+        1. Prop-driven spans (no manifest)
+      </h3>
+      <p className="text-muted-foreground text-xs">
+        Each card declares `defaultColSpan` / `defaultRowSpan` directly. The
+        grid honours them at `md+`; below `md` every card collapses to one
+        column.
+      </p>
+      <MagpieCardGrid>
+        <MagpieCard
+          id="prop-1x1"
+          title="1 × 1"
+          subtitle="defaultColSpan=1, defaultRowSpan=1"
+        >
+          <DemoBody label="1 × 1" />
+        </MagpieCard>
+        <MagpieCard
+          id="prop-2x1"
+          title="2 × 1"
+          subtitle="defaultColSpan=2"
+          defaultColSpan={2}
+        >
+          <DemoBody label="2 × 1" />
+        </MagpieCard>
+        <MagpieCard
+          id="prop-1x2"
+          title="1 × 2"
+          subtitle="defaultRowSpan=2"
+          defaultRowSpan={2}
+        >
+          <DemoBody label="1 × 2 (tall)" />
+        </MagpieCard>
+        <MagpieCard
+          id="prop-2x2"
+          title="2 × 2"
+          subtitle="both 2"
+          defaultColSpan={2}
+          defaultRowSpan={2}
+        >
+          <DemoBody label="2 × 2 (square)" />
+        </MagpieCard>
+        <MagpieCard
+          id="prop-4x1"
+          title="4 × 1"
+          subtitle="full-row span"
+          defaultColSpan={4}
+        >
+          <DemoBody label="4 × 1 (full row)" />
+        </MagpieCard>
+      </MagpieCardGrid>
+    </section>
+  )
+}
+
+/**
+ * Section 2: same cards, but a manifest reshapes them. Toggle button
+ * shows the override happening live.
+ */
+function ManifestOverrideSection(): React.ReactElement {
+  const [manifestActive, setManifestActive] = useState(false)
+  // Override the prop spans completely — swap 4×1 → 2×2, 2×2 → 1×1,
+  // 1×2 → 4×1. Demonstrates the manifest fully replaces props per
+  // card when it has an entry.
+  const overrideManifest: readonly MagpieCardManifestEntry[] = [
+    { id: 'override-a', colSpan: 2, rowSpan: 2 },
+    { id: 'override-b', colSpan: 1, rowSpan: 1 },
+    { id: 'override-c', colSpan: 4, rowSpan: 1 },
+    { id: 'override-d', colSpan: 1, rowSpan: 2 },
+  ]
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold text-foreground text-sm">
+          2. Manifest override
+        </h3>
+        <button
+          type="button"
+          onClick={(): void => setManifestActive((previous) => !previous)}
+          className="rounded-lg border border-border bg-card px-3 py-1 font-mono text-xs hover:bg-muted"
+        >
+          {manifestActive ? 'Disable manifest' : 'Apply manifest'}
+        </button>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        Toggle the manifest to see per-card spans swap. The underlying JSX is
+        unchanged; only the grid's `manifest` prop differs between the two
+        states.
+      </p>
+      <MagpieCardGrid manifest={manifestActive ? overrideManifest : undefined}>
+        <MagpieCard
+          id="override-a"
+          title="A"
+          subtitle="prop: 4×1 · manifest: 2×2"
+          defaultColSpan={4}
+        >
+          <DemoBody label="card A" />
+        </MagpieCard>
+        <MagpieCard
+          id="override-b"
+          title="B"
+          subtitle="prop: 2×2 · manifest: 1×1"
+          defaultColSpan={2}
+          defaultRowSpan={2}
+        >
+          <DemoBody label="card B" />
+        </MagpieCard>
+        <MagpieCard
+          id="override-c"
+          title="C"
+          subtitle="prop: 1×1 · manifest: 4×1"
+        >
+          <DemoBody label="card C" />
+        </MagpieCard>
+        <MagpieCard
+          id="override-d"
+          title="D"
+          subtitle="prop: 2×1 · manifest: 1×2"
+          defaultColSpan={2}
+        >
+          <DemoBody label="card D" />
+        </MagpieCard>
+      </MagpieCardGrid>
+    </section>
+  )
+}
+
+/**
+ * Section 3: manifest entry with `hidden: true` removes a card
+ * without touching its JSX. Toggle re-introduces it.
+ */
+function HideViaManifestSection(): React.ReactElement {
+  const [hiddenManifestActive, setHiddenManifestActive] = useState(true)
+  const hideManifest: readonly MagpieCardManifestEntry[] = [
+    { id: 'hide-b', hidden: true },
+  ]
+  return (
+    <section className="space-y-2">
+      <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold text-foreground text-sm">
+          3. Hide via manifest
+        </h3>
+        <button
+          type="button"
+          onClick={(): void => setHiddenManifestActive((previous) => !previous)}
+          className="rounded-lg border border-border bg-card px-3 py-1 font-mono text-xs hover:bg-muted"
+        >
+          {hiddenManifestActive ? 'Show card B' : 'Hide card B'}
+        </button>
+      </div>
+      <p className="text-muted-foreground text-xs">
+        Manifest entry `{'{ id: "hide-b", hidden: true }'}` removes card B
+        entirely. Cards A and C reflow to fill the row.
+      </p>
+      <MagpieCardGrid
+        manifest={hiddenManifestActive ? hideManifest : undefined}
+      >
+        <MagpieCard id="hide-a" title="A" subtitle="always visible">
+          <DemoBody label="A" />
+        </MagpieCard>
+        <MagpieCard
+          id="hide-b"
+          title="B"
+          subtitle="hidden when manifest active"
+        >
+          <DemoBody label="B" />
+        </MagpieCard>
+        <MagpieCard id="hide-c" title="C" subtitle="always visible">
+          <DemoBody label="C" />
+        </MagpieCard>
+      </MagpieCardGrid>
+    </section>
+  )
+}
+
+/**
+ * Section 4: anchor-link survival. The page exposes clickable
+ * `#card-anchor-*` links; clicking scrolls to the corresponding card.
+ * Worth showing because #224 calls anchor stability load-bearing.
+ */
+function AnchorLinkSection(): React.ReactElement {
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold text-foreground text-sm">
+        4. Anchor-link survival
+      </h3>
+      <p className="text-muted-foreground text-xs">
+        Each card's wrapper element carries `id="card-{'<'}id{'>'}"`, so deep
+        links resolve. Click a link below to scroll to the matching card.
+      </p>
+      <div className="flex flex-wrap gap-2 font-mono text-xs">
+        <a
+          href="#card-anchor-alpha"
+          className="rounded-lg border border-border bg-card px-2 py-1 hover:bg-muted"
+        >
+          #card-anchor-alpha
+        </a>
+        <a
+          href="#card-anchor-beta"
+          className="rounded-lg border border-border bg-card px-2 py-1 hover:bg-muted"
+        >
+          #card-anchor-beta
+        </a>
+        <a
+          href="#card-anchor-gamma"
+          className="rounded-lg border border-border bg-card px-2 py-1 hover:bg-muted"
+        >
+          #card-anchor-gamma
+        </a>
+      </div>
+      <MagpieCardGrid>
+        <MagpieCard
+          id="anchor-alpha"
+          title="Alpha"
+          subtitle="id='anchor-alpha' → wrapper id='card-anchor-alpha'"
+        >
+          <DemoBody label="α" />
+        </MagpieCard>
+        <MagpieCard id="anchor-beta" title="Beta">
+          <DemoBody label="β" />
+        </MagpieCard>
+        <MagpieCard id="anchor-gamma" title="Gamma">
+          <DemoBody label="γ" />
+        </MagpieCard>
+      </MagpieCardGrid>
+    </section>
+  )
+}
+
+/**
+ * Top-level demo page. Stitches the four sections together with
+ * spacing and a header note.
+ */
+function MagpieCardGridDemoPage(): React.ReactElement {
+  return (
+    <div className="space-y-6">
+      <HeaderNote />
+      <PropSpansSection />
+      <ManifestOverrideSection />
+      <HideViaManifestSection />
+      <AnchorLinkSection />
+    </div>
+  )
+}
