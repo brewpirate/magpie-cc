@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
-import { ensureDirSync } from '@helios/core/fs'
 import { dirname } from 'node:path'
+import { chmodFileSync, ensureDirSync } from '@helios/core/fs'
 import { configureZqliteAdapter, type Migration, migrate } from 'zqlite'
 import { DEFAULT_DB_PATH as CONFIG_DEFAULT_DB_PATH, config } from './config'
 import { baseline } from './migrations/001_baseline'
@@ -12,6 +12,10 @@ import { sessionForkLineage } from './migrations/006_session_fork_lineage'
 import { sessionGitBranches } from './migrations/007_session_git_branches'
 import { sessionPrs } from './migrations/008_session_prs'
 import { sessionLifecycleCounts } from './migrations/009_session_lifecycle_counts'
+import { accountsCatalog } from './migrations/010_accounts_catalog'
+import { accountSwitches } from './migrations/011_account_switches'
+import { accountUsageSnapshots } from './migrations/012_account_usage_snapshots'
+import { accountsCredentialsColumn } from './migrations/013_accounts_credentials_column'
 
 /**
  * Default on-disk path for the SQLite database. Overridable via the
@@ -37,6 +41,10 @@ const migrations: Migration[] = [
   sessionGitBranches,
   sessionPrs,
   sessionLifecycleCounts,
+  accountsCatalog,
+  accountSwitches,
+  accountUsageSnapshots,
+  accountsCredentialsColumn,
 ]
 
 /**
@@ -63,6 +71,11 @@ export function getDb(): Database {
   const db = new Database(dbPath, { create: true })
   configureZqliteAdapter(db, { foreignKeys: true })
   initSchema(db)
+  // The accounts table stores OAuth tokens at rest (issue #306); restrict the
+  // DB file to the owner so it matches the per-account credentials files'
+  // historical 0o600 contract. Idempotent: applied every boot in case the
+  // file was created by a tool with a wider umask.
+  chmodFileSync(dbPath, 0o600)
   _db = db
   return db
 }

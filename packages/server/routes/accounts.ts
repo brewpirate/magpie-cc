@@ -1,29 +1,33 @@
 import { join } from 'node:path'
 import {
+  type AccountRow,
   AccountsResponseSchema,
   ClaudeAccountSchema,
-  createLogger,
   CurrentIdentitySchema,
   ErrorSchema,
   errorMessage,
-  type UsageLimits,
+  nowIso,
   UsageLimitsSchema,
-  type UsageStatus,
 } from '@helios/core'
-import {
-  chmodFile,
-  ensureDir,
-  exists,
-  lastModifiedMs,
-  readFile,
-  unlink,
-  writeFile,
-} from '@helios/core/fs'
+import { chmodFile, exists, readFile, unlink, writeFile } from '@helios/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import type { SqliteAdapter } from 'zqlite'
 import { config } from '../config'
-
-/** Structured logger for this router (account import / switch / usage-fetch events). */
-const logger = createLogger('accounts')
+import {
+  type AccountCatalog,
+  createAccountCatalog,
+} from '../lib/accounts/catalog'
+import {
+  type AccountSwitchLog,
+  createAccountSwitchLog,
+} from '../lib/accounts/switch-log'
+import {
+  formatRateLimitTier,
+  readActiveUsageContext,
+  resolveUsageLimits,
+  unavailableUsageResult,
+  USAGE_NOTICE_UPSTREAM_ERROR,
+} from '../lib/accounts/usage'
 
 /**
  * Indirection over `config.claudeSwitchDir` (the claude-switch accounts
@@ -51,22 +55,11 @@ function claudeJsonPath(): string {
 }
 
 /**
- * Account-id allowlist. Ids become filename fragments (`account<id>.credentials.json`),
- * so they're restricted to safe characters to block path traversal / injection.
+ * Account-id allowlist. Ids appear in URLs and historically named the per-slot
+ * credentials files; restricted to safe characters to block path traversal /
+ * injection across both surfaces.
  */
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/
-
-/**
- * The per-account record as stored (keyed by id) in claude-switch's
- * `accounts.json`. This is the on-disk shape this router reads and writes; the
- * id itself is the map key, not a field here.
- */
-interface AccountMeta {
-  identifier: string
-  username: string
-  description: string
-  lastUsed: string | null
-}
 
 /**
  * GET /current-identity — the email / display name / plan of the currently
@@ -90,9 +83,10 @@ const getCurrentIdentity = createRoute({
 })
 
 /**
- * GET / — list every claude-switch account from accounts.json with its active
- * flag, for the dashboard's account switcher. Degrades to an empty,
- * `available: false` response when the accounts file is absent or unparseable.
+ * GET / — list every account from the SQLite catalog (issue #306, Phase 1)
+ * with its active flag, for the dashboard's account switcher. Returns an
+ * empty `available: false` response when the catalog holds no non-deleted
+ * rows so the dashboard can render its "not configured" state.
  */
 const getAccounts = createRoute({
   method: 'get',
@@ -111,9 +105,9 @@ const getAccounts = createRoute({
 
 /**
  * POST /import — register a new claude-switch account from a captured Claude
- * session: writes the supplied credentials JSON to a per-account slot (mode
- * 0600) and records its metadata in accounts.json. Rejects ids that aren't
- * filename-safe or that already exist.
+ * session: stores both metadata and the supplied credentials JSON in the
+ * SQLite catalog (issue #306, Phase 1 — no per-slot file is written). Rejects
+ * ids that aren't filename-safe or that already exist in the catalog.
  */
 const importAccount = createRoute({
   method: 'post',
@@ -156,9 +150,11 @@ const importAccount = createRoute({
 })
 
 /**
- * DELETE /:id — remove an account: drop its entry from accounts.json, delete
- * its credentials file, and clear the `active` pointer if it was the active
- * account. Credentials-file deletion is non-fatal when the file is missing.
+ * DELETE /:id — remove an account: soft-delete the catalog row (the tombstone
+ * keeps Phase 2/3 history references resolvable; the `credentials` column is
+ * scrubbed in the same UPDATE) and clear the `active` pointer if this was the
+ * active account. The live `~/.claude/.credentials.json` is intentionally left
+ * as-is — deleting the active account doesn't log the CLI out mid-session.
  */
 const deleteAccount = createRoute({
   method: 'delete',
@@ -192,7 +188,7 @@ const deleteAccount = createRoute({
 
 /**
  * PATCH /:id — update an account's editable metadata (identifier, username,
- * description) in accounts.json. Does not touch credentials or the active
+ * description) in the catalog. Does not touch credentials or the active
  * pointer; returns the updated account row for the switcher UI.
  */
 const patchAccount = createRoute({
@@ -238,9 +234,10 @@ const patchAccount = createRoute({
 })
 
 /**
- * POST /:id/switch — make the named account the active Claude login by swapping
- * its stored credentials into the live `~/.claude/.credentials.json` (after
- * saving the outgoing account's live creds back to its slot) and updating the
+ * POST /:id/switch — make the named account the active Claude login by
+ * writing its stored credentials (from the catalog) into the live
+ * `~/.claude/.credentials.json` after saving the outgoing account's
+ * freshly-refreshed live creds back to ITS catalog row, then updating the
  * `active` pointer. See the handler for the non-atomic-swap caveat.
  */
 const switchAccount = createRoute({
@@ -293,16 +290,18 @@ const getUsageLimits = createRoute({
 })
 
 /**
- * GET /version — monotonic counter (accounts.json mtime in ms) the dashboard
- * polls to detect when the account list changed out-of-band (e.g. an external
- * `claude-switch` run) so it can refetch without a full reload.
+ * GET /version — monotonic counter (`MAX(id) FROM account_switches`) the
+ * dashboard polls to detect a switch and refetch without a full reload.
+ * Tradeoff: bumps on switch only, not on add/rename/delete — those refresh
+ * via the dashboard mutation's own query invalidation (issue #306, Phase 2;
+ * acceptable now that the claude-switch CLI is sunset).
  */
 const getVersion = createRoute({
   method: 'get',
   path: '/version',
   tags: ['Accounts'],
   summary:
-    'Monotonic counter incremented whenever accounts.json changes on disk',
+    'Monotonic counter — MAX(id) FROM account_switches; bumps on every switch',
   responses: {
     200: {
       content: {
@@ -313,296 +312,41 @@ const getVersion = createRoute({
   },
 })
 
-/** Anthropic OAuth usage endpoint — source of the plan limits shown on the account card. */
-const ANTHROPIC_OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
-/** `anthropic-beta` header value the OAuth usage endpoint requires to return data. */
-const ANTHROPIC_BETA_HEADER = 'oauth-2025-04-20'
-
-/**
- * Converts the raw `rateLimitTier` from the credentials file into a
- * human-readable plan label. Known format: "default_claude_{tier}".
- * Examples: "default_claude_max_5x" → "Max (5x)", "default_claude_pro" → "Pro".
- */
-function formatRateLimitTier(raw: string): string {
-  const stripped = raw.replace(/^default_claude_/, '')
-  const maxMatch = stripped.match(/^max_(\d+x)$/)
-  if (maxMatch) return `Max (${maxMatch[1]})`
-  if (stripped === 'pro') return 'Pro'
-  if (stripped === 'free') return 'Free'
-  // Generic fallback: replace underscores and title-case
-  return stripped
-    .replace(/_/g, ' ')
-    .replace(/\b\w/g, (letter) => letter.toUpperCase())
-}
-
-// --- Usage-limits caching + rate-limit backoff -----------------------------
-//
-// Anthropic's OAuth usage endpoint is itself rate-limited. The dashboard polls
-// this route, re-fetches on every account switch, and may run in several tabs
-// — without throttling, a burst of swaps produced enough upstream calls to get
-// HTTP 429, which blanked the card. This module-level cache bounds outbound
-// calls to at most one per account per TTL, and after a 429 it honours a
-// cooldown window (Retry-After) during which it serves the last known numbers
-// instead of calling Anthropic again.
-
-/** Cooldown applied after a 429 when Anthropic sends no Retry-After header. */
-const USAGE_RATE_LIMIT_BACKOFF_MS = 60_000
-/** Upper bound on a honoured Retry-After, so a bad header can't wedge the card. */
-const USAGE_BACKOFF_MAX_MS = 300_000
-/** Cap on distinct cached accounts; oldest is evicted past this. */
-const USAGE_CACHE_MAX_ENTRIES = 16
-
-/**
- * One {@link usageCache} entry: the last good usage numbers for a token plus
- * the bookkeeping the rate-limit backoff needs (when it was fetched, and when
- * the next outbound call to Anthropic is allowed after a 429).
- */
-type UsageCacheEntry = {
-  // Last successful result (status 'ok'); null if we have never succeeded for
-  // this token. Served (dimmed) during a rate-limit/error window.
-  result: UsageLimits | null
-  // Date.now() of the last successful fetch; 0 when result is null.
-  fetchedAt: number
-  // 0 normally; a future timestamp during a post-429 cooldown.
-  nextAllowedFetchAt: number
-}
-
-/**
- * Module-level usage-limits cache. Keyed by a non-reversible hash of the token
- * (not the raw secret). A token rotation or account switch yields a different
- * key, so the first request after a switch is a clean miss that fetches fresh —
- * no explicit invalidation needed.
- */
-const usageCache = new Map<string, UsageCacheEntry>()
-
-/** Insert/replace a cache entry, evicting the oldest if over the size cap. */
-function setUsageCacheEntry(cacheKey: string, entry: UsageCacheEntry): void {
-  usageCache.set(cacheKey, entry)
-  if (usageCache.size > USAGE_CACHE_MAX_ENTRIES) {
-    const oldestKey = usageCache.keys().next().value
-    if (oldestKey !== undefined) usageCache.delete(oldestKey)
-  }
-}
-
-/** Parse a Retry-After header (integer seconds) into clamped milliseconds. */
-function parseRetryAfterMs(retryAfterHeader: string | null): number {
-  const seconds = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : NaN
-  if (Number.isNaN(seconds) || seconds <= 0) return USAGE_RATE_LIMIT_BACKOFF_MS
-  return Math.min(seconds * 1000, USAGE_BACKOFF_MAX_MS)
-}
-
-/** Build the message shown on the card while we are rate-limited. */
-function rateLimitedNotice(opts: {
-  retrySeconds: number
-  hasLastKnown: boolean
-}): string {
-  const { retrySeconds, hasLastKnown } = opts
-  return hasLastKnown
-    ? `Rate limited by Anthropic — showing last known usage (retry in ${retrySeconds}s).`
-    : `Rate limited by Anthropic — usage unavailable (retry in ${retrySeconds}s).`
-}
-
-/** Card message shown when the usage fetch failed and there's no cached value to fall back on. */
-const USAGE_NOTICE_UPSTREAM_ERROR = 'Usage temporarily unavailable.'
-
-/** A successful usage result (fresh numbers). */
-function okUsageResult(opts: {
-  plan: string | null
-  session: UsageLimits['session']
-  weekly: UsageLimits['weekly']
-  extraUsage: UsageLimits['extra_usage']
-}): UsageLimits {
-  const { plan, session, weekly, extraUsage } = opts
-  return {
-    available: true,
-    plan,
-    session,
-    weekly,
-    extra_usage: extraUsage,
-    fetched_at: new Date().toISOString(),
-    status: 'ok',
-    notice: null,
-    stale: false,
-  }
-}
-
-/** Re-serve a previously successful result through a rate-limit/error window. */
-function staleUsageResult(opts: {
-  lastKnown: UsageLimits
-  status: UsageStatus
-  notice: string
-}): UsageLimits {
-  const { lastKnown, status, notice } = opts
-  return { ...lastKnown, status, notice, stale: true }
-}
-
-/** No numbers to show — not configured, or an upstream failure with no cache. */
-function unavailableUsageResult(opts: {
-  status: UsageStatus
-  notice: string | null
-  plan: string | null
-}): UsageLimits {
-  const { status, notice, plan } = opts
-  return {
-    available: false,
-    plan,
-    session: null,
-    weekly: [],
-    extra_usage: null,
-    fetched_at: new Date().toISOString(),
-    status,
-    notice,
-    stale: false,
-  }
-}
-
-// Inbound schema for Anthropic's raw usage payload. Defined at module scope so
-// it is compiled once, not per request. See the field comments for why the
-// timestamp + extra_usage shapes are as lenient as they are.
-const UsageWindowSchema = z.object({
-  utilization: z.number().optional(),
-  // Anthropic returns timestamps with a numeric offset (e.g.
-  // "2026-05-28T01:30:00.012311+00:00"), not the canonical "Z" form. Bare
-  // z.iso.datetime() rejects numeric offsets, so accept them with
-  // { offset: true }; we normalize to "Z" on the way out so the rest of the
-  // app keeps seeing canonical timestamps.
-  resets_at: z.iso.datetime({ offset: true }).nullable().optional(),
-})
-const AnthropicUsageApiSchema = z.object({
-  five_hour: UsageWindowSchema.optional(),
-  seven_day: UsageWindowSchema.optional(),
-  seven_day_opus: UsageWindowSchema.nullable().optional(),
-  seven_day_sonnet: UsageWindowSchema.nullable().optional(),
-  extra_usage: z
-    .object({
-      // When extra usage is disabled (is_enabled: false), Anthropic sends null
-      // — not just omitting the field — for used_credits and currency. Every
-      // field must tolerate null, or the whole parse fails and the card blanks.
-      is_enabled: z.boolean().nullable().optional(),
-      used_credits: z.number().nullable().optional(),
-      monthly_limit: z.number().nullable().optional(),
-      utilization: z.number().nullable().optional(),
-      currency: z.string().nullable().optional(),
-      disabled_reason: z.string().nullable().optional(),
-    })
-    .nullable()
-    .optional(),
-})
-
-/**
- * Normalize Anthropic's offset-form timestamps (e.g. "+00:00") to the canonical
- * "Z" ISO form that core's UsageLimitsSchema expects. Returns null for
- * null/missing input. The toISOString() round-trip also drops sub-millisecond
- * precision (".012311" → ".012Z"), which is fine — this value is only used for
- * relative wall-clock display in the card.
- */
-function normalizeResetTimestamp(
-  resetTimestamp: string | null | undefined,
-): string | null {
-  return resetTimestamp ? new Date(resetTimestamp).toISOString() : null
-}
-
-/** Outcome of a single call to Anthropic's usage endpoint. */
-type UsageFetchOutcome =
-  | { kind: 'ok'; result: UsageLimits }
-  | { kind: 'rate_limited'; retryAfterMs: number }
-  | { kind: 'error' }
-
-/**
- * Call Anthropic's OAuth usage endpoint once and map the response into a
- * {@link UsageLimits} result. Distinguishes a 429 (so the caller can apply a
- * backoff) from other upstream failures. Performs no caching itself.
- */
-async function fetchUsageFromAnthropic(
-  token: string,
-  plan: string | null,
-): Promise<UsageFetchOutcome> {
-  const usageResponse = await fetch(ANTHROPIC_OAUTH_USAGE_URL, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'anthropic-beta': ANTHROPIC_BETA_HEADER,
-    },
-  }).catch(() => null)
-
-  if (!usageResponse) return { kind: 'error' }
-  if (usageResponse.status === 429) {
-    logger.warn({ status: 429 }, 'usage-limits: rate limited by anthropic')
-    return {
-      kind: 'rate_limited',
-      retryAfterMs: parseRetryAfterMs(usageResponse.headers.get('retry-after')),
-    }
-  }
-  if (!usageResponse.ok) {
-    logger.warn(
-      { status: usageResponse.status },
-      'usage-limits: oauth usage endpoint failed',
-    )
-    return { kind: 'error' }
-  }
-
-  const raw = await usageResponse.json().catch(() => null)
-  if (!raw) return { kind: 'error' }
-  const parsed = AnthropicUsageApiSchema.safeParse(raw)
-  if (!parsed.success) return { kind: 'error' }
-  const usageData = parsed.data
-
-  // Map five_hour → session (5-hour rolling window)
-  let session: UsageLimits['session'] = null
-  if (usageData.five_hour?.utilization !== undefined) {
-    session = {
-      used_pct: Math.round(usageData.five_hour.utilization),
-      resets_at: normalizeResetTimestamp(usageData.five_hour.resets_at),
-    }
-  }
-
-  // Map per-window fields → weekly limits (skip null/missing windows)
-  const weekly: UsageLimits['weekly'] = []
-  type UsageWindow = { utilization?: number; resets_at?: string | null }
-  const windowEntries: Array<[string, UsageWindow | null | undefined]> = [
-    ['7-day', usageData.seven_day],
-    ['Opus (7-day)', usageData.seven_day_opus],
-    ['Sonnet (7-day)', usageData.seven_day_sonnet],
-  ]
-  for (const [windowName, usageWindow] of windowEntries) {
-    if (
-      usageWindow?.utilization !== undefined &&
-      usageWindow.utilization !== null
-    ) {
-      weekly.push({
-        name: windowName,
-        used_pct: Math.round(usageWindow.utilization),
-        reset_at: normalizeResetTimestamp(usageWindow.resets_at),
-        message: null,
-      })
-    }
-  }
-
-  // Map extra_usage. `!= null` (not `!== undefined`): when extra usage is
-  // disabled used_credits arrives as null, and a null spent_usd would violate
-  // the schema's `spent_usd: number`. Treat null like missing.
-  let extraUsage: UsageLimits['extra_usage'] = null
-  if (usageData.extra_usage?.used_credits != null) {
-    extraUsage = {
-      spent_usd: usageData.extra_usage.used_credits,
-      limit_usd: usageData.extra_usage.monthly_limit ?? null,
-      balance_usd: null,
-      resets_at: null,
-    }
-  }
-
-  return {
-    kind: 'ok',
-    result: okUsageResult({ plan, session, weekly, extraUsage }),
-  }
-}
-
 /**
  * HTTP route group for the Claude Code account / login state. Reads
  * the on-disk OAuth credential file and surfaces the current identity
  * + account switcher to the dashboard sidebar.
  */
-export function accountsRouter(): OpenAPIHono {
+export function accountsRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
+  // Account metadata now lives in SQLite (issue #306). The on-disk credential
+  // artifacts (`active`, `account<id>.credentials.json`, the live creds file)
+  // are still managed directly below — only the catalog moved.
+  const catalog: AccountCatalog = createAccountCatalog(db)
+  // Append-only switch log driving per-turn attribution (Phase 2). The
+  // dashboard's `/version` poll uses MAX(id) here instead of the legacy mtime.
+  const switchLog: AccountSwitchLog = createAccountSwitchLog(db)
+
+  // Map a stored catalog row to the dashboard's ClaudeAccountSchema response
+  // shape. `isActive` comes from the on-disk `active` pointer, not the row.
+  const toClaudeAccount = (
+    account: AccountRow,
+    activeId: string | null,
+  ): {
+    id: string
+    identifier: string
+    username: string
+    description: string
+    lastUsed: string | null
+    isActive: boolean
+  } => ({
+    id: account.id,
+    identifier: account.identifier,
+    username: account.username,
+    description: account.description,
+    lastUsed: account.last_used_at,
+    isActive: account.id === activeId,
+  })
 
   app.openapi(getCurrentIdentity, async (context) => {
     const notVerified = {
@@ -648,42 +392,28 @@ export function accountsRouter(): OpenAPIHono {
 
   app.openapi(getAccounts, async (context) => {
     const directory = switchDir()
-    const accountsPath = join(directory, 'accounts.json')
     const activePath = join(directory, 'active')
-    // `.catch(() => null)` guards a TOCTOU race where the file is deleted
-    // between `exists()` and `readFile()`. The original `fs.readFile(...).catch(() => null)`
-    // collapsed both branches; the two-call facade pattern needs the explicit
-    // catch to preserve the graceful "no accounts available" response.
-    const [accountsRaw, activeId] = await Promise.all([
-      exists(accountsPath)
-        .then((ok) => (ok ? readFile(accountsPath) : null))
-        .catch(() => null),
-      exists(activePath)
-        .then((ok) =>
-          ok ? readFile(activePath).then((text) => text.trim()) : null,
-        )
-        .catch(() => null),
-    ])
-    if (accountsRaw === null) {
-      return context.json({ accounts: [], active: null, available: false }, 200)
-    }
-    try {
-      const accountsMap: Record<string, AccountMeta> = JSON.parse(accountsRaw)
-      const accounts = Object.entries(accountsMap).map(([id, meta]) => ({
-        id,
-        identifier: meta.identifier ?? id,
-        username: meta.username ?? '',
-        description: meta.description ?? '',
-        lastUsed: meta.lastUsed ?? null,
-        isActive: id === activeId,
-      }))
-      return context.json(
-        { accounts, active: activeId ?? null, available: true },
-        200,
+    // The active pointer is still a file; the catalog is SQLite. `available`
+    // means "there is at least one account to show" — the dashboard renders
+    // its "not configured" empty state when false.
+    const activeId = await exists(activePath)
+      .then((ok) =>
+        ok ? readFile(activePath).then((text) => text.trim()) : null,
       )
-    } catch {
-      return context.json({ accounts: [], active: null, available: false }, 200)
-    }
+      .catch(() => null)
+
+    const accounts = catalog
+      .list()
+      .map((account) => toClaudeAccount(account, activeId))
+
+    return context.json(
+      {
+        accounts,
+        active: activeId ?? null,
+        available: accounts.length > 0,
+      },
+      200,
+    )
   })
 
   app.openapi(switchAccount, async (context) => {
@@ -696,71 +426,66 @@ export function accountsRouter(): OpenAPIHono {
     const directory = switchDir()
     const credsPath = claudeCredsPath()
 
-    // Verify the target account exists in the metadata map
-    const accountsPath = join(directory, 'accounts.json')
-    const accountsRaw = (await exists(accountsPath))
-      ? await readFile(accountsPath)
-      : '{}'
-    const accountsMap: Record<string, AccountMeta> = JSON.parse(accountsRaw)
-    if (!accountsMap[targetId]) {
+    // Verify the target account exists in the catalog AND has stored
+    // credentials. (Catalog rows can be metadata-only during a partial backfill
+    // when the legacy per-slot file was missing.)
+    const target = catalog.get(targetId)
+    if (!target) {
       return context.json({ error: `account '${targetId}' not found` }, 404)
     }
-
-    const targetCredsPath = join(
-      directory,
-      `account${targetId}.credentials.json`,
-    )
-    if (!(await exists(targetCredsPath))) {
+    if (!target.credentials) {
       return context.json(
-        { error: `credentials file for account '${targetId}' not found` },
+        { error: `credentials for account '${targetId}' not stored` },
         404,
       )
     }
 
-    try {
-      const activePath = join(directory, 'active')
-      const currentActiveId = (await exists(activePath))
-        ? (await readFile(activePath)).trim()
-        : null
+    // Read the prior active account before the swap — needed both for the
+    // outgoing-slot write below and for the switch-log row appended after.
+    const activePath = join(directory, 'active')
+    const previousActiveId = (await exists(activePath))
+      ? (await readFile(activePath)).trim()
+      : null
 
-      // Step 1: Write live credentials back to the outgoing slot (preserves OAuth refreshes).
-      // Step 2: Copy target credentials to the live location.
-      // Step 3: Update the active pointer.
-      // NOTE: this is not atomic — a crash between steps 2 and 3 leaves credentials
-      // swapped but `active` pointing at the wrong account. Acceptable for a dev tool
-      // but callers should not assume consistency without checking both files.
+    try {
+      // Step 1: Preserve the outgoing account's freshly-refreshed live creds by
+      //   writing them back to its catalog row (OAuth tokens get refreshed by
+      //   the CLI during use, so the live file is the most-current copy).
+      // Step 2: Write the target's stored credentials to the live file (where
+      //   the Claude CLI reads them).
+      // Step 3: Update the active pointer file.
       //
-      // Mode 0o600 on credentials files: writeFile has no mode option, so we
-      // chmod immediately after. There's a tiny window between write and
-      // chmod where the file exists at the process umask; acceptable for a
-      // single-user dev tool.
-      if (currentActiveId && currentActiveId !== targetId) {
+      // NOTE: this is not atomic — a crash between steps 2 and 3 leaves the
+      // live creds swapped but `active` pointing at the wrong account.
+      // Acceptable for a dev tool but callers should not assume consistency
+      // without checking both. Mode 0o600 on the live creds file matches the
+      // historical contract of the per-slot files this replaces.
+      if (previousActiveId && previousActiveId !== targetId) {
         if (await exists(credsPath)) {
           const liveCreds = await readFile(credsPath)
-          const outgoingSlot = join(
-            directory,
-            `account${currentActiveId}.credentials.json`,
-          )
-          await writeFile(outgoingSlot, liveCreds)
-          await chmodFile(outgoingSlot, 0o600)
+          catalog.setCredentials({
+            id: previousActiveId,
+            credentials: liveCreds,
+          })
         }
       }
 
-      const targetCreds = await readFile(targetCredsPath)
-      await writeFile(credsPath, targetCreds)
+      await writeFile(credsPath, target.credentials)
       await chmodFile(credsPath, 0o600)
       await writeFile(activePath, targetId)
     } catch (error) {
       return context.json({ error: String(error) }, 500)
     }
 
-    // Update lastUsed independently — a failure here must not mask a successful switch.
+    // Post-swap metadata: last-used touch + append a switch-log row. Both are
+    // non-fatal — the credentials are already swapped, so a failure here is
+    // just stale metadata, not a corrupted state.
     try {
-      accountsMap[targetId].lastUsed = new Date().toISOString()
-      await writeFile(
-        join(directory, 'accounts.json'),
-        JSON.stringify(accountsMap, null, 2),
-      )
+      catalog.touchLastUsed(targetId)
+      switchLog.appendSwitch({
+        account_id: targetId,
+        previous_account_id: previousActiveId,
+      })
     } catch {
       // Non-fatal: metadata is stale but credentials were already swapped.
     }
@@ -776,47 +501,28 @@ export function accountsRouter(): OpenAPIHono {
     const { identifier, username, description } = context.req.valid('json')
     const directory = switchDir()
 
-    const accountsPath = join(directory, 'accounts.json')
-    if (!(await exists(accountsPath)))
+    if (!catalog.get(id))
       return context.json({ error: `account '${id}' not found` }, 404)
-    const accountsRaw = await readFile(accountsPath)
-
-    let accountsMap: Record<string, AccountMeta>
-    try {
-      accountsMap = JSON.parse(accountsRaw)
-    } catch {
-      return context.json({ error: `account '${id}' not found` }, 404)
-    }
-    if (!accountsMap[id])
-      return context.json({ error: `account '${id}' not found` }, 404)
-
-    accountsMap[id] = { ...accountsMap[id], identifier, username, description }
 
     try {
-      await writeFile(accountsPath, JSON.stringify(accountsMap, null, 2))
+      catalog.updateMetadata({ id, identifier, username, description })
     } catch (error) {
       return context.json({ error: errorMessage(error) }, 500)
     }
+
+    const updated = catalog.get(id)
+    if (!updated)
+      return context.json({ error: `account '${id}' not found` }, 404)
 
     const activePath = join(directory, 'active')
     const activeId = (await exists(activePath))
       ? (await readFile(activePath)).trim()
       : null
 
-    return context.json(
-      {
-        id,
-        identifier,
-        username,
-        description,
-        lastUsed: accountsMap[id].lastUsed ?? null,
-        isActive: id === activeId,
-      },
-      200,
-    )
+    return context.json(toClaudeAccount(updated, activeId), 200)
   })
 
-  app.openapi(importAccount, async (context) => {
+  app.openapi(importAccount, (context) => {
     const body = context.req.valid('json')
     const { id, identifier, username, description, credentials } = body
 
@@ -831,39 +537,23 @@ export function accountsRouter(): OpenAPIHono {
       return context.json({ error: 'credentials must be valid JSON' }, 400)
     }
 
-    const directory = switchDir()
-
-    // Ensure accounts directory exists. ensureDir is idempotent — the catch
-    // covers genuine permission/IO failures, which we let the import
-    // continue past since the next steps will surface the real error.
-    await ensureDir(directory).catch(() => {})
-
-    // Check id is not already taken
-    const accountsPath = join(directory, 'accounts.json')
-    const accountsRaw = (await exists(accountsPath))
-      ? await readFile(accountsPath)
-      : '{}'
-    let accountsMap: Record<string, AccountMeta>
-    try {
-      accountsMap = JSON.parse(accountsRaw)
-    } catch {
-      accountsMap = {}
-    }
-    if (accountsMap[id]) {
+    // Check id is not already taken in the catalog
+    if (catalog.get(id)) {
       return context.json({ error: `account id '${id}' already exists` }, 400)
     }
 
     try {
-      const credsTarget = join(directory, `account${id}.credentials.json`)
-      await writeFile(credsTarget, credentials)
-      await chmodFile(credsTarget, 0o600)
-      accountsMap[id] = {
+      // Credentials are stored in the DB (issue #306) — no per-slot file.
+      catalog.insert({
+        id,
         identifier,
         username,
         description,
-        lastUsed: null,
-      }
-      await writeFile(accountsPath, JSON.stringify(accountsMap, null, 2))
+        credentials,
+        last_used_at: null,
+        created_at: nowIso(),
+        deleted_at: null,
+      })
     } catch (error) {
       return context.json({ error: errorMessage(error) }, 500)
     }
@@ -880,33 +570,19 @@ export function accountsRouter(): OpenAPIHono {
 
     const directory = switchDir()
 
-    const accountsPath = join(directory, 'accounts.json')
-    if (!(await exists(accountsPath))) {
-      return context.json({ error: `account '${id}' not found` }, 404)
-    }
-    const accountsRaw = await readFile(accountsPath)
-
-    let accountsMap: Record<string, AccountMeta>
-    try {
-      accountsMap = JSON.parse(accountsRaw)
-    } catch {
-      return context.json({ error: `account '${id}' not found` }, 404)
-    }
-
-    if (!accountsMap[id]) {
+    if (!catalog.get(id)) {
       return context.json({ error: `account '${id}' not found` }, 404)
     }
 
     try {
-      delete accountsMap[id]
-      await writeFile(accountsPath, JSON.stringify(accountsMap, null, 2))
+      // Soft-delete the catalog row (tombstone) — this also scrubs the stored
+      // `credentials` column so the OAuth secret does not survive the delete,
+      // while keeping the row resolvable for history (Phases 2–3).
+      catalog.softDelete(id)
 
-      // Delete credentials file (non-fatal if missing)
-      await unlink(join(directory, `account${id}.credentials.json`)).catch(
-        () => {},
-      )
-
-      // Clear active pointer if this account was active
+      // Clear active pointer if this account was active. (The live creds file
+      // is intentionally left as-is — deleting the active account doesn't log
+      // you out of the CLI mid-session.)
       const activePath = join(directory, 'active')
       const activeId = (await exists(activePath))
         ? (await readFile(activePath)).trim()
@@ -923,12 +599,9 @@ export function accountsRouter(): OpenAPIHono {
 
   app.openapi(getUsageLimits, async (context) => {
     try {
-      // Read Bearer token from credentials file
-      const credsFilePath = claudeCredsPath()
-      const credsRaw = (await exists(credsFilePath))
-        ? await readFile(credsFilePath)
-        : null
-      if (!credsRaw) {
+      const usageContext = await readActiveUsageContext()
+      if (!usageContext) {
+        // No usable token on disk — claude-switch not configured.
         return context.json(
           unavailableUsageResult({
             status: 'not_configured',
@@ -938,125 +611,10 @@ export function accountsRouter(): OpenAPIHono {
           200,
         )
       }
-
-      const creds = JSON.parse(credsRaw) as {
-        claudeAiOauth?: { accessToken?: string }
-      }
-      const token = creds?.claudeAiOauth?.accessToken
-      if (!token) {
-        return context.json(
-          unavailableUsageResult({
-            status: 'not_configured',
-            notice: null,
-            plan: null,
-          }),
-          200,
-        )
-      }
-
-      // Read plan tier from ~/.claude.json oauthAccount (no API call needed)
-      const claudeJsonFilePath = claudeJsonPath()
-      const claudeJsonRaw = (await exists(claudeJsonFilePath))
-        ? await readFile(claudeJsonFilePath)
-        : null
-      const claudeJson = claudeJsonRaw
-        ? (JSON.parse(claudeJsonRaw) as {
-            oauthAccount?: { organizationRateLimitTier?: string }
-          })
-        : null
-      const rawTier =
-        claudeJson?.oauthAccount?.organizationRateLimitTier ?? null
-      const plan = rawTier ? formatRateLimitTier(rawTier) : null
-
-      // Cache key is a non-reversible hash of the token, not the secret itself.
-      const cacheKey = Bun.hash(token).toString()
-      const cacheEntry = usageCache.get(cacheKey)
-      const now = Date.now()
-
-      // 1. Fresh cache hit — serve without calling Anthropic.
-      if (
-        cacheEntry?.result &&
-        now < cacheEntry.fetchedAt + config.usageCacheTtlMs
-      ) {
-        return context.json(cacheEntry.result, 200)
-      }
-
-      // 2. Inside a post-429 cooldown — serve last known (dimmed) if we have it.
-      if (cacheEntry && now < cacheEntry.nextAllowedFetchAt) {
-        const retrySeconds = Math.ceil(
-          (cacheEntry.nextAllowedFetchAt - now) / 1000,
-        )
-        const notice = rateLimitedNotice({
-          retrySeconds,
-          hasLastKnown: cacheEntry.result !== null,
-        })
-        return context.json(
-          cacheEntry.result
-            ? staleUsageResult({
-                lastKnown: cacheEntry.result,
-                status: 'rate_limited',
-                notice,
-              })
-            : unavailableUsageResult({ status: 'rate_limited', notice, plan }),
-          200,
-        )
-      }
-
-      // 3. Cache miss or expired — call Anthropic.
-      const outcome = await fetchUsageFromAnthropic(token, plan)
-
-      if (outcome.kind === 'ok') {
-        setUsageCacheEntry(cacheKey, {
-          result: outcome.result,
-          fetchedAt: now,
-          nextAllowedFetchAt: 0,
-        })
-        return context.json(outcome.result, 200)
-      }
-
-      if (outcome.kind === 'rate_limited') {
-        const nextAllowedFetchAt = now + outcome.retryAfterMs
-        const lastKnown = cacheEntry?.result ?? null
-        // Record the cooldown so subsequent requests don't call Anthropic
-        // again until it passes; keep any last-good result to serve dimmed.
-        setUsageCacheEntry(cacheKey, {
-          result: lastKnown,
-          fetchedAt: cacheEntry?.fetchedAt ?? 0,
-          nextAllowedFetchAt,
-        })
-        const retrySeconds = Math.ceil(outcome.retryAfterMs / 1000)
-        const notice = rateLimitedNotice({
-          retrySeconds,
-          hasLastKnown: lastKnown !== null,
-        })
-        return context.json(
-          lastKnown
-            ? staleUsageResult({
-                lastKnown,
-                status: 'rate_limited',
-                notice,
-              })
-            : unavailableUsageResult({ status: 'rate_limited', notice, plan }),
-          200,
-        )
-      }
-
-      // outcome.kind === 'error' — serve last known (dimmed) if available.
-      const lastKnown = cacheEntry?.result ?? null
-      return context.json(
-        lastKnown
-          ? staleUsageResult({
-              lastKnown,
-              status: 'error',
-              notice: USAGE_NOTICE_UPSTREAM_ERROR,
-            })
-          : unavailableUsageResult({
-              status: 'error',
-              notice: USAGE_NOTICE_UPSTREAM_ERROR,
-              plan,
-            }),
-        200,
-      )
+      // Cache + 429 backoff + snapshot-on-fresh-fetch all live in the lib so
+      // the 5-minute capture loop shares the exact same policy.
+      const result = await resolveUsageLimits({ db, ...usageContext })
+      return context.json(result, 200)
     } catch {
       return context.json(
         unavailableUsageResult({
@@ -1069,13 +627,13 @@ export function accountsRouter(): OpenAPIHono {
     }
   })
 
-  app.openapi(getVersion, async (context) => {
-    const accountsPath = join(switchDir(), 'accounts.json')
-    if (!(await exists(accountsPath))) return context.json({ version: 0 }, 200)
-    // `lastModifiedMs` returns ms since epoch — same units as
-    // `fs.stat.mtimeMs`, so version monotonicity carries over for any
-    // operator watching this endpoint.
-    return context.json({ version: await lastModifiedMs(accountsPath) }, 200)
+  app.openapi(getVersion, (context) => {
+    // `MAX(id) FROM account_switches` — monotonic, bumps once per switch.
+    // Replaces the legacy mtime-of-accounts.json signal (issue #306, Phase 2).
+    // Tradeoff: in-dashboard add/rename/delete don't bump this; they refresh
+    // via the mutation's own query invalidation, which suffices now that the
+    // claude-switch CLI is sunset and external catalog edits are rare.
+    return context.json({ version: switchLog.latestVersion() }, 200)
   })
 
   return app

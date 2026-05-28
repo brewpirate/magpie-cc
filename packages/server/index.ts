@@ -15,6 +15,11 @@ import { z } from 'zod'
 import { defineWrite } from 'zqlite'
 import { config } from './config'
 import { getDb } from './db'
+import {
+  backfillAccountsFromJson,
+  bootstrapActiveSwitch,
+} from './lib/accounts/backfill'
+import { captureActiveAccountUsage } from './lib/accounts/usage'
 import { createDispatcher } from './lib/dispatcher'
 import {
   reconcilePendingTasks,
@@ -71,6 +76,31 @@ serverLogger.info({ dbPath: config.dbPath }, 'opening database')
  * injected into every router and lib function (the dependency-injection seam).
  */
 const db = getDb()
+
+// One-shot migration of the legacy claude-switch catalog into SQLite
+// (issue #306, Phase 1) — pulls both metadata (`accounts.json`) and per-slot
+// OAuth credentials (`account<id>.credentials.json`) into the `accounts`
+// table. Idempotent — no-op once the table is populated, and never touches
+// the legacy files. Failure is non-fatal: the catalog stays empty and the
+// dashboard shows its "not configured" state.
+await backfillAccountsFromJson({
+  db,
+  switchDir: config.claudeSwitchDir,
+}).catch((error) => {
+  serverLogger.warn({ error: errorMessage(error) }, 'accounts backfill failed')
+})
+
+// Seed the switch log with the currently-active account (issue #306, Phase 2)
+// so per-turn attribution resolves from boot onward. Idempotent; non-fatal.
+await bootstrapActiveSwitch({
+  db,
+  switchDir: config.claudeSwitchDir,
+}).catch((error) => {
+  serverLogger.warn(
+    { error: errorMessage(error) },
+    'switch-log bootstrap failed',
+  )
+})
 
 /**
  * Heartbeat row for the periodic sync loop — written once per tick so
@@ -199,7 +229,7 @@ api.route('/diary', diaryRouter(db))
 api.route('/tags', tagsRouter(db))
 api.route('/cc-settings', ccSettingsRouter())
 api.route('/status', statusRouter())
-api.route('/accounts', accountsRouter())
+api.route('/accounts', accountsRouter(db))
 api.route('/config', configRouter(db))
 
 // Dispatcher controls: trigger + emergency-stop (per-task and stop-all).
@@ -269,6 +299,33 @@ setInterval(async () => {
     syncRunning = false
   }
 }, config.syncIntervalMs)
+
+/**
+ * Cadence for the account usage-snapshot capture loop (issue #306, Phase 3).
+ * Five minutes is well inside the usage cache's TTL, so this adds at most one
+ * Anthropic call per cache window — independent of dashboard polling.
+ */
+const USAGE_CAPTURE_INTERVAL_MS = 5 * 60 * 1000
+/**
+ * Guard for the usage-capture interval — skips a tick when the previous one
+ * is still in flight (the Anthropic round-trip can outlast the 5-min cadence
+ * under network pressure). Errors are swallowed, never crashing the loop.
+ */
+let usageCaptureRunning = false
+setInterval(async () => {
+  if (usageCaptureRunning) return
+  usageCaptureRunning = true
+  try {
+    await captureActiveAccountUsage(db)
+  } catch (error) {
+    serverLogger.warn(
+      { error: errorMessage(error) },
+      'usage capture loop error',
+    )
+  } finally {
+    usageCaptureRunning = false
+  }
+}, USAGE_CAPTURE_INTERVAL_MS)
 
 // Schedule materializer — runs every 60s. Errors (incl. zqlite's
 // TransactionRollbackError signalling DB indeterminate state) are logged but

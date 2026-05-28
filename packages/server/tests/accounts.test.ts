@@ -5,19 +5,47 @@
  */
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { accountsRouter } from "../routes/accounts";
-import { UsageLimitsSchema } from "@helios/core";
-import { mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
+import { newMemoryDb } from "../db";
+import { createAccountCatalog } from "../lib/accounts/catalog";
+import { createAccountSwitchLog } from "../lib/accounts/switch-log";
+import { backfillAccountsFromJson, bootstrapActiveSwitch } from "../lib/accounts/backfill";
+import { captureActiveAccountUsage } from "../lib/accounts/usage";
+import { nowIso, UsageLimitsSchema } from "@helios/core";
+import type { Database } from "bun:sqlite";
+import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 let tmpDir: string;
 let switchDir: string;
 let credsPath: string;
+// Account metadata now lives in SQLite (issue #306). Seed + query must share
+// one db per test, so it's created in beforeEach and passed to accountsRouter.
+let db: Database;
 const origSwitchDir = process.env.CLAUDE_SWITCH_DIR;
 const origCredsPath = process.env.CLAUDE_CREDS_PATH;
 
-function makeAccounts(entries: Record<string, { identifier: string; username: string; description: string; lastUsed: string | null }>) {
-  writeFileSync(join(switchDir, "accounts.json"), JSON.stringify(entries), "utf-8");
+// Seed the catalog table directly (replaces the old accounts.json fixture).
+// `credentials` defaults to a stub blob so switch tests have something to load.
+function seedAccounts(entries: Record<string, { identifier: string; username: string; description: string; lastUsed: string | null; credentials?: string | null }>) {
+  const catalog = createAccountCatalog(db);
+  for (const [id, meta] of Object.entries(entries)) {
+    catalog.insert({
+      id,
+      identifier: meta.identifier,
+      username: meta.username,
+      description: meta.description,
+      credentials: meta.credentials === undefined ? `{"token":"slot-${id}"}` : meta.credentials,
+      last_used_at: meta.lastUsed,
+      created_at: nowIso(),
+      deleted_at: null,
+    });
+  }
+}
+
+// Read an account's stored credentials blob straight from the catalog.
+function storedCredentials(id: string): string | null {
+  return createAccountCatalog(db).get(id)?.credentials ?? null;
 }
 
 function setActive(id: string) {
@@ -26,10 +54,6 @@ function setActive(id: string) {
 
 function writeCreds(id: string, content: string) {
   writeFileSync(join(switchDir, `account${id}.credentials.json`), content, "utf-8");
-}
-
-function readCreds(id: string) {
-  return readFileSync(join(switchDir, `account${id}.credentials.json`), "utf-8");
 }
 
 function readLiveCreds() {
@@ -47,6 +71,7 @@ beforeEach(() => {
   mkdirSync(switchDir, { recursive: true });
   process.env.CLAUDE_SWITCH_DIR = switchDir;
   process.env.CLAUDE_CREDS_PATH = credsPath;
+  db = newMemoryDb();
 });
 
 afterEach(() => {
@@ -58,7 +83,7 @@ afterEach(() => {
 });
 
 function makeApp() {
-  return accountsRouter();
+  return accountsRouter(db);
 }
 
 async function get(path = "/") {
@@ -72,7 +97,7 @@ async function post(path: string) {
 // ---- GET / ----
 
 describe("GET /", () => {
-  test("returns available:false when accounts.json does not exist", async () => {
+  test("returns available:false when the catalog is empty", async () => {
     const res = await get("/");
     expect(res.status).toBe(200);
     const body = await res.json() as { available: boolean; accounts: unknown[] };
@@ -80,23 +105,15 @@ describe("GET /", () => {
     expect(body.accounts).toEqual([]);
   });
 
-  test("returns empty accounts list when accounts.json is empty object", async () => {
-    makeAccounts({});
-    const res = await get("/");
-    expect(res.status).toBe(200);
-    const body = await res.json() as { accounts: unknown[]; available: boolean };
-    expect(body.available).toBe(true);
-    expect(body.accounts).toHaveLength(0);
-  });
-
-  test("returns accounts with isActive flag correctly set", async () => {
-    makeAccounts({
+  test("returns accounts from the catalog with isActive flag correctly set", async () => {
+    seedAccounts({
       "1": { identifier: "work", username: "work@example.com", description: "Work", lastUsed: null },
       "2": { identifier: "personal", username: "me@example.com", description: "Personal", lastUsed: null },
     });
     setActive("2");
     const res = await get("/");
-    const body = await res.json() as { accounts: Array<{ id: string; isActive: boolean }> };
+    const body = await res.json() as { available: boolean; accounts: Array<{ id: string; isActive: boolean }> };
+    expect(body.available).toBe(true);
     const a1 = body.accounts.find(a => a.id === "1")!;
     const a2 = body.accounts.find(a => a.id === "2")!;
     expect(a1.isActive).toBe(false);
@@ -104,10 +121,19 @@ describe("GET /", () => {
   });
 
   test("returns active: null when active file does not exist", async () => {
-    makeAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null } });
+    seedAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null } });
     const res = await get("/");
     const body = await res.json() as { active: string | null };
     expect(body.active).toBeNull();
+  });
+
+  test("omits soft-deleted accounts", async () => {
+    seedAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null } });
+    createAccountCatalog(db).softDelete("1");
+    const res = await get("/");
+    const body = await res.json() as { available: boolean; accounts: unknown[] };
+    expect(body.available).toBe(false);
+    expect(body.accounts).toEqual([]);
   });
 });
 
@@ -128,29 +154,26 @@ describe("POST /:id/switch", () => {
     expect(res.status).toBe(400);
   });
 
-  test("returns 404 when account id not in accounts.json", async () => {
-    makeAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null } });
-    writeCreds("2", `{"token":"t2"}`);
+  test("returns 404 when account id not in the catalog", async () => {
+    seedAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null } });
     const res = await post("/2/switch");
     expect(res.status).toBe(404);
   });
 
-  test("returns 404 when credentials file is missing", async () => {
-    makeAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null } });
-    // No account1.credentials.json written
+  test("returns 404 when the account has no stored credentials", async () => {
+    seedAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null, credentials: null } });
     const res = await post("/1/switch");
     expect(res.status).toBe(404);
   });
 
-  test("swaps credentials and updates active file", async () => {
-    makeAccounts({
-      "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null },
-      "2": { identifier: "personal", username: "p@example.com", description: "", lastUsed: null },
+  test("writes the target's stored credentials to the live file and preserves the outgoing account's live creds in the DB", async () => {
+    seedAccounts({
+      "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null, credentials: `{"token":"slot-1"}` },
+      "2": { identifier: "personal", username: "p@example.com", description: "", lastUsed: null, credentials: `{"token":"slot-2"}` },
     });
     setActive("1");
-    writeFileSync(credsPath, `{"token":"live-1"}`, "utf-8");
-    writeCreds("1", `{"token":"slot-1"}`);
-    writeCreds("2", `{"token":"slot-2"}`);
+    // The live file holds account 1's freshly-refreshed creds.
+    writeFileSync(credsPath, `{"token":"live-1-refreshed"}`, "utf-8");
 
     const res = await post("/2/switch");
     expect(res.status).toBe(200);
@@ -158,43 +181,227 @@ describe("POST /:id/switch", () => {
     expect(body.ok).toBe(true);
     expect(body.switched_to).toBe("2");
 
-    // Live creds should now be account 2's credentials
+    // Live file now holds account 2's stored credentials.
     expect(readLiveCreds()).toBe(`{"token":"slot-2"}`);
-    // account 1's slot should have been updated with the live credentials
-    expect(readCreds("1")).toBe(`{"token":"live-1"}`);
-    // active file should point to account 2
+    // Account 1's row captured the outgoing live creds (OAuth refresh preserved).
+    expect(storedCredentials("1")).toBe(`{"token":"live-1-refreshed"}`);
+    // active file points to account 2.
     expect(readActive()).toBe("2");
   });
 
-  test("updates lastUsed timestamp in accounts.json after switch", async () => {
-    makeAccounts({
+  test("updates last_used_at in the catalog after switch", async () => {
+    seedAccounts({
       "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null },
     });
     setActive("1");
     writeFileSync(credsPath, `{"token":"live-1"}`, "utf-8");
-    writeCreds("1", `{"token":"slot-1"}`);
 
     const before = Date.now();
     await post("/1/switch");
     const after = Date.now();
 
-    const updated = JSON.parse(readFileSync(join(switchDir, "accounts.json"), "utf-8")) as Record<string, { lastUsed: string | null }>;
-    const ts = new Date(updated["1"]!.lastUsed!).getTime();
+    const updated = createAccountCatalog(db).get("1")!;
+    const ts = new Date(updated.last_used_at!).getTime();
     expect(ts).toBeGreaterThanOrEqual(before);
     expect(ts).toBeLessThanOrEqual(after);
   });
 
   test("succeeds even when switching to the already-active account", async () => {
-    makeAccounts({
-      "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null },
+    seedAccounts({
+      "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null, credentials: `{"token":"slot-1"}` },
     });
     setActive("1");
     writeFileSync(credsPath, `{"token":"live-1"}`, "utf-8");
-    writeCreds("1", `{"token":"slot-1"}`);
 
     const res = await post("/1/switch");
     expect(res.status).toBe(200);
+    // No prior→outgoing write-back (same account); live file gets the stored blob.
     expect(readLiveCreds()).toBe(`{"token":"slot-1"}`);
+  });
+});
+
+// ---- account_switches log + attribution + version ----
+
+describe("account switch log (Phase 2)", () => {
+  async function switchTo(targetId: string) {
+    return post(`/${targetId}/switch`);
+  }
+
+  test("appends a switch-log row on switch carrying previous_account_id", async () => {
+    seedAccounts({
+      "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null, credentials: `{"token":"s1"}` },
+      "2": { identifier: "home", username: "h@example.com", description: "", lastUsed: null, credentials: `{"token":"s2"}` },
+    });
+    setActive("1");
+    writeFileSync(credsPath, `{"token":"live-1"}`, "utf-8");
+
+    await switchTo("2");
+
+    const log = createAccountSwitchLog(db);
+    expect(log.count()).toBe(1);
+    // The most recent switch resolves to account 2.
+    expect(log.accountAtTime(nowIso())).toBe("2");
+  });
+
+  test("accountAtTime returns null before the first switch and the right account after", async () => {
+    const log = createAccountSwitchLog(db);
+    const beforeAny = "2020-01-01T00:00:00.000Z";
+    expect(log.accountAtTime(beforeAny)).toBeNull();
+
+    log.appendSwitch({ account_id: "1", previous_account_id: null });
+    expect(log.accountAtTime(nowIso())).toBe("1");
+    // A timestamp before that switch is still unattributed.
+    expect(log.accountAtTime(beforeAny)).toBeNull();
+  });
+
+  test("GET /version is 0 with no switches and bumps after a switch", async () => {
+    const before = await (await get("/version")).json() as { version: number };
+    expect(before.version).toBe(0);
+
+    seedAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null, credentials: `{"token":"s1"}` } });
+    setActive("1");
+    writeFileSync(credsPath, `{"token":"live"}`, "utf-8");
+    await switchTo("1");
+
+    const after = await (await get("/version")).json() as { version: number };
+    expect(after.version).toBeGreaterThan(0);
+  });
+
+  test("bootstrapActiveSwitch seeds the active account exactly once", async () => {
+    seedAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null } });
+    setActive("1");
+
+    const first = await bootstrapActiveSwitch({ db, switchDir });
+    expect(first).toBe(true);
+    const log = createAccountSwitchLog(db);
+    expect(log.count()).toBe(1);
+    expect(log.accountAtTime(nowIso())).toBe("1");
+
+    // Idempotent: a second call no-ops because the log already has rows.
+    const second = await bootstrapActiveSwitch({ db, switchDir });
+    expect(second).toBe(false);
+    expect(log.count()).toBe(1);
+  });
+
+  test("bootstrapActiveSwitch no-ops without an active pointer or unknown active id", async () => {
+    // No active file.
+    expect(await bootstrapActiveSwitch({ db, switchDir })).toBe(false);
+
+    // Active id not present in the catalog.
+    setActive("99");
+    expect(await bootstrapActiveSwitch({ db, switchDir })).toBe(false);
+    expect(createAccountSwitchLog(db).count()).toBe(0);
+  });
+});
+
+// ---- catalog mutations write SQLite, not accounts.json ----
+
+describe("catalog mutations (SQLite-backed)", () => {
+  function postJson(path: string, body: unknown) {
+    return makeApp().fetch(
+      new Request(`http://localhost${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+
+  function patchJson(path: string, body: unknown) {
+    return makeApp().fetch(
+      new Request(`http://localhost${path}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+  }
+
+  function del(path: string) {
+    return makeApp().fetch(new Request(`http://localhost${path}`, { method: "DELETE" }));
+  }
+
+  test("import stores credentials in the catalog (no per-slot file, no accounts.json)", async () => {
+    const res = await postJson("/import", {
+      id: "7",
+      identifier: "new",
+      username: "new@example.com",
+      description: "imported",
+      credentials: `{"token":"abc"}`,
+    });
+    expect(res.status).toBe(200);
+    const row = createAccountCatalog(db).get("7")!;
+    expect(row.username).toBe("new@example.com");
+    expect(row.credentials).toBe(`{"token":"abc"}`);
+    // Neither the legacy metadata file nor a per-slot credentials file is written.
+    expect(existsSync(join(switchDir, "accounts.json"))).toBe(false);
+    expect(existsSync(join(switchDir, "account7.credentials.json"))).toBe(false);
+  });
+
+  test("patch updates catalog metadata", async () => {
+    seedAccounts({ "1": { identifier: "old", username: "old@example.com", description: "", lastUsed: null } });
+    const res = await patchJson("/1", { identifier: "renamed", username: "renamed@example.com", description: "updated" });
+    expect(res.status).toBe(200);
+    const row = createAccountCatalog(db).get("1")!;
+    expect(row.identifier).toBe("renamed");
+    expect(row.description).toBe("updated");
+    expect(existsSync(join(switchDir, "accounts.json"))).toBe(false);
+  });
+
+  test("delete soft-deletes the row and scrubs its stored credentials", async () => {
+    seedAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null, credentials: `{"token":"slot-1"}` } });
+    const res = await del("/1");
+    expect(res.status).toBe(200);
+    // Soft-deleted: not visible via the catalog.
+    expect(createAccountCatalog(db).get("1")).toBeNull();
+    // The tombstone row survives but its credentials column is scrubbed.
+    const tombstone = db
+      .prepare("SELECT credentials, deleted_at FROM accounts WHERE id = '1'")
+      .get() as { credentials: string | null; deleted_at: string | null };
+    expect(tombstone.deleted_at).not.toBeNull();
+    expect(tombstone.credentials).toBeNull();
+  });
+});
+
+// ---- backfill from legacy claude-switch files ----
+
+describe("backfillAccountsFromJson", () => {
+  function writeLegacyJson(entries: Record<string, { identifier: string; username: string; description: string; lastUsed: string | null }>) {
+    writeFileSync(join(switchDir, "accounts.json"), JSON.stringify(entries), "utf-8");
+  }
+
+  test("loads metadata + per-slot credentials and leaves the legacy files in place", async () => {
+    writeLegacyJson({
+      "1": { identifier: "work", username: "w@example.com", description: "Work", lastUsed: "2026-05-01T00:00:00.000Z" },
+      "2": { identifier: "home", username: "h@example.com", description: "Home", lastUsed: null },
+    });
+    writeCreds("1", `{"token":"slot-1"}`);
+    // Account 2 has no per-slot credentials file → credentials column stays null.
+
+    const inserted = await backfillAccountsFromJson({ db, switchDir });
+    expect(inserted).toBe(2);
+    const catalog = createAccountCatalog(db);
+    expect(catalog.get("1")?.username).toBe("w@example.com");
+    expect(catalog.get("1")?.last_used_at).toBe("2026-05-01T00:00:00.000Z");
+    expect(catalog.get("1")?.credentials).toBe(`{"token":"slot-1"}`);
+    expect(catalog.get("2")?.last_used_at).toBeNull();
+    expect(catalog.get("2")?.credentials).toBeNull();
+    // One-way migration safety: legacy files are never deleted.
+    expect(existsSync(join(switchDir, "accounts.json"))).toBe(true);
+    expect(existsSync(join(switchDir, "account1.credentials.json"))).toBe(true);
+  });
+
+  test("is a no-op when the catalog already has rows", async () => {
+    seedAccounts({ "1": { identifier: "existing", username: "e@example.com", description: "", lastUsed: null } });
+    writeLegacyJson({ "9": { identifier: "fromjson", username: "j@example.com", description: "", lastUsed: null } });
+    const inserted = await backfillAccountsFromJson({ db, switchDir });
+    expect(inserted).toBe(0);
+    expect(createAccountCatalog(db).get("9")).toBeNull();
+  });
+
+  test("is a no-op when accounts.json is absent", async () => {
+    const inserted = await backfillAccountsFromJson({ db, switchDir });
+    expect(inserted).toBe(0);
   });
 });
 
@@ -369,5 +576,51 @@ describe("GET /usage-limits", () => {
     const second = await (await get("/usage-limits")).json() as { status: string };
     expect(second.status).toBe("rate_limited");
     expect(anthropicCallCount).toBe(1);
+  });
+
+  // Count snapshot rows for an account (raw query — tests may read directly).
+  function snapshotCount(accountId: string): number {
+    const row = db
+      .prepare("SELECT COUNT(*) AS n FROM account_usage_snapshots WHERE account_id = ?")
+      .get(accountId) as { n: number };
+    return row.n;
+  }
+
+  test("records a usage snapshot for the active account on a successful fetch", async () => {
+    seedAccounts({ snap1: { identifier: "s", username: "s@example.com", description: "", lastUsed: null } });
+    setActive("snap1");
+    stubAnthropicUsage({ payload: anthropicUsageFixture });
+
+    await get("/usage-limits");
+
+    expect(snapshotCount("snap1")).toBe(1);
+    const snap = db
+      .prepare("SELECT account_id, session_used_pct, plan FROM account_usage_snapshots WHERE account_id = 'snap1'")
+      .get() as { account_id: string; session_used_pct: number | null; plan: string | null };
+    expect(snap.session_used_pct).toBe(53);
+  });
+
+  test("does not snapshot on a cache hit (only on a real upstream fetch)", async () => {
+    seedAccounts({ snap1: { identifier: "s", username: "s@example.com", description: "", lastUsed: null } });
+    setActive("snap1");
+    stubAnthropicUsage({ payload: anthropicUsageFixture });
+
+    await get("/usage-limits"); // fetch → snapshot
+    await get("/usage-limits"); // cache hit → no snapshot
+
+    expect(anthropicCallCount).toBe(1);
+    expect(snapshotCount("snap1")).toBe(1);
+  });
+
+  test("captureActiveAccountUsage snapshots independently of the route, and no-ops without an active account", async () => {
+    // No active pointer → skip.
+    stubAnthropicUsage({ payload: anthropicUsageFixture });
+    expect(await captureActiveAccountUsage(db)).toBe(false);
+
+    // With an active account → fetch + snapshot.
+    seedAccounts({ snap2: { identifier: "s", username: "s@example.com", description: "", lastUsed: null } });
+    setActive("snap2");
+    expect(await captureActiveAccountUsage(db)).toBe(true);
+    expect(snapshotCount("snap2")).toBe(1);
   });
 });

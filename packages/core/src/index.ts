@@ -423,6 +423,33 @@ export { randomUUIDv7 } from './utils/uuid'
 // server code. API-shape domain schemas (e.g. `SessionSchema`, `TaskSchema`)
 // derive from these — see #101.
 
+// accounts (db table) — SQLite catalog replacing claude-switch's accounts.json
+export type { AccountRow } from './db/tables/accounts'
+export {
+  AccountRowInsertSchema,
+  AccountRowSchema,
+  AccountRowUpdateSchema,
+  CREATE_ACCOUNTS_DDL,
+} from './db/tables/accounts'
+
+// account_switches (db table) — append-only log driving per-turn attribution
+export type { AccountSwitchRow } from './db/tables/account-switches'
+export {
+  ACCOUNT_SWITCHES_INDEX_DDL,
+  AccountSwitchRowInsertSchema,
+  AccountSwitchRowSchema,
+  CREATE_ACCOUNT_SWITCHES_DDL,
+} from './db/tables/account-switches'
+
+// account_usage_snapshots (db table) — per-account usage time series
+export type { AccountUsageSnapshotRow } from './db/tables/account-usage-snapshots'
+export {
+  ACCOUNT_USAGE_SNAPSHOTS_INDEX_DDL,
+  AccountUsageSnapshotRowInsertSchema,
+  AccountUsageSnapshotRowSchema,
+  CREATE_ACCOUNT_USAGE_SNAPSHOTS_DDL,
+} from './db/tables/account-usage-snapshots'
+
 // MCP
 export type { McpSchemaRow, McpStatRow } from './db/tables/mcp'
 export {

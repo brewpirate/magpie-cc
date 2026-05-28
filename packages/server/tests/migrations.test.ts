@@ -25,7 +25,7 @@ describe("schema init", () => {
     const row = db
       .prepare("SELECT MAX(version) AS v FROM schema_version")
       .get() as { v: number };
-    expect(row.v).toBe(9);
+    expect(row.v).toBe(13);
   });
 
   test("second initSchema call stamps each migration exactly once", () => {
@@ -37,7 +37,7 @@ describe("schema init", () => {
     const row = db
       .prepare("SELECT COUNT(*) AS n FROM schema_version")
       .get() as { n: number };
-    expect(row.n).toBe(9);
+    expect(row.n).toBe(13);
   });
 
   test("migration 005 adds last_event_ts and backfills from ended_at without clobbering", () => {
@@ -80,6 +80,23 @@ describe("schema init", () => {
     // resync script handles that explicitly to avoid heuristically nulling
     // a legitimate claude -p end).
     expect(row.ended_at).toBe("2024-01-01T10:05:00.000Z");
+  });
+
+  test("migration 013 re-adds accounts.credentials on a DB stuck without it", () => {
+    // Reproduces the dev-DB state where migration 010 was applied in its
+    // pre-credentials-pivot form: an accounts table at a recorded version but
+    // missing the `credentials` column. Migration 013 must heal it.
+    db.exec("DELETE FROM schema_version WHERE version >= 13");
+    db.exec("ALTER TABLE accounts DROP COLUMN credentials");
+    const before = (db.prepare("PRAGMA table_info(accounts)").all() as Array<{ name: string }>)
+      .map((c) => c.name);
+    expect(before).not.toContain("credentials");
+
+    initSchema(db);
+
+    const after = (db.prepare("PRAGMA table_info(accounts)").all() as Array<{ name: string }>)
+      .map((c) => c.name);
+    expect(after).toContain("credentials");
   });
 
   test("ops_tasks DDL has expected columns and types", () => {
