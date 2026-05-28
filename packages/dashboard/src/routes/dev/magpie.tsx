@@ -472,11 +472,20 @@ function MagpieDemoPage(): React.ReactElement {
         >
           <MagpieQueryCard query={composedQuery} errorLabel="composed">
             {(data: ComposedView) => (
-              <dl className="grid grid-cols-[max-content_1fr] gap-x-3 gap-y-1 font-mono text-xs">
-                <dt className="text-muted-foreground">primary</dt>
-                <dd className="text-foreground">{data.primary.value}</dd>
-                <dt className="text-muted-foreground">secondary</dt>
-                <dd className="text-foreground">{data.secondary.audit}</dd>
+              // Per-pair flex rows instead of a grid with an
+              // arbitrary `grid-cols-[max-content_1fr]` template.
+              // HTML5 allows wrapping a name/value pair in a `<div>`
+              // inside `<dl>`, so the structure stays semantic
+              // without reaching for an arbitrary Tailwind value.
+              <dl className="space-y-1 font-mono text-xs">
+                <div className="flex gap-3">
+                  <dt className="text-muted-foreground">primary</dt>
+                  <dd className="text-foreground">{data.primary.value}</dd>
+                </div>
+                <div className="flex gap-3">
+                  <dt className="text-muted-foreground">secondary</dt>
+                  <dd className="text-foreground">{data.secondary.audit}</dd>
+                </div>
               </dl>
             )}
           </MagpieQueryCard>

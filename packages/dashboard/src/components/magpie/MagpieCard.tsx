@@ -127,16 +127,26 @@ const ROW_SPAN_CLASS: Record<MagpieCardSpan, string> = {
  * size from content (`grid-auto-rows: auto` is the implicit default
  * in {@link MagpieCardGrid}).
  *
- * Multi-row values bake in the inter-row gap (`gap-4` = 16px) so
- * `rowSpan=2` matches "2 base rows + 1 gap" = 240 + 16 + 240 = 496.
- * Tailwind JIT requires literal classnames, hence the static table
- * over a `min-h-[calc(...)]` expression.
+ * Values are Tailwind standard-scale spacing multiples (each unit =
+ * `--spacing` = 0.25rem = 4px at the default scale). The mapping
+ * bakes in the inter-row gap (`gap-4` = 16px) so multi-row spans
+ * land exactly on `rowSpan × 240 + (rowSpan - 1) × 16`:
+ *
+ * - rowSpan 1: 240px = 60 × 4px → `md:min-h-60`
+ * - rowSpan 2: 496px = 124 × 4px → `md:min-h-124`
+ * - rowSpan 3: 752px = 188 × 4px → `md:min-h-188`
+ * - rowSpan 4: 1008px = 252 × 4px → `md:min-h-252`
+ *
+ * Tailwind JIT requires literal classnames, hence the static table.
+ * The `md:` prefix scopes the constraint to viewports `≥ md` —
+ * mobile (`< md`) is single-column and content-sized, no forced
+ * 240px per card.
  */
 const EXPANDED_MIN_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
-  1: 'md:min-h-[240px]',
-  2: 'md:min-h-[496px]',
-  3: 'md:min-h-[752px]',
-  4: 'md:min-h-[1008px]',
+  1: 'md:min-h-60',
+  2: 'md:min-h-124',
+  3: 'md:min-h-188',
+  4: 'md:min-h-252',
 }
 
 /**

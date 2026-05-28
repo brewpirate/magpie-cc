@@ -216,24 +216,24 @@ describe('MagpieCard', () => {
   // when collapsed, the constraint is dropped so the card visually
   // shrinks to its header height.
 
-  test('expanded card wrapper carries md:min-h-[240px] for rowSpan=1', () => {
+  test('expanded card wrapper carries md:min-h-60 for rowSpan=1', () => {
     const { container } = render(
       <MagpieCard id="exp-1" title="Title" defaultRowSpan={1}>
         <div>body</div>
       </MagpieCard>,
     )
     const wrapper = container.querySelector('[data-magpie-card-id]')
-    expect(wrapper?.className.includes('md:min-h-[240px]')).toBe(true)
+    expect(wrapper?.className.includes('md:min-h-60')).toBe(true)
   })
 
-  test('expanded card wrapper carries md:min-h-[496px] for rowSpan=2', () => {
+  test('expanded card wrapper carries md:min-h-124 for rowSpan=2', () => {
     const { container } = render(
       <MagpieCard id="exp-2" title="Title" defaultRowSpan={2}>
         <div>body</div>
       </MagpieCard>,
     )
     const wrapper = container.querySelector('[data-magpie-card-id]')
-    expect(wrapper?.className.includes('md:min-h-[496px]')).toBe(true)
+    expect(wrapper?.className.includes('md:min-h-124')).toBe(true)
   })
 
   test('collapsed card wrapper drops the min-height constraint', () => {
@@ -251,8 +251,8 @@ describe('MagpieCard', () => {
     const wrapper = container.querySelector('[data-magpie-card-id]')
     // Neither the rowSpan=1 nor rowSpan=2 min-height should be
     // applied — the wrapper is allowed to shrink.
-    expect(wrapper?.className.includes('md:min-h-[240px]')).toBe(false)
-    expect(wrapper?.className.includes('md:min-h-[496px]')).toBe(false)
+    expect(wrapper?.className.includes('md:min-h-60')).toBe(false)
+    expect(wrapper?.className.includes('md:min-h-124')).toBe(false)
   })
 
   test('expanded Card inner element carries h-full so it fills the row track', () => {

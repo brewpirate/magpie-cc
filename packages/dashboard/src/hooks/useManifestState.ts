@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid'
 
 /**
@@ -151,12 +151,11 @@ export function useManifestState(
     [storageKey],
   )
 
-  // Cross-tab sync would go here (window storage events) — punted to
-  // a follow-up. The single-tab dashboard is the common case; the
-  // useEffect placeholder documents the seam.
-  useEffect(() => {
-    // Intentionally empty: no cross-tab sync yet. See follow-up.
-  }, [])
+  // Cross-tab sync seam: subscribing to `window`'s `storage` event
+  // would let the manifest update when another tab writes the same
+  // key. Not implemented in PR 1 — the single-tab dashboard is the
+  // common case. The hook's `storageKey` is the only handle a future
+  // implementation would need; no API change required.
 
   return [manifest, setManifest] as const
 }
