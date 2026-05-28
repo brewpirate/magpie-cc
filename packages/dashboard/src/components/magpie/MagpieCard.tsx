@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight, X } from 'lucide-react'
+import type { DraggableAttributes } from '@dnd-kit/core'
+import { ChevronDown, ChevronRight, GripVertical, X } from 'lucide-react'
 import type React from 'react'
 import {
   Card,
@@ -7,6 +8,22 @@ import {
   CardTitle,
 } from '@/components/ui/Card'
 import { cn } from '@/components/ui/utils'
+
+/**
+ * Bag of `@dnd-kit/sortable` props the grid threads into the card so the
+ * drag handle can hook into the active SortableContext. `attributes`
+ * carries `role`/`aria-*` for the handle; `listeners` carries the
+ * pointer/keyboard event handlers that initiate a drag. We keep the
+ * shape opaque (Record-typed listeners) so this file doesn't depend
+ * on dnd-kit's internal `SyntheticListenerMap` type which isn't part
+ * of the package's public type surface.
+ */
+export interface MagpieCardDragHandleProps {
+  /** Aria/role attributes spread onto the drag-handle button. */
+  attributes: DraggableAttributes
+  /** Pointer + keyboard listeners spread onto the drag-handle button. */
+  listeners: Record<string, (event: unknown) => void> | undefined
+}
 
 /**
  * Width and height a {@link MagpieCard} occupies inside a
@@ -87,6 +104,35 @@ export interface MagpieCardProps {
    * unless the manifest also un-mounts it.
    */
   onHide?: () => void
+  /**
+   * Ref callback applied to the card's outer wrapper div. The grid's
+   * sortable layer needs a handle to the DOM node so `@dnd-kit`'s
+   * collision detection can locate the card during a drag. When
+   * omitted, no ref is attached (drag is disabled for this card).
+   */
+  setNodeRef?: (node: HTMLElement | null) => void
+  /**
+   * Inline style applied to the outer wrapper div. The grid's
+   * sortable layer writes the CSS `transform` + `transition` values
+   * here while a drag is in progress so the card visibly follows the
+   * pointer. When omitted, no inline style is applied.
+   */
+  wrapperStyle?: React.CSSProperties
+  /**
+   * Sortable bag (aria attributes + pointer/keyboard listeners) for
+   * the drag handle button. Supplying this prop is what causes the
+   * grip-icon handle to render; without it, no handle button appears
+   * and the card is positionally fixed. The handle sits at the very
+   * left of the header chrome so it's reachable without overlapping
+   * the title.
+   */
+  dragHandleProps?: MagpieCardDragHandleProps
+  /**
+   * Hint that the card is currently being dragged. The grid passes
+   * this so the card can dim itself (visual feedback the drop hasn't
+   * landed yet). Purely cosmetic — does not affect grid math.
+   */
+  isDragging?: boolean
   /** Card body. Renders inside a thin border directly below the
    *  header. The body's overflow behaviour is whatever the body
    *  itself declares — the card does not inject `overflow-auto`,
@@ -183,19 +229,28 @@ export function MagpieCard({
   collapsed = false,
   onCollapsedChange,
   onHide,
+  setNodeRef,
+  wrapperStyle,
+  dragHandleProps,
+  isDragging = false,
   children,
 }: MagpieCardProps): React.ReactElement {
   // Whether the chevron and hide button render is a function of
   // whether the callbacks are supplied — a card with neither
   // callback emits no chrome controls and looks like a plain
-  // header/body panel.
+  // header/body panel. The drag-handle button follows the same
+  // shape: it renders when its props bag is supplied, otherwise the
+  // card sits in fixed grid position.
   const isCollapsible = onCollapsedChange !== undefined
   const isHideable = onHide !== undefined
+  const isDraggable = dragHandleProps !== undefined
 
   return (
     <div
       id={`card-${id}`}
       data-magpie-card-id={id}
+      ref={setNodeRef}
+      style={wrapperStyle}
       className={cn(
         // The wrapper takes the default `align-self: stretch` — it
         // fills the grid cell's full row height. This is what gives
@@ -215,17 +270,39 @@ export function MagpieCard({
         // content-sized — operators on narrow screens shouldn't pay
         // a forced 240px per card.
         !collapsed && EXPANDED_MIN_HEIGHT_CLASS[defaultRowSpan],
+        // Mid-drag the card follows the pointer (transform is set
+        // via wrapperStyle); we dim it so the drop target is
+        // visually distinguishable from where the source was.
+        isDragging && 'opacity-50',
       )}
     >
       <Card className={cn(collapsed ? '' : 'h-full')}>
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-start gap-2">
+              {isDraggable && (
+                <button
+                  type="button"
+                  {...dragHandleProps.attributes}
+                  {...dragHandleProps.listeners}
+                  className="mt-0.5 -ml-1 shrink-0 cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+                  aria-label="Drag to reorder card"
+                  title="Drag to reorder"
+                >
+                  <GripVertical size={14} />
+                </button>
+              )}
               {isCollapsible && (
                 <button
                   type="button"
                   onClick={(): void => onCollapsedChange(!collapsed)}
-                  className="mt-0.5 -ml-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className={cn(
+                    'mt-0.5 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground',
+                    // Pull-left only when the drag handle isn't
+                    // taking the left-most slot — otherwise the
+                    // chevron would sit under the handle.
+                    !isDraggable && '-ml-1',
+                  )}
                   aria-expanded={!collapsed}
                   aria-label={collapsed ? 'Expand card' : 'Collapse card'}
                 >

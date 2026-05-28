@@ -118,7 +118,11 @@ describe('MagpieCardGrid', () => {
     expect(wrapper?.className.includes('md:col-span-1')).toBe(true)
   })
 
-  test('non-MagpieCard children pass through unchanged', () => {
+  test('non-MagpieCard children are dropped (grid contract is card-only)', () => {
+    // Grid's contract is "MagpieCard children only" so the manifest
+    // can address every child unambiguously by id. Non-MagpieCard
+    // children are silently dropped; calling code that needs mixed
+    // content should put non-card markup outside the grid.
     const { container } = render(
       <MagpieCardGrid>
         <MagpieCard id="real-card" title="Real">
@@ -127,7 +131,7 @@ describe('MagpieCardGrid', () => {
         <div data-testid="non-card">arbitrary markup</div>
       </MagpieCardGrid>,
     )
-    expect(container.querySelector('[data-testid="non-card"]')).toBeTruthy()
+    expect(container.querySelector('[data-testid="non-card"]')).toBeNull()
     expect(container.querySelector('#card-real-card')).toBeTruthy()
   })
 
@@ -265,5 +269,73 @@ describe('MagpieCardGrid', () => {
     expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
       { id: 'gone', hidden: false },
     ])
+  })
+
+  // Drag-to-rearrange tests (Phase 4). Real drag-and-drop simulation
+  // is heavy in happy-dom (would require synthesising dnd-kit
+  // sensor events); we cover the visible contract here — drag
+  // handles render when chrome is on, NOT when it's off — and rely
+  // on visual smoke for the drag-end mutation, which is a thin
+  // wrapper around `arrayMove` from `@dnd-kit/sortable`.
+
+  test('drag handle renders for every visible card when chrome is on', () => {
+    render(
+      <MagpieCardGrid manifest={[]} onManifestChange={(): void => {}}>
+        <MagpieCard id="alpha" title="Alpha">
+          <div>body-a</div>
+        </MagpieCard>
+        <MagpieCard id="beta" title="Beta">
+          <div>body-b</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    // Both cards have a drag handle button identified by aria-label.
+    const dragHandles = screen.getAllByRole('button', {
+      name: 'Drag to reorder card',
+    })
+    expect(dragHandles.length).toBe(2)
+  })
+
+  test('drag handle NOT rendered when onManifestChange is omitted', () => {
+    // Same rationale as the chevron + hide button: without a
+    // callback to receive mutations, the handle would be dishonest
+    // UX.
+    render(
+      <MagpieCardGrid>
+        <MagpieCard id="lonely" title="Lonely">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Drag to reorder card' }),
+    ).toBeNull()
+  })
+
+  test('cards render in manifest order, not JSX order', () => {
+    // The grid renders cards in manifest order so drag-to-rearrange
+    // can persist a new layout. Cards present in JSX but missing
+    // from the manifest are synthesized at the end (covered by the
+    // "missing manifest entry" earlier in this file). Here we
+    // verify the inverse: manifest order beats JSX order when
+    // manifest lists every card.
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'second-in-jsx' },
+      { id: 'first-in-jsx' },
+    ]
+    const { container } = render(
+      <MagpieCardGrid manifest={manifest} onManifestChange={(): void => {}}>
+        <MagpieCard id="first-in-jsx" title="First-in-JSX">
+          <div>body</div>
+        </MagpieCard>
+        <MagpieCard id="second-in-jsx" title="Second-in-JSX">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    const renderedCardIds = Array.from(
+      container.querySelectorAll('[data-magpie-card-id]'),
+    ).map((cardElement) => cardElement.getAttribute('data-magpie-card-id'))
+    expect(renderedCardIds).toEqual(['second-in-jsx', 'first-in-jsx'])
   })
 })
