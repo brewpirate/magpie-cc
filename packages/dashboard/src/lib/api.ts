@@ -1,4 +1,5 @@
 import type {
+  AccountTimelineResponse,
   LiveSession,
   LiveSessionsResponse,
   McpServer,
@@ -10,8 +11,10 @@ import type {
   SkillsResponse,
   TagsResponse,
   ToolLatencyResponse,
+  UsageHistoryResponse,
 } from '@helios/core'
 import {
+  AccountTimelineResponseSchema,
   CacheRegressionResponseSchema,
   CacheResponseSchema,
   CompactionCliffResponseSchema,
@@ -50,6 +53,7 @@ import {
   TokenUsageResponseSchema,
   ToolLatencyResponseSchema,
   ToolSequencesResponseSchema,
+  UsageHistoryResponseSchema,
 } from '@helios/core'
 import type { ZodType } from 'zod'
 import {
@@ -668,6 +672,34 @@ export const api = {
     apiFetch<AccountsResponse>('/api/accounts'),
   accountsVersion: (): Promise<{ version: number }> =>
     apiFetch<{ version: number }>('/api/accounts/version'),
+  usageHistory: (opts: {
+    accountId?: string
+    from?: string
+    to?: string
+  }): Promise<UsageHistoryResponse> => {
+    const params = new URLSearchParams()
+    if (opts.accountId) params.set('account_id', opts.accountId)
+    if (opts.from) params.set('from', opts.from)
+    if (opts.to) params.set('to', opts.to)
+    const query = params.toString()
+    return apiFetch<UsageHistoryResponse>(
+      `/api/accounts/usage-history${query ? `?${query}` : ''}`,
+      { schema: UsageHistoryResponseSchema },
+    )
+  },
+  accountTimeline: (opts: {
+    from?: string
+    to?: string
+  }): Promise<AccountTimelineResponse> => {
+    const params = new URLSearchParams()
+    if (opts.from) params.set('from', opts.from)
+    if (opts.to) params.set('to', opts.to)
+    const query = params.toString()
+    return apiFetch<AccountTimelineResponse>(
+      `/api/accounts/timeline${query ? `?${query}` : ''}`,
+      { schema: AccountTimelineResponseSchema },
+    )
+  },
   switchAccount: (id: string): Promise<{ ok: boolean; switched_to: string }> =>
     apiFetch<{ ok: boolean; switched_to: string }>(
       `/api/accounts/${id}/switch`,
