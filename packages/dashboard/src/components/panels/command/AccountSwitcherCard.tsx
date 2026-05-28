@@ -1,3 +1,4 @@
+import { useDebouncedCallback } from '@tanstack/react-pacer'
 import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import type React from 'react'
@@ -6,6 +7,7 @@ import { Badge } from '@/components/ui/Badge'
 import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { EmptyState, Skeleton } from '@/components/ui/Skeleton'
+import { cn } from '@/components/ui/utils'
 import {
   useAccounts,
   useAccountsVersion,
@@ -206,9 +208,30 @@ export function AccountSwitcherCard(): React.ReactElement {
 
   const handleRefresh = useCallback(async () => {
     setRefreshing(true)
-    await queryClient.invalidateQueries({ queryKey: ['accounts'] })
+    // Refresh both the account list and the usage limits the card renders.
+    // invalidateQueries resolves once the active refetch settles, so awaiting
+    // the usageLimits query keeps the spinner up for the full Anthropic usage
+    // round-trip rather than ending when the fast cached accounts query
+    // settles. Run in parallel — the two queries are independent.
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['accounts'] }),
+      queryClient.invalidateQueries({ queryKey: ['usageLimits'] }),
+    ])
     setRefreshing(false)
   }, [queryClient])
+
+  // Account switches arrive as version bumps; a rapid burst of swaps would
+  // otherwise fire one usage refetch each, and each refetch is an Anthropic
+  // call that contributes to rate limiting. Debounce the auto-refresh so a
+  // burst collapses into a single refresh once the swaps settle. The manual
+  // refresh button below stays un-debounced — user-initiated refresh is
+  // immediate.
+  const debouncedAutoRefresh = useDebouncedCallback(
+    () => {
+      handleRefresh().catch((_e) => {})
+    },
+    { wait: 750 },
+  )
 
   useEffect(() => {
     const version = versionData?.version
@@ -219,9 +242,9 @@ export function AccountSwitcherCard(): React.ReactElement {
     }
     if (version !== seenVersion.current) {
       seenVersion.current = version
-      handleRefresh().catch((_e) => {})
+      debouncedAutoRefresh()
     }
-  }, [versionData?.version, handleRefresh])
+  }, [versionData?.version, debouncedAutoRefresh])
 
   const accounts = data?.accounts ?? []
   const active = accounts.find((account) => account.isActive)
@@ -363,7 +386,13 @@ export function AccountSwitcherCard(): React.ReactElement {
             )}
 
             {usage !== undefined && !usage.available && (
-              <div className="mx-6">
+              <div className="mx-6 space-y-1.5">
+                {/* status 'rate_limited' / 'error' carry a notice; 'not_configured' does not. */}
+                {usage.notice && (
+                  <p className="font-mono text-[10px] text-status-amber">
+                    {usage.notice}
+                  </p>
+                )}
                 <a
                   href="https://claude.ai/settings/limits"
                   target="_blank"
@@ -376,7 +405,16 @@ export function AccountSwitcherCard(): React.ReactElement {
             )}
 
             {usage?.available && (
-              <div className="mx-6 space-y-3">
+              // Dim the numbers when they are stale (served through a
+              // rate-limit/error window) and surface the notice above them.
+              <div
+                className={cn('mx-6 space-y-3', usage.stale && 'opacity-60')}
+              >
+                {usage.notice && (
+                  <p className="font-mono text-[10px] text-status-amber">
+                    {usage.notice}
+                  </p>
+                )}
                 {usage.session && (
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">

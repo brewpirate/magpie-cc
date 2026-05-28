@@ -43,9 +43,30 @@ export const UsageLimitItemSchema = z.object({
 export type UsageLimitItem = z.infer<typeof UsageLimitItemSchema>
 
 /**
+ * State of a usage-limits fetch. Lets the dashboard tell apart the several
+ * reasons there might be no usable numbers, which would otherwise all look
+ * like the same blank card:
+ * - `ok` — fresh numbers fetched successfully.
+ * - `not_configured` — no claude-switch credentials / OAuth token present.
+ * - `rate_limited` — Anthropic's usage endpoint returned 429; we are in a
+ *   backoff window and serving the last known numbers (if any).
+ * - `error` — any other upstream failure (non-200 or unparseable response).
+ */
+export const UsageStatusSchema = z.enum([
+  'ok',
+  'not_configured',
+  'rate_limited',
+  'error',
+])
+export type UsageStatus = z.infer<typeof UsageStatusSchema>
+
+/**
  * Response of `/api/accounts/usage-limits` — current session + weekly windows
- * plus any extra-usage (pay-as-you-go) balance. `available: false` means the
- * upstream usage API couldn't be reached.
+ * plus any extra-usage (pay-as-you-go) balance.
+ *
+ * `available` means there are numbers worth rendering (session or weekly
+ * present); `status` / `notice` / `stale` describe *why* the data is in the
+ * state it is so the card can show a message instead of silently blanking.
  */
 export const UsageLimitsSchema = z.object({
   available: z.boolean(),
@@ -63,6 +84,13 @@ export const UsageLimitsSchema = z.object({
     })
     .nullable(),
   fetched_at: z.iso.datetime(),
+  // Why the response is in its current state (see UsageStatusSchema).
+  status: UsageStatusSchema,
+  // Human-readable message for the card to surface; null when status is 'ok'.
+  notice: z.string().nullable(),
+  // True when session/weekly numbers come from a prior successful fetch and
+  // are being served through a rate-limit/error window — the card dims them.
+  stale: z.boolean(),
 })
 export type UsageLimits = z.infer<typeof UsageLimitsSchema>
 

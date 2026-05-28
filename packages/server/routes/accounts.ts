@@ -6,7 +6,9 @@ import {
   CurrentIdentitySchema,
   ErrorSchema,
   errorMessage,
+  type UsageLimits,
   UsageLimitsSchema,
+  type UsageStatus,
 } from '@helios/core'
 import {
   chmodFile,
@@ -261,6 +263,255 @@ function formatRateLimitTier(raw: string): string {
   return stripped
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
+}
+
+// --- Usage-limits caching + rate-limit backoff -----------------------------
+//
+// Anthropic's OAuth usage endpoint is itself rate-limited. The dashboard polls
+// this route, re-fetches on every account switch, and may run in several tabs
+// — without throttling, a burst of swaps produced enough upstream calls to get
+// HTTP 429, which blanked the card. This module-level cache bounds outbound
+// calls to at most one per account per TTL, and after a 429 it honours a
+// cooldown window (Retry-After) during which it serves the last known numbers
+// instead of calling Anthropic again.
+
+/** Cooldown applied after a 429 when Anthropic sends no Retry-After header. */
+const USAGE_RATE_LIMIT_BACKOFF_MS = 60_000
+/** Upper bound on a honoured Retry-After, so a bad header can't wedge the card. */
+const USAGE_BACKOFF_MAX_MS = 300_000
+/** Cap on distinct cached accounts; oldest is evicted past this. */
+const USAGE_CACHE_MAX_ENTRIES = 16
+
+type UsageCacheEntry = {
+  // Last successful result (status 'ok'); null if we have never succeeded for
+  // this token. Served (dimmed) during a rate-limit/error window.
+  result: UsageLimits | null
+  // Date.now() of the last successful fetch; 0 when result is null.
+  fetchedAt: number
+  // 0 normally; a future timestamp during a post-429 cooldown.
+  nextAllowedFetchAt: number
+}
+
+// Keyed by a non-reversible hash of the token (not the raw secret). A token
+// rotation or account switch yields a different key, so the first request
+// after a switch is a clean miss that fetches fresh — no explicit invalidation.
+const usageCache = new Map<string, UsageCacheEntry>()
+
+/** Insert/replace a cache entry, evicting the oldest if over the size cap. */
+function setUsageCacheEntry(cacheKey: string, entry: UsageCacheEntry): void {
+  usageCache.set(cacheKey, entry)
+  if (usageCache.size > USAGE_CACHE_MAX_ENTRIES) {
+    const oldestKey = usageCache.keys().next().value
+    if (oldestKey !== undefined) usageCache.delete(oldestKey)
+  }
+}
+
+/** Parse a Retry-After header (integer seconds) into clamped milliseconds. */
+function parseRetryAfterMs(retryAfterHeader: string | null): number {
+  const seconds = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : NaN
+  if (Number.isNaN(seconds) || seconds <= 0) return USAGE_RATE_LIMIT_BACKOFF_MS
+  return Math.min(seconds * 1000, USAGE_BACKOFF_MAX_MS)
+}
+
+/** Build the message shown on the card while we are rate-limited. */
+function rateLimitedNotice(opts: {
+  retrySeconds: number
+  hasLastKnown: boolean
+}): string {
+  const { retrySeconds, hasLastKnown } = opts
+  return hasLastKnown
+    ? `Rate limited by Anthropic — showing last known usage (retry in ${retrySeconds}s).`
+    : `Rate limited by Anthropic — usage unavailable (retry in ${retrySeconds}s).`
+}
+
+const USAGE_NOTICE_UPSTREAM_ERROR = 'Usage temporarily unavailable.'
+
+/** A successful usage result (fresh numbers). */
+function okUsageResult(opts: {
+  plan: string | null
+  session: UsageLimits['session']
+  weekly: UsageLimits['weekly']
+  extraUsage: UsageLimits['extra_usage']
+}): UsageLimits {
+  const { plan, session, weekly, extraUsage } = opts
+  return {
+    available: true,
+    plan,
+    session,
+    weekly,
+    extra_usage: extraUsage,
+    fetched_at: new Date().toISOString(),
+    status: 'ok',
+    notice: null,
+    stale: false,
+  }
+}
+
+/** Re-serve a previously successful result through a rate-limit/error window. */
+function staleUsageResult(opts: {
+  lastKnown: UsageLimits
+  status: UsageStatus
+  notice: string
+}): UsageLimits {
+  const { lastKnown, status, notice } = opts
+  return { ...lastKnown, status, notice, stale: true }
+}
+
+/** No numbers to show — not configured, or an upstream failure with no cache. */
+function unavailableUsageResult(opts: {
+  status: UsageStatus
+  notice: string | null
+  plan: string | null
+}): UsageLimits {
+  const { status, notice, plan } = opts
+  return {
+    available: false,
+    plan,
+    session: null,
+    weekly: [],
+    extra_usage: null,
+    fetched_at: new Date().toISOString(),
+    status,
+    notice,
+    stale: false,
+  }
+}
+
+// Inbound schema for Anthropic's raw usage payload. Defined at module scope so
+// it is compiled once, not per request. See the field comments for why the
+// timestamp + extra_usage shapes are as lenient as they are.
+const UsageWindowSchema = z.object({
+  utilization: z.number().optional(),
+  // Anthropic returns timestamps with a numeric offset (e.g.
+  // "2026-05-28T01:30:00.012311+00:00"), not the canonical "Z" form. Bare
+  // z.iso.datetime() rejects numeric offsets, so accept them with
+  // { offset: true }; we normalize to "Z" on the way out so the rest of the
+  // app keeps seeing canonical timestamps.
+  resets_at: z.iso.datetime({ offset: true }).nullable().optional(),
+})
+const AnthropicUsageApiSchema = z.object({
+  five_hour: UsageWindowSchema.optional(),
+  seven_day: UsageWindowSchema.optional(),
+  seven_day_opus: UsageWindowSchema.nullable().optional(),
+  seven_day_sonnet: UsageWindowSchema.nullable().optional(),
+  extra_usage: z
+    .object({
+      // When extra usage is disabled (is_enabled: false), Anthropic sends null
+      // — not just omitting the field — for used_credits and currency. Every
+      // field must tolerate null, or the whole parse fails and the card blanks.
+      is_enabled: z.boolean().nullable().optional(),
+      used_credits: z.number().nullable().optional(),
+      monthly_limit: z.number().nullable().optional(),
+      utilization: z.number().nullable().optional(),
+      currency: z.string().nullable().optional(),
+      disabled_reason: z.string().nullable().optional(),
+    })
+    .nullable()
+    .optional(),
+})
+
+/**
+ * Normalize Anthropic's offset-form timestamps (e.g. "+00:00") to the canonical
+ * "Z" ISO form that core's UsageLimitsSchema expects. Returns null for
+ * null/missing input. The toISOString() round-trip also drops sub-millisecond
+ * precision (".012311" → ".012Z"), which is fine — this value is only used for
+ * relative wall-clock display in the card.
+ */
+function normalizeResetTimestamp(
+  resetTimestamp: string | null | undefined,
+): string | null {
+  return resetTimestamp ? new Date(resetTimestamp).toISOString() : null
+}
+
+/** Outcome of a single call to Anthropic's usage endpoint. */
+type UsageFetchOutcome =
+  | { kind: 'ok'; result: UsageLimits }
+  | { kind: 'rate_limited'; retryAfterMs: number }
+  | { kind: 'error' }
+
+/**
+ * Call Anthropic's OAuth usage endpoint once and map the response into a
+ * {@link UsageLimits} result. Distinguishes a 429 (so the caller can apply a
+ * backoff) from other upstream failures. Performs no caching itself.
+ */
+async function fetchUsageFromAnthropic(
+  token: string,
+  plan: string | null,
+): Promise<UsageFetchOutcome> {
+  const usageResponse = await fetch(ANTHROPIC_OAUTH_USAGE_URL, {
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'anthropic-beta': ANTHROPIC_BETA_HEADER,
+    },
+  }).catch(() => null)
+
+  if (!usageResponse) return { kind: 'error' }
+  if (usageResponse.status === 429) {
+    logger.warn({ status: 429 }, 'usage-limits: rate limited by anthropic')
+    return {
+      kind: 'rate_limited',
+      retryAfterMs: parseRetryAfterMs(usageResponse.headers.get('retry-after')),
+    }
+  }
+  if (!usageResponse.ok) {
+    logger.warn(
+      { status: usageResponse.status },
+      'usage-limits: oauth usage endpoint failed',
+    )
+    return { kind: 'error' }
+  }
+
+  const raw = await usageResponse.json().catch(() => null)
+  if (!raw) return { kind: 'error' }
+  const parsed = AnthropicUsageApiSchema.safeParse(raw)
+  if (!parsed.success) return { kind: 'error' }
+  const usageData = parsed.data
+
+  // Map five_hour → session (5-hour rolling window)
+  let session: UsageLimits['session'] = null
+  if (usageData.five_hour?.utilization !== undefined) {
+    session = {
+      used_pct: Math.round(usageData.five_hour.utilization),
+      resets_at: normalizeResetTimestamp(usageData.five_hour.resets_at),
+    }
+  }
+
+  // Map per-window fields → weekly limits (skip null/missing windows)
+  const weekly: UsageLimits['weekly'] = []
+  type UsageWindow = { utilization?: number; resets_at?: string | null }
+  const windowEntries: Array<[string, UsageWindow | null | undefined]> = [
+    ['7-day', usageData.seven_day],
+    ['Opus (7-day)', usageData.seven_day_opus],
+    ['Sonnet (7-day)', usageData.seven_day_sonnet],
+  ]
+  for (const [name, window] of windowEntries) {
+    if (window?.utilization !== undefined && window.utilization !== null) {
+      weekly.push({
+        name,
+        used_pct: Math.round(window.utilization),
+        reset_at: normalizeResetTimestamp(window.resets_at),
+        message: null,
+      })
+    }
+  }
+
+  // Map extra_usage. `!= null` (not `!== undefined`): when extra usage is
+  // disabled used_credits arrives as null, and a null spent_usd would violate
+  // the schema's `spent_usd: number`. Treat null like missing.
+  let extraUsage: UsageLimits['extra_usage'] = null
+  if (usageData.extra_usage?.used_credits != null) {
+    extraUsage = {
+      spent_usd: usageData.extra_usage.used_credits,
+      limit_usd: usageData.extra_usage.monthly_limit ?? null,
+      balance_usd: null,
+      resets_at: null,
+    }
+  }
+
+  return {
+    kind: 'ok',
+    result: okUsageResult({ plan, session, weekly, extraUsage }),
+  }
 }
 
 /**
@@ -589,28 +840,37 @@ export function accountsRouter(): OpenAPIHono {
   })
 
   app.openapi(getUsageLimits, async (context) => {
-    const notAvailable = {
-      available: false,
-      plan: null,
-      session: null,
-      weekly: [],
-      extra_usage: null,
-      fetched_at: new Date().toISOString(),
-    }
-
     try {
       // Read Bearer token from credentials file
       const credsFilePath = claudeCredsPath()
       const credsRaw = (await exists(credsFilePath))
         ? await readFile(credsFilePath)
         : null
-      if (!credsRaw) return context.json(notAvailable, 200)
+      if (!credsRaw) {
+        return context.json(
+          unavailableUsageResult({
+            status: 'not_configured',
+            notice: null,
+            plan: null,
+          }),
+          200,
+        )
+      }
 
       const creds = JSON.parse(credsRaw) as {
         claudeAiOauth?: { accessToken?: string }
       }
       const token = creds?.claudeAiOauth?.accessToken
-      if (!token) return context.json(notAvailable, 200)
+      if (!token) {
+        return context.json(
+          unavailableUsageResult({
+            status: 'not_configured',
+            notice: null,
+            plan: null,
+          }),
+          200,
+        )
+      }
 
       // Read plan tier from ~/.claude.json oauthAccount (no API call needed)
       const claudeJsonFilePath = claudeJsonPath()
@@ -626,111 +886,104 @@ export function accountsRouter(): OpenAPIHono {
         claudeJson?.oauthAccount?.organizationRateLimitTier ?? null
       const plan = rawTier ? formatRateLimitTier(rawTier) : null
 
-      // Fetch usage from Anthropic's OAuth usage endpoint
-      const usageResponse = await fetch(ANTHROPIC_OAUTH_USAGE_URL, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'anthropic-beta': ANTHROPIC_BETA_HEADER,
-        },
-      }).catch(() => null)
+      // Cache key is a non-reversible hash of the token, not the secret itself.
+      const cacheKey = Bun.hash(token).toString()
+      const cacheEntry = usageCache.get(cacheKey)
+      const now = Date.now()
 
-      if (!usageResponse?.ok) {
-        logger.warn(
-          { status: usageResponse?.status },
-          'usage-limits: oauth usage endpoint failed',
+      // 1. Fresh cache hit — serve without calling Anthropic.
+      if (
+        cacheEntry?.result &&
+        now < cacheEntry.fetchedAt + config.usageCacheTtlMs
+      ) {
+        return context.json(cacheEntry.result, 200)
+      }
+
+      // 2. Inside a post-429 cooldown — serve last known (dimmed) if we have it.
+      if (cacheEntry && now < cacheEntry.nextAllowedFetchAt) {
+        const retrySeconds = Math.ceil(
+          (cacheEntry.nextAllowedFetchAt - now) / 1000,
         )
-        return context.json({ ...notAvailable, plan }, 200)
+        const notice = rateLimitedNotice({
+          retrySeconds,
+          hasLastKnown: cacheEntry.result !== null,
+        })
+        return context.json(
+          cacheEntry.result
+            ? staleUsageResult({
+                lastKnown: cacheEntry.result,
+                status: 'rate_limited',
+                notice,
+              })
+            : unavailableUsageResult({ status: 'rate_limited', notice, plan }),
+          200,
+        )
       }
 
-      const UsageWindowSchema = z.object({
-        utilization: z.number().optional(),
-        resets_at: z.iso.datetime().nullable().optional(),
-      })
-      const AnthropicUsageApiSchema = z.object({
-        five_hour: UsageWindowSchema.optional(),
-        seven_day: UsageWindowSchema.optional(),
-        seven_day_opus: UsageWindowSchema.nullable().optional(),
-        seven_day_sonnet: UsageWindowSchema.nullable().optional(),
-        extra_usage: z
-          .object({
-            is_enabled: z.boolean().optional(),
-            used_credits: z.number().optional(),
-            monthly_limit: z.number().nullable().optional(),
-            utilization: z.number().nullable().optional(),
-            currency: z.string().optional(),
-            disabled_reason: z.string().nullable().optional(),
-          })
-          .nullable()
-          .optional(),
-      })
-      const raw = await usageResponse.json().catch(() => null)
-      if (!raw) return context.json(notAvailable, 200)
-      const parsed = AnthropicUsageApiSchema.safeParse(raw)
-      if (!parsed.success) return context.json(notAvailable, 200)
-      const usageData = parsed.data
+      // 3. Cache miss or expired — call Anthropic.
+      const outcome = await fetchUsageFromAnthropic(token, plan)
 
-      // Map five_hour → session (5-hour rolling window)
-      let session: { used_pct: number; resets_at: string | null } | null = null
-      if (usageData.five_hour?.utilization !== undefined) {
-        session = {
-          used_pct: Math.round(usageData.five_hour.utilization),
-          resets_at: usageData.five_hour.resets_at ?? null,
-        }
+      if (outcome.kind === 'ok') {
+        setUsageCacheEntry(cacheKey, {
+          result: outcome.result,
+          fetchedAt: now,
+          nextAllowedFetchAt: 0,
+        })
+        return context.json(outcome.result, 200)
       }
 
-      // Map per-window fields → weekly limits (skip null/missing windows)
-      const weekly: Array<{
-        name: string
-        used_pct: number
-        reset_at: string | null
-        message: string | null
-      }> = []
-      type UsageWindow = { utilization?: number; resets_at?: string | null }
-      const windowEntries: Array<[string, UsageWindow | null | undefined]> = [
-        ['7-day', usageData.seven_day],
-        ['Opus (7-day)', usageData.seven_day_opus],
-        ['Sonnet (7-day)', usageData.seven_day_sonnet],
-      ]
-      for (const [name, window] of windowEntries) {
-        if (window?.utilization !== undefined && window.utilization !== null) {
-          weekly.push({
-            name,
-            used_pct: Math.round(window.utilization),
-            reset_at: window.resets_at ?? null,
-            message: null,
-          })
-        }
+      if (outcome.kind === 'rate_limited') {
+        const nextAllowedFetchAt = now + outcome.retryAfterMs
+        const lastKnown = cacheEntry?.result ?? null
+        // Record the cooldown so subsequent requests don't call Anthropic
+        // again until it passes; keep any last-good result to serve dimmed.
+        setUsageCacheEntry(cacheKey, {
+          result: lastKnown,
+          fetchedAt: cacheEntry?.fetchedAt ?? 0,
+          nextAllowedFetchAt,
+        })
+        const retrySeconds = Math.ceil(outcome.retryAfterMs / 1000)
+        const notice = rateLimitedNotice({
+          retrySeconds,
+          hasLastKnown: lastKnown !== null,
+        })
+        return context.json(
+          lastKnown
+            ? staleUsageResult({
+                lastKnown,
+                status: 'rate_limited',
+                notice,
+              })
+            : unavailableUsageResult({ status: 'rate_limited', notice, plan }),
+          200,
+        )
       }
 
-      // Map extra_usage
-      let extraUsage: {
-        spent_usd: number
-        limit_usd: number | null
-        balance_usd: number | null
-        resets_at: string | null
-      } | null = null
-      if (usageData.extra_usage?.used_credits !== undefined) {
-        extraUsage = {
-          spent_usd: usageData.extra_usage.used_credits,
-          limit_usd: usageData.extra_usage.monthly_limit ?? null,
-          balance_usd: null,
-          resets_at: null,
-        }
-      }
-
+      // outcome.kind === 'error' — serve last known (dimmed) if available.
+      const lastKnown = cacheEntry?.result ?? null
       return context.json(
-        {
-          available: true,
-          plan,
-          session,
-          weekly,
-          extra_usage: extraUsage,
-          fetched_at: new Date().toISOString(),
-        },
+        lastKnown
+          ? staleUsageResult({
+              lastKnown,
+              status: 'error',
+              notice: USAGE_NOTICE_UPSTREAM_ERROR,
+            })
+          : unavailableUsageResult({
+              status: 'error',
+              notice: USAGE_NOTICE_UPSTREAM_ERROR,
+              plan,
+            }),
         200,
       )
     } catch {
-      return context.json(notAvailable, 200)
+      return context.json(
+        unavailableUsageResult({
+          status: 'error',
+          notice: USAGE_NOTICE_UPSTREAM_ERROR,
+          plan: null,
+        }),
+        200,
+      )
     }
   })
 

@@ -5,6 +5,7 @@
  */
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { accountsRouter } from "../routes/accounts";
+import { UsageLimitsSchema } from "@helios/core";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -194,5 +195,179 @@ describe("POST /:id/switch", () => {
     const res = await post("/1/switch");
     expect(res.status).toBe(200);
     expect(readLiveCreds()).toBe(`{"token":"slot-1"}`);
+  });
+});
+
+// ---- GET /usage-limits ----
+
+describe("GET /usage-limits", () => {
+  // The handler reads an OAuth token from the credentials file, reads the plan
+  // tier from ~/.claude.json, then calls Anthropic's usage API. We point
+  // CLAUDE_JSON_PATH at a temp file (so we don't read the real one) and stub
+  // globalThis.fetch to return a fixture. The top-level beforeEach already sets
+  // CLAUDE_CREDS_PATH + creates tmpDir.
+  const origFetch = globalThis.fetch;
+  const origJsonPath = process.env.CLAUDE_JSON_PATH;
+  const origCacheTtl = process.env.CC_USAGE_CACHE_TTL_MS;
+
+  // The usage cache is a module-level Map keyed by a hash of the token and
+  // persists across tests in this file. Each test gets a UNIQUE token so its
+  // cache entry can't be served to (or polluted by) another test.
+  let uniqueToken: string;
+  // Counts how many times the handler actually called Anthropic — lets us
+  // assert the cache/backoff suppressed redundant upstream calls.
+  let anthropicCallCount = 0;
+
+  function writeToken(token: string) {
+    writeFileSync(credsPath, JSON.stringify({ claudeAiOauth: { accessToken: token } }), "utf-8");
+  }
+
+  beforeEach(() => {
+    uniqueToken = crypto.randomUUID();
+    writeToken(uniqueToken);
+    process.env.CLAUDE_JSON_PATH = join(tmpDir, "claude.json");
+    anthropicCallCount = 0;
+  });
+
+  afterEach(() => {
+    globalThis.fetch = origFetch;
+    if (origJsonPath === undefined) delete process.env.CLAUDE_JSON_PATH;
+    else process.env.CLAUDE_JSON_PATH = origJsonPath;
+    if (origCacheTtl === undefined) delete process.env.CC_USAGE_CACHE_TTL_MS;
+    else process.env.CC_USAGE_CACHE_TTL_MS = origCacheTtl;
+  });
+
+  // Mirrors the real Anthropic /api/oauth/usage response: resets_at carries a
+  // numeric "+00:00" offset and microsecond precision, NOT the canonical "Z"
+  // form. This is the exact shape that regressed the card — the strict inbound
+  // schema rejected it and the handler reported available:false.
+  const anthropicUsageFixture = {
+    five_hour: { utilization: 53.0, resets_at: "2026-05-28T01:30:00.012311+00:00" },
+    seven_day: { utilization: 20.0, resets_at: "2026-05-31T02:00:01.012344+00:00" },
+    seven_day_opus: null,
+    seven_day_sonnet: { utilization: 3.0, resets_at: "2026-05-31T02:00:01.012354+00:00" },
+    extra_usage: { is_enabled: true, monthly_limit: null, used_credits: 0.0, utilization: null, currency: "USD", disabled_reason: null },
+  };
+
+  // Regression: when extra usage is disabled, Anthropic sends null (not a
+  // missing field) for used_credits and currency. The inbound schema must
+  // tolerate those nulls or the whole parse fails and the card disappears.
+  const extraUsageDisabledFixture = {
+    five_hour: { utilization: 3.0, resets_at: "2026-05-28T04:40:00.294903+00:00" },
+    seven_day: { utilization: 61.0, resets_at: "2026-05-30T08:00:01.294924+00:00" },
+    seven_day_opus: null,
+    seven_day_sonnet: { utilization: 22.0, resets_at: "2026-05-30T08:00:00.294932+00:00" },
+    extra_usage: { is_enabled: false, monthly_limit: null, used_credits: null, utilization: null, currency: null, disabled_reason: null },
+  };
+
+  // Stub Anthropic's endpoint with a given status/body/headers and count calls.
+  function stubAnthropicUsage(opts: { payload?: unknown; status?: number; headers?: Record<string, string> } = {}) {
+    const { payload = anthropicUsageFixture, status = 200, headers = {} } = opts;
+    // Double-cast through unknown: the stub only implements the call signature
+    // the handler uses, not the full fetch type (which also requires
+    // `preconnect`). That's fine for a test stub.
+    globalThis.fetch = (async () => {
+      anthropicCallCount += 1;
+      return new Response(JSON.stringify(payload), {
+        status,
+        headers: { "content-type": "application/json", ...headers },
+      });
+    }) as unknown as typeof fetch;
+  }
+
+  test("returns available:true with session and weekly when Anthropic uses offset-form timestamps", async () => {
+    stubAnthropicUsage({ payload: anthropicUsageFixture });
+    const res = await get("/usage-limits");
+    expect(res.status).toBe(200);
+    const body = await res.json() as { available: boolean; status: string; stale: boolean; notice: string | null; session: { used_pct: number } | null; weekly: Array<{ name: string; used_pct: number }> };
+    expect(body.available).toBe(true);
+    expect(body.status).toBe("ok");
+    expect(body.stale).toBe(false);
+    expect(body.notice).toBeNull();
+    expect(body.session?.used_pct).toBe(53);
+    // 7-day and Sonnet (7-day) windows carry a utilization; Opus is null/skipped.
+    const weeklyNames = body.weekly.map((window) => window.name);
+    expect(weeklyNames).toContain("7-day");
+    expect(weeklyNames).toContain("Sonnet (7-day)");
+    expect(weeklyNames).not.toContain("Opus (7-day)");
+  });
+
+  test("normalizes offset-form timestamps to canonical Z so the response validates against UsageLimitsSchema", async () => {
+    stubAnthropicUsage({ payload: anthropicUsageFixture });
+    const res = await get("/usage-limits");
+    const body = await res.json();
+    // UsageLimitsSchema uses Z-only z.iso.datetime(); a successful parse proves
+    // the handler normalized every resets_at/reset_at away from the "+00:00"
+    // offset form it received from Anthropic.
+    const parsed = UsageLimitsSchema.safeParse(body);
+    expect(parsed.success).toBe(true);
+    const validated = parsed.data!;
+    expect(validated.session?.resets_at?.endsWith("Z")).toBe(true);
+    for (const window of validated.weekly) {
+      if (window.reset_at !== null) expect(window.reset_at.endsWith("Z")).toBe(true);
+    }
+  });
+
+  test("returns available:true when extra_usage fields are null (extra usage disabled)", async () => {
+    stubAnthropicUsage({ payload: extraUsageDisabledFixture });
+    const res = await get("/usage-limits");
+    const body = await res.json() as { available: boolean; session: { used_pct: number } | null; extra_usage: unknown };
+    expect(body.available).toBe(true);
+    expect(body.session?.used_pct).toBe(3);
+    // Null used_credits is treated as "no extra-usage balance", not spent_usd:null.
+    expect(body.extra_usage).toBeNull();
+  });
+
+  test("returns not_configured when the credentials file has no token", async () => {
+    writeFileSync(credsPath, JSON.stringify({ claudeAiOauth: {} }), "utf-8");
+    stubAnthropicUsage({ payload: anthropicUsageFixture });
+    const res = await get("/usage-limits");
+    const body = await res.json() as { available: boolean; status: string };
+    expect(body.available).toBe(false);
+    expect(body.status).toBe("not_configured");
+  });
+
+  test("caches a successful result — repeated requests within TTL call Anthropic once", async () => {
+    // Default TTL (60s) is in force; the second request must be a cache hit.
+    stubAnthropicUsage({ payload: anthropicUsageFixture });
+    const first = await (await get("/usage-limits")).json() as { status: string };
+    const second = await (await get("/usage-limits")).json() as { status: string };
+    expect(first.status).toBe("ok");
+    expect(second.status).toBe("ok");
+    expect(anthropicCallCount).toBe(1);
+  });
+
+  test("on 429 with a prior cached result, serves the last-good numbers marked stale", async () => {
+    // TTL 0 → the second request is never a fresh cache hit, so it reaches the
+    // upstream call (which we flip to 429) while the prior good result remains
+    // cached as last-known.
+    process.env.CC_USAGE_CACHE_TTL_MS = "0";
+    stubAnthropicUsage({ payload: anthropicUsageFixture, status: 200 });
+    const primed = await (await get("/usage-limits")).json() as { session: { used_pct: number } | null };
+    expect(primed.session?.used_pct).toBe(53);
+
+    stubAnthropicUsage({ payload: { error: { type: "rate_limit_error" } }, status: 429, headers: { "retry-after": "30" } });
+    const limited = await (await get("/usage-limits")).json() as { available: boolean; status: string; stale: boolean; notice: string | null; session: { used_pct: number } | null };
+    expect(limited.status).toBe("rate_limited");
+    expect(limited.stale).toBe(true);
+    expect(limited.available).toBe(true);
+    expect(limited.notice).toContain("Rate limited");
+    // Still the last-good numbers, not blank.
+    expect(limited.session?.used_pct).toBe(53);
+  });
+
+  test("after a 429, stays in backoff and does not call Anthropic again within the cooldown", async () => {
+    // No prior good result; first call 429s and arms the cooldown.
+    stubAnthropicUsage({ payload: { error: { type: "rate_limit_error" } }, status: 429, headers: { "retry-after": "60" } });
+    const first = await (await get("/usage-limits")).json() as { status: string; available: boolean };
+    expect(first.status).toBe("rate_limited");
+    expect(first.available).toBe(false);
+    expect(anthropicCallCount).toBe(1);
+
+    // Second request within the cooldown must be served from the backoff gate
+    // without hitting Anthropic again.
+    const second = await (await get("/usage-limits")).json() as { status: string };
+    expect(second.status).toBe("rate_limited");
+    expect(anthropicCallCount).toBe(1);
   });
 });
