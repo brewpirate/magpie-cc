@@ -22,7 +22,12 @@ import {
 } from '@/components/ui/Select'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
-import { useLiveSessions, useSessions, useTags } from '@/hooks/useQueries'
+import {
+  useAccounts,
+  useLiveSessions,
+  useSessions,
+  useTags,
+} from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { shortId, splitCwd } from '@/lib/format'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
@@ -312,8 +317,20 @@ function SessionsListPage(): React.ReactElement {
 
   const { data, isLoading } = useSessions(params)
   const { data: liveData } = useLiveSessions()
+  const { data: accountsData } = useAccounts()
   const sessions = data?.sessions ?? []
   const total = data?.total ?? 0
+
+  // Build the account-id → human-label map once per accounts payload so each
+  // row doesn't re-traverse the array. Identifier is the user-chosen short
+  // label (the catalog enforces non-empty); username is the fallback.
+  const accountLabelById = useMemo(() => {
+    const map = new Map<string, string>()
+    for (const account of accountsData?.accounts ?? []) {
+      map.set(account.id, account.identifier || account.username || account.id)
+    }
+    return map
+  }, [accountsData])
 
   const liveIds = useMemo(
     () =>
@@ -429,6 +446,9 @@ function SessionsListPage(): React.ReactElement {
   const clearTags = (): void => setTagFilter([])
 
   function renderCard(session: Session): React.ReactNode {
+    const accountLabel = session.account_id
+      ? (accountLabelById.get(session.account_id) ?? session.account_id)
+      : null
     return (
       <SessionListCard
         key={session.session_id}
@@ -436,6 +456,7 @@ function SessionsListPage(): React.ReactElement {
         status={statusOfSession.get(session.session_id) ?? 'completed'}
         activeTagSlugs={activeTagSlugs}
         onToggleTag={toggleTag}
+        accountLabel={accountLabel}
       />
     )
   }

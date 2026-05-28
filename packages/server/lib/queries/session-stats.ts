@@ -153,6 +153,10 @@ const ListSessionRowSchema = SessionRowSchema.pick({
   source: z.string().nullable(),
   has_branches: z.number().int(),
   user_title: z.string().nullable(),
+  // Resolved at query time via correlated subquery against `account_switches`
+  // (issue #306, Phase 4). Null for sessions started before the Phase 2
+  // boundary or when no switches have happened yet.
+  account_id: z.string().nullable(),
 })
 
 /**
@@ -220,7 +224,10 @@ const SELECT_COLUMNS = `s.session_id, s.source, s.cwd, s.git_branch, s.model,
     s.cost_usd, s.error_count, s.stop_reason, s.title,
     s.forked_from_session_id, s.forked_from_message_uuid,
     EXISTS(SELECT 1 FROM sessions b WHERE b.forked_from_session_id = s.session_id) AS has_branches,
-    o.user_title AS user_title`
+    o.user_title AS user_title,
+    (SELECT account_id FROM account_switches
+     WHERE switched_at <= s.started_at
+     ORDER BY switched_at DESC LIMIT 1) AS account_id`
 
 /**
  * `ORDER BY` fragments keyed by {@link SessionSort}. Each sort gets its

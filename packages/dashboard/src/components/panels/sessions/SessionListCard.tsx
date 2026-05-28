@@ -186,6 +186,14 @@ export interface SessionListCardProps {
   /** Slugs of tags currently being filtered; clicked chips toggle them. */
   activeTagSlugs: readonly string[]
   onToggleTag: (slug: string) => void
+  /**
+   * Resolved human label for the Claude account active at the session's
+   * `started_at` (issue #306, Phase 4). The parent computes this from
+   * `useAccounts()` and the session's `account_id` so each row doesn't fire
+   * its own catalog lookup. Null (or omitted) hides the chip — happens for
+   * pre-Phase-2 sessions whose `account_id` is null.
+   */
+  accountLabel?: string | null
 }
 
 /**
@@ -200,6 +208,7 @@ export function SessionListCard({
   status,
   activeTagSlugs,
   onToggleTag,
+  accountLabel,
 }: SessionListCardProps): React.ReactElement {
   const cwd = splitCwd(session.cwd)
   const projectLeaf = cwd.name === '—' ? 'unknown' : cwd.name
@@ -309,6 +318,14 @@ export function SessionListCard({
           <span className="text-status-red">{session.error_count} err</span>
         )}
         <LineageIndicator session={session} />
+        {accountLabel && (
+          <span
+            className="text-muted-foreground/80"
+            title="Claude account active when this session started"
+          >
+            @{accountLabel}
+          </span>
+        )}
         <span className="text-muted-foreground/60">
           {shortId(session.session_id)}
         </span>

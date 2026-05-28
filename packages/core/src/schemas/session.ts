@@ -153,6 +153,15 @@ export const SessionSchema = SessionRowSchema.omit({
    * still satisfy this schema. Issue #175.
    */
   has_branches: z.boolean().default(false),
+  /**
+   * Claude account active when this session started, resolved via
+   * `accountAtTime(started_at)` against the `account_switches` log (issue
+   * #306, Phase 4). Null for sessions that began before the Phase 2
+   * boundary (no retroactive attribution) or when the lookup wasn't
+   * performed for a given endpoint. Defaults to null so non-list endpoints
+   * that skip the lookup still satisfy this schema.
+   */
+  account_id: z.string().nullable().default(null),
 })
 export type Session = z.infer<typeof SessionSchema>
 

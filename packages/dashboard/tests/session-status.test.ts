@@ -34,6 +34,7 @@ function makeSession(partial: Partial<Session> = {}): Session {
     resume_count: 0,
     compact_count: 0,
     clear_count: 0,
+    account_id: null,
     ...partial,
   }
 }

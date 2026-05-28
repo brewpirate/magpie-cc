@@ -81,6 +81,10 @@ type ExpectedSession = {
   resume_count: number
   compact_count: number
   clear_count: number
+  // Claude account active at `started_at`, resolved at query time via
+  // `accountAtTime` against `account_switches`. Null pre-Phase-2 or when
+  // the route skipped the lookup. Defaults to null. Issue #306, Phase 4.
+  account_id: string | null
 }
 
 type ExpectedLiveSession = {
@@ -106,6 +110,7 @@ type ExpectedLiveSession = {
   resume_count: number
   compact_count: number
   clear_count: number
+  account_id: string | null
   state: string | null
   current_tool: string | null
 }
