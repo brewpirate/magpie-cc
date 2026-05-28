@@ -30,10 +30,19 @@ type Session = {
   killTimer: ReturnType<typeof setTimeout> | null
 }
 
-/** Cap on the per-session replay buffer; oldest output is evicted past this. */
-const BUFFER_MAX = 256 * 1024 // 256KB rolling output buffer for reattach replay
-/** How long a detached PTY survives after WS disconnect before being killed. */
-const DISCONNECT_GRACE_MS = 10 * 60 * 1000 // keep PTY alive 10 min after WS disconnect
+/**
+ * Cap on the per-session rolling output buffer (256KB). Output beyond this is
+ * evicted oldest-first so a client that reattaches can replay recent terminal
+ * output, while the buffer stays bounded for long-lived sessions.
+ */
+const BUFFER_MAX = 256 * 1024
+/**
+ * How long a detached PTY is kept alive after the WebSocket disconnects (10
+ * minutes) before it is killed. The grace window lets a client reconnect
+ * (network blip, page reload) and reattach to the same shell rather than
+ * losing the session the instant the socket drops.
+ */
+const DISCONNECT_GRACE_MS = 10 * 60 * 1000
 
 /** Process-global registry of live terminal sessions, keyed by session id, for reattach lookup. */
 const sessions = new Map<string, Session>()
