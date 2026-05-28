@@ -13,6 +13,7 @@ import { sessionGitBranches } from './migrations/007_session_git_branches'
 import { sessionPrs } from './migrations/008_session_prs'
 import { sessionLifecycleCounts } from './migrations/009_session_lifecycle_counts'
 import { accountsCatalog } from './migrations/010_accounts_catalog'
+import { accountSwitches } from './migrations/011_account_switches'
 
 /**
  * Default on-disk path for the SQLite database. Overridable via the
@@ -39,6 +40,7 @@ const migrations: Migration[] = [
   sessionPrs,
   sessionLifecycleCounts,
   accountsCatalog,
+  accountSwitches,
 ]
 
 let _db: Database | null = null

@@ -15,7 +15,10 @@ import { z } from 'zod'
 import { defineWrite } from 'zqlite'
 import { config } from './config'
 import { getDb } from './db'
-import { backfillAccountsFromJson } from './lib/accounts/backfill'
+import {
+  backfillAccountsFromJson,
+  bootstrapActiveSwitch,
+} from './lib/accounts/backfill'
 import { createDispatcher } from './lib/dispatcher'
 import {
   reconcilePendingTasks,
@@ -80,6 +83,18 @@ await backfillAccountsFromJson({
   switchDir: config.claudeSwitchDir,
 }).catch((error) => {
   serverLogger.warn({ error: errorMessage(error) }, 'accounts backfill failed')
+})
+
+// Seed the switch log with the currently-active account (issue #306, Phase 2)
+// so per-turn attribution resolves from boot onward. Idempotent; non-fatal.
+await bootstrapActiveSwitch({
+  db,
+  switchDir: config.claudeSwitchDir,
+}).catch((error) => {
+  serverLogger.warn(
+    { error: errorMessage(error) },
+    'switch-log bootstrap failed',
+  )
 })
 
 /**

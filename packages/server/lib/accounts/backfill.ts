@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import type { SqliteAdapter } from 'zqlite'
 import { createAccountCatalog } from './catalog'
+import { createAccountSwitchLog } from './switch-log'
 
 const logger = createLogger('accounts-backfill')
 
@@ -96,4 +97,42 @@ export async function backfillAccountsFromJson(opts: {
 
   logger.info({ insertedCount }, 'backfilled accounts from accounts.json')
   return insertedCount
+}
+
+/**
+ * Seeds the switch log with a single bootstrap row for the currently-active
+ * account (issue #306, Phase 2). Without this, `accountAtTime()` would return
+ * null for every fact until the operator's first dashboard switch. The
+ * bootstrap row's `switched_at` is now, so facts from *before* the Phase 2
+ * boundary remain unattributed (null) — there is deliberately no retroactive
+ * attribution.
+ *
+ * No-op when the log already has rows, when there's no `active` pointer, or
+ * when the active id isn't in the catalog. Idempotent across boots.
+ *
+ * @param opts.db - The catalog database.
+ * @param opts.switchDir - Absolute path to `~/.claude-switch` (or test stand-in).
+ * @returns true if a bootstrap row was inserted, false on any no-op path.
+ */
+export async function bootstrapActiveSwitch(opts: {
+  db: SqliteAdapter
+  switchDir: string
+}): Promise<boolean> {
+  const { db, switchDir } = opts
+  const switchLog = createAccountSwitchLog(db)
+
+  // Already have switch history — nothing to seed.
+  if (switchLog.count() > 0) return false
+
+  const activePath = join(switchDir, 'active')
+  if (!(await exists(activePath))) return false
+  const activeId = (await readFile(activePath)).trim()
+  if (!activeId) return false
+
+  // Only seed for an account we actually know about.
+  if (!createAccountCatalog(db).get(activeId)) return false
+
+  switchLog.appendSwitch({ account_id: activeId, previous_account_id: null })
+  logger.info({ activeId }, 'bootstrapped switch log with active account')
+  return true
 }

@@ -7,7 +7,8 @@ import { describe, test, expect, beforeEach, afterEach } from "bun:test";
 import { accountsRouter } from "../routes/accounts";
 import { newMemoryDb } from "../db";
 import { createAccountCatalog } from "../lib/accounts/catalog";
-import { backfillAccountsFromJson } from "../lib/accounts/backfill";
+import { createAccountSwitchLog } from "../lib/accounts/switch-log";
+import { backfillAccountsFromJson, bootstrapActiveSwitch } from "../lib/accounts/backfill";
 import { nowIso, UsageLimitsSchema } from "@helios/core";
 import type { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
@@ -215,6 +216,80 @@ describe("POST /:id/switch", () => {
     expect(res.status).toBe(200);
     // No prior→outgoing write-back (same account); live file gets the stored blob.
     expect(readLiveCreds()).toBe(`{"token":"slot-1"}`);
+  });
+});
+
+// ---- account_switches log + attribution + version ----
+
+describe("account switch log (Phase 2)", () => {
+  async function switchTo(targetId: string) {
+    return post(`/${targetId}/switch`);
+  }
+
+  test("appends a switch-log row on switch carrying previous_account_id", async () => {
+    seedAccounts({
+      "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null, credentials: `{"token":"s1"}` },
+      "2": { identifier: "home", username: "h@example.com", description: "", lastUsed: null, credentials: `{"token":"s2"}` },
+    });
+    setActive("1");
+    writeFileSync(credsPath, `{"token":"live-1"}`, "utf-8");
+
+    await switchTo("2");
+
+    const log = createAccountSwitchLog(db);
+    expect(log.count()).toBe(1);
+    // The most recent switch resolves to account 2.
+    expect(log.accountAtTime(nowIso())).toBe("2");
+  });
+
+  test("accountAtTime returns null before the first switch and the right account after", async () => {
+    const log = createAccountSwitchLog(db);
+    const beforeAny = "2020-01-01T00:00:00.000Z";
+    expect(log.accountAtTime(beforeAny)).toBeNull();
+
+    log.appendSwitch({ account_id: "1", previous_account_id: null });
+    expect(log.accountAtTime(nowIso())).toBe("1");
+    // A timestamp before that switch is still unattributed.
+    expect(log.accountAtTime(beforeAny)).toBeNull();
+  });
+
+  test("GET /version is 0 with no switches and bumps after a switch", async () => {
+    const before = await (await get("/version")).json() as { version: number };
+    expect(before.version).toBe(0);
+
+    seedAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null, credentials: `{"token":"s1"}` } });
+    setActive("1");
+    writeFileSync(credsPath, `{"token":"live"}`, "utf-8");
+    await switchTo("1");
+
+    const after = await (await get("/version")).json() as { version: number };
+    expect(after.version).toBeGreaterThan(0);
+  });
+
+  test("bootstrapActiveSwitch seeds the active account exactly once", async () => {
+    seedAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null } });
+    setActive("1");
+
+    const first = await bootstrapActiveSwitch({ db, switchDir });
+    expect(first).toBe(true);
+    const log = createAccountSwitchLog(db);
+    expect(log.count()).toBe(1);
+    expect(log.accountAtTime(nowIso())).toBe("1");
+
+    // Idempotent: a second call no-ops because the log already has rows.
+    const second = await bootstrapActiveSwitch({ db, switchDir });
+    expect(second).toBe(false);
+    expect(log.count()).toBe(1);
+  });
+
+  test("bootstrapActiveSwitch no-ops without an active pointer or unknown active id", async () => {
+    // No active file.
+    expect(await bootstrapActiveSwitch({ db, switchDir })).toBe(false);
+
+    // Active id not present in the catalog.
+    setActive("99");
+    expect(await bootstrapActiveSwitch({ db, switchDir })).toBe(false);
+    expect(createAccountSwitchLog(db).count()).toBe(0);
   });
 });
 

@@ -12,14 +12,7 @@ import {
   UsageLimitsSchema,
   type UsageStatus,
 } from '@helios/core'
-import {
-  chmodFile,
-  exists,
-  lastModifiedMs,
-  readFile,
-  unlink,
-  writeFile,
-} from '@helios/core/fs'
+import { chmodFile, exists, readFile, unlink, writeFile } from '@helios/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { SqliteAdapter } from 'zqlite'
 import { config } from '../config'
@@ -27,6 +20,10 @@ import {
   type AccountCatalog,
   createAccountCatalog,
 } from '../lib/accounts/catalog'
+import {
+  type AccountSwitchLog,
+  createAccountSwitchLog,
+} from '../lib/accounts/switch-log'
 
 const logger = createLogger('accounts')
 
@@ -233,7 +230,7 @@ const getVersion = createRoute({
   path: '/version',
   tags: ['Accounts'],
   summary:
-    'Monotonic counter incremented whenever accounts.json changes on disk',
+    'Monotonic counter — MAX(id) FROM account_switches; bumps on every switch',
   responses: {
     200: {
       content: {
@@ -527,6 +524,9 @@ export function accountsRouter(db: SqliteAdapter): OpenAPIHono {
   // artifacts (`active`, `account<id>.credentials.json`, the live creds file)
   // are still managed directly below — only the catalog moved.
   const catalog: AccountCatalog = createAccountCatalog(db)
+  // Append-only switch log driving per-turn attribution (Phase 2). The
+  // dashboard's `/version` poll uses MAX(id) here instead of the legacy mtime.
+  const switchLog: AccountSwitchLog = createAccountSwitchLog(db)
 
   // Map a stored catalog row to the dashboard's ClaudeAccountSchema response
   // shape. `isActive` comes from the on-disk `active` pointer, not the row.
@@ -641,12 +641,14 @@ export function accountsRouter(db: SqliteAdapter): OpenAPIHono {
       )
     }
 
-    try {
-      const activePath = join(directory, 'active')
-      const currentActiveId = (await exists(activePath))
-        ? (await readFile(activePath)).trim()
-        : null
+    // Read the prior active account before the swap — needed both for the
+    // outgoing-slot write below and for the switch-log row appended after.
+    const activePath = join(directory, 'active')
+    const previousActiveId = (await exists(activePath))
+      ? (await readFile(activePath)).trim()
+      : null
 
+    try {
       // Step 1: Preserve the outgoing account's freshly-refreshed live creds by
       //   writing them back to its catalog row (OAuth tokens get refreshed by
       //   the CLI during use, so the live file is the most-current copy).
@@ -659,11 +661,11 @@ export function accountsRouter(db: SqliteAdapter): OpenAPIHono {
       // Acceptable for a dev tool but callers should not assume consistency
       // without checking both. Mode 0o600 on the live creds file matches the
       // historical contract of the per-slot files this replaces.
-      if (currentActiveId && currentActiveId !== targetId) {
+      if (previousActiveId && previousActiveId !== targetId) {
         if (await exists(credsPath)) {
           const liveCreds = await readFile(credsPath)
           catalog.setCredentials({
-            id: currentActiveId,
+            id: previousActiveId,
             credentials: liveCreds,
           })
         }
@@ -676,10 +678,15 @@ export function accountsRouter(db: SqliteAdapter): OpenAPIHono {
       return context.json({ error: String(error) }, 500)
     }
 
-    // Update last_used_at independently — a failure here must not mask a
-    // successful switch (credentials are already swapped on disk).
+    // Post-swap metadata: last-used touch + append a switch-log row. Both are
+    // non-fatal — the credentials are already swapped, so a failure here is
+    // just stale metadata, not a corrupted state.
     try {
       catalog.touchLastUsed(targetId)
+      switchLog.appendSwitch({
+        account_id: targetId,
+        previous_account_id: previousActiveId,
+      })
     } catch {
       // Non-fatal: metadata is stale but credentials were already swapped.
     }
@@ -939,13 +946,13 @@ export function accountsRouter(db: SqliteAdapter): OpenAPIHono {
     }
   })
 
-  app.openapi(getVersion, async (context) => {
-    const accountsPath = join(switchDir(), 'accounts.json')
-    if (!(await exists(accountsPath))) return context.json({ version: 0 }, 200)
-    // `lastModifiedMs` returns ms since epoch — same units as
-    // `fs.stat.mtimeMs`, so version monotonicity carries over for any
-    // operator watching this endpoint.
-    return context.json({ version: await lastModifiedMs(accountsPath) }, 200)
+  app.openapi(getVersion, (context) => {
+    // `MAX(id) FROM account_switches` — monotonic, bumps once per switch.
+    // Replaces the legacy mtime-of-accounts.json signal (issue #306, Phase 2).
+    // Tradeoff: in-dashboard add/rename/delete don't bump this; they refresh
+    // via the mutation's own query invalidation, which suffices now that the
+    // claude-switch CLI is sunset and external catalog edits are rare.
+    return context.json({ version: switchLog.latestVersion() }, 200)
   })
 
   return app

@@ -432,6 +432,15 @@ export {
   CREATE_ACCOUNTS_DDL,
 } from './db/tables/accounts'
 
+// account_switches (db table) — append-only log driving per-turn attribution
+export type { AccountSwitchRow } from './db/tables/account-switches'
+export {
+  ACCOUNT_SWITCHES_INDEX_DDL,
+  AccountSwitchRowInsertSchema,
+  AccountSwitchRowSchema,
+  CREATE_ACCOUNT_SWITCHES_DDL,
+} from './db/tables/account-switches'
+
 // MCP
 export type { McpSchemaRow, McpStatRow } from './db/tables/mcp'
 export {
