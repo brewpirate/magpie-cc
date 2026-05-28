@@ -1,24 +1,27 @@
 import type React from 'react'
 import { Line, LineChart, ResponsiveContainer } from 'recharts'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import { MagpieCard } from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { EmptyState } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useEditDecisions, useEditMisses } from '@/hooks/useQueries'
 import type {
-  StandardRange,
   EditDecisionsByToolRow,
+  EditDecisionsResponse,
   EditMissesResponse,
+  StandardRange,
 } from '@/lib/schemas'
 import { acceptRateTone, errorRateTone } from '@/lib/tone'
 
 /** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
-// Local alias for the shared range-preset union so the card's prop and lookup
-// tables read against a short name while staying tied to the core vocabulary.
 type Range = StandardRange
 
-/** Span in days of each preset window; the card densifies its sparkline to this many points so the line always fills the selected window even when the server returns sparse buckets. */
-// Number of days each preset range spans, used to size the densified sparkline
-// so the series always covers the full selected window even when sparse.
+/**
+ * Span in days of each preset window; the card densifies its
+ * sparkline to this many points so the line always fills the
+ * selected window even when the server returns sparse buckets.
+ */
 const RANGE_DAYS: Record<Range, number> = {
   today: 1,
   '24h': 1,
@@ -26,9 +29,12 @@ const RANGE_DAYS: Record<Range, number> = {
   '30d': 30,
 }
 
-/** Builds the day-bucket key used to align this card's densified series with the server's buckets; done in local time on purpose so a late-evening session lands on the right calendar day rather than slipping a day via UTC. */
-// Formats a date as a local-time `YYYY-MM-DD` key so the densified series
-// matches the server's day buckets without UTC offset drift from `toISOString`.
+/**
+ * Builds the day-bucket key used to align this card's densified
+ * series with the server's buckets; done in local time on purpose so
+ * a late-evening session lands on the right calendar day rather than
+ * slipping a day via UTC.
+ */
 function isoDay(date: Date): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -37,21 +43,22 @@ function isoDay(date: Date): string {
 }
 
 /**
- * Fills the daily edit-volume series with zero-valued points for any day the
- * server returned no row, so the sparkline shows a continuous range-length
- * baseline instead of collapsing gaps and distorting the trend.
+ * Fills the daily edit-volume series with zero-valued points for any
+ * day the server returned no row, so the sparkline shows a continuous
+ * range-length baseline instead of collapsing gaps and distorting the
+ * trend.
  */
 function densifyMissesSeries(
   daily: EditMissesResponse['daily'],
   days: number,
 ): Array<{ date: string; value: number }> {
   const byDate = new Map<string, number>()
-  for (const row of daily) byDate.set(row.date, row.total_edits)
+  for (const dailyRow of daily) byDate.set(dailyRow.date, dailyRow.total_edits)
   const series: Array<{ date: string; value: number }> = []
   const now = new Date()
-  for (let offset = days - 1; offset >= 0; offset--) {
+  for (let dayOffset = days - 1; dayOffset >= 0; dayOffset--) {
     const date = new Date(now)
-    date.setDate(now.getDate() - offset)
+    date.setDate(now.getDate() - dayOffset)
     const key = isoDay(date)
     series.push({ date: key, value: byDate.get(key) ?? 0 })
   }
@@ -59,8 +66,8 @@ function densifyMissesSeries(
 }
 
 /**
- * Per-tool accept/reject tally with a derived acceptance rate, used to render
- * one progress-bar row per tool in the card.
+ * Per-tool accept/reject tally with a derived acceptance rate, used
+ * to render one progress-bar row per tool in the card.
  */
 interface PerToolSummary {
   tool: string
@@ -71,79 +78,104 @@ interface PerToolSummary {
 }
 
 /**
- * Collapses raw per-tool accept/reject rows into one summary per tool with a
- * computed acceptance rate, sorted by volume so the busiest tools surface
- * first in the card's per-tool breakdown.
+ * Collapses raw per-tool accept/reject rows into one summary per tool
+ * with a computed acceptance rate, sorted by volume so the busiest
+ * tools surface first in the card's per-tool breakdown.
  */
 function summariseByTool(rows: EditDecisionsByToolRow[]): PerToolSummary[] {
-  const map = new Map<string, PerToolSummary>()
-  for (const row of rows) {
-    const entry = map.get(row.tool_name) ?? {
-      tool: row.tool_name,
+  const summaryByTool = new Map<string, PerToolSummary>()
+  for (const decisionRow of rows) {
+    const entry = summaryByTool.get(decisionRow.tool_name) ?? {
+      tool: decisionRow.tool_name,
       accepted: 0,
       rejected: 0,
       total: 0,
       rate: 0,
     }
-    if (row.decision === 'accept') entry.accepted += row.count
-    else entry.rejected += row.count
+    if (decisionRow.decision === 'accept') entry.accepted += decisionRow.count
+    else entry.rejected += decisionRow.count
     entry.total = entry.accepted + entry.rejected
     entry.rate = entry.total > 0 ? entry.accepted / entry.total : 0
-    map.set(row.tool_name, entry)
+    summaryByTool.set(decisionRow.tool_name, entry)
   }
-  return Array.from(map.values()).sort(
+  return Array.from(summaryByTool.values()).sort(
     (first, second) => second.total - first.total,
   )
 }
 
 /**
- * Command-page card showing the operator's edit-acceptance rate over the
- * selected range — what percentage of Claude Code's proposed edits the
- * user accepted vs. rejected. Drives "is the agent on-task" telemetry.
+ * Headline percentage block rendered in {@link MagpieCard}'s actions
+ * slot. Lives at the right of the card header so the operator's eye
+ * lands on the accept-rate first; the smaller "accept rate" label
+ * underneath disambiguates what the percentage measures.
  */
-export function EditAcceptanceCard({
+function AcceptRateActions({
+  acceptRate,
+}: {
+  acceptRate: number
+}): React.ReactElement {
+  const acceptPct = Math.round(acceptRate * 100)
+  return (
+    <div className="text-right">
+      <p
+        className={cn(
+          'font-bold font-mono text-3xl tabular-nums leading-none',
+          acceptRateTone(acceptRate),
+        )}
+      >
+        {acceptPct}
+        <span className="text-muted-foreground text-xl">%</span>
+      </p>
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+        accept rate
+      </p>
+    </div>
+  )
+}
+
+/**
+ * Body of the loaded card: per-tool acceptance bars + volume
+ * sparkline + optional failure-rate footer. Extracted as its own
+ * component so the {@link MagpieQueryCard} render-prop has a clean
+ * call site and the body's `decisions` data is non-null by the
+ * contract of the lifecycle wrapper.
+ *
+ * The two empty states ("no decisions" and "low sample") are handled
+ * here rather than via `isEmpty` because they need distinct messages
+ * — a single `isEmpty` predicate can't differentiate.
+ */
+function EditAcceptanceBody({
+  decisions,
   range,
 }: {
+  decisions: EditDecisionsResponse
   range: Range
 }): React.ReactElement {
-  const { data: decisions, isLoading: decisionsLoading } =
-    useEditDecisions(range)
+  // Secondary misses query is non-blocking — sparkline + failure
+  // footer render only when the data lands, but the per-tool bars
+  // don't wait on it.
   const { data: misses } = useEditMisses(range)
-  if (decisionsLoading) return <SkeletonCard />
-  const acceptRate = decisions?.accept_rate
-  const total = decisions?.total ?? 0
-  const accepted = decisions?.accepted ?? 0
-  const lowSample = decisions?.low_sample ?? true
 
+  const total = decisions.total ?? 0
+  const acceptRate = decisions.accept_rate
   if (acceptRate == null || total === 0) {
     return (
-      <Card className="flex h-full flex-col">
-        <CardHeader className="mb-3">
-          <CardTitle>Edit Acceptance</CardTitle>
-        </CardHeader>
-        <EmptyState
-          message="No edit decisions yet"
-          detail="Enable OTEL to see acceptance data."
-        />
-      </Card>
+      <EmptyState
+        message="No edit decisions yet"
+        detail="Enable OTEL to see acceptance data."
+      />
     )
   }
-  if (lowSample) {
+  if (decisions.low_sample === true) {
     return (
-      <Card className="flex h-full flex-col">
-        <CardHeader className="mb-3">
-          <CardTitle>Edit Acceptance</CardTitle>
-        </CardHeader>
-        <EmptyState
-          message="Low sample"
-          detail="Need at least 10 tool_decision events."
-        />
-      </Card>
+      <EmptyState
+        message="Low sample"
+        detail="Need at least 10 tool_decision events."
+      />
     )
   }
 
-  const acceptPct = Math.round(acceptRate * 100)
-  const perTool = summariseByTool(decisions?.by_tool ?? [])
+  const perTool = summariseByTool(decisions.by_tool ?? [])
   const days = RANGE_DAYS[range]
   const sparkSeries = misses ? densifyMissesSeries(misses.daily, days) : []
   const sparkMax = sparkSeries.reduce(
@@ -156,46 +188,23 @@ export function EditAcceptanceCard({
     misses != null && !misses.low_sample && failureRate != null
 
   return (
-    <Card className="flex h-full flex-col">
-      <CardHeader className="mb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <CardTitle>Edit Acceptance</CardTitle>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              {accepted.toLocaleString()} of {total.toLocaleString()} accepted
-            </p>
-          </div>
-          <div className="text-right">
-            <p
-              className={cn(
-                'font-bold font-mono text-3xl tabular-nums leading-none',
-                acceptRateTone(acceptRate),
-              )}
-            >
-              {acceptPct}
-              <span className="text-muted-foreground text-xl">%</span>
-            </p>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              accept rate
-            </p>
-          </div>
-        </div>
-      </CardHeader>
-
+    <>
       <div className="space-y-2">
-        {perTool.map((row) => {
-          const acceptShare = row.total > 0 ? row.accepted / row.total : 0
-          const rejectShare = row.total > 0 ? row.rejected / row.total : 0
+        {perTool.map((toolRow) => {
+          const acceptShare =
+            toolRow.total > 0 ? toolRow.accepted / toolRow.total : 0
+          const rejectShare =
+            toolRow.total > 0 ? toolRow.rejected / toolRow.total : 0
           return (
-            <div key={row.tool} className="space-y-1">
+            <div key={toolRow.tool} className="space-y-1">
               <div className="flex items-baseline justify-between font-mono text-xs">
-                <span className="text-foreground">{row.tool}</span>
+                <span className="text-foreground">{toolRow.tool}</span>
                 <span className="text-muted-foreground tabular-nums">
-                  <span className={acceptRateTone(row.rate)}>
-                    {Math.round(row.rate * 100)}%
+                  <span className={acceptRateTone(toolRow.rate)}>
+                    {Math.round(toolRow.rate * 100)}%
                   </span>
                   <span className="ml-2 text-xs">
-                    {row.accepted}/{row.total}
+                    {toolRow.accepted}/{toolRow.total}
                   </span>
                 </span>
               </div>
@@ -263,6 +272,82 @@ export function EditAcceptanceCard({
           )}
         </div>
       )}
-    </Card>
+    </>
+  )
+}
+
+/**
+ * Command-page card showing the operator's edit-acceptance rate over
+ * the selected range — what percentage of Claude Code's proposed
+ * edits the user accepted vs. rejected. Drives "is the agent
+ * on-task" telemetry.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns the
+ * chrome (title + data-derived subtitle/actions + grid span), and
+ * {@link MagpieQueryCard} owns the lifecycle (skeleton / error /
+ * loaded). The primary hook is called once at panel scope so both
+ * layers consume the same `UseQueryResult`. Subtitle and the
+ * headline percent block render only when the data is real
+ * (`total > 0` AND not `low_sample`) — empty states show only the
+ * card title.
+ */
+export function EditAcceptanceCard({
+  range,
+}: {
+  range: Range
+}): React.ReactElement {
+  const query = useEditDecisions(range)
+  const { data: decisions } = query
+
+  // Derive the header chrome from the same `decisions` the body will
+  // see. The headline percent block is the operator's primary signal,
+  // so it lives in the actions slot ONLY when the data is meaningful
+  // (total > 0 AND not low-sample); in empty states the header stays
+  // bare and the body's EmptyState carries the explanation.
+  //
+  // The chrome block is computed with a typed `chromeData` local so
+  // the renderer can read `chromeData.acceptRate` without a non-null
+  // assertion — the narrowing is done once, here, instead of being
+  // restated at each call site.
+  const chromeData =
+    decisions !== undefined &&
+    decisions.accept_rate != null &&
+    (decisions.total ?? 0) > 0 &&
+    decisions.low_sample !== true
+      ? {
+          acceptRate: decisions.accept_rate,
+          accepted: decisions.accepted ?? 0,
+          total: decisions.total ?? 0,
+        }
+      : null
+
+  const subtitle =
+    chromeData !== null
+      ? `${chromeData.accepted.toLocaleString()} of ${chromeData.total.toLocaleString()} accepted`
+      : undefined
+
+  const actions =
+    chromeData !== null ? (
+      <AcceptRateActions acceptRate={chromeData.acceptRate} />
+    ) : null
+
+  return (
+    <MagpieCard
+      id="edit-acceptance"
+      title="Edit Acceptance"
+      subtitle={subtitle}
+      actions={actions}
+    >
+      <MagpieQueryCard
+        query={query}
+        errorFallback={(error: Error): React.ReactElement => (
+          <ErrorState error={error} label="edit acceptance" />
+        )}
+      >
+        {(loaded: EditDecisionsResponse): React.ReactElement => (
+          <EditAcceptanceBody decisions={loaded} range={range} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }
