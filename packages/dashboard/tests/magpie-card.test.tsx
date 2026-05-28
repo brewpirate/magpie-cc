@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test'
-import { cleanup, render, screen } from '@testing-library/react'
+import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MagpieCard } from '../src/components/magpie/MagpieCard'
 
 afterEach((): void => {
@@ -100,5 +100,114 @@ describe('MagpieCard', () => {
     const wrapper = container.querySelector('[data-magpie-card-id]')
     expect(wrapper?.className.includes('md:col-span-1')).toBe(true)
     expect(wrapper?.className.includes('row-span-1')).toBe(true)
+  })
+
+  // Chrome (collapse chevron + hide button) — only renders when the
+  // corresponding callback is supplied; without callbacks the card
+  // looks identical to the PR-2 base shape.
+
+  test('chevron is omitted when onCollapsedChange is not supplied', () => {
+    render(
+      <MagpieCard id="no-chevron" title="Title">
+        <div>body</div>
+      </MagpieCard>,
+    )
+    expect(screen.queryByRole('button', { name: 'Collapse card' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Expand card' })).toBeNull()
+  })
+
+  test('chevron renders with aria-expanded=true when not collapsed', () => {
+    render(
+      <MagpieCard
+        id="chev-expanded"
+        title="Title"
+        collapsed={false}
+        onCollapsedChange={(): void => {}}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const chevron = screen.getByRole('button', { name: 'Collapse card' })
+    expect(chevron.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  test('chevron renders with aria-expanded=false when collapsed', () => {
+    render(
+      <MagpieCard
+        id="chev-collapsed"
+        title="Title"
+        collapsed={true}
+        onCollapsedChange={(): void => {}}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const chevron = screen.getByRole('button', { name: 'Expand card' })
+    expect(chevron.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('chevron click emits the toggled value to onCollapsedChange', () => {
+    const onCollapsedChange = mock((_next: boolean) => {})
+    render(
+      <MagpieCard
+        id="chev-click"
+        title="Title"
+        collapsed={false}
+        onCollapsedChange={onCollapsedChange}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse card' }))
+    expect(onCollapsedChange).toHaveBeenCalledTimes(1)
+    expect(onCollapsedChange).toHaveBeenCalledWith(true)
+  })
+
+  test('body is not rendered when collapsed=true', () => {
+    render(
+      <MagpieCard
+        id="body-hidden"
+        title="Title"
+        collapsed={true}
+        onCollapsedChange={(): void => {}}
+      >
+        <div data-testid="body">body content</div>
+      </MagpieCard>,
+    )
+    expect(screen.queryByTestId('body')).toBeNull()
+  })
+
+  test('body renders when collapsed=false', () => {
+    render(
+      <MagpieCard
+        id="body-shown"
+        title="Title"
+        collapsed={false}
+        onCollapsedChange={(): void => {}}
+      >
+        <div data-testid="body">body content</div>
+      </MagpieCard>,
+    )
+    expect(screen.getByTestId('body')).toBeTruthy()
+  })
+
+  test('hide button is omitted when onHide is not supplied', () => {
+    render(
+      <MagpieCard id="no-hide" title="Title">
+        <div>body</div>
+      </MagpieCard>,
+    )
+    expect(screen.queryByRole('button', { name: 'Hide card' })).toBeNull()
+  })
+
+  test('hide button click invokes onHide once', () => {
+    const onHide = mock(() => {})
+    render(
+      <MagpieCard id="hideable" title="Title" onHide={onHide}>
+        <div>body</div>
+      </MagpieCard>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Hide card' }))
+    expect(onHide).toHaveBeenCalledTimes(1)
   })
 })

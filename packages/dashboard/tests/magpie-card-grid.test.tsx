@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test } from 'bun:test'
-import { cleanup, render } from '@testing-library/react'
+import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MagpieCard } from '../src/components/magpie/MagpieCard'
 import {
   MagpieCardGrid,
@@ -140,5 +140,130 @@ describe('MagpieCardGrid', () => {
       </MagpieCardGrid>,
     )
     expect(container.querySelector('[data-magpie-card-grid]')).toBeTruthy()
+  })
+
+  // Chrome wiring (collapse + hide + restore) — these tests cover
+  // the PR-3 additions on top of the PR-2 base.
+
+  test('manifest collapsed:true hides the card body but keeps the wrapper', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', collapsed: true },
+    ]
+    render(
+      <MagpieCardGrid manifest={manifest} onManifestChange={(): void => {}}>
+        <MagpieCard id="card" title="Title">
+          <div data-testid="body">body content</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(screen.queryByTestId('body')).toBeNull()
+    // The chevron is still rendered (header stays), so the operator
+    // can re-expand. aria-expanded=false signals "collapsed".
+    const chevron = screen.getByRole('button', { name: 'Expand card' })
+    expect(chevron.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('chevron click on a collapsed card emits a manifest with collapsed:false', () => {
+    const onManifestChange = mock(
+      (_next: readonly MagpieCardManifestEntry[]) => {},
+    )
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', collapsed: true },
+    ]
+    render(
+      <MagpieCardGrid manifest={manifest} onManifestChange={onManifestChange}>
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Expand card' }))
+    expect(onManifestChange).toHaveBeenCalledTimes(1)
+    const nextManifest = onManifestChange.mock.calls[0]?.[0]
+    expect(nextManifest).toEqual([{ id: 'card', collapsed: false }])
+  })
+
+  test('hide button click emits a manifest with hidden:true for that card', () => {
+    const onManifestChange = mock(
+      (_next: readonly MagpieCardManifestEntry[]) => {},
+    )
+    render(
+      <MagpieCardGrid manifest={[]} onManifestChange={onManifestChange}>
+        <MagpieCard id="x" title="X">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Hide card' }))
+    expect(onManifestChange).toHaveBeenCalledTimes(1)
+    expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
+      { id: 'x', hidden: true },
+    ])
+  })
+
+  test('chrome controls are NOT rendered when onManifestChange is omitted', () => {
+    // Without onManifestChange, the grid can't propagate mutations,
+    // so the controls would be dishonest. The hide/expand buttons
+    // should not appear.
+    render(
+      <MagpieCardGrid>
+        <MagpieCard id="a" title="A">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(screen.queryByRole('button', { name: 'Hide card' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Collapse card' })).toBeNull()
+  })
+
+  test('hidden-cards pill appears when any manifest entry has hidden:true', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'hidden-one', hidden: true },
+    ]
+    render(
+      <MagpieCardGrid manifest={manifest} onManifestChange={(): void => {}}>
+        <MagpieCard id="visible" title="Visible">
+          <div>body</div>
+        </MagpieCard>
+        <MagpieCard id="hidden-one" title="Hidden">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(screen.getByText('1 card hidden')).toBeTruthy()
+  })
+
+  test('hidden-cards pill omitted when nothing is hidden', () => {
+    render(
+      <MagpieCardGrid manifest={[]} onManifestChange={(): void => {}}>
+        <MagpieCard id="a" title="A">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(screen.queryByText(/cards? hidden/)).toBeNull()
+  })
+
+  test('restore button in pill emits a manifest with hidden:false for that card', () => {
+    const onManifestChange = mock(
+      (_next: readonly MagpieCardManifestEntry[]) => {},
+    )
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'gone', hidden: true },
+    ]
+    render(
+      <MagpieCardGrid manifest={manifest} onManifestChange={onManifestChange}>
+        <MagpieCard id="gone" title="Gone">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    // Expand the pill first to reveal the restore button.
+    fireEvent.click(screen.getByRole('button', { name: /1 card hidden/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    expect(onManifestChange).toHaveBeenCalledTimes(1)
+    expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
+      { id: 'gone', hidden: false },
+    ])
   })
 })

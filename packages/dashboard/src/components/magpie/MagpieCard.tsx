@@ -1,3 +1,4 @@
+import { ChevronDown, ChevronRight, X } from 'lucide-react'
 import type React from 'react'
 import {
   Card,
@@ -28,8 +29,16 @@ export type MagpieCardSpan = 1 | 2 | 3 | 4
  * are the default, manifest is the future drag/hide source-of-truth.
  *
  * `actions` slots into the right side of the header for refresh
- * buttons, filter chips, overflow menus, etc. Collapsed/hidden
- * controls are NOT part of PR 2 — they land in PR 3.
+ * buttons, filter chips, etc. The collapse chevron and hide button
+ * (when wired) render before the `actions` slot so the chrome
+ * controls stay together.
+ *
+ * `collapsed` + `onCollapsedChange` make the card a controlled
+ * collapsible: when `onCollapsedChange` is supplied, the chevron
+ * renders and emits the toggled value. The card itself doesn't keep
+ * collapsed state — the grid (or whoever holds the manifest) owns
+ * it. Same shape for `onHide` — supplying it adds the hide button;
+ * omitting it leaves no hide control.
  */
 export interface MagpieCardProps {
   /**
@@ -54,6 +63,28 @@ export interface MagpieCardProps {
   /** Default row footprint (1–4). Each row is a fixed base height
    *  declared by the surrounding grid. */
   defaultRowSpan?: MagpieCardSpan
+  /**
+   * Controlled collapsed state. When true, the card's body is not
+   * rendered — only the header stays visible. The grid footprint is
+   * unchanged (the card still occupies its declared rowSpan ×
+   * 240px), so mixed rows keep a clean baseline.
+   */
+  collapsed?: boolean
+  /**
+   * Emitted when the user clicks the collapse chevron. Supplying
+   * this prop is what causes the chevron to render — without it,
+   * the chevron is omitted and the card behaves like a non-
+   * collapsible panel. The grid (or whoever holds the manifest)
+   * persists the new value.
+   */
+  onCollapsedChange?: (next: boolean) => void
+  /**
+   * Emitted when the user clicks the hide button. Supplying this
+   * prop is what causes the button to render. The grid removes
+   * the card from view via its manifest; the JSX stays mounted
+   * unless the manifest also un-mounts it.
+   */
+  onHide?: () => void
   /** Card body. Renders inside a thin border directly below the
    *  header; the body's overflow behaviour is whatever the body
    *  itself declares (PR 2 keeps it simple — no automatic
@@ -98,7 +129,12 @@ const ROW_SPAN_CLASS: Record<MagpieCardSpan, string> = {
  * PR 2; per-card breakpoint overrides (`responsive: { md: 2, lg: 4 }`)
  * are a follow-up if a real card surfaces the need.
  *
- * Issue #224, PR 2. Companion to {@link MagpieQueryCard} (the
+ * Collapse and hide controls render only when their respective
+ * callbacks are supplied — a card without `onCollapsedChange` /
+ * `onHide` looks identical to the PR-2 base version. The chevron
+ * carries `aria-expanded` for screen readers.
+ *
+ * Issue #224, PRs 2+3. Companion to {@link MagpieQueryCard} (the
  * lifecycle wrapper from PR 1) — they compose: card chrome on the
  * outside, query lifecycle on the inside, body inside that. See
  * `/dev/magpie-grid` for the demo.
@@ -110,12 +146,17 @@ export function MagpieCard({
   actions,
   defaultColSpan = 1,
   defaultRowSpan = 1,
+  collapsed = false,
+  onCollapsedChange,
+  onHide,
   children,
 }: MagpieCardProps): React.ReactElement {
-  // The wrapper carries the DOM id (anchor target) and the grid-span
-  // classes; the inner <Card/> primitive owns the visual styling
-  // (border, padding, fade-in animation). Layering the grid concern
-  // outside the visual concern keeps the inner Card swappable.
+  // Whether the chevron and hide button render is a function of
+  // whether the callbacks are supplied — purely uncontrolled cards
+  // (no callbacks) look identical to the PR-2 base shape.
+  const isCollapsible = onCollapsedChange !== undefined
+  const isHideable = onHide !== undefined
+
   return (
     <div
       id={`card-${id}`}
@@ -129,18 +170,52 @@ export function MagpieCard({
       <Card className="h-full">
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <CardTitle>{title}</CardTitle>
-              {subtitle !== undefined && (
-                <CardDescription className="mt-0.5">{subtitle}</CardDescription>
+            <div className="flex min-w-0 flex-1 items-start gap-2">
+              {isCollapsible && (
+                <button
+                  type="button"
+                  onClick={(): void => onCollapsedChange(!collapsed)}
+                  className="mt-0.5 -ml-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  aria-expanded={!collapsed}
+                  aria-label={collapsed ? 'Expand card' : 'Collapse card'}
+                >
+                  {collapsed ? (
+                    <ChevronRight size={14} />
+                  ) : (
+                    <ChevronDown size={14} />
+                  )}
+                </button>
+              )}
+              <div className="min-w-0 flex-1">
+                <CardTitle>{title}</CardTitle>
+                {subtitle !== undefined && (
+                  <CardDescription className="mt-0.5">
+                    {subtitle}
+                  </CardDescription>
+                )}
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {actions}
+              {isHideable && (
+                <button
+                  type="button"
+                  onClick={onHide}
+                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  aria-label="Hide card"
+                  title="Hide card"
+                >
+                  <X size={14} />
+                </button>
               )}
             </div>
-            {actions !== undefined && (
-              <div className="flex shrink-0 items-center gap-2">{actions}</div>
-            )}
           </div>
         </CardHeader>
-        {children}
+        {/* Body renders only when not collapsed. Footprint stays the
+            same because the outer grid track is still
+            `[grid-auto-rows:240px]` × the declared rowSpan; mixed
+            rows keep a clean baseline. */}
+        {!collapsed && children}
       </Card>
     </div>
   )

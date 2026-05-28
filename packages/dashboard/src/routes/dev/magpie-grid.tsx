@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/Card'
+import { useManifestState } from '@/hooks/useManifestState'
 
 /**
  * `/dev/magpie-grid` — companion demo to `/dev/magpie`. Where the
@@ -53,7 +54,9 @@ function HeaderNote(): React.ReactElement {
     <Card>
       <CardHeader>
         <CardTitle>MagpieCardGrid + MagpieCard — design decisions</CardTitle>
-        <CardDescription>Issue #224, PR 2.</CardDescription>
+        <CardDescription>
+          Issue #224, PR 2+3 (resizable layout + collapse + hide + persistence).
+        </CardDescription>
       </CardHeader>
       <ul className="grid gap-2 sm:grid-cols-2">
         <li className="rounded-lg border border-border/60 p-2">
@@ -330,6 +333,143 @@ function AnchorLinkSection(): React.ReactElement {
 }
 
 /**
+ * Section 5: collapse chevron. Cards opt in to collapsibility by
+ * being inside a grid that owns manifest state (and supplies
+ * `onManifestChange`). Each card's header gets a chevron that
+ * toggles `collapsed`; when collapsed, the body is hidden but the
+ * card keeps its declared grid footprint so neighbour rows don't
+ * reflow.
+ */
+function CollapseChevronSection(): React.ReactElement {
+  const [manifest, setManifest] = useState<readonly MagpieCardManifestEntry[]>([
+    { id: 'collapse-b', collapsed: true },
+  ])
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold text-foreground text-sm">
+        5. Collapse chevron
+      </h3>
+      <p className="text-muted-foreground text-xs">
+        Cards inside a grid with `onManifestChange` get a chevron in their
+        header. Click to collapse — the body disappears but the card's footprint
+        stays the same (240px row anchor). Card B starts collapsed via manifest
+        seed.
+      </p>
+      <MagpieCardGrid manifest={manifest} onManifestChange={setManifest}>
+        <MagpieCard id="collapse-a" title="A" subtitle="starts expanded">
+          <DemoBody label="A body" />
+        </MagpieCard>
+        <MagpieCard id="collapse-b" title="B" subtitle="starts collapsed">
+          <DemoBody label="B body (hidden when collapsed)" />
+        </MagpieCard>
+        <MagpieCard id="collapse-c" title="C" subtitle="starts expanded">
+          <DemoBody label="C body" />
+        </MagpieCard>
+      </MagpieCardGrid>
+    </section>
+  )
+}
+
+/**
+ * Section 6: hide button + restore pill. Each card gets an `X`
+ * button in the header (because the grid supplies
+ * `onManifestChange`); clicking hides the card. The grid surfaces a
+ * "N cards hidden · Show" pill below the rows when any are hidden;
+ * the pill's restore button puts the card back.
+ */
+function HideAndRestoreSection(): React.ReactElement {
+  const [manifest, setManifest] = useState<readonly MagpieCardManifestEntry[]>(
+    [],
+  )
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold text-foreground text-sm">
+        6. Hide button + restore pill
+      </h3>
+      <p className="text-muted-foreground text-xs">
+        Click the `×` on any card header to hide it. The "N cards hidden · Show"
+        pill appears below the grid; expand it and restore individual cards. The
+        pill is the lightweight in-page restore affordance #224's AC calls for
+        (avoids a settings page).
+      </p>
+      <MagpieCardGrid manifest={manifest} onManifestChange={setManifest}>
+        <MagpieCard id="hideable-a" title="A">
+          <DemoBody label="A" />
+        </MagpieCard>
+        <MagpieCard id="hideable-b" title="B">
+          <DemoBody label="B" />
+        </MagpieCard>
+        <MagpieCard id="hideable-c" title="C">
+          <DemoBody label="C" />
+        </MagpieCard>
+        <MagpieCard id="hideable-d" title="D">
+          <DemoBody label="D" />
+        </MagpieCard>
+      </MagpieCardGrid>
+    </section>
+  )
+}
+
+/**
+ * Section 7: localStorage persistence. Same UX as sections 5 and 6
+ * but the state is held by {@link useManifestState} — refresh the
+ * page and the collapsed/hidden state persists. The storage key is
+ * scoped to this demo (`/dev/magpie-grid/persistence`) so it can't
+ * collide with real dashboard manifests.
+ */
+function PersistenceSection(): React.ReactElement {
+  const [manifest, setManifest] = useManifestState({
+    storageKey: 'dev-magpie-grid-demo',
+    defaultManifest: [],
+  })
+  return (
+    <section className="space-y-2">
+      <h3 className="font-semibold text-foreground text-sm">
+        7. localStorage persistence
+      </h3>
+      <p className="text-muted-foreground text-xs">
+        Same chevron + hide controls as sections 5 and 6, but the manifest is
+        held by{' '}
+        <code className="font-mono">
+          useManifestState({'{'} storageKey: 'dev-magpie-grid-demo' {'}'})
+        </code>
+        . Collapse or hide a card, then refresh the page — the state survives.
+        Stored at{' '}
+        <code className="font-mono">
+          localStorage["cc:magpie-grid:dev-magpie-grid-demo"]
+        </code>
+        .
+      </p>
+      <MagpieCardGrid manifest={manifest} onManifestChange={setManifest}>
+        <MagpieCard
+          id="persist-tokens"
+          title="Tokens"
+          subtitle="collapse + refresh to test"
+        >
+          <DemoBody label="tokens content" />
+        </MagpieCard>
+        <MagpieCard id="persist-cache" title="Cache leverage">
+          <DemoBody label="cache content" />
+        </MagpieCard>
+        <MagpieCard id="persist-sessions" title="Recent sessions">
+          <DemoBody label="sessions content" />
+        </MagpieCard>
+        <MagpieCard id="persist-errors" title="Errors">
+          <DemoBody label="errors content" />
+        </MagpieCard>
+      </MagpieCardGrid>
+      <button
+        type="button"
+        onClick={(): void => setManifest([])}
+        className="rounded-lg border border-border bg-card px-3 py-1 font-mono text-xs hover:bg-muted"
+      >
+        Reset persisted manifest
+      </button>
+    </section>
+  )
+}
+
+/**
  * Top-level demo page. Stitches the four sections together with
  * spacing and a header note.
  */
@@ -341,6 +481,9 @@ function MagpieCardGridDemoPage(): React.ReactElement {
       <ManifestOverrideSection />
       <HideViaManifestSection />
       <AnchorLinkSection />
+      <CollapseChevronSection />
+      <HideAndRestoreSection />
+      <PersistenceSection />
     </div>
   )
 }
