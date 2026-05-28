@@ -1,18 +1,19 @@
 import { join } from 'node:path'
 import {
+  type AccountRow,
   AccountsResponseSchema,
   ClaudeAccountSchema,
-  createLogger,
   CurrentIdentitySchema,
+  createLogger,
   ErrorSchema,
   errorMessage,
+  nowIso,
   type UsageLimits,
   UsageLimitsSchema,
   type UsageStatus,
 } from '@helios/core'
 import {
   chmodFile,
-  ensureDir,
   exists,
   lastModifiedMs,
   readFile,
@@ -20,7 +21,12 @@ import {
   writeFile,
 } from '@helios/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import type { SqliteAdapter } from 'zqlite'
 import { config } from '../config'
+import {
+  type AccountCatalog,
+  createAccountCatalog,
+} from '../lib/accounts/catalog'
 
 const logger = createLogger('accounts')
 
@@ -36,13 +42,6 @@ function claudeJsonPath(): string {
 }
 
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/
-
-interface AccountMeta {
-  identifier: string
-  username: string
-  description: string
-  lastUsed: string | null
-}
 
 const getCurrentIdentity = createRoute({
   method: 'get',
@@ -522,8 +521,33 @@ async function fetchUsageFromAnthropic(
  * the on-disk OAuth credential file and surfaces the current identity
  * + account switcher to the dashboard sidebar.
  */
-export function accountsRouter(): OpenAPIHono {
+export function accountsRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
+  // Account metadata now lives in SQLite (issue #306). The on-disk credential
+  // artifacts (`active`, `account<id>.credentials.json`, the live creds file)
+  // are still managed directly below — only the catalog moved.
+  const catalog: AccountCatalog = createAccountCatalog(db)
+
+  // Map a stored catalog row to the dashboard's ClaudeAccountSchema response
+  // shape. `isActive` comes from the on-disk `active` pointer, not the row.
+  const toClaudeAccount = (
+    account: AccountRow,
+    activeId: string | null,
+  ): {
+    id: string
+    identifier: string
+    username: string
+    description: string
+    lastUsed: string | null
+    isActive: boolean
+  } => ({
+    id: account.id,
+    identifier: account.identifier,
+    username: account.username,
+    description: account.description,
+    lastUsed: account.last_used_at,
+    isActive: account.id === activeId,
+  })
 
   app.openapi(getCurrentIdentity, async (context) => {
     const notVerified = {
@@ -569,42 +593,28 @@ export function accountsRouter(): OpenAPIHono {
 
   app.openapi(getAccounts, async (context) => {
     const directory = switchDir()
-    const accountsPath = join(directory, 'accounts.json')
     const activePath = join(directory, 'active')
-    // `.catch(() => null)` guards a TOCTOU race where the file is deleted
-    // between `exists()` and `readFile()`. The original `fs.readFile(...).catch(() => null)`
-    // collapsed both branches; the two-call facade pattern needs the explicit
-    // catch to preserve the graceful "no accounts available" response.
-    const [accountsRaw, activeId] = await Promise.all([
-      exists(accountsPath)
-        .then((ok) => (ok ? readFile(accountsPath) : null))
-        .catch(() => null),
-      exists(activePath)
-        .then((ok) =>
-          ok ? readFile(activePath).then((text) => text.trim()) : null,
-        )
-        .catch(() => null),
-    ])
-    if (accountsRaw === null) {
-      return context.json({ accounts: [], active: null, available: false }, 200)
-    }
-    try {
-      const accountsMap: Record<string, AccountMeta> = JSON.parse(accountsRaw)
-      const accounts = Object.entries(accountsMap).map(([id, meta]) => ({
-        id,
-        identifier: meta.identifier ?? id,
-        username: meta.username ?? '',
-        description: meta.description ?? '',
-        lastUsed: meta.lastUsed ?? null,
-        isActive: id === activeId,
-      }))
-      return context.json(
-        { accounts, active: activeId ?? null, available: true },
-        200,
+    // The active pointer is still a file; the catalog is SQLite. `available`
+    // means "there is at least one account to show" — the dashboard renders
+    // its "not configured" empty state when false.
+    const activeId = await exists(activePath)
+      .then((ok) =>
+        ok ? readFile(activePath).then((text) => text.trim()) : null,
       )
-    } catch {
-      return context.json({ accounts: [], active: null, available: false }, 200)
-    }
+      .catch(() => null)
+
+    const accounts = catalog
+      .list()
+      .map((account) => toClaudeAccount(account, activeId))
+
+    return context.json(
+      {
+        accounts,
+        active: activeId ?? null,
+        available: accounts.length > 0,
+      },
+      200,
+    )
   })
 
   app.openapi(switchAccount, async (context) => {
@@ -617,23 +627,16 @@ export function accountsRouter(): OpenAPIHono {
     const directory = switchDir()
     const credsPath = claudeCredsPath()
 
-    // Verify the target account exists in the metadata map
-    const accountsPath = join(directory, 'accounts.json')
-    const accountsRaw = (await exists(accountsPath))
-      ? await readFile(accountsPath)
-      : '{}'
-    const accountsMap: Record<string, AccountMeta> = JSON.parse(accountsRaw)
-    if (!accountsMap[targetId]) {
+    // Verify the target account exists in the catalog AND has stored
+    // credentials. (Catalog rows can be metadata-only during a partial backfill
+    // when the legacy per-slot file was missing.)
+    const target = catalog.get(targetId)
+    if (!target) {
       return context.json({ error: `account '${targetId}' not found` }, 404)
     }
-
-    const targetCredsPath = join(
-      directory,
-      `account${targetId}.credentials.json`,
-    )
-    if (!(await exists(targetCredsPath))) {
+    if (!target.credentials) {
       return context.json(
-        { error: `credentials file for account '${targetId}' not found` },
+        { error: `credentials for account '${targetId}' not stored` },
         404,
       )
     }
@@ -644,44 +647,39 @@ export function accountsRouter(): OpenAPIHono {
         ? (await readFile(activePath)).trim()
         : null
 
-      // Step 1: Write live credentials back to the outgoing slot (preserves OAuth refreshes).
-      // Step 2: Copy target credentials to the live location.
-      // Step 3: Update the active pointer.
-      // NOTE: this is not atomic — a crash between steps 2 and 3 leaves credentials
-      // swapped but `active` pointing at the wrong account. Acceptable for a dev tool
-      // but callers should not assume consistency without checking both files.
+      // Step 1: Preserve the outgoing account's freshly-refreshed live creds by
+      //   writing them back to its catalog row (OAuth tokens get refreshed by
+      //   the CLI during use, so the live file is the most-current copy).
+      // Step 2: Write the target's stored credentials to the live file (where
+      //   the Claude CLI reads them).
+      // Step 3: Update the active pointer file.
       //
-      // Mode 0o600 on credentials files: writeFile has no mode option, so we
-      // chmod immediately after. There's a tiny window between write and
-      // chmod where the file exists at the process umask; acceptable for a
-      // single-user dev tool.
+      // NOTE: this is not atomic — a crash between steps 2 and 3 leaves the
+      // live creds swapped but `active` pointing at the wrong account.
+      // Acceptable for a dev tool but callers should not assume consistency
+      // without checking both. Mode 0o600 on the live creds file matches the
+      // historical contract of the per-slot files this replaces.
       if (currentActiveId && currentActiveId !== targetId) {
         if (await exists(credsPath)) {
           const liveCreds = await readFile(credsPath)
-          const outgoingSlot = join(
-            directory,
-            `account${currentActiveId}.credentials.json`,
-          )
-          await writeFile(outgoingSlot, liveCreds)
-          await chmodFile(outgoingSlot, 0o600)
+          catalog.setCredentials({
+            id: currentActiveId,
+            credentials: liveCreds,
+          })
         }
       }
 
-      const targetCreds = await readFile(targetCredsPath)
-      await writeFile(credsPath, targetCreds)
+      await writeFile(credsPath, target.credentials)
       await chmodFile(credsPath, 0o600)
       await writeFile(activePath, targetId)
     } catch (error) {
       return context.json({ error: String(error) }, 500)
     }
 
-    // Update lastUsed independently — a failure here must not mask a successful switch.
+    // Update last_used_at independently — a failure here must not mask a
+    // successful switch (credentials are already swapped on disk).
     try {
-      accountsMap[targetId].lastUsed = new Date().toISOString()
-      await writeFile(
-        join(directory, 'accounts.json'),
-        JSON.stringify(accountsMap, null, 2),
-      )
+      catalog.touchLastUsed(targetId)
     } catch {
       // Non-fatal: metadata is stale but credentials were already swapped.
     }
@@ -697,47 +695,28 @@ export function accountsRouter(): OpenAPIHono {
     const { identifier, username, description } = context.req.valid('json')
     const directory = switchDir()
 
-    const accountsPath = join(directory, 'accounts.json')
-    if (!(await exists(accountsPath)))
+    if (!catalog.get(id))
       return context.json({ error: `account '${id}' not found` }, 404)
-    const accountsRaw = await readFile(accountsPath)
-
-    let accountsMap: Record<string, AccountMeta>
-    try {
-      accountsMap = JSON.parse(accountsRaw)
-    } catch {
-      return context.json({ error: `account '${id}' not found` }, 404)
-    }
-    if (!accountsMap[id])
-      return context.json({ error: `account '${id}' not found` }, 404)
-
-    accountsMap[id] = { ...accountsMap[id], identifier, username, description }
 
     try {
-      await writeFile(accountsPath, JSON.stringify(accountsMap, null, 2))
+      catalog.updateMetadata({ id, identifier, username, description })
     } catch (error) {
       return context.json({ error: errorMessage(error) }, 500)
     }
+
+    const updated = catalog.get(id)
+    if (!updated)
+      return context.json({ error: `account '${id}' not found` }, 404)
 
     const activePath = join(directory, 'active')
     const activeId = (await exists(activePath))
       ? (await readFile(activePath)).trim()
       : null
 
-    return context.json(
-      {
-        id,
-        identifier,
-        username,
-        description,
-        lastUsed: accountsMap[id].lastUsed ?? null,
-        isActive: id === activeId,
-      },
-      200,
-    )
+    return context.json(toClaudeAccount(updated, activeId), 200)
   })
 
-  app.openapi(importAccount, async (context) => {
+  app.openapi(importAccount, (context) => {
     const body = context.req.valid('json')
     const { id, identifier, username, description, credentials } = body
 
@@ -752,39 +731,23 @@ export function accountsRouter(): OpenAPIHono {
       return context.json({ error: 'credentials must be valid JSON' }, 400)
     }
 
-    const directory = switchDir()
-
-    // Ensure accounts directory exists. ensureDir is idempotent — the catch
-    // covers genuine permission/IO failures, which we let the import
-    // continue past since the next steps will surface the real error.
-    await ensureDir(directory).catch(() => {})
-
-    // Check id is not already taken
-    const accountsPath = join(directory, 'accounts.json')
-    const accountsRaw = (await exists(accountsPath))
-      ? await readFile(accountsPath)
-      : '{}'
-    let accountsMap: Record<string, AccountMeta>
-    try {
-      accountsMap = JSON.parse(accountsRaw)
-    } catch {
-      accountsMap = {}
-    }
-    if (accountsMap[id]) {
+    // Check id is not already taken in the catalog
+    if (catalog.get(id)) {
       return context.json({ error: `account id '${id}' already exists` }, 400)
     }
 
     try {
-      const credsTarget = join(directory, `account${id}.credentials.json`)
-      await writeFile(credsTarget, credentials)
-      await chmodFile(credsTarget, 0o600)
-      accountsMap[id] = {
+      // Credentials are stored in the DB (issue #306) — no per-slot file.
+      catalog.insert({
+        id,
         identifier,
         username,
         description,
-        lastUsed: null,
-      }
-      await writeFile(accountsPath, JSON.stringify(accountsMap, null, 2))
+        credentials,
+        last_used_at: null,
+        created_at: nowIso(),
+        deleted_at: null,
+      })
     } catch (error) {
       return context.json({ error: errorMessage(error) }, 500)
     }
@@ -801,33 +764,19 @@ export function accountsRouter(): OpenAPIHono {
 
     const directory = switchDir()
 
-    const accountsPath = join(directory, 'accounts.json')
-    if (!(await exists(accountsPath))) {
-      return context.json({ error: `account '${id}' not found` }, 404)
-    }
-    const accountsRaw = await readFile(accountsPath)
-
-    let accountsMap: Record<string, AccountMeta>
-    try {
-      accountsMap = JSON.parse(accountsRaw)
-    } catch {
-      return context.json({ error: `account '${id}' not found` }, 404)
-    }
-
-    if (!accountsMap[id]) {
+    if (!catalog.get(id)) {
       return context.json({ error: `account '${id}' not found` }, 404)
     }
 
     try {
-      delete accountsMap[id]
-      await writeFile(accountsPath, JSON.stringify(accountsMap, null, 2))
+      // Soft-delete the catalog row (tombstone) — this also scrubs the stored
+      // `credentials` column so the OAuth secret does not survive the delete,
+      // while keeping the row resolvable for history (Phases 2–3).
+      catalog.softDelete(id)
 
-      // Delete credentials file (non-fatal if missing)
-      await unlink(join(directory, `account${id}.credentials.json`)).catch(
-        () => {},
-      )
-
-      // Clear active pointer if this account was active
+      // Clear active pointer if this account was active. (The live creds file
+      // is intentionally left as-is — deleting the active account doesn't log
+      // you out of the CLI mid-session.)
       const activePath = join(directory, 'active')
       const activeId = (await exists(activePath))
         ? (await readFile(activePath)).trim()

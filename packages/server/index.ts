@@ -15,6 +15,7 @@ import { z } from 'zod'
 import { defineWrite } from 'zqlite'
 import { config } from './config'
 import { getDb } from './db'
+import { backfillAccountsFromJson } from './lib/accounts/backfill'
 import { createDispatcher } from './lib/dispatcher'
 import {
   reconcilePendingTasks,
@@ -67,6 +68,19 @@ import { triageRouter } from './routes/triage'
 const serverLogger = createLogger('server')
 serverLogger.info({ dbPath: config.dbPath }, 'opening database')
 const db = getDb()
+
+// One-shot migration of the legacy claude-switch catalog into SQLite
+// (issue #306, Phase 1) — pulls both metadata (`accounts.json`) and per-slot
+// OAuth credentials (`account<id>.credentials.json`) into the `accounts`
+// table. Idempotent — no-op once the table is populated, and never touches
+// the legacy files. Failure is non-fatal: the catalog stays empty and the
+// dashboard shows its "not configured" state.
+await backfillAccountsFromJson({
+  db,
+  switchDir: config.claudeSwitchDir,
+}).catch((error) => {
+  serverLogger.warn({ error: errorMessage(error) }, 'accounts backfill failed')
+})
 
 /**
  * Heartbeat row for the periodic sync loop — written once per tick so
@@ -176,7 +190,7 @@ api.route('/diary', diaryRouter(db))
 api.route('/tags', tagsRouter(db))
 api.route('/cc-settings', ccSettingsRouter())
 api.route('/status', statusRouter())
-api.route('/accounts', accountsRouter())
+api.route('/accounts', accountsRouter(db))
 api.route('/config', configRouter(db))
 
 // Dispatcher controls: trigger + emergency-stop (per-task and stop-all).

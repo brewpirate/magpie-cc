@@ -79,6 +79,7 @@ import {
   openSync as nodeOpenSync,
   readdirSync as nodeReaddirSync,
   readFileSync as nodeReadFileSync,
+  chmodSync as nodeChmodSync,
   readSync as nodeReadSync,
   renameSync as nodeRenameSync,
   statSync as nodeStatSync,
@@ -359,6 +360,19 @@ export async function renameFile(
  */
 export async function chmodFile(path: string, mode: number): Promise<void> {
   await fsPromisesChmod(path, mode)
+}
+
+/**
+ * Synchronous variant of {@link chmodFile}. Reserved for module-init paths
+ * that need to set permission bits before any subsequent code runs — most
+ * notably the SQLite database file in {@link getDb} which is created
+ * synchronously and stores OAuth credentials at rest.
+ *
+ * @param path - Target file
+ * @param mode - Octal permission bits (e.g. `0o600` for owner-read/write only)
+ */
+export function chmodFileSync(path: string, mode: number): void {
+  nodeChmodSync(path, mode)
 }
 
 /**

@@ -423,6 +423,15 @@ export { randomUUIDv7 } from './utils/uuid'
 // server code. API-shape domain schemas (e.g. `SessionSchema`, `TaskSchema`)
 // derive from these — see #101.
 
+// accounts (db table) — SQLite catalog replacing claude-switch's accounts.json
+export type { AccountRow } from './db/tables/accounts'
+export {
+  AccountRowInsertSchema,
+  AccountRowSchema,
+  AccountRowUpdateSchema,
+  CREATE_ACCOUNTS_DDL,
+} from './db/tables/accounts'
+
 // MCP
 export type { McpSchemaRow, McpStatRow } from './db/tables/mcp'
 export {
