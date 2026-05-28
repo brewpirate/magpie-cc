@@ -10,6 +10,7 @@ import {
   SessionListCard,
   type SessionStatus,
 } from '@/components/panels/sessions/SessionListCard'
+import { AccountFilterSelect } from '@/components/layout/AccountFilterSelect'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { Card } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
@@ -82,6 +83,13 @@ interface SessionsSearch {
   group?: GroupMode
   sort?: SortMode
   limit?: number
+  /**
+   * Account-facet filter (issue #306, Phase 4). When set, the list is
+   * scoped to sessions whose attributed account matches this id. Absent
+   * means "all accounts" — explicitly distinct from a wildcard sentinel
+   * so external `<Link>` callers don't have to know about the filter.
+   */
+  account?: string
 }
 
 export const Route = createFileRoute('/sessions/')({
@@ -112,6 +120,9 @@ export const Route = createFileRoute('/sessions/')({
       (VALID_LIMITS as readonly number[]).includes(search.limit)
     ) {
       out.limit = search.limit
+    }
+    if (typeof search.account === 'string' && search.account.length > 0) {
+      out.account = search.account
     }
     return out
   },
@@ -270,6 +281,7 @@ function SessionsListPage(): React.ReactElement {
     group = 'none',
     sort = DEFAULT_SORT,
     limit = DEFAULT_LIMIT,
+    account,
   } = Route.useSearch()
   const navigate = useNavigate({ from: '/sessions/' })
 
@@ -294,7 +306,7 @@ function SessionsListPage(): React.ReactElement {
   const allTags = tagsData?.tags ?? []
 
   // Reset page when filters change (derived state during render).
-  const filtersKey = `${range}|${tag}|${status}|${project}|${limit}`
+  const filtersKey = `${range}|${tag}|${status}|${project}|${limit}|${account ?? ''}`
   const prevFiltersRef = useRef(filtersKey)
   if (prevFiltersRef.current !== filtersKey) {
     prevFiltersRef.current = filtersKey
@@ -312,8 +324,9 @@ function SessionsListPage(): React.ReactElement {
     }
     if (status === 'errored') next.has_errors = 'true'
     if (activeTagSlugs.length > 0) next.tag = activeTagSlugs.join(',')
+    if (account !== undefined) next.account_id = account
     return next
-  }, [range, status, page, limit, activeTagSlugs])
+  }, [range, status, page, limit, activeTagSlugs, account])
 
   const { data, isLoading } = useSessions(params)
   const { data: liveData } = useLiveSessions()
@@ -431,6 +444,18 @@ function SessionsListPage(): React.ReactElement {
     }).catch(() => {})
   }
 
+  // Account-facet setter (issue #306, Phase 4). `undefined` removes the
+  // filter entirely so the URL stays clean when the operator picks "all
+  // accounts" — the search-param schema treats absence as the default.
+  const setAccountFilter = (nextAccountId: string | undefined): void => {
+    navigate({
+      search: (prev: SessionsSearch) => ({
+        ...prev,
+        account: nextAccountId,
+      }),
+    }).catch(() => {})
+  }
+
   const setTagFilter = (slugs: string[]): void => {
     navigate({
       search: (prev: SessionsSearch) => ({ ...prev, tag: slugs.join(',') }),
@@ -530,6 +555,8 @@ function SessionsListPage(): React.ReactElement {
             }
             counts={statusCounts}
           />
+
+          <AccountFilterSelect value={account} onChange={setAccountFilter} />
 
           {projectOptions.length > 0 && (
             <Select

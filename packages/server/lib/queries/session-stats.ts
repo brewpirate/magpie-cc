@@ -1,6 +1,7 @@
 import { SessionRowSchema } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, type QueryHandle, type SqliteAdapter } from 'zqlite'
+import { attributedAccountForSession } from '../accounts/sql-fragments'
 import { localDayString, type Range, rangeCutoffFor } from '../daybucket'
 import { CountRowSchema } from './common'
 import { attachTagsToSessions } from './session-tags'
@@ -72,6 +73,14 @@ export interface ListSessionsOpts {
   tagSlugs?: string[]
   /** Sort order — defaults to `recent`. */
   sort?: SessionSort
+  /**
+   * Account-facet filter (issue #306, Phase 4). When set, restricts the
+   * result to sessions whose attributed account (the `account_switches`
+   * row in force at `started_at`) matches. Undefined disables the filter
+   * — null is not a separate "unattributed only" mode; pre-Phase-2
+   * sessions naturally drop out of an account-scoped view.
+   */
+  accountId?: string
 }
 
 /**
@@ -182,6 +191,10 @@ const ListSessionsParamsSchema = z.object({
   has_errors_only: z.number().int(),
   tag_slugs_json: z.string(),
   tag_count: z.number().int(),
+  // Issue #306, Phase 4. Null disables the filter; the SQL predicate
+  // short-circuits before the correlated subquery runs (see
+  // `attributedAccountForSession`).
+  account_id: z.string().nullable(),
   limit: z.number().int(),
   offset: z.number().int(),
 })
@@ -212,7 +225,8 @@ const FILTER_CLAUSE = `WHERE 1=1
       JOIN ops_tags t ON t.tag_id = st.tag_id
       WHERE t.slug IN (SELECT value FROM json_each($tag_slugs_json))
       GROUP BY st.session_id HAVING COUNT(DISTINCT t.slug) = $tag_count
-    ))`
+    ))
+    AND ${attributedAccountForSession('s')}`
 
 /**
  * Columns the SELECT projects. `has_branches` is a correlated `EXISTS`
@@ -375,8 +389,18 @@ function rangeToDateParams(range: SessionsRange): {
  * raw `db.prepare`.
  */
 export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
-  const { db, range, page, limit, source, model, hasErrors, tagSlugs, sort } =
-    opts
+  const {
+    db,
+    range,
+    page,
+    limit,
+    source,
+    model,
+    hasErrors,
+    tagSlugs,
+    sort,
+    accountId,
+  } = opts
   const offset = (page - 1) * limit
   const queries = getListSessionsQueries(db)
   const dateParams = rangeToDateParams(range)
@@ -388,6 +412,7 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
     has_errors_only: hasErrors === true ? 1 : 0,
     tag_slugs_json: JSON.stringify(tagSlugs ?? []),
     tag_count: tagSlugs?.length ?? 0,
+    account_id: accountId ?? null,
   }
 
   const total = queries.count.one(sharedFilters)?.n ?? 0
