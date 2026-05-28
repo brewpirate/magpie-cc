@@ -17,14 +17,14 @@ import { useManifestState } from '@/hooks/useManifestState'
 /**
  * `/dev/magpie-grid` — companion demo to `/dev/magpie`. Where the
  * lifecycle demo shows {@link MagpieQueryCard}'s state slots, this
- * page demonstrates the {@link MagpieCardGrid} + {@link MagpieCard}
- * resizable layout primitives shipped in PR 2 of issue #224.
+ * page exercises the {@link MagpieCardGrid} + {@link MagpieCard}
+ * resizable layout primitives.
  *
  * The page is deterministic — every card renders static dummy
  * content, no hooks fire — so layout behaviour is observable
  * regardless of server state.
  *
- * Four sections, each in its own grid:
+ * Seven sections, each in its own grid:
  *
  * 1. **Prop-driven spans** — cards declare `defaultColSpan` /
  *    `defaultRowSpan` directly. No manifest. Demonstrates 1×1,
@@ -37,17 +37,24 @@ import { useManifestState } from '@/hooks/useManifestState'
  *    removes a card without touching its JSX.
  * 4. **Anchor-link survival** — three cards with stable ids; the
  *    page surfaces clickable `#card-foo` links that scroll to each.
- *    Pin: anchor stability matters when cards get spans (this
- *    section's strict-order rendering preserves it).
+ *    Anchor stability matters when cards get spans — this section's
+ *    strict-order rendering preserves it.
+ * 5. **Collapse chevron** — chevron toggles `collapsed` flag; the
+ *    card shrinks to its header while neighbours keep their height.
+ * 6. **Hide button + restore pill** — `×` on a card hides it;
+ *    "N cards hidden" pill below the grid restores.
+ * 7. **localStorage persistence** — same controls as #5 + #6 but
+ *    state is held by {@link useManifestState}, so a refresh keeps
+ *    the layout intact.
  */
 export const Route = createFileRoute('/dev/magpie-grid')({
   component: MagpieCardGridDemoPage,
 })
 
 /**
- * One-paragraph header that surfaces the two design decisions PR 2
- * resolves so reviewers landing on this page see the contract
- * without hunting through the issue.
+ * One-paragraph header that surfaces the load-bearing design
+ * decisions so a reviewer landing on this route sees the contract
+ * without hunting through the components.
  */
 function HeaderNote(): React.ReactElement {
   return (
@@ -55,7 +62,8 @@ function HeaderNote(): React.ReactElement {
       <CardHeader>
         <CardTitle>MagpieCardGrid + MagpieCard — design decisions</CardTitle>
         <CardDescription>
-          Issue #224, PR 2+3 (resizable layout + collapse + hide + persistence).
+          Resizable layout primitive: per-card spans, manifest overrides,
+          collapse / hide, optional localStorage persistence.
         </CardDescription>
       </CardHeader>
       <ul className="grid gap-2 sm:grid-cols-2">
@@ -165,7 +173,7 @@ function PropSpansSection(): React.ReactElement {
  * shows the override happening live.
  */
 function ManifestOverrideSection(): React.ReactElement {
-  const [manifestActive, setManifestActive] = useState(false)
+  const [isManifestActive, setIsManifestActive] = useState(false)
   // Override the prop spans completely — swap 4×1 → 2×2, 2×2 → 1×1,
   // 1×2 → 4×1. Demonstrates the manifest fully replaces props per
   // card when it has an entry.
@@ -183,10 +191,10 @@ function ManifestOverrideSection(): React.ReactElement {
         </h3>
         <button
           type="button"
-          onClick={(): void => setManifestActive((previous) => !previous)}
+          onClick={(): void => setIsManifestActive((previous) => !previous)}
           className="rounded-lg border border-border bg-card px-3 py-1 font-mono text-xs hover:bg-muted"
         >
-          {manifestActive ? 'Disable manifest' : 'Apply manifest'}
+          {isManifestActive ? 'Disable manifest' : 'Apply manifest'}
         </button>
       </div>
       <p className="text-muted-foreground text-xs">
@@ -194,7 +202,9 @@ function ManifestOverrideSection(): React.ReactElement {
         unchanged; only the grid's `manifest` prop differs between the two
         states.
       </p>
-      <MagpieCardGrid manifest={manifestActive ? overrideManifest : undefined}>
+      <MagpieCardGrid
+        manifest={isManifestActive ? overrideManifest : undefined}
+      >
         <MagpieCard
           id="override-a"
           title="A"
@@ -237,7 +247,7 @@ function ManifestOverrideSection(): React.ReactElement {
  * without touching its JSX. Toggle re-introduces it.
  */
 function HideViaManifestSection(): React.ReactElement {
-  const [hiddenManifestActive, setHiddenManifestActive] = useState(true)
+  const [isHiddenManifestActive, setIsHiddenManifestActive] = useState(true)
   const hideManifest: readonly MagpieCardManifestEntry[] = [
     { id: 'hide-b', hidden: true },
   ]
@@ -249,10 +259,12 @@ function HideViaManifestSection(): React.ReactElement {
         </h3>
         <button
           type="button"
-          onClick={(): void => setHiddenManifestActive((previous) => !previous)}
+          onClick={(): void =>
+            setIsHiddenManifestActive((previous) => !previous)
+          }
           className="rounded-lg border border-border bg-card px-3 py-1 font-mono text-xs hover:bg-muted"
         >
-          {hiddenManifestActive ? 'Show card B' : 'Hide card B'}
+          {isHiddenManifestActive ? 'Show card B' : 'Hide card B'}
         </button>
       </div>
       <p className="text-muted-foreground text-xs">
@@ -260,7 +272,7 @@ function HideViaManifestSection(): React.ReactElement {
         entirely. Cards A and C reflow to fill the row.
       </p>
       <MagpieCardGrid
-        manifest={hiddenManifestActive ? hideManifest : undefined}
+        manifest={isHiddenManifestActive ? hideManifest : undefined}
       >
         <MagpieCard id="hide-a" title="A" subtitle="always visible">
           <DemoBody label="A" />
@@ -283,7 +295,8 @@ function HideViaManifestSection(): React.ReactElement {
 /**
  * Section 4: anchor-link survival. The page exposes clickable
  * `#card-anchor-*` links; clicking scrolls to the corresponding card.
- * Worth showing because #224 calls anchor stability load-bearing.
+ * Anchor stability is part of the layout contract — `id` props on
+ * cards must round-trip cleanly to `#card-<id>` DOM ids.
  */
 function AnchorLinkSection(): React.ReactElement {
   return (
@@ -393,8 +406,8 @@ function HideAndRestoreSection(): React.ReactElement {
       <p className="text-muted-foreground text-xs">
         Click the `×` on any card header to hide it. The "N cards hidden · Show"
         pill appears below the grid; expand it and restore individual cards. The
-        pill is the lightweight in-page restore affordance #224's AC calls for
-        (avoids a settings page).
+        pill is the in-page restore affordance — operators don't need to leave
+        the page to undo a hide.
       </p>
       <MagpieCardGrid manifest={manifest} onManifestChange={setManifest}>
         <MagpieCard id="hideable-a" title="A">

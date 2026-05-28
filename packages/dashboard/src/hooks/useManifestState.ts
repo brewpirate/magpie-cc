@@ -4,8 +4,9 @@ import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid
 /**
  * Prefix every {@link useManifestState} localStorage key with this
  * namespace so the dashboard's persisted card-layouts can't collide
- * with other consumers of `localStorage`. Pattern matches the
- * existing `cc:session-card::*` namespace called out in #224.
+ * with other consumers of `localStorage`. Pattern mirrors the
+ * pre-existing `cc:session-card::*` namespace used elsewhere in the
+ * dashboard for per-session card preferences.
  */
 const STORAGE_KEY_PREFIX = 'cc:magpie-grid:'
 
@@ -119,8 +120,6 @@ export type UseManifestStateReturn = readonly [
  * No SSR concerns today — the dashboard is client-only — but the
  * read/write helpers `typeof window === 'undefined'` guard anyway,
  * cheap insurance.
- *
- * Issue #224, PR 2+3.
  */
 export function useManifestState(
   opts: UseManifestStateOpts,
@@ -153,8 +152,8 @@ export function useManifestState(
 
   // Cross-tab sync seam: subscribing to `window`'s `storage` event
   // would let the manifest update when another tab writes the same
-  // key. Not implemented in PR 1 — the single-tab dashboard is the
-  // common case. The hook's `storageKey` is the only handle a future
+  // key. Not wired today — the dashboard is single-tab in practice.
+  // The hook's `storageKey` is the only handle a future
   // implementation would need; no API change required.
 
   return [manifest, setManifest] as const

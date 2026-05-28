@@ -25,8 +25,10 @@ export type MagpieCardSpan = 1 | 2 | 3 | 4
  * `defaultColSpan` / `defaultRowSpan` declare the card's preferred
  * footprint. The grid honours these defaults when no manifest entry
  * is supplied; with a manifest, the entry's `colSpan` / `rowSpan`
- * override the defaults. The "both API" pattern from #224 — props
- * are the default, manifest is the future drag/hide source-of-truth.
+ * override the defaults. The dual-source-of-truth design (prop
+ * default + manifest override) is what keeps drag/hide layouts
+ * additive: today's JSX still works, tomorrow's manifest can
+ * supersede without a breaking API change.
  *
  * `actions` slots into the right side of the header for refresh
  * buttons, filter chips, etc. The collapse chevron and hide button
@@ -86,9 +88,10 @@ export interface MagpieCardProps {
    */
   onHide?: () => void
   /** Card body. Renders inside a thin border directly below the
-   *  header; the body's overflow behaviour is whatever the body
-   *  itself declares (PR 2 keeps it simple — no automatic
-   *  `overflow-auto`). */
+   *  header. The body's overflow behaviour is whatever the body
+   *  itself declares — the card does not inject `overflow-auto`,
+   *  so a long body either grows the card or relies on the body's
+   *  own scroll wrapper. */
   children: React.ReactNode
 }
 
@@ -156,19 +159,19 @@ const EXPANDED_MIN_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
  * overrides).
  *
  * On narrow viewports (`< md`) the column span collapses to 1 — every
- * card becomes full-width. This is the simple-responsive contract for
- * PR 2; per-card breakpoint overrides (`responsive: { md: 2, lg: 4 }`)
- * are a follow-up if a real card surfaces the need.
+ * card becomes full-width. Per-card breakpoint overrides
+ * (`responsive: { md: 2, lg: 4 }`) are out of scope for the current
+ * primitive; add them when a real card needs differentiated widths
+ * at intermediate breakpoints.
  *
  * Collapse and hide controls render only when their respective
  * callbacks are supplied — a card without `onCollapsedChange` /
- * `onHide` looks identical to the PR-2 base version. The chevron
- * carries `aria-expanded` for screen readers.
+ * `onHide` renders no chrome controls. The chevron carries
+ * `aria-expanded` for screen readers.
  *
- * Issue #224, PRs 2+3. Companion to {@link MagpieQueryCard} (the
- * lifecycle wrapper from PR 1) — they compose: card chrome on the
- * outside, query lifecycle on the inside, body inside that. See
- * `/dev/magpie-grid` for the demo.
+ * Companion to {@link MagpieQueryCard} (the lifecycle wrapper) —
+ * they compose: card chrome on the outside, query lifecycle on the
+ * inside, body inside that. See `/dev/magpie-grid` for the demo.
  */
 export function MagpieCard({
   id,
@@ -183,8 +186,9 @@ export function MagpieCard({
   children,
 }: MagpieCardProps): React.ReactElement {
   // Whether the chevron and hide button render is a function of
-  // whether the callbacks are supplied — purely uncontrolled cards
-  // (no callbacks) look identical to the PR-2 base shape.
+  // whether the callbacks are supplied — a card with neither
+  // callback emits no chrome controls and looks like a plain
+  // header/body panel.
   const isCollapsible = onCollapsedChange !== undefined
   const isHideable = onHide !== undefined
 

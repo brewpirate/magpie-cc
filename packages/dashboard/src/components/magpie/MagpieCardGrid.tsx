@@ -121,9 +121,9 @@ function setEntryField(
 /**
  * Renders the "N cards hidden · Show" pill below the grid when any
  * manifest entry has `hidden: true`. Clicking expands an inline list
- * with a Restore button per hidden card. Per the #224 AC, hiding
- * cards should be reversible without diving into a settings page —
- * this pill is the lightweight in-page restore affordance.
+ * with a Restore button per hidden card — the lightweight in-page
+ * restore affordance the layout uses instead of a separate settings
+ * page (keeps hiding reversible without context-switching).
  */
 function HiddenCardsPill({
   hiddenIds,
@@ -186,9 +186,9 @@ function HiddenCardsPill({
  * card carries a per-rowSpan `min-height` (240px × rowSpan + gaps)
  * to enforce the "1 row tall" baseline. Collapsed cards drop the
  * min-height — a row containing only collapsed cards shrinks to
- * header height. Strict order, NOT `grid-auto-flow: dense` — anchor
- * links (`#card-foo`) are load-bearing per #224, and dense flow
- * would move cards between visits if a neighbour got hidden.
+ * header height. Strict order, NOT `grid-auto-flow: dense`: anchor
+ * links (`#card-foo`) are stable identifiers per card, and dense
+ * flow would move cards between visits if a neighbour got hidden.
  *
  * Manifest precedence: card-declared defaults are the source of
  * truth when no manifest is provided; with a manifest, each entry's
@@ -203,7 +203,7 @@ function HiddenCardsPill({
  * stays a pure presentational layout (no chrome controls, no
  * mutations).
  *
- * Issue #224, PRs 2+3.
+ * See `/dev/magpie-grid` for the working demo.
  */
 export function MagpieCardGrid({
   manifest,
