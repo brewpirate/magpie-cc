@@ -25,6 +25,7 @@ import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as SessionsIdRouteImport } from './routes/sessions/$id'
 import { Route as ProjectsHashRouteImport } from './routes/projects/$hash'
+import { Route as DevMagpieRouteImport } from './routes/dev/magpie'
 import { Route as SessionsIdEventsRouteImport } from './routes/sessions/$id_.events'
 
 const TriageRoute = TriageRouteImport.update({
@@ -107,6 +108,11 @@ const ProjectsHashRoute = ProjectsHashRouteImport.update({
   path: '/$hash',
   getParentRoute: () => ProjectsRoute,
 } as any)
+const DevMagpieRoute = DevMagpieRouteImport.update({
+  id: '/dev/magpie',
+  path: '/dev/magpie',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SessionsIdEventsRoute = SessionsIdEventsRouteImport.update({
   id: '/sessions/$id_/events',
   path: '/sessions/$id/events',
@@ -126,6 +132,7 @@ export interface FileRoutesByFullPath {
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
   '/triage': typeof TriageRoute
+  '/dev/magpie': typeof DevMagpieRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/projects/': typeof ProjectsIndexRoute
@@ -144,6 +151,7 @@ export interface FileRoutesByTo {
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
   '/triage': typeof TriageRoute
+  '/dev/magpie': typeof DevMagpieRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/projects': typeof ProjectsIndexRoute
@@ -164,6 +172,7 @@ export interface FileRoutesById {
   '/terminal': typeof TerminalRoute
   '/tokens': typeof TokensRoute
   '/triage': typeof TriageRoute
+  '/dev/magpie': typeof DevMagpieRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/projects/': typeof ProjectsIndexRoute
@@ -185,6 +194,7 @@ export interface FileRouteTypes {
     | '/terminal'
     | '/tokens'
     | '/triage'
+    | '/dev/magpie'
     | '/projects/$hash'
     | '/sessions/$id'
     | '/projects/'
@@ -203,6 +213,7 @@ export interface FileRouteTypes {
     | '/terminal'
     | '/tokens'
     | '/triage'
+    | '/dev/magpie'
     | '/projects/$hash'
     | '/sessions/$id'
     | '/projects'
@@ -222,6 +233,7 @@ export interface FileRouteTypes {
     | '/terminal'
     | '/tokens'
     | '/triage'
+    | '/dev/magpie'
     | '/projects/$hash'
     | '/sessions/$id'
     | '/projects/'
@@ -242,6 +254,7 @@ export interface RootRouteChildren {
   TerminalRoute: typeof TerminalRoute
   TokensRoute: typeof TokensRoute
   TriageRoute: typeof TriageRoute
+  DevMagpieRoute: typeof DevMagpieRoute
   SessionsIdRoute: typeof SessionsIdRoute
   SessionsIndexRoute: typeof SessionsIndexRoute
   SessionsIdEventsRoute: typeof SessionsIdEventsRoute
@@ -361,6 +374,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsHashRouteImport
       parentRoute: typeof ProjectsRoute
     }
+    '/dev/magpie': {
+      id: '/dev/magpie'
+      path: '/dev/magpie'
+      fullPath: '/dev/magpie'
+      preLoaderRoute: typeof DevMagpieRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/sessions/$id_/events': {
       id: '/sessions/$id_/events'
       path: '/sessions/$id/events'
@@ -398,6 +418,7 @@ const rootRouteChildren: RootRouteChildren = {
   TerminalRoute: TerminalRoute,
   TokensRoute: TokensRoute,
   TriageRoute: TriageRoute,
+  DevMagpieRoute: DevMagpieRoute,
   SessionsIdRoute: SessionsIdRoute,
   SessionsIndexRoute: SessionsIndexRoute,
   SessionsIdEventsRoute: SessionsIdEventsRoute,
