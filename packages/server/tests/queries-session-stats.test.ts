@@ -101,6 +101,75 @@ describe('listSessions', () => {
     expect(broken?.session_id).toBe('broken')
   })
 
+  test('accountId filter restricts result to sessions attributed to that account (Phase 4)', () => {
+    execWrite(db, () => {
+      db.prepare(
+        "INSERT INTO account_switches (switched_at, account_id, previous_account_id) VALUES " +
+          "('2026-05-21T00:00:00.000Z', 'acct-a', NULL)," +
+          "('2026-05-25T00:00:00.000Z', 'acct-b', 'acct-a')",
+      ).run()
+    })
+    seedSession({ sessionId: 'pre', startedAt: '2026-05-20T12:00:00.000Z' })
+    seedSession({ sessionId: 'mid', startedAt: '2026-05-23T12:00:00.000Z' })
+    seedSession({ sessionId: 'late', startedAt: '2026-05-26T12:00:00.000Z' })
+
+    const onlyA = listSessions({
+      db,
+      range: '30d',
+      page: 1,
+      limit: 10,
+      accountId: 'acct-a',
+    })
+    expect(onlyA.total).toBe(1)
+    const [matchedA] = z.array(SessionSchema).parse(onlyA.sessions)
+    expect(matchedA?.session_id).toBe('mid')
+
+    const onlyB = listSessions({
+      db,
+      range: '30d',
+      page: 1,
+      limit: 10,
+      accountId: 'acct-b',
+    })
+    expect(onlyB.total).toBe(1)
+    const [matchedB] = z.array(SessionSchema).parse(onlyB.sessions)
+    expect(matchedB?.session_id).toBe('late')
+
+    // Sanity: unattributed pre-Phase-2 row drops out of any account-scoped
+    // view (SQL three-valued logic: `NULL = $account_id` is false).
+    expect(onlyA.sessions.some((s) => (s as { session_id: string }).session_id === 'pre')).toBe(false)
+    expect(onlyB.sessions.some((s) => (s as { session_id: string }).session_id === 'pre')).toBe(false)
+  })
+
+  test('attaches account_id matching accountAtTime(started_at) per row (Phase 4)', () => {
+    // Two account switches at known instants — every session listed below
+    // must resolve to the same account the single-lookup attribution returns.
+    // Pick timestamps inside the default `range: '30d'` window so the test
+    // exercises the projection rather than the range filter (today is
+    // 2026-05-28; reach back ~10 days).
+    execWrite(db, () => {
+      db.prepare(
+        "INSERT INTO account_switches (switched_at, account_id, previous_account_id) VALUES " +
+          "('2026-05-21T00:00:00.000Z', 'acct-a', NULL)," +
+          "('2026-05-25T00:00:00.000Z', 'acct-b', 'acct-a')",
+      ).run()
+    })
+    seedSession({ sessionId: 'pre', startedAt: '2026-05-20T12:00:00.000Z' })
+    seedSession({ sessionId: 'mid', startedAt: '2026-05-23T12:00:00.000Z' })
+    seedSession({ sessionId: 'late', startedAt: '2026-05-26T12:00:00.000Z' })
+
+    const result = listSessions({ db, range: '30d', page: 1, limit: 10 })
+    const byId = new Map(
+      z
+        .array(SessionSchema)
+        .parse(result.sessions)
+        .map((session) => [session.session_id, session.account_id]),
+    )
+    expect(byId.get('pre')).toBeNull()
+    expect(byId.get('mid')).toBe('acct-a')
+    expect(byId.get('late')).toBe('acct-b')
+  })
+
   // Tag-filter coverage for the json_each + AND-semantics path. The
   // defineQuery migration rewrote the original dynamic-placeholder IN list
   // (`IN (?, ?, ?)`) into a static `IN (SELECT value FROM json_each($json))`

@@ -10,6 +10,7 @@ import {
 } from '@/components/panels/sessions/ConversationPane'
 import { GitStatsCard } from '@/components/panels/sessions/GitStatsCard'
 import { SessionDiagnostics } from '@/components/panels/sessions/SessionDiagnostics'
+import { CredentialTimelineStrip } from '@/components/panels/sessions/CredentialTimelineStrip'
 import { SessionIdentity } from '@/components/panels/sessions/SessionIdentity'
 import { SessionVerticalTimeline } from '@/components/panels/sessions/SessionVerticalTimeline'
 import { SignalEvidence } from '@/components/panels/sessions/SignalEvidence'
@@ -183,6 +184,13 @@ function SessionDetailPage(): React.ReactElement {
               />
             }
             tagSlot={<TagRow sessionId={id} tags={sessionMeta.tags} />}
+          />
+        )}
+
+        {sessionMeta && (
+          <CredentialTimelineStrip
+            startedAtIso={sessionMeta.started_at}
+            endIso={sessionMeta.last_event_ts ?? sessionMeta.ended_at}
           />
         )}
 

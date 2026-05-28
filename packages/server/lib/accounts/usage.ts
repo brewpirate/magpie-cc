@@ -2,13 +2,20 @@ import {
   AccountUsageSnapshotRowSchema,
   createLogger,
   nowIso,
+  type UsageHistoryPoint,
   type UsageLimits,
   type UsageStatus,
 } from '@helios/core'
 import { exists, readFile } from '@helios/core/fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { defineWrite, type SqliteAdapter, type WriteHandle } from 'zqlite'
+import {
+  defineQuery,
+  defineWrite,
+  type QueryHandle,
+  type SqliteAdapter,
+  type WriteHandle,
+} from 'zqlite'
 import { config } from '../../config'
 
 /** Structured logger for the usage cache, fetch, and snapshot paths. */
@@ -534,4 +541,95 @@ export async function captureActiveAccountUsage(
   if (!context?.accountId) return false
   await resolveUsageLimits({ db, ...context })
   return true
+}
+
+/** Param schema for the per-db cached snapshot reader. Defined once so the
+ * cached {@link QueryHandle} generic has a stable reference. */
+const SnapshotReadParamsSchema = z.object({
+  accountId: z.string(),
+  fromIso: z.iso.datetime().nullable(),
+  toIso: z.iso.datetime().nullable(),
+})
+
+/**
+ * Per-db memo of the snapshot reader (compile-handles-once pattern, mirrors
+ * {@link getSnapshotWriter}). Reads rows oldest-first so the chart can plot
+ * left-to-right without re-sorting on the client.
+ */
+const snapshotReaders = new WeakMap<
+  SqliteAdapter,
+  QueryHandle<
+    typeof SnapshotReadParamsSchema,
+    typeof AccountUsageSnapshotRowSchema
+  >
+>()
+
+/**
+ * Lazy per-db memo of the snapshot SELECT handle — mirrors
+ * {@link getSnapshotWriter}. Without this, every call to {@link loadUsageHistory}
+ * would re-prepare the statement, which is out of step with the catalog /
+ * switch-log factories' compile-handles-once pattern.
+ */
+function getSnapshotReader(
+  db: SqliteAdapter,
+): QueryHandle<
+  typeof SnapshotReadParamsSchema,
+  typeof AccountUsageSnapshotRowSchema
+> {
+  const existing = snapshotReaders.get(db)
+  if (existing) return existing
+  const reader = defineQuery({
+    db,
+    params: SnapshotReadParamsSchema,
+    result: AccountUsageSnapshotRowSchema,
+    // `id ASC` tiebreaker keeps the order deterministic when two snapshots
+    // share a `captured_at` (the route + capture loop can both fire in the
+    // same millisecond under contention; the insert order from
+    // `id AUTOINCREMENT` is the real chronological signal).
+    sql: `SELECT * FROM account_usage_snapshots
+          WHERE account_id = $accountId
+            AND ($fromIso IS NULL OR captured_at >= $fromIso)
+            AND ($toIso IS NULL OR captured_at <= $toIso)
+          ORDER BY captured_at ASC, id ASC`,
+  })
+  snapshotReaders.set(db, reader)
+  return reader
+}
+
+/**
+ * Read snapshots for `accountId` between `fromIso`/`toIso` (either nullable
+ * for an unbounded end) and reshape them into the dashboard's
+ * {@link UsageHistoryPoint} shape — `weekly_data` JSON gets fanned out into
+ * a flat `{ [windowName]: pct | null }` so the chart can render one series
+ * per weekly window without re-parsing on the client.
+ */
+export function loadUsageHistory(opts: {
+  db: SqliteAdapter
+  accountId: string
+  fromIso: string | null
+  toIso: string | null
+}): UsageHistoryPoint[] {
+  const { db, accountId, fromIso, toIso } = opts
+  const rows = getSnapshotReader(db).all({ accountId, fromIso, toIso })
+  return rows.map((row): UsageHistoryPoint => {
+    const weekly: Record<string, number | null> = {}
+    try {
+      const parsed = JSON.parse(row.weekly_data) as Array<{
+        name: string
+        used_pct: number | null
+      }>
+      for (const weeklyWindow of parsed) {
+        weekly[weeklyWindow.name] = weeklyWindow.used_pct
+      }
+    } catch {
+      // Malformed weekly_data on an older row — degrade to empty rather than
+      // failing the whole series read. The snapshot was still useful for the
+      // session window % which we read out as a column.
+    }
+    return {
+      ts: row.captured_at,
+      session_used_pct: row.session_used_pct,
+      weekly,
+    }
+  })
 }

@@ -2,6 +2,7 @@ import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import type { StandardRange } from '@/lib/schemas'
 import type React from 'react'
 import { useEffect } from 'react'
+import { AccountFilterSelect } from '@/components/layout/AccountFilterSelect'
 import { ChartsStrip } from '@/components/panels/activity/ChartsStrip'
 import { HeatmapGrid } from '@/components/panels/activity/HeatmapGrid'
 import { OtelFirehose } from '@/components/panels/activity/OtelFirehose'
@@ -22,15 +23,30 @@ const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
 /** Tab identifiers accepted in the URL; an unknown value falls back to the Session tab. */
 const VALID_TABS: Tab[] = ['session', 'tools', 'otel']
 
+/** Shape of `/activity`'s URL search params. `account` (issue #306,
+ *  Phase 4) is optional so external `<Link to="/activity">` callers don't
+ *  have to know about the facet — absence means "all accounts". */
+interface ActivitySearch {
+  range: Range
+  tab: Tab
+  account?: string
+}
+
 export const Route = createFileRoute('/activity')({
-  validateSearch: (search: Record<string, unknown>) => ({
-    range: VALID_RANGES.includes(search.range as Range)
-      ? (search.range as Range)
-      : (getPersistedRange(VALID_RANGES) ?? ('7d' as const)),
-    tab: VALID_TABS.includes(search.tab as Tab)
-      ? (search.tab as Tab)
-      : ('session' as const),
-  }),
+  validateSearch: (search: Record<string, unknown>): ActivitySearch => {
+    const out: ActivitySearch = {
+      range: VALID_RANGES.includes(search.range as Range)
+        ? (search.range as Range)
+        : (getPersistedRange(VALID_RANGES) ?? ('7d' as const)),
+      tab: VALID_TABS.includes(search.tab as Tab)
+        ? (search.tab as Tab)
+        : ('session' as const),
+    }
+    if (typeof search.account === 'string' && search.account.length > 0) {
+      out.account = search.account
+    }
+    return out
+  },
   component: ActivityPage,
 })
 
@@ -42,7 +58,7 @@ export const Route = createFileRoute('/activity')({
  * sync.
  */
 function ActivityPage(): React.ReactElement {
-  const { range, tab } = Route.useSearch()
+  const { range, tab, account } = Route.useSearch()
   const navigate = useNavigate({ from: '/activity' })
 
   useEffect(() => {
@@ -54,7 +70,7 @@ function ActivityPage(): React.ReactElement {
   ): void => {
     if ('range' in next) {
       navigate({
-        search: (prev: { range: Range; tab: Tab }) => ({
+        search: (prev: ActivitySearch) => ({
           ...prev,
           range: next.range,
         }),
@@ -64,21 +80,36 @@ function ActivityPage(): React.ReactElement {
 
   const setTab = (next: string): void => {
     navigate({
-      search: (prev: { range: Range; tab: Tab }) => ({
+      search: (prev: ActivitySearch) => ({
         ...prev,
         tab: next as Tab,
       }),
     }).catch(() => {})
   }
 
+  // Account-facet setter mirroring the /sessions + /tokens convention —
+  // `undefined` drops the param so the URL stays clean for the
+  // all-accounts default. Issue #306, Phase 4.
+  const setAccount = (nextAccount: string | undefined): void => {
+    navigate({
+      search: (prev: ActivitySearch) => {
+        const { account: _drop, ...rest } = prev
+        return nextAccount ? { ...rest, account: nextAccount } : rest
+      },
+    }).catch(() => {})
+  }
+
   return (
     <div className="space-y-4">
-      <WindowControlBar
-        value={{ range }}
-        onChange={setRange}
-        showCwd={false}
-        showCustom={false}
-      />
+      <div className="flex flex-wrap items-center gap-3">
+        <WindowControlBar
+          value={{ range }}
+          onChange={setRange}
+          showCwd={false}
+          showCustom={false}
+        />
+        <AccountFilterSelect value={account} onChange={setAccount} />
+      </div>
 
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList>
@@ -90,8 +121,8 @@ function ActivityPage(): React.ReactElement {
         <TabsContent value="session" className="space-y-4">
           <HeatmapGrid />
           <ChartsStrip range={range} />
-          <UnifiedFailures />
-          <SessionsTable />
+          <UnifiedFailures accountId={account} />
+          <SessionsTable accountId={account} />
         </TabsContent>
 
         <TabsContent value="tools" className="space-y-4">

@@ -9,7 +9,8 @@ import { newMemoryDb } from "../db";
 import { createAccountCatalog } from "../lib/accounts/catalog";
 import { createAccountSwitchLog } from "../lib/accounts/switch-log";
 import { backfillAccountsFromJson, bootstrapActiveSwitch } from "../lib/accounts/backfill";
-import { captureActiveAccountUsage } from "../lib/accounts/usage";
+import { captureActiveAccountUsage, captureUsageSnapshot } from "../lib/accounts/usage";
+import type { UsageLimits } from "@helios/core";
 import { nowIso, UsageLimitsSchema } from "@helios/core";
 import type { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
@@ -622,5 +623,128 @@ describe("GET /usage-limits", () => {
     setActive("snap2");
     expect(await captureActiveAccountUsage(db)).toBe(true);
     expect(snapshotCount("snap2")).toBe(1);
+  });
+});
+
+// ---- Phase 4: batch attribution + usage-history + timeline endpoints ----
+
+describe("batch accountsAtTimes (Phase 4)", () => {
+  test("resolves each timestamp's account in one call, matching per-call accountAtTime", () => {
+    // Seed three switches across known instants.
+    const log = createAccountSwitchLog(db);
+    // Bypass appendSwitch so we control switched_at precisely.
+    db.exec("INSERT INTO account_switches (switched_at, account_id, previous_account_id) VALUES " +
+      "('2026-05-01T00:00:00.000Z', 'a1', NULL)," +
+      "('2026-05-02T00:00:00.000Z', 'a2', 'a1')," +
+      "('2026-05-03T00:00:00.000Z', 'a3', 'a2')");
+
+    const beforeAny = "2026-04-30T12:00:00.000Z";
+    const afterFirst = "2026-05-01T12:00:00.000Z";
+    const afterSecond = "2026-05-02T12:00:00.000Z";
+    const afterThird = "2026-05-03T12:00:00.000Z";
+    const afterAll = "2026-05-04T00:00:00.000Z";
+    const inputs = [beforeAny, afterFirst, afterSecond, afterThird, afterAll];
+    const batch = log.accountsAtTimes({ timestampIsos: inputs });
+    expect(batch.get(beforeAny)).toBeNull();
+    expect(batch.get(afterFirst)).toBe("a1");
+    expect(batch.get(afterSecond)).toBe("a2");
+    expect(batch.get(afterThird)).toBe("a3");
+    expect(batch.get(afterAll)).toBe("a3");
+
+    // Sanity: each entry agrees with the existing single-lookup helper.
+    for (const ts of inputs) {
+      expect(batch.get(ts)).toBe(log.accountAtTime(ts));
+    }
+  });
+
+  test("returns an empty Map for empty input without touching the DB", () => {
+    const log = createAccountSwitchLog(db);
+    expect(log.accountsAtTimes({ timestampIsos: [] }).size).toBe(0);
+  });
+});
+
+describe("GET /accounts/usage-history (Phase 4)", () => {
+  // Minimal UsageLimits fixture used to populate the snapshot rows under test.
+  function buildResult(plan: string | null, sessionPct: number | null): UsageLimits {
+    return {
+      available: true,
+      plan,
+      session: sessionPct === null ? null : { used_pct: sessionPct, resets_at: null },
+      weekly: [
+        { name: "7-day", used_pct: 20, reset_at: null, message: null },
+        { name: "Sonnet (7-day)", used_pct: 5, reset_at: null, message: null },
+      ],
+      extra_usage: null,
+      fetched_at: nowIso(),
+      status: "ok",
+      notice: null,
+      stale: false,
+    };
+  }
+
+  test("returns the per-account time series with weekly fanned out by window name", async () => {
+    seedAccounts({ a1: { identifier: "a", username: "a@example.com", description: "", lastUsed: null } });
+    captureUsageSnapshot({ db, accountId: "a1", result: buildResult("Max (5x)", 10) });
+    captureUsageSnapshot({ db, accountId: "a1", result: buildResult("Max (5x)", 20) });
+
+    const res = await get("/usage-history?account_id=a1");
+    expect(res.status).toBe(200);
+    const body = await res.json() as {
+      account_id: string;
+      points: Array<{ ts: string; session_used_pct: number | null; weekly: Record<string, number | null> }>;
+    };
+    expect(body.account_id).toBe("a1");
+    expect(body.points).toHaveLength(2);
+    expect(body.points[0]!.session_used_pct).toBe(10);
+    expect(body.points[1]!.session_used_pct).toBe(20);
+    expect(body.points[0]!.weekly["7-day"]).toBe(20);
+    expect(body.points[0]!.weekly["Sonnet (7-day)"]).toBe(5);
+  });
+
+  test("defaults to the currently-active account when account_id is omitted", async () => {
+    seedAccounts({ live: { identifier: "live", username: "live@example.com", description: "", lastUsed: null } });
+    setActive("live");
+    captureUsageSnapshot({ db, accountId: "live", result: buildResult(null, 42) });
+
+    const res = await get("/usage-history");
+    const body = await res.json() as { account_id: string; points: Array<{ session_used_pct: number | null }> };
+    expect(body.account_id).toBe("live");
+    expect(body.points[0]?.session_used_pct).toBe(42);
+  });
+
+  test("404 when no account is specified and no active pointer exists", async () => {
+    const res = await get("/usage-history");
+    expect(res.status).toBe(404);
+  });
+});
+
+describe("GET /accounts/timeline (Phase 4)", () => {
+  beforeEach(() => {
+    db.exec("INSERT INTO account_switches (switched_at, account_id, previous_account_id) VALUES " +
+      "('2026-05-01T00:00:00.000Z', 'a1', NULL)," +
+      "('2026-05-02T00:00:00.000Z', 'a2', 'a1')," +
+      "('2026-05-03T00:00:00.000Z', 'a3', 'a2')");
+  });
+
+  test("returns all transitions when no window is specified, active_at_from null", async () => {
+    const res = await get("/timeline");
+    const body = await res.json() as {
+      active_at_from: string | null;
+      transitions: Array<{ switched_at: string; account_id: string; previous_account_id: string | null }>;
+    };
+    expect(body.active_at_from).toBeNull();
+    expect(body.transitions.map((t) => t.account_id)).toEqual(["a1", "a2", "a3"]);
+  });
+
+  test("filters transitions to the [from, to] window and reports the account active at `from`", async () => {
+    const res = await get("/timeline?from=2026-05-02T06:00:00.000Z&to=2026-05-03T06:00:00.000Z");
+    const body = await res.json() as {
+      active_at_from: string | null;
+      transitions: Array<{ account_id: string }>;
+    };
+    // `from` is between switches #2 and #3, so the account active at `from` is a2.
+    expect(body.active_at_from).toBe("a2");
+    // Only switch #3 falls inside the window.
+    expect(body.transitions.map((t) => t.account_id)).toEqual(["a3"]);
   });
 });

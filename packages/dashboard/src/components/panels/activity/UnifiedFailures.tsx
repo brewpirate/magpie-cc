@@ -7,11 +7,25 @@ import { useSessions } from '@/hooks/useQueries'
 import type { Session } from '@/lib/api'
 import { relTime, shortCwd, shortId } from '@/lib/format'
 
+/** Props for {@link UnifiedFailures}. `accountId` (issue #306, Phase 4)
+ *  threads the page-level account facet so the failure list narrows in
+ *  step with the rest of the activity page. */
+export interface UnifiedFailuresProps {
+  accountId?: string
+}
+
 /**
  * Lists the 10 most recent sessions that had errors, linking to session detail.
  */
-export function UnifiedFailures(): React.ReactElement {
-  const { data, isLoading } = useSessions({ has_errors: 'true', limit: '10' })
+export function UnifiedFailures({
+  accountId,
+}: UnifiedFailuresProps = {}): React.ReactElement {
+  const failuresParams: Record<string, string> = {
+    has_errors: 'true',
+    limit: '10',
+  }
+  if (accountId !== undefined) failuresParams.account_id = accountId
+  const { data, isLoading } = useSessions(failuresParams)
   const sessions = data?.sessions ?? []
 
   if (isLoading) return <SkeletonCard />

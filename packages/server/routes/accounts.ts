@@ -2,11 +2,13 @@ import { join } from 'node:path'
 import {
   type AccountRow,
   AccountsResponseSchema,
+  AccountTimelineResponseSchema,
   ClaudeAccountSchema,
   CurrentIdentitySchema,
   ErrorSchema,
   errorMessage,
   nowIso,
+  UsageHistoryResponseSchema,
   UsageLimitsSchema,
 } from '@helios/core'
 import { chmodFile, exists, readFile, unlink, writeFile } from '@helios/core/fs'
@@ -23,6 +25,7 @@ import {
 } from '../lib/accounts/switch-log'
 import {
   formatRateLimitTier,
+  loadUsageHistory,
   readActiveUsageContext,
   resolveUsageLimits,
   unavailableUsageResult,
@@ -306,6 +309,65 @@ const getVersion = createRoute({
     200: {
       content: {
         'application/json': { schema: z.object({ version: z.number() }) },
+      },
+      description: 'OK',
+    },
+  },
+})
+
+/**
+ * GET /usage-history — per-account time series read out of
+ * `account_usage_snapshots` (issue #306, Phase 4) for the dashboard
+ * UsageHistoryCard. `account_id` defaults to whichever account is currently
+ * active; `from`/`to` are optional ISO bounds (omit both for the full series).
+ */
+const getUsageHistory = createRoute({
+  method: 'get',
+  path: '/usage-history',
+  tags: ['Accounts'],
+  summary: 'Time series of session/weekly usage % from account_usage_snapshots',
+  request: {
+    query: z.object({
+      account_id: z.string().optional(),
+      from: z.iso.datetime().optional(),
+      to: z.iso.datetime().optional(),
+    }),
+  },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: UsageHistoryResponseSchema },
+      },
+      description: 'OK',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'No account specified and no active account',
+    },
+  },
+})
+
+/**
+ * GET /timeline — account switches inside a `[from, to]` window plus the
+ * account active at `from`, so the session-detail credential-timeline strip
+ * (issue #306, Phase 4) can render the leading segment without a separate
+ * lookup. Both bounds are optional (omit both for the full log).
+ */
+const getAccountTimeline = createRoute({
+  method: 'get',
+  path: '/timeline',
+  tags: ['Accounts'],
+  summary: 'Account-switch timeline inside a window (Phase 4 credential strip)',
+  request: {
+    query: z.object({
+      from: z.iso.datetime().optional(),
+      to: z.iso.datetime().optional(),
+    }),
+  },
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: AccountTimelineResponseSchema },
       },
       description: 'OK',
     },
@@ -634,6 +696,54 @@ export function accountsRouter(db: SqliteAdapter): OpenAPIHono {
     // via the mutation's own query invalidation, which suffices now that the
     // claude-switch CLI is sunset and external catalog edits are rare.
     return context.json({ version: switchLog.latestVersion() }, 200)
+  })
+
+  app.openapi(getUsageHistory, async (context) => {
+    const query = context.req.valid('query')
+    // Default the account to whichever is currently active so the dashboard
+    // chart "just works" without having to pass an id from the client.
+    let accountId = query.account_id ?? null
+    if (!accountId) {
+      const activePath = join(switchDir(), 'active')
+      accountId = (await exists(activePath))
+        ? (await readFile(activePath)).trim() || null
+        : null
+    }
+    if (!accountId) {
+      return context.json(
+        { error: 'no account specified and no active account on disk' },
+        404,
+      )
+    }
+    const points = loadUsageHistory({
+      db,
+      accountId,
+      fromIso: query.from ?? null,
+      toIso: query.to ?? null,
+    })
+    return context.json({ account_id: accountId, points }, 200)
+  })
+
+  app.openapi(getAccountTimeline, (context) => {
+    const query = context.req.valid('query')
+    const fromIso = query.from ?? null
+    const toIso = query.to ?? null
+    const rows = switchLog.switchesInWindow({ fromIso, toIso })
+    // `active_at_from` lets the strip render its leading segment without a
+    // separate round-trip; null means no switch happened before `from` (or
+    // `from` was omitted entirely).
+    const activeAtFrom = fromIso ? switchLog.accountAtTime(fromIso) : null
+    return context.json(
+      {
+        active_at_from: activeAtFrom,
+        transitions: rows.map((row) => ({
+          switched_at: row.switched_at,
+          account_id: row.account_id,
+          previous_account_id: row.previous_account_id,
+        })),
+      },
+      200,
+    )
   })
 
   return app

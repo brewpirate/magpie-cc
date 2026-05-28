@@ -88,6 +88,48 @@ const isoMinutesAgo = (m: number) =>
 const isoDaysAgo = (d: number) =>
   new Date(Date.now() - d * 86_400_000).toISOString();
 
+describe("tokens API — account_id facet (issue #306, Phase 4)", () => {
+  test("daily timeline restricts to the picked account's sessions", async () => {
+    const db = newMemoryDb();
+    // Two account switches well before the seeded sessions so the
+    // correlated-subquery attribution resolves cleanly.
+    db.prepare(
+      "INSERT INTO account_switches (switched_at, account_id, previous_account_id) VALUES " +
+        "('2026-05-01T00:00:00.000Z', 'acct-a', NULL)," +
+        "('2026-05-15T00:00:00.000Z', 'acct-b', 'acct-a')",
+    ).run();
+    // Two sessions on the same day so each clearly attributes to a
+    // different account, with distinct input-token totals so the filter's
+    // effect is visible at the aggregate level.
+    seedSession(db, {
+      session_id: "owned-by-a",
+      started_at: "2026-05-10T12:00:00.000Z",
+      input: 1000,
+    });
+    seedSession(db, {
+      session_id: "owned-by-b",
+      started_at: "2026-05-20T12:00:00.000Z",
+      input: 333,
+    });
+    const app = tokensRouter(db);
+    // 30d window won't reach back to 2026-05; use explicit from/to so the
+    // test pins to the seeded sessions regardless of current wall-clock.
+    const from = "2026-05-01T00:00:00.000Z";
+    const to = "2026-05-31T00:00:00.000Z";
+    const url = (accountSegment: string): string =>
+      `/tokens/timeline?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}${accountSegment}`;
+    const allRes = await app.fetch(makeRequest(url("")));
+    const all = (await allRes.json()) as { points: Array<{ input: number }> };
+    expect(all.points.reduce((sum, point) => sum + point.input, 0)).toBe(1333);
+    const onlyARes = await app.fetch(makeRequest(url("&account_id=acct-a")));
+    const onlyA = (await onlyARes.json()) as { points: Array<{ input: number }> };
+    expect(onlyA.points.reduce((sum, point) => sum + point.input, 0)).toBe(1000);
+    const onlyBRes = await app.fetch(makeRequest(url("&account_id=acct-b")));
+    const onlyB = (await onlyBRes.json()) as { points: Array<{ input: number }> };
+    expect(onlyB.points.reduce((sum, point) => sum + point.input, 0)).toBe(333);
+  });
+});
+
 describe("tokens API — /timeline", () => {
   test("auto-bucket: 24h → hour", async () => {
     const db = newMemoryDb();

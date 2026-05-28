@@ -524,6 +524,29 @@ export const useUsageLimits = hookFor({
   refetchInterval: 300_000,
 })
 
+/**
+ * Per-account usage time series for the UsageHistoryCard (issue #306,
+ * Phase 4). The chart only re-fetches every 5 minutes because the underlying
+ * snapshots accrue at that cadence from the server capture loop.
+ */
+export const useUsageHistory = hookFor({
+  queryKey: 'usageHistory',
+  queryFn: api.usageHistory,
+  staleTime: 60_000,
+  refetchInterval: 300_000,
+})
+
+/**
+ * Account-switch timeline for a `[from, to]` window. Used by the session-
+ * detail credential-timeline strip; staleTime is generous because switches
+ * happen rarely once a session is in flight.
+ */
+export const useAccountTimeline = hookFor({
+  queryKey: 'accountTimeline',
+  queryFn: api.accountTimeline,
+  staleTime: 60_000,
+})
+
 export const useProjects = hookFor({
   queryKey: 'projects',
   queryFn: api.projects,

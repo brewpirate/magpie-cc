@@ -5,8 +5,6 @@ export {
   SignalLabelJudgmentSchema,
 } from '@helios/core'
 
-import { z } from 'zod'
-
 /**
  * Re-exported from `@helios/core` so dashboard components import the range
  * vocabulary from the schema hub alongside the rest of their types. The
@@ -192,20 +190,16 @@ export {
   ImportAccountBodySchema,
 } from '@helios/core'
 
-export const WindowQuerySchema = z.union([
-  z.object({ range: z.enum(['today', '24h', '7d', '30d']) }),
-  z.object({ from: z.string(), to: z.string() }),
-])
-export type WindowQuery = z.infer<typeof WindowQuerySchema>
-
-export const TokensQuerySchema = z.union([
-  z.object({
-    range: z.enum(['today', '24h', '7d', '30d']),
-    cwd: z.string().optional(),
-  }),
-  z.object({ from: z.string(), to: z.string(), cwd: z.string().optional() }),
-])
-export type TokensQuery = z.infer<typeof TokensQuerySchema>
+// WindowQuerySchema + TokensQuerySchema canonical home is
+// `@helios/core/schemas/tokens` per `feedback_schemas_live_in_core` — both
+// re-exported here so existing dashboard imports stay unbroken while the
+// schema lives in exactly one place.
+export {
+  type TokensQuery,
+  TokensQuerySchema,
+  type WindowQuery,
+  WindowQuerySchema,
+} from '@helios/core'
 
 export type {
   TokensByModelResponse,

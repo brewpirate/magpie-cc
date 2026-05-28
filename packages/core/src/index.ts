@@ -296,18 +296,26 @@ export {
 // Schemas — accounts
 export type {
   AccountsResponse,
+  AccountTimelineEntry,
+  AccountTimelineResponse,
   ClaudeAccount,
   CurrentIdentity,
   ImportAccountBody,
+  UsageHistoryPoint,
+  UsageHistoryResponse,
   UsageLimitItem,
   UsageLimits,
   UsageStatus,
 } from './schemas/accounts'
 export {
   AccountsResponseSchema,
+  AccountTimelineEntrySchema,
+  AccountTimelineResponseSchema,
   ClaudeAccountSchema,
   CurrentIdentitySchema,
   ImportAccountBodySchema,
+  UsageHistoryPointSchema,
+  UsageHistoryResponseSchema,
   UsageLimitItemSchema,
   UsageLimitsSchema,
   UsageStatusSchema,
@@ -375,10 +383,12 @@ export type {
   TokensSessionRow,
   TokensSessionsResponse,
   TokensSort,
+  TokensQuery,
   TokensSummaryResponse,
   TokensTimelinePoint,
   TokensTimelineResponse,
   TokensToolValueRow,
+  WindowQuery,
 } from './schemas/tokens'
 export {
   TokensByModelQueryRowSchema,
@@ -394,6 +404,7 @@ export {
   TokensPeakBurnRowSchema,
   TokensPromptDistributionResponseSchema,
   TokensPromptLengthRowSchema,
+  TokensQuerySchema,
   TokensSessionRowSchema,
   TokensSessionsResponseSchema,
   TokensSortSchema,
@@ -401,6 +412,7 @@ export {
   TokensTimelinePointSchema,
   TokensTimelineResponseSchema,
   TokensToolValueRowSchema,
+  WindowQuerySchema,
 } from './schemas/tokens'
 
 // Utils

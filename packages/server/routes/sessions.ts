@@ -111,6 +111,10 @@ const getSessions = createRoute({
         .enum(['recent', 'duration_desc', 'tokens_desc'])
         .optional()
         .default('recent'),
+      // Account-facet filter (issue #306, Phase 4). Omit to see all
+      // sessions; pass the id to restrict to sessions started while that
+      // account was active.
+      account_id: z.string().optional(),
     }),
   },
   responses: {
@@ -882,7 +886,7 @@ export function sessionsRouter(
   const app = new OpenAPIHono()
 
   app.openapi(getSessions, (context) => {
-    const { has_errors, tag, ...rest } = context.req.valid('query')
+    const { has_errors, tag, account_id, ...rest } = context.req.valid('query')
     const hasErrors = has_errors === 'true'
     const tagSlugs = tag
       ? tag
@@ -900,7 +904,13 @@ export function sessionsRouter(
     let limit: number
     let sessions: z.infer<typeof SessionSchema>[]
     try {
-      const sessionsPage = listSessions({ db, ...rest, hasErrors, tagSlugs })
+      const sessionsPage = listSessions({
+        db,
+        ...rest,
+        hasErrors,
+        tagSlugs,
+        accountId: account_id,
+      })
       total = sessionsPage.total
       page = sessionsPage.page
       limit = sessionsPage.limit
