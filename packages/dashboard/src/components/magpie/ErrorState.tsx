@@ -1,6 +1,18 @@
 import { AlertCircle, RotateCw } from 'lucide-react'
 import type React from 'react'
 
+/** Pixel size for the leading `AlertCircle` icon. The lucide
+ *  `size` prop accepts a number that becomes both width and height
+ *  in pixels — extracted from the inline literal so the magic-
+ *  numbers rule (`naming-and-style.md`) stays honest. Matches the
+ *  size the legacy `<PanelError/>` used so the visual is identical. */
+const ALERT_ICON_SIZE_PX = 14
+
+/** Pixel size for the trailing retry `RotateCw` button. Slightly
+ *  smaller than {@link ALERT_ICON_SIZE_PX} so the button reads as
+ *  an action affordance, not a parallel alert. */
+const RETRY_ICON_SIZE_PX = 12
+
 /**
  * Props for {@link ErrorState}. `label`, if supplied, prefixes the
  * banner text with `"<label>: "` so the operator can tell which panel
@@ -55,9 +67,9 @@ export function ErrorState({
 
   return (
     <div className="flex items-start gap-2 rounded-lg border border-status-red/30 bg-status-red/10 p-3 text-status-red text-xs">
-      <AlertCircle size={14} className="mt-0.5 shrink-0" />
+      <AlertCircle size={ALERT_ICON_SIZE_PX} className="mt-0.5 shrink-0" />
       <div className="flex-1 break-all font-mono">
-        {label ? `${label}: ` : ''}
+        {label !== undefined ? `${label}: ` : ''}
         {message}
       </div>
       {onRetry !== undefined && (
@@ -68,7 +80,7 @@ export function ErrorState({
           title="Retry"
           aria-label="Retry"
         >
-          <RotateCw size={12} />
+          <RotateCw size={RETRY_ICON_SIZE_PX} />
         </button>
       )}
     </div>
