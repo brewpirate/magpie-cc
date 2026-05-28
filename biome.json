@@ -105,6 +105,7 @@
         "packages/server/scripts/**",
         "packages/dashboard/scripts/**",
         "packages/dashboard/playwright.config.ts",
+        "packages/dashboard/src/lib/env.ts",
         "packages/core/src/logger/**"
       ],
       "linter": {

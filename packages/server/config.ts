@@ -69,6 +69,7 @@ const EnvSchema = z.object({
   EDITOR: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
   CLAUDE_CODE_MAX_RETRIES: z.coerce.number().int().positive().optional(),
+  CC_USAGE_CACHE_TTL_MS: z.coerce.number().int().nonnegative().optional(),
 })
 
 const startupParse = EnvSchema.safeParse(process.env)
@@ -136,6 +137,15 @@ export const config = {
   /** Dispatcher concurrency cap (`CC_MAX_CONCURRENT`, default 3). */
   get maxConcurrent(): number {
     return envInt('CC_MAX_CONCURRENT', 3)
+  },
+  /**
+   * How long a successful usage-limits result is served from cache before the
+   * server calls Anthropic's (itself rate-limited) usage endpoint again
+   * (`CC_USAGE_CACHE_TTL_MS`, default 60000 ms). Set to 0 in tests to disable
+   * caching and exercise the upstream-call paths directly.
+   */
+  get usageCacheTtlMs(): number {
+    return envInt('CC_USAGE_CACHE_TTL_MS', 60_000)
   },
   /** Retention window for OTEL events in days (`CC_RETENTION_OTEL_DAYS`, default 0 = keep forever). */
   get retentionOtelDays(): number {
