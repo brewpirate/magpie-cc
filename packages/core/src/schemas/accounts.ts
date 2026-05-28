@@ -103,3 +103,48 @@ export const ImportAccountBodySchema = z.object({
   credentials: z.string(),
 })
 export type ImportAccountBody = z.infer<typeof ImportAccountBodySchema>
+
+/**
+ * One point in the per-account usage time series (issue #306, Phase 4). One
+ * row of `account_usage_snapshots` reshaped for the dashboard chart: the
+ * session window's % and a flat map of weekly-window name → %. Captured at
+ * `ts` (the snapshot's `captured_at`).
+ */
+export const UsageHistoryPointSchema = z.object({
+  ts: z.iso.datetime(),
+  session_used_pct: z.number().int().nullable(),
+  weekly: z.record(z.string(), z.number().nullable()),
+})
+export type UsageHistoryPoint = z.infer<typeof UsageHistoryPointSchema>
+
+/** Response of `/api/accounts/usage-history` — time series for one account. */
+export const UsageHistoryResponseSchema = z.object({
+  account_id: z.string(),
+  points: z.array(UsageHistoryPointSchema),
+})
+export type UsageHistoryResponse = z.infer<typeof UsageHistoryResponseSchema>
+
+/**
+ * One entry in the account-switch timeline returned by
+ * `/api/accounts/timeline` (issue #306, Phase 4) — a single switch row,
+ * surfaced for the session-detail credential-timeline strip.
+ */
+export const AccountTimelineEntrySchema = z.object({
+  switched_at: z.iso.datetime(),
+  account_id: z.string(),
+  previous_account_id: z.string().nullable(),
+})
+export type AccountTimelineEntry = z.infer<typeof AccountTimelineEntrySchema>
+
+/**
+ * Response of `/api/accounts/timeline` — switches inside the `[from, to]`
+ * window, plus the account that was already active at `from` (so the consumer
+ * can render the leading segment of the strip without a separate lookup).
+ */
+export const AccountTimelineResponseSchema = z.object({
+  active_at_from: z.string().nullable(),
+  transitions: z.array(AccountTimelineEntrySchema),
+})
+export type AccountTimelineResponse = z.infer<
+  typeof AccountTimelineResponseSchema
+>
