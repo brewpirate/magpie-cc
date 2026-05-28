@@ -13,12 +13,17 @@ import { useCompactionCliff, usePressure } from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
 import type { StandardRange, ApiErrorRow } from '@/lib/schemas'
 
+/** Local alias for the shared {@link StandardRange} preset union; lets this panel refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
 type Range = StandardRange
 
+/** Milliseconds in a minute — named so {@link relativeTime}'s bucket thresholds read as durations rather than raw magic numbers. */
 const MS_IN_MINUTE = 60_000
+/** Milliseconds in an hour — see {@link MS_IN_MINUTE}. */
 const MS_IN_HOUR = 3_600_000
+/** Milliseconds in a day — see {@link MS_IN_MINUTE}. */
 const MS_IN_DAY = 86_400_000
 
+/** Renders how long ago an error occurred as a coarse "Xm/Xh/Xd ago" string for the error feed's primary line, so recency reads instantly without parsing a full timestamp. */
 function relativeTime(iso: string): string {
   const delta = Date.now() - new Date(iso).getTime()
   if (delta < MS_IN_MINUTE) return 'just now'
@@ -27,6 +32,7 @@ function relativeTime(iso: string): string {
   return `${Math.floor(delta / MS_IN_DAY)}d ago`
 }
 
+/** Formats an error's absolute timestamp as a compact local "MMM DD HH:mm" (24-hour) line shown under the relative time, so an operator can pin down exactly when an error happened, not just "2h ago". */
 function formatClock(iso: string): string {
   const date = new Date(iso)
   return date.toLocaleString(undefined, {
@@ -38,12 +44,14 @@ function formatClock(iso: string): string {
   })
 }
 
+/** Picks the most useful display label for an error row, falling back when the message is empty and stripping the `claude_code.` event-name prefix so the feed shows the meaningful part. */
 function cleanLabel(value: string | null, fallback: string): string {
   const raw = (value ?? fallback).trim()
   if (raw.length === 0) return fallback
   return raw.replace(/^claude_code\./, '')
 }
 
+/** Plain-English gloss for each HTTP status the API emits, shown beside the code in the error feed so an operator doesn't have to recall what e.g. 529 means. */
 const STATUS_MEANING: Record<string, string> = {
   '400': 'bad request',
   '401': 'unauthorized',
@@ -59,11 +67,13 @@ const STATUS_MEANING: Record<string, string> = {
   '529': 'overloaded',
 }
 
+/** Trims the noisy `claude-` prefix and trailing date stamp off a model id so the error feed shows a compact, human-readable model name. */
 function shortModel(model: string | null): string | null {
   if (!model) return null
   return model.replace(/^claude-/, '').replace(/-\d{8}$/, '')
 }
 
+/** Picks the badge color classes for an HTTP status code so error severity reads visually — 5xx red, 429/4xx amber, everything else neutral — letting an operator triage the error feed by color rather than reading every code. */
 function statusTone(status: string | null): string {
   if (!status) return 'border-border bg-muted/40 text-muted-foreground'
   const code = parseInt(status, 10)
@@ -79,6 +89,7 @@ function statusTone(status: string | null): string {
   return 'border-border bg-muted/40 text-muted-foreground'
 }
 
+/** Renders one API-error event in the pressure panel's error feed: timestamp, cleaned message, model/tool/session context, and an HTTP-status badge toned by {@link statusTone}, so an operator can scan recent failures and tell rate-limits from server errors at a glance. */
 function ApiErrorRowView({
   row,
   zebra,
@@ -167,14 +178,17 @@ function ApiErrorRowView({
   )
 }
 
+/** Severity level for a stat tile, driving its color; kept abstract (not raw color names) so callers express "this is alarming" and {@link TONE_CLASS} owns the actual color choice. */
 type Tone = 'neutral' | 'warn' | 'alert'
 
+/** Maps each {@link Tone} to its text-color token, so a stat's severity (neutral/warn/alert) renders as a consistent color across every {@link StatTile}. */
 const TONE_CLASS: Record<Tone, string> = {
   neutral: 'text-foreground',
   warn: 'text-status-amber',
   alert: 'text-status-red',
 }
 
+/** A single headline stat in the pressure panel's KPI row — a large number with a label and optional hint, toned by {@link TONE_CLASS} so an at-risk figure (queue depth, backpressure) jumps out red/amber. */
 function StatTile({
   label,
   value,

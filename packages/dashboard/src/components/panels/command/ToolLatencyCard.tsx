@@ -9,8 +9,14 @@ import { fmtDuration, shortenToolName } from '@/lib/format'
 import type { StandardRange, ToolLatency } from '@/lib/schemas'
 import { errorRateTone, latencyTone } from '@/lib/tone'
 
+/** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
+// Local alias for the shared range-preset union, keeping the card's prop type
+// short while staying anchored to the core vocabulary.
 type Range = StandardRange
 
+/** The set of latency-row fields a user can sort the table by; constraining the sort key to these names keeps click-to-sort wired only to columns that actually exist on the row. */
+// The columns the latency table can be sorted by; each maps to a field on the
+// per-tool latency row the user can click to reorder the table.
 type SortKey =
   | 'tool_name'
   | 'p50_ms'
@@ -18,12 +24,21 @@ type SortKey =
   | 'max_ms'
   | 'error_rate'
   | 'call_count'
+/** Which way the latency table's active column is ordered; clicking the active header flips between these two. */
+// Sort direction for the latency table; ascending or descending on the active column.
 type SortDirection = 'asc' | 'desc'
 
+/** Produces both a compact label and the untouched original for a tool name, so the latency table can stay narrow while still exposing the full name on hover. */
+// Splits a raw tool name into a shortened display label plus the full original,
+// so the table can show a compact name while keeping the full string for tooltips.
 function cleanToolName(name: string): { display: string; full: string } {
   return { display: shortenToolName(name), full: name }
 }
 
+/**
+ * Props for {@link SortHeader}: the column it represents plus the current sort
+ * state, so the header can render its active/inactive direction indicator.
+ */
 interface SortHeaderProps {
   label: string
   sortKey: SortKey
@@ -33,6 +48,11 @@ interface SortHeaderProps {
   onClick: (key: SortKey) => void
 }
 
+/**
+ * Clickable table-header cell for the latency table: shows the column label and
+ * a direction chevron when this column is the active sort, and reports clicks
+ * up so the parent can toggle sort key/direction.
+ */
 function SortHeader({
   label,
   sortKey,

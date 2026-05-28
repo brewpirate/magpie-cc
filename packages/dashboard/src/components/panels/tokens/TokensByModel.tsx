@@ -8,6 +8,7 @@ import { useTokensByModel } from '@/hooks/useQueries'
 import type { TokensByModelRow, TokensQuery } from '@/lib/api'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
 
+/** Maps a model-name pattern to a fixed brand color so the same model family always reads as the same color across renders and panels (opus = primary, sonnet = green, etc.); checked in order, first match wins. */
 const MODEL_COLOR_HINT: Array<{ match: RegExp; color: string }> = [
   { match: /opus/i, color: 'var(--primary)' },
   { match: /sonnet/i, color: 'var(--color-status-green)' },
@@ -15,6 +16,7 @@ const MODEL_COLOR_HINT: Array<{ match: RegExp; color: string }> = [
   { match: /unknown|null/i, color: 'var(--muted-foreground)' },
 ]
 
+/** Colors handed out round-robin to models that don't match a known family in {@link MODEL_COLOR_HINT}, so every slice stays visually distinct. */
 const FALLBACK_PALETTE = [
   'var(--accent)',
   'var(--color-status-cyan)',
@@ -22,12 +24,14 @@ const FALLBACK_PALETTE = [
   'var(--secondary)',
 ]
 
+/** Picks the pie-slice color for a model: a stable family color from {@link MODEL_COLOR_HINT} when the name matches a known family (opus/sonnet/haiku), otherwise a rotating {@link FALLBACK_PALETTE} entry so unrecognised models still get distinct colors. */
 function modelColor(name: string, fallbackIndex: number): string {
   const hint = MODEL_COLOR_HINT.find((candidate) => candidate.match.test(name))
   if (hint) return hint.color
   return FALLBACK_PALETTE[fallbackIndex % FALLBACK_PALETTE.length]
 }
 
+/** Normalises a model's spend to dollars per million effective tokens, the unit that lets you compare model efficiency regardless of how much each was used. */
 function fmtCostPerMtok(
   costUsd: number | null,
   effectiveTokens: number,
@@ -37,11 +41,13 @@ function fmtCostPerMtok(
   return `$${micro.toFixed(2)}/Mtok`
 }
 
+/** Renders a model's output-token share as a "% out" label for the tooltip; high density means the model spent its budget generating rather than re-reading context. */
 function fmtOutputDensity(density: number | null): string {
   if (density == null) return '—'
   return `${Math.round(density * 100)}% out`
 }
 
+/** Hover card for a slice of the per-model token pie: surfaces that model's tokens, cost, cost-per-Mtok and output density so an operator can compare which models are carrying the spend. */
 function PieTooltip({
   active,
   payload,

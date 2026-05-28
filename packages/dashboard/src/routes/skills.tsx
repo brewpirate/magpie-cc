@@ -10,6 +10,11 @@ export const Route = createFileRoute('/skills')({
   component: SkillsPage,
 })
 
+/**
+ * Renders the /skills screen: skill cost and context-health summaries up top,
+ * with collapsible sections for the MCP server inventory and the skills
+ * registry below.
+ */
 function SkillsPage(): React.ReactElement {
   return (
     <div className="space-y-6">

@@ -5,37 +5,50 @@ import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useProductivity } from '@/hooks/useQueries'
 import type { StandardRange, ProductivityDailyRow } from '@/lib/schemas'
 
+/** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
 type Range = StandardRange
 
+/** The exact OTEL metric names this card visualises; constraining to this union keeps the label/tone/stroke lookup tables exhaustive and tied to the real emitted metrics. */
 type MetricKey =
   | 'claude_code.commit.count'
   | 'claude_code.pull_request.count'
   | 'claude_code.lines_of_code.count'
 
+/** Short human label shown above each metric's sparkline, translating the verbose OTEL metric name into a word an operator reads at a glance. */
 const METRIC_LABEL: Record<MetricKey, string> = {
   'claude_code.commit.count': 'Commits',
   'claude_code.pull_request.count': 'PRs',
   'claude_code.lines_of_code.count': 'Lines',
 }
 
+/** Headline-number text color per metric; paired with {@link SPARKLINE_STROKE} so each metric has one consistent color identity in the card. */
 const METRIC_TONE: Record<MetricKey, string> = {
   'claude_code.commit.count': 'text-status-green',
   'claude_code.pull_request.count': 'text-primary',
   'claude_code.lines_of_code.count': 'text-foreground',
 }
 
+/** Sparkline line color per metric, kept in sync with {@link METRIC_TONE} so a metric's trend line reads as the same color as its headline number. */
+// CSS custom-property stroke color per metric, so each metric's sparkline
+// matches its headline label tone.
 const SPARKLINE_STROKE: Record<MetricKey, string> = {
   'claude_code.commit.count': 'var(--color-status-green)',
   'claude_code.pull_request.count': 'var(--primary)',
   'claude_code.lines_of_code.count': 'var(--muted-foreground)',
 }
 
+/** Fixes the vertical order the three metrics render in, so the card's layout doesn't reshuffle based on whatever order the server happens to return rows. */
+// Fixed top-to-bottom display order for the metrics in the card, so the layout
+// stays stable regardless of the order rows arrive from the server.
 const METRIC_ORDER: MetricKey[] = [
   'claude_code.commit.count',
   'claude_code.pull_request.count',
   'claude_code.lines_of_code.count',
 ]
 
+/** Span in days of each preset window; each metric densifies its sparkline to this many points so the line always fills the selected window even when the server returns sparse days. */
+// Number of days each preset range spans, used to size each metric's sparkline
+// so the series always covers the full selected window.
 const RANGE_DAYS: Record<Range, number> = {
   today: 1,
   '24h': 1,
@@ -43,11 +56,17 @@ const RANGE_DAYS: Record<Range, number> = {
   '30d': 30,
 }
 
+/** Keeps the card's headline numbers from overflowing by collapsing five-figure-plus counts to a "k" form, while leaving smaller values fully spelled out so they stay precise. */
+// Abbreviates large counts to a `k` suffix so headline metric values stay
+// compact in the card; smaller values keep full thousands separators.
 function formatNumber(value: number): string {
   if (value >= 10_000) return `${(value / 1000).toFixed(1)}k`
   return value.toLocaleString()
 }
 
+/** Builds the day-bucket key used to align this card's densified series with the server's buckets; done in local time on purpose so a late-evening data point lands on the right calendar day rather than slipping a day via UTC. */
+// Formats a date as a local-time `YYYY-MM-DD` key so the densified series
+// aligns with the server's day buckets without UTC offset drift from `toISOString`.
 function isoDay(date: Date): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -55,6 +74,11 @@ function isoDay(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
+/**
+ * Builds a continuous per-day series for one metric, filling days with no data
+ * as zero so each sparkline spans the full selected range and trends stay
+ * comparable across metrics rather than collapsing on sparse days.
+ */
 function densifySeries(
   rows: ProductivityDailyRow[],
   metric: MetricKey,

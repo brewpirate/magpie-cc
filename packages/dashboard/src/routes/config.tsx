@@ -38,13 +38,22 @@ export const Route = createFileRoute('/config')({
 
 // ─── Terminal Settings ────────────────────────────────────────────────────────
 
+/** Stage of the TOTP enrolment flow: not started, showing the QR/secret to
+ *  scan, or awaiting code confirmation. Drives which UI {@link TotpSection} shows. */
 type TotpSetupState = 'idle' | 'scanning' | 'confirmed'
 
+/** The freshly generated TOTP secret and its provisioning URI, held only
+ *  during enrolment until the user confirms a code. */
 interface PendingTotp {
   secret: string
   uri: string
 }
 
+/**
+ * Renders the two-factor (TOTP) settings block: enrol with a QR/secret and
+ * code confirmation when disabled, or offer to turn it off when enabled. The
+ * authentication-hardening control on the config page.
+ */
 function TotpSection({
   totpEnabled,
   onToggle,
@@ -222,6 +231,11 @@ function TotpSection({
   )
 }
 
+/**
+ * Renders the terminal-appearance settings (color theme and related options),
+ * persisting the choice locally and syncing it to the server. The "Terminal
+ * Settings" section of the config page.
+ */
 function TerminalSettingsSection(): React.ReactElement {
   const queryClient = useQueryClient()
   const { data: terminalConfig, isLoading } = useTerminalConfig()
@@ -374,13 +388,22 @@ function TerminalSettingsSection(): React.ReactElement {
 
 // ─── Account Management ───────────────────────────────────────────────────────
 
+/** Props for {@link ImportSessionModal}: `onImported` fires after a successful
+ *  import so the parent can refresh its account list. */
 interface ImportModalProps {
   onClose: () => void
   onImported: () => void
 }
 
+/** Allowed characters for an account identifier — restricted to a filesystem-
+ *  and URL-safe set so the id can be used in paths and routes without escaping. */
 const SAFE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/
 
+/**
+ * Modal for importing an existing Claude account into the dashboard by
+ * identifier, validating the id against {@link SAFE_ID_PATTERN} before
+ * submitting. Launched from {@link AccountsSection}.
+ */
 function ImportSessionModal({
   onClose,
   onImported,
@@ -540,6 +563,8 @@ function ImportSessionModal({
   )
 }
 
+/** Props for {@link EditAccountModal}: the account being edited plus a
+ *  `onSaved` callback so the parent can refresh after a successful patch. */
 interface EditAccountModalProps {
   account: {
     id: string
@@ -551,6 +576,11 @@ interface EditAccountModalProps {
   onSaved: () => void
 }
 
+/**
+ * Modal for editing an account's editable fields (username, description) and
+ * persisting them via the patch-account mutation. Launched from
+ * {@link AccountsSection}'s per-row edit action.
+ */
 function EditAccountModal({
   account,
   onClose,
@@ -661,6 +691,12 @@ function EditAccountModal({
   )
 }
 
+/**
+ * Renders the "Accounts" section of the config page: the list of Claude
+ * accounts with switch / edit / delete actions, plus entry points to the
+ * import ({@link ImportSessionModal}) and edit ({@link EditAccountModal})
+ * modals. The hub for managing which account the system acts as.
+ */
 function AccountsSection(): React.ReactElement {
   const { data: accountsData, isLoading } = useAccounts()
   const switchAccount = useSwitchAccount()
@@ -848,6 +884,11 @@ function AccountsSection(): React.ReactElement {
 
 // ─── Logging Settings ─────────────────────────────────────────────────────────
 
+/**
+ * Renders the "Logging" section of the config page: toggles the server's debug
+ * logging level and persists it via the logging-config mutation. The operator
+ * control for turning verbose logs on/off at runtime.
+ */
 function LoggingSettingsSection(): React.ReactElement {
   const queryClient = useQueryClient()
   const { data: loggingConfig, isLoading } = useLoggingConfig()
@@ -959,6 +1000,11 @@ function LoggingSettingsSection(): React.ReactElement {
 
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
+/**
+ * Renders the `/config` screen: the system settings page, stacking the
+ * collapsible Terminal, Logging, and Accounts sections. The top-level
+ * configuration surface for the dashboard.
+ */
 function ConfigPage(): React.ReactElement {
   return (
     <div className="mx-auto max-w-3xl px-6 py-8">

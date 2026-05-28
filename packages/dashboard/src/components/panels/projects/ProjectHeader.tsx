@@ -15,6 +15,7 @@ import { ProjectMasterList } from './ProjectMasterList'
  */
 const ACTIVE_THRESHOLD_MS = 15 * 60 * 1000
 
+/** Metric the embedded master-list picker can order projects by; mirrors the same union in {@link ProjectMasterList}. */
 type SortKey = 'recent' | 'tokens' | 'cost' | 'errors' | 'sessions'
 
 /**

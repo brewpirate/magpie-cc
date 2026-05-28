@@ -6,6 +6,7 @@ import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useProjectModels } from '@/hooks/useQueries'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
 
+/** One slice of the model-usage pie: a model name with its session count, effective token total, and cost for the selected range. */
 interface ModelRow {
   model: string
   session_count: number
@@ -13,6 +14,11 @@ interface ModelRow {
   cost_usd: number
 }
 
+/**
+ * Maps model-family name patterns to stable brand colors so Opus/Sonnet/
+ * Haiku keep the same hue across every chart, rather than getting an
+ * arbitrary palette slot. First matching pattern wins.
+ */
 const MODEL_COLOR_HINT: Array<{ match: RegExp; color: string }> = [
   { match: /opus/i, color: 'var(--primary)' },
   { match: /sonnet/i, color: 'var(--color-status-green)' },
@@ -20,6 +26,7 @@ const MODEL_COLOR_HINT: Array<{ match: RegExp; color: string }> = [
   { match: /unknown|null/i, color: 'var(--muted-foreground)' },
 ]
 
+/** Palette cycled through for models that don't match any {@link MODEL_COLOR_HINT} family, so unknown models still get distinct, stable colors. */
 const FALLBACK_PALETTE = [
   'var(--accent)',
   'var(--color-status-cyan)',
@@ -27,6 +34,11 @@ const FALLBACK_PALETTE = [
   'var(--secondary)',
 ]
 
+/**
+ * Resolves the chart color for a model: a family hint if the name matches
+ * one, otherwise a palette entry chosen by index so adjacent slices stay
+ * visually distinct.
+ */
 function modelColor(name: string, fallbackIndex: number): string {
   const hint = MODEL_COLOR_HINT.find((candidate) => candidate.match.test(name))
   return hint
@@ -34,6 +46,11 @@ function modelColor(name: string, fallbackIndex: number): string {
     : FALLBACK_PALETTE[fallbackIndex % FALLBACK_PALETTE.length]
 }
 
+/**
+ * Custom Recharts hover tooltip for the model-mix pie: shows the hovered
+ * model's color swatch, name, share of the pie, and its token/cost totals.
+ * Returns null when Recharts has no active slice.
+ */
 function PieTooltip({
   active,
   payload,

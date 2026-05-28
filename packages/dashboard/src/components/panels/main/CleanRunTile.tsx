@@ -7,6 +7,7 @@ import { fmtTokens, splitCwd } from '@/lib/format'
 
 /** Penalty weights when computing the clean-run score. */
 const COMPACTION_PENALTY = 3
+/** Weight applied per tool error when scoring a session — lighter than {@link COMPACTION_PENALTY} since a single error is less disruptive than a context reset. */
 const ERROR_PENALTY = 2
 
 /**

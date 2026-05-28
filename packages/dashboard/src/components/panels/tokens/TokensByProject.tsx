@@ -9,6 +9,7 @@ import { useTokensByProject } from '@/hooks/useQueries'
 import type { TokensByProjectRow, TokensQuery } from '@/lib/api'
 import { fmtCost, fmtTokens, projectFolder, splitCwd } from '@/lib/format'
 
+/** The fixed set of slice colors a project can be assigned; {@link hashColor} indexes into this so color assignment is deterministic per project rather than positional. */
 const PROJECT_PALETTE = [
   'var(--primary)',
   'var(--color-status-green)',
@@ -20,6 +21,7 @@ const PROJECT_PALETTE = [
   'var(--color-status-red)',
 ] as const
 
+/** Deterministically maps a project seed to a stable {@link PROJECT_PALETTE} color, so the same project always renders the same slice color across reloads without persisting an assignment. */
 function hashColor(seed: string): string {
   // FNV-1a 32-bit — much better distribution than the previous `* 31` hash,
   // which collided on the specific paths in our project list.
@@ -31,16 +33,19 @@ function hashColor(seed: string): string {
   return PROJECT_PALETTE[hash % PROJECT_PALETTE.length]
 }
 
+/** Reduces a full CWD to just its final path segment before hashing, so two checkouts of the same project folder under different parents still hash to the same color. */
 function colorSeed(cwd: string): string {
   const lastSlash = cwd.lastIndexOf('/')
   return lastSlash === -1 ? cwd : cwd.slice(lastSlash + 1)
 }
 
+/** How many raw tokens each effective token represents — the multiplier the cache buys for a project; null when there's no effective baseline to divide by. */
 function cacheLeverage(raw: number, effective: number): number | null {
   if (effective === 0) return null
   return raw / effective
 }
 
+/** Hover card for a slice of the per-project token pie: names the project from its CWD and surfaces its tokens, cost and cache leverage so an operator can attribute spend to a specific repo/folder. */
 function ProjectPieTooltip({
   active,
   payload,

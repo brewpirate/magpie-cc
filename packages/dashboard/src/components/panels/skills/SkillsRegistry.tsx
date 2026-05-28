@@ -6,9 +6,23 @@ import { useSkills } from '@/hooks/useQueries'
 import type { Skill } from '@/lib/api'
 import { api } from '@/lib/api'
 
+/**
+ * The three autonomy levels a skill can be set to, ordered least-to-most
+ * permissive. Drives the toggle buttons rendered for each skill row.
+ */
 const AUTONOMY_LEVELS = ['ask', 'auto', 'deny'] as const
+/**
+ * Union of the valid autonomy levels, derived from {@link AUTONOMY_LEVELS} so
+ * the type and the rendered buttons can never drift apart.
+ */
 type Autonomy = (typeof AUTONOMY_LEVELS)[number]
 
+/**
+ * One row in the skills registry: shows the skill name + description and the
+ * three autonomy toggle buttons. Owns the per-row `saving` state so a click
+ * persists the new level via the API and disables the buttons until the
+ * request settles, then asks the parent to refetch via `onAutonomyChange`.
+ */
 function SkillRow({
   skill,
   onAutonomyChange,

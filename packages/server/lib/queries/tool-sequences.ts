@@ -42,11 +42,21 @@ export interface ToolSequenceAnalysis {
   thrashingSessions: ThrashingSession[]
 }
 
+/**
+ * One row fed into {@link analyzeToolSequences} — the per-call shape the DB
+ * read produces (ordered by session, then time). Both fields are nullable
+ * because malformed / partial rows are tolerated and skipped during analysis.
+ */
 interface ToolCallRow {
   session_id: string | null
   tool_name: string | null
 }
 
+/**
+ * Tab joins the (from-tool, to-tool) pair into a single Map key. Tab can't
+ * appear in a tool name, so the round-trip split back into the pair is
+ * unambiguous.
+ */
 const TRANSITION_KEY_SEPARATOR = '\t'
 
 /**

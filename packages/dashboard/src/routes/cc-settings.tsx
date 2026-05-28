@@ -61,6 +61,11 @@ export const Route = createFileRoute('/cc-settings')({
 
 // ── Primitive components ──────────────────────────────────────────────────────
 
+/**
+ * Layout primitive for one labelled setting row: a label with a help tooltip
+ * in the left column and the control plus optional help text on the right.
+ * Gives every field on the Claude-settings page a consistent two-column shape.
+ */
 function FieldRow({
   label,
   tooltip,
@@ -93,6 +98,11 @@ function FieldRow({
   )
 }
 
+/**
+ * Accessible on/off switch primitive (ARIA `switch` role) with an optional
+ * trailing label. The reusable boolean control for the settings page's many
+ * toggle fields.
+ */
 function ToggleField({
   checked,
   onChange,
@@ -132,12 +142,19 @@ function ToggleField({
 
 // ── KeyValueEditor ────────────────────────────────────────────────────────────
 
+/** One editable key/value row in {@link KeyValueEditor}; `id` is a stable React
+ *  key so reordering or editing a row doesn't remount its inputs. */
 interface KVEntry {
   id: string
   key: string
   value: string
 }
 
+/**
+ * Expands a `Record<string, string>` into the row array {@link KeyValueEditor}
+ * edits, assigning each row a stable id from its index. Bridges the flat object
+ * the settings store keeps and the ordered, individually-keyed rows the UI needs.
+ */
 function deriveRowsFromValue(value: Record<string, string>): KVEntry[] {
   return Object.entries(value).map(([key, entryValue], rowIndex) => ({
     id: String(rowIndex),
@@ -146,6 +163,11 @@ function deriveRowsFromValue(value: Record<string, string>): KVEntry[] {
   }))
 }
 
+/**
+ * Reusable editor for a string-to-string map (e.g. environment variables):
+ * add / edit / remove rows, emitting the rebuilt object via `onChange`. Used
+ * across the settings page wherever a free-form key/value map is configured.
+ */
 function KeyValueEditor({
   value,
   onChange,
@@ -247,11 +269,18 @@ function KeyValueEditor({
 
 // ── StringListEditor ──────────────────────────────────────────────────────────
 
+/** One editable row in {@link StringListEditor}; `id` is a stable React key so
+ *  editing or reordering a row doesn't remount its input. */
 interface SLEntry {
   id: string
   value: string
 }
 
+/**
+ * Reusable editor for an ordered list of strings (add / edit / remove),
+ * emitting the rebuilt array via `onChange`. Used across the settings page
+ * wherever a free-form string list is configured.
+ */
 function StringListEditor({
   value,
   onChange,
@@ -328,12 +357,19 @@ function StringListEditor({
 
 // ── HookRulesEditor ───────────────────────────────────────────────────────────
 
+/** One editable hook rule in {@link HookRulesEditor}: the `matcher` pattern and
+ *  the `command` to run; `id` is a stable React key across edits. */
 interface HookEntry {
   id: string
   matcher: string
   command: string
 }
 
+/**
+ * Editor for the matcher/command pairs of a single hook type, emitting the
+ * rebuilt rule array via `onChange`. Rendered inside each
+ * {@link HookSubSection} so each Claude Code hook type gets its own rule list.
+ */
 function HookRulesEditor({
   rules,
   onChange,
@@ -455,6 +491,10 @@ function HookRulesEditor({
 
 // ── McpServerEntry ────────────────────────────────────────────────────────────
 
+/**
+ * Collapsible card editing a single MCP server's name and configuration, with
+ * a remove action. One row within {@link McpServersEditor}.
+ */
 function McpServerEntry({
   name,
   server,
@@ -598,6 +638,11 @@ function McpServerEntry({
 
 // ── McpServersEditor ──────────────────────────────────────────────────────────
 
+/**
+ * Editor for the full map of configured MCP servers: lists each as a
+ * {@link McpServerEntry}, supports add / remove, and emits the rebuilt map via
+ * `onChange`. The MCP-servers block of the Claude-settings page.
+ */
 function McpServersEditor({
   value,
   onChange,
@@ -669,6 +714,10 @@ function McpServersEditor({
 
 // ── SshConfigEntry ────────────────────────────────────────────────────────────
 
+/**
+ * Card editing a single SSH host configuration with a remove action. One row
+ * within the SSH-config section of the Claude-settings page.
+ */
 function SshConfigEntry({
   config,
   onChange,
@@ -799,6 +848,8 @@ function SshConfigEntry({
 
 // ── MarketplaceEntry ──────────────────────────────────────────────────────────
 
+/** Shape of one plugin-marketplace source as the UI edits it: a name plus
+ *  either a GitHub `repo` or a local `directory` `path`, keyed by `sourceType`. */
 type MarketplaceConfig = {
   name: string
   sourceType: 'github' | 'directory'
@@ -806,6 +857,11 @@ type MarketplaceConfig = {
   path?: string
 }
 
+/**
+ * Card editing a single plugin-marketplace source (GitHub repo or local
+ * directory) with a remove action. One row within the marketplace section of
+ * the Claude-settings page.
+ */
 function MarketplaceEntry({
   marketplace,
   onChange,
@@ -930,6 +986,12 @@ function MarketplaceEntry({
 
 // ── SectionCard ───────────────────────────────────────────────────────────────
 
+/**
+ * Wrapper card for one settings section: header (icon, title, description), a
+ * dirty/saving/saved/error-aware save button, and the section's fields as
+ * children. Gives every section on the Claude-settings page a consistent frame
+ * and its own independent save lifecycle.
+ */
 function SectionCard({
   id,
   title,
@@ -1000,6 +1062,8 @@ function SectionCard({
 
 // ── HookSubSection ────────────────────────────────────────────────────────────
 
+/** The Claude Code hook lifecycle points the settings page lets users wire
+ *  commands into; drives one {@link HookSubSection} per entry. */
 const HOOK_TYPES = [
   'PreToolUse',
   'PostToolUse',
@@ -1007,8 +1071,11 @@ const HOOK_TYPES = [
   'Stop',
   'SubagentStop',
 ] as const
+/** A single hook lifecycle point, derived from {@link HOOK_TYPES}. */
 type HookType = (typeof HOOK_TYPES)[number]
 
+/** Human-readable explanation of when each hook type fires, shown as inline
+ *  help in {@link HookSubSection}'s header. */
 const HOOK_DESCRIPTIONS: Record<HookType, string> = {
   PreToolUse: 'Runs before a tool is invoked. Matcher matches tool names.',
   PostToolUse: 'Runs after a tool completes. Matcher matches tool names.',
@@ -1017,6 +1084,11 @@ const HOOK_DESCRIPTIONS: Record<HookType, string> = {
   SubagentStop: 'Runs when a subagent session stops.',
 }
 
+/**
+ * Collapsible section for one hook type, showing its rule count and
+ * description and wrapping a {@link HookRulesEditor} for its rules. One entry
+ * per {@link HookType} in the hooks section of the settings page.
+ */
 function HookSubSection({
   type,
   rules,
@@ -1064,8 +1136,15 @@ function HookSubSection({
 
 // ── BackupsCard ───────────────────────────────────────────────────────────────
 
+/** Cap on how many recent settings backups the card lists, so a long backup
+ *  history doesn't flood the section. */
 const MAX_BACKUPS_DISPLAY = 10
 
+/**
+ * Card listing recent settings.json backups with a restore action, calling
+ * `onRestored` so the page can reload the freshly restored settings. The
+ * recovery surface of the Claude-settings page.
+ */
 function BackupsCard({
   onRestored,
 }: {
@@ -1228,6 +1307,8 @@ function BackupsCard({
 
 // ── Main page ─────────────────────────────────────────────────────────────────
 
+/** Built-in model ids offered in the model picker; a user can still type a
+ *  custom id, so this is a convenience list rather than an exhaustive allowlist. */
 const KNOWN_MODELS = [
   'claude-opus-4-7',
   'claude-sonnet-4-6',
@@ -1239,6 +1320,12 @@ const KNOWN_MODELS = [
   'claude-3-5-haiku-20241022',
 ]
 
+/**
+ * Renders the `/cc-settings` screen: the full editor for Claude Code's
+ * `settings.json` — general/model options, environment, hooks, MCP servers,
+ * SSH configs, plugin marketplaces, and backups — with per-section save. The
+ * single place to view and edit the live Claude Code configuration.
+ */
 function ClaudeSettingsPage(): React.ReactElement {
   const { data, isLoading, isError, error, refetch } = useCcSettings()
 

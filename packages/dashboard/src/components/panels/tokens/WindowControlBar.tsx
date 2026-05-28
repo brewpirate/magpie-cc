@@ -2,7 +2,9 @@ import type React from 'react'
 import type { StandardRange } from '@/lib/schemas'
 import type { TokensQuery } from '@/lib/api'
 
+/** Local alias for the shared range vocabulary, so the preset buttons below read as a fixed set rather than an open string. */
 type Preset = StandardRange
+/** The four quick-range buttons rendered in order; the canonical preset set every Tokens panel offers before falling back to a custom window. */
 const PRESETS: Preset[] = ['today', '24h', '7d', '30d']
 
 /** Props for {@link WindowControlBar} — owns the range + cwd state externally; `showCwd`/`showCustom` toggle off the extras for pages that don't support them. */
@@ -15,6 +17,7 @@ export interface WindowControlBarProps {
   showCustom?: boolean
 }
 
+/** The viewer's IANA timezone, shown in the bar so custom from/to times read as local. Falls back to `'local'` where `Intl` is unavailable. */
 const tzName: string =
   typeof Intl !== 'undefined'
     ? Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -30,6 +33,10 @@ function isoToLocalInput(iso: string): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 
+/**
+ * Inverse of {@link isoToLocalInput}: converts a `datetime-local` input value
+ * (interpreted in the user's local zone) back to a UTC ISO string for the query.
+ */
 function localInputToIso(local: string): string {
   // local is "YYYY-MM-DDTHH:mm" in local time. new Date() treats it that way.
   return new Date(local).toISOString()

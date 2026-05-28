@@ -11,6 +11,7 @@ import { z } from 'zod'
 import { defineWrite, type SqliteAdapter, type WriteHandle } from 'zqlite'
 import { config } from '../../config'
 
+/** Structured logger for the usage cache, fetch, and snapshot paths. */
 const logger = createLogger('accounts-usage')
 
 /**
@@ -40,7 +41,9 @@ export function formatRateLimitTier(raw: string): string {
 // and after a 429 it honours a cooldown window (Retry-After) during which it
 // serves the last known numbers instead of calling Anthropic again.
 
+/** Anthropic OAuth usage endpoint — source of the plan limits shown on the account card. */
 const ANTHROPIC_OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
+/** `anthropic-beta` header value the OAuth usage endpoint requires to return data. */
 const ANTHROPIC_BETA_HEADER = 'oauth-2025-04-20'
 
 /** Cooldown applied after a 429 when Anthropic sends no Retry-After header. */
@@ -53,6 +56,12 @@ const USAGE_CACHE_MAX_ENTRIES = 16
 /** Human message surfaced on the card for a non-429 upstream failure. */
 export const USAGE_NOTICE_UPSTREAM_ERROR = 'Usage temporarily unavailable.'
 
+/**
+ * Per-token cache slot — holds the last successful result (served dimmed
+ * during rate-limit/error windows), the timestamp of that success (for TTL
+ * comparison), and a post-429 cooldown deadline before we'll call Anthropic
+ * again for this token.
+ */
 type UsageCacheEntry = {
   // Last successful result (status 'ok'); null if we have never succeeded for
   // this token. Served (dimmed) during a rate-limit/error window.
@@ -63,9 +72,12 @@ type UsageCacheEntry = {
   nextAllowedFetchAt: number
 }
 
-// Keyed by a non-reversible hash of the token (not the raw secret). A token
-// rotation or account switch yields a different key, so the first request
-// after a switch is a clean miss that fetches fresh — no explicit invalidation.
+/**
+ * Module-level usage cache keyed by a non-reversible hash of the token (not
+ * the raw secret). A token rotation or account switch yields a different key,
+ * so the first request after a switch is a clean miss that fetches fresh —
+ * no explicit invalidation needed.
+ */
 const usageCache = new Map<string, UsageCacheEntry>()
 
 /** Insert/replace a cache entry, evicting the oldest if over the size cap. */
@@ -290,20 +302,30 @@ async function fetchUsageFromAnthropic(
 }
 
 /**
- * Append a usage snapshot row for `accountId` from a successful result
- * (issue #306, Phase 3). Best-effort: a snapshot write must never break the
- * usage response, so failures are logged and swallowed.
+ * Insert-shape for `account_usage_snapshots`: the row schema minus the
+ * autoincrement `id`. Defined once so both the `defineWrite` params and the
+ * cached {@link WriteHandle} share the same generic.
  */
 const SnapshotInsertSchema = AccountUsageSnapshotRowSchema.omit({ id: true })
 
-// Compile the snapshot INSERT once per database (mirrors the other lib files'
-// compile-handles-once factories). A WeakMap keys by the adapter so tests with
-// many short-lived in-memory DBs don't leak prepared statements.
+/**
+ * Per-db memo of the snapshot INSERT handle (mirrors the other accounts lib
+ * files' compile-handles-once factories). `WeakMap` keying lets short-lived
+ * in-memory test DBs be garbage-collected with their handle instead of
+ * accumulating prepared statements across the suite.
+ */
 const snapshotWriters = new WeakMap<
   SqliteAdapter,
   WriteHandle<typeof SnapshotInsertSchema>
 >()
 
+/**
+ * Lazy per-db memo of the snapshot INSERT handle. `defineWrite` compiles a
+ * prepared statement; without this memo every snapshot call would recompile,
+ * which is inconsistent with the rest of this codebase (catalog / switch-log
+ * factories compile-once and close over the handle). The `WeakMap` keying lets
+ * short-lived in-memory test DBs be garbage-collected with their handle.
+ */
 function getSnapshotWriter(
   db: SqliteAdapter,
 ): WriteHandle<typeof SnapshotInsertSchema> {
@@ -321,6 +343,12 @@ function getSnapshotWriter(
   return writer
 }
 
+/**
+ * Append a usage snapshot row for `accountId` from a successful result
+ * (issue #306, Phase 3). Best-effort: a snapshot write must never break the
+ * usage response, so failures are logged and swallowed. The prepared statement
+ * is memoized per db via {@link getSnapshotWriter}.
+ */
 export function captureUsageSnapshot(opts: {
   db: SqliteAdapter
   accountId: string
@@ -503,7 +531,7 @@ export async function captureActiveAccountUsage(
   db: SqliteAdapter,
 ): Promise<boolean> {
   const context = await readActiveUsageContext()
-  if (!(context && context.accountId)) return false
+  if (!context?.accountId) return false
   await resolveUsageLimits({ db, ...context })
   return true
 }

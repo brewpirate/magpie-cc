@@ -5,6 +5,10 @@ import { localDayString, type Range, rangeCutoffFor } from '../daybucket'
 import { CountRowSchema } from './common'
 import { attachTagsToSessions } from './session-tags'
 
+/**
+ * Cap on rows returned by the by-project rollup so a long tail of one-off cwds
+ * doesn't bloat the response or the chart that consumes it.
+ */
 const TOP_PROJECTS_LIMIT = 20
 const OutcomeDailyRowSchema = z.object({
   date: z.string(),
@@ -238,15 +242,18 @@ const SORT_CLAUSES: Record<SessionSort, string> = {
   tokens_desc: 'ORDER BY s.total_tokens DESC',
 }
 
+/** Handle type for the total-count query (shares the filter clause, no ORDER BY). */
 type CountQuery = QueryHandle<
   typeof CountListedSessionsParamsSchema,
   typeof CountRowSchema
 >
+/** Handle type for one paginated list query; there's one of these per sort order. */
 type ListQuery = QueryHandle<
   typeof ListSessionsParamsSchema,
   typeof ListSessionRowSchema
 >
 
+/** Bundle of prepared statements backing the session list: a count plus one list handle per sort order. */
 interface ListSessionsQueries {
   count: CountQuery
   bySort: Record<SessionSort, ListQuery>
@@ -260,6 +267,12 @@ interface ListSessionsQueries {
  */
 const queryCache = new WeakMap<SqliteAdapter, ListSessionsQueries>()
 
+/**
+ * Prepare the count + per-sort list statements for one `db`. One list handle
+ * is built per sort order (rather than splicing ORDER BY into a single
+ * statement) so each ORDER BY column gets its own prepared, index-friendly
+ * plan. Memoised by {@link getListSessionsQueries}.
+ */
 function buildListSessionsQueries(db: SqliteAdapter): ListSessionsQueries {
   const count = defineQuery({
     db,
@@ -284,6 +297,11 @@ function buildListSessionsQueries(db: SqliteAdapter): ListSessionsQueries {
   return { count, bySort }
 }
 
+/**
+ * Return the cached list-query bundle for `db`, building it on first use. The
+ * {@link queryCache} WeakMap keys on the db so each in-memory test database
+ * gets its own statements and they're GC'd with it.
+ */
 function getListSessionsQueries(db: SqliteAdapter): ListSessionsQueries {
   let cached = queryCache.get(db)
   if (!cached) {

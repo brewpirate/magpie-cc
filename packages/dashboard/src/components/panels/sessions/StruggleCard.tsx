@@ -39,8 +39,14 @@ export const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
   'rare-command': 'Rare-command vocabulary',
 }
 
+/** How many evidence rows the card shows before collapsing the rest. */
 const EVIDENCE_DISPLAY_LIMIT = 3
 
+/**
+ * Maps a session's total struggle score onto a colour class and a plain-English
+ * label (quiet / elevated / high) so the headline reads as a traffic-light
+ * status rather than a bare number.
+ */
 function scoreTone(total: number): {
   text: string
   label: string
@@ -193,6 +199,11 @@ export function StruggleCard({
   )
 }
 
+/**
+ * Small uppercase section label used as the card's heading kicker, kept local
+ * so the struggle card's typography stays consistent with the other session
+ * cards without importing a shared primitive.
+ */
 function CardKicker({
   children,
 }: {

@@ -4,6 +4,10 @@ import { useMemo } from 'react'
 import type { SessionEvent } from '@/lib/api'
 import { shortCwd } from '@/lib/format'
 
+/**
+ * Tally of git and file-system activity for one session, accumulated from the
+ * conversation's tool calls and rendered as the card's headline numbers.
+ */
 interface GitStats {
   commits: number
   pushes: number
@@ -17,12 +21,22 @@ interface GitStats {
   writeOps: number
 }
 
+/**
+ * Minimal shape of a `tool_use` content block — only the fields this card
+ * reads (the tool name and its input bag) rather than the full Anthropic
+ * message-block type.
+ */
 interface ToolUseBlock {
   type: 'tool_use'
   name?: string
   input?: Record<string, unknown>
 }
 
+/**
+ * Narrows an unknown content block to a {@link ToolUseBlock} so the aggregation
+ * loop can safely read `name`/`input` off blocks that arrive untyped from the
+ * raw conversation JSON.
+ */
 function isToolUseBlock(block: unknown): block is ToolUseBlock {
   return (
     typeof block === 'object' &&
@@ -106,8 +120,14 @@ export interface GitStatsCardProps {
   branch: string | null
 }
 
+/** How many of the most-touched files the card lists before truncating. */
 const TOP_FILES_LIMIT = 5
 
+/**
+ * Returns the final path segment so the top-files list shows `GitStatsCard.tsx`
+ * rather than the full absolute path; the full path stays in the row's title
+ * attribute for hover.
+ */
 function basename(path: string): string {
   const slash = path.lastIndexOf('/')
   return slash === -1 ? path : path.slice(slash + 1)
@@ -293,12 +313,18 @@ export function GitStatsCard({
   )
 }
 
+/**
+ * Border/background/text class triplets per chip tone, so commit chips read
+ * green, push chips cyan, and the rest stay neutral without inline ternaries
+ * at each call site.
+ */
 const REPO_CHIP_TONE: Record<'green' | 'cyan' | 'neutral', string> = {
   green: 'border-status-green/40 bg-status-green/10 text-status-green',
   cyan: 'border-status-cyan/40 bg-status-cyan/10 text-status-cyan',
   neutral: 'border-border bg-muted text-muted-foreground',
 }
 
+/** Props for {@link RepoChip}. */
 interface RepoChipProps {
   icon: React.ComponentType<{ size?: number; className?: string }>
   label: string
@@ -306,6 +332,11 @@ interface RepoChipProps {
   tone: 'green' | 'cyan' | 'neutral'
 }
 
+/**
+ * Renders a single pill summarising one kind of repo action (commit / push /
+ * pull / merge) with its icon, count, and tone. Pulled out so the card body
+ * stays a flat list of chips rather than repeating the markup four times.
+ */
 function RepoChip({
   icon: Icon,
   label,

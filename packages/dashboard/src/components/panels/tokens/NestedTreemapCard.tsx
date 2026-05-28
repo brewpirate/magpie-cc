@@ -28,9 +28,12 @@ import {
   shortModel,
 } from '@/lib/format'
 
+/** The four dimensions the treemap can group token spend by; drives which query feeds the chart. */
 type GroupBy = 'project' | 'model' | 'sessions' | 'tools'
+/** Which token count sizes the cells — `effective` (post-cache, what you pay for) versus `total` (raw). */
 type Metric = 'effective' | 'total'
 
+/** The normalized leaf the treemap actually renders, regardless of grouping. The index signature exists because Recharts passes the whole datum object back through to the cell renderer and tooltip, so arbitrary extra keys must be allowed. */
 interface TreemapItem {
   name: string
   size: number
@@ -38,18 +41,21 @@ interface TreemapItem {
   [key: string]: unknown
 }
 
+/** Shape of a single project row from the tokens-by-project query, narrowed to the fields the project-grouping treemap maps into cells. `total_tokens` is optional because older responses only carried the effective count. */
 interface ProjectData {
   cwd: string
   effective_tokens: number
   total_tokens?: number
 }
 
+/** Shape of a single model row from the tokens-by-model query, narrowed to the fields the model-grouping treemap maps into cells. */
 interface ModelData {
   model: string
   effective_tokens: number
   tokens: number
 }
 
+/** Shape of a single session row from the tokens-sessions query, narrowed to the fields the sessions-grouping treemap maps into cells. */
 interface SessionData {
   session_id: string
   title: string | null
@@ -58,11 +64,13 @@ interface SessionData {
   total_tokens: number
 }
 
+/** Shape of a single tool row from the tool-latency query, narrowed to the two fields the tools-grouping treemap needs. */
 interface ToolData {
   tool_name: string
   call_count: number
 }
 
+/** Adapts whichever of the four token queries matches the active grouping into the flat `TreemapItem[]` the chart consumes. Calls every hook unconditionally (React rules-of-hooks) and selects the relevant result by `groupBy`, mapping each domain row to a name/size/sublabel triple. */
 function useTreemapData(
   groupBy: GroupBy,
   metric: Metric,
@@ -150,8 +158,10 @@ function useTreemapData(
   }
 }
 
+/** Number of `--chart-N` CSS palette slots; cell colors cycle through these by index so adjacent rectangles stay visually distinct. */
 const CHART_COLORS = 5
 
+/** Props {@link TreemapCell} receives from Recharts — geometry is injected by the Treemap, while `clickable` and `formatValue` are passed through from the card to control cursor styling and label formatting. All optional because Recharts may render a cell before layout is known. */
 interface CellProps {
   x?: number
   y?: number
@@ -164,6 +174,7 @@ interface CellProps {
   formatValue?: (value: number) => string
 }
 
+/** Custom Recharts treemap-cell renderer: draws the colored rectangle and conditionally layers the name and formatted value on top, hiding labels when the cell is too small to fit them legibly. */
 function TreemapCell({
   x: xPx = 0,
   y: yPx = 0,
@@ -228,6 +239,7 @@ function TreemapCell({
   )
 }
 
+/** Plural noun shown in the header subline for each grouping mode, so "12 projects" reads naturally rather than echoing the enum value. */
 const GROUPBY_LABEL: Record<GroupBy, string> = {
   project: 'projects',
   model: 'models',

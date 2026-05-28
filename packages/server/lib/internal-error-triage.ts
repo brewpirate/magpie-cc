@@ -1,11 +1,17 @@
 import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 
+/** Max length of a normalized error stem before it's truncated with an ellipsis — keeps long stack frames from dominating the group key. */
 const STEM_MAX_LENGTH = 200
+/** How many example session IDs to attach per stem in the report (just enough to investigate, not the full list). */
 const SAMPLE_SESSION_LIMIT = 3
+/** How many top correlated tools to surface per stem in the report. */
 const TOP_TOOLS_LIMIT = 5
+/** How many top correlated MCP servers to surface per stem in the report. */
 const TOP_MCP_LIMIT = 5
+/** Milliseconds per day — used to convert the `daysWindow` filter into a timestamp cutoff. */
 const MS_PER_DAY = 86_400_000
+/** Scale factor for rounding a percentage to one decimal place (`Math.round(pct * 1000) / 10`). */
 const PERCENT_TENTHS = 1000
 
 /**
@@ -17,11 +23,17 @@ const PERCENT_TENTHS = 1000
  */
 const UUID_REGEX =
   /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
+/** Matches ISO-8601 timestamps — redacted to `<TS>` so per-occurrence times don't split a stem. */
 const ISO_TIMESTAMP_REGEX = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z?/g
+/** Matches `0x…` hex addresses — redacted to `<HEX>` so pointer values don't split a stem. */
 const HEX_REGEX = /\b0x[0-9a-fA-F]+\b/g
+/** Matches source file paths (by known extension) — redacted to `<PATH>` so machine-specific dirs don't split a stem. */
 const PATH_REGEX = /\/[\w./-]+\.(?:ts|tsx|js|jsx|json|md|sql|py|sh)/g
+/** Matches a bare `:line:col` tail — stripped entirely since position varies between otherwise-identical errors. */
 const LINE_COL_REGEX = /:\d+:\d+/g
+/** Matches digit runs of 4+ — redacted to `<N>` (short numbers like HTTP codes are kept; see the order note above). */
 const LONG_DIGIT_REGEX = /\b\d{4,}\b/g
+/** Matches any whitespace run — collapsed to a single space so formatting differences don't split a stem. */
 const WHITESPACE_REGEX = /\s+/g
 
 /**
@@ -105,6 +117,12 @@ const RawErrorRowSchema = z.object({
   timestamp: z.iso.datetime(),
 })
 
+/**
+ * Mutable accumulator for one error stem during the single-pass aggregation.
+ * The `Map`s tally per-session and per-tool/MCP counts as rows stream in;
+ * `firstSeen`/`lastSeen` widen as earlier/later timestamps are encountered.
+ * Collapsed into the public {@link StemSummarySchema} shape at the end.
+ */
 interface StemBucket {
   stem: string
   count: number
@@ -223,6 +241,12 @@ export function triageInternalErrors(
   }
 }
 
+/**
+ * Reduces a `name → count` tally map to the highest-count entries, sorted
+ * descending. Used to derive the per-stem `topTools` / `topMcpServers`
+ * correlations from the running counts accumulated during the single-pass
+ * aggregation.
+ */
 function topNFromMap(
   source: Map<string, number>,
   limit: number,

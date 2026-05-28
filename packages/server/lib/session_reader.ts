@@ -74,6 +74,12 @@ export interface ParsedEvent {
   [extraField: string]: unknown
 }
 
+/**
+ * One entry in the in-memory parse cache. `mtime_ms`/`size_bytes` are the
+ * staleness check — if the file grew, only the bytes past `next_offset` are
+ * re-parsed (tail read) and appended to `events`; if it shrank or the mtime
+ * went backwards the entry is discarded and re-parsed from scratch.
+ */
 interface CachedSession {
   filepath: string
   mtime_ms: number
@@ -85,9 +91,25 @@ interface CachedSession {
   minute_index: Array<{ minute_ms: number; event_index: number }>
 }
 
+/**
+ * Cap on how many parsed sessions are held in memory at once. Bounded by entry
+ * count (not bytes) for v1 — switch to a byte-bounded LRU if memory becomes a
+ * real constraint, per the module header.
+ */
 const CACHE_MAX_ENTRIES = 10
+/**
+ * In-memory parsed-session cache, keyed by filepath. Lets reattach reads
+ * tail-parse only the appended bytes instead of re-reading the whole file on
+ * every conversation-pane fetch. Eviction is by entry count
+ * ({@link CACHE_MAX_ENTRIES}).
+ */
 const cache = new Map<string, CachedSession>() // filepath → cache entry
 
+/**
+ * Filter + pagination options for a session read. All fields are optional so
+ * the conversation viewer can request a whole session, a time window, or a
+ * page within either.
+ */
 interface ReadOptions {
   /** Inclusive lower bound on timestamp (epoch ms) */
   from_ms?: number
@@ -132,6 +154,13 @@ export async function findSessionFile(
   return null
 }
 
+/**
+ * Parses a single JSONL line into a {@link ParsedEvent}, attaching the byte
+ * offset and event index needed for tail re-parse and range lookup. Returns
+ * null on a blank line OR a JSON parse failure — the latter is deliberate, not
+ * an error: an actively-writing session can leave a trailing partial line that
+ * we tolerate by skipping rather than throwing.
+ */
 function parseLine(
   line: string,
   byteOffset: number,
@@ -157,6 +186,13 @@ function parseLine(
   } as ParsedEvent
 }
 
+/**
+ * Builds the coarse minute→event-index lookup stored on each cache entry. A
+ * range query first binary-searches this small index to find the first event
+ * in the requested minute, then scans forward — avoiding a full linear scan of
+ * every event on each timeline fetch. Records only the first event of each
+ * distinct minute, so the index stays tiny relative to the event list.
+ */
 function buildMinuteIndex(
   events: ParsedEvent[],
 ): CachedSession['minute_index'] {

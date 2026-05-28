@@ -6,6 +6,7 @@ import type { SqliteAdapter } from 'zqlite'
 import { createAccountCatalog } from './catalog'
 import { createAccountSwitchLog } from './switch-log'
 
+/** Structured logger for the one-shot legacy-catalog backfill steps. */
 const logger = createLogger('accounts-backfill')
 
 /**

@@ -27,6 +27,11 @@ import { MOD_KEY } from '@/lib/platform'
 import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
 import { SettingsDrawer } from './SettingsDrawer'
 
+/**
+ * The fixed top-level navigation entries, in the order they appear in the
+ * sidebar. Declared `as const` so each `to` stays a literal route string that
+ * TanStack Router can type-check against the generated route tree.
+ */
 const NAV_ITEMS = [
   { to: '/' as const, label: 'Main', icon: Terminal },
   { to: '/tasks' as const, label: 'Tasks', icon: ClipboardList },
@@ -46,6 +51,12 @@ const NAV_ITEMS = [
   { to: '/config' as const, label: 'Config', icon: Settings },
 ] as const
 
+/**
+ * Renders the collapsible "Tags" group in the sidebar: a toggle plus the live
+ * list of user tags fetched from the API. Lives below the fixed {@link NAV_ITEMS}
+ * because its contents are data-driven and change as sessions get tagged, unlike
+ * the static top-level routes.
+ */
 function TagsNavSection(): React.ReactElement {
   const [open, setOpen] = useState(false)
   const { data } = useTags()

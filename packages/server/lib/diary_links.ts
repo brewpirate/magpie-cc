@@ -25,6 +25,11 @@ import { defineQuery, type SqliteAdapter } from 'zqlite'
  */
 export type LinkTier = 'active-during' | 'adjacent' | 'same-day'
 
+/**
+ * Fields common to every {@link SessionLink} tier — the session identity and
+ * timestamps the UI needs to render a link, independent of which matching tier
+ * produced it. The discriminated `SessionLink` union extends this per tier.
+ */
 interface SessionLinkBase {
   session_id: string
   cwd: string | null
@@ -69,7 +74,9 @@ export interface ParsedDiaryEntry {
   blocks: DiaryBlock[]
 }
 
+/** Matches a `## HH:MM` time-block heading: group 1 is the time, group 2 is any trailing text on the same line (folded into the block body). */
 const HEADING_RE = /^##\s+(\d{2}:\d{2})\b\s*(.*)$/
+/** How close (in seconds) a session's start/end must be to a block's time to count as an `adjacent`-tier match — ±5 minutes either side. */
 const ADJACENT_WINDOW_SECONDS = 5 * 60
 
 /**
@@ -128,6 +135,11 @@ export function localToUtcIso(date: string, hhmm: string): string {
   return new Date(`${date}T${hhmm}:00`).toISOString()
 }
 
+/**
+ * Diary session row plus a derived `effective_end` column — COALESCE of
+ * ended_at / last_event_ts computed in SQL — so the active-during overlap test
+ * has a single end timestamp to compare against without re-deriving it in JS.
+ */
 const SessionRowWithEffectiveEndSchema = SessionDiaryRowSchema.extend({
   effective_end: z.string().nullable(),
 })

@@ -17,6 +17,11 @@ import {
 import { cn } from '@/components/ui/utils'
 import type { SessionEvent } from '@/lib/api'
 
+/**
+ * Connection status of the live event stream, surfaced to the user via
+ * {@link LiveIndicator}. `'off'` means live-follow is disabled (the session
+ * is closed); `'idle'` means connected but no recent events.
+ */
 type LiveState = 'connecting' | 'live' | 'idle' | 'off'
 
 export const Route = createFileRoute('/sessions/$id_/events')({
@@ -150,6 +155,11 @@ function SessionEventsPage(): React.ReactElement {
   )
 }
 
+/**
+ * Props for {@link EventsBody}. The brush range and mode are lifted to the
+ * parent page so the timeline's brushed slice and view mode survive the
+ * data-refetch / live-append cycle rather than resetting on each render.
+ */
 interface EventsBodyProps {
   sessionId: string
   events: readonly SessionEvent[]
@@ -216,6 +226,11 @@ function EventsBody({
   )
 }
 
+/**
+ * Small status pill showing the live-stream {@link LiveState} as a colored dot
+ * plus label (pulsing green for live, amber for connecting). Renders nothing
+ * when live-follow is off, so the header stays clean for closed sessions.
+ */
 function LiveIndicator({
   state,
 }: {

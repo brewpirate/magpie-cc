@@ -6,10 +6,15 @@ import type { TokensQuery } from '@/lib/api'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import type { StandardRange } from '@/lib/schemas'
 
+/** The time window over which the projects view aggregates per-project stats. */
 type ProjectRange = StandardRange
+/** Columns the projects list can be ordered by. */
 type SortKey = 'recent' | 'tokens' | 'cost' | 'errors' | 'sessions'
 
+/** Range presets accepted by the `/projects` search param; anything else falls
+ *  back to the persisted range or `7d`. */
 const VALID_RANGES: ProjectRange[] = ['today', '24h', '7d', '30d']
+/** Sort keys the projects list accepts; anything else falls back to `recent`. */
 const VALID_SORTS: SortKey[] = [
   'recent',
   'tokens',
@@ -30,6 +35,12 @@ export const Route = createFileRoute('/projects')({
   component: ProjectsLayout,
 })
 
+/**
+ * Layout route for `/projects`: renders the sticky range control bar shared by
+ * the projects list and any project detail page, then an `<Outlet />` for the
+ * child route. Mirrors the active range into shared persistence so navigating
+ * to other screens keeps the same window.
+ */
 function ProjectsLayout(): React.ReactElement {
   const { range } = Route.useSearch()
   const navigate = useNavigate({ from: '/projects' })

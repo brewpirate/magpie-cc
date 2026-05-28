@@ -6,6 +6,7 @@ import { useTokensSummary } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { fmtCost, fmtTokens, fmtTokensPrecise } from '@/lib/format'
 
+/** Renders the green-up / red-down percent-change pill shown under a KPI tile, comparing the current window to the prior period; returns undefined when there's no prior baseline (division by zero) so the caller falls back to another sublabel. */
 function deltaBadge(
   current: number,
   previous: number,
@@ -50,10 +51,12 @@ export function TokensKpiStrip({
       ? `${(data.cache_read_share * 100).toFixed(0)}% from cache`
       : undefined
 
+  /** Sublabel for the peak-burn tile: the averaging window plus the timestamp of the peak, so the headline tok/min number is anchored to a moment rather than read as a steady rate. */
   const peakSub = data.peak_burn_rate
     ? `${data.peak_burn_rate.window_minutes}-min avg · ${data.peak_burn_rate.ts}`
     : undefined
 
+  /** The prior-period totals the API returns alongside the current window, used to render the vs-prior delta badges below. */
   const previous = data.previous_period
 
   return (

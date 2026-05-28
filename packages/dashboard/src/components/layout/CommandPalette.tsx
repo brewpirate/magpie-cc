@@ -12,6 +12,11 @@ import {
 import { useTags } from '@/hooks/useQueries'
 import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
 
+/**
+ * Shared Tailwind class string for every selectable row in the palette, so
+ * keyboard-selection styling (`aria-selected`) stays identical across all
+ * command items without repeating the class list at each call site.
+ */
 const ITEM_CLASS =
   'flex cursor-pointer items-center gap-3 px-4 py-2.5 text-sm text-muted-foreground aria-selected:bg-muted aria-selected:text-foreground'
 

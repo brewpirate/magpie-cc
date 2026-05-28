@@ -11,6 +11,10 @@ import {
 import type { SignalFire, SignalLabelJudgment } from '@/lib/schemas'
 import { SIGNAL_LABEL, summarizeEvidence } from './StruggleCard'
 
+/**
+ * Props for {@link SignalEvidence} — the session whose struggle-signal fires
+ * should be loaded and presented for per-fire judging.
+ */
 interface SignalEvidenceProps {
   sessionId: string
 }
@@ -39,6 +43,11 @@ const SIGNAL_HELP_TEXT: Record<StruggleSignalKind, string> = {
     'Two or more invocations of "recovery / archaeology / desperation" Bash patterns — git reflog, kill -9, --force-reinstall, rm -rf node_modules, strace, etc.',
 }
 
+/**
+ * Display order for the signal-kind sections — roughly highest-signal first —
+ * so the most actionable kinds surface at the top regardless of how the fires
+ * arrive from the API.
+ */
 const KIND_ORDER: StruggleSignalKind[] = [
   'duplicate-tool',
   'stderr-retry',
@@ -50,6 +59,11 @@ const KIND_ORDER: StruggleSignalKind[] = [
   'rare-command',
 ]
 
+/**
+ * All fires of one signal kind, plus the count still awaiting a verdict.
+ * `unlabeledCount` is precomputed by {@link groupSignals} so the UI can decide
+ * expansion and badge remaining work without re-scanning `fires`.
+ */
 interface GroupedSignals {
   kind: StruggleSignalKind
   fires: SignalFire[]
@@ -115,6 +129,12 @@ export function SignalEvidence({
   )
 }
 
+/**
+ * Maps each signal kind to its full documentation page in the repo, linked
+ * from the section header so an operator can read the precise detection rules
+ * before judging a fire. The trimmed inline copy lives in
+ * {@link SIGNAL_HELP_TEXT}.
+ */
 const SIGNAL_KIND_DOC_LINK: Record<StruggleSignalKind, string> = {
   'duplicate-tool':
     'https://github.com/brewpirate/helios/blob/main/docs/signals/S1-duplicate-tool.md',
@@ -134,8 +154,19 @@ const SIGNAL_KIND_DOC_LINK: Record<StruggleSignalKind, string> = {
     'https://github.com/brewpirate/helios/blob/main/docs/signals/S20-rare-command.md',
 }
 
+/**
+ * How many fires a signal-kind section shows before the "show all" toggle.
+ * Keeps high-cardinality kinds (e.g. time-gap with dozens of fires) from
+ * flooding the card while still surfacing a representative slice to label.
+ */
 const INITIAL_PAGE_SIZE = 10
 
+/**
+ * One collapsible signal-kind section: header (label, fire count, help text,
+ * docs link) plus the per-fire rows. Starts expanded when the group has
+ * unlabeled fires so attention lands on pending work, and pages the rows at
+ * {@link INITIAL_PAGE_SIZE} so a high-cardinality kind doesn't flood the card.
+ */
 function SignalGroup({
   sessionId,
   group,
@@ -214,6 +245,12 @@ function SignalGroup({
   )
 }
 
+/**
+ * A single fire within a group: its timestamp, evidence summary, and the three
+ * verdict buttons. Owns the judge/unjudge mutations so clicking a verdict
+ * persists it (and clicking the active one clears it), disabling the buttons
+ * while either request is in flight.
+ */
 function SignalFireRow({
   sessionId,
   fire,
@@ -282,18 +319,34 @@ function SignalFireRow({
   )
 }
 
+/**
+ * Active (selected) styling per verdict tone — a solid filled treatment so the
+ * chosen verdict reads as committed. Paired with {@link JUDGE_TONE_IDLE} for
+ * the unselected state.
+ */
 const JUDGE_TONE_ACTIVE: Record<'red' | 'green' | 'amber', string> = {
   red: 'bg-status-red text-background border-status-red',
   green: 'bg-status-green text-background border-status-green',
   amber: 'bg-status-amber text-background border-status-amber',
 }
 
+/**
+ * Idle (unselected) styling per verdict tone — a faint outlined treatment so
+ * the buttons are present but recede until the operator picks one. Paired with
+ * {@link JUDGE_TONE_ACTIVE} for the selected state.
+ */
 const JUDGE_TONE_IDLE: Record<'red' | 'green' | 'amber', string> = {
   red: 'border-status-red/30 text-status-red/70 hover:bg-status-red/10',
   green: 'border-status-green/30 text-status-green/70 hover:bg-status-green/10',
   amber: 'border-status-amber/30 text-status-amber/70 hover:bg-status-amber/10',
 }
 
+/**
+ * One of the three verdict buttons (✓ / ✕ / ?) on a fire row. Renders its
+ * tone-coloured active vs idle styling and exposes `aria-pressed` so the
+ * current verdict is conveyed to assistive tech; clicking the active verdict
+ * again clears it (handled by the parent's toggle logic).
+ */
 function JudgeButton({
   active,
   disabled,
@@ -326,6 +379,12 @@ function JudgeButton({
   )
 }
 
+/**
+ * Buckets a flat list of fires by signal kind and returns the groups in
+ * {@link KIND_ORDER} (kinds with no fires are dropped). Also precomputes each
+ * group's `unlabeledCount` so the UI can start sections with pending fires
+ * expanded and badge how much labeling work remains.
+ */
 function groupSignals(fires: readonly SignalFire[]): GroupedSignals[] {
   const byKind = new Map<StruggleSignalKind, SignalFire[]>()
   for (const fire of fires) {
@@ -346,6 +405,11 @@ function groupSignals(fires: readonly SignalFire[]): GroupedSignals[] {
   return groups
 }
 
+/**
+ * Formats a fire's wall-clock time as `HH:MM` for the row's left gutter.
+ * Session-scoped signals (no specific moment) carry a null `ts_ms` and render
+ * as `[session]` instead.
+ */
 function formatFireTimestamp(fire: SignalFire): string {
   if (fire.ts_ms === null) return '[session]'
   const date = new Date(fire.ts_ms)
@@ -354,6 +418,11 @@ function formatFireTimestamp(fire: SignalFire): string {
   return `${hh}:${mm}`
 }
 
+/**
+ * The small uppercase section heading ("kicker") above each card body. Kept as
+ * a local component so every state of this card (loading / error / empty /
+ * loaded) renders the heading with identical styling.
+ */
 function CardKicker({
   children,
 }: {

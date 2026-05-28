@@ -93,6 +93,7 @@ const UpsertSubagentSessionParamsSchema = z.object({
   synced_at: z.iso.datetime(),
 })
 
+/** Module logger for the subagent-JSONL sync pass. */
 const logger = createLogger('sync-subagents')
 
 /**
@@ -101,7 +102,7 @@ const logger = createLogger('sync-subagents')
  * 2s gives a generous margin for clock skew or buffered writes.
  */
 export const SUBAGENT_MATCH_WINDOW_MS = 2000
-// Validate the conventional Claude Code subagent filename shape.
+/** Matches the conventional Claude Code subagent JSONL filename (`agent-<hex>.jsonl`). */
 const AGENT_FILENAME_RE = /^agent-[0-9a-f]+\.jsonl$/i
 
 /**
@@ -132,6 +133,12 @@ export interface Assignment {
   parent_tool_use_id: string | null
 }
 
+/**
+ * Fully accumulated subagent record built from one `agent-*.jsonl` file —
+ * identity, parent linkage, token/cost rollups, and the source file's path +
+ * mtime (used as the incremental-sync watermark). One of these is upserted
+ * into `subagent_sessions` per subagent file.
+ */
 interface SubagentRollup {
   agent_id: string
   parent_session_id: string

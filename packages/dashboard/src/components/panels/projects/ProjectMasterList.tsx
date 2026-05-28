@@ -7,9 +7,16 @@ import { useProjects } from '@/hooks/useQueries'
 import { fmtTokens, relTime, shortCwd } from '@/lib/format'
 import type { StandardRange, ProjectListItem } from '@/lib/schemas'
 
+/** Column the project list can be ordered by; drives both the sort dropdown labels and the comparison logic. */
 type SortKey = 'recent' | 'tokens' | 'cost' | 'errors' | 'sessions'
+/** Time window the project metrics are scoped to — a local alias for {@link StandardRange} so this view's range prop reads in domain terms. */
 type ProjectRange = StandardRange
 
+/**
+ * Human-facing label for each {@link SortKey}, rendered in the sort
+ * dropdown. Kept beside the type so a new sort option can't be added
+ * without also giving it a visible label.
+ */
 const SORT_LABELS: Record<SortKey, string> = {
   recent: 'Recent',
   tokens: 'Tokens',
@@ -28,6 +35,13 @@ function fmtCostPrecise(value: number): string {
   return `$${value.toFixed(4)}`
 }
 
+/**
+ * One row in the project master list: a single project's summary line
+ * (name, working directory, token/cost/error totals for the selected range).
+ * Clicking it selects the project and drives the detail pane; the `sort`
+ * prop lets the row highlight whichever metric the list is currently
+ * ordered by.
+ */
 function ProjectRow({
   project,
   isSelected,

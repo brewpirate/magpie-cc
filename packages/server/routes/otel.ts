@@ -10,12 +10,26 @@ import {
 } from '../lib/otlp'
 import { appendOtlpDebugDump } from '../lib/otlp_debug'
 
+/** Module logger for OTLP ingest diagnostics (raw-payload debug dumps). */
 const logger = createLogger('otel-route')
 
-// OTLP payloads are complex/untyped — accept any JSON object
+/**
+ * Request-body schema for both OTLP endpoints. OTLP payloads are deeply
+ * nested and version-dependent, so we accept any JSON object here and let
+ * `lib/otlp.ts` do the real parsing — validating the full OTLP shape at the
+ * route boundary would reject batches the downstream parser can still salvage.
+ */
 const OtlpBody = z.record(z.string(), z.unknown())
+
+/** Response body shared by both OTLP endpoints — a bare `{ ok: true }` ack. */
 const OtlpResponse = z.object({ ok: z.boolean() })
 
+/**
+ * POST /logs — OTLP log-record ingest endpoint that Claude Code's exporter
+ * POSTs to. Always returns 200 even when individual rows are dropped; per-row
+ * drop reasons are persisted to `system_state.last_otlp_ingest` rather than
+ * surfaced as an error status, so the exporter never sees a failure response.
+ */
 const postLogs = createRoute({
   method: 'post',
   path: '/logs',
@@ -36,6 +50,11 @@ const postLogs = createRoute({
   },
 })
 
+/**
+ * POST /metrics — OTLP metric-data-point ingest endpoint that Claude Code's
+ * exporter POSTs to. Always returns 200; drops are recorded out-of-band so a
+ * malformed batch never makes the exporter retry or back off.
+ */
 const postMetrics = createRoute({
   method: 'post',
   path: '/metrics',
@@ -55,6 +74,11 @@ const postMetrics = createRoute({
   },
 })
 
+/**
+ * Records the outcome of an OTLP batch insert (count inserted, drop reasons)
+ * to `system_state.last_otlp_ingest` so the dashboard can surface ingest
+ * health and per-row drop reasons even though the endpoints always return 200.
+ */
 function persistIngest(opts: {
   db: Database
   kind: 'logs' | 'metrics'

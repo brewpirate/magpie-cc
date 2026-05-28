@@ -15,17 +15,36 @@ import {
   COMPACTION_MIN_DROP_TOKENS,
 } from '@/lib/session-heuristics'
 
+/**
+ * Below this many buckets the chart isn't worth drawing — a one- or two-bar
+ * chart conveys nothing, so the component falls back to a non-chart view.
+ */
 const MIN_BUCKETS_TO_RENDER = 2
+/**
+ * Debounce window for brush-drag selection changes, so dragging the brush
+ * doesn't fire a re-render (and downstream event-range recompute) on every
+ * intermediate pixel.
+ */
 const BRUSH_DEBOUNCE_MS = 180
 
 /** BarChart plot-area geometry — shared between the chart props and the
  *  marker overlay below so the overlay always aligns with the brush. */
 const Y_AXIS_WIDTH = 28
+/** Right-edge chart margin, reserved so the last bar isn't clipped. */
 const CHART_MARGIN_RIGHT = 8
+/**
+ * Height of the Recharts brush in pixels. Shared with the marker overlay so
+ * the absolutely-positioned ticks span exactly the brush's vertical extent.
+ */
 const BRUSH_HEIGHT = 40
 
 /** Marker tick geometry in SVG viewBox units (0–100 scale). */
 const MARKER_TICK_WIDTH = 0.4
+/**
+ * Opacity of the marker ticks — slightly under 1 so overlapping ticks at the
+ * same fractional position read as a denser cluster rather than a single
+ * flat block.
+ */
 const MARKER_TICK_OPACITY = 0.85
 
 /**
@@ -36,6 +55,12 @@ const MARKER_TICK_OPACITY = 0.85
  */
 export type TimelineMode = 'counts' | 'tokens' | 'lanes'
 
+/**
+ * One time bucket's aggregated data, carrying both the event-type counts and
+ * the token sums so the chart can render either the counts or tokens view from
+ * the same rows. `start_event_idx` / `end_event_idx` let a brush selection map
+ * back to the underlying event range.
+ */
 interface BucketRow {
   bucket_idx: number
   bucket_label: string
@@ -53,6 +78,11 @@ interface BucketRow {
   cache_read: number
 }
 
+/**
+ * Chooses a bucket width (in seconds) from the total session span so the chart
+ * lands on a sensible number of bars — 5s for short sessions up to 30min for
+ * multi-day ones — rather than one giant or thousands of tiny buckets.
+ */
 function pickBucketSeconds(spanMs: number): number {
   const fiveMin = 5 * 60_000
   const oneHour = 60 * 60_000
@@ -62,6 +92,11 @@ function pickBucketSeconds(spanMs: number): number {
   return 30 * 60
 }
 
+/**
+ * Formats a bucket's start time as an axis tick label, including seconds only
+ * for sub-minute buckets so fine-grained sessions stay legible while coarser
+ * ones don't show noise digits.
+ */
 function fmtBucketLabel(ms: number, bucketSec: number): string {
   const date = new Date(ms)
   const hh = date.getHours().toString().padStart(2, '0')
@@ -75,6 +110,12 @@ function fmtBucketLabel(ms: number, bucketSec: number): string {
 
 import { SIDE_CHANNEL_EVENT_TYPES } from '@/components/panels/sessions/ConversationPane'
 
+/**
+ * Reduces an event to the single stacked-bar category it counts toward in the
+ * "counts" view. A tool error wins over a plain tool_use, which wins over
+ * text; side-channel events are their own category. Returns `null` for events
+ * with no renderable content so they don't inflate any bar.
+ */
 function classifyEvent(
   event: SessionEvent,
 ): 'text' | 'tool_use' | 'errors' | 'side' | null {
@@ -93,6 +134,13 @@ function classifyEvent(
   return null
 }
 
+/**
+ * Aggregates events into fixed-width time buckets for the bar chart, picking
+ * the bucket width from the session span ({@link pickBucketSeconds}) so short
+ * and multi-day sessions both produce a readable number of bars. Each bucket
+ * tallies both event-type counts and token sums so the chart can switch
+ * between the counts/tokens views without re-bucketing.
+ */
 function bucketEvents(events: readonly SessionEvent[]): {
   rows: BucketRow[]
   bucketSec: number
@@ -149,8 +197,17 @@ function bucketEvents(events: readonly SessionEvent[]): {
   }
 }
 
+/**
+ * The kinds of significant event the brush strip surfaces as colour-coded
+ * ticks, each with its own colour ({@link MARKER_COLORS}) and stacking row.
+ */
 type MarkerCategory = 'error' | 'compaction' | 'subagent' | 'skill'
 
+/**
+ * One significant-event tick to paint on the brush. Stores a fractional
+ * position (rather than a timestamp) so the marker overlay stays aligned with
+ * the brush regardless of the session's absolute time span.
+ */
 interface BrushMarker {
   category: MarkerCategory
   /** Fractional position across the session [0, 1]. */
@@ -164,6 +221,11 @@ interface BrushMarker {
  */
 const COMMAND_NAME_TEST = /<command-name>[^<]+<\/command-name>/u
 
+/**
+ * Whether an event's content array contains a tool_result flagged
+ * `is_error: true`. Reads the loosely-typed JSON defensively so a malformed
+ * block doesn't throw while scanning for the error markers.
+ */
 function eventHasError(content: unknown): boolean {
   if (!Array.isArray(content)) return false
   for (const block of content) {
@@ -179,6 +241,12 @@ function eventHasError(content: unknown): boolean {
   return false
 }
 
+/**
+ * Whether an event's content carries a slash-command invocation (a
+ * `<command-name>…</command-name>` marker), checking both the string and
+ * text-block content shapes. Used to drop a skill-lane marker so the brush
+ * mirrors the vertical timeline's treatment of slash commands.
+ */
 function eventHasCommand(content: unknown): boolean {
   if (typeof content === 'string') return COMMAND_NAME_TEST.test(content)
   if (!Array.isArray(content)) return false
@@ -195,6 +263,13 @@ function eventHasCommand(content: unknown): boolean {
   return false
 }
 
+/**
+ * Single pass over the events that produces every brush marker — errors,
+ * compactions (inferred from a large per-turn context drop), subagent (`Task`)
+ * dispatches, and skill/slash-command invocations — each placed at its
+ * fractional position across the session span. Span anchors come from the
+ * first/last timestamped event so a synthetic ts=0 row can't distort the axis.
+ */
 function collectMarkers(events: readonly SessionEvent[]): {
   markers: BrushMarker[]
   firstTs: number
@@ -270,6 +345,12 @@ function collectMarkers(events: readonly SessionEvent[]): {
   return { markers, firstTs, lastTs }
 }
 
+/**
+ * Maps each marker category to its design-token colour variable, keeping the
+ * brush ticks and the legend in sync from one source. Errors/compactions use
+ * the louder red/orange so they stand out over the more common subagent/skill
+ * ticks.
+ */
 const MARKER_COLORS: Record<MarkerCategory, string> = {
   error: 'var(--color-status-red)',
   compaction: 'var(--color-status-orange)',
@@ -286,6 +367,11 @@ const MARKER_ROW_ORDER: MarkerCategory[] = [
   'skill',
 ]
 
+/**
+ * Props for {@link BrushEventMarkers} — the precomputed significant-event
+ * markers (each carrying a fractional position) to paint across the brush
+ * strip.
+ */
 interface BrushEventMarkersProps {
   markers: readonly BrushMarker[]
 }
@@ -591,6 +677,11 @@ export function Timeline({
   )
 }
 
+/**
+ * A single colour-swatch + label pair in the timeline legend, so a reader can
+ * map each marker colour back to its event category (error / compaction /
+ * subagent / skill).
+ */
 function LegendDot({
   color,
   label,

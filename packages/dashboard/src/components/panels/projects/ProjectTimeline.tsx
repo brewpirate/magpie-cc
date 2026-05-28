@@ -16,6 +16,7 @@ import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
 
+/** One day's outcome breakdown in the timeline: per-outcome session counts plus the day total, one stacked bar in the chart. */
 interface OutcomeDay {
   date: string
   ok: number
@@ -26,6 +27,7 @@ interface OutcomeDay {
   total: number
 }
 
+/** Fixed stacking order of outcome categories so the bar segments and legend stay in a stable, best-to-worst sequence across renders. */
 const OUTCOME_ORDER = [
   'ok',
   'unfinished',
@@ -34,6 +36,7 @@ const OUTCOME_ORDER = [
   'errored',
 ] as const
 
+/** Human-facing label for each outcome category in {@link OUTCOME_ORDER}, used in the tooltip and legend. */
 const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   ok: 'OK',
   unfinished: 'Unfinished',
@@ -42,6 +45,11 @@ const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   errored: 'Errored',
 }
 
+/**
+ * Custom Recharts hover tooltip for the outcome timeline: shows the
+ * hovered day's date and the count for each outcome category that has a
+ * value. Returns null when Recharts has no active bar.
+ */
 function ChartTooltipContent({
   active,
   payload,

@@ -5,6 +5,12 @@ import { useMemo, useState } from 'react'
 import { collapsibleSectionOpen } from '@/lib/storage-keys'
 import { cn } from './utils'
 
+/**
+ * Props for {@link CollapsibleSection}. `id` is the localStorage key the
+ * open/closed choice persists under, so it must be stable and unique per
+ * section; `summary` is the compact text shown on the header line only while
+ * the section is collapsed.
+ */
 interface CollapsibleSectionProps {
   id: string
   title: string

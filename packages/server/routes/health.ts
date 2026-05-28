@@ -8,13 +8,25 @@ import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import { LastOtlpIngestSchema, readLastOtlpIngest } from '../lib/otlp'
 import { SyncResultSchema } from '../lib/sync_sessions'
 
+/**
+ * Process start time, captured at module load, so `/system/health` can report
+ * uptime as `Date.now() - SERVER_STARTED`.
+ */
 const SERVER_STARTED = Date.now()
 
+/**
+ * Response shape for `/system/sync-status` — the last session-sync result and
+ * last OTLP ingest result, each nullable until that subsystem has run once.
+ */
 const SyncStatusResponse = z.object({
   sync: SyncResultSchema.nullable(),
   otlp: LastOtlpIngestSchema.nullable(),
 })
 
+/**
+ * GET /health — minimal liveness probe returning `{ ok, ts }`. Cheap enough
+ * to poll frequently; deeper diagnostics live at `/system/health`.
+ */
 const getHealth = createRoute({
   method: 'get',
   path: '/health',
@@ -28,6 +40,11 @@ const getHealth = createRoute({
   },
 })
 
+/**
+ * GET /system/health — detailed diagnostics (uptime, RSS memory, last OTEL
+ * event / sync heartbeat, OTEL drop count, timezone) for the dashboard status
+ * strip and `cc doctor`. Liveness alone is `/health`.
+ */
 const getSystemHealth = createRoute({
   method: 'get',
   path: '/system/health',
@@ -41,6 +58,11 @@ const getSystemHealth = createRoute({
   },
 })
 
+/**
+ * GET /system/state — dumps the `system_state` key-value table as a flat
+ * record (null values omitted). Used for operator debugging of feature flags
+ * and persisted runtime settings.
+ */
 const getSystemState = createRoute({
   method: 'get',
   path: '/system/state',
@@ -56,6 +78,11 @@ const getSystemState = createRoute({
   },
 })
 
+/**
+ * GET /system/sync-status — combined view of the last session-sync result and
+ * the last OTLP ingest result, so operators can confirm both background
+ * pipelines are healthy. Either field is null until that subsystem first runs.
+ */
 const getSyncStatus = createRoute({
   method: 'get',
   path: '/system/sync-status',
@@ -72,6 +99,11 @@ const getSyncStatus = createRoute({
   },
 })
 
+/**
+ * POST /system/emergency-resume — clears the global emergency-stop flag in
+ * `system_state` so the dispatcher resumes spawning tasks. Returns 400 if no
+ * stop was in effect.
+ */
 const postEmergencyResume = createRoute({
   method: 'post',
   path: '/system/emergency-resume',

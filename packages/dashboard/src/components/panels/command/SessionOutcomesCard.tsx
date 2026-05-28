@@ -17,8 +17,10 @@ import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
 
+/** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
 type Range = StandardRange
 
+/** Fixed stacking order of outcomes in each day's bar (clean at the base, progressively worse upward), so the stack reads consistently and the legend matches the bars across renders. */
 const OUTCOME_ORDER = [
   'ok',
   'unfinished',
@@ -27,6 +29,7 @@ const OUTCOME_ORDER = [
   'errored',
 ] as const
 
+/** Human label per outcome shown in the legend and tooltip, translating the raw API outcome values into readable words. */
 const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   ok: 'OK',
   unfinished: 'Unfinished',
@@ -35,6 +38,7 @@ const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   errored: 'Errored',
 }
 
+/** Hover card for a bar in the session-outcomes chart: lists each outcome's session count for that day plus the running total, so an operator can read how a day's runs split between clean and failed outcomes. */
 function ChartTooltipContent({
   active,
   payload,

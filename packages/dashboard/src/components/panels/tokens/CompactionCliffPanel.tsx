@@ -19,6 +19,7 @@ import { useCompactionCliff } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { fmtTokens, shortId } from '@/lib/format'
 
+/** Local cost formatter that keeps sub-cent figures legible (3 decimals down to a "<$0.001" floor) so the per-session compaction costs in this table don't all collapse to "$0.00". */
 function fmtCost(value: number | null | undefined): string {
   if (value == null) return '—'
   if (value === 0) return '$0.00'

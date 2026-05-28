@@ -3,8 +3,18 @@ import { useMemo } from 'react'
 import { cn } from '@/components/ui/utils'
 import type { SessionEvent } from '@/lib/api'
 
+/**
+ * Lifecycle of a task as surfaced in the card. The first three mirror the
+ * statuses the TaskCreate/TaskUpdate tools emit; `'unknown'` is the fallback
+ * for a status string we don't recognise (see {@link asTaskStatus}).
+ */
 type TaskStatus = 'pending' | 'in_progress' | 'completed' | 'unknown'
 
+/**
+ * The reconstructed state of a single task, derived by replaying TaskCreate /
+ * TaskUpdate tool calls across a session. `lastSeenMs` is kept so the list can
+ * be ordered by most-recent activity rather than creation order.
+ */
 interface TaskRecord {
   taskId: string
   subject: string
@@ -12,6 +22,11 @@ interface TaskRecord {
   lastSeenMs: number
 }
 
+/**
+ * The slice of a `tool_use` content block this card cares about. Only the
+ * fields needed to identify a TaskCreate / TaskUpdate call (`id`, `name`,
+ * `input`) are typed; the rest of the block is ignored.
+ */
 interface ToolUseBlock {
   type: 'tool_use'
   id?: string
@@ -19,12 +34,22 @@ interface ToolUseBlock {
   input?: Record<string, unknown>
 }
 
+/**
+ * The slice of a `tool_result` content block this card cares about. Only the
+ * fields needed to link a result back to its TaskCreate call (`tool_use_id`)
+ * and to scan its text (`content`) are typed; the rest of the block is ignored.
+ */
 interface ToolResultBlock {
   type: 'tool_result'
   tool_use_id?: string
   content?: unknown
 }
 
+/**
+ * Type guard for a `tool_use` content block. Event payloads arrive as
+ * loosely-typed JSON, so this narrows before reading `name` / `input` when
+ * scanning for TaskCreate / TaskUpdate calls.
+ */
 function isToolUseBlock(block: unknown): block is ToolUseBlock {
   return (
     typeof block === 'object' &&
@@ -33,6 +58,11 @@ function isToolUseBlock(block: unknown): block is ToolUseBlock {
   )
 }
 
+/**
+ * Type guard for a `tool_result` content block. Event payloads arrive as
+ * loosely-typed JSON, so this narrows before reading `tool_use_id` / `content`
+ * when correlating a TaskCreate result back to its originating tool call.
+ */
 function isToolResultBlock(block: unknown): block is ToolResultBlock {
   return (
     typeof block === 'object' &&
@@ -41,6 +71,11 @@ function isToolResultBlock(block: unknown): block is ToolResultBlock {
   )
 }
 
+/**
+ * Narrows an untrusted status value (from a TaskCreate/TaskUpdate tool input)
+ * to a known {@link TaskStatus}, collapsing anything unrecognised to
+ * `'unknown'` so a malformed or future status string can't crash the render.
+ */
 function asTaskStatus(value: unknown): TaskStatus {
   if (value === 'pending' || value === 'in_progress' || value === 'completed') {
     return value
@@ -72,6 +107,12 @@ function extractToolResultText(content: unknown): string {
   return parts.join('\n')
 }
 
+/**
+ * Matches the `Task #N created` confirmation text that a TaskCreate tool_result
+ * emits, capturing the real task number. This is the only place the synthetic
+ * `tool_use.id` can be linked to the human-facing `Task #N`, which later
+ * TaskUpdate calls reference directly.
+ */
 const TASK_ID_FROM_RESULT_PATTERN = /Task\s+#(\d+)\s+created/u
 
 /**
@@ -238,6 +279,7 @@ export function TasksCard({ events }: TasksCardProps): React.ReactElement {
   )
 }
 
+/** Colored bullet that conveys a task's status at a glance — green for done, pulsing amber for in-progress, muted for pending — so the list reads without per-row labels. */
 function StatusDot({ status }: { status: TaskStatus }): React.ReactElement {
   let className = 'mt-1 size-2 shrink-0 rounded-full border border-border'
   if (status === 'completed') className += ' bg-status-green'
@@ -247,6 +289,7 @@ function StatusDot({ status }: { status: TaskStatus }): React.ReactElement {
   return <span aria-hidden className={className} />
 }
 
+/** Small uppercase label that titles the tasks card — matches the kicker styling used across the session cards. */
 function CardKicker({
   children,
 }: {

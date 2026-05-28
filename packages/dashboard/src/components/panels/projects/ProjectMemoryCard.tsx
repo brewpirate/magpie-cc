@@ -23,6 +23,7 @@ import { useProjectMemory, useProjectMemoryAudit } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import type { ProjectMemoryDetail, ProjectMemoryItem } from '@/lib/schemas'
 
+/** Badge color per memory type, so each kind of memory entry reads with a consistent hue across the list and editor. */
 const MEMORY_TYPE_COLORS: Record<
   string,
   'cyan' | 'primary' | 'amber' | 'green' | 'neutral'
@@ -33,9 +34,12 @@ const MEMORY_TYPE_COLORS: Record<
   reference: 'green',
 }
 
+/** The memory kinds a user can create or filter by; source of truth for both the {@link MemoryType} union and the type picker options. */
 const MEMORY_TYPES = ['user', 'project', 'feedback', 'reference'] as const
+/** The kind of a memory entry, derived from {@link MEMORY_TYPES} so the union can't drift from the selectable options. */
 type MemoryType = (typeof MEMORY_TYPES)[number]
 
+/** Working draft of the memory entry being created or edited in the editor sheet; `filename` is null for a brand-new entry and set when editing an existing one. */
 interface EditorState {
   filename: string | null
   name: string
@@ -44,6 +48,7 @@ interface EditorState {
   body: string
 }
 
+/** Blank {@link EditorState} the editor resets to when opening "new entry" or after a successful save. */
 const EMPTY_EDITOR: EditorState = {
   filename: null,
   name: '',
@@ -431,6 +436,11 @@ export function ProjectMemoryCard({
   )
 }
 
+/**
+ * Read-only render of a single memory entry shown in the viewer sheet:
+ * its type badge, description, and the markdown body rendered to HTML.
+ * The editor sheet is the mutable counterpart; this is the preview.
+ */
 function MemoryViewer({
   detail,
   typeColors,
@@ -573,6 +583,12 @@ function MemoryViewer({
   )
 }
 
+/**
+ * One memory entry in the card's list: its name, type badge, and the
+ * per-row actions (view, edit, enable/disable, delete). The boolean flags
+ * reflect in-flight mutations so the row can show pending state, and
+ * `dimmed` greys out a disabled entry.
+ */
 function MemoryRow({
   item,
   onView,

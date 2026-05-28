@@ -29,19 +29,44 @@ import {
   USAGE_NOTICE_UPSTREAM_ERROR,
 } from '../lib/accounts/usage'
 
-// Allow tests to redirect file I/O away from the real ~/.claude-switch
+/**
+ * Indirection over `config.claudeSwitchDir` (the claude-switch accounts
+ * directory) so tests can redirect file I/O away from the real
+ * `~/.claude-switch`.
+ */
 function switchDir(): string {
   return config.claudeSwitchDir
 }
+/**
+ * Indirection over `config.claudeCredsPath` (the live
+ * `~/.claude/.credentials.json`) — same test-redirection rationale as
+ * {@link switchDir}.
+ */
 function claudeCredsPath(): string {
   return config.claudeCredsPath
 }
+/**
+ * Indirection over `config.claudeJsonPath` (`~/.claude.json`, source of the
+ * current identity / plan tier) — same test-redirection rationale as
+ * {@link switchDir}.
+ */
 function claudeJsonPath(): string {
   return config.claudeJsonPath
 }
 
+/**
+ * Account-id allowlist. Ids appear in URLs and historically named the per-slot
+ * credentials files; restricted to safe characters to block path traversal /
+ * injection across both surfaces.
+ */
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/
 
+/**
+ * GET /current-identity — the email / display name / plan of the currently
+ * active Claude login, read locally from `~/.claude.json`'s `oauthAccount`
+ * block (no API call). Returns an unverified placeholder when no identity is
+ * on disk, so the sidebar always has something to render.
+ */
 const getCurrentIdentity = createRoute({
   method: 'get',
   path: '/current-identity',
@@ -57,6 +82,12 @@ const getCurrentIdentity = createRoute({
   },
 })
 
+/**
+ * GET / — list every account from the SQLite catalog (issue #306, Phase 1)
+ * with its active flag, for the dashboard's account switcher. Returns an
+ * empty `available: false` response when the catalog holds no non-deleted
+ * rows so the dashboard can render its "not configured" state.
+ */
 const getAccounts = createRoute({
   method: 'get',
   path: '/',
@@ -72,6 +103,12 @@ const getAccounts = createRoute({
   },
 })
 
+/**
+ * POST /import — register a new claude-switch account from a captured Claude
+ * session: stores both metadata and the supplied credentials JSON in the
+ * SQLite catalog (issue #306, Phase 1 — no per-slot file is written). Rejects
+ * ids that aren't filename-safe or that already exist in the catalog.
+ */
 const importAccount = createRoute({
   method: 'post',
   path: '/import',
@@ -112,6 +149,13 @@ const importAccount = createRoute({
   },
 })
 
+/**
+ * DELETE /:id — remove an account: soft-delete the catalog row (the tombstone
+ * keeps Phase 2/3 history references resolvable; the `credentials` column is
+ * scrubbed in the same UPDATE) and clear the `active` pointer if this was the
+ * active account. The live `~/.claude/.credentials.json` is intentionally left
+ * as-is — deleting the active account doesn't log the CLI out mid-session.
+ */
 const deleteAccount = createRoute({
   method: 'delete',
   path: '/:id',
@@ -142,6 +186,11 @@ const deleteAccount = createRoute({
   },
 })
 
+/**
+ * PATCH /:id — update an account's editable metadata (identifier, username,
+ * description) in the catalog. Does not touch credentials or the active
+ * pointer; returns the updated account row for the switcher UI.
+ */
 const patchAccount = createRoute({
   method: 'patch',
   path: '/:id',
@@ -184,6 +233,13 @@ const patchAccount = createRoute({
   },
 })
 
+/**
+ * POST /:id/switch — make the named account the active Claude login by
+ * writing its stored credentials (from the catalog) into the live
+ * `~/.claude/.credentials.json` after saving the outgoing account's
+ * freshly-refreshed live creds back to ITS catalog row, then updating the
+ * `active` pointer. See the handler for the non-atomic-swap caveat.
+ */
 const switchAccount = createRoute({
   method: 'post',
   path: '/:id/switch',
@@ -214,6 +270,12 @@ const switchAccount = createRoute({
   },
 })
 
+/**
+ * GET /usage-limits — the active account's plan usage (session + weekly windows
+ * + extra-usage spend) fetched from Anthropic, served through the module-level
+ * cache + 429 backoff so the dashboard's polling can't itself trigger rate
+ * limiting. Always returns 200 with a status field rather than an HTTP error.
+ */
 const getUsageLimits = createRoute({
   method: 'get',
   path: '/usage-limits',
@@ -227,6 +289,13 @@ const getUsageLimits = createRoute({
   },
 })
 
+/**
+ * GET /version — monotonic counter (`MAX(id) FROM account_switches`) the
+ * dashboard polls to detect a switch and refetch without a full reload.
+ * Tradeoff: bumps on switch only, not on add/rename/delete — those refresh
+ * via the dashboard mutation's own query invalidation (issue #306, Phase 2;
+ * acceptable now that the claude-switch CLI is sunset).
+ */
 const getVersion = createRoute({
   method: 'get',
   path: '/version',

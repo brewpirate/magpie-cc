@@ -3,8 +3,17 @@ import type React from 'react'
 import { useMemo } from 'react'
 import type { SessionEvent } from '@/lib/api'
 
+/**
+ * Matches the `<command-name>…</command-name>` markers Claude Code injects into
+ * user content when a slash command runs; global so every command in a message
+ * is captured, not just the first.
+ */
 const COMMAND_NAME_PATTERN = /<command-name>([^<]+)<\/command-name>/gu
 
+/**
+ * One row of the skills list: a skill or slash-command the session invoked,
+ * how it was detected, and how often / when it was first seen.
+ */
 interface SkillRow {
   slug: string
   label: string
@@ -196,6 +205,10 @@ export function SkillsCard({
   )
 }
 
+/**
+ * Small uppercase section label used as the card's heading kicker, kept local
+ * so the skills card matches the typography of the other session cards.
+ */
 function CardKicker({
   children,
 }: {

@@ -10,6 +10,7 @@ import { useDecisions } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { relTime } from '@/lib/format'
 
+/** Local shape for a decision (an agent's blocking question) as the decisions API returns it; kept inline because the card only displays these fields and doesn't re-cross a validated server boundary that would warrant a core schema. */
 interface Decision {
   decision_id: string
   session_id: string
@@ -19,6 +20,7 @@ interface Decision {
   session_title: string | null
 }
 
+/** One pending-decision row on the command panel: shows the question an agent is blocked on and expands to an answer box, so an operator can unblock a waiting session inline without leaving the dashboard. */
 function DecisionRow({
   decision,
   onResolved,

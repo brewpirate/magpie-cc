@@ -18,7 +18,7 @@ export type AccountSwitchAppend = z.infer<typeof AccountSwitchAppendSchema>
  * Read/write surface over the `account_switches` table (issue #306, Phase 2).
  * The log is append-only; rows are never updated or deleted. The dashboard's
  * change-version signal is `MAX(id)`; per-turn attribution is "the latest
- * row with `switched_at <= t`".
+ * row with `switched_at <= timestampIso`".
  */
 export interface AccountSwitchLog {
   /** Append a switch event; `switched_at` is stamped now. */
@@ -30,10 +30,11 @@ export interface AccountSwitchLog {
   latestVersion(): number
   /**
    * Resolves which account was active at a given instant — the latest switch
-   * row with `switched_at <= t`. Returns null for `t` before the first switch
-   * (i.e. facts from before the Phase 2 boundary are unattributed).
+   * row with `switched_at <= timestampIso`. Returns null for a timestamp
+   * before the first switch (i.e. facts from before the Phase 2 boundary are
+   * unattributed).
    */
-  accountAtTime(t: string): string | null
+  accountAtTime(timestampIso: string): string | null
   /** Total row count — used by the Phase 2 bootstrap guard. */
   count(): number
 }
@@ -65,9 +66,9 @@ export function createAccountSwitchLog(db: SqliteAdapter): AccountSwitchLog {
 
   const selectAccountAtTime = defineQuery({
     db,
-    params: z.object({ t: z.iso.datetime() }),
+    params: z.object({ timestampIso: z.iso.datetime() }),
     result: AccountSwitchRowSchema.pick({ account_id: true }),
-    sql: 'SELECT account_id FROM account_switches WHERE switched_at <= $t ORDER BY switched_at DESC LIMIT 1',
+    sql: 'SELECT account_id FROM account_switches WHERE switched_at <= $timestampIso ORDER BY switched_at DESC LIMIT 1',
   })
 
   const selectCount = defineQuery({
@@ -86,8 +87,8 @@ export function createAccountSwitchLog(db: SqliteAdapter): AccountSwitchLog {
       })
     },
     latestVersion: (): number => selectLatestId.one({})?.version ?? 0,
-    accountAtTime: (t: string): string | null =>
-      selectAccountAtTime.one({ t })?.account_id ?? null,
+    accountAtTime: (timestampIso: string): string | null =>
+      selectAccountAtTime.one({ timestampIso })?.account_id ?? null,
     count: (): number => selectCount.one({})?.n ?? 0,
   }
 }

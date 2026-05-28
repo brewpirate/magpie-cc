@@ -3,10 +3,13 @@ import * as RechartsPrimitive from 'recharts'
 import type { TooltipValueType } from 'recharts'
 import { cn } from './utils'
 
+/** Maps each supported theme to the CSS selector that scopes its color variables, so {@link ChartStyle} can emit one block of per-series colors per theme; the dark selector mirrors the app's `.dark` class toggle. */
 // Format: { THEME_NAME: CSS_SELECTOR }
 const THEMES = { light: '', dark: '.dark' } as const
 
+/** Starting width/height for a chart before its responsive container has measured the real layout, so charts render at a sensible size on first paint instead of collapsing to zero. */
 const INITIAL_DIMENSION = { width: 320, height: 200 } as const
+/** The value types recharts uses for a series' name in tooltip/legend payloads; aliased so this module's tooltip helpers stay readable. */
 type TooltipNameType = number | string
 
 /**
@@ -27,12 +30,19 @@ export type ChartConfig = Record<
   )
 >
 
+/** Value held by {@link ChartContext} — just the chart's {@link ChartConfig}; named as its own type so the context and {@link useChart} share one contract. */
 type ChartContextProps = {
   config: ChartConfig
 }
 
+/** Carries the active {@link ChartConfig} down from {@link ChartContainer} to nested tooltips and legends, so series labels and colors don't have to be threaded through props on every chart subcomponent. Null when used outside a container, which {@link useChart} treats as a hard error. */
 const ChartContext = React.createContext<ChartContextProps | null>(null)
 
+/**
+ * Reads the nearest {@link ChartContainer}'s config from context. Throws when
+ * called outside a container so a misplaced tooltip/legend fails loudly at
+ * render rather than silently rendering without series metadata.
+ */
 function useChart(): ChartContextProps {
   const context = React.useContext(ChartContext)
   if (!context)
@@ -40,6 +50,14 @@ function useChart(): ChartContextProps {
   return context
 }
 
+/**
+ * Wrapper every dashboard recharts chart mounts inside: provides the
+ * {@link ChartConfig} via context (so {@link ChartTooltipContent} and the legend
+ * can resolve series metadata), injects the color CSS via {@link ChartStyle}, and
+ * fits the chart to its container with recharts' responsive container. Reach for
+ * this instead of using recharts' `ResponsiveContainer` directly so charts share
+ * one styling + config contract.
+ */
 function ChartContainer({
   id,
   className,
@@ -91,6 +109,13 @@ function ChartContainer({
   )
 }
 
+/**
+ * Side-effect-only component that injects per-chart CSS custom properties
+ * (`--color-<series>`) into a `<style>` tag scoped to one chart's `data-chart`
+ * id, for both light and dark themes. This is how a {@link ChartConfig}'s color
+ * tokens reach recharts elements that can only be styled via CSS variables;
+ * renders nothing and cleans up its style tag on unmount.
+ */
 function ChartStyle({ id, config }: { id: string; config: ChartConfig }): null {
   React.useEffect(() => {
     const colorConfig = Object.entries(config).filter(
@@ -129,8 +154,22 @@ ${colorConfig
   return null
 }
 
+/**
+ * Re-export of recharts' `Tooltip` under the chart-primitive namespace. Panels
+ * pair it with {@link ChartTooltipContent} as its `content` so the tooltip
+ * inherits the project styling; aliasing it here keeps every chart importing the
+ * tooltip from one place rather than reaching into recharts directly.
+ */
 const ChartTooltip: typeof RechartsPrimitive.Tooltip = RechartsPrimitive.Tooltip
 
+/**
+ * Themed replacement for recharts' default tooltip body, rendered inside a
+ * {@link ChartTooltip}. Resolves each payload series back to its
+ * {@link ChartConfig} entry so labels, colors, and icons match the chart, and
+ * supports a few presentation knobs (line/dot/dashed indicator, hidden label,
+ * custom formatter) the dashboard panels reuse. Shared here so every chart gets
+ * the same tooltip look instead of each panel re-styling recharts' default.
+ */
 function ChartTooltipContent({
   active,
   payload,
@@ -195,6 +234,11 @@ function ChartTooltipContent({
 
   if (!(active && payload?.length)) return null
 
+  /**
+   * When there's a single series and the indicator isn't a plain dot, the label
+   * reads better tucked inside the row next to its value rather than on its own
+   * header line; this flag drives that "nested label" layout choice below.
+   */
   const nestLabel = payload.length === 1 && indicator !== 'dot'
 
   return (
@@ -288,6 +332,14 @@ function ChartTooltipContent({
   )
 }
 
+/**
+ * Resolves the {@link ChartConfig} entry for one tooltip/legend payload item.
+ * Recharts hands back loosely-typed payload objects where the key that names the
+ * series can live either on the item itself or on its nested `payload`, so this
+ * walks both spots (preferring a string value found there) before falling back to
+ * the raw `key`. Centralising that lookup keeps the tooltip rendering resilient to
+ * recharts' shape rather than crashing on an unexpected payload.
+ */
 function getPayloadConfigFromPayload(
   config: ChartConfig,
   payload: unknown,

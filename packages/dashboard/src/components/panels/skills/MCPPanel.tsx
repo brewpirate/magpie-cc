@@ -17,8 +17,18 @@ import { useMcp, useMcpTools } from '@/hooks/useQueries'
 import type { McpServer } from '@/lib/api'
 import { fmtMs } from '@/lib/format'
 
+/**
+ * The MCP panel's time-window union. Narrows the shared {@link RangePreset} to
+ * exclude `24h` and `all` because the MCP tool-stats endpoint only buckets the
+ * presets kept here; offering the others would query ranges it can't serve.
+ */
 type Range = Exclude<RangePreset, '24h' | 'all'>
 
+/**
+ * Renders one tool's latency row inside a server's expanded table. Colours the
+ * p95 cell (red when very slow, green when fast) and the error-rate cell so a
+ * reviewer can spot a misbehaving tool without reading every number.
+ */
 function ToolRow({
   tool,
 }: {
@@ -64,6 +74,12 @@ function ToolRow({
   )
 }
 
+/**
+ * One expandable MCP server row: header with the server name/status, and on
+ * expand the per-tool latency table. Lazily fetches tool stats only while open
+ * (`enabled: open`) so collapsed servers don't poll the API for data the user
+ * isn't looking at.
+ */
 function ServerRow({
   server,
   range,
