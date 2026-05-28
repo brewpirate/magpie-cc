@@ -153,6 +153,12 @@ function resolveDefaultClause(name: string, type: AnyZodType): string {
   throw new UnsupportedDefaultError(name, describeUnsupportedDefault(value))
 }
 
+/**
+ * Produces the short human-readable label for a default value zqlite cannot
+ * translate to a SQL `DEFAULT` clause (null / Date / array / other typeof).
+ * Fed into the {@link UnsupportedDefaultError} message so the failure names
+ * the offending kind rather than a generic "unsupported default".
+ */
 function describeUnsupportedDefault(value: unknown): string {
   if (value === null) return 'null'
   if (value instanceof Date) return 'Date'

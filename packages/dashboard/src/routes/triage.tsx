@@ -22,12 +22,28 @@ import { useLiveSessions, useTriageSessions } from '@/hooks/useQueries'
 import { fmtSpan, relTime, shortCwd } from '@/lib/format'
 import type { RangePreset, TriageSession } from '@/lib/schemas'
 
+/** Range presets valid on the triage screen — the global set minus the
+ *  always-on `today` / `all` windows that don't fit a "recent struggle" view. */
 type Range = Exclude<RangePreset, 'today' | 'all'>
+/** Severity bucket a session's struggle rate falls into; drives all the
+ *  red/amber/green colour lookups in this file. */
 type Tone = 'red' | 'amber' | 'green'
+/** Which column the triage table is currently sorted by. */
 type SortKey = 'rate' | 'started' | 'duration'
+/** Sort direction for the active {@link SortKey}. */
 type SortDir = 'asc' | 'desc'
 
+/**
+ * Range presets the triage screen accepts. Narrower than the global set: triage
+ * is about recent struggle, so the `today` and `all` presets are deliberately
+ * excluded. Drives both search-param validation and the segmented toggle.
+ */
 const VALID_RANGES: Range[] = ['24h', '7d', '30d']
+/**
+ * Sentinel value for the project filter's "all projects" option. A reserved
+ * string (not a real cwd leaf) so it can never collide with an actual project
+ * name in the picker.
+ */
 const ALL_PROJECTS = '__all__'
 
 /**
@@ -45,30 +61,55 @@ export const Route = createFileRoute('/triage')({
   component: TriagePage,
 })
 
+/**
+ * Buckets a session's struggle-score-per-hour into a red/amber/green tone using
+ * the shared `@helios/core` thresholds, so the dashboard colour-codes sessions
+ * with the same cutoffs the rest of the system uses.
+ */
 function toneFor(scorePerHour: number): Tone {
   if (scorePerHour >= SCORE_PER_HOUR_RED_THRESHOLD) return 'red'
   if (scorePerHour >= SCORE_PER_HOUR_AMBER_THRESHOLD) return 'amber'
   return 'green'
 }
 
+/**
+ * Tone-to-text-colour lookup for the score number, so the rate reads in the same
+ * red/amber/green family as the row's severity stripe.
+ */
 const TONE_TEXT: Record<Tone, string> = {
   red: 'text-status-red',
   amber: 'text-status-amber',
   green: 'text-status-green',
 }
 
+/**
+ * Translucent tone fills for the per-row score sparkbar. Kept at 70% opacity so
+ * the bar reads as a soft proportional fill rather than a solid block competing
+ * with the row's text.
+ */
 const TONE_BAR: Record<Tone, string> = {
   red: 'bg-status-red/70',
   amber: 'bg-status-amber/70',
   green: 'bg-status-green/70',
 }
 
+/**
+ * Full-strength tone backgrounds for the solid severity accents — the left
+ * border stripe on each row and the dots in the stats bar. Distinct from
+ * {@link TONE_BAR} (which is translucent) because these are point markers, not
+ * proportional bars.
+ */
 const TONE_SEVERITY: Record<Tone, string> = {
   red: 'bg-status-red',
   amber: 'bg-status-amber',
   green: 'bg-status-green',
 }
 
+/**
+ * The set of badge colour families a struggle signal can be rendered in. Mirrors
+ * the `Badge` component's `color` prop and the `pill-*` / `status-*` token
+ * families in app.css; used to key the chip-class lookup tables below.
+ */
 type SignalBadgeColor =
   | 'red'
   | 'purple'
@@ -98,6 +139,11 @@ const SIGNAL_CHIP_ACTIVE: Record<SignalBadgeColor, string> = {
   lime: 'border-status-lime/40 bg-status-lime/15 text-status-lime',
 }
 
+/**
+ * Inactive (unselected) variant of the signal-filter chip classes — same hue as
+ * {@link SIGNAL_CHIP_ACTIVE} but low-intensity, so the chip stays legible as a
+ * legend entry while signalling it isn't currently filtering the table.
+ */
 const SIGNAL_CHIP_INACTIVE: Record<SignalBadgeColor, string> = {
   red: 'border-status-red/20 text-status-red/70 hover:bg-status-red/10',
   purple:
@@ -112,6 +158,11 @@ const SIGNAL_CHIP_INACTIVE: Record<SignalBadgeColor, string> = {
   lime: 'border-status-lime/20 text-status-lime/70 hover:bg-status-lime/10',
 }
 
+/**
+ * Maps each struggle-signal kind to a fixed badge colour so a given signal
+ * always reads as the same hue across the chip legend and the row badges. The
+ * pairings are arbitrary-but-stable — the point is consistency, not semantics.
+ */
 const SIGNAL_TONE: Record<StruggleSignalKind, SignalBadgeColor> = {
   'duplicate-tool': 'purple',
   'stderr-retry': 'amber',
@@ -123,12 +174,22 @@ const SIGNAL_TONE: Record<StruggleSignalKind, SignalBadgeColor> = {
   'rare-command': 'lime',
 }
 
+/**
+ * Reduces a full working-directory path to its final segment for the compact
+ * "Project" column — the leaf folder is the most recognisable label for a
+ * session at a glance. Falls back to an em-dash when the cwd is unknown.
+ */
 function leafName(cwd: string | null): string {
   if (!cwd) return '—'
   const parts = cwd.split('/').filter(Boolean)
   return parts[parts.length - 1] ?? '—'
 }
 
+/**
+ * Returns the struggle-signal kinds that actually fired for a session (count >
+ * 0), ordered most-frequent-first, so the row only renders badges that carry
+ * signal and the loudest signal reads first.
+ */
 function activeSignals(session: TriageSession): StruggleSignalKind[] {
   return (Object.entries(session.by_kind) as [StruggleSignalKind, number][])
     .filter(([, count]) => count > 0)
@@ -136,6 +197,12 @@ function activeSignals(session: TriageSession): StruggleSignalKind[] {
     .map(([kind]) => kind)
 }
 
+/**
+ * Comparator backing the triage table's sortable columns. Translates the active
+ * sort key (rate / start time / computed duration) and direction into the
+ * sign-aware delta `Array.sort` expects. Missing timestamps are treated as zero
+ * so partial sessions still sort deterministically.
+ */
 function compareSessions(opts: {
   first: TriageSession
   second: TriageSession
@@ -163,6 +230,12 @@ function compareSessions(opts: {
   return factor * (firstDuration - secondDuration)
 }
 
+/**
+ * Renders the /triage screen: the operator's worklist of recent sessions ranked
+ * by struggle-score-per-hour. Currently-live sessions are pinned to a separate
+ * "Active" section at the top; the rest are filterable by project and by
+ * struggle-signal kind and sortable by rate, start time, or duration.
+ */
 function TriagePage(): React.ReactElement {
   const { range } = Route.useSearch()
   const navigate = Route.useNavigate()
@@ -412,6 +485,10 @@ function TriagePage(): React.ReactElement {
   )
 }
 
+/**
+ * Renders the range-preset segmented toggle (24h / 7d / 30d) that scopes the
+ * triage window.
+ */
 function SegmentedRange({
   value,
   onChange,
@@ -440,6 +517,12 @@ function SegmentedRange({
   )
 }
 
+/**
+ * Renders a currently-live session in the triage table's "Active" section. When
+ * the live session also has struggle signals in the window it delegates to
+ * {@link TriageRow} so the row reads identically; otherwise it draws the same
+ * column layout with placeholders to stay aligned with the triage rows below.
+ */
 function ActiveRow({
   live,
   triage,
@@ -508,6 +591,11 @@ function ActiveRow({
   )
 }
 
+/**
+ * Renders the summary strip above the triage table: how many of the visible
+ * sessions fall into each tone bucket (red/amber/quiet) plus the shown-vs-scanned
+ * totals.
+ */
 function StatsBar({
   counts,
   visible,
@@ -532,6 +620,10 @@ function StatsBar({
   )
 }
 
+/**
+ * Renders a single tone tally inside the {@link StatsBar} — a coloured dot, the
+ * count, and a label (e.g. "3 red").
+ */
 function StatItem({
   tone,
   label,
@@ -555,6 +647,11 @@ function StatItem({
   )
 }
 
+/**
+ * Renders the triage filter controls: a project picker plus a row of toggleable
+ * struggle-signal chips that narrow the table to sessions exhibiting the
+ * selected signals.
+ */
 function FilterBar({
   projects,
   projectFilter,
@@ -611,6 +708,10 @@ function FilterBar({
   )
 }
 
+/**
+ * Renders a clickable table header cell that drives column sorting, showing an
+ * up/down arrow when its column is the active sort key.
+ */
 function SortableTh({
   label,
   active,
@@ -644,6 +745,12 @@ function SortableTh({
   )
 }
 
+/**
+ * Renders one session row in the triage table: the score/hour with a tone-coded
+ * sparkbar, a link to the session, its project, the active struggle-signal
+ * badges, start time, and duration. Reused for both the live and triage
+ * sections (the `isLive` flag adds the live marker).
+ */
 function TriageRow({
   session,
   maxRate,

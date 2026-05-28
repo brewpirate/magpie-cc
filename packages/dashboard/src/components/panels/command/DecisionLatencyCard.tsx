@@ -3,6 +3,11 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useDecisionLatency } from '@/hooks/useQueries'
 
+/**
+ * Renders a latency in minutes as a compact human duration ('<1m', '12m',
+ * '2h 5m'), with a dash for missing data, so decision-latency stats read at a
+ * glance without exposing raw minute counts.
+ */
 function fmtMin(min: number | null): string {
   if (min == null) return '—'
   if (min < 1) return '<1m'

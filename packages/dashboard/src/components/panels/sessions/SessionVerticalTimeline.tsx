@@ -33,6 +33,7 @@ type LaneKey =
   | 'compaction'
   | 'tool'
 
+/** Human-facing chip text per lane — the short plural shown on the filter chips and in their tooltips. */
 const LANE_LABEL: Record<LaneKey, string> = {
   lifecycle: 'session',
   subagent: 'subagents',
@@ -43,6 +44,7 @@ const LANE_LABEL: Record<LaneKey, string> = {
   tool: 'tools',
 }
 
+/** Lanes shown on first render. The `tool` lane is intentionally omitted — every tool call on screen would bury the noteworthy moments. */
 const DEFAULT_ENABLED: ReadonlySet<LaneKey> = new Set<LaneKey>([
   'lifecycle',
   'subagent',
@@ -52,6 +54,7 @@ const DEFAULT_ENABLED: ReadonlySet<LaneKey> = new Set<LaneKey>([
   'compaction',
 ])
 
+/** One rendered row in the vertical timeline — a single noteworthy moment with its lane, label, time, and optional detail line. */
 interface TimelineItem {
   key: string
   tsMs: number
@@ -60,12 +63,14 @@ interface TimelineItem {
   detail?: string
 }
 
+/** The minimal shape of a tool_use content block the builder reads — just enough to classify the call and pull a TaskCreate/TaskUpdate subject. */
 interface ToolUseBlock {
   type: 'tool_use'
   name?: string
   input?: Record<string, unknown>
 }
 
+/** Narrows an opaque content block to a tool_use block so the builder can read its name/input without unchecked casts. */
 function isToolUseBlock(block: unknown): block is ToolUseBlock {
   return (
     typeof block === 'object' &&
@@ -74,8 +79,15 @@ function isToolUseBlock(block: unknown): block is ToolUseBlock {
   )
 }
 
+/** Matches the `<command-name>…</command-name>` tags Claude Code emits in user text when a slash command runs. */
 const COMMAND_NAME_PATTERN = /<command-name>([^<]+)<\/command-name>/gu
 
+/**
+ * Pulls slash-command names out of a message's content. Commands arrive as
+ * `<command-name>` tags inside user text rather than as tool_use blocks, so
+ * they need their own extraction pass before they can be placed on the skill
+ * lane.
+ */
 function extractCommandsFromContent(content: unknown): string[] {
   const out: string[] = []
   const collect = (text: string): void => {
@@ -102,6 +114,7 @@ function extractCommandsFromContent(content: unknown): string[] {
   return out
 }
 
+/** Reports whether a message's content carries a failed tool_result, so the builder can surface an `error`-lane marker for that turn. */
 function hasErrorResult(content: unknown): boolean {
   if (!Array.isArray(content)) return false
   for (const block of content) {
@@ -117,6 +130,7 @@ function hasErrorResult(content: unknown): boolean {
   return false
 }
 
+/** Inputs to {@link buildItems} — the event stream plus the server's pre-computed skill and subagent markers and the session's start/end bounds. */
 interface BuildItemsOpts {
   events: readonly SessionEvent[]
   skillMarkers: ReadonlyArray<{
@@ -134,6 +148,15 @@ interface BuildItemsOpts {
   endedMs: number | null
 }
 
+/**
+ * Walks the session's events plus the lighter-weight skill/agent markers and
+ * flattens everything into a single chronologically-sorted list the timeline
+ * can render. This is where the raw event stream becomes "noteworthy moments":
+ * lifecycle start/end, detected context compactions, skill and slash-command
+ * fires, subagent runs, task create/update, tool_result errors, and generic
+ * tool calls. Centralising the derivation here keeps the component a pure
+ * renderer over the result.
+ */
 function buildItems(opts: BuildItemsOpts): TimelineItem[] {
   const items: TimelineItem[] = []
 
@@ -289,6 +312,7 @@ function buildItems(opts: BuildItemsOpts): TimelineItem[] {
   return items
 }
 
+/** Tailwind border/background/text classes per lane — the accent palette shared by the filter chips and the row icons so a lane reads the same colour everywhere. */
 const LANE_ACCENT: Record<LaneKey, string> = {
   lifecycle: 'border-primary/60 bg-primary/10 text-primary',
   subagent: 'border-status-cyan/60 bg-status-cyan/10 text-status-cyan',
@@ -299,6 +323,7 @@ const LANE_ACCENT: Record<LaneKey, string> = {
   tool: 'border-border bg-muted text-muted-foreground',
 }
 
+/** Lucide icon per lane — drawn in both the filter chips and the timeline rows so each event type is recognisable without reading the label. */
 const LANE_ICON: Record<LaneKey, React.ComponentType<{ size?: number }>> = {
   lifecycle: Play,
   subagent: Bot,
@@ -309,8 +334,10 @@ const LANE_ICON: Record<LaneKey, React.ComponentType<{ size?: number }>> = {
   tool: Hammer,
 }
 
+/** The session-end marker uses a filled square (not the lifecycle Play icon) so the terminal row visually reads as a stop, not another start. */
 const ENDED_ICON: typeof Square = Square
 
+/** Dot background colour per lane — the small marker on the vertical rail; lower opacity for tools so they recede when the lane is enabled. */
 const LANE_DOT: Record<LaneKey, string> = {
   lifecycle: 'bg-primary',
   subagent: 'bg-status-cyan',
@@ -321,6 +348,7 @@ const LANE_DOT: Record<LaneKey, string> = {
   tool: 'bg-muted-foreground/40',
 }
 
+/** Formats a timeline item's epoch-millis timestamp as a wall-clock time so each row shows when it happened, not how long ago. */
 function formatItemTime(tsMs: number): string {
   return new Date(tsMs).toLocaleTimeString(undefined, {
     hour: 'numeric',
@@ -462,6 +490,12 @@ export function SessionVerticalTimeline({
   )
 }
 
+/**
+ * Renders a single dot-and-label row in the vertical timeline. Links to the
+ * full events view so a click on any moment drops the operator into the raw
+ * event stream at that point. Completed-task rows get the green dot treatment
+ * regardless of lane so a finished TaskUpdate reads as "done" at a glance.
+ */
 function TimelineRow({
   item,
   sessionId,
@@ -511,6 +545,7 @@ function TimelineRow({
   )
 }
 
+/** Small uppercase label that titles the timeline card — matches the kicker styling used across the session cards. */
 function CardKicker({
   children,
 }: {

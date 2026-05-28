@@ -6,6 +6,11 @@ import { defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 import { getDb } from '../db'
 
+/**
+ * One scanned skill, in the shape the `skills` table upsert expects. This is a
+ * scan-intermediate (camelCase) rather than a row schema — {@link syncSkills}
+ * maps it to the snake_case insert params before writing.
+ */
 interface SkillEntry {
   name: string
   environment: string
@@ -16,6 +21,13 @@ interface SkillEntry {
   lastModified: string | null
 }
 
+/**
+ * Pulls a one-line description for a skill out of its markdown file. Prefers a
+ * `description:` field in YAML frontmatter; falls back to the first non-empty
+ * content line (with any leading `#` heading markers stripped). Returns null
+ * when the file can't be read or has no usable text — the caller treats a null
+ * description as "not user-invocable".
+ */
 async function extractDescription(mdPath: string): Promise<string | null> {
   let content: string
   try {
@@ -37,6 +49,13 @@ async function extractDescription(mdPath: string): Promise<string | null> {
   return lines[0]?.replace(/^#+\s*/, '').trim() ?? null
 }
 
+/**
+ * Walks one skills directory (global or per-project) and returns a
+ * {@link SkillEntry} per skill it finds. Handles both flat `.md` skill files
+ * and skill subdirectories (preferring `index.md`, then `<name>.md`). Returns
+ * an empty array for a missing directory so the caller can scan optional
+ * sources without an existence pre-check.
+ */
 async function scanSkillsDir(
   directory: string,
   environment: string,

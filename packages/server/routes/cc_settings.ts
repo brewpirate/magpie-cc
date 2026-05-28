@@ -14,16 +14,35 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { dirname, join } from 'node:path'
 import { config } from '../config'
 
+/**
+ * Upper bound on retained settings snapshots; {@link pruneBackups} deletes the
+ * oldest beyond this so a frequently-edited config doesn't fill the directory.
+ */
 const MAX_BACKUPS = 10
 
+/**
+ * Indirection over `config.claudeSettingsPath` so tests can point the
+ * read/write routes at a temp file instead of the real `~/.claude/settings.json`.
+ */
 function settingsPath(): string {
   return config.claudeSettingsPath
 }
 
+/**
+ * Backups live alongside the settings file in a sibling `settings_backups`
+ * directory. Derived from {@link settingsPath} so test redirection of the
+ * settings location carries the backups along with it.
+ */
 function backupDir(): string {
   return join(dirname(settingsPath()), 'settings_backups')
 }
 
+/**
+ * Snapshots the current settings file into the backups directory under a
+ * timestamped name before it is overwritten or restored over. No-op when the
+ * source file doesn't exist yet (first write). Prunes afterward so the
+ * directory stays bounded.
+ */
 async function saveBackup(currentPath: string): Promise<void> {
   if (!(await exists(currentPath))) return
   const directory = backupDir()
@@ -33,6 +52,12 @@ async function saveBackup(currentPath: string): Promise<void> {
   await pruneBackups(directory)
 }
 
+/**
+ * Caps the backups directory at {@link MAX_BACKUPS} entries by deleting the
+ * oldest snapshots (by mtime). Runs after every save so the directory can't
+ * grow without bound. Swallows errors — a missing/unreadable directory just
+ * means there's nothing to prune, not a failure worth surfacing.
+ */
 async function pruneBackups(directory: string): Promise<void> {
   try {
     const entries: { name: string; mtime: number }[] = []
@@ -50,6 +75,12 @@ async function pruneBackups(directory: string): Promise<void> {
   }
 }
 
+/**
+ * Guards the restore/delete routes against path traversal: a request-supplied
+ * filename is only acted on if it matches the exact `settings.<ts>.json`
+ * backup shape and contains no path separator, so a crafted `filename` can't
+ * escape the backups directory.
+ */
 function safeFilename(filename: string): boolean {
   return (
     /^settings\.[0-9A-Z-]+\.json$/.test(filename) && !filename.includes('/')
@@ -60,20 +91,39 @@ function safeFilename(filename: string): boolean {
 
 const ClaudeSettingsSchema = z.record(z.string(), z.unknown())
 
+/**
+ * Response for {@link getSettings}. `parseError` is optional and only set when
+ * the file exists but failed to parse — its presence lets the UI distinguish
+ * "no settings yet" (empty object, no flag) from "settings are corrupt".
+ */
 const GetSettingsResponse = z.object({
   settings: ClaudeSettingsSchema,
   parseError: z.boolean().optional(),
 })
 
+/**
+ * One row in the backup-list response: the on-disk filename, its timestamp
+ * recovered from that filename, and the file size for the UI to display.
+ */
 const BackupEntry = z.object({
   filename: z.string(),
   ts: z.string(),
   size_bytes: z.number(),
 })
+/**
+ * Wrapper response for {@link listBackups} — the backups array under a key so
+ * the shape can grow (pagination, etc.) without breaking clients.
+ */
 const ListBackupsResponse = z.object({ backups: z.array(BackupEntry) })
 
 // ---- Routes ----
 
+/**
+ * GET / — returns the parsed contents of `~/.claude/settings.json` for the
+ * Config page editor. Returns an empty object when the file is absent, and
+ * sets `parseError: true` (rather than failing) when the file is present but
+ * unparseable, so the UI can warn instead of silently masking corruption.
+ */
 const getSettings = createRoute({
   method: 'get',
   path: '/',
@@ -87,6 +137,11 @@ const getSettings = createRoute({
   },
 })
 
+/**
+ * PUT / — replaces the entire `~/.claude/settings.json` with the posted JSON
+ * object. Backs up the current file before writing (see {@link saveBackup}) so
+ * a bad edit from the Config page can always be rolled back.
+ */
 const putSettings = createRoute({
   method: 'put',
   path: '/',
@@ -110,6 +165,10 @@ const putSettings = createRoute({
   },
 })
 
+/**
+ * GET /backups — lists the timestamped settings snapshots on disk (filename,
+ * parsed timestamp, byte size) so the Config page can show a restore history.
+ */
 const listBackups = createRoute({
   method: 'get',
   path: '/backups',
@@ -123,8 +182,18 @@ const listBackups = createRoute({
   },
 })
 
+/**
+ * Shared path param for the restore/delete backup routes — both address a
+ * single backup by its on-disk filename.
+ */
 const BackupFilenameParam = z.object({ filename: z.string() })
 
+/**
+ * POST /backups/{filename}/restore — overwrites the live settings file with a
+ * named backup. Snapshots the current file first (so the restore is itself
+ * reversible) and refuses to proceed if the chosen backup contains invalid
+ * JSON, so a corrupt snapshot can't clobber working settings.
+ */
 const restoreBackup = createRoute({
   method: 'post',
   path: '/backups/{filename}/restore',
@@ -147,6 +216,12 @@ const restoreBackup = createRoute({
   },
 })
 
+/**
+ * DELETE /backups/{filename} — permanently removes a single settings backup
+ * from the backups directory. Used by the Config page's backup list when the
+ * operator prunes an old snapshot by hand. Unlike a restore, this never
+ * touches the live settings file.
+ */
 const deleteBackup = createRoute({
   method: 'delete',
   path: '/backups/{filename}',

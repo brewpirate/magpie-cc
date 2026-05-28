@@ -60,6 +60,10 @@ const RangeQuerySchema = z.object({
   range: RangePresetSchema.exclude(['all']).optional().default('7d'),
 })
 
+/**
+ * GET /usage/tokens — daily token usage broken down by model and source, for
+ * the observability page's token-usage chart.
+ */
 const getTokens = createRoute({
   method: 'get',
   path: '/usage/tokens',
@@ -74,6 +78,11 @@ const getTokens = createRoute({
   },
 })
 
+/**
+ * GET /usage/cache — prompt-cache efficiency (hit rate) plus its daily trend
+ * over the range. Powers the cache panel that tracks how much of the token
+ * spend is being served from cache.
+ */
 const getCache = createRoute({
   method: 'get',
   path: '/usage/cache',
@@ -88,10 +97,19 @@ const getCache = createRoute({
   },
 })
 
+/**
+ * Query schema for {@link getToolLatency} — the standard range filter plus an
+ * optional `cwd` so the panel can scope latency to a single project directory.
+ */
 const ToolLatencyQuerySchema = RangeQuerySchema.extend({
   cwd: z.string().optional(),
 })
 
+/**
+ * GET /tools/latency — per-tool p50/p95/max latency and error rate, optionally
+ * scoped to one cwd. Powers the tool-latency panel that flags slow or
+ * frequently-failing tools.
+ */
 const getToolLatency = createRoute({
   method: 'get',
   path: '/tools/latency',
@@ -109,6 +127,11 @@ const getToolLatency = createRoute({
   },
 })
 
+/**
+ * GET /hooks/activity — daily hook-execution counts (by hook + plugin) plus
+ * total fires and unique sessions, from `hook_*` OTEL events. Powers the panel
+ * showing which Claude Code hooks fire and how often.
+ */
 const getHookActivity = createRoute({
   method: 'get',
   path: '/hooks/activity',
@@ -127,6 +150,11 @@ const getHookActivity = createRoute({
   },
 })
 
+/**
+ * GET /sessions/by-project — per-cwd rollup (session count, effective tokens,
+ * tool count) for the observability page's project breakdown. Distinct from the
+ * sessions router's own /by-project, which omits the tool_count column.
+ */
 const getByProject = createRoute({
   method: 'get',
   path: '/sessions/by-project',
@@ -154,6 +182,11 @@ const getByProject = createRoute({
   },
 })
 
+/**
+ * GET /tools/agent-fanout — sessions ranked by how many times they invoked the
+ * Agent (subagent) tool. Surfaces sessions that fanned work out across many
+ * subagents, a signal of heavy delegation.
+ */
 const getAgentFanout = createRoute({
   method: 'get',
   path: '/tools/agent-fanout',
@@ -180,6 +213,11 @@ const getAgentFanout = createRoute({
   },
 })
 
+/**
+ * GET /tools/edit-decisions — accept-rate for Edit/Write-class tools, derived
+ * from `tool_decision` OTEL events grouped by tool. Surfaces how often the
+ * operator (or auto-approve) accepts the agent's proposed file edits.
+ */
 const getEditDecisions = createRoute({
   method: 'get',
   path: '/tools/edit-decisions',
@@ -209,6 +247,11 @@ const getEditDecisions = createRoute({
   },
 })
 
+/**
+ * GET /activity/productivity — OTEL commit / PR / lines-of-code counters,
+ * totalled over the range plus a daily breakdown. Powers the productivity
+ * panel showing throughput trends.
+ */
 const getProductivity = createRoute({
   method: 'get',
   path: '/activity/productivity',
@@ -225,6 +268,11 @@ const getProductivity = createRoute({
   },
 })
 
+/**
+ * GET /system/pressure — point-in-time system-health snapshot (retry
+ * exhaustions, compaction count, recent API errors). Powers the dashboard's
+ * pressure gauge; takes no range param because it's a fixed recent window.
+ */
 const getPressure = createRoute({
   method: 'get',
   path: '/system/pressure',
@@ -240,6 +288,11 @@ const getPressure = createRoute({
   },
 })
 
+/**
+ * GET /attention — aggregated alert feed (stuck sessions, API-error bursts,
+ * cache regressions) for the dashboard's attention widget. Returns `all_clear`
+ * when nothing currently needs a human's eyes.
+ */
 const getAttention = createRoute({
   method: 'get',
   path: '/attention',
@@ -260,6 +313,11 @@ const getAttention = createRoute({
   },
 })
 
+/**
+ * GET /tools/sequences — tool n-gram transition counts plus a thrash-detection
+ * list (sessions that bounced repeatedly between the same tools). Helps the
+ * operator spot agents stuck in unproductive tool loops.
+ */
 const getToolSequences = createRoute({
   method: 'get',
   path: '/tools/sequences',
@@ -274,6 +332,11 @@ const getToolSequences = createRoute({
   },
 })
 
+/**
+ * GET /usage/cache/regression — today's prompt-cache hit rate vs the trailing
+ * median over the chosen window, with a severity classification. Surfaces a
+ * dropping cache hit rate (a cost regression) before it shows up on the bill.
+ */
 const getCacheRegression = createRoute({
   method: 'get',
   path: '/usage/cache/regression',
@@ -294,6 +357,11 @@ const getCacheRegression = createRoute({
   },
 })
 
+/**
+ * GET /sessions/cost-by-outcome — session cost (USD) bucketed by terminal
+ * outcome (ok / errored / rate_limited / truncated / unfinished). Shows the
+ * operator how much spend lands in failed vs successful sessions.
+ */
 const getCostByOutcome = createRoute({
   method: 'get',
   path: '/sessions/cost-by-outcome',
@@ -310,6 +378,11 @@ const getCostByOutcome = createRoute({
   },
 })
 
+/**
+ * GET /decisions/latency — distribution of how long human-in-the-loop
+ * decisions sat before being answered (p50/p95/max + histogram). Tells the
+ * operator whether the approval queue is keeping up with agent requests.
+ */
 const getDecisionLatency = createRoute({
   method: 'get',
   path: '/decisions/latency',
@@ -326,6 +399,11 @@ const getDecisionLatency = createRoute({
   },
 })
 
+/**
+ * GET /sessions/compaction-cliff — sessions that compacted 2+ times in the
+ * range. Repeated compactions signal a session pushed past the context window;
+ * the panel surfaces them so the operator can spot work that should be split.
+ */
 const getCompactionCliff = createRoute({
   method: 'get',
   path: '/sessions/compaction-cliff',
@@ -342,6 +420,11 @@ const getCompactionCliff = createRoute({
   },
 })
 
+/**
+ * GET /tools/edit-misses — Edit/MultiEdit failure rate from `tool_result`
+ * events where `tool_success=0`. Powers the observability panel that flags
+ * how often the agent's edits don't apply cleanly (stale string, missing file).
+ */
 const getEditMisses = createRoute({
   method: 'get',
   path: '/tools/edit-misses',

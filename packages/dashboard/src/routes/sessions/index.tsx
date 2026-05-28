@@ -27,18 +27,33 @@ import type { TokensQuery } from '@/lib/api'
 import { shortId, splitCwd } from '@/lib/format'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
+/** The time window the sessions list filters to. */
 type Range = StandardRange
+/** Lifecycle filter applied to the sessions list via the status segmented control. */
 type StatusFilter = 'all' | 'active' | 'completed' | 'errored'
+/** Whether the list is flat (`'none'`) or grouped into per-tag sections (`'tag'`). */
 type GroupMode = 'none' | 'tag'
+/** Ordering of the sessions list: most-recently-active or creation order. */
 type SortMode = 'active' | 'created'
 
+/** Range presets the `/sessions` search param accepts; anything else falls back
+ *  to the persisted range or {@link DEFAULT_SESSION_RANGE}. */
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
+/** Status filter values the search param accepts; anything else is dropped. */
 const VALID_STATUS: StatusFilter[] = ['all', 'active', 'completed', 'errored']
+/** Group-mode values the search param accepts; anything else is dropped. */
 const VALID_GROUP: GroupMode[] = ['none', 'tag']
+/** Sort-mode values the search param accepts; anything else is dropped. */
 const VALID_SORT: SortMode[] = ['active', 'created']
+/** Page-size options offered in the limit picker; the search param is only
+ *  honoured when it matches one of these. */
 const VALID_LIMITS = [5, 25, 50, 100] as const
+/** Page size used when the `limit` search param is absent or invalid. */
 const DEFAULT_LIMIT = 50
+/** Sort order used when the `sort` search param is absent or invalid. */
 const DEFAULT_SORT: SortMode = 'active'
+/** Synthetic bucket key for sessions with no tags when grouping by tag, kept
+ *  distinct from any real tag slug. */
 const UNTAGGED_KEY = '__untagged__'
 
 /**
@@ -98,12 +113,19 @@ export const Route = createFileRoute('/sessions/')({
   component: SessionsListPage,
 })
 
+/** Props for {@link StatusSegmented}; `counts` supplies the per-status badge
+ *  numbers shown alongside each segment label. */
 interface StatusSegmentedProps {
   value: StatusFilter
   onChange: (next: StatusFilter) => void
   counts: Record<StatusFilter, number>
 }
 
+/**
+ * Segmented toggle for the session status filter (All / Active / Completed /
+ * Errors), each segment annotated with its live count. The primary lifecycle
+ * filter control above the sessions list.
+ */
 function StatusSegmented({
   value,
   onChange,
@@ -154,12 +176,19 @@ function StatusSegmented({
   )
 }
 
+/** One entry in the project filter dropdown: the cwd value, its display name,
+ *  and how many sessions in the current list belong to it. */
 interface ProjectOption {
   value: string
   label: string
   count: number
 }
 
+/**
+ * Builds the project filter options from the loaded sessions by bucketing on
+ * `cwd` and counting, sorted most-active-first. Derives the dropdown contents
+ * from whatever sessions are in view rather than a separate projects fetch.
+ */
 function deriveProjectOptions(
   sessions: readonly Session[],
 ): readonly ProjectOption[] {
@@ -177,12 +206,19 @@ function deriveProjectOptions(
   return entries
 }
 
+/** A tag bucket for grouped display: the tag slug (or {@link UNTAGGED_KEY}),
+ *  its human label, and the sessions that carry it. */
 interface TagGroup {
   key: string
   label: string
   sessions: Session[]
 }
 
+/**
+ * Groups sessions into per-tag buckets for the grouped list view, ordered by
+ * bucket size with an "Untagged" bucket appended last. A session with multiple
+ * tags appears in each of its tags' buckets.
+ */
 function groupSessionsByTag(sessions: readonly Session[]): readonly TagGroup[] {
   const buckets = new Map<string, TagGroup>()
   const untagged: TagGroup = {
@@ -214,6 +250,12 @@ function groupSessionsByTag(sessions: readonly Session[]): readonly TagGroup[] {
   return groups
 }
 
+/**
+ * Renders the `/sessions` index screen: the master list of sessions with the
+ * range, status, project, tag, group, and sort filters driving it (all
+ * round-tripped through the URL search params). The main entry point for
+ * browsing sessions and drilling into a session detail page.
+ */
 function SessionsListPage(): React.ReactElement {
   const {
     range,
@@ -658,12 +700,19 @@ function SessionsListPage(): React.ReactElement {
   )
 }
 
+/** Props for {@link TagGroupSection}: the tag label, its session count for the
+ *  header, and the rendered session rows as children. */
 interface TagGroupSectionProps {
   label: string
   count: number
   children: React.ReactNode
 }
 
+/**
+ * Collapsible section wrapping one tag group's sessions in the grouped list
+ * view, with a clickable header showing the label and count. Lets the operator
+ * fold away tags they aren't interested in; defaults to open.
+ */
 function TagGroupSection({
   label,
   count,

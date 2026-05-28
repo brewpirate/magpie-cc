@@ -11,8 +11,14 @@ import type {
 } from '@/lib/schemas'
 import { acceptRateTone, errorRateTone } from '@/lib/tone'
 
+/** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
+// Local alias for the shared range-preset union so the card's prop and lookup
+// tables read against a short name while staying tied to the core vocabulary.
 type Range = StandardRange
 
+/** Span in days of each preset window; the card densifies its sparkline to this many points so the line always fills the selected window even when the server returns sparse buckets. */
+// Number of days each preset range spans, used to size the densified sparkline
+// so the series always covers the full selected window even when sparse.
 const RANGE_DAYS: Record<Range, number> = {
   today: 1,
   '24h': 1,
@@ -20,6 +26,9 @@ const RANGE_DAYS: Record<Range, number> = {
   '30d': 30,
 }
 
+/** Builds the day-bucket key used to align this card's densified series with the server's buckets; done in local time on purpose so a late-evening session lands on the right calendar day rather than slipping a day via UTC. */
+// Formats a date as a local-time `YYYY-MM-DD` key so the densified series
+// matches the server's day buckets without UTC offset drift from `toISOString`.
 function isoDay(date: Date): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -27,6 +36,11 @@ function isoDay(date: Date): string {
   return `${year}-${month}-${day}`
 }
 
+/**
+ * Fills the daily edit-volume series with zero-valued points for any day the
+ * server returned no row, so the sparkline shows a continuous range-length
+ * baseline instead of collapsing gaps and distorting the trend.
+ */
 function densifyMissesSeries(
   daily: EditMissesResponse['daily'],
   days: number,
@@ -44,6 +58,10 @@ function densifyMissesSeries(
   return series
 }
 
+/**
+ * Per-tool accept/reject tally with a derived acceptance rate, used to render
+ * one progress-bar row per tool in the card.
+ */
 interface PerToolSummary {
   tool: string
   accepted: number
@@ -52,6 +70,11 @@ interface PerToolSummary {
   rate: number
 }
 
+/**
+ * Collapses raw per-tool accept/reject rows into one summary per tool with a
+ * computed acceptance rate, sorted by volume so the busiest tools surface
+ * first in the card's per-tool breakdown.
+ */
 function summariseByTool(rows: EditDecisionsByToolRow[]): PerToolSummary[] {
   const map = new Map<string, PerToolSummary>()
   for (const row of rows) {

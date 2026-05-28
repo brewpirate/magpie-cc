@@ -6,12 +6,23 @@ import { Textarea } from '@/components/ui/Textarea'
 import { api } from '@/lib/api'
 import { ENTER_KEY, MOD_KEY } from '@/lib/platform'
 
+/**
+ * Props for {@link QuickCaptureModal}. `onSaved` is optional because some
+ * callers only need the modal to close; those that show the diary list pass
+ * it so they can invalidate the cache and surface the new entry immediately.
+ */
 interface QuickCaptureModalProps {
   open: boolean
   onClose: () => void
   onSaved?: (result: { date: string; time: string }) => void
 }
 
+/**
+ * Produces the human-readable "captured at" timestamp shown in the modal
+ * header so the writer sees which day/time the note will be filed under.
+ * Uses the browser locale rather than a fixed format so it matches the
+ * reader's regional conventions.
+ */
 function fmtNow(): string {
   const now = new Date()
   return now.toLocaleString(undefined, {

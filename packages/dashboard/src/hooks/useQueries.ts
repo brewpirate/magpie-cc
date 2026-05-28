@@ -211,6 +211,11 @@ export const useTokensPromptDistribution = hookFor({
   staleTime: 60_000,
 })
 
+/**
+ * Factory-built backing hook for {@link useSessions}; held in an internal const
+ * because the exported wrapper makes the params argument optional. Carries the
+ * shared `'sessions'` query key and 30s stale window.
+ */
 const sessionsQuery = hookFor<
   [Record<string, string> | undefined],
   Awaited<ReturnType<typeof api.sessions>>
@@ -224,6 +229,11 @@ export const useSessions = (
   params?: Record<string, string>,
 ): ReturnType<typeof sessionsQuery> => sessionsQuery(params)
 
+/**
+ * Factory-built backing hook for {@link useMcp}; held in an internal const so
+ * the exported wrapper can default the range to `'7d'`. Carries the `'mcp'`
+ * query key and 60s stale window.
+ */
 const mcpQuery = hookFor<[string], Awaited<ReturnType<typeof api.mcp>>>({
   queryKey: 'mcp',
   queryFn: (range: string) => api.mcp(range),
@@ -251,6 +261,11 @@ export const useMcpTools = (opts: {
   })
 }
 
+/**
+ * Factory-built backing hook for {@link useSkills}; held in an internal const
+ * because the exported wrapper makes the params argument optional. Carries the
+ * `'skills'` query key and 60s stale window.
+ */
 const skillsQuery = hookFor<
   [Record<string, string> | undefined],
   Awaited<ReturnType<typeof api.skills>>
@@ -264,6 +279,12 @@ export const useSkills = (
   params?: Record<string, string>,
 ): ReturnType<typeof skillsQuery> => skillsQuery(params)
 
+/**
+ * Factory-built backing hook for {@link useTriageSessions}; held in an internal
+ * const because the exported wrapper makes the params argument optional. Carries
+ * the `'triageSessions'` query key and a deliberately short 30s stale window
+ * (each fetch cold-reads JSONLs server-side, so it revalidates sparingly).
+ */
 const triageQuery = hookFor<
   [Record<string, string> | undefined],
   Awaited<ReturnType<typeof api.triageSessions>>
@@ -374,6 +395,12 @@ export const useUnjudgeSignalFire = (): UseMutationResult<
   })
 }
 
+/**
+ * Factory-built backing hook for {@link useTasks}; held in an internal const
+ * because the exported wrapper makes the params argument optional. Carries the
+ * `'tasks'` query key and a 5s refetch interval so the Tasks page reflects
+ * spawn / completion without manual refresh.
+ */
 const tasksQuery = hookFor<
   [Record<string, string> | undefined],
   Awaited<ReturnType<typeof api.tasks>>
@@ -405,6 +432,11 @@ export const useSchedules = hookFor({
   queryFn: api.schedules,
   staleTime: 30_000,
 })
+/**
+ * Internal `hookFor` instance backing {@link useDecisions}. Parameterised on
+ * an optional `status` filter, so it can't use the bare `hookFor({...})`
+ * export shape — the exported wrapper below adapts it to `(status?) => …`.
+ */
 const decisionsQuery = hookFor<
   [string | undefined],
   Awaited<ReturnType<typeof api.decisions>>
@@ -418,6 +450,12 @@ export const useDecisions = (
   status?: string,
 ): ReturnType<typeof decisionsQuery> => decisionsQuery(status)
 
+/**
+ * Internal `hookFor` instance backing {@link useInbox}. Split out from the
+ * exported hook because this query takes a parameter (`unreadOnly`) and the
+ * generic args make `hookFor` produce a callable that forwards it — the
+ * exported wrapper below gives callers the plain `(unreadOnly?) => …` shape.
+ */
 const inboxQuery = hookFor<
   [boolean | undefined],
   Awaited<ReturnType<typeof api.inbox>>
@@ -562,6 +600,7 @@ export const useTags = hookFor({
   staleTime: 30_000,
 })
 
+/** Argument shape for the rename mutation. `userTitle` is nullable so passing `null` clears the override and falls back to the derived session title. */
 type RenameSessionVars = { sessionId: string; userTitle: string | null }
 
 /**
@@ -590,6 +629,7 @@ export function useRenameSession(): UseMutationResult<
   })
 }
 
+/** Argument shape for the attach/detach-tag mutations — the session and the tag to associate. Named so both mutations share one contract. */
 type SessionTagVars = { sessionId: string; tagId: string }
 
 /**
@@ -707,6 +747,12 @@ export function useDeleteTag(): UseMutationResult<
 
 // ── Accounts mutations ─────────────────────────────────────────────────────
 
+/**
+ * Shared cache-invalidation for the account mutations below. Every account
+ * write (switch / patch / add / remove) affects the same two query keys, so
+ * the invalidation set lives in one place rather than being re-listed in each
+ * mutation's `onSuccess` — change the set here and all the mutations follow.
+ */
 function invalidateAccounts(qc: ReturnType<typeof useQueryClient>): void {
   qc.invalidateQueries({ queryKey: ['accounts'] })
   qc.invalidateQueries({ queryKey: ['currentIdentity'] })

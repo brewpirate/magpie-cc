@@ -152,10 +152,20 @@ export function getMcpServers(
   )
 }
 
+/**
+ * Bind params for the otel_events per-tool query: the date-range window plus
+ * the MCP server name to scope to. The precise source (Claude Code emits these
+ * only with `OTEL_LOG_TOOL_DETAILS=1`).
+ */
 const OtelToolStatsParams = DateRangeParams.extend({
   server: z.string(),
 })
 
+/**
+ * Bind params for the tool_calls fallback query: the date-range window plus the
+ * `mcp__<server>__` prefix length and LIKE pattern used to strip the prefix and
+ * match rows for one server when otel_events has no data.
+ */
 const ToolCallToolStatsParams = DateRangeParams.extend({
   prefix_len: z.number().int(),
   prefix_like: z.string(),

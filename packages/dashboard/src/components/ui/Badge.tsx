@@ -2,6 +2,11 @@ import type * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from './utils'
 
+/**
+ * cva style recipe backing {@link Badge} — maps each `pill-*` design token to a
+ * named color variant. Kept as the one place the badge palette is defined so the
+ * categorical-status colors stay consistent across every list row that uses them.
+ */
 const badgeVariants = cva(
   'inline-flex items-center rounded-full px-2 py-0.5 font-medium text-xs',
   {
@@ -48,6 +53,11 @@ export function Badge({
   return <span className={cn(badgeVariants({ color }), className)} {...props} />
 }
 
+/**
+ * The set of valid {@link Badge} colors with `undefined` removed, so the
+ * {@link StatePill} state→color lookup map is forced to name a concrete pill
+ * color for every entry rather than silently allowing the default.
+ */
 type BadgeColor = NonNullable<VariantProps<typeof badgeVariants>['color']>
 
 /**

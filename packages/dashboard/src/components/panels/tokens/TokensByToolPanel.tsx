@@ -7,6 +7,7 @@ import { useTokensByTool } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { fmtTokens, shortenToolName } from '@/lib/format'
 
+/** How many tools the ranked bar list shows — caps the panel height so the longest tail of rarely-used tools doesn't dominate. */
 const TOP_TOOLS_COUNT = 12
 
 /** Tokens-page panel ranking per-tool spend — top {@link TOP_TOOLS_COUNT} tools by total tokens. */

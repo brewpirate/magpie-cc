@@ -11,6 +11,7 @@ import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import type { SessionEvent } from '@/lib/api'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
 
+/** One donut slice — a single spend category (input/output/cache-write/cache-read) with its cost, token count, and chart colour. */
 interface CategorySlice {
   key: 'input' | 'output' | 'cacheWrite' | 'cacheRead'
   label: string
@@ -19,6 +20,7 @@ interface CategorySlice {
   color: string
 }
 
+/** Recharts hover card for a donut slice — shows the category's cost, its share of the total, and token count so a slice is legible on hover. */
 function CostPieTooltip({
   active,
   payload,
@@ -60,6 +62,7 @@ function CostPieTooltip({
   )
 }
 
+/** Per-model token and cost totals — one entry per distinct model seen in the session, used to draw the "By model" list. */
 interface ModelTotals {
   model: string
   inputTokens: number
@@ -69,6 +72,7 @@ interface ModelTotals {
   estimatedCost: number
 }
 
+/** The fully-aggregated token/cost picture for one session — category totals, the cost estimate, and the per-model roll-up the card renders. */
 interface Breakdown {
   inputTokens: number
   outputTokens: number
@@ -78,12 +82,14 @@ interface Breakdown {
   byModel: ModelTotals[]
 }
 
+/** Resolves a model id to its pricing row from the shared core table, falling back to the sonnet-tier estimate so unknown/new model ids still cost something sensible. */
 function pricingFor(model: string): ModelPricing {
   // Shared core table + canonicalization (strips datestamp AND `[1m]`-style
   // instance suffix). Falls back to the sonnet-tier estimate for unknown ids.
   return lookupModelPricing(model) ?? DEFAULT_MODEL_PRICING
 }
 
+/** Applies a model's per-million-token rates to a usage bundle and returns the dollar cost — the per-event cost unit the aggregate sums. */
 function priceCost(
   usage: {
     inputTokens: number
@@ -102,6 +108,16 @@ function priceCost(
   )
 }
 
+/**
+ * Sums every event's token usage into per-category totals and a per-model
+ * roll-up, estimating cost from the model's pricing table. This is the data
+ * the card draws over; folding it into one pass keeps the render cheap and
+ * lets the by-model list and the headline estimate share a single walk of the
+ * event stream.
+ *
+ * @param fallbackModel - model id used when an event carries no model of its
+ *   own (the session-level model is the best guess we have for old events).
+ */
 function aggregateBreakdown(
   events: readonly SessionEvent[],
   fallbackModel: string | null,
@@ -377,6 +393,7 @@ export function TokenBreakdownCard({
   )
 }
 
+/** Small uppercase label that titles the breakdown card — matches the kicker styling used across the session cards. */
 function CardKicker({
   children,
 }: {
@@ -389,6 +406,7 @@ function CardKicker({
   )
 }
 
+/** One labelled legend row beside the donut — colour swatch, category name, and its cost/token totals — so the chart's slices are readable as numbers, not just arcs. */
 function CategoryRow({
   color,
   label,

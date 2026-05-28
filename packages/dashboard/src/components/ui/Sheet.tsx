@@ -3,6 +3,11 @@ import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from './utils'
 
+/**
+ * Props for {@link Sheet}. `onClose` fires on overlay click / Escape / the close
+ * button so the consumer owns the open-state; `width` overrides the 460px default
+ * for wider composer surfaces.
+ */
 interface SheetProps {
   open: boolean
   onClose: () => void

@@ -35,9 +35,10 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { config } from '../config'
 import { resolveEntry } from '../lib/diary_links'
 
-// Reused decoder for byte-range → UTF-8 conversion in readTailBytes.
+/** Reused decoder for byte-range → UTF-8 conversion in {@link readTailBytes}. */
 const utf8Decoder = new TextDecoder()
 
+/** Validates the `YYYY-MM-DD` diary date shape — also the path-traversal guard's first line of defense. */
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
@@ -131,6 +132,7 @@ function trySpawnDetached(command: string, args: string[]): boolean {
   }
 }
 
+/** Today's date as a local-timezone `YYYY-MM-DD` string — the filename for the append target so a new entry lands in the operator's wall-clock day. */
 function todayDateLocal(): string {
   const now = new Date()
   const year = now.getFullYear()
@@ -139,6 +141,7 @@ function todayDateLocal(): string {
   return `${year}-${month}-${day}`
 }
 
+/** Current local time as `HH:MM` — used as the `## HH:MM` heading for an appended Quick-Capture block. */
 function nowHHMM(): string {
   const now = new Date()
   const hour = String(now.getHours()).padStart(2, '0')
@@ -174,6 +177,11 @@ function previewSnippet(content: string, maxLen = 140): string {
   return ''
 }
 
+/**
+ * GET /entries — lists every diary file (newest date first) with a per-file
+ * summary (entry count, preview snippet, size, mtime) for the diary page's
+ * index. Unreadable / non-date files are skipped rather than failing the list.
+ */
 const listEntries = createRoute({
   method: 'get',
   path: '/entries',
@@ -191,6 +199,12 @@ const listEntries = createRoute({
   },
 })
 
+/**
+ * GET /entries/:date — returns one day's entry parsed into `## HH:MM` blocks,
+ * each annotated with tier-ranked session links (see `lib/diary_links.ts`), so
+ * the page can render the note alongside the sessions active around it. 400 on
+ * a malformed date, 404 when no file exists for that date.
+ */
 const readEntry = createRoute({
   method: 'get',
   path: '/entries/{date}',
@@ -215,6 +229,12 @@ const readEntry = createRoute({
   },
 })
 
+/**
+ * POST /append — appends a Quick-Capture block (`## HH:MM` + text) to today's
+ * diary file, creating the file with its date header if it's the first entry of
+ * the day. Backs the dashboard's quick-capture box. Returns the date/time used
+ * and the new file size.
+ */
 const appendEntry = createRoute({
   method: 'post',
   path: '/append',
@@ -248,6 +268,12 @@ const appendEntry = createRoute({
   },
 })
 
+/**
+ * POST /open-in-editor — launches the given date's diary file in the operator's
+ * editor (tries OS opener, then $EDITOR, then vim) on the machine running the
+ * server. A local-only convenience for editing notes outside the dashboard.
+ * 404 if no file exists, 500 if no launcher could be started.
+ */
 const openInEditor = createRoute({
   method: 'post',
   path: '/open-in-editor',

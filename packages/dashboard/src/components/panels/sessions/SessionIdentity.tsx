@@ -50,8 +50,19 @@ function parentScopeOf(cwd: string | null): string | null {
  */
 type LineageStatus = 'live' | 'idle' | 'ended'
 
+/**
+ * How recent a session's last event must be to count as "live" rather than
+ * "idle" — five minutes. The threshold for {@link lineageStatusOf}.
+ */
 const LIVE_WINDOW_MS = 5 * 60 * 1000
 
+/**
+ * Classifies a lineage-tree node into live / idle / ended purely from its
+ * persisted timestamps (no SSE state), which is all the tree has for sessions
+ * other than the one being viewed. A node with no end and recent activity
+ * (within {@link LIVE_WINDOW_MS}) is live; older means idle; an end timestamp
+ * — or no activity at all — means ended.
+ */
 function lineageStatusOf(opts: {
   endedAt: string | null
   lastEventTs: string | null
@@ -63,6 +74,10 @@ function lineageStatusOf(opts: {
   return 'idle'
 }
 
+/**
+ * How long the "copied" / "failed" feedback stays visible on a copy button
+ * before it resets to its idle icon.
+ */
 const COPY_FEEDBACK_MS = 1500
 
 /**
@@ -252,18 +267,31 @@ function statusFromLiveState(opts: {
   })
 }
 
+/**
+ * Display text for the headline {@link StatusPill}, keyed by lifecycle status.
+ */
 const STATUS_LABEL: Record<LineageStatus, string> = {
   live: 'Live',
   idle: 'Idle',
   ended: 'Ended',
 }
 
+/**
+ * Dot colour for the headline {@link StatusPill}, keyed by lifecycle status:
+ * green for live, amber for idle, muted for ended.
+ */
 const STATUS_DOT_CLASS: Record<LineageStatus, string> = {
   live: 'bg-status-green',
   idle: 'bg-status-amber',
   ended: 'bg-muted-foreground/50',
 }
 
+/**
+ * The headline lifecycle badge in the identity panel — live / idle / ended —
+ * with the time elapsed since the last activity. Reconciles the SSE connection
+ * state (`liveState`) with the persisted row timestamps so a momentarily
+ * disconnected-but-recent session still reads as live rather than ended.
+ */
 function StatusPill({
   liveState,
   endedAt,
@@ -471,6 +499,11 @@ function LifecycleCounts({
   )
 }
 
+/**
+ * The label cell (`<dt>`) of a fact row in the identity panel's definition
+ * list. Renders the small uppercase caption (cwd, branch, model, …) beside its
+ * {@link FactValue}.
+ */
 function FactLabel({
   children,
 }: {
@@ -483,6 +516,11 @@ function FactLabel({
   )
 }
 
+/**
+ * The value cell (`<dd>`) of a fact row in the identity panel's definition
+ * list. Wraps and aligns its children so multi-chip values (branches, PRs)
+ * flow cleanly beside their {@link FactLabel}.
+ */
 function FactValue({
   children,
 }: {
@@ -495,6 +533,11 @@ function FactValue({
   )
 }
 
+/**
+ * How many git-branch chips render before the rest collapse behind a "+N more"
+ * toggle, keeping a session that touched many branches from overflowing the
+ * facts row.
+ */
 const GIT_BRANCH_VISIBLE_COUNT = 3
 
 /**
@@ -558,6 +601,11 @@ function GitBranchChips({
   )
 }
 
+/**
+ * A single git-branch pill in the facts panel. The `primary` variant (the
+ * last-active branch) gets the accent treatment so the currently-relevant
+ * branch stands out among several.
+ */
 function GitBranchChip({
   name,
   primary,
@@ -614,6 +662,11 @@ function PrChips({
   )
 }
 
+/**
+ * A bare copy-to-clipboard icon button placed next to a fact value (e.g. cwd,
+ * branch) so the operator can grab it without selecting text. Shows transient
+ * copied/failed state via {@link useClipboardCopy}.
+ */
 function CopyIcon({
   text,
   title,
@@ -729,6 +782,10 @@ function LineageSummary({
   )
 }
 
+/**
+ * A small pill in the header summary strip (e.g. event count, duration). The
+ * optional `live` variant tints it green to flag an in-progress session.
+ */
 function SummaryChip({
   children,
   variant,
@@ -780,6 +837,12 @@ function ActionsColumn({
   )
 }
 
+/**
+ * Button that copies a `claude` CLI command to the clipboard (e.g. resume /
+ * branch this session), since the dashboard can't yet shell out to a terminal
+ * — the affordance is paste-to-shell. Shows transient "Copied" / "Copy failed"
+ * feedback and supports a primary vs ghost visual weight.
+ */
 function CopyCommandButton({
   command,
   label,
@@ -884,6 +947,10 @@ function LineageTreeBlock({
   )
 }
 
+/**
+ * The colour key for the lineage tree's status dots (live / idle / ended /
+ * this session), so a reader can decode the dots without hovering each node.
+ */
 function Legend(): React.ReactElement {
   return (
     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border/50 border-dashed bg-background/30 px-2.5 py-1 font-mono text-[10px] text-muted-foreground">
@@ -900,6 +967,10 @@ function Legend(): React.ReactElement {
   )
 }
 
+/**
+ * One dot-plus-text entry in the lineage tree's {@link Legend}, mapping a dot
+ * colour to the status it represents.
+ */
 function LegendItem({
   dotClass,
   children,
@@ -918,6 +989,11 @@ function LegendItem({
   )
 }
 
+/**
+ * A divider-with-text header separating sections of the lineage tree (e.g.
+ * "Branches"), rendered as a tree-list item so it sits inline with the rows it
+ * groups.
+ */
 function SectionLabel({
   children,
 }: {
@@ -931,6 +1007,12 @@ function SectionLabel({
   )
 }
 
+/**
+ * The "Ancestors" header plus the single parent node this session was forked
+ * from. Links to the parent when its session still exists, and notes "(no
+ * longer available)" when the root was pruned. Tooltips the message the branch
+ * was cut at.
+ */
 function ParentRow({
   forkedFrom,
 }: {
@@ -961,6 +1043,11 @@ function ParentRow({
   )
 }
 
+/**
+ * The lineage-tree row for the session currently being viewed. Visually
+ * highlighted (primary dashed border, "this" tag, self-coloured dot) so the
+ * operator can immediately locate where they are within the fork tree.
+ */
 function SelfRow({
   sessionId,
   title,
@@ -989,6 +1076,12 @@ function SelfRow({
   )
 }
 
+/**
+ * A descendant (forked) session in the lineage tree. Derives its own lifecycle
+ * status, draws the box-drawing indent glyph (└─ for the last child, ├─
+ * otherwise), and swaps its status pill for a nested-count chip when it has
+ * descendants of its own.
+ */
 function BranchRow({
   branch,
   isLast,
@@ -1028,6 +1121,11 @@ function BranchRow({
   )
 }
 
+/**
+ * Replaces the status pill on a branch row that has its own descendants,
+ * showing how many sessions sit below it (issue #180). The lifecycle dot
+ * beside the hash still conveys status, so swapping the pill loses no info.
+ */
 function NestedCountChip({ count }: { count: number }): React.ReactElement {
   return (
     <span
@@ -1039,6 +1137,13 @@ function NestedCountChip({ count }: { count: number }): React.ReactElement {
   )
 }
 
+/**
+ * The shared row primitive for every lineage-tree node (parent, self, branch).
+ * Renders as a navigable {@link Link} when `href` is set and a plain row when
+ * it isn't (used for parents whose root session no longer exists). Centralises
+ * the four-column grid so all node kinds align regardless of which optional
+ * slots they fill.
+ */
 function TreeRow({
   href,
   hash,
@@ -1092,6 +1197,10 @@ function TreeRow({
       <When ts={when} />
     </>
   )
+  /**
+   * Shared grid layout for the row, applied to both the linked and non-linked
+   * variants below so a parent with a missing root lines up with its siblings.
+   */
   const rowClass =
     'grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md px-3 py-1 font-mono text-[11px]'
   return (
@@ -1116,6 +1225,11 @@ function TreeRow({
   )
 }
 
+/**
+ * Dot styling per lineage status (plus the `self` highlight). The live variant
+ * pulses and rings so an active session in the tree draws the eye; `self` uses
+ * the primary accent to locate the current session at a glance.
+ */
 const TREE_DOT_CLASS: Record<LineageStatus | 'self', string> = {
   live: 'bg-status-green animate-pulse ring-2 ring-status-green/30',
   idle: 'bg-status-amber',
@@ -1123,6 +1237,12 @@ const TREE_DOT_CLASS: Record<LineageStatus | 'self', string> = {
   self: 'bg-primary ring-2 ring-primary/30',
 }
 
+/**
+ * The small status dot beside each lineage-tree node's hash. Conveys lifecycle
+ * (live/idle/ended) and additionally marks the current session via the `self`
+ * variant, so the dot still carries lifecycle info even when the status pill
+ * is swapped for a nested-count chip.
+ */
 function TreeDot({
   status,
 }: {
@@ -1139,12 +1259,21 @@ function TreeDot({
   )
 }
 
+/**
+ * Background/text classes for the compact {@link StatusPillSmall}, keyed by
+ * lifecycle status. Kept separate from the dot classes so the pill and the dot
+ * can be tuned independently.
+ */
 const STATUS_PILL_SMALL_CLASS: Record<LineageStatus, string> = {
   live: 'bg-status-green/15 text-status-green',
   idle: 'bg-status-amber/15 text-status-amber',
   ended: 'bg-muted/40 text-muted-foreground',
 }
 
+/**
+ * Compact lifecycle pill (live / idle / ended) used in the dense lineage tree
+ * rows, where the full-size {@link StatusPill} would be too heavy.
+ */
 function StatusPillSmall({
   status,
 }: {
@@ -1162,6 +1291,11 @@ function StatusPillSmall({
   )
 }
 
+/**
+ * A small outlined tag marking a node's role in the lineage tree (e.g.
+ * "parent", "this"), so a reader can orient within the tree without tracing
+ * the indentation.
+ */
 function PositionTag({
   children,
 }: {
@@ -1174,6 +1308,11 @@ function PositionTag({
   )
 }
 
+/**
+ * The right-aligned relative-time cell in a lineage tree row (e.g. "3m ago").
+ * Renders an empty span when there's no timestamp so the row's grid columns
+ * stay aligned across nodes that do and don't have a time.
+ */
 function When({ ts: timestamp }: { ts: string | null }): React.ReactElement {
   if (timestamp === null) return <span />
   return (
@@ -1211,6 +1350,11 @@ function FooterBand({ session }: { session: Session }): React.ReactElement {
   )
 }
 
+/**
+ * Renders the full session UUID in the footer as a click-to-copy button, with
+ * transient copied/failed feedback. Lives in the footer because the operator
+ * rarely needs the raw id until they want to paste it into a command.
+ */
 function CopyableUuid({ uuid }: { uuid: string }): React.ReactElement {
   const { state, copy } = useClipboardCopy()
   return (

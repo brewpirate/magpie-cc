@@ -4,6 +4,12 @@ import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useTokenUsage } from '@/hooks/useQueries'
 import { fmtK } from '@/lib/format'
 
+/**
+ * Builds the fixed 365-cell grid the heatmap renders, one cell per day for the
+ * trailing year ending today. Fills gaps with zero so every day has a cell, and
+ * normalises each day's count to a 0–1 `intensity` (square-rooted, so light days
+ * stay visible against a few heavy outliers) that drives the cell's shade.
+ */
 function buildHeatmapData(
   daily: Array<{ date: string; total: number }>,
 ): Array<{ date: string; count: number; intensity: number }> {

@@ -7,6 +7,11 @@ import { cn } from '@/components/ui/utils'
 import type { SessionEvent } from '@/lib/api'
 import { fmtCost } from '@/lib/format'
 
+/**
+ * The set of headline numbers rendered by the "At a glance" strip, produced in
+ * one pass by {@link computeDiagnostics}. `estimatedCost` is a fallback used
+ * only when the session row has no persisted cost.
+ */
 interface DiagnosticCounts {
   compactions: number
   errors: number
@@ -15,11 +20,19 @@ interface DiagnosticCounts {
   estimatedCost: number
 }
 
+/**
+ * The minimal `tool_use` block shape this card reads — only `name` is needed
+ * to recognise a TaskCreate call; everything else in the block is ignored.
+ */
 interface ToolUseBlock {
   type: 'tool_use'
   name?: string
 }
 
+/**
+ * Type guard for a `tool_use` content block. Narrows the loosely-typed event
+ * JSON before reading `name` when tallying TaskCreate calls.
+ */
 function isToolUseBlock(block: unknown): block is ToolUseBlock {
   return (
     typeof block === 'object' &&
@@ -28,6 +41,11 @@ function isToolUseBlock(block: unknown): block is ToolUseBlock {
   )
 }
 
+/**
+ * Counts the tool_result blocks flagged `is_error: true` within one message's
+ * content array. Reads the loosely-typed JSON defensively (no schema at this
+ * boundary) so a malformed block is skipped rather than throwing mid-reduce.
+ */
 function countErrors(content: unknown): number {
   if (!Array.isArray(content)) return 0
   let count = 0
@@ -44,11 +62,23 @@ function countErrors(content: unknown): number {
   return count
 }
 
+/**
+ * Inputs to {@link computeDiagnostics}. `subagentCount` is passed in rather
+ * than derived from `events` because it comes from a separate timeline query
+ * (agent lanes), not from the event stream itself.
+ */
 interface ComputeDiagnosticsOpts {
   events: readonly SessionEvent[]
   subagentCount: number
 }
 
+/**
+ * Single-pass reduction over a session's events that produces every headline
+ * number the strip shows: error count, tasks created, a coarse cost estimate
+ * (used only when the persisted cost is missing), and compaction count
+ * (inferred from drops in the running token total). Folded into one walk so a
+ * long session is only traversed once per render.
+ */
 function computeDiagnostics(opts: ComputeDiagnosticsOpts): DiagnosticCounts {
   let errors = 0
   let tasksCreated = 0
@@ -182,8 +212,18 @@ export function SessionDiagnostics({
   )
 }
 
+/**
+ * Severity of a diagnostics tile, driving its colour treatment: `'neutral'`
+ * for informational counts, `'warn'` for noteworthy ones (compactions), and
+ * `'bad'` for outright problems (errors).
+ */
 type TileTone = 'neutral' | 'warn' | 'bad'
 
+/**
+ * Props for a single {@link Tile} in the diagnostics strip. `href` is the
+ * in-page anchor of the drill-down card the tile links to; `alarmIcon` /
+ * `alarmHint` are only shown when `tone` flags a problem.
+ */
 interface TileProps {
   label: string
   value: string
@@ -193,6 +233,12 @@ interface TileProps {
   alarmHint?: string
 }
 
+/**
+ * A single KPI tile in the "At a glance" strip. Renders as an anchor that
+ * scrolls to the matching drill-down card, and styles itself louder (border +
+ * icon + hint) when `tone` is non-neutral so problem counts stand out on a
+ * busy page.
+ */
 function Tile({
   label,
   value,

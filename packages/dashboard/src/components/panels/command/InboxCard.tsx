@@ -8,6 +8,7 @@ import { useInbox } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { relTime } from '@/lib/format'
 
+/** Local shape for an inbox message (an INBOX:-marked note surfaced from a Claude session) as the inbox API returns it; kept inline because the card only displays and marks-read these fields and doesn't re-cross a validated server boundary that would warrant a core schema. */
 interface InboxMessage {
   message_id: string
   session_id: string

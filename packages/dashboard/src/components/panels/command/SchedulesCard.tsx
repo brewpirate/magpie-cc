@@ -12,6 +12,7 @@ import { useSchedules } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { relTime } from '@/lib/format'
 
+/** Local shape for a recurring schedule as the schedules API returns it; kept inline because the card only lists and toggles these fields and doesn't re-cross a validated server boundary that would warrant a core schema. */
 interface Schedule {
   schedule_id: string
   title: string
@@ -23,6 +24,7 @@ interface Schedule {
   created_at: string
 }
 
+/** Slide-over form for creating a recurring scheduled task: lets an operator compose a cron schedule and prompt from the command panel, then reports back via {@link onCreated} so the list refreshes without a page reload. */
 function ScheduleComposerSheet({
   onClose,
   onCreated,

@@ -17,10 +17,12 @@ import type { TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
 
+/** Trims an ISO timestamp into a compact axis label, dropping the year always and the time when the data is day-bucketed, so the x-axis stays readable at either resolution. */
 function fmtTs(timestamp: string, bucket: 'hour' | 'day'): string {
   return bucket === 'hour' ? timestamp.slice(5, 16) : timestamp.slice(5)
 }
 
+/** One plotted point in the effective-vs-raw timeline — the per-bucket token figures and pre-computed savings percentage the chart and {@link CustomTooltip} render. */
 interface ChartPoint {
   ts: string
   effective: number
@@ -29,6 +31,7 @@ interface ChartPoint {
   savings_pct: number
 }
 
+/** Hover card for the effective-vs-raw area chart: breaks one time bucket into effective tokens, cache savings, raw total and the saved percentage so an operator can read exactly what the cache bought at that moment. */
 function CustomTooltip({
   active,
   payload,
@@ -85,6 +88,7 @@ function CustomTooltip({
   )
 }
 
+/** Picks the status color for a cache-savings percentage so bigger savings read greener; thin wrapper over {@link ratioTone} that handles this panel's 0–100 scale. */
 // `pct` here is on a 0–100 scale; {@link ratioTone} expects 0–1.
 function savingsTone(pct: number): string {
   return ratioTone(pct / 100)

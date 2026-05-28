@@ -34,6 +34,7 @@ type Book = z.infer<typeof BookSchema>
 // ships with Bun, so `new Database(':memory:')` is a throwaway in-RAM database
 // — perfect for examples. See https://bun.sh/docs/api/sqlite.
 
+/** In-memory throwaway database so the quickstart runs without leaving a file on disk. */
 const db = new Database(':memory:')
 
 migrate(db, [
@@ -52,6 +53,7 @@ migrate(db, [
 // `defineWrite` compiles the statement once. `$book_id` etc. are named
 // placeholders that match the `params` schema keys.
 
+/** Compiled, type-safe INSERT handle; params are validated against {@link BookSchema} and `false` is serialized to 0 before binding. */
 const insertBook = defineWrite({
   db,
   params: BookSchema,
@@ -67,6 +69,7 @@ insertBook.run({ book_id: 'bk_1', title: 'Dune', pages: 412, finished: false })
 // Params are validated before binding; the returned row is coerced (0 → false)
 // and validated against `BookSchema` before you ever touch it.
 
+/** Compiled, type-safe SELECT handle; the returned row is coerced (0 → false) and validated against {@link BookSchema} before it reaches the caller. */
 const findBook = defineQuery({
   db,
   params: z.object({ book_id: z.string() }),
@@ -74,6 +77,7 @@ const findBook = defineQuery({
   sql: 'SELECT * FROM books WHERE book_id = $book_id',
 })
 
+/** The fetched row, already validated and coerced into a real {@link Book} (or null if no match) — note `finished` comes back as a boolean, not 0. */
 const book: Book | null = findBook.one({ book_id: 'bk_1' })
 
 console.log(book)

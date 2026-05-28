@@ -101,10 +101,16 @@ function resolvedTitle(session: Session): string | null {
   return session.user_title ?? session.title ?? null
 }
 
+/** Props for {@link StatusPill}. */
 interface StatusPillProps {
   status: SessionStatus
 }
 
+/**
+ * Renders the coloured status badge (active / errored / completed) shown on
+ * each session row, mapping the session's lifecycle status to the right tone
+ * and label so the list scans at a glance.
+ */
 function StatusPill({ status }: StatusPillProps): React.ReactElement {
   if (status === 'active') {
     return (

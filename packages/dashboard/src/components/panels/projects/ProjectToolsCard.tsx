@@ -6,6 +6,7 @@ import { useProjectTools } from '@/hooks/useQueries'
 import { fmtDuration, shortenToolName } from '@/lib/format'
 import { errorRateTone, latencyTone } from '@/lib/tone'
 
+/** How many tools the card ranks; caps the list to the busiest few so the panel stays scannable. */
 const TOP_TOOLS_COUNT = 10
 
 /**

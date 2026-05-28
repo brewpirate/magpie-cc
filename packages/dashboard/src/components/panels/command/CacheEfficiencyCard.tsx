@@ -19,6 +19,7 @@ import type {
 } from '@/lib/schemas'
 import { ratioTone } from '@/lib/tone'
 
+/** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
 type Range = StandardRange
 
 /**
@@ -27,14 +28,17 @@ type Range = StandardRange
  */
 type CacheDailyRow = CacheResponse['daily'][number]
 
+/** The cache hit-rate (0–1) we aim for; drawn as a reference line on the sparkline so days falling below it stand out. */
 const TARGET_HIT_RATE = 0.7
 
+/** Text-color token per regression severity, so a detected drop in cache efficiency renders in a color matching how alarming it is (green/amber/red). */
 const REGRESSION_TONE: Record<CacheRegressionResponse['severity'], string> = {
   ok: 'text-status-green',
   warn: 'text-status-amber',
   alert: 'text-status-red',
 }
 
+/** Hover card for a point on the cache-efficiency sparkline: surfaces that day's cache hit rate and token figures so an operator can read the day behind a dip in the trend line. */
 function SparkTooltip({
   active,
   payload,

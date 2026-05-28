@@ -8,6 +8,7 @@ import {
 import { z } from 'zod'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 
+/** Module logger for the schedule-materialization loop. */
 const logger = createLogger('scheduler')
 
 /**

@@ -8,6 +8,13 @@ import { dashboardTheme } from '@/lib/storage-keys'
  */
 export type Theme = 'light' | 'dark'
 
+/**
+ * Side-effecting writer that reflects the chosen theme onto the document root
+ * by toggling the `dark` class on `<html>`. Tailwind's `dark:` variants key
+ * off that class, so this is what actually flips the rendered colors — kept
+ * separate from React state so it can run imperatively inside the toggle
+ * handler without waiting for a re-render.
+ */
 function applyTheme(theme: Theme): void {
   document.documentElement.classList.toggle('dark', theme === 'dark')
 }

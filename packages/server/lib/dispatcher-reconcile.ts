@@ -3,6 +3,7 @@ import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from './dispatcher'
 
+/** Module logger for startup orphan-task reconciliation. */
 const logger = createLogger('dispatcher-reconcile')
 
 /**

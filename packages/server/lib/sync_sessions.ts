@@ -237,6 +237,12 @@ interface SyncSessionsQueries {
 const EmptyParamsSchema = z.object({})
 const EmptyResultSchema = z.object({})
 
+/**
+ * Construct every prepared-statement handle the sync pass needs for one `db`.
+ * Called once per database and memoised by {@link getSyncSessionsQueries} — the
+ * returned bundle of handles is reused across sync runs so statements are
+ * prepared once, not per call.
+ */
 function buildSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
   return {
     findForkLineageNeedsBackfill: defineQuery({
@@ -470,6 +476,11 @@ function buildSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
  */
 const queryCache = new WeakMap<SqliteAdapter, SyncSessionsQueries>()
 
+/**
+ * Return the cached query bundle for `db`, building it on first use. The
+ * {@link queryCache} WeakMap keys on the db so a fresh in-memory test database
+ * gets its own statements (and they're GC'd when the db is dropped).
+ */
 function getSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
   let queries = queryCache.get(db)
   if (!queries) {
@@ -479,8 +490,10 @@ function getSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
   return queries
 }
 
+/** Module logger for the session-JSONL incremental sync pass. */
 const logger = createLogger('sync-sessions')
 
+/** Upper bound on a believable tool-call duration; computed durations above this (or negative) are treated as `null` rather than recorded. */
 const TEN_MINUTES_MS = 10 * 60 * 1000
 
 const SyncErrorSchema = z.object({
@@ -503,11 +516,22 @@ export const SyncResultSchema = z.object({
 })
 export type SyncResult = z.infer<typeof SyncResultSchema>
 
+/**
+ * In-flight `tool_use` awaiting its matching `tool_result`, held in the
+ * accumulator's `toolUseMap` keyed by tool_use_id. Stashes the tool name and
+ * start timestamp so the duration can be computed when the result arrives.
+ */
 interface ToolUseStash {
   name: string
   ts: string
 }
 
+/**
+ * A completed tool call ready to persist into `tool_calls` — the result of
+ * pairing a stashed `tool_use` with its `tool_result`. `durationMs` is null
+ * when the gap was implausible (see {@link TEN_MINUTES_MS}); `error` is null on
+ * success.
+ */
 interface ToolCallRecord {
   sessionId: string
   toolUseId: string
@@ -517,6 +541,13 @@ interface ToolCallRecord {
   error: string | null
 }
 
+/**
+ * Mutable running total for one session as {@link accumulateLines} walks its
+ * JSONL events. Holds every field that gets upserted into `sessions` plus the
+ * side-tables it fans out to (git branches, PRs, token-by-day, in-flight tool
+ * uses). Built fresh via {@link emptyAccum} or rehydrated from the existing DB
+ * row so an incremental sync resumes from where the last one stopped.
+ */
 interface SessionAccum {
   sessionId: string
   source: string
@@ -590,6 +621,11 @@ interface SessionAccum {
   >
 }
 
+/**
+ * Build a zeroed {@link SessionAccum} for a session id — the starting state
+ * before any JSONL events are folded in. `source` defaults to 'ide' because
+ * every writer normalises to it (see the upsert comment).
+ */
 function emptyAccum(sessionId: string): SessionAccum {
   return {
     sessionId,
@@ -622,16 +658,23 @@ function emptyAccum(sessionId: string): SessionAccum {
   }
 }
 
+/**
+ * Local-timezone `YYYY-MM-DD` bucket for an ISO timestamp — the key used for
+ * the per-day token rollup. Local (not UTC) so a day boundary matches the
+ * operator's wall clock.
+ */
 function localDateOf(iso: string): string {
   return localDayString(new Date(iso))
 }
 
+/** Input bag for {@link accumulateLines}: the session id, the raw JSONL lines to fold in, and the accumulator they mutate. */
 interface AccumulateLinesOpts {
   sessionId: string
   lines: string[]
   acc: SessionAccum
 }
 
+/** Return value of {@link accumulateLines}: tool-call records the caller must persist, plus a count of malformed lines that were skipped. */
 interface AccumulateLinesResult {
   toolCalls: ToolCallRecord[]
   parseErrorCount: number

@@ -9,6 +9,7 @@ import { useClaudeStatus } from '@/hooks/useQueries'
 import type { ClaudeStatus } from '@/lib/api'
 import { relativeTime } from '@/lib/format'
 
+/** Badge color per overall-status indicator from Claude's status page, so the headline badge reflects incident severity (none = green … critical = red); looked up via {@link indicatorBadgeColor} for unknown-value safety. */
 const INDICATOR_BADGE_COLOR: Record<
   string,
   'green' | 'amber' | 'red' | 'cyan' | 'primary' | 'neutral'
@@ -19,6 +20,7 @@ const INDICATOR_BADGE_COLOR: Record<
   critical: 'red',
 }
 
+/** Border/background tint per overall-status indicator, so the whole status card subtly washes green/amber/red to reflect Claude's current health; looked up via {@link indicatorCardClass} for unknown-value safety. */
 const INDICATOR_CARD_CLASS: Record<string, string> = {
   none: 'border-status-green/30 bg-status-green/5',
   minor: 'border-status-amber/40 bg-status-amber/5',
@@ -26,12 +28,14 @@ const INDICATOR_CARD_CLASS: Record<string, string> = {
   critical: 'border-status-red/50 bg-status-red/10',
 }
 
+/** Safe lookup into {@link INDICATOR_CARD_CLASS} that falls back to no tint for any overall-status indicator we haven't mapped, so the card still renders cleanly if the status page adds a new indicator value. */
 function indicatorCardClass(indicator: string): string {
   return (
     INDICATOR_CARD_CLASS[indicator as keyof typeof INDICATOR_CARD_CLASS] ?? ''
   )
 }
 
+/** Dot-color token per individual-component status from Claude's status page, so each listed component shows a colored dot matching its health; looked up via {@link componentStatusDot} for unknown-value safety. */
 const COMPONENT_STATUS_DOT: Record<string, string> = {
   operational: 'bg-status-green',
   degraded_performance: 'bg-status-amber',
@@ -40,6 +44,7 @@ const COMPONENT_STATUS_DOT: Record<string, string> = {
   under_maintenance: 'bg-status-cyan',
 }
 
+/** Renders how long ago the status was last polled (or "never" before the first fetch), so an operator can tell whether a green light is fresh or stale. */
 function formatLastChecked(dataUpdatedAt: number): string {
   // `dataUpdatedAt === 0` is TanStack Query's "no fetch yet" sentinel; map it
   // to null so `relativeTime`'s `zeroLabel` renders the literal "never".
@@ -51,6 +56,7 @@ function formatLastChecked(dataUpdatedAt: number): string {
   })
 }
 
+/** Safe lookup into {@link INDICATOR_BADGE_COLOR} that falls back to neutral for any overall-status indicator the status page introduces that we haven't mapped, so an unknown indicator can't break the badge. */
 function indicatorBadgeColor(
   indicator: string,
 ): 'green' | 'amber' | 'red' | 'cyan' | 'primary' | 'neutral' {
@@ -60,6 +66,7 @@ function indicatorBadgeColor(
   )
 }
 
+/** Safe lookup into {@link COMPONENT_STATUS_DOT} that falls back to a neutral dot for any status string the status page introduces that we haven't mapped yet, so a new status value can't break the render. */
 function componentStatusDot(status: string): string {
   return (
     COMPONENT_STATUS_DOT[status as keyof typeof COMPONENT_STATUS_DOT] ??
@@ -67,6 +74,7 @@ function componentStatusDot(status: string): string {
   )
 }
 
+/** Renders the per-component breakdown of Claude's published status page on the command panel — only the showcased, ungrouped components — so an operator can see at a glance whether e.g. the API or Console is the thing that's degraded. Returns null when there's nothing worth showing. */
 function StatusComponentList({
   components,
 }: {

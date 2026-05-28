@@ -2,6 +2,11 @@ import { type Tag, TagSchema } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 
+/**
+ * Row shape for the tag→session bridge lookup: a full tag plus the
+ * session_id it's attached to, so the grouping step can fan tags out per
+ * session. Extends the core TagSchema rather than re-listing its columns.
+ */
 const SessionTagRowSchema = TagSchema.extend({ session_id: z.string() })
 
 /**

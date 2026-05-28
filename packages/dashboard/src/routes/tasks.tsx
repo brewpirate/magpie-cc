@@ -11,6 +11,11 @@ export const Route = createFileRoute('/tasks')({
   component: TasksPage,
 })
 
+/**
+ * Renders the /tasks screen: the operator command board for orchestrated
+ * agent work — the emergency-stop banner, the task board, schedules, recent
+ * decisions, the inbox, and decision-latency metrics.
+ */
 function TasksPage(): React.ReactElement {
   return (
     <div className="space-y-4">

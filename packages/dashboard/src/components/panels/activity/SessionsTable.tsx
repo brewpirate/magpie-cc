@@ -15,6 +15,11 @@ import { useSessions } from '@/hooks/useQueries'
 import type { Session } from '@/lib/api'
 import { fmtK, relTime, shortCwd, shortId } from '@/lib/format'
 
+/**
+ * Maps a session's stop reason to a status text colour so the outcome column
+ * reads at a glance: green for a clean turn end, amber for hitting the token
+ * cap, red for anything error-flavoured, and muted for unknown/absent reasons.
+ */
 function stopReasonColor(reason: string | null): string {
   if (!reason) return 'text-muted-foreground'
   if (reason === 'end_turn') return 'text-status-green'

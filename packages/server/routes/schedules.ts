@@ -16,8 +16,10 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 
+/** Path-param shape (`:id`) shared by the per-schedule routes (patch, delete, runs). */
 const ScheduleIdParam = z.object({ id: z.string() })
 
+/** GET / — lists every cron schedule for the dashboard's Schedules panel. */
 const getSchedules = createRoute({
   method: 'get',
   path: '/',
@@ -39,6 +41,11 @@ const getSchedules = createRoute({
   },
 })
 
+/**
+ * POST / — creates a cron-driven schedule. Validates the cron expression and
+ * computes its first fire time before inserting; the scheduler loop picks the
+ * row up from there. 400 on an invalid cron expression.
+ */
 const createSchedule = createRoute({
   method: 'post',
   path: '/',
@@ -66,6 +73,11 @@ const createSchedule = createRoute({
   },
 })
 
+/**
+ * PATCH /{id} — partially updates a schedule (title, cron, prompt, cwd, model,
+ * enabled). When the cron changes it's re-validated and the next fire time is
+ * recomputed. 400 on an invalid cron, 404 if the schedule doesn't exist.
+ */
 const patchSchedule = createRoute({
   method: 'patch',
   path: '/{id}',
@@ -98,6 +110,11 @@ const patchSchedule = createRoute({
   },
 })
 
+/**
+ * DELETE /{id} — removes a schedule and, in the same transaction, cancels any
+ * still-pending tasks it had already materialized so deletion doesn't leave
+ * orphaned runs queued. 404 if the schedule doesn't exist.
+ */
 const deleteSchedule = createRoute({
   method: 'delete',
   path: '/{id}',
@@ -116,6 +133,11 @@ const deleteSchedule = createRoute({
   },
 })
 
+/**
+ * GET /{id}/runs — returns the most recent tasks materialized from this
+ * schedule (newest first, capped by `?limit`), so the dashboard can show a
+ * schedule's run history. 404 if the schedule doesn't exist.
+ */
 const getScheduleRuns = createRoute({
   method: 'get',
   path: '/{id}/runs',
@@ -147,6 +169,12 @@ const getScheduleRuns = createRoute({
   },
 })
 
+/**
+ * POST /parse-nl — converts a natural-language schedule description (e.g.
+ * "every weekday at 9am") into a cron expression by asking Haiku. Lets the
+ * dashboard's schedule editor accept plain English instead of cron syntax.
+ * 503 when no ANTHROPIC_API_KEY is configured.
+ */
 const parseNl = createRoute({
   method: 'post',
   path: '/parse-nl',

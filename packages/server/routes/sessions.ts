@@ -60,8 +60,10 @@ import { syncSessions } from '../lib/sync_sessions'
 /** Row shape for the tag-existence point lookup. */
 const TagIdRowSchema = z.object({ tag_id: z.string() })
 
+/** Module logger for the sessions route group. */
 const logger = createLogger('sessions')
 
+/** Validates a canonical UUID — guards the `:id` / `:sid` params so a malformed id returns 400 instead of reaching a query. */
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 /**
@@ -86,6 +88,7 @@ const RangeQuerySchema = z.object({
   range: RangePresetSchema.exclude(['all']).optional().default('7d'),
 })
 
+/** GET /sessions — paginated session list for the dashboard table, with range / source / model / errors / tag filters and a sort order; token + outcome rollups are joined in. */
 const getSessions = createRoute({
   method: 'get',
   path: '/',
@@ -126,6 +129,7 @@ const getSessions = createRoute({
   },
 })
 
+/** GET /sessions/live — sessions active in the last 5 minutes, with their live state joined in, for the dashboard's "live now" panel. */
 const getLive = createRoute({
   method: 'get',
   path: '/live',
@@ -145,6 +149,7 @@ const getLive = createRoute({
   },
 })
 
+/** GET /sessions/live/:sid/state — current live state (state, current tool, last update) for one session, polled by the session detail view. 400 on a bad UUID, 404 if no state row. */
 const getLiveState = createRoute({
   method: 'get',
   path: '/live/{sid}/state',
@@ -176,6 +181,7 @@ const getLiveState = createRoute({
   },
 })
 
+/** GET /sessions/outcomes — daily session-outcome breakdown (ok / errored / rate-limited / truncated / unfinished) over the range, for the outcomes stacked-bar chart. */
 const getOutcomes = createRoute({
   method: 'get',
   path: '/outcomes',
@@ -194,6 +200,7 @@ const getOutcomes = createRoute({
   },
 })
 
+/** GET /sessions/by-project — session counts + effective tokens grouped by cwd over the range, for the by-project summary on the sessions page. */
 const getByProject = createRoute({
   method: 'get',
   path: '/by-project',
@@ -220,6 +227,7 @@ const getByProject = createRoute({
   },
 })
 
+/** GET /sessions/projects/list — every distinct project cwd ordered by recent activity, used to populate the terminal/launcher project picker. */
 const getProjectList = createRoute({
   method: 'get',
   path: '/projects/list',
@@ -235,6 +243,7 @@ const getProjectList = createRoute({
   },
 })
 
+/** GET /sessions/:id — full session detail for the detail view: headline fields, the tool-call timeline, and fork lineage (ancestors/descendants via recursive CTEs). 400 on a bad UUID, 404 if absent. */
 const getSessionDetail = createRoute({
   method: 'get',
   path: '/{id}',
@@ -261,6 +270,7 @@ const getSessionDetail = createRoute({
   },
 })
 
+/** GET /sessions/:id/subagents — the Task-tool subagent sessions spawned by this session, for the detail view's subagent list. 400 on a bad id. */
 const getSessionSubagents = createRoute({
   method: 'get',
   path: '/{id}/subagents',
@@ -290,6 +300,7 @@ const getSessionSubagents = createRoute({
   },
 })
 
+/** GET /sessions/:id/subagents/:agent_id/conversation — a subagent's full event stream, read on demand from its JSONL (not the DB), with time-window + pagination params. 404 if the subagent JSONL isn't found. */
 const getSubagentConversation = createRoute({
   method: 'get',
   path: '/{id}/subagents/{agent_id}/conversation',
@@ -330,6 +341,7 @@ const getSubagentConversation = createRoute({
   },
 })
 
+/** GET /sessions/:id/conversation — the session's full event stream, read on demand from its JSONL (not the DB), with time-window + pagination params, for the conversation view. 404 if the JSONL isn't found. */
 const getSessionConversation = createRoute({
   method: 'get',
   path: '/{id}/conversation',
@@ -385,6 +397,7 @@ const SubagentSummarySchema = SubagentSchema.pick({
   total_tokens: true,
 })
 
+/** GET /sessions/:id/timeline — the multi-lane timeline (main thread + per-subagent lanes + skill / error markers) that the detail view's timeline visualization renders. 422 if the session has no usable start timestamp. */
 const getSessionTimeline = createRoute({
   method: 'get',
   path: '/{id}/timeline',
@@ -418,6 +431,7 @@ const getSessionTimeline = createRoute({
   },
 })
 
+/** POST /sessions/live/:sid/message — injects follow-up text into a running stream-mode session via the dispatcher, so the dashboard can steer a live run. 404 when no running task owns that session. */
 const postLiveMessage = createRoute({
   method: 'post',
   path: '/live/{sid}/message',
@@ -450,6 +464,7 @@ const postLiveMessage = createRoute({
   },
 })
 
+/** POST /sessions/sync — fire-and-forget trigger for a manual JSONL re-sync; returns immediately with `{started:true}` while the sync runs in the background. */
 const postSync = createRoute({
   method: 'post',
   path: '/sync',
@@ -476,6 +491,12 @@ const CreatePlaceholderBodySchema = z.object({
   cwd: z.string().min(1),
 })
 
+/**
+ * POST /{id} — provision a placeholder session row before its JSONL exists
+ * (issue #155). The dashboard calls this at claude-launch time so its 5 s
+ * `/sessions/:id` poll stops 404-ing while claude waits for the first message.
+ * Idempotent via `ON CONFLICT DO NOTHING` + a post-insert read.
+ */
 const createSessionPlaceholder = createRoute({
   method: 'post',
   path: '/{id}',
@@ -506,6 +527,12 @@ const createSessionPlaceholder = createRoute({
   },
 })
 
+/**
+ * PATCH /{id}/title — set or clear the user-supplied title overlay for a
+ * session. The override lives in `ops_session_overrides` (parallel to
+ * `sessions`) so the JSONL sync can't clobber it; a null title deletes the
+ * override row. Returns the refreshed session for the dashboard.
+ */
 const patchSessionTitle = createRoute({
   method: 'patch',
   path: '/{id}/title',
@@ -538,6 +565,11 @@ const patchSessionTitle = createRoute({
   },
 })
 
+/**
+ * POST /{id}/tags/{tagId} — attach an existing tag to a session. Idempotent
+ * (the composite PK absorbs duplicates → 204). 404s if either the session or
+ * the tag doesn't exist, so callers can't seed orphan attachments.
+ */
 const postSessionTag = createRoute({
   method: 'post',
   path: '/{id}/tags/{tagId}',
@@ -559,6 +591,11 @@ const postSessionTag = createRoute({
   },
 })
 
+/**
+ * DELETE /{id}/tags/{tagId} — detach a tag from a session. Idempotent: removing
+ * a tag that isn't attached is a no-op 204, so the client gets the same result
+ * whether or not the attachment existed.
+ */
 const deleteSessionTag = createRoute({
   method: 'delete',
   path: '/{id}/tags/{tagId}',

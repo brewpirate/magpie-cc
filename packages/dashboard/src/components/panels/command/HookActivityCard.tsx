@@ -4,14 +4,28 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useHookActivity } from '@/hooks/useQueries'
 
+/**
+ * Local alias so the component prop reads as `range: Range`; the shared
+ * StandardRange in @helios/core is the source of truth for the preset values.
+ */
 type Range = StandardRange
 
+/**
+ * Display labels for the three hook OTEL event types, keyed by the raw event
+ * code, so the per-event breakdown shows readable names instead of the
+ * snake_case wire values.
+ */
 const HOOK_EVENT_LABEL: Record<string, string> = {
   registered: 'Registered',
   execution_start: 'Started',
   execution_complete: 'Completed',
 }
 
+/**
+ * Maps each hook lifecycle event to a Tailwind background tone, so the
+ * breakdown bars colour-code registered / started / completed events
+ * consistently with their meaning (neutral, in-progress, success).
+ */
 const HOOK_EVENT_TONE: Record<string, string> = {
   registered: 'bg-muted-foreground/60',
   execution_start: 'bg-primary/70',

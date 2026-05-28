@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path'
 import { config } from '../config'
 import { readLogDebugEnabled } from './logging-config'
 
+/** Module logger for the raw-OTLP debug-capture sink. */
 const logger = createLogger('otlp-debug')
 
 /**
@@ -66,6 +67,11 @@ export function appendOtlpDebugDump(opts: AppendOtlpDebugDumpOpts): void {
   }
 }
 
+/**
+ * Default parent directory for debug dumps when the caller doesn't override it:
+ * the directory holding the configured DB, so dumps sit alongside the data they
+ * describe. Tests pass an explicit dataDir to keep dumps out of the real tree.
+ */
 function defaultDataDir(): string {
   return dirname(config.dbPath)
 }

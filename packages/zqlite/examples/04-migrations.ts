@@ -21,6 +21,7 @@ import {
   zodToSqliteDDL,
 } from '../src/index'
 
+/** In-memory database so the migrations example runs without touching disk; it starts empty and is built up by the versioned migrations below. */
 const db = new Database(':memory:')
 
 // ── Versioned migrations ─────────────────────────────────────────────────────
@@ -29,6 +30,7 @@ const db = new Database(':memory:')
 // string, an ordered string[] (for multi-statement baselines, since
 // db.prepare is single-statement), or a (db) => void callback.
 
+/** The version-1 table shape — deliberately minimal so later steps can demonstrate additively widening a live table. */
 const BookSchemaV1 = z.object({
   book_id: z.string(),
   title: z.string(),

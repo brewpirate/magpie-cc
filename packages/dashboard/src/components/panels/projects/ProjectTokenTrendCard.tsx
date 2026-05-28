@@ -16,6 +16,7 @@ import { useProjectTokenTrend } from '@/hooks/useQueries'
 import { fmtTokens, formatShortDate } from '@/lib/format'
 import { effectiveTokensTone } from '@/lib/tone'
 
+/** One day plotted on the token-trend chart: session count plus the average and peak per-session token totals for that day. */
 interface TrendDay {
   day: string
   session_count: number
@@ -23,6 +24,11 @@ interface TrendDay {
   max_tokens: number
 }
 
+/**
+ * Custom Recharts hover tooltip for the token-trend chart: shows the
+ * hovered day's date, session count, and average/peak token figures.
+ * Returns null when Recharts has no active point.
+ */
 function CustomTooltip({
   active,
   payload,

@@ -8,6 +8,11 @@ import {
 } from 'zqlite'
 import { syncSkills } from '../lib/sync_skills'
 
+/**
+ * GET /skills — lists the skills registry for the dashboard's Skills page,
+ * optionally filtered by environment and/or user-invocable-only. Rows are
+ * re-parsed against the strict `SkillSchema` at the response boundary.
+ */
 const getSkills = createRoute({
   method: 'get',
   path: '/',
@@ -29,6 +34,10 @@ const getSkills = createRoute({
   },
 })
 
+/**
+ * POST /skills/sync — rescans `~/.claude/` for skill definitions and refreshes
+ * the registry to match disk. Returns how many skills were synced.
+ */
 const postSkillsSync = createRoute({
   method: 'post',
   path: '/sync',
@@ -44,6 +53,11 @@ const postSkillsSync = createRoute({
   },
 })
 
+/**
+ * PATCH /skills/{name}/autonomy — sets a skill's autonomy level
+ * (auto/review/manual), the one mutable field on an otherwise
+ * filesystem-derived registry. Returns 404 if the named skill is unknown.
+ */
 const patchSkillAutonomy = createRoute({
   method: 'patch',
   path: '/{name}/autonomy',

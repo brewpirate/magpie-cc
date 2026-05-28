@@ -17,6 +17,11 @@ import {
 import { createTotpSession } from '../lib/totp-sessions'
 import { readTotpSessionDuration } from './config'
 
+/**
+ * GET /terminal/config — tells the dashboard which auth mode the terminal
+ * WebSocket requires (`totp` when a secret is set, otherwise `none`) so the
+ * client knows whether to prompt for a code before connecting.
+ */
 const getTerminalConfigRoute = createRoute({
   method: 'get',
   path: '/terminal/config',
@@ -30,6 +35,11 @@ const getTerminalConfigRoute = createRoute({
   },
 })
 
+/**
+ * GET /terminal/totp/status — reports whether a TOTP secret is currently
+ * configured. The dashboard's Config page uses this to render "TOTP enabled"
+ * versus the setup flow.
+ */
 const getTotpStatusRoute = createRoute({
   method: 'get',
   path: '/terminal/totp/status',
@@ -45,6 +55,12 @@ const getTotpStatusRoute = createRoute({
   },
 })
 
+/**
+ * POST /terminal/totp/setup — generates a fresh TOTP secret and its
+ * provisioning URI WITHOUT persisting either. The secret is returned to the
+ * caller, who must confirm it via {@link postTotpConfirmRoute} before it's
+ * stored. See that route for the rationale behind the setup/confirm split.
+ */
 const postTotpSetupRoute = createRoute({
   method: 'post',
   path: '/terminal/totp/setup',
@@ -62,6 +78,12 @@ const postTotpSetupRoute = createRoute({
   },
 })
 
+/**
+ * POST /terminal/totp/confirm — persists a TOTP secret only after the caller
+ * proves a working code against it. The two-step setup/confirm split ensures
+ * the authenticator app was actually seeded before the secret lands in
+ * `system_state`. 400 when the supplied code doesn't verify.
+ */
 const postTotpConfirmRoute = createRoute({
   method: 'post',
   path: '/terminal/totp/confirm',
@@ -89,6 +111,10 @@ const postTotpConfirmRoute = createRoute({
   },
 })
 
+/**
+ * POST /terminal/totp/disable — clears the stored TOTP secret, turning the
+ * terminal WebSocket back into an unauthenticated (`none`) endpoint.
+ */
 const postTotpDisableRoute = createRoute({
   method: 'post',
   path: '/terminal/totp/disable',
@@ -102,6 +128,12 @@ const postTotpDisableRoute = createRoute({
   },
 })
 
+/**
+ * POST /terminal/totp/verify — checks a TOTP code against the stored secret
+ * and, on success, mints a session token so the operator doesn't re-enter a
+ * code on every terminal reconnect within the configured window. 401 when
+ * TOTP isn't configured or the code is wrong.
+ */
 const postTotpVerifyRoute = createRoute({
   method: 'post',
   path: '/terminal/totp/verify',

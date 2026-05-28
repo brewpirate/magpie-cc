@@ -19,10 +19,17 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import { lastProjectHash, projectMemoryOpen } from '@/lib/storage-keys'
 
+/** The time window over which this project's detail stats are aggregated;
+ *  includes `'all'` since a single project's history is bounded. */
 type ProjectRange = RangePreset
+/** Columns the project's session table can be ordered by. */
 type SortKey = 'recent' | 'tokens' | 'cost' | 'errors' | 'sessions'
 
+/** Range presets accepted by the `/projects/$hash` search param; anything else
+ *  falls back to the persisted range or `7d`. */
 const VALID_RANGES: ProjectRange[] = ['today', '24h', '7d', '30d', 'all']
+/** Sort keys the project session table accepts; anything else falls back to
+ *  `recent`. */
 const VALID_SORTS: SortKey[] = [
   'recent',
   'tokens',
@@ -43,6 +50,13 @@ export const Route = createFileRoute('/projects/$hash')({
   component: ProjectDetailPage,
 })
 
+/**
+ * Renders the `/projects/$hash` detail screen: the full per-project view —
+ * header, KPI strip, activity timeline, token-trend, health section, and a
+ * collapsible project-memory card. Reached by selecting a project from the
+ * `/projects` list. Records the viewed hash so the bare `/projects` route can
+ * restore this project on return.
+ */
 function ProjectDetailPage(): React.ReactElement {
   const { range } = Route.useSearch()
   const { hash } = Route.useParams()

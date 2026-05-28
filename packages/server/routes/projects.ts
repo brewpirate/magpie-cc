@@ -48,16 +48,20 @@ import { CountRowSchema } from '../lib/queries/common'
 
 // ---- Memory file helpers ----
 
+/** Whitelist for memory filenames — lowercase slug + `.md`. The allowlist (not a denylist of `..`/`/`) is the primary path-traversal guard for memory routes. */
 const SAFE_MEMORY_FILENAME_RE = /^[a-z0-9][a-z0-9_-]*\.md$/
 
+/** Encode a cwd into the `-`-separated directory segment Claude Code uses under `~/.claude/projects/`, so we can locate a project's on-disk memory dir from its cwd. */
 function encodedCwdPath(cwd: string): string {
   return cwd.replace(/\//g, '-')
 }
 
+/** Active-memory directory for a project (`~/.claude/projects/<encoded-cwd>/memory`) — where currently-loaded memory files live. */
 function projectMemoryDir(cwd: string): string {
   return join(config.claudeDir, 'projects', encodedCwdPath(cwd), 'memory')
 }
 
+/** Backup (disabled) memory directory for a project — where soft-deleted memory files are parked so they stop loading without being lost. */
 function projectMemoryBackupDir(cwd: string): string {
   return join(config.claudeDir, 'memory-backup', encodedCwdPath(cwd))
 }
@@ -73,10 +77,17 @@ function safeMemoryPath(directory: string, filename: string): string | null {
 /** Derive a safe filename from a human name, deduplicating against existing files. */
 const MAX_MEMORY_FILENAME_BASE_LENGTH = 40
 
+/** Flatten newlines to spaces in a frontmatter field value so a multiline name/description can't break the YAML-ish `key: value` frontmatter format. */
 function sanitizeFrontmatterValue(value: string): string {
   return value.replace(/[\r\n]/g, ' ').trim()
 }
 
+/**
+ * Turn a human memory name into a safe `.md` filename, deduplicating against
+ * the files already in the directory by appending `_2`, `_3`, … on collision.
+ * Keeps user-chosen names readable as filenames without ever overwriting an
+ * existing memory.
+ */
 function deriveFilename(name: string, existing: string[]): string {
   const base =
     name
@@ -189,13 +200,18 @@ function percentile(
   return sortedValues[index] ?? null
 }
 
-// Projects page supports the standard Range presets plus 'all' (no date
-// filter). `Range | 'all'` is structurally the full core RangePreset union;
-// validation reuses the core RANGE_PRESETS list directly.
+/**
+ * Range presets the Projects page accepts: the standard core {@link Range}
+ * union plus `'all'` (no date filter). Structurally the full core RangePreset
+ * union; the unbounded `'all'` case flattens to null cutoffs in
+ * {@link projectRangeCutoffFor}.
+ */
 type ProjectRange = Range | 'all'
 
+/** Whitelisted sort keys for the projects list — the `sort` query param is validated against these. */
 const SORT_VALUES = ['recent', 'tokens', 'cost', 'errors', 'sessions'] as const
 
+/** Default page size for the per-project sessions list when the caller doesn't pass one. */
 const PROJECT_SESSIONS_LIMIT = 50
 
 /**
@@ -216,6 +232,11 @@ function projectRangeCutoffFor(range: ProjectRange): RangeCutoff {
   return rangeCutoffFor(range)
 }
 
+/**
+ * Outcome of {@link resolveCwdByHash}: `found` distinguishes "no project
+ * matches this hash" (404) from a genuine null cwd (the `'(no cwd)'` sentinel
+ * bucket), which `cwd: null, found: true` represents.
+ */
 interface ResolveResult {
   cwd: string | null
   found: boolean
@@ -260,7 +281,9 @@ function resolveCwdByHash(db: SqliteAdapter, hash: string): ResolveResult {
 // `app.openapi` handler returns below are tsc-checked against the documented
 // contract (the dashboard parses against the same schemas via re-export).
 
+/** Path-param shape (`:hash`) for the project-scoped routes — the short cwd hash resolved via {@link resolveCwdByHash}. */
 const ProjectHashParam = z.object({ hash: z.string() })
+/** Path-param shape (`:hash/:filename`) for the per-memory-file routes (read, patch, delete, enable/disable). */
 const ProjectMemoryFileParam = z.object({
   hash: z.string(),
   filename: z.string(),
@@ -307,23 +330,28 @@ const MemoryCreateResultSchema = z.object({
 // `createRoute` needs the literal schema type to infer — and tsc-check — each
 // `app.openapi` handler's return. Verbose-but-explicit is the whole point here
 // (response config is framework boilerplate, exempt from the DRY rule).
+/** Shared 404 response block: the project hash didn't resolve to any cwd. */
 const NOT_FOUND_RESPONSE = {
   content: { 'application/json': { schema: ErrorSchema } },
   description: 'Project not found',
 } as const
+/** Shared 404 response block for memory routes: project absent, or it's the null-cwd bucket which has no memory dir. */
 const NO_MEMORY_RESPONSE = {
   content: { 'application/json': { schema: ErrorSchema } },
   description: 'Project not found or has no cwd',
 } as const
+/** Shared 404 response block: the named memory file exists in neither the active nor backup dir. */
 const MEMORY_NOT_FOUND_RESPONSE = {
   content: { 'application/json': { schema: ErrorSchema } },
   description: 'Project or memory file not found',
 } as const
+/** Shared 400 response block: the filename failed the {@link SAFE_MEMORY_FILENAME_RE} safe-name check. */
 const INVALID_FILENAME_RESPONSE = {
   content: { 'application/json': { schema: ErrorSchema } },
   description: 'Invalid filename',
 } as const
 
+/** GET /projects — per-cwd rollup (sessions, tokens, cost, errors, last-active, live flag) over the range, sorted by the chosen key, for the Projects panel's list. */
 const getProjectsListRoute = createRoute({
   method: 'get',
   path: '/',
@@ -338,6 +366,7 @@ const getProjectsListRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash — headline KPIs (session count, tokens, cost, errors, last-active, p95 tool latency) for one project, for the project detail header. 404 if the hash doesn't resolve. */
 const getProjectDetailRoute = createRoute({
   method: 'get',
   path: '/{hash}',
@@ -353,6 +382,7 @@ const getProjectDetailRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/timeline — daily outcome breakdown for one project, for the project page's timeline chart. 404 if the hash doesn't resolve. */
 const getProjectTimelineRoute = createRoute({
   method: 'get',
   path: '/{hash}/timeline',
@@ -370,6 +400,7 @@ const getProjectTimelineRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/tools — per-tool call count / p95 latency / error rate for one project (top 20 by volume), for the project page's tools panel. 404 if the hash doesn't resolve. */
 const getProjectToolsRoute = createRoute({
   method: 'get',
   path: '/{hash}/tools',
@@ -385,6 +416,7 @@ const getProjectToolsRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/models — model-usage rollup (sessions, tokens, cost per model) for one project, for the project page's models panel. 404 if the hash doesn't resolve. */
 const getProjectModelsRoute = createRoute({
   method: 'get',
   path: '/{hash}/models',
@@ -400,6 +432,7 @@ const getProjectModelsRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/cache — daily cache hit-rate series plus an overall rate for one project, for the project page's cache panel. 404 if the hash doesn't resolve. */
 const getProjectCacheRoute = createRoute({
   method: 'get',
   path: '/{hash}/cache',
@@ -415,6 +448,7 @@ const getProjectCacheRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/sessions — paginated session list scoped to one project (page/limit clamped, not rejected), for the project page's sessions table. 404 if the hash doesn't resolve. */
 const getProjectSessionsRoute = createRoute({
   method: 'get',
   path: '/{hash}/sessions',
@@ -432,6 +466,7 @@ const getProjectSessionsRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/token-trend — daily avg/max effective-tokens-per-session trend for one project (a proxy for session-complexity growth), for the project page's trend chart. 404 if the hash doesn't resolve. */
 const getProjectTokenTrendRoute = createRoute({
   method: 'get',
   path: '/{hash}/token-trend',
@@ -449,6 +484,7 @@ const getProjectTokenTrendRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/tool-errors — tools ranked by error count for one project (distinct from /tools, which ranks by volume), for the project page's tool-errors panel. 404 if the hash doesn't resolve. */
 const getProjectToolErrorsRoute = createRoute({
   method: 'get',
   path: '/{hash}/tool-errors',
@@ -466,6 +502,7 @@ const getProjectToolErrorsRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/subagents — subagent usage broken down by agent_type for one project (count, avg/total tokens), for the project page's subagents panel. 404 if the hash doesn't resolve. */
 const getProjectSubagentsRoute = createRoute({
   method: 'get',
   path: '/{hash}/subagents',
@@ -483,6 +520,7 @@ const getProjectSubagentsRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/memory — lists a project's active and backup (disabled) memory files with their frontmatter, for the Memory panel. 404 for an unknown or null-cwd project. */
 const getProjectMemoryRoute = createRoute({
   method: 'get',
   path: '/{hash}/memory',
@@ -500,6 +538,7 @@ const getProjectMemoryRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/memory/audit — diffs the active memory files against the MEMORY.md index, reporting files missing from the index and stale index entries, so the panel can flag drift. 404 for an unknown or null-cwd project. */
 const getProjectMemoryAuditRoute = createRoute({
   method: 'get',
   path: '/{hash}/memory/audit',
@@ -515,6 +554,7 @@ const getProjectMemoryAuditRoute = createRoute({
   },
 })
 
+/** POST /projects/:hash/memory/audit/fix — regenerates MEMORY.md from the active files to repair the drift the audit reported. 404 for an unknown or null-cwd project. */
 const postProjectMemoryAuditFixRoute = createRoute({
   method: 'post',
   path: '/{hash}/memory/audit/fix',
@@ -530,6 +570,7 @@ const postProjectMemoryAuditFixRoute = createRoute({
   },
 })
 
+/** GET /projects/:hash/memory/:filename — one memory file's frontmatter + body (checking active dir then backup), for the Memory panel's file viewer/editor. 400 on a bad filename, 404 if absent. */
 const getProjectMemoryFileRoute = createRoute({
   method: 'get',
   path: '/{hash}/memory/{filename}',
@@ -546,6 +587,7 @@ const getProjectMemoryFileRoute = createRoute({
   },
 })
 
+/** POST /projects/:hash/memory — creates a new active memory file from the posted frontmatter + body (filename derived + deduped) and regenerates the index. Returns the chosen filename. 404 for an unknown or null-cwd project. */
 const postProjectMemoryRoute = createRoute({
   method: 'post',
   path: '/{hash}/memory',
@@ -566,6 +608,12 @@ const postProjectMemoryRoute = createRoute({
   },
 })
 
+/**
+ * PATCH /projects/:hash/memory/:filename — updates frontmatter and/or body of an
+ * existing memory file (active or backup); unset fields are left unchanged. Only
+ * active-file edits trigger an index regen since name/description may have moved.
+ * 400 on a bad filename, 404 if the file is absent.
+ */
 const patchProjectMemoryFileRoute = createRoute({
   method: 'patch',
   path: '/{hash}/memory/{filename}',
@@ -587,6 +635,12 @@ const patchProjectMemoryFileRoute = createRoute({
   },
 })
 
+/**
+ * DELETE /projects/:hash/memory/:filename — permanently removes a memory file
+ * (active or backup) and regenerates the index when an active file was removed.
+ * Distinct from disable, which is reversible; this is the irreversible delete.
+ * 400 on a bad filename, 404 if the file is absent.
+ */
 const deleteProjectMemoryFileRoute = createRoute({
   method: 'delete',
   path: '/{hash}/memory/{filename}',
@@ -603,6 +657,12 @@ const deleteProjectMemoryFileRoute = createRoute({
   },
 })
 
+/**
+ * POST /projects/:hash/memory/:filename/disable — soft-deletes a memory file by
+ * moving it from the active dir into the backup dir and regenerating the index,
+ * so it stops loading without losing its content. Backs the panel's disable toggle.
+ * 400 on a bad filename, 404 if the active file is absent.
+ */
 const postProjectMemoryDisableRoute = createRoute({
   method: 'post',
   path: '/{hash}/memory/{filename}/disable',
@@ -619,6 +679,11 @@ const postProjectMemoryDisableRoute = createRoute({
   },
 })
 
+/**
+ * POST /projects/:hash/memory/:filename/enable — re-activates a disabled memory
+ * file by moving it from the backup dir back into the active dir; 404 if it
+ * isn't present in backup. Used by the Memory panel's enable toggle.
+ */
 const postProjectMemoryEnableRoute = createRoute({
   method: 'post',
   path: '/{hash}/memory/{filename}/enable',

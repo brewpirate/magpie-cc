@@ -3,8 +3,18 @@ import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { attachTagsToSessions } from './queries/session-tags'
 
+/**
+ * A session counts as "live" if its state row was touched within this window.
+ * 5 minutes matches the dispatcher's heartbeat cadence — long enough to ride
+ * out a missed beat, short enough that a crashed session drops off promptly.
+ */
 const LIVE_WINDOW_MS = 5 * 60 * 1000
 
+/**
+ * The subset of the live-state row the single-session `/state` endpoint
+ * returns — just the volatile fields (state, current tool, last update). Picked
+ * from the row schema so a column rename propagates instead of drifting.
+ */
 const LiveSessionStateProjectionSchema = LiveSessionStateRowSchema.pick({
   state: true,
   current_tool: true,

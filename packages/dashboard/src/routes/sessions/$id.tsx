@@ -39,7 +39,11 @@ export const Route = createFileRoute('/sessions/$id')({
   component: SessionDetailPage,
 })
 
+/** Cap on the length of a title derived from the first user prompt, so the
+ *  identity strip stays single-line; longer text is truncated with an ellipsis. */
 const DERIVED_TITLE_MAX_LENGTH = 80
+/** Minimum cleaned-prompt length worth using as a derived title — shorter
+ *  fragments (e.g. a bare "ok") are skipped in favour of the next message. */
 const TITLE_MIN_SIGNAL_CHARS = 10
 
 /**
@@ -58,6 +62,12 @@ function stripCommandFraming(text: string): string {
     .trim()
 }
 
+/**
+ * Flattens a message's `content` (which may be a plain string or an array of
+ * typed content blocks) into the user-visible text, ignoring non-text blocks
+ * like tool calls. Used by {@link deriveTitleFromEvents} to find a prompt
+ * worth turning into a title.
+ */
 function asUserText(content: unknown): string {
   if (typeof content === 'string') return content
   if (!Array.isArray(content)) return ''
@@ -75,6 +85,12 @@ function asUserText(content: unknown): string {
   return parts.join('\n')
 }
 
+/**
+ * Picks a human-readable title from a session's events by walking to the first
+ * user message with enough signal, stripping slash-command framing, and
+ * collapsing it to a single truncated line. Lets the detail page show a
+ * meaningful heading instead of a bare `session:<id>` when no title was saved.
+ */
 function deriveTitleFromEvents(
   events:
     | readonly { message?: { role?: string; content?: unknown } }[]
@@ -94,6 +110,12 @@ function deriveTitleFromEvents(
   return null
 }
 
+/**
+ * Renders the `/sessions/$id` detail screen: the full per-session overview —
+ * identity strip, editable title and tags, lineage (forks/branches/PRs),
+ * conversation timeline, token and tool breakdowns, and the agent-dispatch
+ * (subagents) section. The primary drill-down for a single session.
+ */
 function SessionDetailPage(): React.ReactElement {
   const { id } = Route.useParams()
   const [openAgent, setOpenAgent] = useState<Subagent | null>(null)
@@ -251,6 +273,11 @@ function SessionDetailPage(): React.ReactElement {
 
 // ─── Subagents section ────────────────────────────────────────────────────
 
+/**
+ * Formats a millisecond duration into the most readable unit (ms / s / m / h)
+ * for the subagent rows, rendering a dash for null. Kept terse because it
+ * appears inline in dense dispatch tables.
+ */
 function fmtDuration(ms: number | null): string {
   if (ms == null) return '—'
   if (ms < 1000) return `${ms}ms`
@@ -270,6 +297,11 @@ const AGENT_TYPE_COLOR: Record<string, string> = {
   Plan: 'text-primary border-primary/30 bg-primary/5',
   Agent: 'text-primary border-primary/30 bg-primary/5',
 }
+/**
+ * Maps a subagent's `agentType` to its badge colour classes via
+ * {@link AGENT_TYPE_COLOR}, falling back to neutral styling for null or
+ * unrecognised types so new agent kinds still render without a code change.
+ */
 function agentTypeClass(agentType: string | null): string {
   if (!agentType) return 'text-muted-foreground border-border bg-muted'
   return (
@@ -278,6 +310,12 @@ function agentTypeClass(agentType: string | null): string {
   )
 }
 
+/**
+ * Renders the "Agent dispatches" card on the session detail page: the list of
+ * subagents this session spawned, with type badges and durations. Selecting a
+ * row calls `onOpen` to surface that subagent's transcript in
+ * {@link SubagentDrawer}.
+ */
 function SubagentsSection({
   parentSessionId,
   onOpen,
@@ -383,6 +421,12 @@ function SubagentsSection({
   )
 }
 
+/**
+ * Slide-over drawer that loads and renders a single subagent's conversation
+ * transcript on demand, opened from {@link SubagentsSection}. Kept out of the
+ * main page tree so the (potentially large) sub-conversation only fetches when
+ * a dispatch is actually inspected.
+ */
 function SubagentDrawer({
   parentSessionId,
   subagent,
@@ -517,6 +561,12 @@ function SubagentDrawer({
 
 // ─── Title rename + tag picker (issue #113 Phase 2) ────────────────────────
 
+/**
+ * Inline-editable session heading in the identity strip: shows the current
+ * title (user-set, ai-derived, or fallback) and, on click, lets the operator
+ * rename it, persisting via the title mutation. The session's authoritative
+ * display name lives here.
+ */
 function EditableTitle({
   sessionId,
   title,
@@ -649,6 +699,11 @@ function EditableTitle({
   )
 }
 
+/**
+ * Renders the session's tag chips with attach/detach controls and a picker
+ * popover, persisting changes via the attach/detach tag mutations. The
+ * interactive tagging surface on the session detail page.
+ */
 function TagRow({
   sessionId,
   tags,

@@ -3,8 +3,9 @@ import { generateSecret as gen, generateURI, verifySync } from 'otplib'
 import { z } from 'zod'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 
+/** system_state key under which the shared TOTP secret is persisted; one well-known key so the setup script and the WS gate read the same row. */
 const SECRET_KEY = 'terminal_totp_secret'
-// One step (30s) of tolerance on each side to absorb device clock drift
+/** One step (30s) of tolerance on each side to absorb device clock drift. */
 const EPOCH_TOLERANCE_SEC = 30
 
 const TotpSecretRowSchema = z.object({ value: z.string().nullable() })

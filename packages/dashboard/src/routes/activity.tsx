@@ -12,10 +12,14 @@ import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
+/** Local alias for the shared range-preset vocabulary used by the window control bar. */
 type Range = StandardRange
+/** The three activity views the page switches between. */
 type Tab = 'session' | 'tools' | 'otel'
 
+/** Range presets accepted in the URL; anything else falls back to the persisted or 7d default. */
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
+/** Tab identifiers accepted in the URL; an unknown value falls back to the Session tab. */
 const VALID_TABS: Tab[] = ['session', 'tools', 'otel']
 
 export const Route = createFileRoute('/activity')({
@@ -30,6 +34,13 @@ export const Route = createFileRoute('/activity')({
   component: ActivityPage,
 })
 
+/**
+ * Renders the /activity screen: a tabbed view of recent agent activity over a
+ * tunable window — the Session tab (heatmap, charts, failures, sessions table),
+ * the Tools tab (tool-sequence analysis), and the Otel tab (raw OTEL firehose).
+ * The active range is mirrored into shared persistence so sibling pages stay in
+ * sync.
+ */
 function ActivityPage(): React.ReactElement {
   const { range, tab } = Route.useSearch()
   const navigate = useNavigate({ from: '/activity' })

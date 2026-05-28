@@ -32,6 +32,11 @@ export const Route = createFileRoute('/terminal')({
   }),
 })
 
+/**
+ * Wraps a string in single quotes for safe injection into a shell command line,
+ * escaping any embedded single quotes. Used when forwarding a `cmd` search param
+ * into the PTY so arbitrary text can't break out of the quoting.
+ */
 function shellQuote(text: string): string {
   // Single-quote and escape any embedded single quotes
   return `'${text.replace(/'/g, "'\\''")}'`
@@ -47,6 +52,11 @@ const DEV_API_HOST = '127.0.0.1:8765'
 /** Caps the tab count to prevent rapid-click PTY fan-out. */
 const MAX_TABS = 8
 
+/**
+ * Builds a fresh terminal tab with newly minted client (`id`) and server
+ * (`sid`) identifiers and no Claude session yet. The two ids are distinct
+ * because `id` keys the React tab list while `sid` keys the server-side PTY.
+ */
 function makeTab(cwd: string): TerminalTab {
   return {
     id: crypto.randomUUID(),
@@ -56,6 +66,12 @@ function makeTab(cwd: string): TerminalTab {
   }
 }
 
+/**
+ * Restores the open tab list from local storage. Prefers the multi-tab key but
+ * falls back to the legacy single-tab keys so an in-flight session from before
+ * the multi-tab upgrade survives with its sid + Claude session id intact;
+ * otherwise starts a single fresh tab.
+ */
 function loadTabs(): TerminalTab[] {
   // Prefer the multi-tab key; fall back to the legacy single-tab keys so an
   // existing in-flight session survives the upgrade with its sid + claude
@@ -76,17 +92,32 @@ function loadTabs(): TerminalTab[] {
   return [makeTab('')]
 }
 
+/**
+ * Resolves which tab should be active on load: the persisted id if it still
+ * matches an open tab, otherwise the first tab. Guards against a stale stored id
+ * pointing at a tab that no longer exists.
+ */
 function loadActiveTabId(tabs: readonly TerminalTab[]): string {
   const stored = terminalActiveTabId.get()
   if (stored !== null && tabs.some((tab) => tab.id === stored)) return stored
   return tabs[0].id
 }
 
+/**
+ * Reads the persisted terminal colour theme, falling back to {@link
+ * DEFAULT_THEME} when nothing is stored or the stored name is no longer a known
+ * theme (e.g. it was removed in an upgrade).
+ */
 function loadTheme(): string {
   const saved = terminalColorTheme.get()
   return saved !== null && saved in TERMINAL_THEMES ? saved : DEFAULT_THEME
 }
 
+/**
+ * Modal that prompts for the current 6-digit authenticator code when the server
+ * requires TOTP before opening a terminal WebSocket. Auto-focuses the input and
+ * only enables Connect once the code matches {@link TOTP_CODE_PATTERN}.
+ */
 function TotpModal(props: {
   error?: string
   onSubmit: (code: string) => void
@@ -156,6 +187,12 @@ function TotpModal(props: {
   )
 }
 
+/**
+ * Renders the connect/disconnect control for the active terminal tab, switching
+ * label and styling by connection state. The connected state doubles as the
+ * disconnect button; its title reminds the user the PTY survives a disconnect
+ * for reconnect.
+ */
 function ConnButton(props: {
   state: 'idle' | 'connecting' | 'connected' | 'disconnected'
   onConnect: () => void
@@ -192,6 +229,11 @@ function ConnButton(props: {
   )
 }
 
+/**
+ * Renders the terminal's tab bar: one button per open PTY plus a "+" to spawn a
+ * new one (capped at {@link MAX_TABS}). Each tab is labelled by its working
+ * directory leaf, falling back to "Terminal N" before a cwd is known.
+ */
 function TabStrip(props: {
   tabs: readonly TerminalTab[]
   activeTabId: string
@@ -254,6 +296,13 @@ function TabStrip(props: {
   )
 }
 
+/**
+ * Renders the /terminal screen: a multi-tab xterm.js front-end to server-side
+ * PTYs over a WebSocket. Owns the tab list, the active tab, the colour theme,
+ * and the connection lifecycle (including the optional TOTP gate). Tab and
+ * session state is persisted to local storage so a reload reconnects to the same
+ * PTYs (which the server keeps alive for ~10 minutes after a disconnect).
+ */
 function TerminalPage(): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null)
   const wsRef = useRef<WebSocket | null>(null)

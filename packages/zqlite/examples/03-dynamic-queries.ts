@@ -34,6 +34,7 @@ const BookSchema = z.object({
   finished: z.boolean(),
 })
 
+/** In-memory database so the dynamic-query example runs without touching disk; the table is created by the migration below. */
 const db = new Database(':memory:')
 migrate(db, [
   {
@@ -46,12 +47,14 @@ migrate(db, [
   },
 ])
 
+/** Insert handle used only to seed the fixture rows the dynamic-query examples read back. */
 const insertBook = defineWrite({
   db,
   params: BookSchema,
   sql: `INSERT INTO books (book_id, title, author, pages, finished)
         VALUES ($book_id, $title, $author, $pages, $finished)`,
 })
+/** Fixture rows spanning two authors and both finished states, so the activation examples below have something to filter and order. */
 const seed: z.infer<typeof BookSchema>[] = [
   {
     book_id: 'bk_1',
@@ -82,6 +85,7 @@ for (const book of seed) insertBook.run(book)
 // `where` and `order` are maps of *named fragments*. The keys become the
 // activation vocabulary; `$param` placeholders reference the `params` schema.
 
+/** The composable list query: every possible WHERE/ORDER fragment is declared once here, then activated per call so inactive clauses drop out of the SQL entirely. */
 const listBooks = defineDynamicQuery({
   db,
   params: z.object({

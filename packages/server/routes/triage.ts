@@ -42,6 +42,12 @@ const TriageSignalLabelRowSchema = SignalLabelRowSchema.pick({
  */
 const MAX_TRIAGE_SESSIONS = 100
 
+/**
+ * GET /sessions — returns recent sessions ranked by struggle score (highest
+ * first), so the operator can pick the most problematic ones to inspect.
+ * Scoring is server-side over each session's JSONL; `?limit` is capped at
+ * {@link MAX_TRIAGE_SESSIONS}.
+ */
 const getTriageSessions = createRoute({
   method: 'get',
   path: '/sessions',
@@ -99,6 +105,12 @@ export function durationHours(
 
 // ─── Per-fire labeling ──────────────────────────────────────────────────
 
+/**
+ * GET /sessions/:id/signals — returns each individual signal fire for one
+ * session (kind, anchor uuid, evidence, timestamp) with any ground-truth
+ * judgment already attached, so the labeling UI can show and edit per-fire
+ * verdicts. 404 if the session's JSONL can't be read.
+ */
 const getSessionSignals = createRoute({
   method: 'get',
   path: '/sessions/{id}/signals',
@@ -126,6 +138,12 @@ const JudgmentBodySchema = z.object({
   notes: z.string().nullable().optional(),
 })
 
+/**
+ * POST /sessions/:id/signals/judge — sets (or replaces, upsert-style) the
+ * operator's ground-truth verdict for a single signal fire, keyed by
+ * (signal_kind, anchor_uuid). These labels are the training data for tuning
+ * the struggle-scoring heuristics.
+ */
 const postSignalJudgment = createRoute({
   method: 'post',
   path: '/sessions/{id}/signals/judge',
@@ -155,6 +173,11 @@ const DeleteBodySchema = z.object({
   anchor_uuid: z.string(),
 })
 
+/**
+ * DELETE /sessions/:id/signals/judge — clears the ground-truth verdict for a
+ * single signal fire (no-op if none was set), letting the operator un-label a
+ * fire. Returns 204.
+ */
 const deleteSignalJudgment = createRoute({
   method: 'delete',
   path: '/sessions/{id}/signals/judge',
@@ -176,11 +199,18 @@ const deleteSignalJudgment = createRoute({
   },
 })
 
+/** Identity of one signal fire — the (kind, anchor uuid) pair that {@link fireKey} folds into a Map key for the in-memory label join. */
 interface LabelKey {
   signal_kind: string
   anchor_uuid: string
 }
 
+/**
+ * One signal fire enriched with its anchor-event timestamp and any operator
+ * judgment — the per-fire row shape the `/signals` endpoint returns. `ts_ms`
+ * and `judgment` are null when the anchor event has no timestamp / the fire
+ * is unlabeled.
+ */
 interface SignalFireWithLabel {
   kind: string
   anchor_uuid: string

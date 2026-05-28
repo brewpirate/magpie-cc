@@ -12,6 +12,7 @@ import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 
+/** Display config per session outcome — the human label and status color used for that outcome's bar and legend entry, keyed by the raw outcome value from the API. */
 const OUTCOME_CONFIG = {
   ok: { label: 'OK', color: 'var(--color-status-green)' },
   errored: { label: 'Errored', color: 'var(--color-status-red)' },
@@ -20,8 +21,10 @@ const OUTCOME_CONFIG = {
   unfinished: { label: 'Unfinished', color: 'var(--color-muted-foreground)' },
 } as const
 
+/** Fixed pixel height for the bar chart so the panel keeps a consistent footprint in the tokens-page grid regardless of how many outcomes have data. */
 const CHART_HEIGHT_PX = 180
 
+/** Fixed render order of outcome categories so the stacked bars and legend stay in a stable, meaningful sequence (clean → progressively worse) across renders. */
 const OUTCOMES = [
   'ok',
   'errored',
@@ -30,6 +33,7 @@ const OUTCOMES = [
   'unfinished',
 ] as const
 
+/** Local cost formatter that keeps sub-cent figures legible (3 decimals down to a "<$0.001" floor) so small per-outcome spends in the tooltip don't all collapse to "$0.00". */
 function fmtCost(value: number): string {
   if (value === 0) return '$0.00'
   if (value >= 1) return `$${value.toFixed(2)}`
@@ -37,12 +41,14 @@ function fmtCost(value: number): string {
   return '<$0.001'
 }
 
+/** Shape of a single Recharts tooltip series entry as {@link OutcomeTooltip} consumes it — Recharts types this loosely, so we narrow to just the fields we read. */
 type TooltipPayloadEntry = {
   name: string
   value: number
   color?: string
 }
 
+/** Hover card for a bar in the cost-by-outcome chart: lists the dollar spend attributed to each session outcome so an operator can see how much money went to errored, rate-limited or truncated runs versus clean ones. */
 function OutcomeTooltip({
   active,
   payload,

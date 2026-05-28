@@ -6,6 +6,11 @@ import remarkGfm from 'remark-gfm'
 import type { SessionEvent } from '@/lib/api'
 import { fmtTokens, relTime } from '@/lib/format'
 
+/**
+ * Distance from the bottom of the scroll container, in pixels, within which
+ * the pane is considered "at the bottom" and keeps auto-following new events.
+ * Past this threshold the user is reading history and the follow is paused.
+ */
 const NEAR_BOTTOM_PX = 120
 
 /**
@@ -38,6 +43,10 @@ export function computeTokenTiers(events: readonly SessionEvent[]): {
   return { p50: pick(0.5), p75: pick(0.75), p95: pick(0.95) }
 }
 
+/**
+ * Props for {@link ConversationPane} — the full ordered event stream for one
+ * session, rendered as a virtualised, auto-following list.
+ */
 interface ConversationPaneProps {
   events: readonly SessionEvent[]
 }
@@ -171,6 +180,11 @@ export function ConversationPane({
   )
 }
 
+/**
+ * Card border/background classes keyed by conversation role, so user,
+ * assistant, and system turns are visually distinguishable at a glance. Any
+ * role not listed falls back to the assistant styling.
+ */
 const ROLE_STYLES: Record<string, string> = {
   user: 'border-primary/30 bg-primary/5',
   assistant: 'border-border bg-card',
@@ -212,8 +226,17 @@ export const EventCard = memo(function EventCard({
     )
   }
 
+  /**
+   * Fall back to the raw event `type` when there's no message role, so
+   * non-message events still get a label rather than rendering blank.
+   */
   const role = event.message?.role ?? event.type
+  /**
+   * Role-specific card chrome; defaults to the assistant styling for any role
+   * not present in {@link ROLE_STYLES}.
+   */
   const containerClass = ROLE_STYLES[role] ?? 'border-border bg-card'
+  /** Present only on assistant turns; gates whether the usage badge renders. */
   const usage = event.message?.usage
 
   return (
@@ -236,11 +259,22 @@ export const EventCard = memo(function EventCard({
   )
 })
 
+/**
+ * Props for {@link UsageBadge}. `tiers` are the session-wide p50/p75/p95 token
+ * thresholds the badge compares against to decide its colour, passed down so
+ * every card shares one distribution rather than recomputing it.
+ */
 interface UsageBadgeProps {
   usage: NonNullable<SessionEvent['message']>['usage']
   tiers: { p50: number; p75: number; p95: number }
 }
 
+/**
+ * Renders the per-turn token-usage badge (input↑ / output↓ / cache↻). Colours
+ * the badge by where this turn's billable cost falls in the session's
+ * distribution (`tiers`), so the expensive turns (≥ p95) flag red and the cheap
+ * ones recede — letting a reviewer spot cost spikes while scrolling.
+ */
 function UsageBadge({
   usage,
   tiers,
@@ -326,6 +360,14 @@ function useNearViewport(rootMargin = '200px'): {
   return { ref, visible }
 }
 
+/**
+ * Renders a markdown string as a conversation card body. Two behaviours make
+ * long sessions affordable: it's memoized so unchanged text never re-parses,
+ * and it defers the markdown parse behind an intersection-observer gate
+ * (rendering plain text until the card is near the viewport) so scrolling
+ * doesn't run hundreds of parses at once. Content is trusted (read from local
+ * JSONLs) so it is intentionally not sanitized.
+ */
 const MarkdownText = memo(function MarkdownText({
   children,
 }: {
@@ -464,10 +506,21 @@ const MarkdownText = memo(function MarkdownText({
   )
 })
 
+/**
+ * Props for {@link ContentBlocks}. `content` is `unknown` because an event's
+ * message content arrives as untrusted JSON (string or block array) that this
+ * component is responsible for discriminating at render time.
+ */
 interface ContentBlocksProps {
   content: unknown
 }
 
+/**
+ * Renders an event's `message.content`, which is either a markdown string or
+ * an array of typed blocks. Normalises both shapes into a stack of
+ * {@link Block} renders, assigning a stable key per block so React can reuse
+ * DOM across streaming updates.
+ */
 function ContentBlocks({
   content,
 }: ContentBlocksProps): React.ReactElement | null {
@@ -487,6 +540,12 @@ function ContentBlocks({
   )
 }
 
+/**
+ * Renders one content block of an event by its `type` (text, thinking,
+ * tool_use, tool_result, …). Memoized so re-rendering a card with an unchanged
+ * block — common while a long session streams — doesn't re-parse its markdown.
+ * The block is loosely-typed JSON, so each branch reads its fields defensively.
+ */
 const Block = memo(function Block({
   block,
 }: {

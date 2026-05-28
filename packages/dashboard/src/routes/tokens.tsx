@@ -18,6 +18,11 @@ import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import type { TokensQuery } from '@/lib/api'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
+/**
+ * URL search-param shape for the /tokens route. Either a named `range` preset
+ * or an explicit `from`/`to` window selects the time span; `cwd` optionally
+ * scopes every panel to a single working directory.
+ */
 interface TokensPageSearch {
   range?: StandardRange
   from?: string
@@ -25,6 +30,12 @@ interface TokensPageSearch {
   cwd?: string
 }
 
+/**
+ * Translates the URL search params into the {@link TokensQuery} shape the
+ * panels and API expect. A custom from/to pair takes precedence over a named
+ * range; the optional cwd filter is threaded through either way. Defaults to a
+ * 7-day window when no range is present.
+ */
 function searchToQuery(search: TokensPageSearch): TokensQuery {
   if (search.from && search.to) {
     return search.cwd
@@ -66,6 +77,13 @@ export const Route = createFileRoute('/tokens')({
   },
 })
 
+/**
+ * Renders the /tokens screen: the token-usage analytics dashboard (KPIs,
+ * timeline, cache leverage, cost-by-outcome, per-model/project/tool breakdowns)
+ * over a tunable time window. Keeps the active preset range in shared
+ * localStorage so other pages stay in sync, while custom from/to windows remain
+ * page-local.
+ */
 function TokensPage(): React.ReactElement {
   const search = useSearch({ from: '/tokens' }) as TokensPageSearch
   const navigate = useNavigate({ from: '/tokens' })

@@ -5,6 +5,11 @@ import { EmptyState } from '@/components/ui/Skeleton'
 import type { OtelEvent } from '@/lib/api'
 import { projectFolder, shortId } from '@/lib/format'
 
+/**
+ * Maps OTEL event types to status text colours so each line in the firehose is
+ * colour-coded by kind. Event types not listed here fall back to default text,
+ * which is why this is a lookup table rather than an exhaustive enum.
+ */
 const EVENT_COLORS: Record<string, string> = {
   tool_use: 'text-primary',
   tool_result: 'text-status-green',

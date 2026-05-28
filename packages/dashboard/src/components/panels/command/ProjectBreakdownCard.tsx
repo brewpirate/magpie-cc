@@ -5,6 +5,10 @@ import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSessionsByProject } from '@/hooks/useQueries'
 import { shortCwd } from '@/lib/format'
 
+/**
+ * Local alias so the component prop reads as `range: Range`; the shared
+ * StandardRange in @helios/core is the source of truth for the preset values.
+ */
 type Range = StandardRange
 
 /**

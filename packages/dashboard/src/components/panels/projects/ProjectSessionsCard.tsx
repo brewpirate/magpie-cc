@@ -10,8 +10,15 @@ import { useProjectSessions } from '@/hooks/useQueries'
 import { fmtTokens, relTime, shortId, shortModel } from '@/lib/format'
 import { effectiveTokensTone } from '@/lib/tone'
 
+/** How many sessions this card shows per page before the "show more" control paginates. */
 const SESSIONS_PER_PAGE = 20
 
+/**
+ * Picks the small status badge shown next to a session row: an error
+ * count takes priority over the stop reason, then known reasons map to
+ * friendly labels ("done", "truncated"), and any other reason falls back
+ * to its raw value. Returns null when there is nothing worth flagging.
+ */
 function stopReasonBadge(
   reason: string | null | undefined,
   errorCount: number,

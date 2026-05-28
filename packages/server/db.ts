@@ -39,6 +39,12 @@ const migrations: Migration[] = [
   sessionLifecycleCounts,
 ]
 
+/**
+ * Holds the process-wide SQLite singleton once {@link getDb} opens it. Null
+ * until first call. This is the one sanctioned piece of module-level mutable
+ * state in the codebase (per the dependency-injection rule) — the connection
+ * is process-global by design.
+ */
 let _db: Database | null = null
 
 /**

@@ -6,6 +6,11 @@ import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useToolSequences } from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
 
+/**
+ * Local alias for the shared {@link StandardRange} time-window union, kept so
+ * this card's props read as `range: Range` like the other activity cards
+ * without re-importing the longer name at each use site.
+ */
 type Range = StandardRange
 
 /**
