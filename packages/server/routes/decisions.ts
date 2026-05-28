@@ -13,8 +13,14 @@ import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
 import { createFindRunningTaskForSession } from '../lib/queries/common'
 
+/** Path-param schema for the `{id}` decision-identifier routes. */
 const DecisionIdParam = z.object({ id: z.string() })
 
+/**
+ * GET / — lists decisions filtered by status (defaults to `pending`). Powers
+ * the dashboard's decisions panel, where the operator answers or dismisses
+ * prompts raised by running tasks.
+ */
 const getDecisions = createRoute({
   method: 'get',
   path: '/',
@@ -44,6 +50,12 @@ const getDecisions = createRoute({
   },
 })
 
+/**
+ * POST / — raises a new human-in-the-loop decision request from a running
+ * task. Idempotent on `(session_id, prompt)`: a duplicate POST returns the
+ * existing decision with `created: false` so a retrying task doesn't fan out
+ * multiple identical prompts.
+ */
 const createDecision = createRoute({
   method: 'post',
   path: '/',
@@ -81,6 +93,12 @@ const createDecision = createRoute({
   },
 })
 
+/**
+ * POST /{id}/answer — records the operator's answer to a pending decision and
+ * injects that answer back into the running task via the dispatcher so the
+ * spawned session resumes. The response's `injected` flag reports whether a
+ * running task was found to receive it. 400 if already resolved, 404 if absent.
+ */
 const answerDecision = createRoute({
   method: 'post',
   path: '/{id}/answer',
@@ -113,6 +131,11 @@ const answerDecision = createRoute({
   },
 })
 
+/**
+ * POST /{id}/dismiss — marks a pending decision as dismissed without
+ * answering it (the operator declines to respond). 400 if the decision was
+ * already answered or dismissed, 404 if it doesn't exist.
+ */
 const dismissDecision = createRoute({
   method: 'post',
   path: '/{id}/dismiss',

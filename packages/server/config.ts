@@ -72,6 +72,12 @@ const EnvSchema = z.object({
   CC_USAGE_CACHE_TTL_MS: z.coerce.number().int().nonnegative().optional(),
 })
 
+/**
+ * Eager fail-fast validation pass — runs once at module load so a malformed
+ * env value (e.g. PORT="abc") aborts startup rather than silently falling back
+ * to a default. The getters below do the lazy per-read parsing for test
+ * mutability; this pass only guards the present-value case.
+ */
 const startupParse = EnvSchema.safeParse(process.env)
 if (!startupParse.success) {
   // Fail-fast at module load — a malformed env value means the operator's
@@ -83,6 +89,13 @@ if (!startupParse.success) {
   process.exit(1)
 }
 
+/**
+ * Reads an integer env var at access time, applying `fallback` when the var is
+ * unset or parses to NaN. The eager {@link EnvSchema} pass has already rejected
+ * malformed values at startup; this lazy re-read exists so per-test
+ * `process.env` mutations are reflected on the next getter call. Lives here so
+ * the parse-with-fallback contract is identical across every numeric getter.
+ */
 function envInt(
   key: keyof z.infer<typeof EnvSchema>,
   fallback: number,
@@ -93,6 +106,11 @@ function envInt(
   return Number.isNaN(parsed) ? fallback : parsed
 }
 
+/**
+ * Reads a string env var, applying `fallback` when unset. Lives here (rather
+ * than inline in each getter) so the read-time default contract is uniform —
+ * the same string is returned whether the var is absent or a test cleared it.
+ */
 function envString(
   key: keyof z.infer<typeof EnvSchema>,
   fallback: string,
@@ -100,10 +118,20 @@ function envString(
   return process.env[key] ?? fallback
 }
 
+/**
+ * Reads an optional string env var, returning null when unset. Used by getters
+ * for genuinely-optional config (no default makes sense — e.g. `EDITOR`,
+ * `ANTHROPIC_API_KEY`) where callers must handle the absent case explicitly.
+ */
 function envOptional(key: keyof z.infer<typeof EnvSchema>): string | null {
   return process.env[key] ?? null
 }
 
+/**
+ * Operator's home directory, resolved once at module load. Used as the base for
+ * the tilde-default paths (`~/.claude`, `~/.claude-switch`, etc.) the getters
+ * below fall back to when their env var is unset.
+ */
 const userHome = homedir()
 /**
  * Default mirrors `db.ts`'s historical literal: relative path resolved against

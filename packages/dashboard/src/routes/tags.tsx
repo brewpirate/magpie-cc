@@ -14,6 +14,10 @@ import {
 import type { Tag } from '@/lib/api'
 import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
 
+/**
+ * Renders the body of the tag list, switching between loading, empty, and
+ * populated states so {@link TagsPage} doesn't carry that branching inline.
+ */
 function TagList({
   isLoading,
   tags,
@@ -43,6 +47,11 @@ export const Route = createFileRoute('/tags')({
   component: TagsPage,
 })
 
+/**
+ * Renders the /tags screen: the create-tag form plus the full tag list. Owns the
+ * new-tag-name input and create-mutation error state; per-row edit/delete lives
+ * in {@link TagRow}.
+ */
 function TagsPage(): React.ReactElement {
   const { data, isLoading } = useTags()
   const tags = data?.tags ?? []
@@ -121,6 +130,12 @@ function TagsPage(): React.ReactElement {
   )
 }
 
+/**
+ * Renders one row in the /tags list: the tag name (linking to its filtered
+ * sessions view), its slug, and inline rename/delete controls. Holds its own
+ * edit-mode and draft-name state so each row edits independently. Delete is
+ * confirmed because it cascades to every session carrying the tag.
+ */
 function TagRow({ tag }: { tag: Tag }): React.ReactElement {
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(tag.name)

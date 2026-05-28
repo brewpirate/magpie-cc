@@ -23,8 +23,14 @@ import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
 import { processHeartbeatLine } from './heartbeat'
 
+/** Module logger for the task dispatcher. */
 const logger = createLogger('dispatcher')
 
+/**
+ * How long to wait after SIGTERM before escalating to SIGKILL on an
+ * emergency-stopped task — gives the child a chance to flush and exit cleanly
+ * before we force-kill it.
+ */
 const KILL_GRACE_PERIOD_MS = 3000
 
 /**
@@ -57,6 +63,12 @@ export interface Dispatcher {
   runningTaskIds(): string[]
 }
 
+/**
+ * Per-task bookkeeping held in the dispatcher's in-memory `running` map. Pairs
+ * the live subprocess handle with the session id (resolved once the child
+ * reports it) and the heartbeat fence depth so DECISION/INBOX parsing can
+ * ignore lines inside fenced code blocks.
+ */
 interface RunningTask {
   proc: Subprocess
   sessionId: string | null

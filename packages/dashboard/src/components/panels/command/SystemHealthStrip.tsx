@@ -4,9 +4,24 @@ import { Tooltip } from '@/components/ui/Tooltip'
 import { useSystemHealth } from '@/hooks/useQueries'
 import { relativeTime } from '@/lib/format'
 
+/**
+ * If the most recent OTEL event is older than this (five minutes), the strip
+ * warns that telemetry ingest has likely stalled — the dashboard's data is
+ * only as fresh as the last event it received.
+ */
 const OTEL_WARNING_THRESHOLD_MS = 5 * 60 * 1000
+/**
+ * Resident memory above this many megabytes flips the memory pill to the
+ * warning treatment — a soft heads-up that the server process is running hot,
+ * not a hard limit.
+ */
 const MEMORY_WARNING_THRESHOLD_MB = 500
 
+/**
+ * Formats a process uptime in milliseconds as a coarse human duration
+ * (seconds, minutes, or hours+minutes) — precision an operator cares about for
+ * "how long has the server been up", not exact millisecond counts.
+ */
 function formatUptime(ms: number): string {
   const seconds = Math.floor(ms / 1000)
   if (seconds < 60) return `${seconds}s`
@@ -14,6 +29,11 @@ function formatUptime(ms: number): string {
   return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`
 }
 
+/**
+ * Renders how long ago the last OTEL event arrived as a relative duration,
+ * capped at hours, so a stale ingest pipeline reads as "3h ago" rather than a
+ * raw timestamp the operator has to subtract by hand.
+ */
 function formatEventAge(timestamp: string | null): string {
   return relativeTime(
     timestamp ? Date.now() - new Date(timestamp).getTime() : null,
@@ -23,6 +43,11 @@ function formatEventAge(timestamp: string | null): string {
   )
 }
 
+/**
+ * One labelled stat chip in the health strip. Flips to an amber warning
+ * treatment when {@link isWarning} is set, so a degraded metric (stale OTEL,
+ * high memory) stands out against the neutral chips around it.
+ */
 function Pill({
   label,
   value,

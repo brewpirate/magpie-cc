@@ -66,6 +66,10 @@ import { triageRouter } from './routes/triage'
  */
 const serverLogger = createLogger('server')
 serverLogger.info({ dbPath: config.dbPath }, 'opening database')
+/**
+ * The process-wide SQLite singleton — opened once here at the entry point and
+ * injected into every router and lib function (the dependency-injection seam).
+ */
 const db = getDb()
 
 /**
@@ -99,6 +103,10 @@ if (logFilePath) {
   setDefaultAdapter(new PinoAdapter({ destinationFile: resolvedLogPath }))
 }
 
+/**
+ * Single process-wide task dispatcher, threaded into the routers that enqueue
+ * or stop tasks. Created after the reconcile steps below run against DB truth.
+ */
 const dispatcher = createDispatcher({ db })
 
 // Recover tasks the previous process approved but never enqueued (the commit
@@ -114,6 +122,11 @@ reconcilePendingTasks({ db, dispatcher })
 // the dashboard doesn't show permanently-"running" tasks. See #190.
 reconcileRunningOrphans({ db })
 
+/**
+ * Root Hono application — carries the global CORS + onError middleware and
+ * hosts the `/v1` OTEL ingest, the `/api` sub-app, the OpenAPI docs, and the
+ * static UI fallback. Handed to `Bun.serve` as the HTTP fetch handler.
+ */
 const app = new OpenAPIHono()
 
 app.onError((error, context) => {
@@ -141,10 +154,20 @@ app.use(
 )
 
 // ---- OTEL ingest (outside /api — Claude Code posts to /v1/*) ----
+/**
+ * OTLP ingest router mounted at `/v1`, deliberately outside the `/api` tree
+ * because Claude Code's OTEL exporter posts to the standard `/v1/logs` and
+ * `/v1/metrics` paths and can't be reconfigured to use an `/api` prefix.
+ */
 const v1 = otelRouter(db)
 app.route('/v1', v1)
 
 // ---- API routes ----
+/**
+ * Sub-app holding every `/api/*` route. Mounted onto `app` under `/api` once
+ * all routers are attached; kept separate from the OTEL `/v1` surface so the
+ * CORS + error middleware on `app` wraps both without route-prefix collisions.
+ */
 const api = new OpenAPIHono()
 // Health (/, /system/health, /system/state)
 api.route('/', healthRouter(db))
@@ -205,6 +228,11 @@ app.get(
 )
 
 // ---- Serve UI ----
+/**
+ * Absolute path to the built dashboard SPA, resolved relative to this module so
+ * it's correct regardless of the process working directory. Static assets are
+ * served from here and unmatched non-API routes fall through to its index.html.
+ */
 const uiDistPath: string = new URL('../dashboard/dist', import.meta.url)
   .pathname
 app.use('/*', serveStatic({ root: uiDistPath }))
@@ -219,6 +247,11 @@ app.notFound(async (context) => {
 })
 
 // ---- Background loops ----
+/**
+ * Guard flag so overlapping sync ticks don't run concurrently — a slow sync
+ * that outlasts the interval is skipped rather than stacked (see async-patterns
+ * background-interval rule).
+ */
 let syncRunning = false
 setInterval(async () => {
   if (syncRunning) return
@@ -251,7 +284,11 @@ setInterval(() => {
   }
 }, 60_000)
 
-// TOTP session cleanup — runs every 5 minutes
+/**
+ * Interval (ms) between TOTP session-cleanup sweeps — every 5 minutes the
+ * server purges expired terminal-auth sessions so they don't accumulate in
+ * the DB.
+ */
 const TOTP_SESSION_CLEANUP_INTERVAL = 5 * 60 * 1000
 cleanExpiredTotpSessions(db)
 setInterval(() => {
@@ -297,6 +334,11 @@ try {
   // startup sync — swallow per the existing fire-and-forget contract
 }
 
+/**
+ * The running Bun HTTP+WebSocket server. The custom `fetch` intercepts the
+ * `/ws/terminal` upgrade (TOTP-gated) before delegating everything else to the
+ * Hono `app`; the `websocket` handlers forward to the terminal WS module.
+ */
 const httpServer = Bun.serve<{ sid: string }, never>({
   port: config.port,
   hostname: config.host,

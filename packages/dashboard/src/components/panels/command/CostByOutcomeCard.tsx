@@ -15,8 +15,17 @@ import { useCostByOutcome } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
 
+/**
+ * Local alias so the component prop reads as `range: Range`; the shared
+ * StandardRange in @helios/core is the source of truth for the preset values.
+ */
 type Range = StandardRange
 
+/**
+ * Fixed outcome ordering, best-to-worst, that drives the stacking order of the
+ * bars and the legend so the chart reads consistently regardless of which
+ * outcomes happen to appear in a given range.
+ */
 const OUTCOME_ORDER = [
   'ok',
   'unfinished',
@@ -25,6 +34,11 @@ const OUTCOME_ORDER = [
   'errored',
 ] as const
 
+/**
+ * Human-readable labels for each session outcome, keyed by the raw outcome
+ * code, so the chart legend and tooltip render display text rather than the
+ * snake_case wire values.
+ */
 const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   ok: 'OK',
   unfinished: 'Unfinished',
@@ -33,6 +47,12 @@ const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   errored: 'Errored',
 }
 
+/**
+ * Formats a dollar cost with precision that scales to the magnitude: sub-cent
+ * values keep four decimals so they don't collapse to `$0`, while larger
+ * values drop decimals for readability. Keeps tiny per-session costs legible
+ * on the same axis as multi-dollar totals.
+ */
 function formatCost(value: number, precision = 3): string {
   if (value === 0) return '$0'
   if (value < 0.01) return `$${value.toFixed(4)}`
@@ -41,6 +61,12 @@ function formatCost(value: number, precision = 3): string {
   return `$${value.toFixed(0)}`
 }
 
+/**
+ * Custom Recharts tooltip for the stacked cost-by-outcome bars: lists each
+ * outcome's cost for the hovered day plus a computed total, so an operator
+ * reading the chart sees the per-bucket breakdown rather than a single
+ * aggregate figure.
+ */
 function ChartTooltipContent({
   active,
   payload,

@@ -3,7 +3,9 @@ import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { type Range, rangeCutoffFor } from '../daybucket'
 
+/** Median fractional rank — the p50 input to {@link percentile}. */
 const P50 = 0.5
+/** 95th-percentile fractional rank — the p95 input to {@link percentile}. */
 const P95 = 0.95
 
 /**

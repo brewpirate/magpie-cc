@@ -5,12 +5,14 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { SessionTimeline } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 
+/** Identifies which timeline segment is currently selected: the lane it lives in (main tool lane, an agent lane, a skill marker, or an error marker) plus its index within that lane's array, so the details pane and highlight can address any clicked event uniformly. */
 type SelectedEvent =
   | { kind: 'main'; idx: number }
   | { kind: 'agent'; idx: number }
   | { kind: 'skill'; idx: number }
   | { kind: 'error'; idx: number }
 
+/** Bar color per built-in tool name, so each tool reads as a consistent color across the main lane; resolved via {@link toolColor}, which falls back to slate for tools not listed here. */
 const TOOL_COLOR: Record<string, string> = {
   Read: '#4d7cff',
   Write: '#f5a524',
@@ -21,21 +23,31 @@ const TOOL_COLOR: Record<string, string> = {
   Grep: '#a78bfa',
   TodoWrite: '#94a3b8',
 }
+/** Color used for any errored tool-call bar and for error markers, so failures are unmistakable regardless of which tool produced them ({@link toolColor} returns this whenever a call errored). */
 const ERROR_COLOR = '#ef4444'
+/** Lane background color per known subagent type, so the same agent type reads as the same color across the timeline; resolved via {@link agentColor} with {@link AGENT_DEFAULT} for unmapped types. */
 const AGENT_BG: Record<string, string> = {
   Explore: '#22d3ee',
   'general-purpose': '#f5a524',
   Plan: '#4d7cff',
   Agent: '#a78bfa',
 }
+/** Fallback lane color for subagents whose type isn't in {@link AGENT_BG}, so every agent lane still gets a stable, distinct-from-tools color. */
 const AGENT_DEFAULT = '#94a3b8'
+/** Marker color for skill-invocation events on the timeline, distinct from tool and agent colors so skill markers stand out. */
 const SKILL_COLOR = '#10b981'
 
+/** Pixel height of one timeline lane; the chart stacks lanes by this, so it's the single knob for how tall the whole timeline grows with more subagents. */
 const LANE_HEIGHT = 22
+/** Vertical gap in pixels between stacked lanes, kept separate from {@link LANE_HEIGHT} so spacing can be tuned without resizing the bars. */
 const LANE_GAP = 4
+/** Pixel width reserved on the left for lane labels; bars start after this, and {@link truncate} clips labels to fit it. */
 const LABEL_WIDTH = 180
+/** Pixel padding on the right of the plot so the last/longest bar and its end label aren't clipped at the container edge. */
 const RIGHT_MARGIN = 60
+/** Pixel height reserved at the bottom for the time axis and its tick labels. */
 const AXIS_HEIGHT = 24
+/** Pixel height of the skill/error marker row that sits above the lanes. */
 const MARKER_ROW_HEIGHT = 14
 
 /** Props for {@link SessionTimelineChart} — owns brush state externally and dispatches both agent-click and event-click events for the wrapping page. */
@@ -60,15 +72,18 @@ export interface TimelineEventDetail {
   agent_id?: string | null
 }
 
+/** Formats a duration as a compact relative label (ms/s/m/h, single unit) for axis ticks and tooltips, so a span reads as "1.5m" rather than a raw millisecond count. */
 function fmtRel(ms: number): string {
   if (ms < 1000) return `${ms}ms`
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)}s`
   if (ms < 3_600_000) return `${(ms / 60_000).toFixed(1)}m`
   return `${(ms / 3_600_000).toFixed(1)}h`
 }
+/** Resolves the lane color for a subagent by its type, falling back to {@link AGENT_DEFAULT} for unrecognised or null types so every agent lane still gets a stable color. */
 function agentColor(agentType: string | null): string {
   return AGENT_BG[agentType ?? ''] ?? AGENT_DEFAULT
 }
+/** Resolves the bar color for a tool-call segment: errors always win ({@link ERROR_COLOR}) so failures are unmistakable, otherwise the per-tool color from {@link TOOL_COLOR} with a slate fallback for unmapped tools. */
 function toolColor(toolName: string, hasError: boolean): string {
   if (hasError) return ERROR_COLOR
   return TOOL_COLOR[toolName] ?? '#64748b'
@@ -144,6 +159,7 @@ export function SessionTimelineChart({
   )
 }
 
+/** The actual timeline renderer, split out from the live-data wrapper so it can receive already-fetched data plus measured width and the zoom/agent-visibility state it controls. Draws the main tool lane, per-subagent lanes, skill markers and error markers against a shared time axis, wiring clicks back through the parent's select callbacks; kept as one large function because the lane geometry is tightly interdependent. */
 function SessionTimelineChartInner({
   data,
   width,
@@ -706,10 +722,12 @@ function SessionTimelineChartInner({
   )
 }
 
+/** Clips an over-long label to fit a lane's fixed label column, appending an ellipsis, so long tool/agent names don't overflow into the chart area. */
 function truncate(text: string, maxLength: number): string {
   return text.length > maxLength ? `${text.slice(0, maxLength - 1)}…` : text
 }
 
+/** Snaps a raw millisecond interval up to the nearest "human" time stride (1s, 5s, 1m, …) so the timeline's axis ticks land on round durations instead of arbitrary values like 7.3s. */
 function niceRound(ms: number): number {
   // Round to a sensible time stride so axis ticks are readable.
   const candidates = [

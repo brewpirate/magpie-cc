@@ -22,7 +22,9 @@ export type { RangePreset }
  */
 export type Bucket = 'hour' | 'day'
 
+/** Seconds in an hour — base unit for the rolling-window boundary math below. */
 const HOUR_SECONDS = 3600
+/** Seconds in a day — base unit for preset spans and window clamping below. */
 const DAY_SECONDS = 86_400
 /**
  * Bucket boundary: hourly for ≤7d, daily for >7d. +60s slack so that
@@ -134,6 +136,13 @@ export function parseRangeQuery(query: RangeQueryInput): ResolvedRange {
   return { fromIso, toIso, bucket, windowSeconds }
 }
 
+/**
+ * Computes the `from` ISO timestamp for a named preset relative to `now`.
+ * `'today'` anchors to local midnight (via the timezone offset, so it matches
+ * SQLite's `DATE('now','localtime')` boundary every other filter uses); the
+ * rolling presets subtract a fixed span. Split out of {@link parseRangeQuery}
+ * so the per-preset boundary math is exhaustively switched in one place.
+ */
 function computePresetFrom(
   now: Date,
   preset: Exclude<RangePreset, 'all'>,
@@ -384,6 +393,12 @@ export function buildOlderThanFilter(opts: BuildOlderThanFilterOpts): {
   }
 }
 
+/**
+ * Computes the local-calendar cutoff date (as a bare `YYYY-MM-DD` string) for a
+ * retention filter that keeps `olderThanDays` days of data. Factored out of
+ * {@link buildOlderThanFilter} so the timezone-offset arithmetic that mirrors
+ * SQLite's local-day boundary lives in one place.
+ */
 function computeCutoffIso(now: Date, olderThanDays: number): string {
   // Match the previous template-literal semantics: keep `olderThanDays`
   // worth of data, so the cutoff is the local-calendar date of

@@ -22,21 +22,45 @@ import {
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { config } from '../config'
 
+/** Structured logger for this router (account import / switch / usage-fetch events). */
 const logger = createLogger('accounts')
 
-// Allow tests to redirect file I/O away from the real ~/.claude-switch
+/**
+ * Indirection over `config.claudeSwitchDir` (the claude-switch accounts
+ * directory) so tests can redirect file I/O away from the real
+ * `~/.claude-switch`.
+ */
 function switchDir(): string {
   return config.claudeSwitchDir
 }
+/**
+ * Indirection over `config.claudeCredsPath` (the live
+ * `~/.claude/.credentials.json`) — same test-redirection rationale as
+ * {@link switchDir}.
+ */
 function claudeCredsPath(): string {
   return config.claudeCredsPath
 }
+/**
+ * Indirection over `config.claudeJsonPath` (`~/.claude.json`, source of the
+ * current identity / plan tier) — same test-redirection rationale as
+ * {@link switchDir}.
+ */
 function claudeJsonPath(): string {
   return config.claudeJsonPath
 }
 
+/**
+ * Account-id allowlist. Ids become filename fragments (`account<id>.credentials.json`),
+ * so they're restricted to safe characters to block path traversal / injection.
+ */
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/
 
+/**
+ * The per-account record as stored (keyed by id) in claude-switch's
+ * `accounts.json`. This is the on-disk shape this router reads and writes; the
+ * id itself is the map key, not a field here.
+ */
 interface AccountMeta {
   identifier: string
   username: string
@@ -44,6 +68,12 @@ interface AccountMeta {
   lastUsed: string | null
 }
 
+/**
+ * GET /current-identity — the email / display name / plan of the currently
+ * active Claude login, read locally from `~/.claude.json`'s `oauthAccount`
+ * block (no API call). Returns an unverified placeholder when no identity is
+ * on disk, so the sidebar always has something to render.
+ */
 const getCurrentIdentity = createRoute({
   method: 'get',
   path: '/current-identity',
@@ -59,6 +89,11 @@ const getCurrentIdentity = createRoute({
   },
 })
 
+/**
+ * GET / — list every claude-switch account from accounts.json with its active
+ * flag, for the dashboard's account switcher. Degrades to an empty,
+ * `available: false` response when the accounts file is absent or unparseable.
+ */
 const getAccounts = createRoute({
   method: 'get',
   path: '/',
@@ -74,6 +109,12 @@ const getAccounts = createRoute({
   },
 })
 
+/**
+ * POST /import — register a new claude-switch account from a captured Claude
+ * session: writes the supplied credentials JSON to a per-account slot (mode
+ * 0600) and records its metadata in accounts.json. Rejects ids that aren't
+ * filename-safe or that already exist.
+ */
 const importAccount = createRoute({
   method: 'post',
   path: '/import',
@@ -114,6 +155,11 @@ const importAccount = createRoute({
   },
 })
 
+/**
+ * DELETE /:id — remove an account: drop its entry from accounts.json, delete
+ * its credentials file, and clear the `active` pointer if it was the active
+ * account. Credentials-file deletion is non-fatal when the file is missing.
+ */
 const deleteAccount = createRoute({
   method: 'delete',
   path: '/:id',
@@ -144,6 +190,11 @@ const deleteAccount = createRoute({
   },
 })
 
+/**
+ * PATCH /:id — update an account's editable metadata (identifier, username,
+ * description) in accounts.json. Does not touch credentials or the active
+ * pointer; returns the updated account row for the switcher UI.
+ */
 const patchAccount = createRoute({
   method: 'patch',
   path: '/:id',
@@ -186,6 +237,12 @@ const patchAccount = createRoute({
   },
 })
 
+/**
+ * POST /:id/switch — make the named account the active Claude login by swapping
+ * its stored credentials into the live `~/.claude/.credentials.json` (after
+ * saving the outgoing account's live creds back to its slot) and updating the
+ * `active` pointer. See the handler for the non-atomic-swap caveat.
+ */
 const switchAccount = createRoute({
   method: 'post',
   path: '/:id/switch',
@@ -216,6 +273,12 @@ const switchAccount = createRoute({
   },
 })
 
+/**
+ * GET /usage-limits — the active account's plan usage (session + weekly windows
+ * + extra-usage spend) fetched from Anthropic, served through the module-level
+ * cache + 429 backoff so the dashboard's polling can't itself trigger rate
+ * limiting. Always returns 200 with a status field rather than an HTTP error.
+ */
 const getUsageLimits = createRoute({
   method: 'get',
   path: '/usage-limits',
@@ -229,6 +292,11 @@ const getUsageLimits = createRoute({
   },
 })
 
+/**
+ * GET /version — monotonic counter (accounts.json mtime in ms) the dashboard
+ * polls to detect when the account list changed out-of-band (e.g. an external
+ * `claude-switch` run) so it can refetch without a full reload.
+ */
 const getVersion = createRoute({
   method: 'get',
   path: '/version',
@@ -245,7 +313,9 @@ const getVersion = createRoute({
   },
 })
 
+/** Anthropic OAuth usage endpoint — source of the plan limits shown on the account card. */
 const ANTHROPIC_OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
+/** `anthropic-beta` header value the OAuth usage endpoint requires to return data. */
 const ANTHROPIC_BETA_HEADER = 'oauth-2025-04-20'
 
 /**
@@ -282,6 +352,11 @@ const USAGE_BACKOFF_MAX_MS = 300_000
 /** Cap on distinct cached accounts; oldest is evicted past this. */
 const USAGE_CACHE_MAX_ENTRIES = 16
 
+/**
+ * One {@link usageCache} entry: the last good usage numbers for a token plus
+ * the bookkeeping the rate-limit backoff needs (when it was fetched, and when
+ * the next outbound call to Anthropic is allowed after a 429).
+ */
 type UsageCacheEntry = {
   // Last successful result (status 'ok'); null if we have never succeeded for
   // this token. Served (dimmed) during a rate-limit/error window.
@@ -292,9 +367,12 @@ type UsageCacheEntry = {
   nextAllowedFetchAt: number
 }
 
-// Keyed by a non-reversible hash of the token (not the raw secret). A token
-// rotation or account switch yields a different key, so the first request
-// after a switch is a clean miss that fetches fresh — no explicit invalidation.
+/**
+ * Module-level usage-limits cache. Keyed by a non-reversible hash of the token
+ * (not the raw secret). A token rotation or account switch yields a different
+ * key, so the first request after a switch is a clean miss that fetches fresh —
+ * no explicit invalidation needed.
+ */
 const usageCache = new Map<string, UsageCacheEntry>()
 
 /** Insert/replace a cache entry, evicting the oldest if over the size cap. */
@@ -324,6 +402,7 @@ function rateLimitedNotice(opts: {
     : `Rate limited by Anthropic — usage unavailable (retry in ${retrySeconds}s).`
 }
 
+/** Card message shown when the usage fetch failed and there's no cached value to fall back on. */
 const USAGE_NOTICE_UPSTREAM_ERROR = 'Usage temporarily unavailable.'
 
 /** A successful usage result (fresh numbers). */

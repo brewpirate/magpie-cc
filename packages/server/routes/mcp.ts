@@ -9,6 +9,10 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { getMcpServers, getMcpToolStats } from '../lib/mcp_analyzer'
 
+/**
+ * GET /mcp — lists every MCP server with its latency stats over the requested
+ * range (7d or 30d). Top-level view for the dashboard's MCP panel.
+ */
 const getMcp = createRoute({
   method: 'get',
   path: '/',
@@ -27,6 +31,11 @@ const getMcp = createRoute({
   },
 })
 
+/**
+ * GET /mcp/{server}/tools — per-tool latency + call-count breakdown for a
+ * single MCP server over the requested range, feeding the drill-down view of
+ * the dashboard's MCP panel.
+ */
 const getMcpTools = createRoute({
   method: 'get',
   path: '/{server}/tools',
@@ -46,6 +55,11 @@ const getMcpTools = createRoute({
   },
 })
 
+/**
+ * POST /mcp/sync — rebuilds the `mcp_stats` table from raw OTEL data so the
+ * MCP panel reflects the latest per-server activity. Returns how many server
+ * rows were written.
+ */
 const postMcpSync = createRoute({
   method: 'post',
   path: '/sync',
@@ -61,6 +75,12 @@ const postMcpSync = createRoute({
   },
 })
 
+/**
+ * POST /mcp/measure — kicks off a schema-size measurement run for each MCP
+ * server. Requires the dispatcher to spawn the measuring subprocess; the
+ * route itself only acknowledges the request (see the handler's stub
+ * response).
+ */
 const postMcpMeasure = createRoute({
   method: 'post',
   path: '/measure',

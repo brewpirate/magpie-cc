@@ -26,8 +26,11 @@ import { SectionLabel } from '@/components/ui/SectionLabel'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import type { StandardRange, TokensQuery } from '@/lib/schemas'
 
+/** The time window the command-center dashboard aggregates its KPIs over. */
 type Range = StandardRange
 
+/** Range presets accepted by the `/` search param; anything else falls back to
+ *  the persisted range or `7d`. */
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
 
 export const Route = createFileRoute('/')({
@@ -39,6 +42,11 @@ export const Route = createFileRoute('/')({
   component: CommandPage,
 })
 
+/**
+ * Renders the `/` command-center home screen: the top-level overview that
+ * stitches together system health, the attention bar, KPI row, live-session
+ * cards, and all-time highlight tiles. The landing page of the dashboard.
+ */
 function CommandPage(): React.ReactElement {
   const { range } = Route.useSearch()
   const navigate = useNavigate({ from: '/' })

@@ -9,13 +9,28 @@ import { isDevelopment } from '@/lib/env'
 import { routeTree } from './routeTree.gen'
 import './css/app.css'
 
+/**
+ * App-wide TanStack Router singleton, built from the generated route tree.
+ * Wired into the provider tree below and referenced by the module
+ * augmentation that registers it with the router type registry.
+ */
 const router = createRouter({ routeTree })
+/**
+ * App-wide TanStack Query client singleton. Default options set the baseline
+ * cache policy (30s stale window, single retry) every query hook inherits
+ * unless it overrides them.
+ */
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: { staleTime: 30_000, retry: 1 },
   },
 })
 
+/**
+ * Module augmentation that registers our concrete {@link router} instance with
+ * TanStack Router's type registry, so `useNavigate`, `Link`, and search-param
+ * helpers across the app are typed against this app's actual route tree.
+ */
 declare module '@tanstack/react-router' {
   interface Register {
     router: typeof router

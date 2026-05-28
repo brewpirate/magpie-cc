@@ -21,13 +21,22 @@ const ToolTimelineRowSchema = z.object({
   error: z.string().nullable(),
 })
 
+/** Path-param shape for the `{id}` routes — the task's UUID. */
 const TaskIdParam = z.object({ id: z.string() })
+/**
+ * Query shape for the list endpoint: optional status filter plus
+ * limit/offset pagination (defaults: 50 per page, capped at 200).
+ */
 const TaskListQuery = z.object({
   status: z.string().optional(),
   limit: z.coerce.number().min(1).max(200).optional().default(50),
   offset: z.coerce.number().min(0).optional().default(0),
 })
 
+/**
+ * GET /tasks — paginated task list for Mission Control, optionally filtered
+ * by status. Returns the matching rows plus a total count for the paginator.
+ */
 const getTasks = createRoute({
   method: 'get',
   path: '/',
@@ -50,6 +59,11 @@ const getTasks = createRoute({
   },
 })
 
+/**
+ * POST /tasks — creates a task row and (unless it requires approval) enqueues
+ * it on the dispatcher for execution. Returns the created task as read back
+ * from the DB so the caller sees the canonical row.
+ */
 const createTask = createRoute({
   method: 'post',
   path: '/',
@@ -77,6 +91,11 @@ const createTask = createRoute({
   },
 })
 
+/**
+ * GET /tasks/{id} — returns a single task plus its recent tool-call timeline
+ * (drawn from the task's session), powering the task-detail drawer in
+ * Mission Control.
+ */
 const getTask = createRoute({
   method: 'get',
   path: '/{id}',
@@ -106,6 +125,11 @@ const getTask = createRoute({
   },
 })
 
+/**
+ * PATCH /tasks/{id}/cancel — cancels a pending or running task. A running
+ * task is emergency-stopped via the dispatcher; a pending one is marked
+ * cancelled in place. Returns 400 for tasks already in a terminal state.
+ */
 const cancelTask = createRoute({
   method: 'patch',
   path: '/{id}/cancel',
@@ -128,6 +152,11 @@ const cancelTask = createRoute({
   },
 })
 
+/**
+ * POST /tasks/{id}/approve — releases a task that was held in
+ * `awaiting_approval` (created with requires_approval) into the dispatcher
+ * queue. Returns 400 if the task is not currently awaiting approval.
+ */
 const approveTask = createRoute({
   method: 'post',
   path: '/{id}/approve',
@@ -152,6 +181,11 @@ const approveTask = createRoute({
   },
 })
 
+/**
+ * POST /tasks/{id}/rerun — resets a failed task back to pending and
+ * re-enqueues it on the dispatcher. Only failed tasks are eligible; other
+ * states return 400.
+ */
 const rerunTask = createRoute({
   method: 'post',
   path: '/{id}/rerun',
@@ -178,6 +212,11 @@ const rerunTask = createRoute({
   },
 })
 
+/**
+ * DELETE /tasks/{id} — removes a task that has reached a terminal state
+ * (completed/failed/cancelled). Pending or running tasks must be cancelled
+ * first; the handler returns 400 otherwise.
+ */
 const deleteTask = createRoute({
   method: 'delete',
   path: '/{id}',

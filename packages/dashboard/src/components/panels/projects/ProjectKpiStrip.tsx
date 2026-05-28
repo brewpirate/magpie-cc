@@ -16,6 +16,11 @@ function errorCountTone(count: number): string {
   return 'text-muted-foreground'
 }
 
+/**
+ * One labelled metric box in the KPI strip (a kicker label over a value).
+ * The optional `tone` lets the caller color the value via one of the
+ * tone helpers so good/bad numbers read at a glance.
+ */
 function StatTile({
   label,
   value,

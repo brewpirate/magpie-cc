@@ -2,9 +2,18 @@ import { createLogger, nowIso, randomUUIDv7 } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 
+/** Module logger for heartbeat-line processing. */
 const logger = createLogger('heartbeat')
 
+/**
+ * Matches a `DECISION: <question>` heartbeat line, capturing the question text
+ * that gets surfaced as a human-in-the-loop decision row.
+ */
 const DECISION_RE = /^DECISION:\s*(.+)$/
+/**
+ * Matches an `INBOX: <message>` heartbeat line, capturing the operator-visible
+ * message text recorded in ops_inbox.
+ */
 const INBOX_RE = /^INBOX:\s*(.+)$/
 
 /**

@@ -2,6 +2,7 @@ import { createLogger, errorMessage, splitMcpToolName } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 
+/** Module logger for the OTLP/HTTP ingest path (logs + metrics). */
 const logger = createLogger('otlp')
 
 /**
@@ -20,6 +21,12 @@ const OtlpAttributesSchema = z.array(OtlpAttributeSchema)
 export type OtlpAttribute = z.infer<typeof OtlpAttributeSchema>
 
 // LogRecord inside a scopeLogs array
+/**
+ * One OTLP log record as Claude Code's exporter emits it. Timestamps,
+ * attributes, and body are all optional/`unknown` because the exporter version
+ * varies and {@link parseLogRecord} is the layer that validates and normalises
+ * them — this schema only asserts the envelope shape.
+ */
 const LogRecord = z.object({
   timeUnixNano: z.union([z.string(), z.number()]).optional(),
   observedTimeUnixNano: z.union([z.string(), z.number()]).optional(),
@@ -27,7 +34,9 @@ const LogRecord = z.object({
   body: z.unknown().optional(),
 })
 
+/** Intermediate OTLP nesting level: a scope's array of {@link LogRecord}s. */
 const ScopeLogs = z.object({ logRecords: z.array(LogRecord).default([]) })
+/** Intermediate OTLP nesting level: a resource's array of {@link ScopeLogs}. */
 const ResourceLogs = z.object({ scopeLogs: z.array(ScopeLogs).default([]) })
 /**
  * Top-level Zod schema for an OTLP/HTTP logs payload (the body Claude
@@ -40,12 +49,22 @@ export const OtlpLogsPayload = z.object({
 })
 
 // Metrics
+/**
+ * One OTLP metric data point. The numeric value arrives as either `asDouble`
+ * or `asInt` (and int may itself be a string) depending on the metric type and
+ * exporter, so both are optional and the inserter picks whichever is present.
+ */
 const NumberDataPoint = z.object({
   timeUnixNano: z.union([z.string(), z.number()]).optional(),
   asDouble: z.number().optional(),
   asInt: z.union([z.number(), z.string()]).optional(),
   attributes: z.unknown().optional(),
 })
+/**
+ * One OTLP metric. Either a `sum` (monotonic counter) or a `gauge` carries the
+ * data points; both are optional so a single schema covers Claude Code's mix
+ * of counter and gauge metrics without a discriminated union.
+ */
 const Metric = z.object({
   name: z.string(),
   sum: z
@@ -55,7 +74,9 @@ const Metric = z.object({
     .object({ dataPoints: z.array(NumberDataPoint).default([]) })
     .optional(),
 })
+/** Intermediate OTLP nesting level: a scope's array of {@link Metric}s. */
 const ScopeMetrics = z.object({ metrics: z.array(Metric).default([]) })
+/** Intermediate OTLP nesting level: a resource's array of {@link ScopeMetrics}. */
 const ResourceMetrics = z.object({
   scopeMetrics: z.array(ScopeMetrics).default([]),
 })
@@ -200,6 +221,12 @@ export function parseMcpToolName(
 
 // ---- Per-record inserters ----
 
+/**
+ * Convert an OTLP `timeUnixNano` value (nanoseconds since epoch, as string or
+ * number) into an ISO-8601 timestamp. Uses BigInt for the nanosecond math so
+ * large values don't lose precision before the truncation to milliseconds.
+ * Falls back to "now" when the source field is absent.
+ */
 function nanoToIso(nano: string | number | undefined): string {
   if (nano === undefined) return new Date().toISOString()
   const ns = typeof nano === 'string' ? BigInt(nano) : BigInt(Math.round(nano))
@@ -334,7 +361,9 @@ export function insertLogBatch(
   return result
 }
 
+/** A successfully parsed log record, ready to insert into `otel_events`. */
 type PreparedRow = { row: InsertOtelEventRow }
+/** Result of parsing one log record: either a {@link PreparedRow} or a {@link DropReason} explaining why it was discarded. */
 type RecordOutcome = PreparedRow | DropReason
 
 /**
@@ -355,6 +384,13 @@ function coerceOtlpBool(value: unknown): number | null {
   return null
 }
 
+/**
+ * Convert a single OTLP {@link LogRecord} into a {@link PreparedRow} for the
+ * `otel_events` insert, or a {@link DropReason} when the record can't be
+ * mapped to an event. Total (never throws): attribute parsing uses safeParse
+ * and the helpers it calls are pure, so a malformed record yields a drop
+ * reason rather than aborting the whole batch.
+ */
 function parseLogRecord(
   record: z.infer<typeof LogRecord>,
   receivedAt: string,
@@ -471,6 +507,11 @@ function parseLogRecord(
   return { row }
 }
 
+/**
+ * Param schema for the `otel_metrics` row insert — one named field per column.
+ * session_id and model are nullable because not every metric data point
+ * carries those attributes.
+ */
 const InsertOtelMetricParams = z.object({
   metric_name: z.string(),
   metric_type: z.string(),
@@ -595,6 +636,10 @@ export const LastOtlpIngestSchema = z.object({
 })
 export type LastOtlpIngest = z.infer<typeof LastOtlpIngestSchema>
 
+/**
+ * system_state key under which the most recent ingest summary is persisted, so
+ * the dashboard can show ingest health after a restart without tailing logs.
+ */
 const LAST_OTLP_INGEST_KEY = 'last_otlp_ingest'
 
 /**

@@ -20,6 +20,7 @@ import {
 } from '@/lib/format'
 import { cacheRoiTone, effectiveTokensTone } from '@/lib/tone'
 
+/** The sortable numeric/time columns of the top-sessions table, in display order; each entry pairs the API sort key with its header label and alignment so {@link SortHeader} can render and toggle sort consistently. */
 const COLS: Array<{
   key: TokensSort
   label: string
@@ -31,8 +32,11 @@ const COLS: Array<{
   { key: 'started_at', label: 'When', align: 'right' },
 ]
 
+/** Below this output-token share a session is mostly reading (large prompts/cache, little generation); rows under it get tinted so an operator can spot "expensive but barely produced anything" sessions. */
 const LOW_OUTPUT_DENSITY_THRESHOLD = 0.05
+/** Rows fetched per page of the table; keeps the panel scannable rather than dumping every session at once. */
 const PAGE_SIZE = 10
+/** A session is flagged as a cost outlier when it exceeds the page's median cost ({@link computeMedianCost}) by this factor. */
 const OUTLIER_COST_MULTIPLIER = 3
 
 /**
@@ -49,6 +53,7 @@ function fmtWhen(timestamp: string | null): string {
   )
 }
 
+/** Cache return-on-investment: tokens read back from cache per token spent creating it, the lever that tells whether a session's cache writes paid off. Null when nothing was written (no investment to measure against). */
 function cacheRoiValue(
   cacheRead: number | null,
   cacheCreate: number | null,
@@ -57,11 +62,13 @@ function cacheRoiValue(
   return (cacheRead ?? 0) / cacheCreate
 }
 
+/** Formats a cache ROI ratio as a "×" multiple for the table, dashing out the null case (no cache writes to amortise). */
 function fmtCacheRoi(value: number | null): string {
   if (value == null) return '—'
   return `${value.toFixed(1)}×`
 }
 
+/** Computes the share of a session's tokens that were generated output (vs prompt/cache input), returning both a display string and the raw ratio so the caller can additionally tint low-density rows via {@link LOW_OUTPUT_DENSITY_THRESHOLD}. */
 function fmtOutputDensity(
   outputTokens: number | null,
   totalTokens: number,
@@ -72,12 +79,14 @@ function fmtOutputDensity(
   return { value: `${Math.round(ratio * 100)}%`, ratio }
 }
 
+/** Maps a raw API stop-reason into the short badge text shown in the table, returning null for ordinary completions so only abnormal endings (truncation, rate limiting) draw a badge. */
 function stopReasonLabel(reason: string | null): string | null {
   if (reason === 'max_tokens') return 'truncated'
   if (reason === 'rate_limit') return 'rate-ltd'
   return null
 }
 
+/** Median per-session cost across the page, used as the baseline that {@link OUTLIER_COST_MULTIPLIER} multiplies to flag spend outliers; median (not mean) so one runaway session doesn't drag the threshold up and hide the others. */
 function computeMedianCost(items: Array<{ cost_usd: number | null }>): number {
   const costs = items
     .map((sessionRow) => sessionRow.cost_usd)
@@ -90,6 +99,7 @@ function computeMedianCost(items: Array<{ cost_usd: number | null }>): number {
     : (costs[mid] ?? 0)
 }
 
+/** Side sheet for one session in the top-sessions table: shows its CWD, model, effective tokens and cost up top, then lazily fetches and renders the per-tool timeline so an operator can drill from a spend outlier into what the session actually did. */
 function SessionDrawer({
   session,
   onClose,
@@ -195,12 +205,14 @@ function SessionDrawer({
   )
 }
 
+/** Props for {@link SortHeader}: the column it represents, the table's currently-active sort key, and the callback to switch sort. */
 interface SortHeaderProps {
   col: { key: TokensSort; label: string; align: 'left' | 'right' }
   current: TokensSort
   onSort: (key: TokensSort) => void
 }
 
+/** Clickable column header that toggles the table's sort; shows a chevron on the active column and mirrors its layout for right-aligned numeric columns so the arrow sits beside the label. */
 function SortHeader({
   col,
   current,

@@ -3,15 +3,24 @@ import { spawnSubprocess, type Subprocess } from '@helios/core/fs'
 import type { ServerWebSocket } from 'bun'
 import { config } from '../config'
 
+/** Module logger for the interactive-terminal WebSocket bridge. */
 const logger = createLogger('terminal')
 
+/** Inbound WS message from the browser terminal: keystrokes, a resize, or a kill request. */
 type ClientMsg =
   | { type: 'input'; data: string }
   | { type: 'resize'; cols: number; rows: number }
   | { type: 'kill' }
 
+/** Per-connection data attached to a WS — carries the session id through Bun's handlers. */
 type WSData = { sid: string }
 
+/**
+ * Server-side state for one PTY-backed terminal session. Outlives any single
+ * WebSocket so a client can reconnect within the grace window and replay the
+ * buffered output; `ws` is null while detached and `killTimer` counts down the
+ * grace period.
+ */
 type Session = {
   sid: string
   proc: Subprocess
@@ -21,11 +30,19 @@ type Session = {
   killTimer: ReturnType<typeof setTimeout> | null
 }
 
+/** Cap on the per-session replay buffer; oldest output is evicted past this. */
 const BUFFER_MAX = 256 * 1024 // 256KB rolling output buffer for reattach replay
+/** How long a detached PTY survives after WS disconnect before being killed. */
 const DISCONNECT_GRACE_MS = 10 * 60 * 1000 // keep PTY alive 10 min after WS disconnect
 
+/** Process-global registry of live terminal sessions, keyed by session id, for reattach lookup. */
 const sessions = new Map<string, Session>()
 
+/**
+ * Append a PTY output chunk to the session's replay buffer, evicting the oldest
+ * chunks once total bytes exceed {@link BUFFER_MAX} so reattach replay stays
+ * bounded.
+ */
 function pushToBuffer(session: Session, chunk: Uint8Array): void {
   session.buffer.push(chunk)
   session.bufferBytes += chunk.byteLength
@@ -35,6 +52,11 @@ function pushToBuffer(session: Session, chunk: Uint8Array): void {
   }
 }
 
+/**
+ * Tear down a session for good: cancel any pending kill timer, close the PTY,
+ * kill the process, and drop it from the registry. Safe to call on an
+ * already-dead process — the close/kill calls swallow their own errors.
+ */
 function destroySession(session: Session): void {
   if (session.killTimer) {
     clearTimeout(session.killTimer)
@@ -54,6 +76,12 @@ function destroySession(session: Session): void {
   logger.info({ sessionId: session.sid }, 'terminal session destroyed')
 }
 
+/**
+ * Spawn a fresh login shell under a PTY for a new terminal session, wiring its
+ * output into the session's replay buffer and any attached WebSocket. The
+ * `proc` field is back-filled immediately after construction because the PTY
+ * data handler closes over the `session` object it's being assigned to.
+ */
 function spawnSession(sid: string): Session {
   const session: Session = {
     sid,

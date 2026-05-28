@@ -236,8 +236,22 @@ export type {
   WindowQuery,
 }
 
+/**
+ * Origin prefix for every request. Empty so calls are same-origin — the SPA
+ * is served by the Hono API itself in production, so relative paths reach the
+ * server without a hardcoded host. A non-empty value would only be needed if
+ * the dashboard were ever served from a different origin than the API.
+ */
 const BASE = ''
 
+/**
+ * Single fetch chokepoint every `api.*` call routes through. Centralises the
+ * three things every endpoint needs identically: prepending {@link BASE},
+ * turning a non-2xx response into a thrown `Error` (preferring the server's
+ * `{error}` JSON shape), and optionally validating the body against a Zod
+ * schema so a drifted server contract fails loudly at the boundary instead of
+ * surfacing as a downstream `undefined`.
+ */
 async function apiFetch<T>(
   path: string,
   opts?: { init?: RequestInit; schema?: ZodType<T> },

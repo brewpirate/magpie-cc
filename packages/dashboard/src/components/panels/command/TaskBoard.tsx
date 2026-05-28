@@ -19,6 +19,11 @@ import { useTask, useTasks } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import { relTime, shortCwd } from '@/lib/format'
 
+/**
+ * Local shape for a dispatcher task row as returned by the tasks API. Kept
+ * inline here because the board only consumes these fields for display and
+ * does not cross a validated server boundary that would warrant a core schema.
+ */
 interface Task {
   task_id: string
   title: string
@@ -43,6 +48,9 @@ interface Task {
   output_summary: string | null
 }
 
+/** Per-status text-color tokens for the task board, so a task's lifecycle state reads as a consistent color across every lane and the detail sheet. */
+// Maps each task status to the design-token text color used when rendering it,
+// so status is legible at a glance without re-deriving the colour per call site.
 const STATUS_COLORS: Record<string, string> = {
   pending: 'text-muted-foreground',
   running: 'text-primary',
@@ -51,6 +59,9 @@ const STATUS_COLORS: Record<string, string> = {
   cancelled: 'text-muted-foreground',
 }
 
+/** The board's columns in lifecycle order; defining them here fixes the left-to-right layout (approval → done → failed) so a task visibly progresses across the board as its status changes. */
+// The ordered status lanes (and their column headings) the board renders
+// left-to-right, mirroring a task's lifecycle from approval through to failure.
 const LANES: Array<{ status: string; label: string }> = [
   { status: 'awaiting_approval', label: 'Approval' },
   { status: 'pending', label: 'Pending' },
@@ -59,6 +70,11 @@ const LANES: Array<{ status: string; label: string }> = [
   { status: 'failed', label: 'Failed' },
 ]
 
+/**
+ * Slide-over detail view for a single task: status, timing, prompt, recent
+ * tool calls, and the action buttons (approve / rerun / cancel / delete) whose
+ * availability depends on the task's current status.
+ */
 function TaskDetailDrawer({
   taskId,
   onClose,
@@ -217,6 +233,11 @@ function TaskDetailDrawer({
   )
 }
 
+/**
+ * Compact task summary shown inside a status lane: title, working directory,
+ * relative start time, and a failure-count badge once a task has tripped the
+ * consecutive-failure threshold. Clicking opens the detail drawer.
+ */
 function TaskCard({
   task,
   onClick,
@@ -250,6 +271,11 @@ function TaskCard({
   )
 }
 
+/**
+ * Slide-over form for queuing a new task: prompt, working directory, model,
+ * priority, risk level, execution mode, and the approval / dry-run flags that
+ * gate whether the dispatcher runs it immediately or holds it for review.
+ */
 function TaskComposerSheet({
   onClose,
   onCreated,

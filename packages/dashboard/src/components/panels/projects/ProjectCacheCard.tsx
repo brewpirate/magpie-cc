@@ -14,6 +14,7 @@ import { useProjectCache } from '@/hooks/useQueries'
 import { fmtBigInt, formatShortDate } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
 
+/** Shape of one day's cache datapoint plotted on this card's sparkline (date plus the hit-rate and the read/input counts behind it). */
 interface CacheDailyRow {
   date: string
   hit_rate: number
@@ -21,8 +22,14 @@ interface CacheDailyRow {
   total_input: number
 }
 
+/** The cache hit-rate we consider healthy; drawn as a reference line so a reader can see at a glance whether the project is above or below target. */
 const TARGET_HIT_RATE = 0.7
 
+/**
+ * Custom Recharts hover tooltip for the cache sparkline: shows the
+ * hovered day's date and hit-rate (toned by {@link ratioTone}) plus the
+ * raw read/input counts. Returns null when Recharts has no active point.
+ */
 function SparkTooltip({
   active,
   payload,

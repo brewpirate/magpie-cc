@@ -39,6 +39,17 @@ import {
   writeFileSync,
 } from '../src/fs'
 
+// The three EACCES cases in this file assert permission-denied behaviour by
+// chmod-ing a directory to 0o000 and expecting the next access to fail with
+// EACCES. Root (uid 0) bypasses Unix permission bits entirely, so that
+// barrier never produces EACCES when the suite runs as root — e.g. inside a
+// root CI or dev container. We skip exactly those three cases in that
+// situation rather than weaken them: they stay fully active and continue to
+// assert the real EACCES path for any unprivileged user, which is the only
+// context where the permission semantics they pin can actually occur.
+const isRunningAsRoot: boolean =
+  typeof process.getuid === 'function' && process.getuid() === 0
+
 /**
  * The facade is an integration boundary — it has no logic of its own
  * beyond delegating to Bun.file/Bun.write/Glob/mkdir. These tests pin
@@ -336,7 +347,7 @@ describe('@helios/core/fs', () => {
     expect(mtime).toBe(0)
   })
 
-  test('exists returns false on EACCES (does not throw)', async () => {
+  test.skipIf(isRunningAsRoot)('exists returns false on EACCES (does not throw)', async () => {
     const restrictedDir = join(tmpRoot, 'no-access')
     await ensureDir(restrictedDir)
     const inside = join(restrictedDir, 'inside.txt')
@@ -454,7 +465,7 @@ describe('@helios/core/fs', () => {
     expect(existsSync(join(tmpRoot, 'no-such-path'))).toBe(false)
   })
 
-  test('statSync returns null on ENOENT, throws on other errors', async () => {
+  test.skipIf(isRunningAsRoot)('statSync returns null on ENOENT, throws on other errors', async () => {
     expect(statSync(join(tmpRoot, 'never-existed.txt'))).toBeNull()
 
     const restrictedDir = join(tmpRoot, 'sync-restricted')
@@ -519,7 +530,7 @@ describe('@helios/core/fs', () => {
     expect(readFileSync(destinationPath)).toBe('payload')
   })
 
-  test('stat propagates non-ENOENT errors (permission denied)', async () => {
+  test.skipIf(isRunningAsRoot)('stat propagates non-ENOENT errors (permission denied)', async () => {
     // Make the tmpRoot itself unreadable so stat-ing a child path fails with
     // EACCES rather than ENOENT — proves the discriminator passes through.
     const restricted = join(tmpRoot, 'restricted')

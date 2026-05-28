@@ -170,10 +170,13 @@ export function fmtMs(ms: number | null | undefined): string {
   return `${Math.round(ms)}ms`
 }
 
+/** Base unit for the time-math constants below — named so the larger units read as plain arithmetic instead of opaque literals. */
 const MS_PER_SECOND = 1000
+/** Milliseconds in one minute. Internal step toward {@link MS_PER_HOUR}; the duration formatter splits on it. */
 const MS_PER_MINUTE: number = 60 * MS_PER_SECOND
 /** Milliseconds in one hour (60 × 60 × 1000). Exported because several time-math callers prefer named units over literals. */
 export const MS_PER_HOUR: number = 60 * MS_PER_MINUTE
+/** Milliseconds in one day. Used by the relative-time formatter to switch from hour-granularity to day/“yesterday” phrasing. */
 const MS_PER_DAY: number = 24 * MS_PER_HOUR
 
 /**

@@ -1,8 +1,15 @@
 import { ClaudeStatusSchema, ErrorSchema } from '@helios/core'
 import { createRoute, OpenAPIHono } from '@hono/zod-openapi'
 
+/** Upstream Statuspage summary feed proxied by the `/claude` endpoint. */
 const CLAUDE_STATUS_URL = 'https://status.claude.com/api/v2/summary.json'
 
+/**
+ * GET /status/claude — proxies Anthropic's public status summary so the
+ * dashboard can render the platform-status badge without the browser
+ * hitting (or knowing) the upstream URL. Returns 502 on any upstream
+ * failure or shape mismatch.
+ */
 const getClaudeStatus = createRoute({
   method: 'get',
   path: '/claude',

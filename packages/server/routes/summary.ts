@@ -3,6 +3,11 @@ import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { syncSessions } from '../lib/sync_sessions'
 
+/**
+ * GET /summary — the main-page headline aggregate: today's session count,
+ * tokens, tool calls, and errors plus the rolling-week session and token
+ * totals. Drives the dashboard landing page's top KPI strip.
+ */
 const getSummaryRoute = createRoute({
   method: 'get',
   path: '/summary',
@@ -16,6 +21,11 @@ const getSummaryRoute = createRoute({
   },
 })
 
+/**
+ * POST /sync — kicks off a background session sync and returns immediately.
+ * The sync is fire-and-forget (the dashboard's "sync now" button) so the
+ * response only confirms the sync was started, not that it finished.
+ */
 const postSyncRoute = createRoute({
   method: 'post',
   path: '/sync',

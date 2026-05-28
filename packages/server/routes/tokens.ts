@@ -65,6 +65,7 @@ function validateWindow(query: WindowQuery): string | null {
   return null
 }
 
+/** GET /tokens/timeline — token usage over the window, bucketed hourly (≤7d) or daily, for the Tokens page's main chart. Falls back to sessions data when OTEL has no events in the window. */
 const getTimeline = createRoute({
   method: 'get',
   path: '/tokens/timeline',
@@ -92,6 +93,7 @@ const getTimeline = createRoute({
   },
 })
 
+/** GET /tokens/prompt-distribution — histogram + p50/p95 of per-prompt input sizes, surfacing tools that silently stuff huge prompts. Needs OTEL_LOG_TOOL_DETAILS=1; flags low_sample under 50 prompts. */
 const getPromptDistribution = createRoute({
   method: 'get',
   path: '/tokens/prompt-distribution',
@@ -119,6 +121,7 @@ const getPromptDistribution = createRoute({
   },
 })
 
+/** GET /tokens/by-model — per-model token + cost totals over the window (with each model's share), for the Tokens page's by-model breakdown. Sourced from sessions. */
 const getByModel = createRoute({
   method: 'get',
   path: '/tokens/by-model',
@@ -153,6 +156,7 @@ const getByModel = createRoute({
  */
 const ByProjectQuerySchema = TokensQuerySchema.omit({ cwd: true })
 
+/** GET /tokens/by-project — per-cwd token + cost totals (top 10 plus an "other" rollup) for the by-project breakdown. Ignores any cwd filter by design — one cwd would be a single row. */
 const getByProject = createRoute({
   method: 'get',
   path: '/tokens/by-project',
@@ -180,6 +184,7 @@ const getByProject = createRoute({
   },
 })
 
+/** GET /tokens/by-tool — per-tool input-token attribution (call count, total, p50/p95) over the window, showing which tools inflate prompts most. Top 20; needs OTEL_LOG_TOOL_DETAILS=1. */
 const getByTool = createRoute({
   method: 'get',
   path: '/tokens/by-tool',
@@ -207,6 +212,7 @@ const getByTool = createRoute({
   },
 })
 
+/** GET /tokens/cache-leverage — cache hit-rate trend plus flagged cache_create spike timestamps (a bucket exceeding 3× the trailing local median), for diagnosing cache thrash. */
 const getCacheLeverage = createRoute({
   method: 'get',
   path: '/tokens/cache-leverage',
@@ -234,12 +240,14 @@ const getCacheLeverage = createRoute({
   },
 })
 
+/** Query shape for `/tokens/sessions` — the common window params plus pagination (limit/offset) and a server-side sort key (defaults to effective tokens). */
 const SessionsQuerySchema = TokensQuerySchema.extend({
   limit: z.coerce.number().int().min(1).max(100).optional().default(20),
   offset: z.coerce.number().int().min(0).optional().default(0),
   sort: TokensSortSchema.optional().default('effective'),
 })
 
+/** GET /tokens/sessions — paginated top sessions in the window, server-side sortable so the rows reflect the true ordering rather than only the visible page. */
 const getSessions = createRoute({
   method: 'get',
   path: '/tokens/sessions',
@@ -267,6 +275,7 @@ const getSessions = createRoute({
   },
 })
 
+/** GET /tokens/summary — KPI-strip values for the window (effective tokens, cache-read share, peak 5-min burn rate, cost) plus a previous-period comparison for bounded ranges. */
 const getSummary = createRoute({
   method: 'get',
   path: '/tokens/summary',
@@ -304,10 +313,12 @@ const DateRangeParamsSchema = z.object({
   to_iso: z.string().nullable(),
 })
 
+/** Date-range params plus a required `cwd` — used by the JOIN-on-sessions query variants that can't NULL-guard the cwd filter. */
 const DateRangeWithCwdParamsSchema = DateRangeParamsSchema.extend({
   cwd: z.string(),
 })
 
+/** Bucket width (minutes) for peak-burn measurement; the reported rate is the max tokens-per-this-window average, exposed so the UI can label units honestly. */
 const PEAK_BURN_WINDOW_MIN = 5
 
 /**

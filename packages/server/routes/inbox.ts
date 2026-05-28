@@ -14,8 +14,14 @@ import {
   createFindRunningTaskForSession,
 } from '../lib/queries/common'
 
+/** Path-param schema for the `{id}` message-identifier routes. */
 const MsgIdParam = z.object({ id: z.string() })
 
+/**
+ * GET / — lists inbox messages (unread first) and the unread count for the
+ * dashboard's inbox badge. The optional `?unread=true` filter returns only
+ * unread messages.
+ */
 const getInbox = createRoute({
   method: 'get',
   path: '/',
@@ -43,6 +49,11 @@ const getInbox = createRoute({
   },
 })
 
+/**
+ * POST / — lets a running task post an agent-to-user message (a question or
+ * status update) into the inbox. Returns the generated message id so the task
+ * can correlate a later reply.
+ */
 const createMessage = createRoute({
   method: 'post',
   path: '/',
@@ -72,6 +83,10 @@ const createMessage = createRoute({
   },
 })
 
+/**
+ * POST /{id}/read — flags a message as read so it drops out of the unread
+ * count and sorts below unread messages. 404 if the message doesn't exist.
+ */
 const markRead = createRoute({
   method: 'post',
   path: '/{id}/read',
@@ -90,6 +105,12 @@ const markRead = createRoute({
   },
 })
 
+/**
+ * POST /{id}/reply — sends the operator's reply text into the task that posted
+ * the message, via the dispatcher's message-injection seam. The `replied` flag
+ * reports whether a running task was found to receive it; 404 if the message
+ * itself is missing.
+ */
 const replyMessage = createRoute({
   method: 'post',
   path: '/{id}/reply',
@@ -118,6 +139,10 @@ const replyMessage = createRoute({
   },
 })
 
+/**
+ * DELETE /{id} — removes an inbox message permanently. 404 if no message with
+ * that id exists.
+ */
 const deleteMessage = createRoute({
   method: 'delete',
   path: '/{id}',

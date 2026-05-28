@@ -19,9 +19,16 @@ import {
 } from '../lib/system-state'
 import { getTotpSecret } from '../lib/totp'
 
+/** `system_state` key under which the TOTP session duration (minutes) is stored. */
 const TOTP_SESSION_DURATION_KEY = 'terminal_totp_session_duration_minutes'
+
+/** `system_state` key under which the allowed CORS origins are stored. */
 const CORS_ORIGINS_KEY = 'terminal_cors_origins'
+
+/** Fallback TOTP session duration (minutes) when none has been configured. */
 const DEFAULT_SESSION_DURATION = 60
+
+/** Fallback CORS origin (allow all) when none has been configured. */
 const DEFAULT_CORS_ORIGINS = '*'
 
 /**
@@ -42,6 +49,11 @@ export function readTotpSessionDuration(db: SqliteAdapter): number {
   return Number.isNaN(parsed) ? DEFAULT_SESSION_DURATION : parsed
 }
 
+/**
+ * GET /terminal — returns the terminal-access configuration the dashboard's
+ * Config page renders: whether TOTP is enabled, the session duration, and the
+ * configured CORS origins.
+ */
 const getTerminalConfig = createRoute({
   method: 'get',
   path: '/terminal',
@@ -55,6 +67,12 @@ const getTerminalConfig = createRoute({
   },
 })
 
+/**
+ * PUT /terminal — persists the TOTP session duration and CORS origins to
+ * `system_state`. Fields are optional and written independently; `index.ts`
+ * re-reads the CORS value after a save so the change takes effect without a
+ * server restart.
+ */
 const putTerminalConfig = createRoute({
   method: 'put',
   path: '/terminal',
@@ -79,6 +97,10 @@ const putTerminalConfig = createRoute({
   },
 })
 
+/**
+ * GET /logging — returns the current logging configuration (debug-level
+ * toggle and optional log file path) for the dashboard's Config page editor.
+ */
 const getLoggingConfig = createRoute({
   method: 'get',
   path: '/logging',
@@ -94,6 +116,11 @@ const getLoggingConfig = createRoute({
   },
 })
 
+/**
+ * PUT /logging — persists the debug-enabled toggle and log file path to
+ * `system_state`. Both fields are optional; only the ones present in the body
+ * are written, so the Config page can patch a single setting at a time.
+ */
 const putLoggingConfig = createRoute({
   method: 'put',
   path: '/logging',

@@ -2,8 +2,17 @@ import * as React from 'react'
 import * as TabsPrimitive from '@radix-ui/react-tabs'
 import { cn } from '@/components/ui/utils'
 
+/**
+ * Root tab container (re-export of Radix's tab root). Reach for the Tabs family
+ * when a panel needs to switch between mutually-exclusive views in the same
+ * space (e.g. swapping chart breakdowns) rather than stacking them.
+ */
 const Tabs: typeof TabsPrimitive.Root = TabsPrimitive.Root
 
+/**
+ * Horizontal strip that holds the {@link TabsTrigger} buttons. Styled as a
+ * muted pill rail so the active tab reads as raised against its siblings.
+ */
 const TabsList = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
@@ -19,6 +28,11 @@ const TabsList = React.forwardRef<
 ))
 TabsList.displayName = TabsPrimitive.List.displayName
 
+/**
+ * Clickable tab label inside a {@link TabsList}. Carries the active-state
+ * styling so the selected view is obvious; pair one trigger with one
+ * {@link TabsContent} sharing the same `value`.
+ */
 const TabsTrigger = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
@@ -34,6 +48,11 @@ const TabsTrigger = React.forwardRef<
 ))
 TabsTrigger.displayName = TabsPrimitive.Trigger.displayName
 
+/**
+ * The view rendered when its matching {@link TabsTrigger} is active. Radix
+ * mounts/unmounts this based on the selected `value`, so panels can keep each
+ * tab's content lazy and self-contained.
+ */
 const TabsContent = React.forwardRef<
   React.ElementRef<typeof TabsPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>

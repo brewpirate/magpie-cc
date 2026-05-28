@@ -9,6 +9,11 @@ import {
   type TerminalSessionStatus,
 } from '@/lib/session-status'
 
+/**
+ * Props for {@link SessionStatsBar}. Identifies which tracked claude session
+ * the strip mirrors and how it presents within a stack of terminal tabs
+ * (active accent, click-to-focus).
+ */
 interface SessionStatsBarProps {
   /**
    * Pre-generated UUID passed to `claude --session-id <uuid>` at launch.
@@ -35,6 +40,13 @@ interface SessionStatsBarProps {
   onClick?: () => void
 }
 
+/**
+ * Renders the colour-coded lifecycle badge at the left of the stats strip so a
+ * glance tells whether the tracked claude session is still spinning up
+ * (starting / no events yet, amber), actively producing events (running,
+ * green), or finished (ended, muted). Maps the four
+ * {@link TerminalSessionStatus} states to the design-token status palette.
+ */
 function StatusBadge({
   status,
 }: {
@@ -77,6 +89,11 @@ function StatusBadge({
   )
 }
 
+/**
+ * One labelled metric in the stats strip (e.g. "tokens: 4.2k"). Kept as a
+ * tiny local component so every metric in the row shares the same dimmed-label
+ * / bright-value styling without each call site repeating the two spans.
+ */
 function Tile({
   label,
   value,

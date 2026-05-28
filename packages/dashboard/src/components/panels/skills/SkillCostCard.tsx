@@ -3,6 +3,10 @@ import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSkills } from '@/hooks/useQueries'
 
+/**
+ * The three autonomy levels a skill can be set to, ordered least-to-most
+ * permissive. Drives the per-level tally rendered by this card.
+ */
 const AUTONOMY_LEVELS = ['ask', 'auto', 'deny'] as const
 
 /**

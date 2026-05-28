@@ -19,6 +19,11 @@ import {
   COMPACTION_MIN_DROP_TOKENS,
 } from '@/lib/session-heuristics'
 
+/**
+ * One wedge of the context-window pie — the static system overhead, the
+ * conversation messages, the autocompact buffer, or the remaining free space.
+ * Carries its own colour so the chart and the legend stay in sync.
+ */
 interface ContextSlice {
   key: 'system' | 'messages' | 'buffer' | 'free'
   label: string
@@ -26,6 +31,11 @@ interface ContextSlice {
   color: string
 }
 
+/**
+ * Recharts tooltip for the context-breakdown pie. Renders the hovered slice's
+ * token count and its share of the whole window, so a hover answers both "how
+ * big" and "what fraction" without leaving the chart.
+ */
 function ContextPieTooltip({
   active,
   payload,
@@ -71,6 +81,11 @@ function ContextPieTooltip({
  * observed usage is the tiebreaker.
  */
 const CONTEXT_WINDOW_DEFAULT = 200_000
+/**
+ * The 1M-token context window used by the `[1m]` model variants — 5× the
+ * default. Selected for a session only when {@link detectContextWindow} finds
+ * evidence the session ran in this mode.
+ */
 const CONTEXT_WINDOW_LARGE = 1_000_000
 
 /**
@@ -93,6 +108,11 @@ export type ContextDetectionReason =
   | 'model-1m' // the model id carries a 1m marker
   | 'default' // no evidence — 200K is the safer assumption
 
+/**
+ * A detected autocompact event. Only the pre-drop peak is kept, because that
+ * peak is what {@link detectContextWindow} compares against the window floors
+ * to decide whether the session was running in 200K or 1M mode.
+ */
 interface AutocompactDrop {
   peakBefore: number
 }
@@ -128,6 +148,11 @@ export function findAutocompactDrops(
   return drops
 }
 
+/**
+ * Whether any of the session's model ids carry a `1m` marker. Only a weak
+ * signal in {@link detectContextWindow} — id strings sometimes drop the
+ * bracketed suffix — so observed usage takes precedence over this.
+ */
 function modelIdSuggests1m(modelIds: readonly string[]): boolean {
   for (const id of modelIds) {
     if (/1m\b|\[1m\]|-1m/iu.test(id)) return true
@@ -181,6 +206,11 @@ export function detectContextWindow(opts: {
   return { window: CONTEXT_WINDOW_DEFAULT, reason: 'default' }
 }
 
+/**
+ * Human-readable phrase for each {@link ContextDetectionReason}, shown beneath
+ * the headline so the operator sees *why* the card chose a 200K vs 1M window
+ * and can challenge it.
+ */
 const DETECTION_REASON_LABEL: Record<ContextDetectionReason, string> = {
   'observed-overflow': 'inferred from peak > 200K',
   'observed-autocompact-1m': 'inferred from autocompact near 1M',
@@ -189,6 +219,12 @@ const DETECTION_REASON_LABEL: Record<ContextDetectionReason, string> = {
   default: 'assumed default',
 }
 
+/**
+ * The fully-derived context-window figures the card renders, produced by
+ * {@link computeContextStats}. Bundles the slice sizes, the peak usage, the
+ * growth series for the chart, and the detected window size plus the reason
+ * for that choice so the UI can both draw and explain itself.
+ */
 interface ContextStats {
   systemOverheadTokens: number
   peakMessagesTokens: number
@@ -206,6 +242,14 @@ interface ContextStats {
   detectionReason: ContextDetectionReason
 }
 
+/**
+ * Reconstructs the context-window breakdown for a session from its events:
+ * the static system overhead (the cached floor), peak message tokens, the
+ * autocompact reservation, and free space — plus the per-turn growth series
+ * and the detected window size. Returns `null` for an empty session so the
+ * card can render an empty state. This is the single source the whole card
+ * renders from.
+ */
 function computeContextStats(
   events: readonly SessionEvent[],
   sessionModelId: string | null,
@@ -495,6 +539,10 @@ export function ContextWindowCard({
   )
 }
 
+/**
+ * The small uppercase section heading ("kicker") for this card, kept local so
+ * the card's sub-sections share one heading style.
+ */
 function CardKicker({
   children,
 }: {
@@ -507,6 +555,11 @@ function CardKicker({
   )
 }
 
+/**
+ * One labelled line in the context breakdown legend (colour swatch + name +
+ * token count), so each pie slice has a matching readable figure beside the
+ * chart.
+ */
 function BreakdownRow({
   color,
   label,

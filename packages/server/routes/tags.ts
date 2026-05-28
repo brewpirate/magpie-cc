@@ -25,8 +25,10 @@ function slugify(name: string): string {
   return name.trim().toLowerCase()
 }
 
+/** Path-param shape (`:id`) shared by the per-tag routes (patch, delete). */
 const TagIdParam = z.object({ id: z.string() })
 
+/** GET / — lists every tag for the dashboard sidebar's Tags section, name-sorted. */
 const listTags = createRoute({
   method: 'get',
   path: '/',
@@ -46,6 +48,11 @@ const listTags = createRoute({
   },
 })
 
+/**
+ * POST / — creates a tag, or returns the existing one on a slug collision
+ * (200 vs 201 tells the caller which happened). Idempotent on slug so the
+ * command-palette "quick tag" flow can fire without first checking existence.
+ */
 const createTag = createRoute({
   method: 'post',
   path: '/',
@@ -77,6 +84,11 @@ const createTag = createRoute({
   },
 })
 
+/**
+ * PATCH /{id} — renames a tag and re-derives its slug. 409 if the new slug
+ * collides with another tag (the caller should attach that tag instead of
+ * renaming into it); 404 if the tag doesn't exist.
+ */
 const patchTag = createRoute({
   method: 'patch',
   path: '/{id}',
@@ -114,6 +126,11 @@ const patchTag = createRoute({
   },
 })
 
+/**
+ * DELETE /{id} — removes a tag and, in the same transaction, detaches it from
+ * every session via the `ops_session_tags` bridge so no orphaned links remain.
+ * 404 if the tag doesn't exist.
+ */
 const deleteTag = createRoute({
   method: 'delete',
   path: '/{id}',

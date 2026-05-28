@@ -19,11 +19,18 @@ import {
 import type { ClaudeAccount } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 
-// Debounce window for the account-switch-triggered usage refresh. Long enough
-// to coalesce a rapid burst of swaps into a single refetch, short enough that a
-// single deliberate switch still feels responsive.
+/**
+ * Debounce window for the account-switch-triggered usage refresh. Long enough
+ * to coalesce a rapid burst of swaps into a single refetch, short enough that a
+ * single deliberate switch still feels responsive.
+ */
 const ACCOUNT_SWITCH_DEBOUNCE_MS = 750
 
+/**
+ * Formats a past timestamp as a coarse "time ago" string ('just now', '5m
+ * ago', '3h ago', '2d ago') for the account's last-used line — recency is what
+ * matters here, not exact times.
+ */
 function relTime(timestamp: string | null): string | null {
   if (!timestamp) return null
   const elapsed = Date.now() - new Date(timestamp).getTime()
@@ -33,6 +40,11 @@ function relTime(timestamp: string | null): string | null {
   return `${Math.floor(elapsed / 86_400_000)}d ago`
 }
 
+/**
+ * Formats the time remaining until a usage window resets as a forward-looking
+ * duration ('2d 3h', '45m', or 'soon' once elapsed), so an operator near a
+ * limit knows how long until quota frees up.
+ */
 function resetsIn(isoString: string | null): string | null {
   if (!isoString) return null
   const msRemaining = new Date(isoString).getTime() - Date.now()
@@ -44,12 +56,22 @@ function resetsIn(isoString: string | null): string | null {
   return `${minutes}m`
 }
 
+/**
+ * Picks the usage-bar tone from a usage percentage: red near the limit, amber
+ * approaching it, primary otherwise — so an account close to exhausting its
+ * quota is visible without reading the number.
+ */
 function usageBarColor(pct: number): 'primary' | 'amber' | 'red' {
   if (pct >= 90) return 'red'
   if (pct >= 70) return 'amber'
   return 'primary'
 }
 
+/**
+ * Thin horizontal progress bar for an account's usage percentage. Width is
+ * clamped at 100% so an over-quota account doesn't overflow the track; colour
+ * is chosen by the caller via {@link usageBarColor}.
+ */
 function UsageBar({
   pct,
   color = 'primary',
@@ -70,6 +92,11 @@ function UsageBar({
   )
 }
 
+/**
+ * One account entry in the switcher modal: shows identity, optional
+ * description, and last-used time, with a Switch button that disables while any
+ * switch is in flight so the operator can't fire overlapping switches.
+ */
 function AccountRow({
   account,
   onSwitch,
@@ -113,6 +140,11 @@ function AccountRow({
   )
 }
 
+/**
+ * Props for {@link AccountSwitcherModal}. Carries the account list plus the
+ * transient switch state (in-flight id, success flag, error) the card owns and
+ * passes down, keeping the modal a presentational child.
+ */
 interface AccountSwitcherModalProps {
   accounts: ClaudeAccount[]
   active: ClaudeAccount | undefined
@@ -123,6 +155,11 @@ interface AccountSwitcherModalProps {
   onClose: () => void
 }
 
+/**
+ * Modal listing the operator's other Claude accounts with a Switch action per
+ * row plus inline switching / switched / error feedback. The active account is
+ * filtered out of the list since switching to the current one is a no-op.
+ */
 function AccountSwitcherModal({
   accounts,
   active,

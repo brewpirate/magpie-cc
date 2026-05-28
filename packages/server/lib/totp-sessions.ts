@@ -2,6 +2,11 @@ import { nowIso } from '@helios/core'
 import { z } from 'zod'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 
+/**
+ * Default lifetime for a TOTP-exchanged session token when the caller doesn't
+ * override it — one hour balances "don't re-enter the code constantly" against
+ * limiting the blast radius of a leaked terminal token.
+ */
 const DEFAULT_DURATION_MINUTES = 60
 
 const TotpSessionTokenRowSchema = z.object({ token: z.string() })

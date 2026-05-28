@@ -3,19 +3,29 @@ import { useMemo } from 'react'
 import type { SessionEvent } from '@/lib/api'
 import { shortenToolName } from '@/lib/format'
 
+/** How many tools the card lists before truncating the long tail. */
 const TOOLS_DISPLAY_LIMIT = 15
 
+/** One row of the tool-usage list: the raw tool name, a display label, and how often it ran. */
 interface ToolRow {
   name: string
   label: string
   count: number
 }
 
+/**
+ * Minimal shape of a `tool_use` content block — only the tool name is needed
+ * to tally usage, so the rest of the Anthropic block type is omitted.
+ */
 interface ToolUseBlock {
   type: 'tool_use'
   name?: string
 }
 
+/**
+ * Narrows an untyped conversation content block to a {@link ToolUseBlock} so
+ * the tally loop can safely read its `name`.
+ */
 function isToolUseBlock(block: unknown): block is ToolUseBlock {
   return (
     typeof block === 'object' &&
@@ -123,6 +133,10 @@ export function ToolsCard({ events }: ToolsCardProps): React.ReactElement {
   )
 }
 
+/**
+ * Small uppercase section label used as the card's heading kicker, kept local
+ * so the tools card matches the typography of the other session cards.
+ */
 function CardKicker({
   children,
 }: {

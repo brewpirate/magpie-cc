@@ -7,6 +7,11 @@ import { Sheet } from '@/components/ui/Sheet'
 import { useAccounts, useCurrentIdentity } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 
+/**
+ * Renders a small circular avatar derived from an account's first initial,
+ * used in the settings drawer's account rows. Initial-based rather than an
+ * image because Claude accounts have no avatar source to fetch.
+ */
 function AccountAvatar({ label }: { label: string }): React.ReactElement {
   const initial = label.charAt(0).toUpperCase()
   return (

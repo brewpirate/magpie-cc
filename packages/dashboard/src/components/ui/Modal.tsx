@@ -3,6 +3,11 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
 import { cn } from './utils'
 
+/**
+ * Props for {@link Modal}. `onClose` fires on overlay click / Escape / the close
+ * button so the consumer owns open-state; `className` is merged onto the centered
+ * content box for per-use width or padding tweaks.
+ */
 interface ModalProps {
   open: boolean
   onClose: () => void

@@ -25,6 +25,11 @@ import { promptSizeTone } from '@/lib/tone'
  */
 type HistogramRow = TokensPromptDistributionResponse['histogram'][number]
 
+/**
+ * A histogram bucket reshaped for the bar chart: the formatted axis `label`,
+ * the raw `lo`/`hi` edges kept for the small/large-share rollups, and flags for
+ * whether the p50/p95 markers fall in this bucket (used to recolor the bar).
+ */
 interface ChartBucket {
   label: string
   count: number
@@ -34,17 +39,31 @@ interface ChartBucket {
   contains_p95: boolean
 }
 
+/**
+ * Builds the X-axis label for a histogram bucket. A negative `upperEdge` is the
+ * open-ended top bucket, rendered as `N+` rather than a closed range.
+ */
 function fmtBin(lowerEdge: number, upperEdge: number): string {
   if (upperEdge < 0) return `${fmtTokens(lowerEdge)}+`
   return `${fmtTokens(lowerEdge)}–${fmtTokens(upperEdge)}`
 }
 
+/**
+ * Tests whether a percentile value lands in a histogram bucket so the bar can
+ * be highlighted. A negative `bucket_hi` marks the open-ended top bucket, which
+ * matches anything at or above its lower edge.
+ */
 function bucketContains(value: number | null, row: HistogramRow): boolean {
   if (value == null) return false
   if (row.bucket_hi < 0) return value >= row.bucket_lo
   return value >= row.bucket_lo && value < row.bucket_hi
 }
 
+/**
+ * Small summary stat above the histogram (p50 / p95 / max). Renders a single
+ * token value with an optional tone color and sublabel; falls back to an em
+ * dash when the percentile is unavailable.
+ */
 function StatTile({
   label,
   value,
@@ -76,6 +95,11 @@ function StatTile({
   )
 }
 
+/**
+ * Hover card for a histogram bar — shows the bucket's token range, prompt
+ * count, and whether the p50/p95 percentile falls inside it, so the operator
+ * can locate where the "typical" and "watch" prompts land on the distribution.
+ */
 function CustomTooltip({
   active,
   payload,

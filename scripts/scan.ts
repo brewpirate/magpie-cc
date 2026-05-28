@@ -82,11 +82,11 @@ const DETECTORS: readonly DetectorEntry[] = [
     describe: 'TODO/FIXME/HACK/@ts-ignore breadcrumbs',
     run: runDiscipline,
   },
-  // {
-  //   name: 'tsdoc',
-  //   describe: 'Exported declarations missing /** */ block',
-  //   run: runTsdoc,
-  // },
+  {
+    name: 'tsdoc',
+    describe: 'Exported declarations missing /** */ block',
+    run: runTsdoc,
+  },
 ]
 
 async function main(): Promise<void> {

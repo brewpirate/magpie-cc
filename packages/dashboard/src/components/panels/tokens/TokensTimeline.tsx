@@ -22,11 +22,21 @@ import { useTokensTimeline } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 
+/**
+ * Trims an ISO timestamp to the X-axis tick label. Drops the year always, and
+ * keeps the time-of-day only for hour buckets — day buckets need just the date.
+ */
 function fmtTs(timestamp: string, bucket: 'hour' | 'day'): string {
   if (bucket === 'hour') return timestamp.slice(5, 16)
   return timestamp.slice(5)
 }
 
+/**
+ * The four stacked token series in render (and legend) order, each with its
+ * display label, design-token color, and gradient id. Single source of truth:
+ * the chart areas, legend, tooltip, and totals all iterate this array so they
+ * never drift apart.
+ */
 const SERIES = [
   {
     key: 'cache_read',
@@ -54,8 +64,14 @@ const SERIES = [
   },
 ] as const
 
+/** The token-category keys derived from {@link SERIES} — keeps the per-series totals map keyed to exactly the rendered areas. */
 type SeriesKey = (typeof SERIES)[number]['key']
 
+/**
+ * One bucket on the burn timeline after the raw timeline points have been
+ * folded into chart-ready shape: each token category plus the derived `total`
+ * the tooltip and headline display.
+ */
 interface ChartPoint {
   ts: string
   input: number
@@ -66,6 +82,11 @@ interface ChartPoint {
   total: number
 }
 
+/**
+ * Hover card for the burn timeline. Lists each token series (skipping zero
+ * rows) and a per-bucket total plus cost, so the operator can read the exact
+ * split at the hovered bucket rather than eyeballing the stacked areas.
+ */
 function CustomTooltip({
   active,
   payload,

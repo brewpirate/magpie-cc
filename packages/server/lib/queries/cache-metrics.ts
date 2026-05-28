@@ -8,6 +8,11 @@ const RawCacheRowSchema = z.object({
   cache_create: z.number().nullable(),
 })
 
+/**
+ * Per-day variant of the raw cache aggregate — the same three token columns
+ * plus the local-date bucket they were grouped by, feeding the daily trend
+ * series rather than the single overall summary row.
+ */
 const RawDailyCacheRowSchema = RawCacheRowSchema.extend({
   date: z.string(),
 })
@@ -45,10 +50,20 @@ export interface CacheMetricsResult {
 
 type RawCacheRow = z.infer<typeof RawCacheRowSchema>
 
+/**
+ * Billable token denominator for a cache row: input + cache_read +
+ * cache_create. Each null column counts as zero so a partially-populated row
+ * still yields a usable denominator rather than NaN.
+ */
 function billableTokens(row: RawCacheRow): number {
   return (row.input ?? 0) + (row.cache_read ?? 0) + (row.cache_create ?? 0)
 }
 
+/**
+ * Cache hit rate = cache_read / billable. Pre-computed `billable` is passed in
+ * so the caller (which already needs it for the low-sample check) doesn't
+ * recompute it. Guards divide-by-zero to 0 rather than NaN.
+ */
 function hitRate(row: RawCacheRow, billable: number): number {
   if (billable === 0) return 0
   return (row.cache_read ?? 0) / billable
