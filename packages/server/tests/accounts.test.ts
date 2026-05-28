@@ -9,6 +9,7 @@ import { newMemoryDb } from "../db";
 import { createAccountCatalog } from "../lib/accounts/catalog";
 import { createAccountSwitchLog } from "../lib/accounts/switch-log";
 import { backfillAccountsFromJson, bootstrapActiveSwitch } from "../lib/accounts/backfill";
+import { captureActiveAccountUsage } from "../lib/accounts/usage";
 import { nowIso, UsageLimitsSchema } from "@helios/core";
 import type { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
@@ -575,5 +576,51 @@ describe("GET /usage-limits", () => {
     const second = await (await get("/usage-limits")).json() as { status: string };
     expect(second.status).toBe("rate_limited");
     expect(anthropicCallCount).toBe(1);
+  });
+
+  // Count snapshot rows for an account (raw query — tests may read directly).
+  function snapshotCount(accountId: string): number {
+    const row = db
+      .prepare("SELECT COUNT(*) AS n FROM account_usage_snapshots WHERE account_id = ?")
+      .get(accountId) as { n: number };
+    return row.n;
+  }
+
+  test("records a usage snapshot for the active account on a successful fetch", async () => {
+    seedAccounts({ snap1: { identifier: "s", username: "s@example.com", description: "", lastUsed: null } });
+    setActive("snap1");
+    stubAnthropicUsage({ payload: anthropicUsageFixture });
+
+    await get("/usage-limits");
+
+    expect(snapshotCount("snap1")).toBe(1);
+    const snap = db
+      .prepare("SELECT account_id, session_used_pct, plan FROM account_usage_snapshots WHERE account_id = 'snap1'")
+      .get() as { account_id: string; session_used_pct: number | null; plan: string | null };
+    expect(snap.session_used_pct).toBe(53);
+  });
+
+  test("does not snapshot on a cache hit (only on a real upstream fetch)", async () => {
+    seedAccounts({ snap1: { identifier: "s", username: "s@example.com", description: "", lastUsed: null } });
+    setActive("snap1");
+    stubAnthropicUsage({ payload: anthropicUsageFixture });
+
+    await get("/usage-limits"); // fetch → snapshot
+    await get("/usage-limits"); // cache hit → no snapshot
+
+    expect(anthropicCallCount).toBe(1);
+    expect(snapshotCount("snap1")).toBe(1);
+  });
+
+  test("captureActiveAccountUsage snapshots independently of the route, and no-ops without an active account", async () => {
+    // No active pointer → skip.
+    stubAnthropicUsage({ payload: anthropicUsageFixture });
+    expect(await captureActiveAccountUsage(db)).toBe(false);
+
+    // With an active account → fetch + snapshot.
+    seedAccounts({ snap2: { identifier: "s", username: "s@example.com", description: "", lastUsed: null } });
+    setActive("snap2");
+    expect(await captureActiveAccountUsage(db)).toBe(true);
+    expect(snapshotCount("snap2")).toBe(1);
   });
 });

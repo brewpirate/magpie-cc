@@ -19,6 +19,7 @@ import {
   backfillAccountsFromJson,
   bootstrapActiveSwitch,
 } from './lib/accounts/backfill'
+import { captureActiveAccountUsage } from './lib/accounts/usage'
 import { createDispatcher } from './lib/dispatcher'
 import {
   reconcilePendingTasks,
@@ -265,6 +266,28 @@ setInterval(async () => {
     syncRunning = false
   }
 }, config.syncIntervalMs)
+
+// Account usage-snapshot capture loop (issue #306, Phase 3). Every 5 minutes,
+// fetch the active account's usage and record a snapshot — independent of the
+// dashboard, so the time series accrues even when no tab is open. Goes through
+// the same cache/backoff as the route, so it adds at most one Anthropic call
+// per cache TTL. Guard prevents overlapping ticks; errors are swallowed.
+const USAGE_CAPTURE_INTERVAL_MS = 5 * 60 * 1000
+let usageCaptureRunning = false
+setInterval(async () => {
+  if (usageCaptureRunning) return
+  usageCaptureRunning = true
+  try {
+    await captureActiveAccountUsage(db)
+  } catch (error) {
+    serverLogger.warn(
+      { error: errorMessage(error) },
+      'usage capture loop error',
+    )
+  } finally {
+    usageCaptureRunning = false
+  }
+}, USAGE_CAPTURE_INTERVAL_MS)
 
 // Schedule materializer — runs every 60s. Errors (incl. zqlite's
 // TransactionRollbackError signalling DB indeterminate state) are logged but

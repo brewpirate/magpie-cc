@@ -441,6 +441,15 @@ export {
   CREATE_ACCOUNT_SWITCHES_DDL,
 } from './db/tables/account-switches'
 
+// account_usage_snapshots (db table) — per-account usage time series
+export type { AccountUsageSnapshotRow } from './db/tables/account-usage-snapshots'
+export {
+  ACCOUNT_USAGE_SNAPSHOTS_INDEX_DDL,
+  AccountUsageSnapshotRowInsertSchema,
+  AccountUsageSnapshotRowSchema,
+  CREATE_ACCOUNT_USAGE_SNAPSHOTS_DDL,
+} from './db/tables/account-usage-snapshots'
+
 // MCP
 export type { McpSchemaRow, McpStatRow } from './db/tables/mcp'
 export {
