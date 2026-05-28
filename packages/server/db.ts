@@ -15,6 +15,7 @@ import { sessionLifecycleCounts } from './migrations/009_session_lifecycle_count
 import { accountsCatalog } from './migrations/010_accounts_catalog'
 import { accountSwitches } from './migrations/011_account_switches'
 import { accountUsageSnapshots } from './migrations/012_account_usage_snapshots'
+import { accountsCredentialsColumn } from './migrations/013_accounts_credentials_column'
 
 /**
  * Default on-disk path for the SQLite database. Overridable via the
@@ -43,6 +44,7 @@ const migrations: Migration[] = [
   accountsCatalog,
   accountSwitches,
   accountUsageSnapshots,
+  accountsCredentialsColumn,
 ]
 
 let _db: Database | null = null
