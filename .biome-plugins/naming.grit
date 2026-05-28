@@ -44,9 +44,7 @@ language js(typescript, jsx)
 or {
   JsIdentifierBinding() as $name where {
     $name <: r"^[a-z]$",
-    not $name <: r"^(?:j|k|_|z|e)$",
-    // not $name <: r"^(?:i|j|k|_|z|e)$",
-
+    not $name <: r"^(?:i|j|k|_|z|e)$",
     register_diagnostic(span=$name, message="Single-character name — use a descriptive name. Exempt: loop counters i/j/k, underscore, Zod's z, and React event `e`. See naming-and-style.md.", severity="warn")
   },
   JsIdentifierBinding() as $name where {

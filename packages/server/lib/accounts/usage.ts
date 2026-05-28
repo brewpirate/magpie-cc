@@ -8,7 +8,7 @@ import {
 import { exists, readFile } from '@helios/core/fs'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { defineWrite, type SqliteAdapter } from 'zqlite'
+import { defineWrite, type SqliteAdapter, type WriteHandle } from 'zqlite'
 import { config } from '../../config'
 
 const logger = createLogger('accounts-usage')
@@ -294,21 +294,41 @@ async function fetchUsageFromAnthropic(
  * (issue #306, Phase 3). Best-effort: a snapshot write must never break the
  * usage response, so failures are logged and swallowed.
  */
-export function captureUsageSnapshot(
+const SnapshotInsertSchema = AccountUsageSnapshotRowSchema.omit({ id: true })
+
+// Compile the snapshot INSERT once per database (mirrors the other lib files'
+// compile-handles-once factories). A WeakMap keys by the adapter so tests with
+// many short-lived in-memory DBs don't leak prepared statements.
+const snapshotWriters = new WeakMap<
+  SqliteAdapter,
+  WriteHandle<typeof SnapshotInsertSchema>
+>()
+
+function getSnapshotWriter(
   db: SqliteAdapter,
-  accountId: string,
-  result: UsageLimits,
-): void {
+): WriteHandle<typeof SnapshotInsertSchema> {
+  const existing = snapshotWriters.get(db)
+  if (existing) return existing
+  const writer = defineWrite({
+    db,
+    params: SnapshotInsertSchema,
+    sql: `INSERT INTO account_usage_snapshots
+            (account_id, captured_at, plan, session_used_pct, session_resets_at, weekly_data, extra_usage, raw_response)
+          VALUES
+            ($account_id, $captured_at, $plan, $session_used_pct, $session_resets_at, $weekly_data, $extra_usage, $raw_response)`,
+  })
+  snapshotWriters.set(db, writer)
+  return writer
+}
+
+export function captureUsageSnapshot(opts: {
+  db: SqliteAdapter
+  accountId: string
+  result: UsageLimits
+}): void {
+  const { db, accountId, result } = opts
   try {
-    const insertSnapshot = defineWrite({
-      db,
-      params: AccountUsageSnapshotRowSchema.omit({ id: true }),
-      sql: `INSERT INTO account_usage_snapshots
-              (account_id, captured_at, plan, session_used_pct, session_resets_at, weekly_data, extra_usage, raw_response)
-            VALUES
-              ($account_id, $captured_at, $plan, $session_used_pct, $session_resets_at, $weekly_data, $extra_usage, $raw_response)`,
-    })
-    insertSnapshot.runInTransaction({
+    getSnapshotWriter(db).runInTransaction({
       account_id: accountId,
       captured_at: nowIso(),
       plan: result.plan,
@@ -389,7 +409,8 @@ export async function resolveUsageLimits(opts: {
     })
     // Snapshot only on a real successful fetch (not cache hits), and only when
     // we know which account it belongs to.
-    if (accountId) captureUsageSnapshot(db, accountId, outcome.result)
+    if (accountId)
+      captureUsageSnapshot({ db, accountId, result: outcome.result })
     return outcome.result
   }
 
