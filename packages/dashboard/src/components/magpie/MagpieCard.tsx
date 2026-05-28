@@ -183,21 +183,23 @@ export function MagpieCard({
       id={`card-${id}`}
       data-magpie-card-id={id}
       className={cn(
-        // `self-start` keeps the wrapper from stretching to fill the
-        // grid cell. When neighbours in the same row are expanded
-        // (tall), the cell allocates the row's full height, but the
-        // collapsed card aligns to the top of that space — the
-        // card's border ends at its header, instead of extending
-        // downward through the rest of the cell. Without
-        // `self-start`, `h-full` on the inner Card would re-stretch
-        // the visual.
-        'col-span-1 self-start',
+        // The wrapper takes the default `align-self: stretch` — it
+        // fills the grid cell's full row height. This is what gives
+        // a row of expanded cards their equal-height alignment.
+        // The visual shrink for collapsed cards is done by the
+        // inner Card dropping `h-full` (below): the wrapper still
+        // stretches but it has no border/bg, so the visible card
+        // (the bordered <Card/> primitive) sizes to its header
+        // content and the empty cell space beneath is invisible.
+        'col-span-1',
         COL_SPAN_CLASS[defaultColSpan],
         ROW_SPAN_CLASS[defaultRowSpan],
         // Min-height enforces the "1 row tall" baseline ONLY when
-        // expanded. Collapsing drops the constraint and the wrapper
-        // shrinks to fit the header — that's the user-visible
-        // collapse the layout was missing.
+        // expanded. Collapsing drops the constraint so a row of
+        // entirely-collapsed cards shrinks to header height. The
+        // `md:` scoping keeps mobile (single-column) layouts
+        // content-sized — operators on narrow screens shouldn't pay
+        // a forced 240px per card.
         !collapsed && EXPANDED_MIN_HEIGHT_CLASS[defaultRowSpan],
       )}
     >

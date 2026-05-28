@@ -255,13 +255,32 @@ describe('MagpieCard', () => {
     expect(wrapper?.className.includes('md:min-h-[496px]')).toBe(false)
   })
 
-  test('wrapper carries self-start so collapsed cards align to top of cell', () => {
+  test('expanded Card inner element carries h-full so it fills the row track', () => {
     const { container } = render(
-      <MagpieCard id="align" title="Title">
+      <MagpieCard id="filler" title="Title">
         <div>body</div>
       </MagpieCard>,
     )
-    const wrapper = container.querySelector('[data-magpie-card-id]')
-    expect(wrapper?.className.includes('self-start')).toBe(true)
+    // The visible Card primitive (the bordered box) is the child
+    // with the `rounded-card` class. It should be h-full when
+    // expanded so a row of cards with different content heights
+    // stays visually aligned.
+    const card = container.querySelector('.rounded-card')
+    expect(card?.className.includes('h-full')).toBe(true)
+  })
+
+  test('collapsed Card inner element drops h-full so the box sizes to its header', () => {
+    const { container } = render(
+      <MagpieCard
+        id="shrinker"
+        title="Title"
+        collapsed={true}
+        onCollapsedChange={(): void => {}}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const card = container.querySelector('.rounded-card')
+    expect(card?.className.includes('h-full')).toBe(false)
   })
 })
