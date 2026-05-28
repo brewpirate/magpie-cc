@@ -618,8 +618,8 @@ export function loadUsageHistory(opts: {
         name: string
         used_pct: number | null
       }>
-      for (const window of parsed) {
-        weekly[window.name] = window.used_pct
+      for (const weeklyWindow of parsed) {
+        weekly[weeklyWindow.name] = weeklyWindow.used_pct
       }
     } catch {
       // Malformed weekly_data on an older row — degrade to empty rather than

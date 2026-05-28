@@ -48,8 +48,10 @@
  * ```
  *
  * The fragment is closed over `$account_id` — every defineQuery site that
- * uses it MUST declare `account_id` on its params schema (see
- * `AccountFilterParamsSchema` below).
+ * uses it MUST declare `account_id: z.string().nullable()` on its own
+ * params schema (consumers extend their existing `DateRangeParamsSchema`
+ * or equivalent; there is no shared schema here on purpose because each
+ * caller already has its own composition root).
  */
 export function attributedAccountForTimestamp(timestampColumn: string): string {
   // The leading `($account_id IS NULL OR ...)` short-circuit avoids running

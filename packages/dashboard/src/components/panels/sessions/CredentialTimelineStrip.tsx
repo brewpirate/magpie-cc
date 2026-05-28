@@ -96,8 +96,12 @@ export function CredentialTimelineStrip({
 }: CredentialTimelineStripProps): React.ReactElement | null {
   // We need both ends to project the strip; either missing → render nothing.
   // (Bound `endIso` to "now" when the session is still live and missing
-  // last_event_ts so the strip still renders.)
-  const resolvedEndIso = endIso ?? new Date().toISOString()
+  // last_event_ts so the strip still renders.) The fallback is stabilised
+  // via `useMemo([])` so a re-render doesn't generate a fresh ISO string
+  // (which would bust `useAccountTimeline`'s query key and refetch on
+  // every paint). PR #333 review.
+  const liveFallbackIso = useMemo(() => new Date().toISOString(), [])
+  const resolvedEndIso = endIso ?? liveFallbackIso
   const timelineQuery = useAccountTimeline(
     startedAtIso !== null
       ? { from: startedAtIso, to: resolvedEndIso }
