@@ -1,5 +1,14 @@
 import type React from 'react'
-import { useMemo } from 'react'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { EmptyState } from '@/components/ui/Skeleton'
+import {
+  SESSION_CONVERSATION_LIMIT,
+  useSessionConversation,
+} from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
 import { shortenToolName } from '@/lib/format'
 
@@ -64,87 +73,102 @@ function aggregateTools(events: readonly SessionEvent[]): ToolRow[] {
     )
 }
 
-/** Props for the per-session tools card — aggregates tool-call counts + latency from the conversation events. */
-export interface ToolsCardProps {
+/**
+ * The conversation-events response shape useSessionConversation returns —
+ * narrowed to the fields the body sub-component needs. Used as the
+ * MagpieQueryCard render-prop's data type so the body stays
+ * data-shape-typed rather than `unknown`.
+ */
+interface ConversationEventsData {
   events: readonly SessionEvent[]
 }
 
-/**
- * Per-tool invocation histogram. Top {@link TOOLS_DISPLAY_LIMIT} tools by
- * count; longer tails scroll inside the card so a 30-tool session doesn't
- * push the rest of the page down. Bar widths are proportional to the
- * highest-count tool so the visual ranking matches the numeric one.
- */
-export function ToolsCard({ events }: ToolsCardProps): React.ReactElement {
-  const rows = useMemo(() => aggregateTools(events), [events])
+/** Body of the loaded card: ranked per-tool bars + overflow tail. */
+function ToolsCardBody({
+  data,
+}: {
+  data: ConversationEventsData
+}): React.ReactElement {
+  const rows = aggregateTools(data.events)
+  if (rows.length === 0) {
+    return <EmptyState message="No tools invoked." />
+  }
   const visible = rows.slice(0, TOOLS_DISPLAY_LIMIT)
   const overflow = rows.length - visible.length
   const maxCount = visible[0]?.count ?? 0
   const totalCalls = rows.reduce((sum, row) => sum + row.count, 0)
 
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
-      <CardKicker>Tools</CardKicker>
-      {rows.length === 0 ? (
-        <p className="mt-2 font-mono text-muted-foreground text-xs">
-          No tools invoked.
+    <>
+      <div className="font-mono text-muted-foreground text-xs">
+        {rows.length} tool{rows.length === 1 ? '' : 's'} ·{' '}
+        {totalCalls.toLocaleString()} call{totalCalls === 1 ? '' : 's'}
+      </div>
+      <ul className="mt-3 space-y-2.5 font-mono text-xs">
+        {visible.map((row) => {
+          const widthPct = Math.max(4, (row.count / maxCount) * 100)
+          return (
+            <li key={row.name} title={row.name}>
+              <div className="flex min-w-0 items-baseline gap-1.5">
+                <span className="min-w-0 flex-1 truncate text-foreground">
+                  {row.label}
+                </span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {row.count}
+                </span>
+              </div>
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary/70"
+                  style={{ width: `${widthPct}%` }}
+                  aria-hidden
+                />
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+      {overflow > 0 && (
+        <p className="mt-3 font-mono text-[11px] text-muted-foreground/70 italic">
+          +{overflow} more tool{overflow === 1 ? '' : 's'} (less frequent)
         </p>
-      ) : (
-        <>
-          <div className="mt-3 font-mono text-muted-foreground text-xs">
-            {rows.length} tool{rows.length === 1 ? '' : 's'} ·{' '}
-            {totalCalls.toLocaleString()} call
-            {totalCalls === 1 ? '' : 's'}
-          </div>
-
-          <ul className="mt-3 space-y-2.5 font-mono text-xs">
-            {visible.map((row) => {
-              const widthPct = Math.max(4, (row.count / maxCount) * 100)
-              return (
-                <li key={row.name} title={row.name}>
-                  <div className="flex min-w-0 items-baseline gap-1.5">
-                    <span className="min-w-0 flex-1 truncate text-foreground">
-                      {row.label}
-                    </span>
-                    <span className="shrink-0 text-muted-foreground tabular-nums">
-                      {row.count}
-                    </span>
-                  </div>
-                  <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className="h-full rounded-full bg-primary/70"
-                      style={{ width: `${widthPct}%` }}
-                      aria-hidden
-                    />
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-
-          {overflow > 0 && (
-            <p className="mt-3 font-mono text-[11px] text-muted-foreground/70 italic">
-              +{overflow} more tool{overflow === 1 ? '' : 's'} (less frequent)
-            </p>
-          )}
-        </>
       )}
-    </div>
+    </>
   )
 }
 
 /**
- * Small uppercase section label used as the card's heading kicker, kept local
- * so the tools card matches the typography of the other session cards.
+ * Per-session tools card: top {@link TOOLS_DISPLAY_LIMIT} tools by
+ * invocation count, with bars proportional to the busiest tool.
+ *
+ * Self-fetching — owns its `useSessionConversation` call so the
+ * panel can sit inside a {@link MagpieCardGrid} without the route
+ * having to thread `events` props down. The route's `useSessionConversation`
+ * call still exists for the page header / outer lifecycle; TanStack
+ * Query dedupes both calls into one network round-trip.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns chrome,
+ * {@link MagpieQueryCard} owns lifecycle.
  */
-function CardKicker({
-  children,
-}: {
-  children: React.ReactNode
-}): React.ReactElement {
+export function ToolsCard(
+  props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, sessionId, ...gridProps } = props
+  const query = useSessionConversation(sessionId, SESSION_CONVERSATION_LIMIT)
+
   return (
-    <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-      {children}
-    </span>
+    <MagpieCard
+      id={id}
+      title="Tools"
+      defaultColSpan={2}
+      defaultRowSpan={3}
+      {...gridProps}
+    >
+      <MagpieQueryCard query={query} errorLabel="tools">
+        {(loaded: ConversationEventsData): React.ReactElement => (
+          <ToolsCardBody data={loaded} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

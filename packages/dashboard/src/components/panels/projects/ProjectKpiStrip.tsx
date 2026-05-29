@@ -1,9 +1,13 @@
 import type React from 'react'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { cn } from '@/components/ui/utils'
 import { useProjectDetail } from '@/hooks/useQueries'
 import { fmtCost, fmtDuration, fmtTokens, relTime } from '@/lib/format'
+import type { ProjectDetail } from '@/lib/schemas'
 import { effectiveTokensTone, latencyTone } from '@/lib/tone'
 
 /**
@@ -46,70 +50,96 @@ function StatTile({
 }
 
 /**
- * Project overview card: a hero effective-token count with supporting
- * stat tiles (sessions, cost, errors, p95 tool latency). Replaces the old
- * flat five-tile strip with the headline pattern used across the dashboard.
+ * Headline effective-tokens block rendered in MagpieCard's actions
+ * slot. Tone-coded against the project's effective-token volume so
+ * the chrome carries the headline signal.
  */
-export function ProjectKpiStrip({
-  hash,
-  range,
+function EffectiveTokensActions({
+  effectiveTokens,
 }: {
-  hash: string
-  range: string
-}): React.ReactElement | null {
-  const { data, isLoading } = useProjectDetail(hash, range)
+  effectiveTokens: number
+}): React.ReactElement {
+  return (
+    <div className="text-right">
+      <p
+        className={cn(
+          'font-bold font-mono text-3xl tabular-nums leading-none',
+          effectiveTokensTone(effectiveTokens),
+        )}
+      >
+        {fmtTokens(effectiveTokens)}
+      </p>
+      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+        effective tokens
+      </p>
+    </div>
+  )
+}
 
-  if (isLoading) return <SkeletonCard />
-  if (!data) return null
-
+/** Body of the loaded card: 4-tile KPI strip. */
+function ProjectKpiBody({ data }: { data: ProjectDetail }): React.ReactElement {
   const hasCost = data.cost_usd > 0
+  return (
+    <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <StatTile label="Sessions" value={String(data.session_count)} />
+      <StatTile
+        label="Cost"
+        value={hasCost ? fmtCost(data.cost_usd) : '—'}
+        tone={hasCost ? 'text-foreground' : 'text-muted-foreground'}
+      />
+      <StatTile
+        label="Errors"
+        value={String(data.error_count)}
+        tone={errorCountTone(data.error_count)}
+      />
+      <StatTile
+        label="P95 Tool"
+        value={fmtDuration(data.p95_tool_ms)}
+        tone={latencyTone(data.p95_tool_ms)}
+      />
+    </div>
+  )
+}
+
+/**
+ * Projects-page overview card: hero effective-token count in chrome,
+ * supporting stat tiles (sessions, cost, errors, p95 tool latency) in
+ * body. Composes the Magpie card system: {@link MagpieCard} owns
+ * chrome, {@link MagpieQueryCard} owns lifecycle.
+ */
+export function ProjectKpiStrip(
+  props: {
+    id: string
+    hash: string
+    range: string
+  } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, hash, range, ...gridProps } = props
+  const query = useProjectDetail(hash, range)
+  const { data } = query
+
+  const subtitle = data
+    ? `${data.session_count} session${data.session_count === 1 ? '' : 's'} · last active ${relTime(data.last_active_at)}`
+    : undefined
+  const actions =
+    data !== undefined ? (
+      <EffectiveTokensActions effectiveTokens={data.effective_tokens} />
+    ) : null
 
   return (
-    <Card className="flex flex-col">
-      <CardHeader className="mb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <CardTitle>Project overview</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-              {data.session_count} session
-              {data.session_count === 1 ? '' : 's'} · last active{' '}
-              {relTime(data.last_active_at)}
-            </p>
-          </div>
-          <div className="text-right">
-            <p
-              className={cn(
-                'font-bold font-mono text-3xl tabular-nums leading-none',
-                effectiveTokensTone(data.effective_tokens),
-              )}
-            >
-              {fmtTokens(data.effective_tokens)}
-            </p>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-              effective tokens
-            </p>
-          </div>
-        </div>
-      </CardHeader>
-
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        <StatTile label="Sessions" value={String(data.session_count)} />
-        <StatTile
-          label="Cost"
-          value={hasCost ? fmtCost(data.cost_usd) : '—'}
-          tone={hasCost ? 'text-foreground' : 'text-muted-foreground'}
-        />
-        <StatTile
-          label="Errors"
-          value={String(data.error_count)}
-          tone={errorCountTone(data.error_count)}
-        />
-        <StatTile
-          label="P95 Tool"
-          value={fmtDuration(data.p95_tool_ms)}
-          tone={latencyTone(data.p95_tool_ms)}
-        />
-      </div>
-    </Card>
+    <MagpieCard
+      id={id}
+      title="Project overview"
+      subtitle={subtitle}
+      actions={actions}
+      defaultColSpan={4}
+      {...gridProps}
+    >
+      <MagpieQueryCard query={query} errorLabel="project overview">
+        {(loaded: ProjectDetail): React.ReactElement => (
+          <ProjectKpiBody data={loaded} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

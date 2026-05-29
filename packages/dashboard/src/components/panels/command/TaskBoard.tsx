@@ -2,8 +2,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Square, Trash2 } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import {
   Select,
@@ -532,65 +535,78 @@ function TaskComposerSheet({
 }
 
 /**
- * Kanban-style board showing tasks grouped by status lane.
- * Supports creating new tasks and viewing/acting on individual tasks.
+ * Tasks-page kanban-style board showing tasks grouped by status
+ * lane. Supports creating new tasks and viewing/acting on individual
+ * tasks. Lifecycle stays inline because the loaded body owns local
+ * `selected` + `composing` state plus the QueryClient invalidation
+ * pattern. Chrome (title + new-task trigger) sits in
+ * {@link MagpieCard}.
  */
-export function TaskBoard(): React.ReactElement {
+export function TaskBoard(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
   const { data, isLoading } = useTasks()
   const [selected, setSelected] = useState<string | null>(null)
   const [composing, setComposing] = useState(false)
   const qc = useQueryClient()
-
-  if (isLoading) return <SkeletonCard />
   const tasks = (data?.tasks ?? []) as Task[]
+
+  const newTaskAction = (
+    <button
+      type="button"
+      onClick={(): void => setComposing(true)}
+      className="font-mono text-primary text-xs transition-colors hover:text-primary/80"
+    >
+      + New Task
+    </button>
+  )
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle>Task Board</CardTitle>
-            <button
-              type="button"
-              onClick={(): void => setComposing(true)}
-              className="font-mono text-primary text-xs transition-colors hover:text-primary/80"
-            >
-              + New Task
-            </button>
+      <MagpieCard
+        id={id}
+        title="Task Board"
+        actions={newTaskAction}
+        defaultColSpan={4}
+        defaultRowSpan={2}
+        {...gridProps}
+      >
+        {isLoading && <SkeletonCard />}
+        {!isLoading && (
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+            {LANES.map(({ status, label }) => {
+              const lane = tasks.filter((task) => task.status === status)
+              return (
+                <div key={status}>
+                  <div className="mb-2 flex items-center gap-2">
+                    <span className="font-mono text-muted-foreground text-xs">
+                      {label}
+                    </span>
+                    {lane.length > 0 && (
+                      <Badge color="neutral">{lane.length}</Badge>
+                    )}
+                  </div>
+                  <div className="space-y-2">
+                    {lane.map((task) => (
+                      <TaskCard
+                        key={task.task_id}
+                        task={task}
+                        onClick={(): void => setSelected(task.task_id)}
+                      />
+                    ))}
+                    {lane.length === 0 && (
+                      <p className="py-2 text-center text-muted-foreground/50 text-xs">
+                        —
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
           </div>
-        </CardHeader>
-        <div className="mt-2 grid grid-cols-2 gap-3 lg:grid-cols-5">
-          {LANES.map(({ status, label }) => {
-            const lane = tasks.filter((task) => task.status === status)
-            return (
-              <div key={status}>
-                <div className="mb-2 flex items-center gap-2">
-                  <span className="font-mono text-muted-foreground text-xs">
-                    {label}
-                  </span>
-                  {lane.length > 0 && (
-                    <Badge color="neutral">{lane.length}</Badge>
-                  )}
-                </div>
-                <div className="space-y-2">
-                  {lane.map((task) => (
-                    <TaskCard
-                      key={task.task_id}
-                      task={task}
-                      onClick={(): void => setSelected(task.task_id)}
-                    />
-                  ))}
-                  {lane.length === 0 && (
-                    <p className="py-2 text-center text-muted-foreground/50 text-xs">
-                      —
-                    </p>
-                  )}
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </Card>
+        )}
+      </MagpieCard>
       {selected && (
         <TaskDetailDrawer
           taskId={selected}

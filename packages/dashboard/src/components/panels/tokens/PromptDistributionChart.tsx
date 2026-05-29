@@ -9,10 +9,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
-import { PanelError } from '@/components/ui/PanelError'
-import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useTokensPromptDistribution } from '@/hooks/useQueries'
 import type { TokensPromptDistributionResponse, TokensQuery } from '@/lib/api'
@@ -133,17 +136,31 @@ function CustomTooltip({
   )
 }
 
-/** Tokens-page panel histogramming prompt-size distribution. Surfaces "are most prompts small/large" without staring at the timeline. */
-export function PromptDistributionChart({
-  query,
-}: {
-  query: TokensQuery
-}): React.ReactElement | null {
-  const { data, isLoading, isError, error } = useTokensPromptDistribution(query)
-  if (isLoading) return <SkeletonCard />
-  if (isError) return <PanelError error={error} label="prompt distribution" />
-  if (!data) return null
+/** Headline p95-tokens block rendered in actions slot. */
+function PromptP95Actions({ p95 }: { p95: number | null }): React.ReactElement {
+  return (
+    <div className="text-right">
+      <p
+        className={cn(
+          'font-bold font-mono text-3xl tabular-nums leading-none',
+          promptSizeTone(p95),
+        )}
+      >
+        {p95 != null ? fmtTokens(p95) : '—'}
+      </p>
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+        p95 tokens
+      </p>
+    </div>
+  )
+}
 
+/** Body of the loaded card: percentile tiles, histogram chart, legend, share footer. */
+function PromptDistributionBody({
+  data,
+}: {
+  data: TokensPromptDistributionResponse
+}): React.ReactElement {
   const histogram = data.histogram
   const chartData: ChartBucket[] = histogram.map((row) => ({
     label: fmtBin(row.bucket_lo, row.bucket_hi),
@@ -170,35 +187,7 @@ export function PromptDistributionChart({
     totalCount > 0 ? (largeBucketCount / totalCount) * 100 : null
 
   return (
-    <Card className="flex flex-col">
-      <CardHeader className="mb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <CardTitle>Prompt size distribution</CardTitle>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              Per-prompt input_tokens · {data.n.toLocaleString()} sample
-              {data.n === 1 ? '' : 's'}
-              {data.low_sample && (
-                <span className="ml-1 text-status-amber">· low sample</span>
-              )}
-            </p>
-          </div>
-          <div className="text-right">
-            <p
-              className={cn(
-                'font-bold font-mono text-3xl tabular-nums leading-none',
-                promptSizeTone(data.p95 ?? null),
-              )}
-            >
-              {data.p95 != null ? fmtTokens(data.p95) : '—'}
-            </p>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              p95 tokens
-            </p>
-          </div>
-        </div>
-      </CardHeader>
-
+    <>
       <div className="mb-3 grid grid-cols-3 gap-2">
         <StatTile
           label="p50"
@@ -363,6 +352,45 @@ export function PromptDistributionChart({
           )}
         </>
       )}
-    </Card>
+    </>
+  )
+}
+
+/**
+ * Tokens-page panel histogramming prompt-size distribution. Surfaces
+ * "are most prompts small/large" without staring at the timeline.
+ * Composes the Magpie card system: {@link MagpieCard} owns chrome,
+ * {@link MagpieQueryCard} owns lifecycle.
+ */
+export function PromptDistributionChart(
+  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, query: tokensQuery, ...gridProps } = props
+  const query = useTokensPromptDistribution(tokensQuery)
+  const { data } = query
+
+  const sampleCount = data?.n ?? 0
+  const subtitle = data
+    ? `Per-prompt input_tokens · ${sampleCount.toLocaleString()} sample${sampleCount === 1 ? '' : 's'}${data.low_sample ? ' · low sample' : ''}`
+    : undefined
+  const actions =
+    data !== undefined ? <PromptP95Actions p95={data.p95 ?? null} /> : null
+
+  return (
+    <MagpieCard
+      id={id}
+      title="Prompt size distribution"
+      subtitle={subtitle}
+      actions={actions}
+      defaultColSpan={4}
+      defaultRowSpan={2}
+      {...gridProps}
+    >
+      <MagpieQueryCard query={query} errorLabel="prompt distribution">
+        {(loaded: TokensPromptDistributionResponse): React.ReactElement => (
+          <PromptDistributionBody data={loaded} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

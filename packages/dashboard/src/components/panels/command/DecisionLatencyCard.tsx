@@ -1,7 +1,12 @@
 import type React from 'react'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { EmptyState } from '@/components/ui/Skeleton'
 import { useDecisionLatency } from '@/hooks/useQueries'
+import type { DecisionLatencyResponse } from '@/lib/api'
 
 /**
  * Renders a latency in minutes as a compact human duration ('<1m', '12m',
@@ -17,38 +22,23 @@ function fmtMin(min: number | null): string {
   return minutes > 0 ? `${hours}h ${minutes}m` : `${hours}h`
 }
 
-/**
- * Shows p50/p95/max latency for human responses to decisions, with a histogram.
- * Requires at least 5 answered decisions to display meaningful data.
- */
-export function DecisionLatencyCard(): React.ReactElement {
-  const { data, isLoading } = useDecisionLatency('30d')
-  if (isLoading) return <SkeletonCard />
-  if (!data || data.low_sample)
+/** Body of the loaded card: p50/p95/max strip + per-bucket histogram. */
+function DecisionLatencyBody({
+  data,
+}: {
+  data: DecisionLatencyResponse
+}): React.ReactElement {
+  if (data.low_sample) {
     return (
-      <Card className="h-full">
-        <CardHeader>
-          <CardTitle>Decision Latency</CardTitle>
-        </CardHeader>
-        <EmptyState
-          message="Insufficient data"
-          detail="Need at least 5 answered decisions."
-        />
-      </Card>
+      <EmptyState
+        message="Insufficient data"
+        detail="Need at least 5 answered decisions."
+      />
     )
+  }
   const histMax = Math.max(...data.histogram.map((bucket) => bucket.count), 1)
   return (
-    <Card className="h-full">
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Decision Latency</CardTitle>
-          {data.pending_past_p95 > 0 && (
-            <span className="font-mono text-status-amber text-xs">
-              {data.pending_past_p95} past SLA
-            </span>
-          )}
-        </div>
-      </CardHeader>
+    <>
       <div className="mb-3 flex gap-6">
         <div>
           <span className="kicker">p50</span>
@@ -94,6 +84,45 @@ export function DecisionLatencyCard(): React.ReactElement {
             </div>
           ))}
       </div>
-    </Card>
+    </>
+  )
+}
+
+/**
+ * Tasks-page card: p50/p95/max latency for human responses to decisions,
+ * with a histogram. Requires at least 5 answered decisions to display
+ * meaningful data. Composes the Magpie card system: {@link MagpieCard}
+ * owns chrome, {@link MagpieQueryCard} owns lifecycle.
+ */
+export function DecisionLatencyCard(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
+  const query = useDecisionLatency('30d')
+  const { data } = query
+
+  // Past-SLA count sits in the chrome's actions slot so an operator
+  // sees the alarm signal at a glance without scrolling into the body.
+  const actions =
+    data && !data.low_sample && data.pending_past_p95 > 0 ? (
+      <span className="font-mono text-status-amber text-xs">
+        {data.pending_past_p95} past SLA
+      </span>
+    ) : null
+
+  return (
+    <MagpieCard
+      id={id}
+      title="Decision Latency"
+      actions={actions}
+      defaultColSpan={1}
+      {...gridProps}
+    >
+      <MagpieQueryCard query={query} errorLabel="decision latency">
+        {(loaded: DecisionLatencyResponse): React.ReactElement => (
+          <DecisionLatencyBody data={loaded} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

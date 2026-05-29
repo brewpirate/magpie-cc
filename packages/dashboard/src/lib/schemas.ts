@@ -23,6 +23,7 @@ export type { RangePreset }
 export type StandardRange = Exclude<RangePreset, 'all'>
 
 export type {
+  AgentFanoutResponse,
   AttentionIssue,
   CacheRegressionResponse,
   CacheResponse,
@@ -30,6 +31,8 @@ export type {
   CostByOutcomeResponse,
   DecisionLatencyResponse,
   EditMissesResponse,
+  ObsByProjectResponse,
+  ObsByProjectRow,
   Subagent,
   Tag,
   TokenUsageDay,
@@ -38,6 +41,7 @@ export type {
   ToolSequencesResponse,
 } from '@helios/core'
 export {
+  AgentFanoutResponseSchema,
   AttentionIssueSchema,
   CacheRegressionResponseSchema,
   CacheResponseSchema,
@@ -45,6 +49,8 @@ export {
   CostByOutcomeResponseSchema,
   DecisionLatencyResponseSchema,
   EditMissesResponseSchema,
+  ObsByProjectResponseSchema,
+  ObsByProjectRowSchema,
   SubagentSchema,
   TagSchema,
   TokenUsageDaySchema,
@@ -71,6 +77,8 @@ export {
   OutcomeDaySchema,
   type SessionDetailResponse,
   SessionDetailResponseSchema,
+  type SessionOutcomesResponse,
+  SessionOutcomesResponseSchema,
   type SessionsResponse,
   SessionsResponseSchema,
 } from '@helios/core'

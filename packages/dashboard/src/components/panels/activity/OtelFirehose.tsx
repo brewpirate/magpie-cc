@@ -1,6 +1,9 @@
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { EmptyState } from '@/components/ui/Skeleton'
 import type { OtelEvent } from '@/lib/api'
 import { projectFolder, shortId } from '@/lib/format'
@@ -17,11 +20,43 @@ const EVENT_COLORS: Record<string, string> = {
   rate_limited: 'text-status-amber',
 }
 
+/** How many recent events the firehose keeps in memory at once. */
+const FIREHOSE_BUFFER_SIZE = 100
+
 /**
- * Live-streaming OTEL event feed via Server-Sent Events from /api/firehose.
- * Shows the 100 most recent events with connection status indicator.
+ * Live-status indicator rendered in {@link MagpieCard}'s actions slot
+ * — animated dot + "live" / "connecting" label that mirrors the
+ * EventSource connection state. Lives in the chrome rather than the
+ * body so an operator can see the connection state at a glance.
  */
-export function OtelFirehose(): React.ReactElement {
+function ConnectionIndicator({
+  connected,
+}: {
+  connected: boolean
+}): React.ReactElement {
+  return (
+    <div
+      className={`flex items-center gap-1.5 font-mono text-xs ${connected ? 'text-status-green' : 'text-muted-foreground'}`}
+    >
+      <span
+        className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-status-green' : 'bg-muted-foreground'}`}
+      />
+      {connected ? 'live' : 'connecting'}
+    </div>
+  )
+}
+
+/**
+ * Activity-page panel streaming OTEL events live from `/api/firehose`
+ * over Server-Sent Events. Holds the {@link FIREHOSE_BUFFER_SIZE} most
+ * recent events in memory and colour-codes each by `event_name`.
+ * Lifecycle stays inline because the data source is an EventSource
+ * (not a TanStack Query), so {@link MagpieQueryCard} doesn't apply.
+ */
+export function OtelFirehose(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
   const [events, setEvents] = useState<OtelEvent[]>([])
   const [connected, setConnected] = useState(false)
   const esRef = useRef<EventSource | null>(null)
@@ -33,15 +68,15 @@ export function OtelFirehose(): React.ReactElement {
 
     es.onopen = (): void => setConnected(true)
     es.onerror = (): void => setConnected(false)
-    es.addEventListener('message', (e) => {
+    es.addEventListener('message', (messageEvent) => {
       try {
-        const event = JSON.parse(e.data) as OtelEvent
+        const event = JSON.parse(messageEvent.data) as OtelEvent
         setEvents((prev) => {
           if (prev.some((existing) => existing.id === event.id)) return prev
-          return [event, ...prev].slice(0, 100)
+          return [event, ...prev].slice(0, FIREHOSE_BUFFER_SIZE)
         })
       } catch {
-        /* ignore */
+        /* ignore — malformed event line; SSE keeps streaming. */
       }
     })
 
@@ -49,20 +84,14 @@ export function OtelFirehose(): React.ReactElement {
   }, [])
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>OTEL Firehose</CardTitle>
-          <div
-            className={`flex items-center gap-1.5 font-mono text-xs ${connected ? 'text-status-green' : 'text-muted-foreground'}`}
-          >
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${connected ? 'animate-pulse bg-status-green' : 'bg-muted-foreground'}`}
-            />
-            {connected ? 'live' : 'connecting'}
-          </div>
-        </div>
-      </CardHeader>
+    <MagpieCard
+      id={id}
+      title="OTEL Firehose"
+      actions={<ConnectionIndicator connected={connected} />}
+      defaultColSpan={4}
+      defaultRowSpan={2}
+      {...gridProps}
+    >
       {events.length === 0 ? (
         <EmptyState
           message="Waiting for events"
@@ -110,6 +139,6 @@ export function OtelFirehose(): React.ReactElement {
           ))}
         </div>
       )}
-    </Card>
+    </MagpieCard>
   )
 }

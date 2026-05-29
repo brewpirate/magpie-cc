@@ -1,6 +1,10 @@
 import type React from 'react'
-import { Card } from '@/components/ui/Card'
-import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { EmptyState } from '@/components/ui/Skeleton'
 import {
   Table,
   TableBody,
@@ -11,7 +15,16 @@ import {
 } from '@/components/ui/Table'
 import { useCompactionCliff, usePressure } from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
-import type { StandardRange, ApiErrorRow } from '@/lib/schemas'
+import type { PressureData } from '@helios/core'
+import type { ApiErrorRow, StandardRange } from '@/lib/schemas'
+
+/**
+ * Local alias for `PressureData` (the core schema name); the panel
+ * reads as `PressureResponse` for consistency with the other
+ * migrated cards that all use `XResponse` for the lifecycle-
+ * wrapper's data shape.
+ */
+type PressureResponse = PressureData
 
 /** Local alias for the shared {@link StandardRange} preset union; lets this panel refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
 type Range = StandardRange
@@ -82,14 +95,16 @@ function statusTone(status: string | null): string {
   }
   if (code >= 500)
     return 'border-status-red/40 bg-status-red/10 text-status-red'
-  if (code === 429)
-    return 'border-status-amber/40 bg-status-amber/10 text-status-amber'
-  if (code >= 400)
+  if (code === 429 || (code >= 400 && code < 500))
     return 'border-status-amber/40 bg-status-amber/10 text-status-amber'
   return 'border-border bg-muted/40 text-muted-foreground'
 }
 
-/** Renders one API-error event in the pressure panel's error feed: timestamp, cleaned message, model/tool/session context, and an HTTP-status badge toned by {@link statusTone}, so an operator can scan recent failures and tell rate-limits from server errors at a glance. */
+/**
+ * One row in the recent-api-errors feed. Renders the relative time,
+ * absolute clock, error label, model/session metadata, and a colored
+ * status-code badge.
+ */
 function ApiErrorRowView({
   row,
   zebra,
@@ -215,17 +230,24 @@ function StatTile({
 }
 
 /**
- * Shows retry exhaustion counts, compaction events, recent API errors,
- * and sessions that hit the compaction cliff multiple times.
+ * Body of the loaded card: KPI row (3 stat tiles) + optional detail
+ * sections (recent API errors, multi-compaction sessions) + empty
+ * state when nothing's burning. The compaction-cliff query is a
+ * non-blocking secondary hook called inside the body — its absence
+ * shouldn't gate the stat tiles.
  */
-export function PressurePanel({ range }: { range: Range }): React.ReactElement {
-  const { data: pressure, isLoading } = usePressure()
+function PressureBody({
+  data,
+  range,
+}: {
+  data: PressureResponse
+  range: Range
+}): React.ReactElement {
   const { data: cliffData } = useCompactionCliff(range)
-  if (isLoading) return <SkeletonCard />
   const cliffSessions = cliffData?.sessions ?? []
-  const retryCount = pressure?.retry_exhaustion_count ?? 0
-  const compactionCount = pressure?.compaction_count ?? 0
-  const errors = pressure?.recent_api_errors ?? []
+  const retryCount = data.retry_exhaustion_count ?? 0
+  const compactionCount = data.compaction_count ?? 0
+  const errors = data.recent_api_errors ?? []
   const errorCount = errors.length
 
   const retryTone: Tone = retryCount > 0 ? 'warn' : 'neutral'
@@ -235,13 +257,22 @@ export function PressurePanel({ range }: { range: Range }): React.ReactElement {
   const hasCliff = cliffSessions.length > 0
   const hasDetail = hasErrors || hasCliff
 
+  if (!hasDetail && retryCount === 0 && compactionCount === 0) {
+    return (
+      <EmptyState
+        message="No pressure detected"
+        detail="No retries exhausted, no compactions, no recent API errors."
+      />
+    )
+  }
+
   return (
-    <Card className="p-4">
+    <>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
         <StatTile
           label="Retry exhaustion"
           value={retryCount}
-          hint={`≥${pressure?.retry_threshold ?? 10} attempts`}
+          hint={`≥${data.retry_threshold ?? 10} attempts`}
           tone={retryTone}
         />
         <StatTile label="Compactions" value={compactionCount} />
@@ -268,11 +299,11 @@ export function PressurePanel({ range }: { range: Range }): React.ReactElement {
                 </p>
               </div>
               <div className="max-h-72 overflow-auto pr-1">
-                {errors.map((e, index) => (
+                {errors.map((apiError, errorIndex) => (
                   <ApiErrorRowView
-                    key={`${e.timestamp}-${e.event_name}-${e.session_id ?? ''}`}
-                    row={e}
-                    zebra={index % 2 === 1}
+                    key={`${apiError.timestamp}-${apiError.event_name}-${apiError.session_id ?? ''}`}
+                    row={apiError}
+                    zebra={errorIndex % 2 === 1}
                   />
                 ))}
               </div>
@@ -320,15 +351,38 @@ export function PressurePanel({ range }: { range: Range }): React.ReactElement {
           )}
         </div>
       )}
+    </>
+  )
+}
 
-      {!hasDetail && retryCount === 0 && compactionCount === 0 && (
-        <div className="mt-4">
-          <EmptyState
-            message="No pressure detected"
-            detail="No retries exhausted, no compactions, no recent API errors."
-          />
-        </div>
-      )}
-    </Card>
+/**
+ * Shows retry exhaustion counts, compaction events, recent API
+ * errors, and sessions that hit the compaction cliff multiple times.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns chrome
+ * (title only — the 3-stat KPI row would be too wide for the actions
+ * slot so it stays in the body), {@link MagpieQueryCard} owns
+ * lifecycle.
+ */
+export function PressurePanel(
+  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, range, ...gridProps } = props
+  const query = usePressure()
+
+  return (
+    <MagpieCard
+      id={id}
+      title="System Pressure"
+      defaultColSpan={4}
+      defaultRowSpan={2}
+      {...gridProps}
+    >
+      <MagpieQueryCard query={query} errorLabel="system pressure">
+        {(loaded: PressureResponse): React.ReactElement => (
+          <PressureBody data={loaded} range={range} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

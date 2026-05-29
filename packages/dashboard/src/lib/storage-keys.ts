@@ -18,12 +18,6 @@ export const lastProjectHash = createStorageKey({
   schema: z.string(),
 })
 
-/** Whether the Project Memory card is expanded on `/projects/$hash`. */
-export const projectMemoryOpen = createStorageKey({
-  key: 'cc:project:memory-open',
-  schema: z.boolean(),
-})
-
 /** Last selected time range, shared across `/`, `/projects`, `/tokens`, etc. */
 export const lastRange = createStorageKey({
   key: 'cc:range:last-selected',

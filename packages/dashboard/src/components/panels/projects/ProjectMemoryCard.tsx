@@ -4,9 +4,12 @@ import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { Badge } from '@/components/ui/Badge'
 import { Button } from '@/components/ui/Button'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Input } from '@/components/ui/Input'
 import { Modal } from '@/components/ui/Modal'
 import {
@@ -58,15 +61,23 @@ const EMPTY_EDITOR: EditorState = {
 }
 
 /**
- * Full CRUD panel for per-project Claude memory files. Active memories are
- * surfaced to Claude at session start; disabled memories are moved to
- * ~/.claude/memory-backup/<encoded-cwd>/ and hidden from Claude until re-enabled.
+ * Full CRUD panel for per-project Claude memory files on
+ * `/projects/$hash`. Active memories are surfaced to Claude at session
+ * start; disabled memories are moved to
+ * ~/.claude/memory-backup/<encoded-cwd>/ and hidden from Claude until
+ * re-enabled.
+ *
+ * Lifecycle stays inline because the body owns several mutations
+ * (save/delete/disable/enable/auditFix) and local editor state
+ * (sheet open, editor draft, view modal) that MagpieQueryCard's
+ * render-prop can't expose. Chrome (title + "new memory" trigger)
+ * sits in {@link MagpieCard}; the route owns the collapsed-default
+ * via Magpie's manifest (large body, deferred by default).
  */
-export function ProjectMemoryCard({
-  hash,
-}: {
-  hash: string
-}): React.ReactElement {
+export function ProjectMemoryCard(
+  props: { id: string; hash: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, hash, ...gridProps } = props
   const queryClient = useQueryClient()
   const { data, isLoading } = useProjectMemory(hash)
   const { data: audit } = useProjectMemoryAudit(hash)
@@ -181,25 +192,32 @@ export function ProjectMemoryCard({
     }
   }
 
-  if (isLoading) return <SkeletonCard />
-
   const items = data?.items ?? []
   const activeItems = items.filter((memoryItem) => memoryItem.enabled)
   const backupItems = items.filter((memoryItem) => !memoryItem.enabled)
   const isOutOfSync = audit !== undefined && !audit.ok
 
+  // "New memory" trigger sits in chrome's actions slot so the
+  // primary action is reachable without scrolling into the body.
+  const newMemoryAction = (
+    <Button variant="ghost" size="sm" onClick={openNew}>
+      <Plus size={14} className="mr-1" />
+      New memory
+    </Button>
+  )
+
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Memory</CardTitle>
-          <Button variant="ghost" size="sm" onClick={openNew}>
-            <Plus size={14} className="mr-1" />
-            New memory
-          </Button>
-        </CardHeader>
-
-        {isOutOfSync && (
+      <MagpieCard
+        id={id}
+        title="Memory"
+        actions={newMemoryAction}
+        defaultColSpan={4}
+        defaultRowSpan={4}
+        {...gridProps}
+      >
+        {isLoading && <SkeletonCard />}
+        {!isLoading && isOutOfSync && (
           <div className="mx-4 mb-3 flex items-center justify-between rounded border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs">
             <span className="flex items-center gap-1.5 text-amber-400">
               <AlertTriangle size={13} />
@@ -223,11 +241,12 @@ export function ProjectMemoryCard({
           </div>
         )}
 
-        {items.length === 0 ? (
+        {!isLoading && items.length === 0 && (
           <p className="py-6 text-center text-muted-foreground text-xs">
             No memory entries — Claude will start fresh in each session
           </p>
-        ) : (
+        )}
+        {!isLoading && items.length > 0 && (
           <div className="space-y-1 pb-2">
             {activeItems.map((memoryItem) => (
               <MemoryRow
@@ -284,7 +303,7 @@ export function ProjectMemoryCard({
             )}
           </div>
         )}
-      </Card>
+      </MagpieCard>
 
       <Modal
         open={viewDetail !== null}

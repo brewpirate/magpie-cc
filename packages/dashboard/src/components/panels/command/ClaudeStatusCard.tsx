@@ -1,9 +1,11 @@
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import type React from 'react'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { PanelError } from '@/components/ui/PanelError'
-import { SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useClaudeStatus } from '@/hooks/useQueries'
 import type { ClaudeStatus } from '@/lib/api'
@@ -18,21 +20,6 @@ const INDICATOR_BADGE_COLOR: Record<
   minor: 'amber',
   major: 'red',
   critical: 'red',
-}
-
-/** Border/background tint per overall-status indicator, so the whole status card subtly washes green/amber/red to reflect Claude's current health; looked up via {@link indicatorCardClass} for unknown-value safety. */
-const INDICATOR_CARD_CLASS: Record<string, string> = {
-  none: 'border-status-green/30 bg-status-green/5',
-  minor: 'border-status-amber/40 bg-status-amber/5',
-  major: 'border-status-red/40 bg-status-red/5',
-  critical: 'border-status-red/50 bg-status-red/10',
-}
-
-/** Safe lookup into {@link INDICATOR_CARD_CLASS} that falls back to no tint for any overall-status indicator we haven't mapped, so the card still renders cleanly if the status page adds a new indicator value. */
-function indicatorCardClass(indicator: string): string {
-  return (
-    INDICATOR_CARD_CLASS[indicator as keyof typeof INDICATOR_CARD_CLASS] ?? ''
-  )
 }
 
 /** Dot-color token per individual-component status from Claude's status page, so each listed component shows a colored dot matching its health; looked up via {@link componentStatusDot} for unknown-value safety. */
@@ -112,61 +99,50 @@ function StatusComponentList({
 }
 
 /**
- * Command-page card surfacing the public claude.ai status feed
- * (operational / degraded / incident). Refetches periodically so the
- * dashboard reflects upstream incidents without manual reload.
+ * Refresh button rendered in {@link MagpieCard}'s actions slot.
+ * Spinning icon while a refetch is in flight. Lives at the right of
+ * the header next to the floating chrome cluster.
  */
-export function ClaudeStatusCard(): React.ReactElement {
-  const { data, isLoading, error, isFetching, refetch, dataUpdatedAt } =
-    useClaudeStatus()
-
-  if (isLoading) return <SkeletonCard />
-
+function RefreshActions({
+  isFetching,
+  onRefresh,
+}: {
+  isFetching: boolean
+  onRefresh: () => void
+}): React.ReactElement {
   return (
-    <Card
-      className={cn(
-        'flex h-full flex-col',
-        data && indicatorCardClass(data.status.indicator),
-      )}
+    <button
+      type="button"
+      onClick={onRefresh}
+      disabled={isFetching}
+      className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+      aria-label="Refresh Claude status"
     >
-      <CardHeader>
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0">
-            <CardTitle>Claude Status</CardTitle>
-            {data && (
-              <div className="mt-1">
-                <Badge color={indicatorBadgeColor(data.status.indicator)}>
-                  {data.status.description}
-                </Badge>
-              </div>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={(): void => {
-              refetch().catch(() => {})
-            }}
-            disabled={isFetching}
-            className="mt-0.5 shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
-            aria-label="Refresh Claude status"
-          >
-            <RefreshCw size={13} className={cn(isFetching && 'animate-spin')} />
-          </button>
-        </div>
-      </CardHeader>
+      <RefreshCw size={13} className={cn(isFetching && 'animate-spin')} />
+    </button>
+  )
+}
 
-      {error !== null && (
-        <div className="px-4 pb-4">
-          <PanelError error={error} label="Status unavailable" />
-        </div>
-      )}
-      {data && (
-        <div className="flex flex-col gap-3 px-4 pb-4">
-          <StatusComponentList components={data.components} />
-        </div>
-      )}
-
-      <div className="mt-auto flex items-center justify-between border-border border-t px-4 py-2">
+/**
+ * Body of the loaded card: status badge + per-component breakdown +
+ * footer (last-checked time + link to status.claude.com).
+ */
+function ClaudeStatusBody({
+  data,
+  dataUpdatedAt,
+}: {
+  data: ClaudeStatus
+  dataUpdatedAt: number
+}): React.ReactElement {
+  return (
+    <>
+      <div className="mb-3">
+        <Badge color={indicatorBadgeColor(data.status.indicator)}>
+          {data.status.description}
+        </Badge>
+      </div>
+      <StatusComponentList components={data.components} />
+      <div className="mt-auto flex items-center justify-between border-border border-t pt-2">
         <p className="text-muted-foreground text-xs">
           Checked {formatLastChecked(dataUpdatedAt)}
         </p>
@@ -181,6 +157,47 @@ export function ClaudeStatusCard(): React.ReactElement {
           <ExternalLink size={10} />
         </a>
       </div>
-    </Card>
+    </>
+  )
+}
+
+/**
+ * Command-page card surfacing the public claude.ai status feed
+ * (operational / degraded / incident). Refetches periodically so
+ * the dashboard reflects upstream incidents without manual reload.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns chrome
+ * (title + refresh actions), {@link MagpieQueryCard} owns lifecycle.
+ * The previous full-card status tint (green/amber/red wash) is
+ * dropped — the in-body status Badge carries the same signal
+ * without competing with the floating chrome backdrop.
+ */
+export function ClaudeStatusCard(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
+  const query = useClaudeStatus()
+  const { isFetching, refetch, dataUpdatedAt } = query
+
+  return (
+    <MagpieCard
+      id={id}
+      title="Claude Status"
+      actions={
+        <RefreshActions
+          isFetching={isFetching}
+          onRefresh={(): void => {
+            refetch().catch(() => {})
+          }}
+        />
+      }
+      {...gridProps}
+    >
+      <MagpieQueryCard query={query} errorLabel="claude status">
+        {(loaded: ClaudeStatus): React.ReactElement => (
+          <ClaudeStatusBody data={loaded} dataUpdatedAt={dataUpdatedAt} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

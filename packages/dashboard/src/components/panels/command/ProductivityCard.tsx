@@ -1,54 +1,80 @@
 import type React from 'react'
 import { Line, LineChart, ResponsiveContainer } from 'recharts'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { EmptyState } from '@/components/ui/Skeleton'
 import { useProductivity } from '@/hooks/useQueries'
-import type { StandardRange, ProductivityDailyRow } from '@/lib/schemas'
+import type {
+  ProductivityDailyRow,
+  ProductivityResponse,
+  StandardRange,
+} from '@/lib/schemas'
 
 /** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
 type Range = StandardRange
 
-/** The exact OTEL metric names this card visualises; constraining to this union keeps the label/tone/stroke lookup tables exhaustive and tied to the real emitted metrics. */
+/**
+ * The exact OTEL metric names this card visualises; constraining to
+ * this union keeps the label/tone/stroke lookup tables exhaustive and
+ * tied to the real emitted metrics.
+ */
 type MetricKey =
   | 'claude_code.commit.count'
   | 'claude_code.pull_request.count'
   | 'claude_code.lines_of_code.count'
 
-/** Short human label shown above each metric's sparkline, translating the verbose OTEL metric name into a word an operator reads at a glance. */
+/**
+ * Short human label shown above each metric's sparkline, translating
+ * the verbose OTEL metric name into a word an operator reads at a
+ * glance.
+ */
 const METRIC_LABEL: Record<MetricKey, string> = {
   'claude_code.commit.count': 'Commits',
   'claude_code.pull_request.count': 'PRs',
   'claude_code.lines_of_code.count': 'Lines',
 }
 
-/** Headline-number text color per metric; paired with {@link SPARKLINE_STROKE} so each metric has one consistent color identity in the card. */
+/**
+ * Headline-number text color per metric; paired with
+ * {@link SPARKLINE_STROKE} so each metric has one consistent color
+ * identity in the card.
+ */
 const METRIC_TONE: Record<MetricKey, string> = {
   'claude_code.commit.count': 'text-status-green',
   'claude_code.pull_request.count': 'text-primary',
   'claude_code.lines_of_code.count': 'text-foreground',
 }
 
-/** Sparkline line color per metric, kept in sync with {@link METRIC_TONE} so a metric's trend line reads as the same color as its headline number. */
-// CSS custom-property stroke color per metric, so each metric's sparkline
-// matches its headline label tone.
+/**
+ * CSS custom-property stroke color per metric, kept in sync with
+ * {@link METRIC_TONE} so each metric's sparkline reads as the same
+ * color as its headline number.
+ */
 const SPARKLINE_STROKE: Record<MetricKey, string> = {
   'claude_code.commit.count': 'var(--color-status-green)',
   'claude_code.pull_request.count': 'var(--primary)',
   'claude_code.lines_of_code.count': 'var(--muted-foreground)',
 }
 
-/** Fixes the vertical order the three metrics render in, so the card's layout doesn't reshuffle based on whatever order the server happens to return rows. */
-// Fixed top-to-bottom display order for the metrics in the card, so the layout
-// stays stable regardless of the order rows arrive from the server.
+/**
+ * Fixed top-to-bottom display order for the metrics in the card, so
+ * the layout stays stable regardless of the order rows arrive from
+ * the server.
+ */
 const METRIC_ORDER: MetricKey[] = [
   'claude_code.commit.count',
   'claude_code.pull_request.count',
   'claude_code.lines_of_code.count',
 ]
 
-/** Span in days of each preset window; each metric densifies its sparkline to this many points so the line always fills the selected window even when the server returns sparse days. */
-// Number of days each preset range spans, used to size each metric's sparkline
-// so the series always covers the full selected window.
+/**
+ * Span in days of each preset window; each metric densifies its
+ * sparkline to this many points so the line always fills the selected
+ * window even when the server returns sparse days.
+ */
 const RANGE_DAYS: Record<Range, number> = {
   today: 1,
   '24h': 1,
@@ -56,17 +82,21 @@ const RANGE_DAYS: Record<Range, number> = {
   '30d': 30,
 }
 
-/** Keeps the card's headline numbers from overflowing by collapsing five-figure-plus counts to a "k" form, while leaving smaller values fully spelled out so they stay precise. */
-// Abbreviates large counts to a `k` suffix so headline metric values stay
-// compact in the card; smaller values keep full thousands separators.
+/**
+ * Abbreviates large counts to a `k` suffix so headline metric values
+ * stay compact in the card; smaller values keep full thousands
+ * separators.
+ */
 function formatNumber(value: number): string {
   if (value >= 10_000) return `${(value / 1000).toFixed(1)}k`
   return value.toLocaleString()
 }
 
-/** Builds the day-bucket key used to align this card's densified series with the server's buckets; done in local time on purpose so a late-evening data point lands on the right calendar day rather than slipping a day via UTC. */
-// Formats a date as a local-time `YYYY-MM-DD` key so the densified series
-// aligns with the server's day buckets without UTC offset drift from `toISOString`.
+/**
+ * Formats a date as a local-time `YYYY-MM-DD` key so the densified
+ * series aligns with the server's day buckets without UTC offset
+ * drift from `toISOString`.
+ */
 function isoDay(date: Date): string {
   const year = date.getFullYear()
   const month = String(date.getMonth() + 1).padStart(2, '0')
@@ -75,44 +105,67 @@ function isoDay(date: Date): string {
 }
 
 /**
- * Builds a continuous per-day series for one metric, filling days with no data
- * as zero so each sparkline spans the full selected range and trends stay
- * comparable across metrics rather than collapsing on sparse days.
+ * Builds a continuous per-day series for one metric, filling days
+ * with no data as zero so each sparkline spans the full selected
+ * range and trends stay comparable across metrics rather than
+ * collapsing on sparse days.
  */
 function densifySeries(
   rows: ProductivityDailyRow[],
   metric: MetricKey,
   days: number,
 ): Array<{ date: string; value: number }> {
-  const byDate = new Map<string, number>()
-  for (const row of rows) {
-    if (row.metric_name === metric) byDate.set(row.date, row.total)
+  const valueByDate = new Map<string, number>()
+  for (const dailyRow of rows) {
+    if (dailyRow.metric_name === metric)
+      valueByDate.set(dailyRow.date, dailyRow.total)
   }
   const series: Array<{ date: string; value: number }> = []
   const now = new Date()
-  for (let offset = days - 1; offset >= 0; offset--) {
+  for (let dayOffset = days - 1; dayOffset >= 0; dayOffset--) {
     const date = new Date(now)
-    date.setDate(now.getDate() - offset)
+    date.setDate(now.getDate() - dayOffset)
     const key = isoDay(date)
-    series.push({ date: key, value: byDate.get(key) ?? 0 })
+    series.push({ date: key, value: valueByDate.get(key) ?? 0 })
   }
   return series
 }
 
 /**
- * Command-page card showing tokens-per-hour productivity over the
- * range, bucketed by day. Useful for spotting trend changes (skipped
- * day, anomalously high day) without scanning the full timeline.
+ * Headline `lines of code` block rendered in {@link MagpieCard}'s
+ * actions slot. Sits at the right of the card header so the
+ * operator's eye lands on the volume first; the smaller "lines of
+ * code" label underneath disambiguates what the number measures.
  */
-export function ProductivityCard({
+function LinesActions({ lines }: { lines: number }): React.ReactElement {
+  return (
+    <div className="text-right">
+      <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
+        {formatNumber(lines)}
+      </p>
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+        lines of code
+      </p>
+    </div>
+  )
+}
+
+/**
+ * Body of the loaded card: three per-metric sparkline rows + optional
+ * "avg lines / commit" footer. Extracted so the
+ * {@link MagpieQueryCard} render-prop has a clean call site and the
+ * body's `response` data is non-null by the contract of the lifecycle
+ * wrapper.
+ */
+function ProductivityBody({
+  response,
   range,
 }: {
+  response: ProductivityResponse
   range: Range
 }): React.ReactElement {
-  const { data: response, isLoading } = useProductivity(range)
-  if (isLoading) return <SkeletonCard />
-  const totals = response?.totals ?? {}
-  const rows = response?.daily ?? []
+  const totals = response.totals ?? {}
+  const rows = response.daily ?? []
   const commits = totals['claude_code.commit.count'] ?? 0
   const pullRequests = totals['claude_code.pull_request.count'] ?? 0
   const lines = totals['claude_code.lines_of_code.count'] ?? 0
@@ -120,38 +173,15 @@ export function ProductivityCard({
   const allZero = commits === 0 && pullRequests === 0 && lines === 0
   if (allZero) {
     return (
-      <Card className="flex h-full flex-col">
-        <CardHeader className="mb-3">
-          <CardTitle>Productivity</CardTitle>
-        </CardHeader>
-        <EmptyState
-          message="No productivity data"
-          detail="Enable OTEL to track commits and PRs."
-        />
-      </Card>
+      <EmptyState
+        message="No productivity data"
+        detail="Enable OTEL to track commits and PRs."
+      />
     )
   }
   const days = RANGE_DAYS[range]
   return (
-    <Card className="flex h-full flex-col">
-      <CardHeader className="mb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <CardTitle>Productivity</CardTitle>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              {commits} commits · {pullRequests} PRs
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
-              {formatNumber(lines)}
-            </p>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              lines of code
-            </p>
-          </div>
-        </div>
-      </CardHeader>
+    <>
       <div className="space-y-3">
         {METRIC_ORDER.map((metric) => {
           const value = totals[metric] ?? 0
@@ -207,6 +237,62 @@ export function ProductivityCard({
           </div>
         </div>
       )}
-    </Card>
+    </>
+  )
+}
+
+/**
+ * Command-page card showing commits, PRs, and lines-of-code volume
+ * over the range, with sparklines per metric. Useful for spotting
+ * trend changes (skipped day, anomalously high day) without scanning
+ * the full timeline.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns the
+ * chrome (title + data-derived subtitle/actions + grid span), and
+ * {@link MagpieQueryCard} owns the lifecycle. The headline lines-of-
+ * code block + commits/PRs subtitle render only when totals are
+ * non-zero; otherwise the body's EmptyState carries the message.
+ */
+export function ProductivityCard(
+  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  // Destructure in the body (per options-objects.md). The `id` flows
+  // through as a required prop because MagpieCardGrid identifies
+  // children by `child.props.id`.
+  const { id, range, ...gridProps } = props
+  const query = useProductivity(range)
+  const { data: response } = query
+
+  // Pre-compute the chrome figures so the subtitle and actions slot
+  // share the same source of truth. `null` when the data is empty
+  // (covers both undefined-data and all-zero cases) — the body's
+  // EmptyState then carries the explanation without competing
+  // chrome.
+  const totals = response?.totals ?? {}
+  const commits = totals['claude_code.commit.count'] ?? 0
+  const pullRequests = totals['claude_code.pull_request.count'] ?? 0
+  const lines = totals['claude_code.lines_of_code.count'] ?? 0
+  const hasMeaningfulData =
+    response !== undefined && (commits > 0 || pullRequests > 0 || lines > 0)
+
+  const subtitle = hasMeaningfulData
+    ? `${commits} commits · ${pullRequests} PRs`
+    : undefined
+  const actions = hasMeaningfulData ? <LinesActions lines={lines} /> : null
+
+  return (
+    <MagpieCard
+      id={id}
+      title="Productivity"
+      subtitle={subtitle}
+      actions={actions}
+      {...gridProps}
+    >
+      <MagpieQueryCard query={query} errorLabel="productivity">
+        {(loaded: ProductivityResponse): React.ReactElement => (
+          <ProductivityBody response={loaded} range={range} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

@@ -1,9 +1,12 @@
 import { ChevronRight } from 'lucide-react'
-import type { RangePreset } from '@/lib/schemas'
 import type React from 'react'
 import { useState } from 'react'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import {
   Table,
@@ -16,6 +19,7 @@ import {
 import { useMcp, useMcpTools } from '@/hooks/useQueries'
 import type { McpServer } from '@/lib/api'
 import { fmtMs } from '@/lib/format'
+import type { RangePreset } from '@/lib/schemas'
 
 /**
  * The MCP panel's time-window union. Narrows the shared {@link RangePreset} to
@@ -159,43 +163,57 @@ function ServerRow({
 }
 
 /**
- * Skills-page panel listing MCP server stats and per-tool latency. Owns
- * its own range state since the skills page doesn't share the Tokens
- * page's range bar.
+ * Skills-page panel listing MCP server stats and per-tool latency.
+ * Owns its own range state since the skills page doesn't share the
+ * Tokens page's range bar. Lifecycle stays inline because the loaded
+ * body owns local `range` state (which drives the query) the
+ * MagpieQueryCard wrapper can't see; chrome (title + range presets in
+ * the actions slot) sits in {@link MagpieCard}.
  */
-export function MCPPanel(): React.ReactElement {
+export function MCPPanel(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
   const [range, setRange] = useState<Range>('7d')
-  const { data, isLoading } = useMcp(range)
-
-  if (isLoading) return <SkeletonCard />
+  const { data, isLoading, isError, error } = useMcp(range)
   const servers = data?.servers ?? []
 
+  // Range-preset toggle moved to the chrome's actions slot — drives
+  // the query directly so swapping ranges is a one-click control
+  // visible without scrolling into the body.
+  const rangeActions = (
+    <div className="flex gap-1">
+      {(['today', '7d', '30d'] as Range[]).map((preset) => (
+        <button
+          type="button"
+          key={preset}
+          onClick={(): void => setRange(preset)}
+          className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === preset ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-muted-foreground'}`}
+        >
+          {preset}
+        </button>
+      ))}
+    </div>
+  )
+
   return (
-    <Card className="h-full">
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>MCP Servers</CardTitle>
-          <div className="flex gap-1">
-            {(['today', '7d', '30d'] as Range[]).map((preset) => (
-              <button
-                type="button"
-                key={preset}
-                onClick={() => setRange(preset)}
-                className={`rounded px-2 py-1 font-mono text-xs transition-colors ${range === preset ? 'bg-primary/20 text-primary' : 'text-muted-foreground hover:text-muted-foreground'}`}
-              >
-                {preset}
-              </button>
-            ))}
-          </div>
-        </div>
-      </CardHeader>
-      {servers.length === 0 ? (
+    <MagpieCard
+      id={id}
+      title="MCP Servers"
+      actions={rangeActions}
+      defaultColSpan={4}
+      {...gridProps}
+    >
+      {isLoading && <SkeletonCard />}
+      {isError && <ErrorState error={error} label="MCP servers" />}
+      {!(isLoading || isError) && servers.length === 0 && (
         <EmptyState
           message="No MCP server data"
           detail="Use Claude Code with MCP servers to populate."
         />
-      ) : (
-        <div className="mt-2 overflow-hidden rounded-lg border border-border">
+      )}
+      {!(isLoading || isError) && servers.length > 0 && (
+        <div className="overflow-hidden rounded-lg border border-border">
           {servers.map((server, serverIndex) => (
             <ServerRow
               key={server.server}
@@ -206,6 +224,6 @@ export function MCPPanel(): React.ReactElement {
           ))}
         </div>
       )}
-    </Card>
+    </MagpieCard>
   )
 }

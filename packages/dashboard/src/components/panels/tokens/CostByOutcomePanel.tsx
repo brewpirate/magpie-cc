@@ -1,18 +1,17 @@
 import type React from 'react'
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
 import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/Card'
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartContainer } from '@/components/ui/Chart'
-import { PanelError } from '@/components/ui/PanelError'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
 import type { TokensQuery } from '@/lib/api'
+import type { CostByOutcomeResponse } from '@/lib/schemas'
 
-/** Display config per session outcome — the human label and status color used for that outcome's bar and legend entry, keyed by the raw outcome value from the API. */
+/** Display config per session outcome. */
 const OUTCOME_CONFIG = {
   ok: { label: 'OK', color: 'var(--color-status-green)' },
   errored: { label: 'Errored', color: 'var(--color-status-red)' },
@@ -24,7 +23,7 @@ const OUTCOME_CONFIG = {
 /** Fixed pixel height for the bar chart so the panel keeps a consistent footprint in the tokens-page grid regardless of how many outcomes have data. */
 const CHART_HEIGHT_PX = 180
 
-/** Fixed render order of outcome categories so the stacked bars and legend stay in a stable, meaningful sequence (clean → progressively worse) across renders. */
+/** Fixed render order of outcome categories so the stacked bars and legend stay in a stable, meaningful sequence. */
 const OUTCOMES = [
   'ok',
   'errored',
@@ -33,7 +32,7 @@ const OUTCOMES = [
   'unfinished',
 ] as const
 
-/** Local cost formatter that keeps sub-cent figures legible (3 decimals down to a "<$0.001" floor) so small per-outcome spends in the tooltip don't all collapse to "$0.00". */
+/** Local cost formatter that keeps sub-cent figures legible. */
 function fmtCost(value: number): string {
   if (value === 0) return '$0.00'
   if (value >= 1) return `$${value.toFixed(2)}`
@@ -41,14 +40,14 @@ function fmtCost(value: number): string {
   return '<$0.001'
 }
 
-/** Shape of a single Recharts tooltip series entry as {@link OutcomeTooltip} consumes it — Recharts types this loosely, so we narrow to just the fields we read. */
+/** Shape of a single Recharts tooltip series entry. */
 type TooltipPayloadEntry = {
   name: string
   value: number
   color?: string
 }
 
-/** Hover card for a bar in the cost-by-outcome chart: lists the dollar spend attributed to each session outcome so an operator can see how much money went to errored, rate-limited or truncated runs versus clean ones. */
+/** Hover card for a bar in the cost-by-outcome chart. */
 function OutcomeTooltip({
   active,
   payload,
@@ -81,43 +80,23 @@ function OutcomeTooltip({
   )
 }
 
-/**
- * Bar chart showing daily cost split by session outcome (ok / errored /
- * rate-limited / truncated). Hidden for custom date ranges and when no spend
- * data exists. Answers "how much did errors cost me this week?"
- */
-export function CostByOutcomePanel({
-  query,
+/** Body of the loaded card: stacked-bar chart + per-outcome legend. */
+function CostByOutcomeBody({
+  data,
 }: {
-  query: TokensQuery
-}): React.ReactElement | null {
-  const range = 'range' in query ? query.range : '7d'
-  const { data, isLoading, isError, error } = useCostByOutcome(range)
-  if (!('range' in query)) return null
-
-  if (isLoading) return <SkeletonCard />
-  if (isError) return <PanelError error={error} label="cost by outcome" />
-  if (!data) return null
-
+  data: CostByOutcomeResponse
+}): React.ReactElement {
   const hasData = data.by_outcome.some((row) => row.total_cost > 0)
-  if (!hasData) return null
-
+  if (!hasData) {
+    return <EmptyState message="No spend by outcome in this window" />
+  }
   const activeOutcomes = OUTCOMES.filter((outcome) =>
     data.by_outcome.some(
       (row) => row.outcome === outcome && row.total_cost > 0,
     ),
   )
-
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Cost by outcome</CardTitle>
-        <CardDescription>
-          How much spend went to sessions that errored, hit rate limits, or were
-          truncated vs completed cleanly.
-        </CardDescription>
-      </CardHeader>
-
+    <>
       {data.daily.length > 0 && (
         <div style={{ height: CHART_HEIGHT_PX }}>
           <ChartContainer config={OUTCOME_CONFIG} className="h-full w-full">
@@ -153,8 +132,7 @@ export function CostByOutcomePanel({
           </ChartContainer>
         </div>
       )}
-
-      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 px-6 pb-4 text-xs">
+      <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
         {activeOutcomes.map((outcome) => {
           const row = data.by_outcome.find(
             (outcomeRow) => outcomeRow.outcome === outcome,
@@ -179,6 +157,49 @@ export function CostByOutcomePanel({
           )
         })}
       </div>
-    </Card>
+    </>
+  )
+}
+
+/**
+ * Bar chart showing daily cost split by session outcome (ok /
+ * errored / rate-limited / truncated). Answers "how much did errors
+ * cost me this week?" Composes the Magpie card system:
+ * {@link MagpieCard} owns chrome, {@link MagpieQueryCard} owns
+ * lifecycle.
+ */
+export function CostByOutcomePanel(
+  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, query: tokensQuery, ...gridProps } = props
+  // Fall back to '7d' when the active window is custom — the body
+  // renders an empty state in that case rather than the panel
+  // disappearing entirely (so the operator can still see the
+  // affordance and hide it themselves via the chrome controls).
+  const resolvedRange = 'range' in tokensQuery ? tokensQuery.range : '7d'
+  const isCustomWindow = !('range' in tokensQuery)
+  const query = useCostByOutcome(resolvedRange)
+
+  return (
+    <MagpieCard
+      id={id}
+      title="Cost by outcome"
+      subtitle="How much spend went to sessions that errored, hit rate limits, or were truncated vs completed cleanly."
+      defaultColSpan={2}
+      {...gridProps}
+    >
+      {isCustomWindow ? (
+        <EmptyState
+          message="Custom date range"
+          detail="Cost-by-outcome requires a named range (today/24h/7d/30d). Switch back to a preset to see this data."
+        />
+      ) : (
+        <MagpieQueryCard query={query} errorLabel="cost by outcome">
+          {(loaded: CostByOutcomeResponse): React.ReactElement => (
+            <CostByOutcomeBody data={loaded} />
+          )}
+        </MagpieQueryCard>
+      )}
+    </MagpieCard>
   )
 }

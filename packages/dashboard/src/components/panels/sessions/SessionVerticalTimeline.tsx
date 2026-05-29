@@ -1,5 +1,4 @@
 import { Link } from '@tanstack/react-router'
-import { useSessionTimeline } from '@/hooks/useQueries'
 import {
   AlertTriangle,
   Bot,
@@ -12,9 +11,21 @@ import {
 } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { cn } from '@/components/ui/utils'
+import {
+  SESSION_CONVERSATION_LIMIT,
+  useSessionConversation,
+  useSessionDetails,
+  useSessionTimeline,
+} from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
 import { fmtTokens, shortenToolName } from '@/lib/format'
+import { SessionDetailResponseSchema } from '@/lib/schemas'
 import {
   COMPACTION_MIN_DROP_FRACTION,
   COMPACTION_MIN_DROP_TOKENS,
@@ -357,8 +368,13 @@ function formatItemTime(tsMs: number): string {
   })
 }
 
-/** Props for the vertical timeline card on `/sessions/$id` — top-to-bottom event list scoped to one session. */
-export interface SessionVerticalTimelineProps {
+/** Conversation response shape narrowed to the events the body needs. */
+interface ConversationEventsData {
+  events: readonly SessionEvent[]
+}
+
+/** Inputs to {@link SessionVerticalTimelineBody}. */
+interface SessionVerticalTimelineBodyProps {
   sessionId: string
   events: readonly SessionEvent[]
   startedAt: string | null
@@ -366,23 +382,19 @@ export interface SessionVerticalTimelineProps {
 }
 
 /**
- * Filterable vertical chronological timeline of session-significant events.
- * Replaces the horizontal brush chart on the overview — same data, different
- * scan affordance. Each lane can be toggled with the chip strip; tools are
- * off by default because including every tool call buries the noteworthy
- * moments.
- *
- * Skill markers come from the lighter-weight `/timeline` endpoint so we
- * don't have to walk the event stream a second time for them.
+ * Body of the loaded card: chip-strip + dotted vertical timeline.
+ * Holds its own local lane-filter state — that's why the lifecycle is
+ * handled inline at the wrapper rather than via MagpieQueryCard's
+ * render-prop alone (the wrapper threads `events` + window bounds in,
+ * the body owns the filter UI).
  */
-export function SessionVerticalTimeline({
+function SessionVerticalTimelineBody({
   sessionId,
   events,
   startedAt,
   endedAt,
-}: SessionVerticalTimelineProps): React.ReactElement {
+}: SessionVerticalTimelineBodyProps): React.ReactElement {
   const [enabled, setEnabled] = useState<ReadonlySet<LaneKey>>(DEFAULT_ENABLED)
-
   const { data: timelineData } = useSessionTimeline(sessionId)
 
   const items = useMemo(() => {
@@ -426,17 +438,10 @@ export function SessionVerticalTimeline({
   }, [items])
 
   return (
-    <div
-      id="card-vertical-timeline"
-      className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <CardKicker>Timeline</CardKicker>
-        <span className="font-mono text-muted-foreground text-xs">
-          {visible.length} of {items.length} events visible
-        </span>
-      </div>
-
+    <>
+      <p className="font-mono text-muted-foreground text-xs">
+        {visible.length} of {items.length} events visible
+      </p>
       <div className="mt-3 flex flex-wrap gap-1.5">
         {(Object.keys(LANE_LABEL) as LaneKey[]).map((lane) => {
           const isOn = enabled.has(lane)
@@ -486,7 +491,66 @@ export function SessionVerticalTimeline({
           </ol>
         )}
       </div>
-    </div>
+    </>
+  )
+}
+
+/**
+ * Filterable vertical chronological timeline of session-significant
+ * events. Replaces the horizontal brush chart on the overview — same
+ * data, different scan affordance. Each lane can be toggled with the
+ * chip strip; tools are off by default because including every tool
+ * call buries the noteworthy moments.
+ *
+ * Self-fetching — owns `useSessionConversation` for the events and
+ * `useSessionDetails` for the window bounds (started_at /
+ * ended_at / last_event_ts). The timeline endpoint
+ * ({@link useSessionTimeline}) for skill markers + agent lanes is
+ * fetched inside the body so its loading state doesn't gate the
+ * primary lifecycle (skill markers degrade to empty gracefully).
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns chrome,
+ * {@link MagpieQueryCard} owns lifecycle.
+ */
+export function SessionVerticalTimeline(
+  props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, sessionId, ...gridProps } = props
+  const conversationQuery = useSessionConversation(
+    sessionId,
+    SESSION_CONVERSATION_LIMIT,
+  )
+  const { data: detailEnvelope } = useSessionDetails(sessionId)
+  const detailParsed = SessionDetailResponseSchema.safeParse(detailEnvelope)
+  const sessionMeta = detailParsed.success
+    ? detailParsed.data.session
+    : undefined
+  // Use ended_at when set; fall back to last_event_ts so a running
+  // interactive session (which keeps ended_at null until it formally
+  // ends — see #154) still shows its rendered active region against
+  // the *data-ends-here* bound.
+  const endedAt = sessionMeta?.ended_at ?? sessionMeta?.last_event_ts ?? null
+  const startedAt = sessionMeta?.started_at ?? null
+
+  return (
+    <MagpieCard
+      id={id}
+      title="Timeline"
+      defaultColSpan={4}
+      defaultRowSpan={4}
+      {...gridProps}
+    >
+      <MagpieQueryCard query={conversationQuery} errorLabel="vertical timeline">
+        {(loaded: ConversationEventsData): React.ReactElement => (
+          <SessionVerticalTimelineBody
+            sessionId={sessionId}
+            events={loaded.events}
+            startedAt={startedAt}
+            endedAt={endedAt}
+          />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }
 
@@ -542,18 +606,5 @@ function TimelineRow({
         )}
       </Link>
     </li>
-  )
-}
-
-/** Small uppercase label that titles the timeline card — matches the kicker styling used across the session cards. */
-function CardKicker({
-  children,
-}: {
-  children: React.ReactNode
-}): React.ReactElement {
-  return (
-    <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-      {children}
-    </span>
   )
 }

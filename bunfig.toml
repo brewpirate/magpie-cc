@@ -1,2 +1,6 @@
 [test]
 pathIgnorePatterns = ["packages/dashboard/tests/e2e"]
+# Registers happy-dom globals before any test runs — required for
+# `@testing-library/react` to mount components. Harmless to server-side
+# tests that never touch DOM APIs.
+preload = ["./packages/dashboard/tests/setup-dom.ts"]

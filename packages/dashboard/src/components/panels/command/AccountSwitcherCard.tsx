@@ -3,8 +3,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { RefreshCw } from 'lucide-react'
 import type React from 'react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { Modal } from '@/components/ui/Modal'
 import { EmptyState, Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
@@ -235,7 +238,12 @@ function AccountSwitcherModal({
  * letting the operator switch between them. Backed by the accounts
  * route; switching updates the on-disk credential store.
  */
-export function AccountSwitcherCard(): React.ReactElement {
+export function AccountSwitcherCard(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  // Destructure in the body (per options-objects.md). `id` is the
+  // manifest key; the grid bag forwards onto the internal MagpieCard.
+  const { id, ...gridProps } = props
   const { data, isLoading } = useAccounts()
   const { data: summary } = useSummary()
   const { data: identity } = useCurrentIdentity()
@@ -310,25 +318,35 @@ export function AccountSwitcherCard(): React.ReactElement {
     }
   }
 
+  // Refresh-button used in both the "not configured" path and the
+  // active card path. Extracted so we don't duplicate the same JSX
+  // (and the same `refreshing` opacity-disable wiring) twice.
+  const refreshActions = (
+    <button
+      type="button"
+      onClick={handleRefresh}
+      disabled={refreshing}
+      className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+      aria-label="Refresh account data"
+    >
+      <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
+    </button>
+  )
+
   if (!isLoading && data && !data.available) {
     return (
-      <Card>
-        <CardHeader>
-          <CardTitle>Account</CardTitle>
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="ml-auto text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-          >
-            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
-          </button>
-        </CardHeader>
+      <MagpieCard
+        id={id}
+        title="Account"
+        actions={refreshActions}
+        defaultRowSpan={3}
+        {...gridProps}
+      >
         <EmptyState
           message="claude-switch not configured"
           detail="Install from github.com/brewpirate/claude-switch to manage multiple accounts."
         />
-      </Card>
+      </MagpieCard>
     )
   }
 
@@ -341,18 +359,13 @@ export function AccountSwitcherCard(): React.ReactElement {
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <CardTitle>Account</CardTitle>
-          <button
-            type="button"
-            onClick={handleRefresh}
-            disabled={refreshing}
-            className="ml-auto text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
-          >
-            <RefreshCw size={13} className={refreshing ? 'animate-spin' : ''} />
-          </button>
-        </CardHeader>
+      <MagpieCard
+        id={id}
+        title="Account"
+        actions={refreshActions}
+        defaultRowSpan={3}
+        {...gridProps}
+      >
         {isLoading ? (
           <Skeleton className="mx-6 mb-6 h-24" />
         ) : (
@@ -550,7 +563,7 @@ export function AccountSwitcherCard(): React.ReactElement {
             )}
           </div>
         )}
-      </Card>
+      </MagpieCard>
 
       {modalOpen && (
         <AccountSwitcherModal

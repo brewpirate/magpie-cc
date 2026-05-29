@@ -3,6 +3,7 @@ import type { StandardRange } from '@/lib/schemas'
 import type React from 'react'
 import { useEffect } from 'react'
 import { AccountFilterSelect } from '@/components/layout/AccountFilterSelect'
+import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
 import { ChartsStrip } from '@/components/panels/activity/ChartsStrip'
 import { HeatmapGrid } from '@/components/panels/activity/HeatmapGrid'
 import { OtelFirehose } from '@/components/panels/activity/OtelFirehose'
@@ -11,6 +12,7 @@ import { ToolSequenceCard } from '@/components/panels/activity/ToolSequenceCard'
 import { UnifiedFailures } from '@/components/panels/activity/UnifiedFailures'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { useManifestState } from '@/hooks/useManifestState'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 
 /** Local alias for the shared range-preset vocabulary used by the window control bar. */
@@ -51,6 +53,15 @@ export const Route = createFileRoute('/activity')({
 })
 
 /**
+ * Empty default manifest shared by every Magpie section on `/activity`.
+ * Each migrated panel declares its own `defaultColSpan` so the grid
+ * renders them in JSX order with declared spans until the user
+ * mutates something via the chrome controls. Mirrors the `/tokens`
+ * route's `TOKENS_EMPTY_DEFAULT_MANIFEST` constant.
+ */
+const ACTIVITY_EMPTY_DEFAULT_MANIFEST = [] as const
+
+/**
  * Renders the /activity screen: a tabbed view of recent agent activity over a
  * tunable window — the Session tab (heatmap, charts, failures, sessions table),
  * the Tools tab (tool-sequence analysis), and the Otel tab (raw OTEL firehose).
@@ -60,6 +71,23 @@ export const Route = createFileRoute('/activity')({
 function ActivityPage(): React.ReactElement {
   const { range, tab, account } = Route.useSearch()
   const navigate = useNavigate({ from: '/activity' })
+
+  // Per-tab manifest state for the Magpie-migrated grids. Each tab
+  // gets its own localStorage key so a user's per-tab layout doesn't
+  // bleed across tabs (the Session tab has four cards, the others
+  // one each).
+  const [sessionManifest, setSessionManifest] = useManifestState({
+    storageKey: 'activity-session',
+    defaultManifest: ACTIVITY_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [toolsManifest, setToolsManifest] = useManifestState({
+    storageKey: 'activity-tools',
+    defaultManifest: ACTIVITY_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [otelManifest, setOtelManifest] = useManifestState({
+    storageKey: 'activity-otel',
+    defaultManifest: ACTIVITY_EMPTY_DEFAULT_MANIFEST,
+  })
 
   useEffect(() => {
     setPersistedRange(range)
@@ -119,18 +147,33 @@ function ActivityPage(): React.ReactElement {
         </TabsList>
 
         <TabsContent value="session" className="space-y-4">
-          <HeatmapGrid />
-          <ChartsStrip range={range} />
-          <UnifiedFailures accountId={account} />
-          <SessionsTable accountId={account} />
+          <MagpieCardGrid
+            manifest={sessionManifest}
+            onManifestChange={setSessionManifest}
+          >
+            <HeatmapGrid id="activity-heatmap" />
+            <ChartsStrip id="activity-charts-strip" range={range} />
+            <UnifiedFailures id="activity-failures" accountId={account} />
+            <SessionsTable id="activity-sessions-table" accountId={account} />
+          </MagpieCardGrid>
         </TabsContent>
 
         <TabsContent value="tools" className="space-y-4">
-          <ToolSequenceCard range={range} />
+          <MagpieCardGrid
+            manifest={toolsManifest}
+            onManifestChange={setToolsManifest}
+          >
+            <ToolSequenceCard id="activity-tool-sequence" range={range} />
+          </MagpieCardGrid>
         </TabsContent>
 
         <TabsContent value="otel" className="space-y-4">
-          <OtelFirehose />
+          <MagpieCardGrid
+            manifest={otelManifest}
+            onManifestChange={setOtelManifest}
+          >
+            <OtelFirehose id="activity-otel-firehose" />
+          </MagpieCardGrid>
         </TabsContent>
       </Tabs>
     </div>

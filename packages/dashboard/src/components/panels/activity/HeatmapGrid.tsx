@@ -1,7 +1,11 @@
 import type React from 'react'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { useTokenUsage } from '@/hooks/useQueries'
+import type { TokenUsageResponse } from '@/lib/api'
 import { fmtK } from '@/lib/format'
 
 /**
@@ -30,49 +34,71 @@ function buildHeatmapData(
   return cells
 }
 
-/**
- * GitHub-style contribution heatmap showing token activity over the past year.
- */
-export function HeatmapGrid(): React.ReactElement {
-  const { data, isLoading } = useTokenUsage('30d')
-
-  if (isLoading) return <SkeletonCard />
-
-  const daily = (data?.daily ?? []).map((day) => ({
+/** Body of the loaded card: GitHub-style year-long heatmap grid. */
+function HeatmapBody({
+  data,
+}: {
+  data: TokenUsageResponse
+}): React.ReactElement {
+  const daily = (data.daily ?? []).map((day) => ({
     date: day.date,
     total: day.input_tokens + day.output_tokens,
   }))
   const cells = buildHeatmapData(daily)
 
   const weeks: Array<typeof cells> = []
-  for (let i = 0; i < cells.length; i += 7) weeks.push(cells.slice(i, i + 7))
+  for (let weekStart = 0; weekStart < cells.length; weekStart += 7)
+    weeks.push(cells.slice(weekStart, weekStart + 7))
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>Token Activity (Past Year)</CardTitle>
-      </CardHeader>
-      <div className="overflow-x-auto pb-1">
-        <div className="flex min-w-max gap-0.5">
-          {weeks.map((week) => (
-            <div key={week[0]?.date ?? ''} className="flex flex-col gap-0.5">
-              {week.map((cell) => (
-                <div
-                  key={cell.date}
-                  title={`${cell.date}: ${fmtK(cell.count)} tokens`}
-                  className="h-3 w-3 rounded-sm transition-colors"
-                  style={{
-                    backgroundColor:
-                      cell.intensity > 0
-                        ? `rgba(77,124,255,${0.15 + cell.intensity * 0.85})`
-                        : '#1a1a27',
-                  }}
-                />
-              ))}
-            </div>
-          ))}
-        </div>
+    <div className="overflow-x-auto pb-1">
+      <div className="flex min-w-max gap-0.5">
+        {weeks.map((week) => (
+          <div key={week[0]?.date ?? ''} className="flex flex-col gap-0.5">
+            {week.map((cell) => (
+              <div
+                key={cell.date}
+                title={`${cell.date}: ${fmtK(cell.count)} tokens`}
+                className="h-3 w-3 rounded-sm transition-colors"
+                style={{
+                  backgroundColor:
+                    cell.intensity > 0
+                      ? `rgba(77,124,255,${0.15 + cell.intensity * 0.85})`
+                      : '#1a1a27',
+                }}
+              />
+            ))}
+          </div>
+        ))}
       </div>
-    </Card>
+    </div>
+  )
+}
+
+/**
+ * Activity-page heatmap showing one cell per day of token activity over
+ * the past year (GitHub contribution-graph style). Composes the Magpie
+ * card system: {@link MagpieCard} owns chrome, {@link MagpieQueryCard}
+ * owns lifecycle.
+ */
+export function HeatmapGrid(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
+  const query = useTokenUsage('30d')
+
+  return (
+    <MagpieCard
+      id={id}
+      title="Token Activity (Past Year)"
+      defaultColSpan={4}
+      {...gridProps}
+    >
+      <MagpieQueryCard query={query} errorLabel="token activity">
+        {(loaded: TokenUsageResponse): React.ReactElement => (
+          <HeatmapBody data={loaded} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

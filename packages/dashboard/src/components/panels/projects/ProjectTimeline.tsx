@@ -7,13 +7,18 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
-import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useProjectTimeline } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
+import type { ProjectTimelineResponse } from '@/lib/schemas'
 import { ratioTone } from '@/lib/tone'
 
 /** One day's outcome breakdown in the timeline: per-outcome session counts plus the day total, one stacked bar in the chart. */
@@ -43,6 +48,48 @@ const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   truncated: 'Truncated',
   rate_limited: 'Rate limited',
   errored: 'Errored',
+}
+
+/**
+ * Zeroed totals object used as the default when the body renders
+ * before {@link foldTimeline} has computed real values. In practice
+ * the body only runs inside {@link MagpieQueryCard}'s render-prop
+ * (so the outer `folded` is guaranteed non-null), but TypeScript
+ * cannot see that invariant — this default keeps the prop type
+ * non-optional.
+ */
+const EMPTY_OUTCOME_TOTALS: Record<(typeof OUTCOME_ORDER)[number], number> = {
+  ok: 0,
+  unfinished: 0,
+  truncated: 0,
+  rate_limited: 0,
+  errored: 0,
+}
+
+/** Aggregate folded once and shared between chrome + body. */
+interface TimelineTotals {
+  totals: Record<(typeof OUTCOME_ORDER)[number], number>
+  totalSessions: number
+  successRate: number
+}
+
+/**
+ * Folds the per-day timeline into the totals + success-rate the chrome
+ * needs, so chrome and body share one computation rather than running
+ * the same reduce twice.
+ */
+function foldTimeline(data: ProjectTimelineResponse): TimelineTotals {
+  const daily = (data.daily ?? []) as OutcomeDay[]
+  const totals = OUTCOME_ORDER.reduce(
+    (accumulator, key) => {
+      accumulator[key] = daily.reduce((sum, row) => sum + (row[key] ?? 0), 0)
+      return accumulator
+    },
+    {} as Record<(typeof OUTCOME_ORDER)[number], number>,
+  )
+  const totalSessions = OUTCOME_ORDER.reduce((sum, key) => sum + totals[key], 0)
+  const successRate = totalSessions > 0 ? totals.ok / totalSessions : 0
+  return { totals, totalSessions, successRate }
 }
 
 /**
@@ -105,123 +152,167 @@ function ChartTooltipContent({
 }
 
 /**
- * Daily session outcomes for a single project — stacked bars plus a
- * success-rate headline, mirroring the main page `SessionOutcomesCard`.
+ * Headline success-rate block rendered in MagpieCard's actions slot,
+ * tone-coded by {@link ratioTone} so the chrome carries the health
+ * signal even before the stacked bars below render.
  */
-export function ProjectTimeline({
-  hash,
-  range,
+function SuccessRateActions({
+  successRate,
 }: {
-  hash: string
-  range: string
+  successRate: number
 }): React.ReactElement {
-  const { data, isLoading } = useProjectTimeline(hash, range)
-  if (isLoading) return <SkeletonCard />
-
-  const daily = (data?.daily ?? []) as OutcomeDay[]
-  const totals = OUTCOME_ORDER.reduce(
-    (accumulator, key) => {
-      accumulator[key] = daily.reduce((sum, row) => sum + (row[key] ?? 0), 0)
-      return accumulator
-    },
-    {} as Record<(typeof OUTCOME_ORDER)[number], number>,
+  return (
+    <div className="text-right">
+      <p
+        className={cn(
+          'font-bold font-mono text-3xl tabular-nums leading-none',
+          ratioTone(successRate),
+        )}
+      >
+        {Math.round(successRate * 100)}
+        <span className="text-muted-foreground text-xl">%</span>
+      </p>
+      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+        success rate
+      </p>
+    </div>
   )
-  const totalSessions = OUTCOME_ORDER.reduce((sum, key) => sum + totals[key], 0)
-  const successRate = totalSessions > 0 ? totals.ok / totalSessions : 0
-  const hasData = totalSessions > 0
+}
+
+/**
+ * Body of the loaded card: stacked-bar chart + per-outcome legend
+ * totals. Takes the already-folded `totals` / `totalSessions` from
+ * {@link foldTimeline} (computed once in the wrapper) plus the raw
+ * `daily` rows for the chart, so chrome and body share *one* fold
+ * call per render — the wrapper has the only `foldTimeline(data)`
+ * invocation in this file.
+ */
+function ProjectTimelineBody({
+  daily,
+  totals,
+  totalSessions,
+}: {
+  daily: OutcomeDay[]
+  totals: Record<(typeof OUTCOME_ORDER)[number], number>
+  totalSessions: number
+}): React.ReactElement {
+  if (totalSessions === 0) {
+    return <EmptyState message="No sessions in this range" />
+  }
+  return (
+    <>
+      <div className="min-h-35 flex-1">
+        <ResponsiveContainer width="100%" height="100%">
+          <BarChart
+            data={daily}
+            barCategoryGap="20%"
+            margin={{ top: 4, right: 4, bottom: 0, left: -24 }}
+          >
+            <XAxis
+              dataKey="date"
+              tickFormatter={formatShortDate}
+              tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+              axisLine={false}
+              tickLine={false}
+            />
+            <YAxis
+              tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
+              axisLine={false}
+              tickLine={false}
+              width={28}
+              allowDecimals={false}
+            />
+            <Tooltip
+              cursor={{ fill: 'var(--muted)', opacity: 0.3 }}
+              content={<ChartTooltipContent />}
+            />
+            {OUTCOME_ORDER.map((key) => (
+              <Bar
+                key={key}
+                dataKey={key}
+                stackId="a"
+                fill={OUTCOME_LEGEND_COLORS[key]}
+                radius={key === 'errored' ? [2, 2, 0, 0] : 0}
+              />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
+        {OUTCOME_ORDER.filter((key) => totals[key] > 0).map((key) => (
+          <div
+            key={key}
+            className="flex items-center gap-2 font-mono text-[10px]"
+          >
+            <span
+              aria-hidden
+              className="size-1.5 shrink-0 rounded-sm"
+              style={{ background: OUTCOME_LEGEND_COLORS[key] }}
+            />
+            <span className="truncate text-muted-foreground">
+              {OUTCOME_LABEL[key]}
+            </span>
+            <span className="ml-auto text-foreground">{totals[key]}</span>
+          </div>
+        ))}
+      </div>
+    </>
+  )
+}
+
+/**
+ * Projects-page panel charting daily session outcomes for the
+ * project — stacked bars plus a success-rate headline, mirroring the
+ * main page `SessionOutcomesCard`. Composes the Magpie card system:
+ * {@link MagpieCard} owns chrome, {@link MagpieQueryCard} owns
+ * lifecycle.
+ */
+export function ProjectTimeline(
+  props: {
+    id: string
+    hash: string
+    range: string
+  } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, hash, range, ...gridProps } = props
+  const query = useProjectTimeline(hash, range)
+  const { data } = query
+
+  // Single fold call so chrome + body share one computation.
+  // Subtitle is computed via if/else rather than a nested ternary to
+  // keep biome:noNestedTernary happy and the branches readable.
+  const folded = data ? foldTimeline(data) : null
+  let subtitle: string | undefined
+  if (folded == null) {
+    subtitle = undefined
+  } else if (folded.totalSessions === 0) {
+    subtitle = 'no sessions in range'
+  } else {
+    subtitle = `${folded.totalSessions} session${folded.totalSessions === 1 ? '' : 's'} · ${folded.totals.ok} ok`
+  }
+  const actions =
+    folded && folded.totalSessions > 0 ? (
+      <SuccessRateActions successRate={folded.successRate} />
+    ) : null
 
   return (
-    <Card className="flex h-full flex-col">
-      <CardHeader className="mb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <CardTitle>Session Outcomes</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-              {hasData
-                ? `${totalSessions} session${totalSessions === 1 ? '' : 's'} · ${totals.ok} ok`
-                : 'no sessions in range'}
-            </p>
-          </div>
-          {hasData && (
-            <div className="text-right">
-              <p
-                className={cn(
-                  'font-bold font-mono text-3xl tabular-nums leading-none',
-                  ratioTone(successRate),
-                )}
-              >
-                {Math.round(successRate * 100)}
-                <span className="text-muted-foreground text-xl">%</span>
-              </p>
-              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                success rate
-              </p>
-            </div>
-          )}
-        </div>
-      </CardHeader>
-
-      {!hasData ? (
-        <EmptyState message="No sessions in this range" />
-      ) : (
-        <>
-          <div className="min-h-35 flex-1">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={daily}
-                barCategoryGap="20%"
-                margin={{ top: 4, right: 4, bottom: 0, left: -24 }}
-              >
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={formatShortDate}
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={28}
-                  allowDecimals={false}
-                />
-                <Tooltip
-                  cursor={{ fill: 'var(--muted)', opacity: 0.3 }}
-                  content={<ChartTooltipContent />}
-                />
-                {OUTCOME_ORDER.map((key) => (
-                  <Bar
-                    key={key}
-                    dataKey={key}
-                    stackId="a"
-                    fill={OUTCOME_LEGEND_COLORS[key]}
-                    radius={key === 'errored' ? [2, 2, 0, 0] : 0}
-                  />
-                ))}
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-          <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
-            {OUTCOME_ORDER.filter((key) => totals[key] > 0).map((key) => (
-              <div
-                key={key}
-                className="flex items-center gap-2 font-mono text-[10px]"
-              >
-                <span
-                  aria-hidden
-                  className="size-1.5 shrink-0 rounded-sm"
-                  style={{ background: OUTCOME_LEGEND_COLORS[key] }}
-                />
-                <span className="truncate text-muted-foreground">
-                  {OUTCOME_LABEL[key]}
-                </span>
-                <span className="ml-auto text-foreground">{totals[key]}</span>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-    </Card>
+    <MagpieCard
+      id={id}
+      title="Session Outcomes"
+      subtitle={subtitle}
+      actions={actions}
+      defaultColSpan={3}
+      {...gridProps}
+    >
+      <MagpieQueryCard query={query} errorLabel="session outcomes">
+        {(loaded: ProjectTimelineResponse): React.ReactElement => (
+          <ProjectTimelineBody
+            daily={(loaded.daily ?? []) as OutcomeDay[]}
+            totals={folded?.totals ?? EMPTY_OUTCOME_TOTALS}
+            totalSessions={folded?.totalSessions ?? 0}
+          />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

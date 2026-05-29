@@ -1,0 +1,286 @@
+import { afterEach, describe, expect, mock, test } from 'bun:test'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { MagpieCard } from '../src/components/magpie/MagpieCard'
+
+afterEach((): void => {
+  cleanup()
+})
+
+describe('MagpieCard', () => {
+  test('renders title and body children', () => {
+    render(
+      <MagpieCard id="basic" title="Basic Card">
+        <div data-testid="body">body content</div>
+      </MagpieCard>,
+    )
+    expect(screen.getByText('Basic Card')).toBeTruthy()
+    expect(screen.getByTestId('body').textContent).toBe('body content')
+  })
+
+  test('renders subtitle when supplied', () => {
+    render(
+      <MagpieCard id="with-sub" title="Title" subtitle="some context">
+        <div>body</div>
+      </MagpieCard>,
+    )
+    expect(screen.getByText('some context')).toBeTruthy()
+  })
+
+  test('omits subtitle markup when subtitle is undefined', () => {
+    render(
+      <MagpieCard id="no-sub" title="Title">
+        <div>body</div>
+      </MagpieCard>,
+    )
+    // CardDescription renders as a <p>; with no subtitle, no <p>
+    // emitted inside the title block. Assert there's no text node
+    // matching the missing subtitle's placeholder.
+    expect(screen.queryByText('some context')).toBeNull()
+  })
+
+  test('renders actions slot when supplied', () => {
+    render(
+      <MagpieCard
+        id="with-actions"
+        title="Title"
+        actions={<button type="button">refresh</button>}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    expect(screen.getByRole('button', { name: 'refresh' })).toBeTruthy()
+  })
+
+  test('wrapper carries DOM id "card-<id>" for anchor links', () => {
+    const { container } = render(
+      <MagpieCard id="my-anchor" title="Title">
+        <div>body</div>
+      </MagpieCard>,
+    )
+    expect(container.querySelector('#card-my-anchor')).toBeTruthy()
+  })
+
+  test('wrapper carries data-magpie-card-id attribute matching the prop id', () => {
+    const { container } = render(
+      <MagpieCard id="grid-key" title="Title">
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const wrapper = container.querySelector('[data-magpie-card-id]')
+    expect(wrapper).toBeTruthy()
+    expect(wrapper?.getAttribute('data-magpie-card-id')).toBe('grid-key')
+  })
+
+  test('applies md:col-span-N class for defaultColSpan', () => {
+    const { container } = render(
+      <MagpieCard id="span" title="Title" defaultColSpan={3}>
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const wrapper = container.querySelector('[data-magpie-card-id]')
+    expect(wrapper?.className.includes('md:col-span-3')).toBe(true)
+  })
+
+  test('applies row-span-N class for defaultRowSpan', () => {
+    const { container } = render(
+      <MagpieCard id="tall" title="Title" defaultRowSpan={2}>
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const wrapper = container.querySelector('[data-magpie-card-id]')
+    expect(wrapper?.className.includes('row-span-2')).toBe(true)
+  })
+
+  test('defaults to 1×1 footprint when spans omitted', () => {
+    const { container } = render(
+      <MagpieCard id="default" title="Title">
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const wrapper = container.querySelector('[data-magpie-card-id]')
+    expect(wrapper?.className.includes('md:col-span-1')).toBe(true)
+    expect(wrapper?.className.includes('row-span-1')).toBe(true)
+  })
+
+  // Chrome (collapse chevron + hide button) — only renders when the
+  // corresponding callback is supplied; without callbacks the card
+  // looks identical to the PR-2 base shape.
+
+  test('chevron is omitted when onCollapsedChange is not supplied', () => {
+    render(
+      <MagpieCard id="no-chevron" title="Title">
+        <div>body</div>
+      </MagpieCard>,
+    )
+    expect(screen.queryByRole('button', { name: 'Collapse card' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Expand card' })).toBeNull()
+  })
+
+  test('chevron renders with aria-expanded=true when not collapsed', () => {
+    render(
+      <MagpieCard
+        id="chev-expanded"
+        title="Title"
+        collapsed={false}
+        onCollapsedChange={(): void => {}}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const chevron = screen.getByRole('button', { name: 'Collapse card' })
+    expect(chevron.getAttribute('aria-expanded')).toBe('true')
+  })
+
+  test('chevron renders with aria-expanded=false when collapsed', () => {
+    render(
+      <MagpieCard
+        id="chev-collapsed"
+        title="Title"
+        collapsed={true}
+        onCollapsedChange={(): void => {}}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const chevron = screen.getByRole('button', { name: 'Expand card' })
+    expect(chevron.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('chevron click emits the toggled value to onCollapsedChange', () => {
+    const onCollapsedChange = mock((_next: boolean) => {})
+    render(
+      <MagpieCard
+        id="chev-click"
+        title="Title"
+        collapsed={false}
+        onCollapsedChange={onCollapsedChange}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse card' }))
+    expect(onCollapsedChange).toHaveBeenCalledTimes(1)
+    expect(onCollapsedChange).toHaveBeenCalledWith(true)
+  })
+
+  test('body is not rendered when collapsed=true', () => {
+    render(
+      <MagpieCard
+        id="body-hidden"
+        title="Title"
+        collapsed={true}
+        onCollapsedChange={(): void => {}}
+      >
+        <div data-testid="body">body content</div>
+      </MagpieCard>,
+    )
+    expect(screen.queryByTestId('body')).toBeNull()
+  })
+
+  test('body renders when collapsed=false', () => {
+    render(
+      <MagpieCard
+        id="body-shown"
+        title="Title"
+        collapsed={false}
+        onCollapsedChange={(): void => {}}
+      >
+        <div data-testid="body">body content</div>
+      </MagpieCard>,
+    )
+    expect(screen.getByTestId('body')).toBeTruthy()
+  })
+
+  test('hide button is omitted when onHide is not supplied', () => {
+    render(
+      <MagpieCard id="no-hide" title="Title">
+        <div>body</div>
+      </MagpieCard>,
+    )
+    expect(screen.queryByRole('button', { name: 'Hide card' })).toBeNull()
+  })
+
+  test('hide button click invokes onHide once', () => {
+    const onHide = mock(() => {})
+    render(
+      <MagpieCard id="hideable" title="Title" onHide={onHide}>
+        <div>body</div>
+      </MagpieCard>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Hide card' }))
+    expect(onHide).toHaveBeenCalledTimes(1)
+  })
+
+  // Collapse-shrinks-card behaviour (the user-visible fix): the
+  // wrapper carries a per-rowSpan min-height ONLY when expanded;
+  // when collapsed, the constraint is dropped so the card visually
+  // shrinks to its header height.
+
+  test('expanded card wrapper carries md:min-h-60 for rowSpan=1', () => {
+    const { container } = render(
+      <MagpieCard id="exp-1" title="Title" defaultRowSpan={1}>
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const wrapper = container.querySelector('[data-magpie-card-id]')
+    expect(wrapper?.className.includes('md:min-h-60')).toBe(true)
+  })
+
+  test('expanded card wrapper carries md:min-h-124 for rowSpan=2', () => {
+    const { container } = render(
+      <MagpieCard id="exp-2" title="Title" defaultRowSpan={2}>
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const wrapper = container.querySelector('[data-magpie-card-id]')
+    expect(wrapper?.className.includes('md:min-h-124')).toBe(true)
+  })
+
+  test('collapsed card wrapper drops the min-height constraint', () => {
+    const { container } = render(
+      <MagpieCard
+        id="collapsed-shrinks"
+        title="Title"
+        defaultRowSpan={2}
+        collapsed={true}
+        onCollapsedChange={(): void => {}}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const wrapper = container.querySelector('[data-magpie-card-id]')
+    // Neither the rowSpan=1 nor rowSpan=2 min-height should be
+    // applied — the wrapper is allowed to shrink.
+    expect(wrapper?.className.includes('md:min-h-60')).toBe(false)
+    expect(wrapper?.className.includes('md:min-h-124')).toBe(false)
+  })
+
+  test('expanded Card inner element carries h-full so it fills the row track', () => {
+    const { container } = render(
+      <MagpieCard id="filler" title="Title">
+        <div>body</div>
+      </MagpieCard>,
+    )
+    // The visible Card primitive (the bordered box) is the child
+    // with the `rounded-card` class. It should be h-full when
+    // expanded so a row of cards with different content heights
+    // stays visually aligned.
+    const card = container.querySelector('.rounded-card')
+    expect(card?.className.includes('h-full')).toBe(true)
+  })
+
+  test('collapsed Card inner element drops h-full so the box sizes to its header', () => {
+    const { container } = render(
+      <MagpieCard
+        id="shrinker"
+        title="Title"
+        collapsed={true}
+        onCollapsedChange={(): void => {}}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const card = container.querySelector('.rounded-card')
+    expect(card?.className.includes('h-full')).toBe(false)
+  })
+})
