@@ -130,6 +130,10 @@ function TokensPage(): React.ReactElement {
     storageKey: 'tokens-pressure',
     defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
   })
+  const [breakdownManifest, setBreakdownManifest] = useManifestState({
+    storageKey: 'tokens-breakdown',
+    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
+  })
 
   // Mirror the active preset range into shared persistence. Custom from/to
   // windows are page-local and don't carry over to other pages.
@@ -204,22 +208,24 @@ function TokensPage(): React.ReactElement {
         <CompactionCliffPanel id="compaction-cliff" query={query} />
         <CostByOutcomePanel id="cost-by-outcome" query={query} />
       </MagpieCardGrid>
-      <div
-        className={`grid grid-cols-1 ${search.cwd ? '' : 'lg:grid-cols-2'} gap-4`}
+      <MagpieCardGrid
+        manifest={breakdownManifest}
+        onManifestChange={setBreakdownManifest}
       >
-        <TokensByModel query={query} />
+        <TokensByModel id="tokens-by-model" query={query} />
         {/* by-project ignores the cwd filter on the server (a one-row response
             would be useless), so we hide the panel rather than render misleading
             unfiltered data alongside everything else. */}
         {!search.cwd && (
           <TokensByProject
+            id="tokens-by-project"
             query={query}
             onSelectCwd={(cwd: string) =>
               navigate({ search: { ...search, cwd } })
             }
           />
         )}
-      </div>
+      </MagpieCardGrid>
       <NestedTreemapCard
         query={query}
         onSelectCwd={(cwd: string) => navigate({ search: { ...search, cwd } })}

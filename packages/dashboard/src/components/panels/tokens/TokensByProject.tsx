@@ -1,15 +1,23 @@
 import type React from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
-import { PanelError } from '@/components/ui/PanelError'
-import { SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useTokensByProject } from '@/hooks/useQueries'
-import type { TokensByProjectRow, TokensQuery } from '@/lib/api'
+import type {
+  TokensByProjectResponse,
+  TokensByProjectRow,
+  TokensQuery,
+} from '@/lib/api'
 import { fmtCost, fmtTokens, projectFolder, splitCwd } from '@/lib/format'
 
-/** The fixed set of slice colors a project can be assigned; {@link hashColor} indexes into this so color assignment is deterministic per project rather than positional. */
+/** The fixed set of slice colors a project can be assigned. */
 const PROJECT_PALETTE = [
   'var(--primary)',
   'var(--color-status-green)',
@@ -21,10 +29,8 @@ const PROJECT_PALETTE = [
   'var(--color-status-red)',
 ] as const
 
-/** Deterministically maps a project seed to a stable {@link PROJECT_PALETTE} color, so the same project always renders the same slice color across reloads without persisting an assignment. */
+/** FNV-1a 32-bit — better distribution than the previous `* 31` hash. */
 function hashColor(seed: string): string {
-  // FNV-1a 32-bit — much better distribution than the previous `* 31` hash,
-  // which collided on the specific paths in our project list.
   let hash = 0x81_1c_9d_c5
   for (let i = 0; i < seed.length; i++) {
     hash ^= seed.charCodeAt(i)
@@ -33,19 +39,19 @@ function hashColor(seed: string): string {
   return PROJECT_PALETTE[hash % PROJECT_PALETTE.length]
 }
 
-/** Reduces a full CWD to just its final path segment before hashing, so two checkouts of the same project folder under different parents still hash to the same color. */
+/** Reduces a full CWD to just its final path segment. */
 function colorSeed(cwd: string): string {
   const lastSlash = cwd.lastIndexOf('/')
   return lastSlash === -1 ? cwd : cwd.slice(lastSlash + 1)
 }
 
-/** How many raw tokens each effective token represents — the multiplier the cache buys for a project; null when there's no effective baseline to divide by. */
+/** How many raw tokens each effective token represents. */
 function cacheLeverage(raw: number, effective: number): number | null {
   if (effective === 0) return null
   return raw / effective
 }
 
-/** Hover card for a slice of the per-project token pie: names the project from its CWD and surfaces its tokens, cost and cache leverage so an operator can attribute spend to a specific repo/folder. */
+/** Hover card for a slice of the per-project token pie. */
 function ProjectPieTooltip({
   active,
   payload,
@@ -101,28 +107,38 @@ function ProjectPieTooltip({
   )
 }
 
-/** Tokens-page panel grouping spend by cwd (project). Clicking a project applies a cwd filter to the rest of the page's panels. */
-export function TokensByProject({
-  query,
+/** Headline effective-tokens block rendered in actions slot. */
+function ProjectsActions({
+  totalEffective,
+}: {
+  totalEffective: number
+}): React.ReactElement {
+  return (
+    <div className="text-right">
+      <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
+        {fmtTokens(totalEffective)}
+      </p>
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+        effective tokens
+      </p>
+    </div>
+  )
+}
+
+/** Body of the loaded card: donut chart + per-project breakdown + overall leverage footer. */
+function TokensByProjectBody({
+  data,
+  activeCwd,
   onSelectCwd,
 }: {
-  query: TokensQuery
+  data: TokensByProjectResponse
+  activeCwd: string | undefined
   onSelectCwd: (cwd: string) => void
 }): React.ReactElement {
-  const { data, isLoading, isError, error } = useTokensByProject(query)
-  if (isLoading) return <SkeletonCard />
-  if (isError) return <PanelError error={error} label="by project" />
-  if (!data || data.projects.length === 0) {
-    return (
-      <Card>
-        <CardHeader>
-          <CardTitle>By project</CardTitle>
-        </CardHeader>
-        <p className="py-2 text-muted-foreground text-xs">No data</p>
-      </Card>
-    )
-  }
   const projects = data.projects
+  if (projects.length === 0) {
+    return <EmptyState message="No tokens recorded by project" />
+  }
   const totalEffective = projects.reduce(
     (sum, row) => sum + row.effective_tokens,
     0,
@@ -130,42 +146,9 @@ export function TokensByProject({
   const totalRaw = projects.reduce((sum, row) => sum + row.tokens, 0)
   const totalCost = projects.reduce((sum, row) => sum + (row.cost_usd ?? 0), 0)
   const overallLeverage = cacheLeverage(totalRaw, totalEffective)
-  const activeCwd = 'cwd' in query ? query.cwd : undefined
-  return (
-    <Card className="flex flex-col">
-      <CardHeader className="mb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <CardTitle>By project</CardTitle>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              {projects.length} project{projects.length === 1 ? '' : 's'} ·
-              click to filter
-              {activeCwd && (
-                <>
-                  {' '}
-                  · <span className="text-foreground">filtered</span>{' '}
-                  <button
-                    type="button"
-                    onClick={() => onSelectCwd('')}
-                    className="text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                  >
-                    clear
-                  </button>
-                </>
-              )}
-            </p>
-          </div>
-          <div className="text-right">
-            <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
-              {fmtTokens(totalEffective)}
-            </p>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              effective tokens
-            </p>
-          </div>
-        </div>
-      </CardHeader>
 
+  return (
+    <>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
         <div className="relative h-[180px] w-full">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
@@ -210,7 +193,6 @@ export function TokensByProject({
             </span>
           </div>
         </div>
-
         <div className="space-y-2">
           {projects.map((project) => {
             const isOther = project.cwd === 'other'
@@ -283,7 +265,6 @@ export function TokensByProject({
           })}
         </div>
       </div>
-
       {overallLeverage != null && (
         <div className="mt-3 flex items-baseline justify-between border-border border-t pt-2 font-mono text-xs">
           <span className="text-muted-foreground uppercase tracking-wider">
@@ -300,6 +281,68 @@ export function TokensByProject({
           </span>
         </div>
       )}
-    </Card>
+    </>
+  )
+}
+
+/**
+ * Tokens-page panel grouping spend by cwd (project). Clicking a
+ * project applies a cwd filter to the rest of the page's panels.
+ * Composes the Magpie card system.
+ */
+export function TokensByProject(
+  props: {
+    id: string
+    query: TokensQuery
+    onSelectCwd: (cwd: string) => void
+  } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, query: tokensQuery, onSelectCwd, ...gridProps } = props
+  const query = useTokensByProject(tokensQuery)
+  const { data } = query
+
+  // Pre-compute chrome figures.
+  const projectCount = data?.projects.length ?? 0
+  const totalEffective = data
+    ? data.projects.reduce((sum, row) => sum + row.effective_tokens, 0)
+    : 0
+  const activeCwd = 'cwd' in tokensQuery ? tokensQuery.cwd : undefined
+
+  // The original "click to filter / filtered · clear" subtitle is
+  // multi-line and includes an inline button — too rich for a string
+  // subtitle. Compose a simpler version and let the body's empty-row
+  // controls handle the filter state.
+  const subtitle = data
+    ? `${projectCount} project${projectCount === 1 ? '' : 's'} · click to filter`
+    : undefined
+  const actions =
+    data !== undefined ? (
+      <ProjectsActions totalEffective={totalEffective} />
+    ) : null
+
+  return (
+    <MagpieCard
+      id={id}
+      title="By project"
+      subtitle={subtitle}
+      actions={actions}
+      defaultColSpan={2}
+      {...gridProps}
+    >
+      <MagpieQueryCard
+        query={query}
+        errorFallback={(error: Error): React.ReactElement => (
+          <ErrorState error={error} label="by project" />
+        )}
+      >
+        {(loaded: TokensByProjectResponse): React.ReactElement => (
+          <TokensByProjectBody
+            data={loaded}
+            activeCwd={activeCwd}
+            onSelectCwd={onSelectCwd}
+          />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }
