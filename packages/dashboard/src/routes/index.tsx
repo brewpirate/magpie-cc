@@ -141,6 +141,7 @@ function CommandPage(): React.ReactElement {
         <MagpieCardGrid
           manifest={liveManifest}
           onManifestChange={setLiveManifest}
+          draggable={false}
         >
           <AccountSwitcherCard
             id="account-switcher"

@@ -1,4 +1,3 @@
-import type { UseQueryResult } from '@tanstack/react-query'
 import type React from 'react'
 import { ErrorState } from '@/components/magpie/ErrorState'
 import {
@@ -9,7 +8,7 @@ import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useAgentFanout } from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
-import type { StandardRange } from '@/lib/schemas'
+import type { AgentFanoutResponse, StandardRange } from '@/lib/schemas'
 
 /**
  * Local alias so the component prop reads as `range: Range`; the
@@ -17,29 +16,6 @@ import type { StandardRange } from '@/lib/schemas'
  * the preset values.
  */
 type Range = StandardRange
-
-/**
- * Shape of the agent-fanout response. The API surface doesn't expose
- * a shared named schema, so we type the row + envelope locally to
- * keep the body's render-prop typed without polluting the schemas
- * module.
- */
-interface AgentFanoutSession {
-  session_id: string
-  title: string | null
-  agent_calls: number
-}
-
-/**
- * Envelope returned by `/api/tools/agent-fanout`. The API surface
- * doesn't expose a shared named schema in {@link `@helios/core`} for
- * this endpoint, so the response shape lives locally until a schema
- * lands. The body parses against this type via a cast at the
- * lifecycle boundary.
- */
-interface AgentFanoutResponse {
-  sessions: AgentFanoutSession[]
-}
 
 /** Body of the loaded card: per-session agent-call counts. */
 function AgentFanoutBody({
@@ -84,16 +60,11 @@ export function AgentFanoutCard(
   props: { id: string; range: Range } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   const { id, range, ...gridProps } = props
-  // The hook's response is typed as `unknown` at the API boundary
-  // (no shared schema in @/lib/schemas for this endpoint); we cast
-  // through `unknown` to the locally-declared response shape so the
-  // lifecycle wrapper's render-prop sees the typed data the body
-  // expects. A schemas-side type would let us drop this cast — a
-  // follow-up for when this endpoint gets a named schema.
-  const query = useAgentFanout(range) as unknown as UseQueryResult<
-    AgentFanoutResponse,
-    Error
-  >
+  // `useAgentFanout` now returns a typed `UseQueryResult<AgentFanoutResponse, Error>`
+  // — `api.agentFanout` parses against `AgentFanoutResponseSchema` at the
+  // API boundary (per `zod-schemas.md`) so the body's render-prop sees
+  // typed data without a cast.
+  const query = useAgentFanout(range)
 
   return (
     <MagpieCard id={id} title="Agent Fanout" {...gridProps}>

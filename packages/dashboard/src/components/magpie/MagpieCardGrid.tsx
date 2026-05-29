@@ -36,6 +36,18 @@ import type {
 const HIDDEN_PILL_ICON_SIZE_PX = 12
 
 /**
+ * PointerSensor activation distance for the drag handle. The user
+ * must move the pointer more than this many pixels while holding
+ * the handle before a drag actually starts — below the threshold,
+ * the press registers as a click instead. Tuned to 4px because:
+ * 3px is hair-trigger (accidental drags from imprecise clicks) and
+ * 8px feels sluggish (the card visibly fails to follow the cursor
+ * for the first frames of motion). 4px is the smallest value that
+ * doesn't trip on click jitter on a typical desktop mouse.
+ */
+const DRAG_POINTER_ACTIVATION_DISTANCE_PX = 4
+
+/**
  * One entry in a {@link MagpieCardGrid}'s manifest. The `id` matches a
  * child {@link MagpieCard}'s `id`; the optional fields override the
  * card's declared defaults. Entries for unknown ids are silently
@@ -113,6 +125,20 @@ export interface MagpieCardGridProps {
    * because there's no consumer for the mutations.
    */
   onManifestChange?: (next: readonly MagpieCardManifestEntry[]) => void
+  /**
+   * Opt-out of drag-to-rearrange while keeping collapse + hide
+   * chrome. Defaults to `true`. Sections with explicit grid
+   * placement (`defaultColStart` / `defaultRowStart` on every card)
+   * must set this to `false` because their cards are CSS-grid
+   * hard-pinned and `arrayMove` on the manifest reorders entries
+   * without touching the per-card pins — the visual effect is the
+   * drag-kit animation followed by a snap-back on drop (false
+   * affordance). When `draggable === false` the drag handle is
+   * suppressed and the SortableContext is still mounted so
+   * collapse/hide chrome works unchanged; no `arrayMove` happens
+   * because no drag can start.
+   */
+  draggable?: boolean
   /**
    * The cards to arrange. The grid's contract is **MagpieCard
    * children only** — non-MagpieCard children are silently dropped
@@ -197,10 +223,19 @@ function SortableMagpieCard({
   card,
   cardId,
   overrides,
+  draggable,
 }: {
   card: React.ReactElement
   cardId: string
   overrides: Partial<MagpieCardProps>
+  /**
+   * When false, the drag handle is suppressed (no `dragHandleProps`
+   * injected so the MagpieCard's handle button doesn't render) but
+   * the SortableContext is still active for the OTHER cards in the
+   * grid that might be draggable. Used for sections with explicit
+   * grid placement where drag would be a false affordance.
+   */
+  draggable: boolean
 }): React.ReactElement {
   const sortable = useSortable({ id: cardId })
   const {
@@ -216,12 +251,14 @@ function SortableMagpieCard({
   // unknown to the loose `Record<string, fn>` shape MagpieCard's
   // public prop expects. The runtime contract (event-name keys
   // bound to handlers) is identical.
-  const dragHandleProps: MagpieCardDragHandleProps = {
-    attributes,
-    listeners: listeners as unknown as
-      | Record<string, (event: unknown) => void>
-      | undefined,
-  }
+  const dragHandleProps: MagpieCardDragHandleProps | undefined = draggable
+    ? {
+        attributes,
+        listeners: listeners as unknown as
+          | Record<string, (event: unknown) => void>
+          | undefined,
+      }
+    : undefined
   const wrapperStyle: React.CSSProperties = {
     // `CSS.Transform.toString` formats the dnd-kit Transform tuple as
     // a CSS `translate3d(...) scale(...)` string. Returns `undefined`
@@ -342,6 +379,7 @@ function HiddenCardsPill({
 export function MagpieCardGrid({
   manifest,
   onManifestChange,
+  draggable = true,
   children,
 }: MagpieCardGridProps): React.ReactElement {
   // The chrome controls (drag handle + chevron + hide) only render
@@ -472,7 +510,9 @@ export function MagpieCardGrid({
   // the same sensor list, so we register both even when chrome is
   // disabled. They're inert outside a DndContext.
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: DRAG_POINTER_ACTIVATION_DISTANCE_PX },
+    }),
     useSensor(KeyboardSensor, {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
@@ -488,6 +528,12 @@ export function MagpieCardGrid({
    */
   function handleDragEnd(event: DragEndEvent): void {
     if (!chromeEnabled) return
+    // Defense-in-depth: with `draggable={false}` the drag handle is
+    // suppressed so no drag can start, but guard the handler anyway
+    // so an out-of-band drag (e.g. keyboard activation on a handle
+    // some future code path forgets to suppress) can't reorder the
+    // manifest while the section is supposed to be pinned.
+    if (!draggable) return
     const { active, over } = event
     if (over === null || active.id === over.id) return
     const oldIndex = effectiveManifest.findIndex(
@@ -550,6 +596,7 @@ export function MagpieCardGrid({
             card={cardElement}
             cardId={manifestEntry.id}
             overrides={overrides}
+            draggable={draggable}
           />
         )
       })}

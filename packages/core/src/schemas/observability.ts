@@ -211,6 +211,20 @@ export const ObsByProjectRowSchema = z.object({
   effective_tokens: z.number().nullable(),
   tool_count: z.number().nullable(),
 })
+/** Type alias for {@link ObsByProjectRowSchema}. */
+export type ObsByProjectRow = z.infer<typeof ObsByProjectRowSchema>
+
+/**
+ * Response envelope for `GET /sessions/by-project`. The server
+ * inlines this shape in its `createRoute` response body today; we
+ * give it a named schema so the dashboard can `.parse()` at the API
+ * boundary instead of casting through `unknown`.
+ */
+export const ObsByProjectResponseSchema = z.object({
+  projects: z.array(ObsByProjectRowSchema),
+})
+/** Type alias for {@link ObsByProjectResponseSchema}. */
+export type ObsByProjectResponse = z.infer<typeof ObsByProjectResponseSchema>
 
 /** Per-session subagent (Task tool) call counts. */
 export const AgentFanoutRowSchema = z.object({
@@ -218,6 +232,17 @@ export const AgentFanoutRowSchema = z.object({
   title: z.string().nullable(),
   agent_calls: z.number().int(),
 })
+
+/**
+ * Response envelope for `GET /tools/agent-fanout`. Named so the
+ * dashboard can `.parse()` at the API boundary instead of casting
+ * through `unknown`.
+ */
+export const AgentFanoutResponseSchema = z.object({
+  sessions: z.array(AgentFanoutRowSchema),
+})
+/** Type alias for {@link AgentFanoutResponseSchema}. */
+export type AgentFanoutResponse = z.infer<typeof AgentFanoutResponseSchema>
 
 /** Edit-tool accept/reject decision counts. */
 export const EditDecisionRowSchema = z.object({
