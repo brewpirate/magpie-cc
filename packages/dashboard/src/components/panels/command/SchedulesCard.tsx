@@ -3,7 +3,10 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { Input } from '@/components/ui/Input'
 import { Sheet } from '@/components/ui/Sheet'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
@@ -218,16 +221,24 @@ function ScheduleComposerSheet({
 }
 
 /**
- * Displays all scheduled tasks with cron expressions and toggle/delete controls.
- * Includes a composer sheet for creating new schedules.
+ * Tasks-page card displaying all scheduled tasks with cron
+ * expressions and toggle/delete controls. Includes a composer
+ * sheet for creating new schedules.
+ *
+ * Lifecycle stays inline because the body owns local `composing`
+ * state plus QueryClient-backed mutations (toggle/remove) and the
+ * "New Schedule" trigger needs to live in chrome with access to that
+ * state. Chrome (title + new-schedule trigger) sits in
+ * {@link MagpieCard}.
  */
-export function SchedulesCard(): React.ReactElement {
+export function SchedulesCard(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
   const { data, isLoading } = useSchedules()
   const [composing, setComposing] = useState(false)
   const qc = useQueryClient()
   const schedules = (data?.schedules ?? []) as Schedule[]
-
-  if (isLoading) return <SkeletonCard />
 
   async function toggleEnabled(schedule: Schedule): Promise<void> {
     await api.updateSchedule(schedule.schedule_id, {
@@ -235,33 +246,39 @@ export function SchedulesCard(): React.ReactElement {
     })
     qc.invalidateQueries({ queryKey: ['schedules'] })
   }
-  async function remove(id: string): Promise<void> {
-    await api.deleteSchedule(id)
+  async function remove(scheduleId: string): Promise<void> {
+    await api.deleteSchedule(scheduleId)
     qc.invalidateQueries({ queryKey: ['schedules'] })
   }
 
+  const newScheduleAction = (
+    <button
+      type="button"
+      onClick={(): void => setComposing(true)}
+      className="font-mono text-primary text-xs transition-colors hover:text-primary/80"
+    >
+      + New Schedule
+    </button>
+  )
+
   return (
     <>
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle>Schedules</CardTitle>
-            <button
-              type="button"
-              onClick={(): void => setComposing(true)}
-              className="font-mono text-primary text-xs transition-colors hover:text-primary/80"
-            >
-              + New Schedule
-            </button>
-          </div>
-        </CardHeader>
-        {schedules.length === 0 ? (
+      <MagpieCard
+        id={id}
+        title="Schedules"
+        actions={newScheduleAction}
+        defaultColSpan={1}
+        {...gridProps}
+      >
+        {isLoading && <SkeletonCard />}
+        {!isLoading && schedules.length === 0 && (
           <EmptyState
             message="No schedules"
             detail="Create a schedule to run tasks on a cron."
           />
-        ) : (
-          <div className="mt-2 space-y-2">
+        )}
+        {!isLoading && schedules.length > 0 && (
+          <div className="space-y-2">
             {schedules.map((schedule) => (
               <div
                 key={schedule.schedule_id}
@@ -280,7 +297,7 @@ export function SchedulesCard(): React.ReactElement {
                   onClick={(): void => {
                     void toggleEnabled(schedule)
                   }}
-                  className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${schedule.enabled ? 'bg-status-green/15 text-status-green' : 'text-muted-foreground hover:text-muted-foreground'}`}
+                  className={`rounded px-2 py-0.5 font-mono text-xs transition-colors ${schedule.enabled ? 'bg-status-green/15 text-status-green' : 'text-muted-foreground hover:text-foreground'}`}
                 >
                   {schedule.enabled ? 'on' : 'off'}
                 </button>
@@ -297,7 +314,7 @@ export function SchedulesCard(): React.ReactElement {
             ))}
           </div>
         )}
-      </Card>
+      </MagpieCard>
       {composing && (
         <ScheduleComposerSheet
           onClose={(): void => setComposing(false)}

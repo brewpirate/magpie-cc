@@ -1,8 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import type { RangePreset } from '@/lib/schemas'
-import { ChevronDown, ChevronRight } from 'lucide-react'
 import type React from 'react'
-import { useEffect, useState } from 'react'
+import { useEffect } from 'react'
 import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
 import { ProjectCacheCard } from '@/components/panels/projects/ProjectCacheCard'
 import { ProjectHeader } from '@/components/panels/projects/ProjectHeader'
@@ -15,11 +14,10 @@ import { ProjectTimeline } from '@/components/panels/projects/ProjectTimeline'
 import { ProjectTokenTrendCard } from '@/components/panels/projects/ProjectTokenTrendCard'
 import { ProjectToolErrorsCard } from '@/components/panels/projects/ProjectToolErrorsCard'
 import { ProjectToolsCard } from '@/components/panels/projects/ProjectToolsCard'
-import { Card } from '@/components/ui/Card'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { useManifestState } from '@/hooks/useManifestState'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
-import { lastProjectHash, projectMemoryOpen } from '@/lib/storage-keys'
+import { lastProjectHash } from '@/lib/storage-keys'
 
 /** The time window over which this project's detail stats are aggregated;
  *  includes `'all'` since a single project's history is bounded. */
@@ -110,19 +108,17 @@ function ProjectDetailPage(): React.ReactElement {
   useEffect(() => {
     setPersistedRange(range)
   }, [range])
-  // Memory card is 600+ lines of content; collapsed by default so the rest
-  // of the page renders without waiting on it. Preference is persisted —
-  // once a user opens it, it stays open across navigations.
-  const [memoryOpen, setMemoryOpen] = useState<boolean>(
-    () => projectMemoryOpen.get() ?? false,
-  )
-  function toggleMemory(): void {
-    setMemoryOpen((prev) => {
-      const next = !prev
-      projectMemoryOpen.set(next)
-      return next
-    })
-  }
+  // Memory card is 600+ lines of content. Default-collapsed via the
+  // initial manifest entry so the rest of the page renders without
+  // waiting on it; the user's preference (collapsed or expanded)
+  // persists through MagpieCardGrid's existing manifest storage,
+  // replacing the bespoke `projectMemoryOpen` localStorage key.
+  const [memoryManifest, setMemoryManifest] = useManifestState({
+    storageKey: 'project-memory',
+    defaultManifest: [
+      { id: 'project-memory', collapsed: true, hidden: false },
+    ] as const,
+  })
 
   return (
     <div className="space-y-6 pb-6">
@@ -196,39 +192,12 @@ function ProjectDetailPage(): React.ReactElement {
 
       <section>
         <SectionLabel label="Memory" hint="project" />
-        {memoryOpen ? (
-          <div className="space-y-2">
-            <button
-              type="button"
-              onClick={toggleMemory}
-              className="inline-flex items-center gap-1.5 font-mono text-[10px] text-muted-foreground uppercase tracking-wider transition-colors hover:text-foreground"
-            >
-              <ChevronDown size={11} aria-hidden />
-              hide memory
-            </button>
-            <ProjectMemoryCard hash={hash} />
-          </div>
-        ) : (
-          <Card>
-            <button
-              type="button"
-              onClick={toggleMemory}
-              className="flex w-full items-center gap-2 text-left transition-colors hover:text-foreground"
-            >
-              <ChevronRight
-                size={14}
-                className="text-muted-foreground"
-                aria-hidden
-              />
-              <span className="font-mono text-muted-foreground text-xs">
-                Show memory
-              </span>
-              <span className="ml-auto font-mono text-[10px] text-muted-foreground">
-                feedback, project, reference, user entries
-              </span>
-            </button>
-          </Card>
-        )}
+        <MagpieCardGrid
+          manifest={memoryManifest}
+          onManifestChange={setMemoryManifest}
+        >
+          <ProjectMemoryCard id="project-memory" hash={hash} />
+        </MagpieCardGrid>
       </section>
     </div>
   )
