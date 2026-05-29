@@ -1,8 +1,10 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
-import type { StandardRange } from '@/lib/schemas'
 import type React from 'react'
 import { useEffect } from 'react'
 import { AccountFilterSelect } from '@/components/layout/AccountFilterSelect'
+import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
+import { useManifestState } from '@/hooks/useManifestState'
+import type { StandardRange } from '@/lib/schemas'
 import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
 import { CompactionCliffPanel } from '@/components/panels/tokens/CompactionCliffPanel'
 import { CostByOutcomePanel } from '@/components/panels/tokens/CostByOutcomePanel'
@@ -97,6 +99,15 @@ export const Route = createFileRoute('/tokens')({
 })
 
 /**
+ * Empty default manifest shared by every Magpie section on `/tokens`.
+ * Each migrated panel declares its own `defaultColSpan` so the grid
+ * renders them in JSX order with declared spans until the user
+ * mutates something via the chrome controls. Mirrors the `/` route's
+ * `EMPTY_DEFAULT_MANIFEST` constant.
+ */
+const TOKENS_EMPTY_DEFAULT_MANIFEST = [] as const
+
+/**
  * Renders the /tokens screen: the token-usage analytics dashboard (KPIs,
  * timeline, cache leverage, cost-by-outcome, per-model/project/tool breakdowns)
  * over a tunable time window. Keeps the active preset range in shared
@@ -107,6 +118,14 @@ function TokensPage(): React.ReactElement {
   const search = useSearch({ from: '/tokens' }) as TokensPageSearch
   const navigate = useNavigate({ from: '/tokens' })
   const query = searchToQuery(search)
+
+  // Per-section manifest state for the Magpie-migrated grids on this
+  // page. Each section gets its own localStorage key (`tokens-<slug>`)
+  // so a user's per-section layout doesn't bleed across sections.
+  const [pressureManifest, setPressureManifest] = useManifestState({
+    storageKey: 'tokens-pressure',
+    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
+  })
 
   // Mirror the active preset range into shared persistence. Custom from/to
   // windows are page-local and don't carry over to other pages.
@@ -171,10 +190,13 @@ function TokensPage(): React.ReactElement {
         <CacheLeveragePanel query={query} />
         <EffectiveVsRawPanel query={query} />
       </div>
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <CompactionCliffPanel query={query} />
-        <CostByOutcomePanel query={query} />
-      </div>
+      <MagpieCardGrid
+        manifest={pressureManifest}
+        onManifestChange={setPressureManifest}
+      >
+        <CompactionCliffPanel id="compaction-cliff" query={query} />
+        <CostByOutcomePanel id="cost-by-outcome" query={query} />
+      </MagpieCardGrid>
       <div
         className={`grid grid-cols-1 ${search.cwd ? '' : 'lg:grid-cols-2'} gap-4`}
       >
