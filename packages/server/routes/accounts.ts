@@ -15,6 +15,7 @@ import { chmodFile, exists, readFile, unlink, writeFile } from '@helios/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { SqliteAdapter } from 'zqlite'
 import { config } from '../config'
+import type { AnthropicClient } from '../lib/anthropic/client'
 import {
   type AccountCatalog,
   createAccountCatalog,
@@ -379,7 +380,10 @@ const getAccountTimeline = createRoute({
  * the on-disk OAuth credential file and surfaces the current identity
  * + account switcher to the dashboard sidebar.
  */
-export function accountsRouter(db: SqliteAdapter): OpenAPIHono {
+export function accountsRouter(
+  db: SqliteAdapter,
+  anthropic: AnthropicClient,
+): OpenAPIHono {
   const app = new OpenAPIHono()
   // Account metadata now lives in SQLite (issue #306). The on-disk credential
   // artifacts (`active`, `account<id>.credentials.json`, the live creds file)
@@ -673,9 +677,14 @@ export function accountsRouter(db: SqliteAdapter): OpenAPIHono {
           200,
         )
       }
-      // Cache + 429 backoff + snapshot-on-fresh-fetch all live in the lib so
-      // the 5-minute capture loop shares the exact same policy.
-      const result = await resolveUsageLimits({ db, ...usageContext })
+      // Result cache + snapshot-on-fresh-fetch live in the lib, and the seam
+      // owns single-flight + rate cap + 429 backoff, so the capture loop shares
+      // the exact same policy.
+      const result = await resolveUsageLimits({
+        db,
+        anthropic,
+        ...usageContext,
+      })
       return context.json(result, 200)
     } catch {
       return context.json(

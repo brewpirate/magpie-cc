@@ -15,6 +15,11 @@ import {
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
+import {
+  type AnthropicClient,
+  ANTHROPIC_MESSAGES_URL,
+  ANTHROPIC_VERSION_HEADER,
+} from '../lib/anthropic/client'
 
 /** Path-param shape (`:id`) shared by the per-schedule routes (patch, delete, runs). */
 const ScheduleIdParam = z.object({ id: z.string() })
@@ -205,6 +210,10 @@ const parseNl = createRoute({
       content: { 'application/json': { schema: ErrorSchema } },
       description: 'Parse error',
     },
+    429: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Rate limited — too many Anthropic calls',
+    },
   },
 })
 
@@ -213,7 +222,10 @@ const parseNl = createRoute({
  * `lib/scheduler.ts` polls these rows and materializes tasks via the
  * dispatcher when their next fire time elapses.
  */
-export function schedulesRouter(db: SqliteAdapter): OpenAPIHono {
+export function schedulesRouter(
+  db: SqliteAdapter,
+  anthropic: AnthropicClient,
+): OpenAPIHono {
   const app = new OpenAPIHono()
 
   const findScheduleById = defineQuery({
@@ -428,25 +440,43 @@ export function schedulesRouter(db: SqliteAdapter): OpenAPIHono {
 
     const { text } = context.req.valid('json')
     try {
-      const response = await fetch('https://api.anthropic.com/v1/messages', {
-        method: 'POST',
-        headers: {
-          'x-api-key': apiKey,
-          'anthropic-version': '2023-06-01',
-          'content-type': 'application/json',
+      const credentialKey = Bun.hash(apiKey).toString()
+      const outcome = await anthropic.fetch({
+        credentialKey,
+        // De-dupe identical prompts so a double-click or retry on the same text
+        // collapses into one upstream call.
+        dedupeKey: `messages:${Bun.hash(`${apiKey}:${text}`).toString()}`,
+        url: ANTHROPIC_MESSAGES_URL,
+        init: {
+          method: 'POST',
+          headers: {
+            'x-api-key': apiKey,
+            'anthropic-version': ANTHROPIC_VERSION_HEADER,
+            'content-type': 'application/json',
+          },
+          body: JSON.stringify({
+            model: 'claude-haiku-4-5-20251001',
+            max_tokens: 100,
+            messages: [
+              {
+                role: 'user',
+                content: `Convert this schedule description to a cron expression. Reply with JSON only: {"cron": "M H * * DOW", "description": "human-readable"}\n\nSchedule: ${text}`,
+              },
+            ],
+          }),
         },
-        body: JSON.stringify({
-          model: 'claude-haiku-4-5-20251001',
-          max_tokens: 100,
-          messages: [
-            {
-              role: 'user',
-              content: `Convert this schedule description to a cron expression. Reply with JSON only: {"cron": "M H * * DOW", "description": "human-readable"}\n\nSchedule: ${text}`,
-            },
-          ],
-        }),
       })
-      const data = (await response.json()) as {
+      if (outcome.kind === 'rate_limited') {
+        const retrySeconds = Math.ceil(outcome.retryAfterMs / 1000)
+        return context.json(
+          { error: `Rate limited — retry in ${retrySeconds}s` },
+          429,
+        )
+      }
+      if (outcome.kind === 'error') {
+        return context.json({ error: 'parse failed: upstream error' }, 500)
+      }
+      const data = (await outcome.response.json()) as {
         content: Array<{ text: string }>
       }
       const raw = data.content[0]?.text?.trim() ?? '{}'

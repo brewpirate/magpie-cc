@@ -17,6 +17,11 @@ import {
   type WriteHandle,
 } from 'zqlite'
 import { config } from '../../config'
+import {
+  type AnthropicClient,
+  ANTHROPIC_OAUTH_BETA_HEADER,
+  ANTHROPIC_OAUTH_USAGE_URL,
+} from '../anthropic/client'
 
 /** Structured logger for the usage cache, fetch, and snapshot paths. */
 const logger = createLogger('accounts-usage')
@@ -38,25 +43,18 @@ export function formatRateLimitTier(raw: string): string {
     .replace(/\b\w/g, (letter) => letter.toUpperCase())
 }
 
-// --- Usage-limits caching + rate-limit backoff -----------------------------
+// --- Usage-limits result cache ---------------------------------------------
 //
 // Anthropic's OAuth usage endpoint is itself rate-limited. The dashboard polls
 // the route, re-fetches on every account switch, and may run in several tabs;
-// the server also polls every 5 minutes. Without throttling, a burst of swaps
-// produced enough upstream calls to get HTTP 429, which blanked the card. This
-// module-level cache bounds outbound calls to at most one per account per TTL,
-// and after a 429 it honours a cooldown window (Retry-After) during which it
-// serves the last known numbers instead of calling Anthropic again.
+// the server also captures every few minutes. This module-level result cache
+// is the first-line throttle: it serves the last successful numbers for a TTL
+// window so most polls never reach the network at all. The single-flight,
+// proactive rate cap, and 429 cooldown that protect the actual upstream call
+// now live in the injected Anthropic client seam (lib/anthropic/client.ts) —
+// this layer only caches results and presents stale numbers when the seam
+// reports a rate-limit.
 
-/** Anthropic OAuth usage endpoint — source of the plan limits shown on the account card. */
-const ANTHROPIC_OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
-/** `anthropic-beta` header value the OAuth usage endpoint requires to return data. */
-const ANTHROPIC_BETA_HEADER = 'oauth-2025-04-20'
-
-/** Cooldown applied after a 429 when Anthropic sends no Retry-After header. */
-const USAGE_RATE_LIMIT_BACKOFF_MS = 60_000
-/** Upper bound on a honoured Retry-After, so a bad header can't wedge the card. */
-const USAGE_BACKOFF_MAX_MS = 300_000
 /** Cap on distinct cached accounts; oldest is evicted past this. */
 const USAGE_CACHE_MAX_ENTRIES = 16
 
@@ -65,9 +63,9 @@ export const USAGE_NOTICE_UPSTREAM_ERROR = 'Usage temporarily unavailable.'
 
 /**
  * Per-token cache slot — holds the last successful result (served dimmed
- * during rate-limit/error windows), the timestamp of that success (for TTL
- * comparison), and a post-429 cooldown deadline before we'll call Anthropic
- * again for this token.
+ * during rate-limit/error windows) and the timestamp of that success (for TTL
+ * comparison). The post-429 cooldown is no longer tracked here; the Anthropic
+ * client seam owns it per-credential.
  */
 type UsageCacheEntry = {
   // Last successful result (status 'ok'); null if we have never succeeded for
@@ -75,8 +73,6 @@ type UsageCacheEntry = {
   result: UsageLimits | null
   // Date.now() of the last successful fetch; 0 when result is null.
   fetchedAt: number
-  // 0 normally; a future timestamp during a post-429 cooldown.
-  nextAllowedFetchAt: number
 }
 
 /**
@@ -94,13 +90,6 @@ function setUsageCacheEntry(cacheKey: string, entry: UsageCacheEntry): void {
     const oldestKey = usageCache.keys().next().value
     if (oldestKey !== undefined) usageCache.delete(oldestKey)
   }
-}
-
-/** Parse a Retry-After header (integer seconds) into clamped milliseconds. */
-function parseRetryAfterMs(retryAfterHeader: string | null): number {
-  const seconds = retryAfterHeader ? Number.parseInt(retryAfterHeader, 10) : NaN
-  if (Number.isNaN(seconds) || seconds <= 0) return USAGE_RATE_LIMIT_BACKOFF_MS
-  return Math.min(seconds * 1000, USAGE_BACKOFF_MAX_MS)
 }
 
 /** Build the message shown on the card while we are rate-limited. */
@@ -221,29 +210,37 @@ type UsageFetchOutcome =
   | { kind: 'error' }
 
 /**
- * Call Anthropic's OAuth usage endpoint once and map the response into a
- * {@link UsageLimits} result. Distinguishes a 429 (so the caller can apply a
- * backoff) from other upstream failures. Performs no caching itself.
+ * Call Anthropic's OAuth usage endpoint through the controlled client seam and
+ * map the response into a {@link UsageLimits} result. The seam applies the
+ * single-flight, proactive rate cap, and 429 cooldown; this function only maps
+ * its outcome and parses a successful body. The `usage:<token-hash>`
+ * single-flight key collapses a burst of concurrent pollers for the same token
+ * into one upstream call.
  */
 async function fetchUsageFromAnthropic(
+  anthropic: AnthropicClient,
   token: string,
   plan: string | null,
 ): Promise<UsageFetchOutcome> {
-  const usageResponse = await fetch(ANTHROPIC_OAUTH_USAGE_URL, {
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'anthropic-beta': ANTHROPIC_BETA_HEADER,
+  const credentialKey = Bun.hash(token).toString()
+  const outcome = await anthropic.fetch({
+    credentialKey,
+    dedupeKey: `usage:${credentialKey}`,
+    url: ANTHROPIC_OAUTH_USAGE_URL,
+    init: {
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'anthropic-beta': ANTHROPIC_OAUTH_BETA_HEADER,
+      },
     },
-  }).catch(() => null)
+  })
 
-  if (!usageResponse) return { kind: 'error' }
-  if (usageResponse.status === 429) {
-    logger.warn({ status: 429 }, 'usage-limits: rate limited by anthropic')
-    return {
-      kind: 'rate_limited',
-      retryAfterMs: parseRetryAfterMs(usageResponse.headers.get('retry-after')),
-    }
+  if (outcome.kind === 'rate_limited') {
+    return { kind: 'rate_limited', retryAfterMs: outcome.retryAfterMs }
   }
+  if (outcome.kind === 'error') return { kind: 'error' }
+
+  const usageResponse = outcome.response
   if (!usageResponse.ok) {
     logger.warn(
       { status: usageResponse.status },
@@ -387,12 +384,15 @@ export function captureUsageSnapshot(opts: {
 }
 
 /**
- * Resolve the usage limits for a token, applying the cache + 429 backoff and —
- * on a fresh successful fetch — recording a snapshot for `accountId`. This is
- * the single orchestration point shared by the HTTP route and the server's
- * 5-minute capture loop, so both honour the same cache and snapshot policy.
+ * Resolve the usage limits for a token: serve the result cache when fresh,
+ * otherwise call Anthropic through the controlled client seam (which applies
+ * single-flight, the proactive rate cap, and the 429 cooldown), and — on a
+ * fresh successful fetch — record a snapshot for `accountId`. This is the
+ * single orchestration point shared by the HTTP route and the server's capture
+ * loop, so both honour the same cache and snapshot policy.
  *
  * @param opts.db - Catalog database (snapshot target).
+ * @param opts.anthropic - Controlled Anthropic client (also the source of the live result-cache TTL).
  * @param opts.token - The active account's OAuth bearer token.
  * @param opts.plan - Human-readable plan label (from `~/.claude.json`), or null.
  * @param opts.accountId - Active account id for snapshot attribution; when null
@@ -400,47 +400,34 @@ export function captureUsageSnapshot(opts: {
  */
 export async function resolveUsageLimits(opts: {
   db: SqliteAdapter
+  anthropic: AnthropicClient
   token: string
   plan: string | null
   accountId: string | null
 }): Promise<UsageLimits> {
-  const { db, token, plan, accountId } = opts
+  const { db, anthropic, token, plan, accountId } = opts
   const cacheKey = Bun.hash(token).toString()
   const cacheEntry = usageCache.get(cacheKey)
   const now = Date.now()
 
-  // 1. Fresh cache hit — serve without calling Anthropic.
+  // 1. Fresh cache hit — serve without entering the seam. TTL is read live from
+  // the seam's config so an operator's saved change takes effect immediately.
   if (
     cacheEntry?.result &&
-    now < cacheEntry.fetchedAt + config.usageCacheTtlMs
+    now < cacheEntry.fetchedAt + anthropic.getConfig().usageCacheTtlMs
   ) {
     return cacheEntry.result
   }
 
-  // 2. Inside a post-429 cooldown — serve last known (dimmed) if we have it.
-  if (cacheEntry && now < cacheEntry.nextAllowedFetchAt) {
-    const retrySeconds = Math.ceil((cacheEntry.nextAllowedFetchAt - now) / 1000)
-    const notice = rateLimitedNotice({
-      retrySeconds,
-      hasLastKnown: cacheEntry.result !== null,
-    })
-    return cacheEntry.result
-      ? staleUsageResult({
-          lastKnown: cacheEntry.result,
-          status: 'rate_limited',
-          notice,
-        })
-      : unavailableUsageResult({ status: 'rate_limited', notice, plan })
-  }
-
-  // 3. Cache miss or expired — call Anthropic.
-  const outcome = await fetchUsageFromAnthropic(token, plan)
+  // 2. Cache miss or expired — call Anthropic through the seam. The seam owns
+  // the cooldown, so a request inside a post-429 window comes back as
+  // 'rate_limited' without an upstream call.
+  const outcome = await fetchUsageFromAnthropic(anthropic, token, plan)
 
   if (outcome.kind === 'ok') {
     setUsageCacheEntry(cacheKey, {
       result: outcome.result,
       fetchedAt: now,
-      nextAllowedFetchAt: 0,
     })
     // Snapshot only on a real successful fetch (not cache hits), and only when
     // we know which account it belongs to.
@@ -450,13 +437,9 @@ export async function resolveUsageLimits(opts: {
   }
 
   if (outcome.kind === 'rate_limited') {
-    const nextAllowedFetchAt = now + outcome.retryAfterMs
+    // The seam already armed the cooldown; we only present last-known (dimmed)
+    // numbers, leaving the cached result in place for future stale serves.
     const lastKnown = cacheEntry?.result ?? null
-    setUsageCacheEntry(cacheKey, {
-      result: lastKnown,
-      fetchedAt: cacheEntry?.fetchedAt ?? 0,
-      nextAllowedFetchAt,
-    })
     const retrySeconds = Math.ceil(outcome.retryAfterMs / 1000)
     const notice = rateLimitedNotice({
       retrySeconds,
@@ -532,14 +515,17 @@ export async function readActiveUsageContext(): Promise<ActiveUsageContext | nul
  * (which records a snapshot on a fresh fetch). No-op when not configured or
  * when no account is active. Best-effort — never throws into the interval.
  *
+ * @param db - Catalog database (snapshot target).
+ * @param anthropic - Controlled Anthropic client the resolve path calls through.
  * @returns true if a fetch/snapshot path ran, false on a skip.
  */
 export async function captureActiveAccountUsage(
   db: SqliteAdapter,
+  anthropic: AnthropicClient,
 ): Promise<boolean> {
   const context = await readActiveUsageContext()
   if (!context?.accountId) return false
-  await resolveUsageLimits({ db, ...context })
+  await resolveUsageLimits({ db, anthropic, ...context })
   return true
 }
 

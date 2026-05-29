@@ -1,8 +1,15 @@
 import { describe, test, expect } from 'bun:test'
 import { newMemoryDb } from '../db'
+import { createAnthropicClient } from '../lib/anthropic/client'
 import { schedulesRouter } from '../routes/schedules'
 import { makeRequest } from './helpers'
 import { randomUUID } from 'crypto'
+
+// These tests cover DB-row validation, not the NL parser, so the seam is never
+// invoked — a fixed-config client satisfies the router's required dependency.
+const anthropic = createAnthropicClient({
+  getConfig: () => ({ rateLimitPerMin: 10, usageCacheTtlMs: 60_000 }),
+})
 
 describe('schedules API — DB row validation', () => {
   test('GET / returns 500 when ops_schedules.enabled is non-numeric text', async () => {
@@ -28,7 +35,7 @@ describe('schedules API — DB row validation', () => {
     )
     db.prepare('PRAGMA ignore_check_constraints = 0').run()
 
-    const app = schedulesRouter(db)
+    const app = schedulesRouter(db, anthropic)
     const res = await app.fetch(makeRequest('GET', '/'))
     expect(res.status).toBe(500)
     const body = (await res.json()) as { error: string }
@@ -53,7 +60,7 @@ describe('schedules API — DB row validation', () => {
     `).run(randomUUID(), scheduleId, new Date().toISOString())
     db.prepare('PRAGMA ignore_check_constraints = 0').run()
 
-    const app = schedulesRouter(db)
+    const app = schedulesRouter(db, anthropic)
     const res = await app.fetch(makeRequest('GET', `/${scheduleId}/runs`))
     expect(res.status).toBe(500)
     const body = (await res.json()) as { error: string }

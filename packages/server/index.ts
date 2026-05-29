@@ -20,6 +20,7 @@ import {
   bootstrapActiveSwitch,
 } from './lib/accounts/backfill'
 import { captureActiveAccountUsage } from './lib/accounts/usage'
+import { createAnthropicClient } from './lib/anthropic/client'
 import { createOpsConfig } from './lib/config/ops-config'
 import { createDispatcher } from './lib/dispatcher'
 import {
@@ -87,6 +88,16 @@ const db = getDb()
  * saved change takes effect live without a restart.
  */
 const opsConfig = createOpsConfig(db)
+
+/**
+ * Controlled Anthropic transport seam (issue #339). Every upstream Anthropic
+ * call (usage limits, NL schedule parsing) goes through this one client, which
+ * applies single-flight, a proactive per-credential rate cap (read live from
+ * opsConfig), and 429 backoff. Constructed once and injected like db/opsConfig.
+ */
+const anthropic = createAnthropicClient({
+  getConfig: () => opsConfig.read().anthropic,
+})
 
 // One-shot migration of the legacy claude-switch catalog into SQLite
 // (issue #306, Phase 1) — pulls both metadata (`accounts.json`) and per-slot
@@ -233,14 +244,14 @@ api.route('/firehose', firehoseRouter(db))
 
 // Phase 2 routes
 api.route('/tasks', tasksRouter(db, dispatcher))
-api.route('/schedules', schedulesRouter(db))
+api.route('/schedules', schedulesRouter(db, anthropic))
 api.route('/decisions', decisionsRouter(db, dispatcher))
 api.route('/inbox', inboxRouter(db, dispatcher))
 api.route('/diary', diaryRouter(db))
 api.route('/tags', tagsRouter(db))
 api.route('/cc-settings', ccSettingsRouter())
 api.route('/status', statusRouter())
-api.route('/accounts', accountsRouter(db))
+api.route('/accounts', accountsRouter(db, anthropic))
 api.route('/config', configRouter(db, opsConfig))
 
 // Dispatcher controls: trigger + emergency-stop (per-task and stop-all).
@@ -314,7 +325,7 @@ scheduleManagedLoop({
   name: 'usage-capture',
   getIntervalMs: () => opsConfig.read().serverTasks.usageCapture,
   tick: async () => {
-    await captureActiveAccountUsage(db)
+    await captureActiveAccountUsage(db, anthropic)
   },
 })
 
