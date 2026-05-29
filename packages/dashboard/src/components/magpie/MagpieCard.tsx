@@ -26,6 +26,41 @@ export interface MagpieCardDragHandleProps {
 }
 
 /**
+ * The exact set of props {@link MagpieCardGrid} injects into each
+ * card via `cloneElement` to drive layout, lifecycle chrome, and
+ * drag-to-rearrange. Real-world cards are usually wrapper components
+ * (e.g. `CacheEfficiencyCard` returns `<MagpieCard ...>`) — those
+ * wrappers must accept this bag and **spread it onto their internal
+ * MagpieCard** or the grid's mutations land on a function that
+ * ignores them.
+ *
+ * Encoding the contract once (instead of per-wrapper rest-spread
+ * `Partial<MagpieCardProps>`) keeps the surface explicit: a wrapper
+ * that forgets to forward this bag breaks chrome controls, and the
+ * type name documents the cause.
+ */
+export interface MagpieCardGridForwardedProps {
+  /** Outer wrapper ref for dnd-kit collision detection. */
+  setNodeRef?: MagpieCardProps['setNodeRef']
+  /** Inline transform/transition style during a drag. */
+  wrapperStyle?: MagpieCardProps['wrapperStyle']
+  /** Sortable bag for the drag-handle button. */
+  dragHandleProps?: MagpieCardProps['dragHandleProps']
+  /** Visual dim hint while a drag is in progress. */
+  isDragging?: MagpieCardProps['isDragging']
+  /** Controlled collapsed flag. */
+  collapsed?: MagpieCardProps['collapsed']
+  /** Chevron-click handler — its presence renders the chevron. */
+  onCollapsedChange?: MagpieCardProps['onCollapsedChange']
+  /** Hide-button handler — its presence renders the button. */
+  onHide?: MagpieCardProps['onHide']
+  /** Manifest override of the card's column footprint. */
+  defaultColSpan?: MagpieCardProps['defaultColSpan']
+  /** Manifest override of the card's row footprint. */
+  defaultRowSpan?: MagpieCardProps['defaultRowSpan']
+}
+
+/**
  * Width and height a {@link MagpieCard} occupies inside a
  * {@link MagpieCardGrid}. The grid is a 4-column base, so a span of `4`
  * fills the row. Higher values are clamped silently — the lookup tables

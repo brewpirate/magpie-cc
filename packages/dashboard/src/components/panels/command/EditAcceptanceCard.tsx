@@ -1,7 +1,10 @@
 import type React from 'react'
 import { Line, LineChart, ResponsiveContainer } from 'recharts'
 import { ErrorState } from '@/components/magpie/ErrorState'
-import { MagpieCard } from '@/components/magpie/MagpieCard'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
@@ -291,11 +294,13 @@ function EditAcceptanceBody({
  * (`total > 0` AND not `low_sample`) — empty states show only the
  * card title.
  */
-export function EditAcceptanceCard({
-  range,
-}: {
-  range: Range
-}): React.ReactElement {
+export function EditAcceptanceCard(
+  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  // Destructure in the body (per options-objects.md). The `id` flows
+  // through as a required prop because MagpieCardGrid identifies
+  // children by `child.props.id`.
+  const { id, range, ...gridProps } = props
   const query = useEditDecisions(range)
   const { data: decisions } = query
 
@@ -333,10 +338,11 @@ export function EditAcceptanceCard({
 
   return (
     <MagpieCard
-      id="edit-acceptance"
+      id={id}
       title="Edit Acceptance"
       subtitle={subtitle}
       actions={actions}
+      {...gridProps}
     >
       <MagpieQueryCard
         query={query}

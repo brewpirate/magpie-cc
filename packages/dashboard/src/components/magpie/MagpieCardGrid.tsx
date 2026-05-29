@@ -19,11 +19,11 @@ import { Eye } from 'lucide-react'
 import { Children, cloneElement, isValidElement, useState } from 'react'
 import type React from 'react'
 import { cn } from '@/components/ui/utils'
-import {
-  type MagpieCardDragHandleProps,
-  type MagpieCardProps,
-  type MagpieCardSpan,
-  MagpieCard,
+import type {
+  MagpieCardDragHandleProps,
+  MagpieCardGridForwardedProps,
+  MagpieCardProps,
+  MagpieCardSpan,
 } from './MagpieCard'
 
 /**
@@ -177,12 +177,14 @@ function buildEffectiveManifest(
  */
 function SortableMagpieCard({
   card,
+  cardId,
   overrides,
 }: {
-  card: React.ReactElement<MagpieCardProps>
+  card: React.ReactElement
+  cardId: string
   overrides: Partial<MagpieCardProps>
 }): React.ReactElement {
-  const sortable = useSortable({ id: card.props.id })
+  const sortable = useSortable({ id: cardId })
   const {
     attributes,
     listeners,
@@ -210,13 +212,20 @@ function SortableMagpieCard({
     transform: CSS.Transform.toString(transform),
     transition,
   }
-  return cloneElement(card, {
+  // Cast through `MagpieCardGridForwardedProps`: the wrapper element
+  // is typed as `React.ReactElement` (unknown props) because it can
+  // be either a direct `<MagpieCard>` or a wrapper component, and
+  // cloneElement's inference can't bridge that gap. The contract is
+  // that any card in a MagpieCardGrid accepts this bag and forwards
+  // it onto its internal MagpieCard.
+  const sortableProps: MagpieCardGridForwardedProps = {
     ...overrides,
     setNodeRef,
     wrapperStyle,
     dragHandleProps,
     isDragging,
-  })
+  }
+  return cloneElement(card, sortableProps as Partial<MagpieCardProps>)
 }
 
 /**
@@ -324,20 +333,30 @@ export function MagpieCardGrid({
   const chromeEnabled = onManifestChange !== undefined
   const currentManifest = manifest ?? []
 
-  // Build a `Map<id, MagpieCard element>` from JSX children so the
-  // manifest-ordered iteration below can look each card up by id.
-  // Non-MagpieCard children are silently dropped — the grid's
-  // contract is "MagpieCard children only" so the manifest can
-  // address every child unambiguously by id. Calling code that needs
-  // mixed content should put non-card markup outside the grid.
-  const cardElementsById = new Map<
-    string,
-    React.ReactElement<MagpieCardProps>
-  >()
+  // Build a `Map<id, element>` from JSX children so the manifest-
+  // ordered iteration below can look each card up by id.
+  //
+  // Children are identified by a string `props.id`, NOT by
+  // `child.type === MagpieCard`. Real-world cards are usually
+  // wrapper components (e.g. `<CacheEfficiencyCard range="7d" />`
+  // whose render returns a `<MagpieCard id="cache-efficiency" ...>`).
+  // A type-equality check would reject those wrappers because their
+  // `.type` is the function reference, not `MagpieCard`. Reading the
+  // id off `child.props.id` is the contract: cards (direct or
+  // wrapped) MUST set `id`, and wrappers MUST accept and forward the
+  // `MagpieCardGridForwardedProps` bag onto their internal
+  // `<MagpieCard>` or chrome mutations get applied to a function
+  // that ignores them.
+  //
+  // Elements without a string `id` are silently dropped — they
+  // can't be addressed by the manifest, and accepting them would
+  // make the rendered order ambiguous.
+  const cardElementsById = new Map<string, React.ReactElement>()
   Children.forEach(children, (child) => {
-    if (!isValidElement(child) || child.type !== MagpieCard) return
-    const typedCard = child as React.ReactElement<MagpieCardProps>
-    cardElementsById.set(typedCard.props.id, typedCard)
+    if (!isValidElement(child)) return
+    const cardId = (child.props as { id?: unknown }).id
+    if (typeof cardId !== 'string') return
+    cardElementsById.set(cardId, child)
   })
 
   // Effective manifest = current manifest order + synthetic entries
@@ -377,7 +396,7 @@ export function MagpieCardGrid({
         value,
       ): value is {
         manifestEntry: MagpieCardManifestEntry
-        cardElement: React.ReactElement<MagpieCardProps>
+        cardElement: React.ReactElement
       } => value !== null,
     )
 
@@ -492,15 +511,20 @@ export function MagpieCardGrid({
           // `key` prop is mandatory because we're rendering inside a
           // `.map()` — without it React warns and reconciliation
           // gets fragile when manifest order changes.
+          // Cast: cardElement is React.ReactElement (unknown props
+          // because wrapper components are valid children), but
+          // overrides is `Partial<MagpieCardProps>` — the wrapper's
+          // forwarding contract closes the gap at runtime.
           return cloneElement(cardElement, {
             ...overrides,
-            key: cardElement.props.id,
-          })
+            key: manifestEntry.id,
+          } as Partial<MagpieCardProps>)
         }
         return (
           <SortableMagpieCard
-            key={cardElement.props.id}
+            key={manifestEntry.id}
             card={cardElement}
+            cardId={manifestEntry.id}
             overrides={overrides}
           />
         )

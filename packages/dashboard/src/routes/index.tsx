@@ -146,10 +146,10 @@ function CommandPage(): React.ReactElement {
           manifest={metricsManifest}
           onManifestChange={setMetricsManifest}
         >
-          <CacheEfficiencyCard range={range} />
-          <EditAcceptanceCard range={range} />
-          <ProductivityCard range={range} />
-          <HookActivityCard range={range} />
+          <CacheEfficiencyCard id="cache-efficiency" range={range} />
+          <EditAcceptanceCard id="edit-acceptance" range={range} />
+          <ProductivityCard id="productivity" range={range} />
+          <HookActivityCard id="hook-activity" range={range} />
         </MagpieCardGrid>
       </section>
 

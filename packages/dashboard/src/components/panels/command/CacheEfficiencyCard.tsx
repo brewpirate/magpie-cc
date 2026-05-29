@@ -7,7 +7,10 @@ import {
   Tooltip,
 } from 'recharts'
 import { ErrorState } from '@/components/magpie/ErrorState'
-import { MagpieCard } from '@/components/magpie/MagpieCard'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
@@ -232,11 +235,15 @@ function CacheEfficiencyBody({
  * / loaded). The primary hook is called once at panel scope so both
  * layers consume the same `UseQueryResult`.
  */
-export function CacheEfficiencyCard({
-  range,
-}: {
-  range: Range
-}): React.ReactElement {
+export function CacheEfficiencyCard(
+  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  // Destructure in the body (per options-objects.md). The `id` flows
+  // through as a required prop because MagpieCardGrid identifies
+  // children by `child.props.id` — a wrapper component whose render
+  // returns `<MagpieCard id="..." ...>` is opaque to the grid's
+  // children scan, so the id MUST be set on the wrapper's boundary.
+  const { id, range, ...gridProps } = props
   const query = useCacheEfficiency(range)
   const { data } = query
   // Derive the header chrome from the same `data` the body will see.
@@ -253,10 +260,11 @@ export function CacheEfficiencyCard({
     data !== undefined ? <HitRateActions hitRate={data.hit_rate} /> : null
   return (
     <MagpieCard
-      id="cache-efficiency"
+      id={id}
       title="Cache Efficiency"
       subtitle={subtitle}
       actions={actions}
+      {...gridProps}
     >
       <MagpieQueryCard
         query={query}

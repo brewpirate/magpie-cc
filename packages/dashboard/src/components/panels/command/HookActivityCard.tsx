@@ -1,6 +1,9 @@
 import type React from 'react'
 import { ErrorState } from '@/components/magpie/ErrorState'
-import { MagpieCard } from '@/components/magpie/MagpieCard'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useHookActivity } from '@/hooks/useQueries'
@@ -170,11 +173,13 @@ function HookActivityBody({
  * block + sessions subtitle render only when totalFires > 0;
  * otherwise the body's EmptyState carries the message.
  */
-export function HookActivityCard({
-  range,
-}: {
-  range: Range
-}): React.ReactElement {
+export function HookActivityCard(
+  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  // Destructure in the body (per options-objects.md). The `id` flows
+  // through as a required prop because MagpieCardGrid identifies
+  // children by `child.props.id`.
+  const { id, range, ...gridProps } = props
   const query = useHookActivity(range)
   const { data: response } = query
 
@@ -202,10 +207,11 @@ export function HookActivityCard({
 
   return (
     <MagpieCard
-      id="hook-activity"
+      id={id}
       title="Hook Activity"
       subtitle={subtitle}
       actions={actions}
+      {...gridProps}
     >
       <MagpieQueryCard
         query={query}

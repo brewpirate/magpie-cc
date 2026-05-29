@@ -1,7 +1,10 @@
 import type React from 'react'
 import { Line, LineChart, ResponsiveContainer } from 'recharts'
 import { ErrorState } from '@/components/magpie/ErrorState'
-import { MagpieCard } from '@/components/magpie/MagpieCard'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useProductivity } from '@/hooks/useQueries'
@@ -251,11 +254,13 @@ function ProductivityBody({
  * code block + commits/PRs subtitle render only when totals are
  * non-zero; otherwise the body's EmptyState carries the message.
  */
-export function ProductivityCard({
-  range,
-}: {
-  range: Range
-}): React.ReactElement {
+export function ProductivityCard(
+  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  // Destructure in the body (per options-objects.md). The `id` flows
+  // through as a required prop because MagpieCardGrid identifies
+  // children by `child.props.id`.
+  const { id, range, ...gridProps } = props
   const query = useProductivity(range)
   const { data: response } = query
 
@@ -278,10 +283,11 @@ export function ProductivityCard({
 
   return (
     <MagpieCard
-      id="productivity"
+      id={id}
       title="Productivity"
       subtitle={subtitle}
       actions={actions}
+      {...gridProps}
     >
       <MagpieQueryCard
         query={query}
