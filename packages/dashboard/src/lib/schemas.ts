@@ -68,6 +68,27 @@ export {
 
 export { type Summary, SummarySchema } from '@helios/core'
 
+// Operational config (issue #339) — refresh-interval buckets, server task
+// cadences, and the Anthropic rate cap. The dashboard renders the editor and
+// falls back to the bucket defaults while the config query loads; both live in
+// core so the editor and the server enforcement share one vocabulary.
+export {
+  ANTHROPIC_RATE_MAX_PER_MIN,
+  ANTHROPIC_RATE_MIN_PER_MIN,
+  INTERVAL_MAX_MS,
+  INTERVAL_MIN_MS,
+  type OpsConfig,
+  type OpsConfigBody,
+  OpsConfigBodySchema,
+  OpsConfigSchema,
+  type RefreshBucket,
+  REFRESH_BUCKET_DEFAULTS_MS,
+  REFRESH_BUCKETS,
+  type ServerTaskKey,
+  SERVER_TASK_DEFAULTS_MS,
+  SERVER_TASK_KEYS,
+} from '@helios/core'
+
 // SessionsResponse, SessionDetailResponse, OutcomeDay live in @helios/core
 // (`core/schemas/session.ts`) — the response envelopes are shared with the
 // server's createRoute responses so the dashboard parses against the exact
