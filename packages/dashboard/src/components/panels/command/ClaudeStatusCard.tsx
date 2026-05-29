@@ -1,6 +1,5 @@
 import { ExternalLink, RefreshCw } from 'lucide-react'
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -194,12 +193,7 @@ export function ClaudeStatusCard(
       }
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="claude status" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="claude status">
         {(loaded: ClaudeStatus): React.ReactElement => (
           <ClaudeStatusBody data={loaded} dataUpdatedAt={dataUpdatedAt} />
         )}

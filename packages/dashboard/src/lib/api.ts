@@ -213,6 +213,7 @@ export type {
   SignalLabelJudgment,
   TriageResponse,
   Skill,
+  SkillsResponse,
   Subagent,
   Summary,
   SystemHealth,

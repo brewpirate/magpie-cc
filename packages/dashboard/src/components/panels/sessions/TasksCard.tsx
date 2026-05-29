@@ -1,5 +1,4 @@
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -309,12 +308,7 @@ export function TasksCard(
 
   return (
     <MagpieCard id={id} title="Tasks" defaultColSpan={1} {...gridProps}>
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="tasks" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="tasks">
         {(loaded: ConversationEventsData): React.ReactElement => (
           <TasksCardBody data={loaded} />
         )}

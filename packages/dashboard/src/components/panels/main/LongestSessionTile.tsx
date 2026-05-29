@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -111,12 +110,7 @@ export function LongestSessionTile(
 
   return (
     <MagpieCard id={id} title="Longest Session" {...gridProps}>
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="longest session" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="longest session">
         {(loaded: SessionsResponse): React.ReactElement => (
           <LongestSessionBody data={loaded} />
         )}

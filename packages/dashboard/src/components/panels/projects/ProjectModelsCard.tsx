@@ -1,6 +1,5 @@
 import type React from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -283,12 +282,7 @@ export function ProjectModelsCard(
       defaultColSpan={2}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="models" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="models">
         {(_loaded: ProjectModelsResponse): React.ReactElement => (
           <ProjectModelsBody visible={visibleRows} />
         )}

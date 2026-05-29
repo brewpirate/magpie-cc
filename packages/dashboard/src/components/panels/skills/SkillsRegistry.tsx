@@ -1,6 +1,10 @@
 import type React from 'react'
 import { useState } from 'react'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useSkills } from '@/hooks/useQueries'
 import type { Skill } from '@/lib/api'
@@ -86,40 +90,52 @@ function SkillRow({
 }
 
 /**
- * Lists all registered skills with inline autonomy-level controls (ask/auto/deny).
- * Includes a sync button to reload skills from disk.
+ * Lists all registered skills with inline autonomy-level controls
+ * (ask/auto/deny) and a `sync` button to reload skills from disk.
+ * Lifecycle stays inline because the `sync` button needs the same
+ * `refetch` function the rows use for optimistic invalidation — the
+ * MagpieQueryCard wrapper can't expose `refetch` to the actions slot.
+ * Chrome (title + sync button) sits in {@link MagpieCard}.
  */
-export function SkillsRegistry(): React.ReactElement {
-  const { data, isLoading, refetch } = useSkills()
+export function SkillsRegistry(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
+  const { data, isLoading, isError, error, refetch } = useSkills()
   const skills = data?.skills ?? []
 
-  if (isLoading) return <SkeletonCard />
+  const syncActions = (
+    <button
+      type="button"
+      onClick={(): void => {
+        api
+          .syncSkills()
+          .then(() => refetch())
+          .catch(() => {})
+      }}
+      className="font-mono text-muted-foreground text-xs transition-colors hover:text-foreground"
+    >
+      sync
+    </button>
+  )
 
   return (
-    <Card className="h-full">
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle>Skills Registry</CardTitle>
-          <button
-            type="button"
-            onClick={(): void => {
-              api
-                .syncSkills()
-                .then(() => refetch())
-                .catch(() => {})
-            }}
-            className="font-mono text-muted-foreground text-xs transition-colors hover:text-muted-foreground"
-          >
-            sync
-          </button>
-        </div>
-      </CardHeader>
-      {skills.length === 0 ? (
+    <MagpieCard
+      id={id}
+      title="Skills Registry"
+      actions={syncActions}
+      defaultColSpan={4}
+      {...gridProps}
+    >
+      {isLoading && <SkeletonCard />}
+      {isError && <ErrorState error={error} label="skills registry" />}
+      {!(isLoading || isError) && skills.length === 0 && (
         <EmptyState
           message="No skills found"
           detail="Skills are loaded from ~/.claude/ plugin directories."
         />
-      ) : (
+      )}
+      {!(isLoading || isError) && skills.length > 0 && (
         <div>
           {skills.map((skill) => (
             <SkillRow
@@ -130,6 +146,6 @@ export function SkillsRegistry(): React.ReactElement {
           ))}
         </div>
       )}
-    </Card>
+    </MagpieCard>
   )
 }

@@ -1,6 +1,5 @@
 import type React from 'react'
 import { Line, LineChart, ResponsiveContainer } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -289,12 +288,7 @@ export function ProductivityCard(
       actions={actions}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="productivity" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="productivity">
         {(loaded: ProductivityResponse): React.ReactElement => (
           <ProductivityBody response={loaded} range={range} />
         )}

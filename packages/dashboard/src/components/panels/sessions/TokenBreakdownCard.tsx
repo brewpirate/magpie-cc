@@ -6,7 +6,6 @@ import {
 } from '@helios/core'
 import type React from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -438,12 +437,7 @@ export function TokenBreakdownCard(
       defaultColSpan={2}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={conversationQuery}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="token breakdown" />
-        )}
-      >
+      <MagpieQueryCard query={conversationQuery} errorLabel="token breakdown">
         {(loaded: ConversationEventsData): React.ReactElement => (
           <TokenBreakdownBody data={loaded} session={session} />
         )}

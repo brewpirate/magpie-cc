@@ -1,5 +1,4 @@
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -378,12 +377,7 @@ export function PressurePanel(
       defaultColSpan={4}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="system pressure" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="system pressure">
         {(loaded: PressureResponse): React.ReactElement => (
           <PressureBody data={loaded} range={range} />
         )}

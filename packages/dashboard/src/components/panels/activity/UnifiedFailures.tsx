@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -87,12 +86,7 @@ export function UnifiedFailures(
       defaultColSpan={4}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="error sessions" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="error sessions">
         {(loaded: SessionsResponse): React.ReactElement => (
           <UnifiedFailuresBody data={loaded} />
         )}

@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -87,12 +86,7 @@ export function HighestTokensTile(
 
   return (
     <MagpieCard id={id} title="Most Tokens" {...gridProps}>
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="highest tokens" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="highest tokens">
         {(loaded: SessionsResponse): React.ReactElement => (
           <HighestTokensBody data={loaded} />
         )}

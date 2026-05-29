@@ -1,6 +1,5 @@
 import type React from 'react'
 import { Bar, BarChart, CartesianGrid, Tooltip, XAxis, YAxis } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -195,12 +194,7 @@ export function CostByOutcomePanel(
           detail="Cost-by-outcome requires a named range (today/24h/7d/30d). Switch back to a preset to see this data."
         />
       ) : (
-        <MagpieQueryCard
-          query={query}
-          errorFallback={(error: Error): React.ReactElement => (
-            <ErrorState error={error} label="cost by outcome" />
-          )}
-        >
+        <MagpieQueryCard query={query} errorLabel="cost by outcome">
           {(loaded: CostByOutcomeResponse): React.ReactElement => (
             <CostByOutcomeBody data={loaded} />
           )}

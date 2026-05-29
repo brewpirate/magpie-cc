@@ -8,7 +8,6 @@ import {
   type StruggleSignalKind,
 } from '@helios/core'
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -247,12 +246,7 @@ export function StruggleCard(
       defaultColSpan={1}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="struggle" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="struggle">
         {(loaded: ConversationEventsData): React.ReactElement => (
           <StruggleCardBody data={loaded} />
         )}

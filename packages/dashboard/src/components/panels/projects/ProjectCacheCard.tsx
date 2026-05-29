@@ -6,7 +6,6 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -219,12 +218,7 @@ export function ProjectCacheCard(
       defaultColSpan={2}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="cache hit rate" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="cache hit rate">
         {(loaded: ProjectCacheResponse): React.ReactElement => (
           <ProjectCacheBody data={loaded} />
         )}

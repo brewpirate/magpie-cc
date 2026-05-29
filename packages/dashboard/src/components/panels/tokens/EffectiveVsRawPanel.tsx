@@ -8,7 +8,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -329,12 +328,7 @@ export function EffectiveVsRawPanel(
       defaultColSpan={2}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="effective vs raw" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="effective vs raw">
         {(loaded: TokensTimelineResponse): React.ReactElement => (
           <EffectiveVsRawBody data={loaded} />
         )}

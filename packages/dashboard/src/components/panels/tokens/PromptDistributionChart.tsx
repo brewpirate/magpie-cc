@@ -9,7 +9,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -386,12 +385,7 @@ export function PromptDistributionChart(
       defaultColSpan={4}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="prompt distribution" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="prompt distribution">
         {(loaded: TokensPromptDistributionResponse): React.ReactElement => (
           <PromptDistributionBody data={loaded} />
         )}

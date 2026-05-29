@@ -10,7 +10,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -360,12 +359,7 @@ export function CacheLeveragePanel(
       defaultColSpan={2}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="cache leverage" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="cache leverage">
         {(loaded: TokensCacheLeverageResponse): React.ReactElement => (
           <CacheLeverageBody data={loaded} />
         )}

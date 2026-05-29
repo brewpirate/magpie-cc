@@ -1,5 +1,4 @@
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -213,12 +212,7 @@ export function HookActivityCard(
       actions={actions}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="hook activity" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="hook activity">
         {(loaded: HookActivityResponse): React.ReactElement => (
           <HookActivityBody response={loaded} />
         )}

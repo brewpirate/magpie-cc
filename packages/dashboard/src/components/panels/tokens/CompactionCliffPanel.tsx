@@ -1,5 +1,4 @@
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -114,12 +113,7 @@ export function CompactionCliffPanel(
           detail="Compaction cliff requires a named range (today/24h/7d/30d). Switch back to a preset to see this data."
         />
       ) : (
-        <MagpieQueryCard
-          query={query}
-          errorFallback={(error: Error): React.ReactElement => (
-            <ErrorState error={error} label="compaction cliff" />
-          )}
-        >
+        <MagpieQueryCard query={query} errorLabel="compaction cliff">
           {(loaded: CompactionCliffResponse): React.ReactElement => (
             <CompactionCliffBody data={loaded} />
           )}
