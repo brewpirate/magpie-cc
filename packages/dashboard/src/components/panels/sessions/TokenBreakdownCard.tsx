@@ -96,6 +96,9 @@ interface Breakdown {
 
 /** Resolves a model id to its pricing row from the shared core table, falling back to the sonnet-tier estimate so unknown/new model ids still cost something sensible. */
 function pricingFor(model: string): ModelPricing {
+  // lookupModelPricing canonicalises the id first (strips datestamp + `[1m]`-style
+  // instance suffix) so claude-sonnet-4-5-20251022 and claude-sonnet-4-5[1m] both
+  // resolve to the same row. Falls back to the sonnet-tier estimate for unknown ids.
   return lookupModelPricing(model) ?? DEFAULT_MODEL_PRICING
 }
 

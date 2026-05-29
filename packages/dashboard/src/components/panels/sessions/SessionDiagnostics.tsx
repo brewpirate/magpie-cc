@@ -104,15 +104,20 @@ function computeDiagnostics(opts: ComputeDiagnosticsOpts): DiagnosticCounts {
 
     const usage = event.message?.usage
     if (usage) {
-      const inp = usage.input_tokens ?? 0
-      const out = usage.output_tokens ?? 0
-      const cr = usage.cache_read_input_tokens ?? 0
-      const cc = usage.cache_creation_input_tokens ?? 0
+      const inputTokens = usage.input_tokens ?? 0
+      const outputTokens = usage.output_tokens ?? 0
+      const cacheReadTokens = usage.cache_read_input_tokens ?? 0
+      const cacheCreateTokens = usage.cache_creation_input_tokens ?? 0
       // Sonnet 4 rough estimate (cents). The real number comes from the
       // session row when available; this is only the fallback so the
       // tile never shows "—" mid-session.
-      estimatedCost += (inp * 3 + out * 15 + cc * 3.75 + cr * 0.3) / 1_000_000
-      const total = inp + cc + cr
+      estimatedCost +=
+        (inputTokens * 3 +
+          outputTokens * 15 +
+          cacheCreateTokens * 3.75 +
+          cacheReadTokens * 0.3) /
+        1_000_000
+      const total = inputTokens + cacheCreateTokens + cacheReadTokens
       if (total > 0) growth.push({ index: eventIndex, total })
     }
     eventIndex++
