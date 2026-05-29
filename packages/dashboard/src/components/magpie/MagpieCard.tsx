@@ -295,6 +295,16 @@ const ROW_START_CLASS: Record<MagpieCardSpan, string> = {
 }
 
 /**
+ * Pixel size for the chrome-control icons (grip + chevron + hide-X)
+ * in the card header. Named per `naming-and-style.md`'s
+ * no-magic-numbers rule: the lucide `size` prop wants a numeric
+ * literal, and the four chrome buttons (drag handle, chevron-up,
+ * chevron-down, X) should resize together if this ever changes
+ * (e.g. denser variant) — a single named constant is the seam.
+ */
+const CARD_CHROME_ICON_SIZE_PX = 14
+
+/**
  * Card shell with header chrome + body slot + grid-span declaration.
  * Composed inside a {@link MagpieCardGrid} which arranges multiple
  * cards according to their declared spans (and any manifest
@@ -405,7 +415,7 @@ export function MagpieCard({
                 aria-label="Drag to reorder card"
                 title="Drag to reorder"
               >
-                <GripVertical size={14} />
+                <GripVertical size={CARD_CHROME_ICON_SIZE_PX} />
               </button>
             )}
             {isCollapsible && (
@@ -417,9 +427,9 @@ export function MagpieCard({
                 aria-label={collapsed ? 'Expand card' : 'Collapse card'}
               >
                 {collapsed ? (
-                  <ChevronRight size={14} />
+                  <ChevronRight size={CARD_CHROME_ICON_SIZE_PX} />
                 ) : (
-                  <ChevronDown size={14} />
+                  <ChevronDown size={CARD_CHROME_ICON_SIZE_PX} />
                 )}
               </button>
             )}
@@ -431,7 +441,7 @@ export function MagpieCard({
                 aria-label="Hide card"
                 title="Hide card"
               >
-                <X size={14} />
+                <X size={CARD_CHROME_ICON_SIZE_PX} />
               </button>
             )}
           </div>
