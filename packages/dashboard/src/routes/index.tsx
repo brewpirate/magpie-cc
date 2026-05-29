@@ -90,6 +90,10 @@ function CommandPage(): React.ReactElement {
     storageKey: 'main-outcomes',
     defaultManifest: EMPTY_DEFAULT_MANIFEST,
   })
+  const [toolsManifest, setToolsManifest] = useManifestState({
+    storageKey: 'main-tools',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
 
   return (
     <div className="space-y-8">
@@ -170,17 +174,14 @@ function CommandPage(): React.ReactElement {
 
       <section>
         <SectionLabel label="Tools & Activity" hint={range} />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 xl:col-span-8">
-            <ToolLatencyCard range={range} />
-          </div>
-          <div className="col-span-12 xl:col-span-4">
-            <AgentFanoutCard range={range} />
-          </div>
-          <div className="col-span-12">
-            <ProjectBreakdownCard range={range} />
-          </div>
-        </div>
+        <MagpieCardGrid
+          manifest={toolsManifest}
+          onManifestChange={setToolsManifest}
+        >
+          <ToolLatencyCard id="tool-latency" range={range} />
+          <AgentFanoutCard id="agent-fanout" range={range} />
+          <ProjectBreakdownCard id="project-breakdown" range={range} />
+        </MagpieCardGrid>
       </section>
 
       <section>
