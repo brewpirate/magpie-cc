@@ -5,11 +5,23 @@ import {
   type Session,
 } from '@helios/core'
 import type React from 'react'
-import { useMemo } from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
+import { EmptyState } from '@/components/ui/Skeleton'
+import {
+  SESSION_CONVERSATION_LIMIT,
+  useSessionConversation,
+  useSessionDetails,
+} from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
+import { SessionDetailResponseSchema } from '@/lib/schemas'
 
 /** One donut slice — a single spend category (input/output/cache-write/cache-read) with its cost, token count, and chart colour. */
 interface CategorySlice {
@@ -84,8 +96,9 @@ interface Breakdown {
 
 /** Resolves a model id to its pricing row from the shared core table, falling back to the sonnet-tier estimate so unknown/new model ids still cost something sensible. */
 function pricingFor(model: string): ModelPricing {
-  // Shared core table + canonicalization (strips datestamp AND `[1m]`-style
-  // instance suffix). Falls back to the sonnet-tier estimate for unknown ids.
+  // lookupModelPricing canonicalises the id first (strips datestamp + `[1m]`-style
+  // instance suffix) so claude-sonnet-4-5-20251022 and claude-sonnet-4-5[1m] both
+  // resolve to the same row. Falls back to the sonnet-tier estimate for unknown ids.
   return lookupModelPricing(model) ?? DEFAULT_MODEL_PRICING
 }
 
@@ -184,52 +197,57 @@ function aggregateBreakdown(
   }
 }
 
-/** Props for the per-session token-breakdown card — input/output/cache split over the session lifetime. */
-export interface TokenBreakdownCardProps {
-  events: readonly SessionEvent[]
-  session: Session | undefined
+/** One labelled legend row beside the donut — colour swatch, category name, and its cost/token totals — so the chart's slices are readable as numbers, not just arcs. */
+function CategoryRow({
+  color,
+  label,
+  tokens,
+  cost,
+}: {
+  color: string
+  label: string
+  tokens: number
+  cost: number
+}): React.ReactElement {
+  return (
+    <div className="flex items-center justify-between text-muted-foreground">
+      <span className="flex items-center gap-2">
+        <span className={`size-2 rounded-sm ${color}`} aria-hidden />
+        {label}
+      </span>
+      <span className="text-foreground">
+        {fmtCost(cost)}{' '}
+        <span className="text-muted-foreground/70">
+          · {fmtTokens(tokens)} tok
+        </span>
+      </span>
+    </div>
+  )
 }
 
-/**
- * Cost + token-flow breakdown card. The headline number prefers
- * {@link Session.cost_usd} when persisted (server truth) and falls back to
- * a per-event estimate when not. Category bar shows the proportion of
- * spend across input / output / cache-read / cache-write so the operator
- * can see *why* a session was expensive — most are dominated by cache
- * writes during long-running work.
- */
-export function TokenBreakdownCard({
-  events,
-  session,
-}: TokenBreakdownCardProps): React.ReactElement {
-  const breakdown = useMemo(
-    () => aggregateBreakdown(events, session?.model ?? null),
-    [events, session?.model],
-  )
+/** Conversation response shape narrowed to the events the body needs. */
+interface ConversationEventsData {
+  events: readonly SessionEvent[]
+}
 
-  if (
+/** Body of the loaded card: donut + per-category legend + per-model list. */
+function TokenBreakdownBody({
+  data,
+  session,
+}: {
+  data: ConversationEventsData
+  session: Session | undefined
+}): React.ReactElement {
+  const breakdown = aggregateBreakdown(data.events, session?.model ?? null)
+  const grandTotal =
     breakdown.inputTokens +
-      breakdown.outputTokens +
-      breakdown.cacheReadTokens +
-      breakdown.cacheCreateTokens ===
-    0
-  ) {
-    return (
-      <div
-        id="card-token-breakdown"
-        className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
-      >
-        <CardKicker>Token breakdown</CardKicker>
-        <p className="mt-2 font-mono text-muted-foreground text-xs">
-          No usage data yet.
-        </p>
-      </div>
-    )
+    breakdown.outputTokens +
+    breakdown.cacheReadTokens +
+    breakdown.cacheCreateTokens
+  if (grandTotal === 0) {
+    return <EmptyState message="No usage data yet." />
   }
 
-  // Per-row pricing breakdown uses the dominant model's rates as the
-  // reference for "what did each category cost" so the bar segment widths
-  // reflect proportional spend, not raw token counts.
   const referenceModel = session?.model ?? breakdown.byModel[0]?.model ?? null
   const refPricing = referenceModel
     ? pricingFor(referenceModel)
@@ -245,10 +263,7 @@ export function TokenBreakdownCard({
     inputCost + outputCost + cacheReadCost + cacheCreateCost || 1
 
   const headlineCost = session?.cost_usd ?? breakdown.totalEstimatedCost
-  const isEstimated = session?.cost_usd == null
 
-  // Filter zero-cost slices so the donut doesn't draw 0px arcs (which
-  // recharts renders as tiny visual artefacts at the edges).
   const slices: CategorySlice[] = (
     [
       {
@@ -283,18 +298,8 @@ export function TokenBreakdownCard({
   ).filter((slice) => slice.cost > 0)
 
   return (
-    <div
-      id="card-token-breakdown"
-      className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
-    >
-      <div className="flex items-baseline justify-between">
-        <CardKicker>Token breakdown</CardKicker>
-        <div className="font-mono text-[10px] text-muted-foreground/70">
-          {isEstimated ? 'estimated from usage' : 'recorded by API'}
-        </div>
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
+    <>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
         <div className="relative mx-auto h-45 w-45 md:mx-0">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
@@ -328,7 +333,6 @@ export function TokenBreakdownCard({
             </span>
           </div>
         </div>
-
         <dl className="flex flex-col justify-center space-y-2 font-mono text-xs">
           <CategoryRow
             color="bg-primary"
@@ -356,7 +360,6 @@ export function TokenBreakdownCard({
           />
         </dl>
       </div>
-
       {breakdown.byModel.length > 0 && (
         <div className="mt-5 border-border border-t pt-4">
           <p className="mb-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
@@ -389,47 +392,62 @@ export function TokenBreakdownCard({
           </dl>
         </div>
       )}
-    </div>
+    </>
   )
 }
 
-/** Small uppercase label that titles the breakdown card — matches the kicker styling used across the session cards. */
-function CardKicker({
-  children,
-}: {
-  children: React.ReactNode
-}): React.ReactElement {
-  return (
-    <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-      {children}
-    </span>
+/**
+ * Cost + token-flow breakdown card. The headline number prefers
+ * {@link Session.cost_usd} when persisted (server truth) and falls back to
+ * a per-event estimate when not. Category bar shows the proportion of
+ * spend across input / output / cache-read / cache-write so the operator
+ * can see *why* a session was expensive — most are dominated by cache
+ * writes during long-running work.
+ *
+ * Self-fetching — owns both `useSessionConversation` (for the events)
+ * and `useSessionDetails` (for the session-level model + persisted
+ * cost). Both calls dedupe via TanStack's query cache.
+ *
+ * The subtitle text ("estimated from usage" vs. "recorded by API")
+ * lives in chrome so the qualifier on the headline cost number is
+ * visible without scrolling into the body.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns chrome,
+ * {@link MagpieQueryCard} owns lifecycle.
+ */
+export function TokenBreakdownCard(
+  props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, sessionId, ...gridProps } = props
+  const conversationQuery = useSessionConversation(
+    sessionId,
+    SESSION_CONVERSATION_LIMIT,
   )
-}
+  const { data: detailEnvelope } = useSessionDetails(sessionId)
+  const detailParsed = SessionDetailResponseSchema.safeParse(detailEnvelope)
+  const session = detailParsed.success ? detailParsed.data.session : undefined
 
-/** One labelled legend row beside the donut — colour swatch, category name, and its cost/token totals — so the chart's slices are readable as numbers, not just arcs. */
-function CategoryRow({
-  color,
-  label,
-  tokens,
-  cost,
-}: {
-  color: string
-  label: string
-  tokens: number
-  cost: number
-}): React.ReactElement {
+  const subtitle =
+    session?.cost_usd == null ? 'estimated from usage' : 'recorded by API'
+
   return (
-    <div className="flex items-center justify-between text-muted-foreground">
-      <span className="flex items-center gap-2">
-        <span className={`size-2 rounded-sm ${color}`} aria-hidden />
-        {label}
-      </span>
-      <span className="text-foreground">
-        {fmtCost(cost)}{' '}
-        <span className="text-muted-foreground/70">
-          · {fmtTokens(tokens)} tok
-        </span>
-      </span>
-    </div>
+    <MagpieCard
+      id={id}
+      title="Token breakdown"
+      subtitle={subtitle}
+      defaultColSpan={2}
+      {...gridProps}
+    >
+      <MagpieQueryCard
+        query={conversationQuery}
+        errorFallback={(error: Error): React.ReactElement => (
+          <ErrorState error={error} label="token breakdown" />
+        )}
+      >
+        {(loaded: ConversationEventsData): React.ReactElement => (
+          <TokenBreakdownBody data={loaded} session={session} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

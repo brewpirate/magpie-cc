@@ -1,5 +1,4 @@
 import type React from 'react'
-import { useMemo } from 'react'
 import {
   Area,
   AreaChart,
@@ -11,9 +10,22 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
+import { EmptyState } from '@/components/ui/Skeleton'
+import {
+  SESSION_CONVERSATION_LIMIT,
+  useSessionConversation,
+  useSessionDetails,
+} from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
+import { SessionDetailResponseSchema } from '@/lib/schemas'
 import {
   COMPACTION_MIN_DROP_FRACTION,
   COMPACTION_MIN_DROP_TOKENS,
@@ -342,48 +354,25 @@ function computeContextStats(
   }
 }
 
-/** Props for the per-session context-window card — chart of token totals over event index with auto-compact + clear markers. */
-export interface ContextWindowCardProps {
+/** Conversation response shape narrowed to the events the body needs. */
+interface ConversationEventsData {
   events: readonly SessionEvent[]
-  /**
-   * Model id from the session row — used to detect 1M-context variants
-   * before we have observed evidence (e.g. early in a long-running session).
-   */
-  modelId: string | null
 }
 
-/**
- * Context-window pressure card — mirrors the reference dashboard's "Context
- * Window" hero, scoped to the data we have on hand (per-event `usage`
- * blocks from the conversation fetch). Surfaces the worst-case pressure the
- * session hit so the operator can see when an autocompact was inevitable
- * vs. when it was the agent's own fault.
- */
-export function ContextWindowCard({
-  events,
+/** Body of the loaded card: pie + breakdown legend + growth sparkline. */
+function ContextWindowBody({
+  data,
   modelId,
-}: ContextWindowCardProps): React.ReactElement {
-  const stats = useMemo(
-    () => computeContextStats(events, modelId),
-    [events, modelId],
-  )
-
+}: {
+  data: ConversationEventsData
+  modelId: string | null
+}): React.ReactElement {
+  const stats = computeContextStats(data.events, modelId)
   if (!stats) {
-    return (
-      <div
-        id="card-context-window"
-        className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
-      >
-        <CardKicker>Context window</CardKicker>
-        <p className="mt-2 font-mono text-muted-foreground text-xs">
-          No usage data yet.
-        </p>
-      </div>
-    )
+    return <EmptyState message="No usage data yet." />
   }
 
   const isOverThreshold = stats.peakUsedTokens > stats.contextWindowTokens
-
   const slices: ContextSlice[] = (
     [
       {
@@ -414,18 +403,14 @@ export function ContextWindowCard({
   ).filter((slice) => slice.tokens > 0)
 
   return (
-    <div
-      id="card-context-window"
-      className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
-    >
-      <div className="flex items-baseline justify-between">
-        <CardKicker>Context window</CardKicker>
-        <span className="font-mono text-[10px] text-muted-foreground/70">
-          peak observed · {DETECTION_REASON_LABEL[stats.detectionReason]}
-        </span>
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
+    <>
+      {/* Detection-reason qualifier — sits above the chart in the body
+          rather than in the chrome's subtitle slot because the wording
+          is dynamic per session (e.g. "observed-autocompact-1m"). */}
+      <p className="mb-3 font-mono text-[10px] text-muted-foreground/70">
+        peak observed · {DETECTION_REASON_LABEL[stats.detectionReason]}
+      </p>
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
         <div className="relative mx-auto h-45 w-45 md:mx-0">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
@@ -535,23 +520,68 @@ export function ContextWindowCard({
           </div>
         </div>
       )}
-    </div>
+    </>
   )
 }
 
 /**
- * The small uppercase section heading ("kicker") for this card, kept local so
- * the card's sub-sections share one heading style.
+ * Context-window pressure card — mirrors the reference dashboard's
+ * "Context Window" hero, scoped to the data we have on hand (per-event
+ * `usage` blocks from the conversation fetch). Surfaces the
+ * worst-case pressure the session hit so the operator can see when an
+ * autocompact was inevitable vs. when it was the agent's own fault.
+ *
+ * The subtitle text ("peak observed · …detection-reason…") lives in
+ * chrome so an operator can read the qualifier on the headline
+ * percentage without scrolling into the body. Subtitle is set in the
+ * body branch (where stats are known) — chrome carries a default
+ * subtitle while loading.
+ *
+ * Self-fetching — owns both `useSessionConversation` (for the events)
+ * and `useSessionDetails` (for the session-level model id used to
+ * detect 1M-context variants). Both calls dedupe via TanStack's query
+ * cache.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns chrome,
+ * {@link MagpieQueryCard} owns lifecycle.
  */
-function CardKicker({
-  children,
-}: {
-  children: React.ReactNode
-}): React.ReactElement {
+export function ContextWindowCard(
+  props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, sessionId, ...gridProps } = props
+  const conversationQuery = useSessionConversation(
+    sessionId,
+    SESSION_CONVERSATION_LIMIT,
+  )
+  const { data: detailEnvelope } = useSessionDetails(sessionId)
+  const detailParsed = SessionDetailResponseSchema.safeParse(detailEnvelope)
+  const modelId = detailParsed.success
+    ? (detailParsed.data.session.model ?? null)
+    : null
+
+  // Subtitle exists in two states: while loading, show nothing; once
+  // data lands, the body branch computes stats and ContextWindowBody
+  // shows the detection-reason inline near the chart. Chrome would
+  // duplicate the qualifier — leave subtitle undefined here.
+
   return (
-    <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-      {children}
-    </span>
+    <MagpieCard
+      id={id}
+      title="Context window"
+      defaultColSpan={2}
+      {...gridProps}
+    >
+      <MagpieQueryCard
+        query={conversationQuery}
+        errorFallback={(error: Error): React.ReactElement => (
+          <ErrorState error={error} label="context window" />
+        )}
+      >
+        {(loaded: ConversationEventsData): React.ReactElement => (
+          <ContextWindowBody data={loaded} modelId={modelId} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }
 
