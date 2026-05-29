@@ -58,6 +58,8 @@ export interface MagpieCardGridForwardedProps {
   defaultColSpan?: MagpieCardProps['defaultColSpan']
   /** Manifest override of the card's row footprint. */
   defaultRowSpan?: MagpieCardProps['defaultRowSpan']
+  /** Manifest override of the card's explicit column-start. */
+  defaultColStart?: MagpieCardProps['defaultColStart']
 }
 
 /**
@@ -117,6 +119,16 @@ export interface MagpieCardProps {
   /** Default row footprint (1–4). Each row is a fixed base height
    *  declared by the surrounding grid. */
   defaultRowSpan?: MagpieCardSpan
+  /**
+   * Explicit column-start placement (1–4) at md+ breakpoints. When
+   * supplied, the card pins to that column instead of taking the
+   * next-available auto-placement slot. Used to express precise
+   * layouts where two cards stack vertically in the same column
+   * (e.g. card A at colStart=1 rowSpan=1, card B at colStart=1
+   * rowSpan=1 lands in row 2 of col 1). Below md, the grid is
+   * single-column so this is ignored.
+   */
+  defaultColStart?: MagpieCardSpan
   /**
    * Controlled collapsed state. When true, the card's body is not
    * rendered — only the header stays visible. The grid footprint is
@@ -234,6 +246,25 @@ const EXPANDED_MIN_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
 }
 
 /**
+ * Static Tailwind class lookup for explicit column-start placement.
+ * Lets a card override the grid's auto-placement so an exact
+ * geometric layout can be expressed (e.g. one card pinned to col 1
+ * row 1, another to col 1 row 2 — vertical stacking inside a 4-col
+ * grid). Used by sections like Live where two cards share a column.
+ *
+ * Like the other static tables here, Tailwind's JIT requires literal
+ * classnames so we can't compose `md:col-start-${n}` at the call
+ * site; the explicit table keeps the classes in plain text the
+ * compiler can extract.
+ */
+const COL_START_CLASS: Record<MagpieCardSpan, string> = {
+  1: 'md:col-start-1',
+  2: 'md:col-start-2',
+  3: 'md:col-start-3',
+  4: 'md:col-start-4',
+}
+
+/**
  * Card shell with header chrome + body slot + grid-span declaration.
  * Composed inside a {@link MagpieCardGrid} which arranges multiple
  * cards according to their declared spans (and any manifest
@@ -261,6 +292,7 @@ export function MagpieCard({
   actions,
   defaultColSpan = 1,
   defaultRowSpan = 1,
+  defaultColStart,
   collapsed = false,
   onCollapsedChange,
   onHide,
@@ -298,6 +330,10 @@ export function MagpieCard({
         'col-span-1',
         COL_SPAN_CLASS[defaultColSpan],
         ROW_SPAN_CLASS[defaultRowSpan],
+        // Explicit column-start placement, applied only when the card
+        // sets `defaultColStart` (or a manifest entry does). Without
+        // it, the grid's auto-placement decides the column.
+        defaultColStart !== undefined && COL_START_CLASS[defaultColStart],
         // Min-height enforces the "1 row tall" baseline ONLY when
         // expanded. Collapsing drops the constraint so a row of
         // entirely-collapsed cards shrinks to header height. The
