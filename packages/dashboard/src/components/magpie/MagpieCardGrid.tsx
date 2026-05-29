@@ -9,6 +9,15 @@ import {
 } from './MagpieCard'
 
 /**
+ * Pixel size for the {@link HiddenCardsPill}'s eye icon. Named per
+ * `naming-and-style.md`'s no-magic-numbers rule. Smaller than the
+ * card chrome icons because the pill itself sits at small mono-text
+ * scale; sized to align baselines with the surrounding 11-12px
+ * font-size.
+ */
+const HIDDEN_PILL_ICON_SIZE_PX = 12
+
+/**
  * One entry in a {@link MagpieCardGrid}'s manifest. The `id` matches a
  * child {@link MagpieCard}'s `id`; the optional fields override the
  * card's declared defaults. Entries for unknown ids are silently
@@ -144,7 +153,7 @@ function HiddenCardsPill({
         aria-expanded={expanded}
       >
         <span className="flex items-center gap-2">
-          <Eye size={12} />
+          <Eye size={HIDDEN_PILL_ICON_SIZE_PX} />
           {hiddenIds.length} card{hiddenIds.length === 1 ? '' : 's'} hidden
         </span>
         <span>{expanded ? 'Hide list' : 'Show'}</span>
