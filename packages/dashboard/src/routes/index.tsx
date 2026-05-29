@@ -94,6 +94,10 @@ function CommandPage(): React.ReactElement {
     storageKey: 'main-tools',
     defaultManifest: EMPTY_DEFAULT_MANIFEST,
   })
+  const [highlightsManifest, setHighlightsManifest] = useManifestState({
+    storageKey: 'main-highlights',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
 
   return (
     <div className="space-y-8">
@@ -130,17 +134,14 @@ function CommandPage(): React.ReactElement {
 
       <section>
         <SectionLabel label="Highlights" hint="all time" />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 sm:col-span-6 xl:col-span-4">
-            <LongestSessionTile range="all" />
-          </div>
-          <div className="col-span-12 sm:col-span-6 xl:col-span-4">
-            <HighestTokensTile range="all" />
-          </div>
-          <div className="col-span-12 sm:col-span-6 xl:col-span-4">
-            <CleanRunTile range="30d" />
-          </div>
-        </div>
+        <MagpieCardGrid
+          manifest={highlightsManifest}
+          onManifestChange={setHighlightsManifest}
+        >
+          <LongestSessionTile id="longest-session" range="all" />
+          <HighestTokensTile id="highest-tokens" range="all" />
+          <CleanRunTile id="clean-run" range="30d" />
+        </MagpieCardGrid>
       </section>
 
       <section>
