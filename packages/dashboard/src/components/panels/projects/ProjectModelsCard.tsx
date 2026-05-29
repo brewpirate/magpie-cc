@@ -280,6 +280,7 @@ export function ProjectModelsCard(
       subtitle={subtitle}
       actions={actions}
       defaultColSpan={2}
+      defaultRowSpan={2}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="models">

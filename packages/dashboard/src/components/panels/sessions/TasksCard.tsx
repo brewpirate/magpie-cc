@@ -307,7 +307,13 @@ export function TasksCard(
   const query = useSessionConversation(sessionId, SESSION_CONVERSATION_LIMIT)
 
   return (
-    <MagpieCard id={id} title="Tasks" defaultColSpan={1} {...gridProps}>
+    <MagpieCard
+      id={id}
+      title="Tasks"
+      defaultColSpan={1}
+      defaultRowSpan={2}
+      {...gridProps}
+    >
       <MagpieQueryCard query={query} errorLabel="tasks">
         {(loaded: ConversationEventsData): React.ReactElement => (
           <TasksCardBody data={loaded} />

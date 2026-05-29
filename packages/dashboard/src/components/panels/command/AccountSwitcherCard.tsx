@@ -339,6 +339,7 @@ export function AccountSwitcherCard(
         id={id}
         title="Account"
         actions={refreshActions}
+        defaultRowSpan={3}
         {...gridProps}
       >
         <EmptyState
@@ -362,6 +363,7 @@ export function AccountSwitcherCard(
         id={id}
         title="Account"
         actions={refreshActions}
+        defaultRowSpan={3}
         {...gridProps}
       >
         {isLoading ? (

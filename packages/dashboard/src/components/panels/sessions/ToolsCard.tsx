@@ -157,7 +157,13 @@ export function ToolsCard(
   const query = useSessionConversation(sessionId, SESSION_CONVERSATION_LIMIT)
 
   return (
-    <MagpieCard id={id} title="Tools" defaultColSpan={2} {...gridProps}>
+    <MagpieCard
+      id={id}
+      title="Tools"
+      defaultColSpan={2}
+      defaultRowSpan={3}
+      {...gridProps}
+    >
       <MagpieQueryCard query={query} errorLabel="tools">
         {(loaded: ConversationEventsData): React.ReactElement => (
           <ToolsCardBody data={loaded} />

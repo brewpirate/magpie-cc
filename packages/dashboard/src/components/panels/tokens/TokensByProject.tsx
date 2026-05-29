@@ -336,6 +336,7 @@ export function TokensByProject(
       subtitle={subtitle}
       actions={actions}
       defaultColSpan={2}
+      defaultRowSpan={2}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="by project">

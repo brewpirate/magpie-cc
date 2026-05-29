@@ -533,7 +533,13 @@ export function SessionVerticalTimeline(
   const startedAt = sessionMeta?.started_at ?? null
 
   return (
-    <MagpieCard id={id} title="Timeline" defaultColSpan={4} {...gridProps}>
+    <MagpieCard
+      id={id}
+      title="Timeline"
+      defaultColSpan={4}
+      defaultRowSpan={4}
+      {...gridProps}
+    >
       <MagpieQueryCard query={conversationQuery} errorLabel="vertical timeline">
         {(loaded: ConversationEventsData): React.ReactElement => (
           <SessionVerticalTimelineBody

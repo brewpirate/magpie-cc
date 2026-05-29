@@ -225,7 +225,13 @@ export function SkillsCard(
   const markers = timelineData?.skill_markers ?? []
 
   return (
-    <MagpieCard id={id} title="Skills" defaultColSpan={2} {...gridProps}>
+    <MagpieCard
+      id={id}
+      title="Skills"
+      defaultColSpan={2}
+      defaultRowSpan={2}
+      {...gridProps}
+    >
       <MagpieQueryCard query={conversationQuery} errorLabel="skills">
         {(loaded: ConversationEventsData): React.ReactElement => (
           <SkillsCardBody

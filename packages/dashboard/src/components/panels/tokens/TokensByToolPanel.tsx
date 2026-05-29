@@ -140,6 +140,7 @@ export function TokensByToolPanel(
       subtitle="Which tools inflate prompts most · requires OTEL_LOG_TOOL_DETAILS=1"
       actions={actions}
       defaultColSpan={4}
+      defaultRowSpan={2}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="by tool">

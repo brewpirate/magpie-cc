@@ -76,6 +76,7 @@ export function SessionsTable(
       title="Sessions"
       actions={totalActions}
       defaultColSpan={4}
+      defaultRowSpan={2}
       {...gridProps}
     >
       {isLoading && <SkeletonCard />}

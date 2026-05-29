@@ -31,14 +31,24 @@ const FALLBACK_PALETTE = [
   'var(--secondary)',
 ]
 
-/** Picks the pie-slice color for a model. */
+/**
+ * Picks the pie-slice color for a model: a family hint if the name
+ * matches one of {@link MODEL_COLOR_HINT}, otherwise a palette entry
+ * chosen round-robin by index so unknown models stay visually
+ * distinct from their neighbours.
+ */
 function modelColor(name: string, fallbackIndex: number): string {
   const hint = MODEL_COLOR_HINT.find((candidate) => candidate.match.test(name))
   if (hint) return hint.color
   return FALLBACK_PALETTE[fallbackIndex % FALLBACK_PALETTE.length]
 }
 
-/** Dollars per million effective tokens. */
+/**
+ * Dollars per million effective tokens — the unit that lets you
+ * compare model efficiency regardless of how much each was used.
+ * Cost-only ranking would punish high-volume models even when their
+ * per-token rate is competitive.
+ */
 function fmtCostPerMtok(
   costUsd: number | null,
   effectiveTokens: number,
@@ -48,13 +58,22 @@ function fmtCostPerMtok(
   return `$${micro.toFixed(2)}/Mtok`
 }
 
-/** Output-token share as "% out". */
+/**
+ * Output-token share as "% out". High density means the model spent
+ * its budget generating rather than re-reading context — a signal
+ * that the agent was productive vs. trapped in a re-read loop.
+ */
 function fmtOutputDensity(density: number | null): string {
   if (density == null) return '—'
   return `${Math.round(density * 100)}% out`
 }
 
-/** Hover card for a slice of the per-model token pie. */
+/**
+ * Hover card for a slice of the per-model token pie — names the
+ * model and surfaces its tokens, cost, share, and output density so
+ * an operator can compare which models are carrying the spend at a
+ * glance without reading the legend table.
+ */
 function PieTooltip({
   active,
   payload,
@@ -289,6 +308,7 @@ export function TokensByModel(
       subtitle={subtitle}
       actions={actions}
       defaultColSpan={2}
+      defaultRowSpan={2}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="by model">

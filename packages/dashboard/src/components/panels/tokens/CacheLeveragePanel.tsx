@@ -23,7 +23,11 @@ import type { TokensCacheLeverageResponse, TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
 
-/** Trims an ISO timestamp into a compact axis label. */
+/**
+ * Trims an ISO timestamp into a compact axis label, dropping the year
+ * always and the time when the data is day-bucketed, so the x-axis
+ * stays readable at either resolution.
+ */
 function fmtTs(timestamp: string, bucket: 'hour' | 'day'): string {
   return bucket === 'hour' ? timestamp.slice(5, 16) : timestamp.slice(5)
 }
@@ -31,7 +35,12 @@ function fmtTs(timestamp: string, bucket: 'hour' | 'day'): string {
 /** The cache hit-rate (percent) we aim for; drawn as a reference line on the chart so buckets falling below it are visible at a glance. */
 const TARGET_HIT_RATE = 70
 
-/** One plotted point in the cache-leverage timeline. */
+/**
+ * One plotted point in the cache-leverage timeline — the per-bucket
+ * hit rate, billable tokens, and a spike flag the chart uses to
+ * highlight anomalous buckets (cache_create much higher than the
+ * rolling baseline).
+ */
 interface ChartPoint {
   ts: string
   rate: number
@@ -49,7 +58,12 @@ function hitRateTone(rate: number): string {
   return ratioTone(rate / 100)
 }
 
-/** Hover card for the cache-leverage chart. */
+/**
+ * Hover card for the cache-leverage chart — shows one bucket's cache
+ * hit rate (toned via {@link hitRateTone}) alongside billable tokens,
+ * and flags spike buckets so an operator can tell whether a cost bump
+ * came from a cache miss.
+ */
 function CustomTooltip({
   active,
   payload,
