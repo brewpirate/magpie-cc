@@ -311,111 +311,72 @@ export function MagpieCard({
         isDragging && 'opacity-50',
       )}
     >
-      <Card className={cn('group', collapsed ? '' : 'h-full')}>
-        <CardHeader>
-          {/*
-            Header layout has two arrangements driven by colSpan.
+      <Card className={cn('group relative p-4', collapsed ? '' : 'h-full')}>
+        {/*
+          Chrome cluster — grip · chevron · hide-X — floats above the
+          card content via absolute positioning + z-10. At rest the
+          cluster has opacity-0 so the underlying content (often the
+          headline `actions` slot) is fully visible in the top-right
+          corner. On hover or keyboard focus-within the cluster fades
+          in with its own `bg-card` backdrop + border, which guarantees
+          legibility regardless of what content lives behind it.
 
-            Wide cards (colSpan >= 2): single horizontal row
-              [grip][chevron][title+subtitle] ··· [actions][hide-X]
-
-            Narrow cards (colSpan === 1): two stacked rows
-              row 1: [grip][chevron][title+subtitle] ··· [hide-X]
-              row 2: [actions, right-aligned]
-
-            Reason: at col-span-1 widths (~275px on a 4-col grid in
-            the dashboard's main content area) a 3xl `actions` block
-            on the right competes with the title block on the left
-            and a 20-char subtitle wraps ugly. Stacking gives the
-            title its full width and the headline-number block its
-            own row. Mobile (< md) already collapses to single-column
-            cards via the grid; this rule scopes to md+ only so
-            mobile keeps the same one-row header (full-width title
-            blocks at mobile width are not cramped).
-          */}
-          <div
-            className={cn(
-              'flex items-start justify-between gap-3',
-              defaultColSpan === 1 && 'md:flex-col md:items-stretch',
+          Positioned at top-2 right-2 inside the card's 16px padding
+          so the cluster reads as "part of the card" rather than
+          floating off the surface.
+        */}
+        {(isDraggable || isCollapsible || isHideable) && (
+          <div className="absolute top-0 right-0 z-10 flex items-center gap-0.5 rounded-tr-card rounded-bl border-border border-b border-l bg-card p-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100">
+            {isDraggable && (
+              <button
+                type="button"
+                {...dragHandleProps.attributes}
+                {...dragHandleProps.listeners}
+                className="shrink-0 cursor-grab touch-none rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+                aria-label="Drag to reorder card"
+                title="Drag to reorder"
+              >
+                <GripVertical size={14} />
+              </button>
             )}
-          >
-            <div className="flex min-w-0 items-start justify-between gap-3">
-              <div className="flex min-w-0 flex-1 items-start gap-2">
-                {isDraggable && (
-                  <button
-                    type="button"
-                    {...dragHandleProps.attributes}
-                    {...dragHandleProps.listeners}
-                    className="mt-0.5 -ml-1 shrink-0 cursor-grab touch-none rounded p-0.5 text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-muted hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing group-focus-within:opacity-100 group-hover:opacity-100"
-                    aria-label="Drag to reorder card"
-                    title="Drag to reorder"
-                  >
-                    <GripVertical size={14} />
-                  </button>
+            {isCollapsible && (
+              <button
+                type="button"
+                onClick={(): void => onCollapsedChange(!collapsed)}
+                className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-expanded={!collapsed}
+                aria-label={collapsed ? 'Expand card' : 'Collapse card'}
+              >
+                {collapsed ? (
+                  <ChevronRight size={14} />
+                ) : (
+                  <ChevronDown size={14} />
                 )}
-                {isCollapsible && (
-                  <button
-                    type="button"
-                    onClick={(): void => onCollapsedChange(!collapsed)}
-                    className={cn(
-                      'mt-0.5 shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100',
-                      // Pull-left only when the drag handle isn't
-                      // taking the left-most slot — otherwise the
-                      // chevron would sit under the handle.
-                      !isDraggable && '-ml-1',
-                    )}
-                    aria-expanded={!collapsed}
-                    aria-label={collapsed ? 'Expand card' : 'Collapse card'}
-                  >
-                    {collapsed ? (
-                      <ChevronRight size={14} />
-                    ) : (
-                      <ChevronDown size={14} />
-                    )}
-                  </button>
-                )}
-                <div className="min-w-0 flex-1">
-                  <CardTitle>{title}</CardTitle>
-                  {subtitle !== undefined && (
-                    <CardDescription className="mt-0.5">
-                      {subtitle}
-                    </CardDescription>
-                  )}
-                </div>
-              </div>
-              {/*
-                Hide-X stays in the top row in both layouts. It's
-                small (~20px) so it doesn't squeeze the title
-                block; pinning it to the top-right keeps the
-                "close-this-thing" affordance in the conventional
-                spot even when the headline number drops to row 2.
-              */}
-              {isHideable && (
-                <button
-                  type="button"
-                  onClick={onHide}
-                  className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
-                  aria-label="Hide card"
-                  title="Hide card"
-                >
-                  <X size={14} />
-                </button>
+              </button>
+            )}
+            {isHideable && (
+              <button
+                type="button"
+                onClick={onHide}
+                className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-label="Hide card"
+                title="Hide card"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+        )}
+        <CardHeader>
+          <div className="flex items-start justify-between gap-3">
+            <div className="min-w-0 flex-1">
+              <CardTitle>{title}</CardTitle>
+              {subtitle !== undefined && (
+                <CardDescription className="mt-0.5">{subtitle}</CardDescription>
               )}
             </div>
-            {/*
-              Actions slot. On wide cards it sits inline to the
-              right; on col-span-1 it occupies its own row below
-              the title row (right-aligned).
-            */}
             {actions !== undefined && actions !== null && (
-              <div
-                className={cn(
-                  'flex shrink-0 items-center',
-                  defaultColSpan === 1 ? 'md:justify-end' : 'gap-2',
-                )}
-              >
-                {actions}
-              </div>
+              <div className="flex shrink-0 items-start">{actions}</div>
             )}
           </div>
         </CardHeader>
