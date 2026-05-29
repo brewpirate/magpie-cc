@@ -37,16 +37,16 @@ type Range = StandardRange
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
 
 /**
- * Default manifest for the Metrics section's MagpieCardGrid. Empty
- * for now — each migrated card declares its own
+ * Default manifest shared by every Main-page section's
+ * MagpieCardGrid. Empty — each migrated card declares its own
  * `defaultColSpan`/`defaultRowSpan` via the MagpieCard props, so the
  * grid renders them in JSX order with declared spans until the user
  * drags / hides / collapses something. The first mutation
- * materializes manifest entries for the affected cards (and synthetic
- * entries for any unmentioned cards) via `useManifestState`'s
- * merge-on-mount.
+ * materializes manifest entries for the affected cards (and
+ * synthetic entries for any unmentioned cards) via
+ * `useManifestState`'s merge-on-mount.
  */
-const METRICS_DEFAULT_MANIFEST = [] as const
+const EMPTY_DEFAULT_MANIFEST = [] as const
 
 export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -78,13 +78,17 @@ function CommandPage(): React.ReactElement {
   }
 
   // Per-section manifest state for the Magpie-migrated grids. Each
-  // section gets its own localStorage key so a user's Metrics layout
-  // doesn't bleed into Outcomes, etc. The empty default manifest
-  // means cards render in JSX order with declared spans until the
-  // user mutates something.
+  // section gets its own localStorage key (`main-<section-slug>`) so
+  // a user's Metrics layout doesn't bleed into Outcomes, etc. Empty
+  // default manifests mean cards render in JSX order with declared
+  // spans until the user mutates something.
   const [metricsManifest, setMetricsManifest] = useManifestState({
     storageKey: 'main-metrics',
-    defaultManifest: METRICS_DEFAULT_MANIFEST,
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
+  const [outcomesManifest, setOutcomesManifest] = useManifestState({
+    storageKey: 'main-outcomes',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
   })
 
   return (
@@ -155,14 +159,13 @@ function CommandPage(): React.ReactElement {
 
       <section>
         <SectionLabel label="Outcomes" hint={range} />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 xl:col-span-6">
-            <SessionOutcomesCard range={range} />
-          </div>
-          <div className="col-span-12 xl:col-span-6">
-            <CostByOutcomeCard range={range} />
-          </div>
-        </div>
+        <MagpieCardGrid
+          manifest={outcomesManifest}
+          onManifestChange={setOutcomesManifest}
+        >
+          <SessionOutcomesCard id="session-outcomes" range={range} />
+          <CostByOutcomeCard id="cost-by-outcome" range={range} />
+        </MagpieCardGrid>
       </section>
 
       <section>
