@@ -11,6 +11,7 @@ import {
   ChartTooltip,
   ChartTooltipContent,
 } from '@/components/ui/Chart'
+import { EmptyState } from '@/components/ui/Skeleton'
 import { useSessionOutcomes } from '@/hooks/useQueries'
 import type { SessionOutcomesResponse } from '@/lib/api'
 import { OUTCOME_CHART_CONFIG } from '@/lib/chartConfigs'
@@ -82,7 +83,14 @@ function ChartsStripBody({
   data: SessionOutcomesResponse
 }): React.ReactElement {
   const daily = data.daily ?? []
-  if (daily.length === 0) return <div />
+  if (daily.length === 0) {
+    return (
+      <EmptyState
+        message="No outcome data"
+        detail="Run Claude Code to populate."
+      />
+    )
+  }
   return (
     <div style={{ height: 100 }}>
       <ChartContainer config={OUTCOME_CHART_CONFIG} className="h-full w-full">
