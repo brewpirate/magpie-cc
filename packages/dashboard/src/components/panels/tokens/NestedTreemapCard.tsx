@@ -2,9 +2,12 @@ import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { TreemapNode } from 'recharts'
 import { ResponsiveContainer, Treemap } from 'recharts'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
-import { PanelError } from '@/components/ui/PanelError'
 import {
   Select,
   SelectContent,
@@ -12,7 +15,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/Select'
-import { SkeletonCard } from '@/components/ui/Skeleton'
 import {
   useTokensByModel,
   useTokensByProject,
@@ -252,13 +254,14 @@ const GROUPBY_LABEL: Record<GroupBy, string> = {
  * total tokens for the selected range. Lets the operator see at a
  * glance which (model, tool) pairs dominated spend.
  */
-export function NestedTreemapCard({
-  query,
-  onSelectCwd,
-}: {
-  query: TokensQuery
-  onSelectCwd?: (cwd: string) => void
-}): React.ReactElement {
+export function NestedTreemapCard(
+  props: {
+    id: string
+    query: TokensQuery
+    onSelectCwd?: (cwd: string) => void
+  } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, query, onSelectCwd, ...gridProps } = props
   const activeCwd = 'cwd' in query ? query.cwd : undefined
   const [groupBy, setGroupBy] = useState<GroupBy>('project')
   const [metric, setMetric] = useState<Metric>('effective')
@@ -311,74 +314,98 @@ export function NestedTreemapCard({
     }
   }
 
-  if (isLoading) return <SkeletonCard />
-  if (isError) return <PanelError error="Failed to load treemap data" />
+  // Headline figure rendered in MagpieCard's actions slot.
+  const headlineActions = (
+    <div className="text-right">
+      <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
+        {formatValue(totalSize)}
+      </p>
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+        total {totalLabel}
+      </p>
+    </div>
+  )
+  const subtitle = `${items.length} ${GROUPBY_LABEL[groupBy]} · size = ${metricLabel}${isProjectClickable ? ' · click to filter' : ''}`
+
+  // Single discriminant for the body — see the JSX comment below for
+  // why this isn't a ternary or a chain of `!loading && !error && …`
+  // guards. Ordered loading → error → empty → ready so the first
+  // matching branch wins without overlap.
+  let treemapPhase: 'loading' | 'error' | 'empty' | 'ready'
+  if (isLoading) treemapPhase = 'loading'
+  else if (isError) treemapPhase = 'error'
+  else if (items.length === 0) treemapPhase = 'empty'
+  else treemapPhase = 'ready'
 
   return (
-    <Card className="flex flex-col">
-      <CardHeader className="mb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <CardTitle>Token spread</CardTitle>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              {items.length} {GROUPBY_LABEL[groupBy]} · size = {metricLabel}
-              {isProjectClickable && ' · click to filter'}
-            </p>
-          </div>
-          <div className="flex shrink-0 items-baseline gap-3">
-            <div className="text-right">
-              <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
-                {formatValue(totalSize)}
-              </p>
-              <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-                total {totalLabel}
-              </p>
-            </div>
-          </div>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-2">
+    <MagpieCard
+      id={id}
+      title="Token spread"
+      subtitle={subtitle}
+      actions={headlineActions}
+      defaultColSpan={4}
+      {...gridProps}
+    >
+      {/* Group-by + metric selectors stay in the body since they're
+          control-bar UI (not headline data) and need full width to
+          breathe. The floating chrome cluster sits above-right; this
+          row sits below the title chrome. */}
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Select
+          value={groupBy}
+          onValueChange={(nextValue: string): void =>
+            setGroupBy(nextValue as GroupBy)
+          }
+        >
+          <SelectTrigger className="h-7 w-32 text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="project" disabled={Boolean(activeCwd)}>
+              Project
+            </SelectItem>
+            <SelectItem value="model">Model</SelectItem>
+            <SelectItem value="sessions">Sessions</SelectItem>
+            <SelectItem value="tools">Tools</SelectItem>
+          </SelectContent>
+        </Select>
+        {!isToolMode && (
           <Select
-            value={groupBy}
+            value={metric}
             onValueChange={(nextValue: string): void =>
-              setGroupBy(nextValue as GroupBy)
+              setMetric(nextValue as Metric)
             }
           >
-            <SelectTrigger className="h-7 w-32 text-xs">
+            <SelectTrigger className="h-7 w-40 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="project" disabled={Boolean(activeCwd)}>
-                Project
-              </SelectItem>
-              <SelectItem value="model">Model</SelectItem>
-              <SelectItem value="sessions">Sessions</SelectItem>
-              <SelectItem value="tools">Tools</SelectItem>
+              <SelectItem value="effective">Effective tokens</SelectItem>
+              <SelectItem value="total">Total tokens</SelectItem>
             </SelectContent>
           </Select>
-          {!isToolMode && (
-            <Select
-              value={metric}
-              onValueChange={(nextValue: string): void =>
-                setMetric(nextValue as Metric)
-              }
-            >
-              <SelectTrigger className="h-7 w-40 text-xs">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="effective">Effective tokens</SelectItem>
-                <SelectItem value="total">Total tokens</SelectItem>
-              </SelectContent>
-            </Select>
-          )}
+        )}
+      </div>
+      {/* Lifecycle is flattened to a single discriminant rather than a
+          nested ternary or chain of overlapping guards so each state
+          owns its own readable branch and biome's noNestedTernary +
+          complexity rules stay happy. The multi-query useTreemapData
+          composes four hooks into one shape, which is why we don't use
+          MagpieQueryCard here — it expects a single UseQueryResult. */}
+      {treemapPhase === 'loading' && (
+        <div className="flex h-48 items-center justify-center text-muted-foreground text-sm">
+          Loading…
         </div>
-      </CardHeader>
-
-      {items.length === 0 ? (
+      )}
+      {treemapPhase === 'error' && (
+        <ErrorState error="Failed to load treemap data" />
+      )}
+      {treemapPhase === 'empty' && (
         <div className="flex h-48 items-center justify-center text-muted-foreground text-sm">
           No data for this range
         </div>
-      ) : (
+      )}
+      {treemapPhase === 'ready' && (
         <div ref={containerRef} className="relative">
           <ResponsiveContainer width="100%" height={280}>
             <Treemap
@@ -471,6 +498,6 @@ export function NestedTreemapCard({
           </div>
         </div>
       )}
-    </Card>
+    </MagpieCard>
   )
 }
