@@ -166,7 +166,7 @@ function TokensPage(): React.ReactElement {
       </div>
 
       <TokensKpiStrip query={query} />
-      <TokensTimeline query={query} />
+      <TokensTimeline id="tokens-timeline-page" query={query} />
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <CacheLeveragePanel query={query} />
         <EffectiveVsRawPanel query={query} />

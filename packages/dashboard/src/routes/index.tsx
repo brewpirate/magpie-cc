@@ -98,6 +98,14 @@ function CommandPage(): React.ReactElement {
     storageKey: 'main-highlights',
     defaultManifest: EMPTY_DEFAULT_MANIFEST,
   })
+  const [tokensManifest, setTokensManifest] = useManifestState({
+    storageKey: 'main-tokens',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
+  const [pressureManifest, setPressureManifest] = useManifestState({
+    storageKey: 'main-pressure',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
 
   return (
     <div className="space-y-8">
@@ -146,7 +154,12 @@ function CommandPage(): React.ReactElement {
 
       <section>
         <SectionLabel label="Token Usage" hint={range} />
-        <TokensTimeline query={{ range }} />
+        <MagpieCardGrid
+          manifest={tokensManifest}
+          onManifestChange={setTokensManifest}
+        >
+          <TokensTimeline id="tokens-timeline" query={{ range }} />
+        </MagpieCardGrid>
       </section>
 
       <section>
@@ -187,7 +200,12 @@ function CommandPage(): React.ReactElement {
 
       <section>
         <SectionLabel label="System Pressure" hint={range} />
-        <PressurePanel range={range} />
+        <MagpieCardGrid
+          manifest={pressureManifest}
+          onManifestChange={setPressureManifest}
+        >
+          <PressurePanel id="system-pressure" range={range} />
+        </MagpieCardGrid>
       </section>
     </div>
   )
