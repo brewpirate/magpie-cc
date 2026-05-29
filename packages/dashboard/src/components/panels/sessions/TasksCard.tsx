@@ -1,6 +1,16 @@
 import type React from 'react'
-import { useMemo } from 'react'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { EmptyState } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
+import {
+  SESSION_CONVERSATION_LIMIT,
+  useSessionConversation,
+} from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
 
 /**
@@ -201,82 +211,9 @@ function extractTasks(events: readonly SessionEvent[]): TaskRecord[] {
   )
 }
 
-/** Props for the per-session tasks card on `/sessions/$id` — shows TodoWrite/etc tasks the agent created during this session. */
-export interface TasksCardProps {
+/** Conversation response shape narrowed to the events the body needs. */
+interface ConversationEventsData {
   events: readonly SessionEvent[]
-}
-
-/**
- * Claude's in-session task list (TaskCreate / TaskUpdate calls). Useful as a
- * "what was the agent trying to do" summary independent of the conversation
- * text — at a glance you can see how many tasks the agent opened, how many
- * it finished, and whether anything stalled in `in_progress`.
- */
-export function TasksCard({ events }: TasksCardProps): React.ReactElement {
-  const tasks = useMemo(() => extractTasks(events), [events])
-
-  const counts = useMemo(() => {
-    const byStatus: Record<TaskStatus, number> = {
-      pending: 0,
-      in_progress: 0,
-      completed: 0,
-      unknown: 0,
-    }
-    for (const task of tasks) byStatus[task.status]++
-    return byStatus
-  }, [tasks])
-
-  return (
-    <div
-      id="card-tasks"
-      className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
-    >
-      <CardKicker>Tasks</CardKicker>
-
-      {tasks.length === 0 ? (
-        <p className="mt-2 font-mono text-muted-foreground text-xs">
-          No TaskCreate or TaskUpdate calls in this session.
-        </p>
-      ) : (
-        <>
-          <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-muted-foreground text-xs">
-            <span>{tasks.length} total</span>
-            {counts.completed > 0 && (
-              <span className="text-status-green">{counts.completed} done</span>
-            )}
-            {counts.in_progress > 0 && (
-              <span className="text-status-amber">
-                {counts.in_progress} in progress
-              </span>
-            )}
-            {counts.pending > 0 && <span>{counts.pending} pending</span>}
-          </div>
-
-          <ul className="mt-3 max-h-64 space-y-1.5 overflow-y-auto font-mono text-xs">
-            {tasks.map((task) => (
-              <li
-                key={task.taskId}
-                className="flex items-start gap-2"
-                title={task.subject}
-              >
-                <StatusDot status={task.status} />
-                <span
-                  className={cn(
-                    'truncate',
-                    task.status === 'completed'
-                      ? 'text-muted-foreground/70 line-through'
-                      : 'text-foreground',
-                  )}
-                >
-                  {task.subject}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
-    </div>
-  )
 }
 
 /** Colored bullet that conveys a task's status at a glance — green for done, pulsing amber for in-progress, muted for pending — so the list reads without per-row labels. */
@@ -289,15 +226,99 @@ function StatusDot({ status }: { status: TaskStatus }): React.ReactElement {
   return <span aria-hidden className={className} />
 }
 
-/** Small uppercase label that titles the tasks card — matches the kicker styling used across the session cards. */
-function CardKicker({
-  children,
+/** Body of the loaded card: counts strip + per-task list. */
+function TasksCardBody({
+  data,
 }: {
-  children: React.ReactNode
+  data: ConversationEventsData
 }): React.ReactElement {
+  const tasks = extractTasks(data.events)
+  if (tasks.length === 0) {
+    return (
+      <EmptyState message="No TaskCreate or TaskUpdate calls in this session." />
+    )
+  }
+  const counts: Record<TaskStatus, number> = {
+    pending: 0,
+    in_progress: 0,
+    completed: 0,
+    unknown: 0,
+  }
+  for (const task of tasks) counts[task.status]++
+
   return (
-    <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-      {children}
-    </span>
+    <>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-muted-foreground text-xs">
+        <span>{tasks.length} total</span>
+        {counts.completed > 0 && (
+          <span className="text-status-green">{counts.completed} done</span>
+        )}
+        {counts.in_progress > 0 && (
+          <span className="text-status-amber">
+            {counts.in_progress} in progress
+          </span>
+        )}
+        {counts.pending > 0 && <span>{counts.pending} pending</span>}
+      </div>
+      <ul className="mt-3 max-h-64 space-y-1.5 overflow-y-auto font-mono text-xs">
+        {tasks.map((task) => (
+          <li
+            key={task.taskId}
+            className="flex items-start gap-2"
+            title={task.subject}
+          >
+            <StatusDot status={task.status} />
+            <span
+              className={cn(
+                'truncate',
+                task.status === 'completed'
+                  ? 'text-muted-foreground/70 line-through'
+                  : 'text-foreground',
+              )}
+            >
+              {task.subject}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+/**
+ * Per-session tasks card on `/sessions/$id` — Claude's in-session
+ * task list (TaskCreate / TaskUpdate calls). Useful as a "what was
+ * the agent trying to do" summary independent of the conversation
+ * text — at a glance you can see how many tasks the agent opened,
+ * how many it finished, and whether anything stalled in
+ * `in_progress`.
+ *
+ * Self-fetching — owns its `useSessionConversation` call so the
+ * panel can sit inside a {@link MagpieCardGrid} without the route
+ * having to thread `events` props down. TanStack Query dedupes the
+ * call with the route's matching subscription.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns chrome,
+ * {@link MagpieQueryCard} owns lifecycle.
+ */
+export function TasksCard(
+  props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, sessionId, ...gridProps } = props
+  const query = useSessionConversation(sessionId, SESSION_CONVERSATION_LIMIT)
+
+  return (
+    <MagpieCard id={id} title="Tasks" defaultColSpan={1} {...gridProps}>
+      <MagpieQueryCard
+        query={query}
+        errorFallback={(error: Error): React.ReactElement => (
+          <ErrorState error={error} label="tasks" />
+        )}
+      >
+        {(loaded: ConversationEventsData): React.ReactElement => (
+          <TasksCardBody data={loaded} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

@@ -3,6 +3,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { Check, Pencil, Plus, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
 import { ContextWindowCard } from '@/components/panels/sessions/ContextWindowCard'
 import {
   computeTokenTiers,
@@ -32,9 +33,19 @@ import {
   useSubagentConversation,
   useTags,
 } from '@/hooks/useQueries'
+import { useManifestState } from '@/hooks/useManifestState'
 import type { Subagent, Tag } from '@/lib/api'
 import { fmtTokens, shortId } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
+
+/**
+ * Empty default manifest shared by every Magpie section on
+ * `/sessions/$id`. Each migrated panel declares its own
+ * `defaultColSpan` so the grid renders them in JSX order with
+ * declared spans until the user mutates something via the chrome
+ * controls.
+ */
+const SESSIONS_EMPTY_DEFAULT_MANIFEST = [] as const
 
 export const Route = createFileRoute('/sessions/$id')({
   component: SessionDetailPage,
@@ -121,6 +132,33 @@ function SessionDetailPage(): React.ReactElement {
   const { id } = Route.useParams()
   const [openAgent, setOpenAgent] = useState<Subagent | null>(null)
 
+  // Per-section manifest state for the Magpie-migrated grids on this
+  // page. Each section gets its own localStorage key
+  // (`session-<slug>`) so a user's per-section layout doesn't bleed
+  // across sections. Chrome state is keyed by section, not by
+  // session id — layout is a preference, not a per-session datum.
+  const [contextManifest, setContextManifest] = useManifestState({
+    storageKey: 'session-context',
+    defaultManifest: SESSIONS_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [activityManifest, setActivityManifest] = useManifestState({
+    storageKey: 'session-activity',
+    defaultManifest: SESSIONS_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [statusManifest, setStatusManifest] = useManifestState({
+    storageKey: 'session-status',
+    defaultManifest: SESSIONS_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [timelineManifest, setTimelineManifest] = useManifestState({
+    storageKey: 'session-timeline',
+    defaultManifest: SESSIONS_EMPTY_DEFAULT_MANIFEST,
+  })
+
+  // Still call useSessionConversation here so the route can derive
+  // the page title from the first user message, surface the
+  // events==0 empty state, and gate page-level loading/error
+  // messaging. The migrated panels each call this hook themselves;
+  // TanStack Query dedupes all of them into one network round-trip.
   const { data, isLoading, error } = useSessionConversation(
     id,
     SESSION_CONVERSATION_LIMIT,
@@ -211,49 +249,56 @@ function SessionDetailPage(): React.ReactElement {
         )}
         {data && data.events.length > 0 && (
           <>
-            <SessionDiagnostics
-              sessionId={id}
-              events={data.events}
-              costUsd={sessionMeta?.cost_usd ?? null}
-            />
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-              <ContextWindowCard
-                events={data.events}
-                modelId={sessionMeta?.model ?? null}
-              />
-              <TokenBreakdownCard events={data.events} session={sessionMeta} />
-            </div>
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-              <SkillsCard sessionId={id} events={data.events} />
-              <ToolsCard events={data.events} />
-            </div>
+            {/* Diagnostics strip is self-fetching; no props needed
+                beyond the session id. It's NOT a MagpieCard (it's a
+                tile-strip section above the cards). */}
+            <SessionDiagnostics sessionId={id} />
+
+            <MagpieCardGrid
+              manifest={contextManifest}
+              onManifestChange={setContextManifest}
+            >
+              <ContextWindowCard id="session-context-window" sessionId={id} />
+              <TokenBreakdownCard id="session-token-breakdown" sessionId={id} />
+            </MagpieCardGrid>
+
+            <MagpieCardGrid
+              manifest={activityManifest}
+              onManifestChange={setActivityManifest}
+            >
+              <SkillsCard id="session-skills" sessionId={id} />
+              <ToolsCard id="session-tools" sessionId={id} />
+            </MagpieCardGrid>
+
+            {/* Subagents inline (not migrated) sits in its own row
+                above the Status grid because its `useSessionSubagents`
+                lifecycle differs from the events-derived panels
+                below. SignalEvidence likewise stays inline. */}
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:grid-cols-4">
               <SubagentsSection parentSessionId={id} onOpen={setOpenAgent} />
-              <TasksCard events={data.events} />
-              <GitStatsCard
-                events={data.events}
-                branch={sessionMeta?.git_branch ?? null}
-              />
-              <StruggleCard events={data.events} />
             </div>
+
+            <MagpieCardGrid
+              manifest={statusManifest}
+              onManifestChange={setStatusManifest}
+            >
+              <TasksCard id="session-tasks" sessionId={id} />
+              <GitStatsCard id="session-git" sessionId={id} />
+              <StruggleCard id="session-struggle" sessionId={id} />
+            </MagpieCardGrid>
+
             <SignalEvidence sessionId={id} />
-            {/* Timeline `endedAt` is the *data-ends-here* bound for the
-                rendered active region, NOT a duration formula. For a
-                running interactive session `ended_at` is null indefinitely
-                (post-#154), so we fall back to `last_event_ts`: that's
-                where the recorded data actually stops. The duration tiles
-                elsewhere keep `fmtSpan(started_at, ended_at)` so their
-                `Date.now()` fallback drives the live tick — the principle
-                is "where does the data end?" vs "how long has this been
-                going?" and those answer to different fields. */}
-            <SessionVerticalTimeline
-              sessionId={id}
-              events={data.events}
-              startedAt={sessionMeta?.started_at ?? null}
-              endedAt={
-                sessionMeta?.ended_at ?? sessionMeta?.last_event_ts ?? null
-              }
-            />
+
+            <MagpieCardGrid
+              manifest={timelineManifest}
+              onManifestChange={setTimelineManifest}
+            >
+              <SessionVerticalTimeline
+                id="session-vertical-timeline"
+                sessionId={id}
+              />
+            </MagpieCardGrid>
+
             <div className="flex justify-end">
               <Link
                 to="/sessions/$id/events"

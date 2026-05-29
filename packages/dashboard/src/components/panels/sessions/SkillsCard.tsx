@@ -1,6 +1,16 @@
-import { useSessionTimeline } from '@/hooks/useQueries'
 import type React from 'react'
-import { useMemo } from 'react'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { EmptyState } from '@/components/ui/Skeleton'
+import {
+  SESSION_CONVERSATION_LIMIT,
+  useSessionConversation,
+  useSessionTimeline,
+} from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
 
 /**
@@ -21,6 +31,16 @@ interface SkillRow {
   source: 'tool' | 'command'
   count: number
   firstSeenMs: number
+}
+
+/**
+ * The skill-marker shape returned by useSessionTimeline. Only the two fields
+ * the aggregator reads are typed here; the rest of the timeline response is
+ * ignored at this site.
+ */
+interface SkillMarker {
+  skill_name: string | null
+  timestamp_ms: number
 }
 
 /**
@@ -66,7 +86,7 @@ function extractCommandsFromContent(content: unknown): string[] {
  * skill doesn't get confused with a built-in `/compact`.
  */
 function aggregate(opts: {
-  markers: ReadonlyArray<{ skill_name: string | null; timestamp_ms: number }>
+  markers: readonly SkillMarker[]
   events: readonly SessionEvent[]
 }): SkillRow[] {
   const buckets = new Map<string, SkillRow>()
@@ -116,107 +136,109 @@ function aggregate(opts: {
   )
 }
 
-/** Props for the per-session skills-usage card on `/sessions/$id`. */
-export interface SkillsCardProps {
-  sessionId: string
+/** Conversation response shape narrowed to the events the body needs. */
+interface ConversationEventsData {
   events: readonly SessionEvent[]
 }
 
-/**
- * Skills invoked during the session, surfaced from the lighter-weight
- * `/api/sessions/:id/timeline` endpoint (no event content, just marker
- * timestamps). Horizontal-bar histogram mirrors the reference dashboard's
- * Tool Usage card — count per skill, sorted desc.
- */
-export function SkillsCard({
-  sessionId,
-  events,
-}: SkillsCardProps): React.ReactElement {
-  const { data, isLoading } = useSessionTimeline(sessionId)
-
-  const rows = useMemo(
-    () => aggregate({ markers: data?.skill_markers ?? [], events }),
-    [data, events],
-  )
-
+/** Body of the loaded card: ranked per-skill bars (tool vs. slash command). */
+function SkillsCardBody({ rows }: { rows: SkillRow[] }): React.ReactElement {
+  if (rows.length === 0) {
+    return <EmptyState message="No skills invoked." />
+  }
   const maxCount = rows[0]?.count ?? 0
-
+  const totalCalls = rows.reduce((sum, row) => sum + row.count, 0)
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
-      <CardKicker>Skills</CardKicker>
-      {isLoading && (
-        <p className="mt-2 font-mono text-muted-foreground text-xs">Loading…</p>
-      )}
-      {!isLoading && rows.length === 0 && (
-        <p className="mt-2 font-mono text-muted-foreground text-xs">
-          No skills invoked.
-        </p>
-      )}
-      {!isLoading && rows.length > 0 && (
-        <>
-          <div className="mt-3 font-mono text-muted-foreground text-xs">
-            {rows.length} skill{rows.length === 1 ? '' : 's'} ·{' '}
-            {rows.reduce((sum, row) => sum + row.count, 0)} invocations
-          </div>
-          <ul className="mt-3 space-y-2.5 font-mono text-xs">
-            {rows.map((row) => {
-              const widthPct = Math.max(4, (row.count / maxCount) * 100)
-              return (
-                <li
-                  key={`${row.source}:${row.slug}`}
-                  title={`${row.count} invocation${row.count === 1 ? '' : 's'} · ${row.source === 'command' ? 'slash command' : 'Skill tool'}`}
+    <>
+      <div className="font-mono text-muted-foreground text-xs">
+        {rows.length} skill{rows.length === 1 ? '' : 's'} · {totalCalls}{' '}
+        invocations
+      </div>
+      <ul className="mt-3 space-y-2.5 font-mono text-xs">
+        {rows.map((row) => {
+          const widthPct = Math.max(4, (row.count / maxCount) * 100)
+          return (
+            <li
+              key={`${row.source}:${row.slug}`}
+              title={`${row.count} invocation${row.count === 1 ? '' : 's'} · ${row.source === 'command' ? 'slash command' : 'Skill tool'}`}
+            >
+              <div className="flex min-w-0 items-baseline gap-1.5">
+                <span
+                  className={`shrink-0 font-mono text-[10px] uppercase ${
+                    row.source === 'command'
+                      ? 'text-status-amber/80'
+                      : 'text-status-cyan/80'
+                  }`}
+                  aria-hidden
                 >
-                  <div className="flex min-w-0 items-baseline gap-1.5">
-                    <span
-                      className={`shrink-0 font-mono text-[10px] uppercase ${
-                        row.source === 'command'
-                          ? 'text-status-amber/80'
-                          : 'text-status-cyan/80'
-                      }`}
-                      aria-hidden
-                    >
-                      {row.source === 'command' ? '/' : '⚙'}
-                    </span>
-                    <span className="min-w-0 flex-1 truncate text-foreground">
-                      {row.label}
-                    </span>
-                    <span className="shrink-0 text-muted-foreground tabular-nums">
-                      {row.count}
-                    </span>
-                  </div>
-                  <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
-                    <div
-                      className={`h-full rounded-full ${
-                        row.source === 'command'
-                          ? 'bg-status-amber/70'
-                          : 'bg-status-cyan/70'
-                      }`}
-                      style={{ width: `${widthPct}%` }}
-                      aria-hidden
-                    />
-                  </div>
-                </li>
-              )
-            })}
-          </ul>
-        </>
-      )}
-    </div>
+                  {row.source === 'command' ? '/' : '⚙'}
+                </span>
+                <span className="min-w-0 flex-1 truncate text-foreground">
+                  {row.label}
+                </span>
+                <span className="shrink-0 text-muted-foreground tabular-nums">
+                  {row.count}
+                </span>
+              </div>
+              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className={`h-full rounded-full ${
+                    row.source === 'command'
+                      ? 'bg-status-amber/70'
+                      : 'bg-status-cyan/70'
+                  }`}
+                  style={{ width: `${widthPct}%` }}
+                  aria-hidden
+                />
+              </div>
+            </li>
+          )
+        })}
+      </ul>
+    </>
   )
 }
 
 /**
- * Small uppercase section label used as the card's heading kicker, kept local
- * so the skills card matches the typography of the other session cards.
+ * Skills invoked during the session — union of `Skill` tool_use calls
+ * (from the timeline endpoint) and slash commands typed into user
+ * messages (extracted from the conversation events). Horizontal-bar
+ * histogram, counts per skill, sorted desc.
+ *
+ * Self-fetching — owns both `useSessionConversation` (for the events
+ * that carry slash-command markers) and `useSessionTimeline` (for the
+ * lighter-weight skill_markers stream). MagpieQueryCard gates on the
+ * conversation query (the bigger dataset); skill_markers are merged in
+ * inline and default to an empty array if still loading.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns chrome,
+ * {@link MagpieQueryCard} owns lifecycle.
  */
-function CardKicker({
-  children,
-}: {
-  children: React.ReactNode
-}): React.ReactElement {
+export function SkillsCard(
+  props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, sessionId, ...gridProps } = props
+  const conversationQuery = useSessionConversation(
+    sessionId,
+    SESSION_CONVERSATION_LIMIT,
+  )
+  const { data: timelineData } = useSessionTimeline(sessionId)
+  const markers = timelineData?.skill_markers ?? []
+
   return (
-    <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-      {children}
-    </span>
+    <MagpieCard id={id} title="Skills" defaultColSpan={2} {...gridProps}>
+      <MagpieQueryCard
+        query={conversationQuery}
+        errorFallback={(error: Error): React.ReactElement => (
+          <ErrorState error={error} label="skills" />
+        )}
+      >
+        {(loaded: ConversationEventsData): React.ReactElement => (
+          <SkillsCardBody
+            rows={aggregate({ markers, events: loaded.events })}
+          />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

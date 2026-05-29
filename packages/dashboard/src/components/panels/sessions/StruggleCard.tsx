@@ -8,24 +8,19 @@ import {
   type StruggleSignalKind,
 } from '@helios/core'
 import type React from 'react'
-import { useMemo } from 'react'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { EmptyState } from '@/components/ui/Skeleton'
+import {
+  SESSION_CONVERSATION_LIMIT,
+  useSessionConversation,
+} from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
 import { shortenToolName } from '@/lib/format'
-
-/**
- * Surfaces struggle signals and a composite score for the current session.
- * Engine lives in `@helios/core`; this component is pure presentation.
- *
- * Top-evidence list is intentionally compressed: signals are sorted by
- * "size" (call count for duplicates, 1 otherwise) and then deduped by tool
- * name for duplicate/retry signals, and by kind for the rest. That means a
- * session with 10 distinct tool errors shows one summary row, not ten —
- * the per-kind count row above already carries the "10" so the evidence
- * list stays diverse. Drill-down to individual events is a follow-up.
- */
-export interface StruggleCardProps {
-  events: readonly SessionEvent[]
-}
 
 /** Human-readable labels for each {@link StruggleSignalKind}. Centralised here so the card and any future evidence panels render the same wording. */
 export const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
@@ -42,15 +37,18 @@ export const SIGNAL_LABEL: Record<StruggleSignalKind, string> = {
 /** How many evidence rows the card shows before collapsing the rest. */
 const EVIDENCE_DISPLAY_LIMIT = 3
 
+/** Tone classes + label for the headline score in the actions slot. */
+interface ScoreTone {
+  text: string
+  label: string
+}
+
 /**
  * Maps a session's total struggle score onto a colour class and a plain-English
  * label (quiet / elevated / high) so the headline reads as a traffic-light
  * status rather than a bare number.
  */
-function scoreTone(total: number): {
-  text: string
-  label: string
-} {
+function scoreTone(total: number): ScoreTone {
   if (total >= SCORE_RED_THRESHOLD) {
     return { text: 'text-status-red', label: 'high' }
   }
@@ -95,123 +93,170 @@ export function summarizeEvidence(evidence: StruggleEvidence): string {
 }
 
 /**
- * Per-session struggle-detector readout. Runs the engine in
- * {@link computeStruggleScore} over the session's events and surfaces
- * the resulting signals + total score. Drives the "is this session
- * stuck" triage signal on `/sessions/$id`.
+ * Picks the top-N evidence rows: ranks duplicate-tool clusters by call
+ * count, then dedupes by tool name (or signal kind for non-tool kinds)
+ * so a single hot tool with three clusters doesn't crowd out the rest
+ * of the evidence list.
  */
-export function StruggleCard({
-  events,
-}: StruggleCardProps): React.ReactElement {
-  const score = useMemo(() => computeStruggleScore(events), [events])
-  const tone = scoreTone(score.total)
-
-  const topEvidence = useMemo(() => {
-    // Rank signals by "size" (call count for duplicates, 1 for everything
-    // else), then dedup by tool name so a single hot tool with three
-    // clusters doesn't crowd out the rest of the evidence list.
-    const ranked = score.events.slice().sort((first, second) => {
-      const firstSize =
-        first.evidence.kind === 'duplicate-tool' ? first.evidence.calls : 1
-      const secondSize =
-        second.evidence.kind === 'duplicate-tool' ? second.evidence.calls : 1
-      return secondSize - firstSize
-    })
-    const seenTools = new Set<string>()
-    const picked: StruggleSignalEvent[] = []
-    for (const signal of ranked) {
-      let toolKey: string
-      if (signal.evidence.kind === 'duplicate-tool') {
-        toolKey = `dup:${signal.evidence.toolName}`
-      } else if (signal.evidence.kind === 'stderr-retry') {
-        toolKey = `retry:${signal.evidence.toolName}`
-      } else if (signal.evidence.kind === 'time-gap') {
-        toolKey = `gap:${signal.evidence.toolName ?? 'unknown'}`
-      } else {
-        toolKey = signal.kind
-      }
-      if (seenTools.has(toolKey)) continue
-      seenTools.add(toolKey)
-      picked.push(signal)
-      if (picked.length >= EVIDENCE_DISPLAY_LIMIT) break
+function pickTopEvidence(
+  signals: readonly StruggleSignalEvent[],
+): StruggleSignalEvent[] {
+  const ranked = signals.slice().sort((first, second) => {
+    const firstSize =
+      first.evidence.kind === 'duplicate-tool' ? first.evidence.calls : 1
+    const secondSize =
+      second.evidence.kind === 'duplicate-tool' ? second.evidence.calls : 1
+    return secondSize - firstSize
+  })
+  const seenTools = new Set<string>()
+  const picked: StruggleSignalEvent[] = []
+  for (const signal of ranked) {
+    let toolKey: string
+    if (signal.evidence.kind === 'duplicate-tool') {
+      toolKey = `dup:${signal.evidence.toolName}`
+    } else if (signal.evidence.kind === 'stderr-retry') {
+      toolKey = `retry:${signal.evidence.toolName}`
+    } else if (signal.evidence.kind === 'time-gap') {
+      toolKey = `gap:${signal.evidence.toolName ?? 'unknown'}`
+    } else {
+      toolKey = signal.kind
     }
-    return picked
-  }, [score.events])
+    if (seenTools.has(toolKey)) continue
+    seenTools.add(toolKey)
+    picked.push(signal)
+    if (picked.length >= EVIDENCE_DISPLAY_LIMIT) break
+  }
+  return picked
+}
 
+/** Conversation response shape narrowed to the events the body needs. */
+interface ConversationEventsData {
+  events: readonly SessionEvent[]
+}
+
+/** Headline total-score block rendered in MagpieCard's actions slot. */
+function ScoreActions({
+  total,
+  tone,
+}: {
+  total: number
+  tone: ScoreTone
+}): React.ReactElement {
   return (
-    <div className="rounded-xl border border-border bg-card p-5">
-      <CardKicker>Struggle</CardKicker>
-      {score.total === 0 ? (
-        <p className="mt-2 font-mono text-muted-foreground text-xs">
-          No signals detected.
-        </p>
-      ) : (
-        <>
-          <div className="mt-2 flex items-baseline gap-2">
-            <span
-              className={`font-semibold text-2xl tabular-nums ${tone.text}`}
-            >
-              {score.total}
-            </span>
-            <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-              {tone.label}
-            </span>
-          </div>
-
-          <ul className="mt-3 space-y-2 font-mono text-xs">
-            {(Object.keys(SIGNAL_LABEL) as StruggleSignalKind[]).map((kind) => {
-              const count = score.byKind[kind]
-              if (count === 0) return null
-              return (
-                <li key={kind} className="flex items-baseline justify-between">
-                  <span className="truncate text-foreground">
-                    {SIGNAL_LABEL[kind]}
-                  </span>
-                  <span className={`shrink-0 tabular-nums ${tone.text}`}>
-                    {count}
-                  </span>
-                </li>
-              )
-            })}
-          </ul>
-
-          {topEvidence.length > 0 && (
-            <div className="mt-3 border-border/50 border-t pt-3">
-              <div className="mb-1 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-                Top evidence
-              </div>
-              <ul className="space-y-1 font-mono text-[11px] text-muted-foreground">
-                {topEvidence.map((signal, index) => (
-                  <li
-                    key={`${signal.kind}-${signal.uuid ?? index}`}
-                    className="truncate"
-                    title={summarizeEvidence(signal.evidence)}
-                  >
-                    {summarizeEvidence(signal.evidence)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </>
-      )}
+    <div className="text-right">
+      <span className={`font-semibold text-2xl tabular-nums ${tone.text}`}>
+        {total}
+      </span>
+      <span className="ml-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+        {tone.label}
+      </span>
     </div>
   )
 }
 
-/**
- * Small uppercase section label used as the card's heading kicker, kept local
- * so the struggle card's typography stays consistent with the other session
- * cards without importing a shared primitive.
- */
-function CardKicker({
-  children,
+/** Body of the loaded card: per-kind tallies + top-evidence list. */
+function StruggleCardBody({
+  data,
 }: {
-  children: React.ReactNode
+  data: ConversationEventsData
 }): React.ReactElement {
+  const score = computeStruggleScore(data.events)
+  if (score.total === 0) {
+    return <EmptyState message="No signals detected." />
+  }
+  const tone = scoreTone(score.total)
+  const topEvidence = pickTopEvidence(score.events)
+
   return (
-    <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
-      {children}
-    </span>
+    <>
+      <ul className="space-y-2 font-mono text-xs">
+        {(Object.keys(SIGNAL_LABEL) as StruggleSignalKind[]).map((kind) => {
+          const count = score.byKind[kind]
+          if (count === 0) return null
+          return (
+            <li key={kind} className="flex items-baseline justify-between">
+              <span className="truncate text-foreground">
+                {SIGNAL_LABEL[kind]}
+              </span>
+              <span className={`shrink-0 tabular-nums ${tone.text}`}>
+                {count}
+              </span>
+            </li>
+          )
+        })}
+      </ul>
+      {topEvidence.length > 0 && (
+        <div className="mt-3 border-border/50 border-t pt-3">
+          <div className="mb-1 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+            Top evidence
+          </div>
+          <ul className="space-y-1 font-mono text-[11px] text-muted-foreground">
+            {topEvidence.map((signal, signalIndex) => (
+              <li
+                key={`${signal.kind}-${signal.uuid ?? signalIndex}`}
+                className="truncate"
+                title={summarizeEvidence(signal.evidence)}
+              >
+                {summarizeEvidence(signal.evidence)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </>
+  )
+}
+
+/**
+ * Per-session struggle-detector readout. Runs the engine in
+ * {@link computeStruggleScore} over the session's events and surfaces
+ * the resulting signals + total score. Drives the "is this session
+ * stuck" triage signal on `/sessions/$id`.
+ *
+ * Self-fetching — owns its `useSessionConversation` call so the panel
+ * can sit inside a {@link MagpieCardGrid} without the route having to
+ * thread `events` props down. TanStack Query dedupes the call with
+ * the route's matching subscription.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns chrome,
+ * {@link MagpieQueryCard} owns lifecycle.
+ */
+export function StruggleCard(
+  props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, sessionId, ...gridProps } = props
+  const query = useSessionConversation(sessionId, SESSION_CONVERSATION_LIMIT)
+  const { data } = query
+
+  // Pre-compute the headline score so the chrome's actions slot can
+  // render the total + tone without re-walking the events again from
+  // the body. Body still does its own walk (different shape — needs
+  // byKind + signal list), but the score.total bit is small enough
+  // that the double walk is fine; the bigger win is keeping the
+  // actions-slot signal visible while the body lays out.
+  const score = data ? computeStruggleScore(data.events) : null
+  const actions = score ? (
+    <ScoreActions total={score.total} tone={scoreTone(score.total)} />
+  ) : null
+
+  return (
+    <MagpieCard
+      id={id}
+      title="Struggle"
+      actions={actions}
+      defaultColSpan={1}
+      {...gridProps}
+    >
+      <MagpieQueryCard
+        query={query}
+        errorFallback={(error: Error): React.ReactElement => (
+          <ErrorState error={error} label="struggle" />
+        )}
+      >
+        {(loaded: ConversationEventsData): React.ReactElement => (
+          <StruggleCardBody data={loaded} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }
