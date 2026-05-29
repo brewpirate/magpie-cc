@@ -311,7 +311,7 @@ export function MagpieCard({
         isDragging && 'opacity-50',
       )}
     >
-      <Card className={cn(collapsed ? '' : 'h-full')}>
+      <Card className={cn('group', collapsed ? '' : 'h-full')}>
         <CardHeader>
           {/*
             Header layout has two arrangements driven by colSpan.
@@ -346,7 +346,7 @@ export function MagpieCard({
                     type="button"
                     {...dragHandleProps.attributes}
                     {...dragHandleProps.listeners}
-                    className="mt-0.5 -ml-1 shrink-0 cursor-grab touch-none rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+                    className="mt-0.5 -ml-1 shrink-0 cursor-grab touch-none rounded p-0.5 text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-muted hover:text-foreground focus-visible:opacity-100 active:cursor-grabbing group-focus-within:opacity-100 group-hover:opacity-100"
                     aria-label="Drag to reorder card"
                     title="Drag to reorder"
                   >
@@ -358,7 +358,7 @@ export function MagpieCard({
                     type="button"
                     onClick={(): void => onCollapsedChange(!collapsed)}
                     className={cn(
-                      'mt-0.5 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground',
+                      'mt-0.5 shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100',
                       // Pull-left only when the drag handle isn't
                       // taking the left-most slot — otherwise the
                       // chevron would sit under the handle.
@@ -394,7 +394,7 @@ export function MagpieCard({
                 <button
                   type="button"
                   onClick={onHide}
-                  className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  className="shrink-0 rounded p-1 text-muted-foreground opacity-0 transition-opacity duration-150 hover:bg-muted hover:text-foreground focus-visible:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100"
                   aria-label="Hide card"
                   title="Hide card"
                 >
