@@ -258,6 +258,28 @@ const EXPANDED_MIN_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
 }
 
 /**
+ * Static Tailwind class lookup for the *maximum* card height per
+ * declared rowSpan. Mirrors {@link EXPANDED_MIN_HEIGHT_CLASS} so a
+ * card stays within its declared geometry rather than sprawling to
+ * its content's natural height — long lists (Memory, Tool Errors,
+ * Sessions table) scroll inside the body via `overflow-y-auto`
+ * rather than pushing the page down to several thousand pixels.
+ *
+ * Values match the min-height table exactly so an expanded card is
+ * exactly `rowSpan × 240 + (rowSpan − 1) × 16` pixels tall, with the
+ * body region taking whatever remains after the chrome (header +
+ * chrome cluster). Without this lookup, an operator visiting a page
+ * with a long-content card saw 3000+px of card and the rest of the
+ * page lived below the fold.
+ */
+const EXPANDED_MAX_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
+  1: 'md:max-h-60',
+  2: 'md:max-h-124',
+  3: 'md:max-h-188',
+  4: 'md:max-h-252',
+}
+
+/**
  * Static Tailwind class lookup for explicit column-start placement.
  * Lets a card override the grid's auto-placement so an exact
  * geometric layout can be expressed (e.g. one card pinned to col 1
@@ -384,13 +406,25 @@ export function MagpieCard({
         // content-sized — operators on narrow screens shouldn't pay
         // a forced 240px per card.
         !collapsed && EXPANDED_MIN_HEIGHT_CLASS[defaultRowSpan],
+        // Max-height keeps the card from sprawling past its declared
+        // geometry — long lists (Memory, Tool Errors, Sessions table)
+        // scroll inside the body via `overflow-y-auto` rather than
+        // pushing the page down several thousand pixels. Matched to
+        // min-height so an expanded card is exactly its declared row
+        // size.
+        !collapsed && EXPANDED_MAX_HEIGHT_CLASS[defaultRowSpan],
         // Mid-drag the card follows the pointer (transform is set
         // via wrapperStyle); we dim it so the drop target is
         // visually distinguishable from where the source was.
         isDragging && 'opacity-50',
       )}
     >
-      <Card className={cn('group relative p-4', collapsed ? '' : 'h-full')}>
+      <Card
+        className={cn(
+          'group relative flex flex-col p-4',
+          collapsed ? '' : 'h-full overflow-hidden',
+        )}
+      >
         {/*
           Chrome cluster — grip · chevron · hide-X — floats above the
           card content via absolute positioning + z-10. At rest the
@@ -459,11 +493,19 @@ export function MagpieCard({
             )}
           </div>
         </CardHeader>
-        {/* Body renders only when not collapsed. Footprint stays the
-            same because the outer grid track is still
-            `[grid-auto-rows:240px]` × the declared rowSpan; mixed
-            rows keep a clean baseline. */}
-        {!collapsed && children}
+        {/* Body renders only when not collapsed. Wrapped in a
+            flex-1 + overflow-y-auto + min-h-0 container so the card's
+            max-height constraint clips the body region (not the
+            chrome): long-content cards (Memory, tables) get an
+            internal scroll instead of sprawling the page. The
+            `min-h-0` is required for the flex child to honor
+            overflow — without it, flex items default to their
+            content size and overflow leaks out. */}
+        {!collapsed && (
+          <div className="-mx-4 mt-2 -mb-4 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
+            {children}
+          </div>
+        )}
       </Card>
     </div>
   )
