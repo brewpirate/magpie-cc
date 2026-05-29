@@ -2,11 +2,14 @@ import {
   ErrorSchema,
   LoggingConfigBodySchema,
   LoggingConfigSchema,
+  OpsConfigBodySchema,
+  OpsConfigSchema,
   TerminalConfigBodySchema,
   TerminalConfigResponseSchema,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { SqliteAdapter } from 'zqlite'
+import type { OpsConfigStore } from '../lib/config/ops-config'
 import {
   LOG_DEBUG_ENABLED_KEY,
   LOG_FILE_PATH_KEY,
@@ -146,10 +149,61 @@ const putLoggingConfig = createRoute({
 })
 
 /**
- * HTTP route group for terminal + TOTP configuration the dashboard owns.
- * Backed by `system_state`; powers the Config page's editor.
+ * GET /ops — returns the resolved operational config (refresh-interval
+ * buckets, server task cadences, Anthropic rate cap) the dashboard config page
+ * edits and the polling hooks read for their cadences (issue #339).
  */
-export function configRouter(db: SqliteAdapter): OpenAPIHono {
+const getOpsConfig = createRoute({
+  method: 'get',
+  path: '/ops',
+  tags: ['Config'],
+  summary: 'Get operational config',
+  responses: {
+    200: {
+      content: { 'application/json': { schema: OpsConfigSchema } },
+      description: 'OK',
+    },
+  },
+})
+
+/**
+ * PUT /ops — persists a partial operational-config update to `system_state`
+ * and refreshes the in-memory cache so the background loops, the Anthropic
+ * rate limiter, and (on next fetch) the dashboard pick up the change live.
+ * Returns the full resolved config so the client can update without a refetch.
+ */
+const putOpsConfig = createRoute({
+  method: 'put',
+  path: '/ops',
+  tags: ['Config'],
+  summary: 'Save operational config',
+  request: {
+    body: {
+      content: { 'application/json': { schema: OpsConfigBodySchema } },
+    },
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: OpsConfigSchema } },
+      description: 'OK',
+    },
+    400: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Invalid body',
+    },
+  },
+})
+
+/**
+ * HTTP route group for the configuration the dashboard owns: terminal/TOTP,
+ * logging, and operational cadences (#339). Backed by `system_state`; the
+ * `opsConfig` store is injected so a `/ops` save refreshes the same cache the
+ * background loops and Anthropic client read.
+ */
+export function configRouter(
+  db: SqliteAdapter,
+  opsConfig: OpsConfigStore,
+): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(getTerminalConfig, (context) => {
@@ -200,6 +254,16 @@ export function configRouter(db: SqliteAdapter): OpenAPIHono {
       )
     }
     return context.json({ ok: true as const }, 200)
+  })
+
+  app.openapi(getOpsConfig, (context) => {
+    return context.json(opsConfig.read(), 200)
+  })
+
+  app.openapi(putOpsConfig, (context) => {
+    const body = context.req.valid('json')
+    const resolved = opsConfig.write(body)
+    return context.json(resolved, 200)
   })
 
   return app
