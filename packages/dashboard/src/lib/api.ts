@@ -137,6 +137,7 @@ import type {
   TokensByModelRow,
   TokensByProjectResponse,
   TokensByProjectRow,
+  SessionOutcomesResponse,
   TokensByToolResponse,
   TokensByToolRow,
   TokensCacheLeverageResponse,
@@ -242,6 +243,7 @@ export type {
   TotpSession,
   UsageLimits,
   WindowQuery,
+  SessionOutcomesResponse,
 }
 
 /**
@@ -517,8 +519,8 @@ export const api = {
     }),
   liveSessionState: (sid: string): Promise<unknown> =>
     apiFetch(`/api/sessions/live/${sid}/state`),
-  sessionOutcomes: (range: string): Promise<{ daily: OutcomeDay[] }> =>
-    apiFetch<{ daily: OutcomeDay[] }>(`/api/sessions/outcomes?range=${range}`, {
+  sessionOutcomes: (range: string): Promise<SessionOutcomesResponse> =>
+    apiFetch<SessionOutcomesResponse>(`/api/sessions/outcomes?range=${range}`, {
       schema: SessionOutcomesResponseSchema,
     }),
   sessionsByProject: (range: string): Promise<ObsByProjectResponse> =>
