@@ -12,6 +12,7 @@ import {
   type TokensSort,
 } from '@/lib/api'
 import type { ImportAccountBody } from '@/lib/schemas'
+import { useRefreshIntervals } from './refresh-intervals-context'
 import { hookFor } from './use-query-factory'
 
 export const useClaudeStatus = hookFor({
@@ -22,22 +23,22 @@ export const useClaudeStatus = hookFor({
 export const useSystemHealth = hookFor({
   queryKey: 'systemHealth',
   queryFn: api.systemHealth,
-  refetchInterval: 30_000,
+  refetchInterval: 'dashboards',
 })
 export const useSummary = hookFor({
   queryKey: 'summary',
   queryFn: api.summary,
-  refetchInterval: 30_000,
+  refetchInterval: 'dashboards',
 })
 export const useAttention = hookFor({
   queryKey: 'attention',
   queryFn: api.attention,
-  refetchInterval: 10_000,
+  refetchInterval: 'lists',
 })
 export const useLiveSessions = hookFor({
   queryKey: 'liveSessions',
   queryFn: api.liveSessions,
-  refetchInterval: 5000,
+  refetchInterval: 'live',
 })
 export const useSessionDetails = hookFor({
   queryKey: 'session',
@@ -56,14 +57,16 @@ export const useSessionDetails = hookFor({
  */
 export const useTerminalSessionStats = (
   sessionId: string | null,
-): UseQueryResult<Awaited<ReturnType<typeof api.sessionDetails>>, Error> =>
-  useQuery({
+): UseQueryResult<Awaited<ReturnType<typeof api.sessionDetails>>, Error> => {
+  const intervals = useRefreshIntervals()
+  return useQuery({
     queryKey: ['terminalSessionStats', sessionId],
     queryFn: () => api.sessionDetails(sessionId ?? ''),
     enabled: sessionId !== null && sessionId.length > 0,
-    refetchInterval: 5000,
+    refetchInterval: intervals.live,
     retry: false,
   })
+}
 
 export const useTokenUsage = hookFor({
   queryKey: 'tokenUsage',
@@ -407,7 +410,7 @@ const tasksQuery = hookFor<
 >({
   queryKey: 'tasks',
   queryFn: (params: Record<string, string> | undefined) => api.tasks(params),
-  refetchInterval: 5000,
+  refetchInterval: 'live',
 })
 /** Mission-control task list with optional query-string filters. Polls every 5s so the Tasks page reflects spawn / completion without manual refresh. */
 export const useTasks = (
@@ -420,13 +423,15 @@ export const useTasks = (
  */
 export const useTask = (
   id: string,
-): UseQueryResult<Awaited<ReturnType<typeof api.task>>, Error> =>
-  useQuery({
+): UseQueryResult<Awaited<ReturnType<typeof api.task>>, Error> => {
+  const intervals = useRefreshIntervals()
+  return useQuery({
     queryKey: ['task', id],
     queryFn: () => api.task(id),
-    refetchInterval: 5000,
+    refetchInterval: intervals.live,
     enabled: Boolean(id),
   })
+}
 export const useSchedules = hookFor({
   queryKey: 'schedules',
   queryFn: api.schedules,
@@ -443,7 +448,7 @@ const decisionsQuery = hookFor<
 >({
   queryKey: 'decisions',
   queryFn: (status: string | undefined) => api.decisions(status),
-  refetchInterval: 10_000,
+  refetchInterval: 'lists',
 })
 /** Human-in-the-loop decisions list, optionally filtered by status. Polls every 10s so newly-raised decisions appear without manual refresh. */
 export const useDecisions = (
@@ -462,7 +467,7 @@ const inboxQuery = hookFor<
 >({
   queryKey: 'inbox',
   queryFn: (unreadOnly: boolean | undefined) => api.inbox(unreadOnly),
-  refetchInterval: 10_000,
+  refetchInterval: 'lists',
 })
 /** Inbox-messages list, optionally filtered to unread. Polls every 10s. */
 export const useInbox = (unreadOnly?: boolean): ReturnType<typeof inboxQuery> =>
@@ -471,7 +476,7 @@ export const useInbox = (unreadOnly?: boolean): ReturnType<typeof inboxQuery> =>
 export const useEmergencyStatus = hookFor({
   queryKey: 'emergencyStatus',
   queryFn: api.emergencyStopStatus,
-  refetchInterval: 5000,
+  refetchInterval: 'live',
 })
 
 export const useCcSettings = hookFor({
@@ -482,14 +487,14 @@ export const useCcSettings = hookFor({
 export const useAccounts = hookFor({
   queryKey: 'accounts',
   queryFn: api.accounts,
-  refetchInterval: 30_000,
+  refetchInterval: 'dashboards',
   staleTime: 0,
 })
 
 export const useAccountsVersion = hookFor({
   queryKey: 'accountsVersion',
   queryFn: api.accountsVersion,
-  refetchInterval: 2000,
+  refetchInterval: 'realtime',
 })
 
 export const useTerminalConfig = hookFor({
@@ -512,6 +517,25 @@ export const useLoggingConfig = hookFor({
   queryFn: api.loggingConfig,
   staleTime: 60_000,
 })
+
+/**
+ * Operational config (issue #339) — refresh-interval buckets, server task
+ * cadences, and the Anthropic rate cap. Hand-written as a plain `useQuery`
+ * rather than via `hookFor` for two reasons: (1) `hookFor` now reads the
+ * refresh-interval context that THIS query feeds (via
+ * {@link RefreshIntervalsProvider}), so routing it through the factory would be
+ * circular; (2) it doesn't poll — changes land through the `['opsConfig']`
+ * invalidation a config save triggers, not a refetch interval.
+ */
+export const useOpsConfig = (): UseQueryResult<
+  Awaited<ReturnType<typeof api.opsConfig>>,
+  Error
+> =>
+  useQuery({
+    queryKey: ['opsConfig'],
+    queryFn: api.opsConfig,
+    staleTime: 60_000,
+  })
 export const useCurrentIdentity = hookFor({
   queryKey: 'currentIdentity',
   queryFn: api.currentIdentity,
@@ -521,7 +545,7 @@ export const useUsageLimits = hookFor({
   queryKey: 'usageLimits',
   queryFn: api.usageLimits,
   staleTime: 300_000,
-  refetchInterval: 300_000,
+  refetchInterval: 'usage',
 })
 
 /**
@@ -533,7 +557,7 @@ export const useUsageHistory = hookFor({
   queryKey: 'usageHistory',
   queryFn: api.usageHistory,
   staleTime: 60_000,
-  refetchInterval: 300_000,
+  refetchInterval: 'usage',
 })
 
 /**
@@ -956,13 +980,15 @@ export const useSessionTimeline = hookFor({
  */
 export const useSessionTimelineLive = (
   sessionId: string,
-): UseQueryResult<Awaited<ReturnType<typeof api.sessionTimeline>>, Error> =>
-  useQuery({
+): UseQueryResult<Awaited<ReturnType<typeof api.sessionTimeline>>, Error> => {
+  const intervals = useRefreshIntervals()
+  return useQuery({
     queryKey: ['session-timeline', sessionId, 'live'],
     queryFn: () => api.sessionTimeline(sessionId),
     staleTime: 30_000,
-    refetchInterval: 30_000,
+    refetchInterval: intervals.dashboards,
   })
+}
 
 // ── Diary hooks ─────────────────────────────────────────────────────────
 

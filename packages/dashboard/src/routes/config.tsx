@@ -19,11 +19,19 @@ import {
   useDeleteAccount,
   useImportAccount,
   useLoggingConfig,
+  useOpsConfig,
   usePatchAccount,
   useSwitchAccount,
   useTerminalConfig,
 } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
+import {
+  type OpsConfig,
+  REFRESH_BUCKETS,
+  type RefreshBucket,
+  SERVER_TASK_KEYS,
+  type ServerTaskKey,
+} from '@/lib/schemas'
 import {
   terminalColorTheme,
   totpSessionExpires,
@@ -998,12 +1006,284 @@ function LoggingSettingsSection(): React.ReactElement {
   )
 }
 
+// ─── Operational config (issue #339) ───────────────────────────────────────
+
+/** Human labels for each refresh-interval bucket, shown beside its input. */
+const REFRESH_BUCKET_LABELS: Record<RefreshBucket, string> = {
+  realtime: 'Realtime — account version',
+  live: 'Live — sessions, tasks, terminal',
+  lists: 'Lists — attention, decisions, inbox',
+  dashboards: 'Dashboards — health, summary, accounts',
+  usage: 'Usage — limits, history',
+}
+
+/** Human labels for each server background-task loop, shown beside its input. */
+const SERVER_TASK_LABELS: Record<ServerTaskKey, string> = {
+  sync: 'Session sync',
+  usageCapture: 'Usage capture',
+  scheduleMaterialize: 'Schedule materializer',
+  totpCleanup: 'TOTP session cleanup',
+  retention: 'Retention sweep',
+}
+
+/** Milliseconds per second — interval inputs are edited in seconds for legibility. */
+const MS_PER_SECOND = 1000
+
+/**
+ * Editor for the operational config (#339): the dashboard refresh-interval
+ * buckets, the server task-loop cadences, and the Anthropic rate cap + usage
+ * cache TTL. Intervals are edited in seconds (converted to ms on save). One
+ * Save persists the whole config via `PUT /api/config/ops`; the resulting
+ * `['opsConfig']` invalidation makes the new cadences take effect live, both
+ * in the dashboard polling hooks and the server loops.
+ */
+function OpsConfigSection(): React.ReactElement {
+  const queryClient = useQueryClient()
+  const { data: opsConfig, isLoading } = useOpsConfig()
+
+  const [draft, setDraft] = useState<OpsConfig | undefined>(opsConfig)
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [savedOk, setSavedOk] = useState(false)
+
+  useEffect(() => {
+    if (opsConfig) setDraft(opsConfig)
+  }, [opsConfig])
+
+  function setRefreshBucketSeconds(
+    bucket: RefreshBucket,
+    seconds: number,
+  ): void {
+    setDraft((previous) =>
+      previous
+        ? {
+            ...previous,
+            refreshBuckets: {
+              ...previous.refreshBuckets,
+              [bucket]: seconds * MS_PER_SECOND,
+            },
+          }
+        : previous,
+    )
+  }
+
+  function setServerTaskSeconds(task: ServerTaskKey, seconds: number): void {
+    setDraft((previous) =>
+      previous
+        ? {
+            ...previous,
+            serverTasks: {
+              ...previous.serverTasks,
+              [task]: seconds * MS_PER_SECOND,
+            },
+          }
+        : previous,
+    )
+  }
+
+  function setRateLimitPerMin(perMin: number): void {
+    setDraft((previous) =>
+      previous
+        ? {
+            ...previous,
+            anthropic: { ...previous.anthropic, rateLimitPerMin: perMin },
+          }
+        : previous,
+    )
+  }
+
+  function setUsageCacheTtlSeconds(seconds: number): void {
+    setDraft((previous) =>
+      previous
+        ? {
+            ...previous,
+            anthropic: {
+              ...previous.anthropic,
+              usageCacheTtlMs: seconds * MS_PER_SECOND,
+            },
+          }
+        : previous,
+    )
+  }
+
+  async function saveSettings(): Promise<void> {
+    if (!draft) return
+    setIsSaving(true)
+    setSaveError(null)
+    setSavedOk(false)
+    try {
+      await api.saveOpsConfig({
+        refreshBuckets: draft.refreshBuckets,
+        serverTasks: draft.serverTasks,
+        anthropic: draft.anthropic,
+      })
+      await queryClient.invalidateQueries({ queryKey: ['opsConfig'] })
+      setSavedOk(true)
+      setTimeout(() => setSavedOk(false), 2000)
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Save failed')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  if (isLoading || !draft) {
+    return <p className="text-muted-foreground text-xs">Loading…</p>
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h3 className="text-foreground text-sm">Dashboard refresh intervals</h3>
+        <p className="text-muted-foreground text-xs">
+          How often each group of dashboard panels re-fetches. Lower is fresher
+          but busier. Takes effect immediately on save.
+        </p>
+        {REFRESH_BUCKETS.map((bucket) => (
+          <label
+            key={bucket}
+            htmlFor={`ops-refresh-${bucket}`}
+            className="flex items-center justify-between gap-3"
+          >
+            <span className="text-foreground text-xs">
+              {REFRESH_BUCKET_LABELS[bucket]}
+            </span>
+            <span className="flex items-center gap-2">
+              <Input
+                id={`ops-refresh-${bucket}`}
+                type="number"
+                min={1}
+                value={Math.round(draft.refreshBuckets[bucket] / MS_PER_SECOND)}
+                onChange={(
+                  event: React.ChangeEvent<HTMLInputElement>,
+                ): void => {
+                  const seconds = Number(event.target.value)
+                  if (Number.isFinite(seconds)) {
+                    setRefreshBucketSeconds(bucket, seconds)
+                  }
+                }}
+                className="w-24 text-right font-mono"
+              />
+              <span className="text-muted-foreground text-xs">sec</span>
+            </span>
+          </label>
+        ))}
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-foreground text-sm">Background tasks</h3>
+        <p className="text-muted-foreground text-xs">
+          Cadence of the server's background loops. A saved change reschedules
+          the loop on its next tick — no restart.
+        </p>
+        {SERVER_TASK_KEYS.map((task) => (
+          <label
+            key={task}
+            htmlFor={`ops-task-${task}`}
+            className="flex items-center justify-between gap-3"
+          >
+            <span className="text-foreground text-xs">
+              {SERVER_TASK_LABELS[task]}
+            </span>
+            <span className="flex items-center gap-2">
+              <Input
+                id={`ops-task-${task}`}
+                type="number"
+                min={1}
+                value={Math.round(draft.serverTasks[task] / MS_PER_SECOND)}
+                onChange={(
+                  event: React.ChangeEvent<HTMLInputElement>,
+                ): void => {
+                  const seconds = Number(event.target.value)
+                  if (Number.isFinite(seconds)) {
+                    setServerTaskSeconds(task, seconds)
+                  }
+                }}
+                className="w-24 text-right font-mono"
+              />
+              <span className="text-muted-foreground text-xs">sec</span>
+            </span>
+          </label>
+        ))}
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-foreground text-sm">Anthropic API</h3>
+        <p className="text-muted-foreground text-xs">
+          Controls on every upstream Anthropic call. The rate cap is a hard
+          per-credential ceiling; the cache TTL is how long usage numbers are
+          served before re-fetching.
+        </p>
+        <label
+          htmlFor="ops-anthropic-rate"
+          className="flex items-center justify-between gap-3"
+        >
+          <span className="text-foreground text-xs">Rate cap</span>
+          <span className="flex items-center gap-2">
+            <Input
+              id="ops-anthropic-rate"
+              type="number"
+              min={1}
+              value={draft.anthropic.rateLimitPerMin}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
+                const perMin = Number(event.target.value)
+                if (Number.isFinite(perMin)) setRateLimitPerMin(perMin)
+              }}
+              className="w-24 text-right font-mono"
+            />
+            <span className="text-muted-foreground text-xs">calls/min</span>
+          </span>
+        </label>
+        <label
+          htmlFor="ops-anthropic-ttl"
+          className="flex items-center justify-between gap-3"
+        >
+          <span className="text-foreground text-xs">Usage cache TTL</span>
+          <span className="flex items-center gap-2">
+            <Input
+              id="ops-anthropic-ttl"
+              type="number"
+              min={0}
+              value={Math.round(
+                draft.anthropic.usageCacheTtlMs / MS_PER_SECOND,
+              )}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
+                const seconds = Number(event.target.value)
+                if (Number.isFinite(seconds)) setUsageCacheTtlSeconds(seconds)
+              }}
+              className="w-24 text-right font-mono"
+            />
+            <span className="text-muted-foreground text-xs">sec</span>
+          </span>
+        </label>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={saveSettings}
+          disabled={isSaving}
+          className="rounded-lg border border-primary/40 bg-primary/10 px-4 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20 disabled:opacity-50"
+        >
+          {isSaving ? 'Saving…' : 'Save'}
+        </button>
+        {savedOk && (
+          <span className="font-mono text-status-green text-xs">Saved</span>
+        )}
+        {saveError && (
+          <span className="font-mono text-status-red text-xs">{saveError}</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 /**
  * Renders the `/config` screen: the system settings page, stacking the
- * collapsible Terminal, Logging, and Accounts sections. The top-level
- * configuration surface for the dashboard.
+ * collapsible Terminal, Logging, Operational, and Accounts sections. The
+ * top-level configuration surface for the dashboard.
  */
 function ConfigPage(): React.ReactElement {
   return (
@@ -1016,6 +1296,10 @@ function ConfigPage(): React.ReactElement {
 
       <CollapsibleSection id="config-logging" title="Logging">
         <LoggingSettingsSection />
+      </CollapsibleSection>
+
+      <CollapsibleSection id="config-ops" title="Refresh intervals & tasks">
+        <OpsConfigSection />
       </CollapsibleSection>
 
       <CollapsibleSection id="config-accounts" title="Accounts">

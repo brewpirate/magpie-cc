@@ -1,4 +1,6 @@
 import { useQuery, type UseQueryResult } from '@tanstack/react-query'
+import type { RefreshBucket } from '@/lib/schemas'
+import { useRefreshIntervals } from './refresh-intervals-context'
 
 /**
  * Options for {@link hookFor}. The hook's call-args type (`TArgs`) and
@@ -18,7 +20,14 @@ export interface HookForOpts<TArgs extends readonly unknown[], TResult> {
    */
   queryFn: (...args: TArgs) => Promise<TResult>
   staleTime?: number
-  refetchInterval?: number
+  /**
+   * Poll cadence expressed as a refresh-interval BUCKET (issue #339) rather
+   * than a hardcoded millisecond literal. The bucket is resolved to its
+   * operator-configured ms value from {@link useRefreshIntervals} at render
+   * time, so a saved cadence change takes effect live. Omit for hooks that
+   * don't poll.
+   */
+  refetchInterval?: RefreshBucket
 }
 
 /**
@@ -35,11 +44,18 @@ export function hookFor<TArgs extends readonly unknown[], TResult>(
   opts: HookForOpts<TArgs, TResult>,
 ): (...args: TArgs) => UseQueryResult<TResult, Error> {
   const { queryKey, queryFn, staleTime, refetchInterval } = opts
-  return (...args: TArgs) =>
-    useQuery({
+  return (...args: TArgs) => {
+    // Resolve the bucket → ms at render time so an operator's saved cadence
+    // change reschedules this query live (the context re-renders on save).
+    const intervals = useRefreshIntervals()
+    const resolvedRefetchIntervalMs = refetchInterval
+      ? intervals[refetchInterval]
+      : undefined
+    return useQuery({
       queryKey: [queryKey, ...args],
       queryFn: () => queryFn(...args),
       staleTime,
-      refetchInterval,
+      refetchInterval: resolvedRefetchIntervalMs,
     })
+  }
 }
