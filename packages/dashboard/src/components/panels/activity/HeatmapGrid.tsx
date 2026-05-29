@@ -1,5 +1,4 @@
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -95,12 +94,7 @@ export function HeatmapGrid(
       defaultColSpan={4}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="token activity" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="token activity">
         {(loaded: TokenUsageResponse): React.ReactElement => (
           <HeatmapBody data={loaded} />
         )}

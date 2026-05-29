@@ -1,5 +1,4 @@
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -68,12 +67,7 @@ export function AgentFanoutCard(
 
   return (
     <MagpieCard id={id} title="Agent Fanout" {...gridProps}>
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="agent fanout" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="agent fanout">
         {(loaded: AgentFanoutResponse): React.ReactElement => (
           <AgentFanoutBody data={loaded} />
         )}

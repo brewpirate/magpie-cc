@@ -1,7 +1,6 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -341,12 +340,7 @@ export function ToolLatencyCard(
       defaultColSpan={3}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="tool latency" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="tool latency">
         {(loaded: ToolLatencyResponse): React.ReactElement => (
           <ToolLatencyBody data={loaded} />
         )}

@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { UseQueryResult } from '@tanstack/react-query'
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -130,12 +129,7 @@ export function CleanRunTile(props: CleanRunTileProps): React.ReactElement {
 
   return (
     <MagpieCard id={id} title="Best Clean Run" {...gridProps}>
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="clean run" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="clean run">
         {(loaded: CleanRunResponse): React.ReactElement => (
           <CleanRunBody data={loaded} />
         )}

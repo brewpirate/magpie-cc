@@ -10,7 +10,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -320,12 +319,7 @@ export function UsageHistoryCard(
 
   return (
     <MagpieCard id={id} title="Usage history" {...gridProps}>
-      <MagpieQueryCard
-        query={historyQuery}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="usage history" />
-        )}
-      >
+      <MagpieQueryCard query={historyQuery} errorLabel="usage history">
         {(loaded: UsageHistoryResponse): React.ReactElement => (
           <UsageHistoryBody data={loaded} />
         )}

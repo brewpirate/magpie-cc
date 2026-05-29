@@ -1,5 +1,4 @@
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -95,12 +94,7 @@ export function ContextHealthCard(
       defaultColSpan={2}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="context health" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="context health">
         {(loaded: SkillsResponse): React.ReactElement => (
           <ContextHealthBody data={loaded} />
         )}

@@ -7,7 +7,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -323,12 +322,7 @@ export function CostByOutcomeCard(
       defaultColSpan={2}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="cost by outcome" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="cost by outcome">
         {(loaded: CostByOutcomeResponse): React.ReactElement => (
           <CostByOutcomeBody data={loaded} />
         )}

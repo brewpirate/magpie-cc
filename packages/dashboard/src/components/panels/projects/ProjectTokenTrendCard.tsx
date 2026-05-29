@@ -8,7 +8,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -200,12 +199,7 @@ export function ProjectTokenTrendCard(
       defaultColSpan={1}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="token trend" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="token trend">
         {(loaded: ProjectTokenTrendResponse): React.ReactElement => (
           <ProjectTokenTrendBody data={loaded} />
         )}

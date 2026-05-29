@@ -8,7 +8,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -382,12 +381,7 @@ export function TokensTimeline(
       defaultColSpan={4}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="timeline" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="timeline">
         {(loaded: TokensTimelineResponse): React.ReactElement => (
           <TokensTimelineBody data={loaded} />
         )}

@@ -1,6 +1,5 @@
 import type React from 'react'
 import { Bar, BarChart, XAxis } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -147,12 +146,7 @@ export function ChartsStrip(
       defaultColSpan={4}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="session outcomes" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="session outcomes">
         {(loaded: SessionOutcomesResponse): React.ReactElement => (
           <ChartsStripBody data={loaded} />
         )}

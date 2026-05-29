@@ -1,6 +1,5 @@
 import type React from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -292,12 +291,7 @@ export function TokensByModel(
       defaultColSpan={2}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="by model" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="by model">
         {(loaded: TokensByModelResponse): React.ReactElement => (
           <TokensByModelBody data={loaded} />
         )}

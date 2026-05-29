@@ -7,7 +7,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -309,12 +308,7 @@ export function SessionOutcomesCard(
       defaultColSpan={2}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="session outcomes" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="session outcomes">
         {(loaded: SessionOutcomesResponse): React.ReactElement => (
           <SessionOutcomesBody data={loaded} />
         )}

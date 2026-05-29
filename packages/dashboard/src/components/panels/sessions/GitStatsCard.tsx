@@ -1,6 +1,5 @@
 import { GitBranch, GitCommit, GitMerge, Upload } from 'lucide-react'
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -380,12 +379,7 @@ export function GitStatsCard(
       defaultColSpan={1}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={conversationQuery}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="git activity" />
-        )}
-      >
+      <MagpieQueryCard query={conversationQuery} errorLabel="git activity">
         {(loaded: ConversationEventsData): React.ReactElement => (
           <GitStatsBody data={loaded} />
         )}

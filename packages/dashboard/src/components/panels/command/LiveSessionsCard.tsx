@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import type React from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -128,12 +127,7 @@ export function LiveSessionsCard(
 
   return (
     <MagpieCard id={id} title="Live Sessions" {...gridProps}>
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="live sessions" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="live sessions">
         {(loaded: LiveSessionsResponse): React.ReactElement => (
           <LiveSessionsBody data={loaded} />
         )}

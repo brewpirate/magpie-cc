@@ -11,7 +11,6 @@ import {
 } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -535,12 +534,7 @@ export function SessionVerticalTimeline(
 
   return (
     <MagpieCard id={id} title="Timeline" defaultColSpan={4} {...gridProps}>
-      <MagpieQueryCard
-        query={conversationQuery}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="vertical timeline" />
-        )}
-      >
+      <MagpieQueryCard query={conversationQuery} errorLabel="vertical timeline">
         {(loaded: ConversationEventsData): React.ReactElement => (
           <SessionVerticalTimelineBody
             sessionId={sessionId}

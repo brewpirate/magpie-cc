@@ -10,7 +10,6 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -571,12 +570,7 @@ export function ContextWindowCard(
       defaultColSpan={2}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={conversationQuery}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="context window" />
-        )}
-      >
+      <MagpieQueryCard query={conversationQuery} errorLabel="context window">
         {(loaded: ConversationEventsData): React.ReactElement => (
           <ContextWindowBody data={loaded} modelId={modelId} />
         )}

@@ -1,6 +1,5 @@
 import type React from 'react'
 import { Line, LineChart, ResponsiveContainer } from 'recharts'
-import { ErrorState } from '@/components/magpie/ErrorState'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -344,12 +343,7 @@ export function EditAcceptanceCard(
       actions={actions}
       {...gridProps}
     >
-      <MagpieQueryCard
-        query={query}
-        errorFallback={(error: Error): React.ReactElement => (
-          <ErrorState error={error} label="edit acceptance" />
-        )}
-      >
+      <MagpieQueryCard query={query} errorLabel="edit acceptance">
         {(loaded: EditDecisionsResponse): React.ReactElement => (
           <EditAcceptanceBody decisions={loaded} range={range} />
         )}
