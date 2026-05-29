@@ -60,6 +60,8 @@ export interface MagpieCardGridForwardedProps {
   defaultRowSpan?: MagpieCardProps['defaultRowSpan']
   /** Manifest override of the card's explicit column-start. */
   defaultColStart?: MagpieCardProps['defaultColStart']
+  /** Manifest override of the card's explicit row-start. */
+  defaultRowStart?: MagpieCardProps['defaultRowStart']
 }
 
 /**
@@ -129,6 +131,16 @@ export interface MagpieCardProps {
    * single-column so this is ignored.
    */
   defaultColStart?: MagpieCardSpan
+  /**
+   * Explicit row-start placement (1–4) at md+ breakpoints.
+   * Symmetric with {@link MagpieCardProps.defaultColStart}. CSS
+   * Grid's auto-placement cursor never back-fills; when a section
+   * needs precise vertical geometry (e.g. two cards at row 1, one
+   * at row 2 spanning multiple cols), row-start is the only way to
+   * pin them. Below md the grid is single-column so this is
+   * ignored.
+   */
+  defaultRowStart?: MagpieCardSpan
   /**
    * Controlled collapsed state. When true, the card's body is not
    * rendered — only the header stays visible. The grid footprint is
@@ -265,6 +277,24 @@ const COL_START_CLASS: Record<MagpieCardSpan, string> = {
 }
 
 /**
+ * Static Tailwind class lookup for explicit row-start placement.
+ * Symmetric companion to {@link COL_START_CLASS}. Without
+ * `row-start`, CSS Grid's auto-placement cursor advances past
+ * already-filled cells but doesn't back-fill earlier rows (the grid
+ * intentionally avoids `grid-auto-flow: dense` so hiding a card
+ * doesn't reshuffle the layout). When a section needs explicit
+ * geometry — e.g. ClaudeStatus AND LiveSessions both starting at
+ * row 1 while AccountSwitcher sits at row 1 col 1 — explicit
+ * row-start is the only way to pin them.
+ */
+const ROW_START_CLASS: Record<MagpieCardSpan, string> = {
+  1: 'md:row-start-1',
+  2: 'md:row-start-2',
+  3: 'md:row-start-3',
+  4: 'md:row-start-4',
+}
+
+/**
  * Card shell with header chrome + body slot + grid-span declaration.
  * Composed inside a {@link MagpieCardGrid} which arranges multiple
  * cards according to their declared spans (and any manifest
@@ -293,6 +323,7 @@ export function MagpieCard({
   defaultColSpan = 1,
   defaultRowSpan = 1,
   defaultColStart,
+  defaultRowStart,
   collapsed = false,
   onCollapsedChange,
   onHide,
@@ -334,6 +365,8 @@ export function MagpieCard({
         // sets `defaultColStart` (or a manifest entry does). Without
         // it, the grid's auto-placement decides the column.
         defaultColStart !== undefined && COL_START_CLASS[defaultColStart],
+        // Explicit row-start placement — see ROW_START_CLASS comment.
+        defaultRowStart !== undefined && ROW_START_CLASS[defaultRowStart],
         // Min-height enforces the "1 row tall" baseline ONLY when
         // expanded. Collapsing drops the constraint so a row of
         // entirely-collapsed cards shrinks to header height. The

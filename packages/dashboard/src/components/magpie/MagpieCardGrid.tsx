@@ -48,6 +48,8 @@ export interface MagpieCardManifestEntry {
   rowSpan?: MagpieCardSpan
   /** Overrides {@link MagpieCardProps.defaultColStart}. */
   colStart?: MagpieCardSpan
+  /** Overrides {@link MagpieCardProps.defaultRowStart}. */
+  rowStart?: MagpieCardSpan
   /** When true, the grid omits the card entirely from the rendered
    *  output. The card's hooks still run if they were called outside
    *  the JSX tree; the grid's job is presentation, not lifecycle. */
@@ -427,6 +429,9 @@ export function MagpieCardGrid({
     }
     if (manifestEntry.colStart !== undefined) {
       overrides.defaultColStart = manifestEntry.colStart
+    }
+    if (manifestEntry.rowStart !== undefined) {
+      overrides.defaultRowStart = manifestEntry.rowStart
     }
     if (manifestEntry.collapsed !== undefined) {
       overrides.collapsed = manifestEntry.collapsed

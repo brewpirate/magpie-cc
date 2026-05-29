@@ -106,6 +106,10 @@ function CommandPage(): React.ReactElement {
     storageKey: 'main-pressure',
     defaultManifest: EMPTY_DEFAULT_MANIFEST,
   })
+  const [liveManifest, setLiveManifest] = useManifestState({
+    storageKey: 'main-live',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
 
   return (
     <div className="space-y-8">
@@ -126,18 +130,47 @@ function CommandPage(): React.ReactElement {
 
       <section>
         <SectionLabel label="Live" hint="now" />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 flex flex-col gap-4 lg:col-span-4">
-            <AccountSwitcherCard />
-            <UsageHistoryCard />
-          </div>
-          <div className="col-span-12 lg:col-span-4">
-            <ClaudeStatusCard />
-          </div>
-          <div className="col-span-12 lg:col-span-4">
-            <LiveSessionsCard />
-          </div>
-        </div>
+        {/*
+          Live section reproduces the original three-column layout with
+          AccountSwitcher and UsageHistory stacked in col 1 (each
+          colStart=1, rowSpan=1 — auto-row packing puts UsageHistory in
+          row 2). ClaudeStatus spans cols 2-3 with rowSpan=2 so it
+          matches the height of the col-1 stack. LiveSessions takes col
+          4 with rowSpan=2 for the same reason.
+        */}
+        <MagpieCardGrid
+          manifest={liveManifest}
+          onManifestChange={setLiveManifest}
+        >
+          <AccountSwitcherCard
+            id="account-switcher"
+            defaultColStart={1}
+            defaultRowStart={1}
+            defaultColSpan={1}
+            defaultRowSpan={1}
+          />
+          <UsageHistoryCard
+            id="usage-history"
+            defaultColStart={1}
+            defaultRowStart={2}
+            defaultColSpan={1}
+            defaultRowSpan={1}
+          />
+          <ClaudeStatusCard
+            id="claude-status"
+            defaultColStart={2}
+            defaultRowStart={1}
+            defaultColSpan={2}
+            defaultRowSpan={2}
+          />
+          <LiveSessionsCard
+            id="live-sessions"
+            defaultColStart={4}
+            defaultRowStart={1}
+            defaultColSpan={1}
+            defaultRowSpan={2}
+          />
+        </MagpieCardGrid>
       </section>
 
       <section>
