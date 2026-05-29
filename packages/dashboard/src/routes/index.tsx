@@ -1,6 +1,8 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import type React from 'react'
 import { useEffect } from 'react'
+import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
+import { useManifestState } from '@/hooks/useManifestState'
 import { AccountSwitcherCard } from '@/components/panels/command/AccountSwitcherCard'
 import { UsageHistoryCard } from '@/components/panels/command/UsageHistoryCard'
 import { AgentFanoutCard } from '@/components/panels/command/AgentFanoutCard'
@@ -34,6 +36,18 @@ type Range = StandardRange
  *  the persisted range or `7d`. */
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
 
+/**
+ * Default manifest shared by every Main-page section's
+ * MagpieCardGrid. Empty — each migrated card declares its own
+ * `defaultColSpan`/`defaultRowSpan` via the MagpieCard props, so the
+ * grid renders them in JSX order with declared spans until the user
+ * drags / hides / collapses something. The first mutation
+ * materializes manifest entries for the affected cards (and
+ * synthetic entries for any unmentioned cards) via
+ * `useManifestState`'s merge-on-mount.
+ */
+const EMPTY_DEFAULT_MANIFEST = [] as const
+
 export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>) => ({
     range: VALID_RANGES.includes(search.range as Range)
@@ -63,6 +77,40 @@ function CommandPage(): React.ReactElement {
     }
   }
 
+  // Per-section manifest state for the Magpie-migrated grids. Each
+  // section gets its own localStorage key (`main-<section-slug>`) so
+  // a user's Metrics layout doesn't bleed into Outcomes, etc. Empty
+  // default manifests mean cards render in JSX order with declared
+  // spans until the user mutates something.
+  const [metricsManifest, setMetricsManifest] = useManifestState({
+    storageKey: 'main-metrics',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
+  const [outcomesManifest, setOutcomesManifest] = useManifestState({
+    storageKey: 'main-outcomes',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
+  const [toolsManifest, setToolsManifest] = useManifestState({
+    storageKey: 'main-tools',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
+  const [highlightsManifest, setHighlightsManifest] = useManifestState({
+    storageKey: 'main-highlights',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
+  const [tokensManifest, setTokensManifest] = useManifestState({
+    storageKey: 'main-tokens',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
+  const [pressureManifest, setPressureManifest] = useManifestState({
+    storageKey: 'main-pressure',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
+  const [liveManifest, setLiveManifest] = useManifestState({
+    storageKey: 'main-live',
+    defaultManifest: EMPTY_DEFAULT_MANIFEST,
+  })
+
   return (
     <div className="space-y-8">
       <div className="space-y-4">
@@ -82,88 +130,116 @@ function CommandPage(): React.ReactElement {
 
       <section>
         <SectionLabel label="Live" hint="now" />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 flex flex-col gap-4 lg:col-span-4">
-            <AccountSwitcherCard />
-            <UsageHistoryCard />
-          </div>
-          <div className="col-span-12 lg:col-span-4">
-            <ClaudeStatusCard />
-          </div>
-          <div className="col-span-12 lg:col-span-4">
-            <LiveSessionsCard />
-          </div>
-        </div>
+        {/*
+          Live section reproduces the original three-column layout with
+          AccountSwitcher and UsageHistory stacked in col 1 (each
+          colStart=1, rowSpan=1 — auto-row packing puts UsageHistory in
+          row 2). ClaudeStatus spans cols 2-3 with rowSpan=2 so it
+          matches the height of the col-1 stack. LiveSessions takes col
+          4 with rowSpan=2 for the same reason.
+        */}
+        <MagpieCardGrid
+          manifest={liveManifest}
+          onManifestChange={setLiveManifest}
+          draggable={false}
+        >
+          <AccountSwitcherCard
+            id="account-switcher"
+            defaultColStart={1}
+            defaultRowStart={1}
+            defaultColSpan={1}
+            defaultRowSpan={1}
+          />
+          <UsageHistoryCard
+            id="usage-history"
+            defaultColStart={1}
+            defaultRowStart={2}
+            defaultColSpan={1}
+            defaultRowSpan={1}
+          />
+          <ClaudeStatusCard
+            id="claude-status"
+            defaultColStart={2}
+            defaultRowStart={1}
+            defaultColSpan={2}
+            defaultRowSpan={2}
+          />
+          <LiveSessionsCard
+            id="live-sessions"
+            defaultColStart={4}
+            defaultRowStart={1}
+            defaultColSpan={1}
+            defaultRowSpan={2}
+          />
+        </MagpieCardGrid>
       </section>
 
       <section>
         <SectionLabel label="Highlights" hint="all time" />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 sm:col-span-6 xl:col-span-4">
-            <LongestSessionTile range="all" />
-          </div>
-          <div className="col-span-12 sm:col-span-6 xl:col-span-4">
-            <HighestTokensTile range="all" />
-          </div>
-          <div className="col-span-12 sm:col-span-6 xl:col-span-4">
-            <CleanRunTile range="30d" />
-          </div>
-        </div>
+        <MagpieCardGrid
+          manifest={highlightsManifest}
+          onManifestChange={setHighlightsManifest}
+        >
+          <LongestSessionTile id="longest-session" range="all" />
+          <HighestTokensTile id="highest-tokens" range="all" />
+          <CleanRunTile id="clean-run" range="30d" />
+        </MagpieCardGrid>
       </section>
 
       <section>
         <SectionLabel label="Token Usage" hint={range} />
-        <TokensTimeline query={{ range }} />
+        <MagpieCardGrid
+          manifest={tokensManifest}
+          onManifestChange={setTokensManifest}
+        >
+          <TokensTimeline id="tokens-timeline" query={{ range }} />
+        </MagpieCardGrid>
       </section>
 
       <section>
         <SectionLabel label="Metrics" hint={range} />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 sm:col-span-6 xl:col-span-3">
-            <CacheEfficiencyCard range={range} />
-          </div>
-          <div className="col-span-12 sm:col-span-6 xl:col-span-3">
-            <EditAcceptanceCard range={range} />
-          </div>
-          <div className="col-span-12 sm:col-span-6 xl:col-span-3">
-            <ProductivityCard range={range} />
-          </div>
-          <div className="col-span-12 sm:col-span-6 xl:col-span-3">
-            <HookActivityCard range={range} />
-          </div>
-        </div>
+        <MagpieCardGrid
+          manifest={metricsManifest}
+          onManifestChange={setMetricsManifest}
+        >
+          <CacheEfficiencyCard id="cache-efficiency" range={range} />
+          <EditAcceptanceCard id="edit-acceptance" range={range} />
+          <ProductivityCard id="productivity" range={range} />
+          <HookActivityCard id="hook-activity" range={range} />
+        </MagpieCardGrid>
       </section>
 
       <section>
         <SectionLabel label="Outcomes" hint={range} />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 xl:col-span-6">
-            <SessionOutcomesCard range={range} />
-          </div>
-          <div className="col-span-12 xl:col-span-6">
-            <CostByOutcomeCard range={range} />
-          </div>
-        </div>
+        <MagpieCardGrid
+          manifest={outcomesManifest}
+          onManifestChange={setOutcomesManifest}
+        >
+          <SessionOutcomesCard id="session-outcomes" range={range} />
+          <CostByOutcomeCard id="cost-by-outcome" range={range} />
+        </MagpieCardGrid>
       </section>
 
       <section>
         <SectionLabel label="Tools & Activity" hint={range} />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 xl:col-span-8">
-            <ToolLatencyCard range={range} />
-          </div>
-          <div className="col-span-12 xl:col-span-4">
-            <AgentFanoutCard range={range} />
-          </div>
-          <div className="col-span-12">
-            <ProjectBreakdownCard range={range} />
-          </div>
-        </div>
+        <MagpieCardGrid
+          manifest={toolsManifest}
+          onManifestChange={setToolsManifest}
+        >
+          <ToolLatencyCard id="tool-latency" range={range} />
+          <AgentFanoutCard id="agent-fanout" range={range} />
+          <ProjectBreakdownCard id="project-breakdown" range={range} />
+        </MagpieCardGrid>
       </section>
 
       <section>
         <SectionLabel label="System Pressure" hint={range} />
-        <PressurePanel range={range} />
+        <MagpieCardGrid
+          manifest={pressureManifest}
+          onManifestChange={setPressureManifest}
+        >
+          <PressurePanel id="system-pressure" range={range} />
+        </MagpieCardGrid>
       </section>
     </div>
   )

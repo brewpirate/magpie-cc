@@ -1,11 +1,13 @@
 import type {
   AccountTimelineResponse,
+  AgentFanoutResponse,
   LiveSession,
   LiveSessionsResponse,
   McpServer,
   McpServersResponse,
   McpTool,
   McpToolsResponse,
+  ObsByProjectResponse,
   Session,
   Skill,
   SkillsResponse,
@@ -15,6 +17,7 @@ import type {
 } from '@helios/core'
 import {
   AccountTimelineResponseSchema,
+  AgentFanoutResponseSchema,
   CacheRegressionResponseSchema,
   CacheResponseSchema,
   CompactionCliffResponseSchema,
@@ -24,6 +27,7 @@ import {
   LiveSessionsResponseSchema,
   McpServersResponseSchema,
   McpToolsResponseSchema,
+  ObsByProjectResponseSchema,
   ProjectCacheResponseSchema,
   ProjectDetailSchema,
   ProjectListResponseSchema,
@@ -517,10 +521,10 @@ export const api = {
     apiFetch<{ daily: OutcomeDay[] }>(`/api/sessions/outcomes?range=${range}`, {
       schema: SessionOutcomesResponseSchema,
     }),
-  sessionsByProject: (range: string): Promise<{ projects: unknown[] }> =>
-    apiFetch<{ projects: unknown[] }>(
-      `/api/sessions/by-project?range=${range}`,
-    ),
+  sessionsByProject: (range: string): Promise<ObsByProjectResponse> =>
+    apiFetch<ObsByProjectResponse>(`/api/sessions/by-project?range=${range}`, {
+      schema: ObsByProjectResponseSchema,
+    }),
 
   tokenUsage: (range: string): Promise<TokenUsageResponse> =>
     apiFetch<TokenUsageResponse>(`/api/usage/tokens?range=${range}`, {
@@ -542,8 +546,10 @@ export const api = {
     apiFetch<HookActivityResponse>(`/api/hooks/activity?range=${range}`, {
       schema: HookActivityResponseSchema,
     }),
-  agentFanout: (range: string): Promise<unknown> =>
-    apiFetch(`/api/tools/agent-fanout?range=${range}`),
+  agentFanout: (range: string): Promise<AgentFanoutResponse> =>
+    apiFetch<AgentFanoutResponse>(`/api/tools/agent-fanout?range=${range}`, {
+      schema: AgentFanoutResponseSchema,
+    }),
   editDecisions: (range: string): Promise<EditDecisionsResponse> =>
     apiFetch<EditDecisionsResponse>(
       `/api/tools/edit-decisions?range=${range}`,

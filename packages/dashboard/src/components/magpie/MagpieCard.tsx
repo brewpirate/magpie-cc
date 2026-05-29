@@ -1,4 +1,5 @@
-import { ChevronDown, ChevronRight, X } from 'lucide-react'
+import type { DraggableAttributes } from '@dnd-kit/core'
+import { ChevronDown, ChevronRight, GripVertical, X } from 'lucide-react'
 import type React from 'react'
 import {
   Card,
@@ -7,6 +8,61 @@ import {
   CardTitle,
 } from '@/components/ui/Card'
 import { cn } from '@/components/ui/utils'
+
+/**
+ * Bag of `@dnd-kit/sortable` props the grid threads into the card so the
+ * drag handle can hook into the active SortableContext. `attributes`
+ * carries `role`/`aria-*` for the handle; `listeners` carries the
+ * pointer/keyboard event handlers that initiate a drag. We keep the
+ * shape opaque (Record-typed listeners) so this file doesn't depend
+ * on dnd-kit's internal `SyntheticListenerMap` type which isn't part
+ * of the package's public type surface.
+ */
+export interface MagpieCardDragHandleProps {
+  /** Aria/role attributes spread onto the drag-handle button. */
+  attributes: DraggableAttributes
+  /** Pointer + keyboard listeners spread onto the drag-handle button. */
+  listeners: Record<string, (event: unknown) => void> | undefined
+}
+
+/**
+ * The exact set of props {@link MagpieCardGrid} injects into each
+ * card via `cloneElement` to drive layout, lifecycle chrome, and
+ * drag-to-rearrange. Real-world cards are usually wrapper components
+ * (e.g. `CacheEfficiencyCard` returns `<MagpieCard ...>`) — those
+ * wrappers must accept this bag and **spread it onto their internal
+ * MagpieCard** or the grid's mutations land on a function that
+ * ignores them.
+ *
+ * Encoding the contract once (instead of per-wrapper rest-spread
+ * `Partial<MagpieCardProps>`) keeps the surface explicit: a wrapper
+ * that forgets to forward this bag breaks chrome controls, and the
+ * type name documents the cause.
+ */
+export interface MagpieCardGridForwardedProps {
+  /** Outer wrapper ref for dnd-kit collision detection. */
+  setNodeRef?: MagpieCardProps['setNodeRef']
+  /** Inline transform/transition style during a drag. */
+  wrapperStyle?: MagpieCardProps['wrapperStyle']
+  /** Sortable bag for the drag-handle button. */
+  dragHandleProps?: MagpieCardProps['dragHandleProps']
+  /** Visual dim hint while a drag is in progress. */
+  isDragging?: MagpieCardProps['isDragging']
+  /** Controlled collapsed flag. */
+  collapsed?: MagpieCardProps['collapsed']
+  /** Chevron-click handler — its presence renders the chevron. */
+  onCollapsedChange?: MagpieCardProps['onCollapsedChange']
+  /** Hide-button handler — its presence renders the button. */
+  onHide?: MagpieCardProps['onHide']
+  /** Manifest override of the card's column footprint. */
+  defaultColSpan?: MagpieCardProps['defaultColSpan']
+  /** Manifest override of the card's row footprint. */
+  defaultRowSpan?: MagpieCardProps['defaultRowSpan']
+  /** Manifest override of the card's explicit column-start. */
+  defaultColStart?: MagpieCardProps['defaultColStart']
+  /** Manifest override of the card's explicit row-start. */
+  defaultRowStart?: MagpieCardProps['defaultRowStart']
+}
 
 /**
  * Width and height a {@link MagpieCard} occupies inside a
@@ -66,6 +122,26 @@ export interface MagpieCardProps {
    *  declared by the surrounding grid. */
   defaultRowSpan?: MagpieCardSpan
   /**
+   * Explicit column-start placement (1–4) at md+ breakpoints. When
+   * supplied, the card pins to that column instead of taking the
+   * next-available auto-placement slot. Used to express precise
+   * layouts where two cards stack vertically in the same column
+   * (e.g. card A at colStart=1 rowSpan=1, card B at colStart=1
+   * rowSpan=1 lands in row 2 of col 1). Below md, the grid is
+   * single-column so this is ignored.
+   */
+  defaultColStart?: MagpieCardSpan
+  /**
+   * Explicit row-start placement (1–4) at md+ breakpoints.
+   * Symmetric with {@link MagpieCardProps.defaultColStart}. CSS
+   * Grid's auto-placement cursor never back-fills; when a section
+   * needs precise vertical geometry (e.g. two cards at row 1, one
+   * at row 2 spanning multiple cols), row-start is the only way to
+   * pin them. Below md the grid is single-column so this is
+   * ignored.
+   */
+  defaultRowStart?: MagpieCardSpan
+  /**
    * Controlled collapsed state. When true, the card's body is not
    * rendered — only the header stays visible. The grid footprint is
    * unchanged (the card still occupies its declared rowSpan ×
@@ -87,6 +163,35 @@ export interface MagpieCardProps {
    * unless the manifest also un-mounts it.
    */
   onHide?: () => void
+  /**
+   * Ref callback applied to the card's outer wrapper div. The grid's
+   * sortable layer needs a handle to the DOM node so `@dnd-kit`'s
+   * collision detection can locate the card during a drag. When
+   * omitted, no ref is attached (drag is disabled for this card).
+   */
+  setNodeRef?: (node: HTMLElement | null) => void
+  /**
+   * Inline style applied to the outer wrapper div. The grid's
+   * sortable layer writes the CSS `transform` + `transition` values
+   * here while a drag is in progress so the card visibly follows the
+   * pointer. When omitted, no inline style is applied.
+   */
+  wrapperStyle?: React.CSSProperties
+  /**
+   * Sortable bag (aria attributes + pointer/keyboard listeners) for
+   * the drag handle button. Supplying this prop is what causes the
+   * grip-icon handle to render; without it, no handle button appears
+   * and the card is positionally fixed. The handle sits at the very
+   * left of the header chrome so it's reachable without overlapping
+   * the title.
+   */
+  dragHandleProps?: MagpieCardDragHandleProps
+  /**
+   * Hint that the card is currently being dragged. The grid passes
+   * this so the card can dim itself (visual feedback the drop hasn't
+   * landed yet). Purely cosmetic — does not affect grid math.
+   */
+  isDragging?: boolean
   /** Card body. Renders inside a thin border directly below the
    *  header. The body's overflow behaviour is whatever the body
    *  itself declares — the card does not inject `overflow-auto`,
@@ -153,10 +258,48 @@ const EXPANDED_MIN_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
 }
 
 /**
- * Pixel size for the chrome-control icons (chevron + hide-X) in the
- * card header. Named per `naming-and-style.md`'s no-magic-numbers
- * rule: the lucide `size` prop wants a numeric literal, and the
- * three chrome buttons should resize together if this ever changes
+ * Static Tailwind class lookup for explicit column-start placement.
+ * Lets a card override the grid's auto-placement so an exact
+ * geometric layout can be expressed (e.g. one card pinned to col 1
+ * row 1, another to col 1 row 2 — vertical stacking inside a 4-col
+ * grid). Used by sections like Live where two cards share a column.
+ *
+ * Like the other static tables here, Tailwind's JIT requires literal
+ * classnames so we can't compose `md:col-start-${n}` at the call
+ * site; the explicit table keeps the classes in plain text the
+ * compiler can extract.
+ */
+const COL_START_CLASS: Record<MagpieCardSpan, string> = {
+  1: 'md:col-start-1',
+  2: 'md:col-start-2',
+  3: 'md:col-start-3',
+  4: 'md:col-start-4',
+}
+
+/**
+ * Static Tailwind class lookup for explicit row-start placement.
+ * Symmetric companion to {@link COL_START_CLASS}. Without
+ * `row-start`, CSS Grid's auto-placement cursor advances past
+ * already-filled cells but doesn't back-fill earlier rows (the grid
+ * intentionally avoids `grid-auto-flow: dense` so hiding a card
+ * doesn't reshuffle the layout). When a section needs explicit
+ * geometry — e.g. ClaudeStatus AND LiveSessions both starting at
+ * row 1 while AccountSwitcher sits at row 1 col 1 — explicit
+ * row-start is the only way to pin them.
+ */
+const ROW_START_CLASS: Record<MagpieCardSpan, string> = {
+  1: 'md:row-start-1',
+  2: 'md:row-start-2',
+  3: 'md:row-start-3',
+  4: 'md:row-start-4',
+}
+
+/**
+ * Pixel size for the chrome-control icons (grip + chevron + hide-X)
+ * in the card header. Named per `naming-and-style.md`'s
+ * no-magic-numbers rule: the lucide `size` prop wants a numeric
+ * literal, and the four chrome buttons (drag handle, chevron-up,
+ * chevron-down, X) should resize together if this ever changes
  * (e.g. denser variant) — a single named constant is the seam.
  */
 const CARD_CHROME_ICON_SIZE_PX = 14
@@ -189,22 +332,33 @@ export function MagpieCard({
   actions,
   defaultColSpan = 1,
   defaultRowSpan = 1,
+  defaultColStart,
+  defaultRowStart,
   collapsed = false,
   onCollapsedChange,
   onHide,
+  setNodeRef,
+  wrapperStyle,
+  dragHandleProps,
+  isDragging = false,
   children,
 }: MagpieCardProps): React.ReactElement {
   // Whether the chevron and hide button render is a function of
   // whether the callbacks are supplied — a card with neither
   // callback emits no chrome controls and looks like a plain
-  // header/body panel.
+  // header/body panel. The drag-handle button follows the same
+  // shape: it renders when its props bag is supplied, otherwise the
+  // card sits in fixed grid position.
   const isCollapsible = onCollapsedChange !== undefined
   const isHideable = onHide !== undefined
+  const isDraggable = dragHandleProps !== undefined
 
   return (
     <div
       id={`card-${id}`}
       data-magpie-card-id={id}
+      ref={setNodeRef}
+      style={wrapperStyle}
       className={cn(
         // The wrapper takes the default `align-self: stretch` — it
         // fills the grid cell's full row height. This is what gives
@@ -217,6 +371,12 @@ export function MagpieCard({
         'col-span-1',
         COL_SPAN_CLASS[defaultColSpan],
         ROW_SPAN_CLASS[defaultRowSpan],
+        // Explicit column-start placement, applied only when the card
+        // sets `defaultColStart` (or a manifest entry does). Without
+        // it, the grid's auto-placement decides the column.
+        defaultColStart !== undefined && COL_START_CLASS[defaultColStart],
+        // Explicit row-start placement — see ROW_START_CLASS comment.
+        defaultRowStart !== undefined && ROW_START_CLASS[defaultRowStart],
         // Min-height enforces the "1 row tall" baseline ONLY when
         // expanded. Collapsing drops the constraint so a row of
         // entirely-collapsed cards shrinks to header height. The
@@ -224,50 +384,79 @@ export function MagpieCard({
         // content-sized — operators on narrow screens shouldn't pay
         // a forced 240px per card.
         !collapsed && EXPANDED_MIN_HEIGHT_CLASS[defaultRowSpan],
+        // Mid-drag the card follows the pointer (transform is set
+        // via wrapperStyle); we dim it so the drop target is
+        // visually distinguishable from where the source was.
+        isDragging && 'opacity-50',
       )}
     >
-      <Card className={cn(collapsed ? '' : 'h-full')}>
+      <Card className={cn('group relative p-4', collapsed ? '' : 'h-full')}>
+        {/*
+          Chrome cluster — grip · chevron · hide-X — floats above the
+          card content via absolute positioning + z-10. At rest the
+          cluster has opacity-0 so the underlying content (often the
+          headline `actions` slot) is fully visible in the top-right
+          corner. On hover or keyboard focus-within the cluster fades
+          in with its own `bg-card` backdrop + border, which guarantees
+          legibility regardless of what content lives behind it.
+
+          Positioned at top-2 right-2 inside the card's 16px padding
+          so the cluster reads as "part of the card" rather than
+          floating off the surface.
+        */}
+        {(isDraggable || isCollapsible || isHideable) && (
+          <div className="absolute top-0 right-0 z-10 flex items-center gap-0.5 rounded-tr-card rounded-bl border-border border-b border-l bg-card p-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100">
+            {isDraggable && (
+              <button
+                type="button"
+                {...dragHandleProps.attributes}
+                {...dragHandleProps.listeners}
+                className="shrink-0 cursor-grab touch-none rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground active:cursor-grabbing"
+                aria-label="Drag to reorder card"
+                title="Drag to reorder"
+              >
+                <GripVertical size={CARD_CHROME_ICON_SIZE_PX} />
+              </button>
+            )}
+            {isCollapsible && (
+              <button
+                type="button"
+                onClick={(): void => onCollapsedChange(!collapsed)}
+                className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-expanded={!collapsed}
+                aria-label={collapsed ? 'Expand card' : 'Collapse card'}
+              >
+                {collapsed ? (
+                  <ChevronRight size={CARD_CHROME_ICON_SIZE_PX} />
+                ) : (
+                  <ChevronDown size={CARD_CHROME_ICON_SIZE_PX} />
+                )}
+              </button>
+            )}
+            {isHideable && (
+              <button
+                type="button"
+                onClick={onHide}
+                className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                aria-label="Hide card"
+                title="Hide card"
+              >
+                <X size={CARD_CHROME_ICON_SIZE_PX} />
+              </button>
+            )}
+          </div>
+        )}
         <CardHeader>
           <div className="flex items-start justify-between gap-3">
-            <div className="flex min-w-0 flex-1 items-start gap-2">
-              {isCollapsible && (
-                <button
-                  type="button"
-                  onClick={(): void => onCollapsedChange(!collapsed)}
-                  className="mt-0.5 -ml-1 shrink-0 rounded p-0.5 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  aria-expanded={!collapsed}
-                  aria-label={collapsed ? 'Expand card' : 'Collapse card'}
-                >
-                  {collapsed ? (
-                    <ChevronRight size={CARD_CHROME_ICON_SIZE_PX} />
-                  ) : (
-                    <ChevronDown size={CARD_CHROME_ICON_SIZE_PX} />
-                  )}
-                </button>
-              )}
-              <div className="min-w-0 flex-1">
-                <CardTitle>{title}</CardTitle>
-                {subtitle !== undefined && (
-                  <CardDescription className="mt-0.5">
-                    {subtitle}
-                  </CardDescription>
-                )}
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {actions}
-              {isHideable && (
-                <button
-                  type="button"
-                  onClick={onHide}
-                  className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  aria-label="Hide card"
-                  title="Hide card"
-                >
-                  <X size={CARD_CHROME_ICON_SIZE_PX} />
-                </button>
+            <div className="min-w-0 flex-1">
+              <CardTitle>{title}</CardTitle>
+              {subtitle !== undefined && (
+                <CardDescription className="mt-0.5">{subtitle}</CardDescription>
               )}
             </div>
+            {actions !== undefined && actions !== null && (
+              <div className="flex shrink-0 items-start">{actions}</div>
+            )}
           </div>
         </CardHeader>
         {/* Body renders only when not collapsed. Footprint stays the

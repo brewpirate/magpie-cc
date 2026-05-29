@@ -1,11 +1,29 @@
+import {
+  DndContext,
+  type DragEndEvent,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core'
+import {
+  SortableContext,
+  arrayMove,
+  rectSortingStrategy,
+  sortableKeyboardCoordinates,
+  useSortable,
+} from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 import { Eye } from 'lucide-react'
 import { Children, cloneElement, isValidElement, useState } from 'react'
 import type React from 'react'
 import { cn } from '@/components/ui/utils'
-import {
-  type MagpieCardProps,
-  type MagpieCardSpan,
-  MagpieCard,
+import type {
+  MagpieCardDragHandleProps,
+  MagpieCardGridForwardedProps,
+  MagpieCardProps,
+  MagpieCardSpan,
 } from './MagpieCard'
 
 /**
@@ -18,11 +36,29 @@ import {
 const HIDDEN_PILL_ICON_SIZE_PX = 12
 
 /**
+ * PointerSensor activation distance for the drag handle. The user
+ * must move the pointer more than this many pixels while holding
+ * the handle before a drag actually starts — below the threshold,
+ * the press registers as a click instead. Tuned to 4px because:
+ * 3px is hair-trigger (accidental drags from imprecise clicks) and
+ * 8px feels sluggish (the card visibly fails to follow the cursor
+ * for the first frames of motion). 4px is the smallest value that
+ * doesn't trip on click jitter on a typical desktop mouse.
+ */
+const DRAG_POINTER_ACTIVATION_DISTANCE_PX = 4
+
+/**
  * One entry in a {@link MagpieCardGrid}'s manifest. The `id` matches a
  * child {@link MagpieCard}'s `id`; the optional fields override the
  * card's declared defaults. Entries for unknown ids are silently
  * ignored — manifests can outlast cards, and adding a card to the
  * JSX without updating the manifest should not throw.
+ *
+ * The **order** of entries in a manifest array is load-bearing:
+ * {@link MagpieCardGrid} renders cards in manifest order (cards
+ * without an entry append in JSX order behind those that do have
+ * entries). Drag-to-rearrange writes the new order back via the
+ * `onManifestChange` callback.
  */
 export interface MagpieCardManifestEntry {
   /** Matches the {@link MagpieCard.id} prop. */
@@ -31,6 +67,10 @@ export interface MagpieCardManifestEntry {
   colSpan?: MagpieCardSpan
   /** Overrides {@link MagpieCardProps.defaultRowSpan}. */
   rowSpan?: MagpieCardSpan
+  /** Overrides {@link MagpieCardProps.defaultColStart}. */
+  colStart?: MagpieCardSpan
+  /** Overrides {@link MagpieCardProps.defaultRowStart}. */
+  rowStart?: MagpieCardSpan
   /** When true, the grid omits the card entirely from the rendered
    *  output. The card's hooks still run if they were called outside
    *  the JSX tree; the grid's job is presentation, not lifecycle. */
@@ -49,15 +89,21 @@ export interface MagpieCardManifestEntry {
 
 /**
  * Props for {@link MagpieCardGrid}. The grid scans its children for
- * {@link MagpieCard} elements, reads their `id` plus declared span,
- * and applies the manifest entry (if any) keyed by id.
+ * elements with a string `props.id` — that includes direct
+ * `<MagpieCard>` usage AND wrapper components whose render returns a
+ * MagpieCard (e.g. `<CacheEfficiencyCard id="cache-efficiency"
+ * range="7d" />`). Identification by `props.id` (not `child.type ===
+ * MagpieCard`) is what lets wrapper components live in a grid;
+ * wrappers must accept `id` as a required prop AND forward the
+ * `MagpieCardGridForwardedProps` bag onto their internal MagpieCard.
  *
  * The grid is **controlled** when `onManifestChange` is supplied —
  * the parent owns manifest state and the grid emits the new value
- * after each collapse/hide/restore. Without `onManifestChange` the
- * card chrome controls (chevron + hide button) are NOT rendered,
- * because there's no one to receive their mutations; the grid stays
- * a pure presentational layout.
+ * after each collapse/hide/restore/reorder. Without
+ * `onManifestChange` the card chrome controls (drag handle +
+ * chevron + hide button) are NOT rendered, because there's no one
+ * to receive their mutations; the grid stays a pure presentational
+ * layout.
  */
 export interface MagpieCardGridProps {
   /**
@@ -65,42 +111,42 @@ export interface MagpieCardGridProps {
    * `defaultColSpan` / `defaultRowSpan` win when no entry exists for
    * a given id; with an entry, the entry's fields override.
    * Hidden cards are omitted from render; collapsed cards render
-   * with body hidden.
+   * with body hidden. **Manifest entry order is the render order**:
+   * cards in the manifest render in manifest order; cards without
+   * an entry append after, in JSX order.
    */
   manifest?: readonly MagpieCardManifestEntry[]
   /**
-   * Emitted whenever the user collapses/expands or hides/restores a
-   * card. Receives the new manifest derived from the current one;
-   * the parent persists it. Required for the chrome controls
-   * (chevron, hide button) to be visible — without this callback
-   * the controls are omitted because there's no consumer for the
-   * mutations.
+   * Emitted whenever the user collapses/expands, hides/restores, or
+   * drags-to-reorder a card. Receives the new manifest derived from
+   * the current one; the parent persists it. Required for the
+   * chrome controls (drag handle, chevron, hide button) to be
+   * visible — without this callback the controls are omitted
+   * because there's no consumer for the mutations.
    */
   onManifestChange?: (next: readonly MagpieCardManifestEntry[]) => void
   /**
-   * The cards to arrange. Expects {@link MagpieCard} elements — non-
-   * MagpieCard children are passed through unmodified so a grid can
-   * contain occasional non-card markup (separators, anchors, etc.)
-   * without the grid trying to apply spans to them.
+   * Opt-out of drag-to-rearrange while keeping collapse + hide
+   * chrome. Defaults to `true`. Sections with explicit grid
+   * placement (`defaultColStart` / `defaultRowStart` on every card)
+   * must set this to `false` because their cards are CSS-grid
+   * hard-pinned and `arrayMove` on the manifest reorders entries
+   * without touching the per-card pins — the visual effect is the
+   * drag-kit animation followed by a snap-back on drop (false
+   * affordance). When `draggable === false` the drag handle is
+   * suppressed and the SortableContext is still mounted so
+   * collapse/hide chrome works unchanged; no `arrayMove` happens
+   * because no drag can start.
+   */
+  draggable?: boolean
+  /**
+   * The cards to arrange. The grid's contract is **MagpieCard
+   * children only** — non-MagpieCard children are silently dropped
+   * so the manifest can address every child unambiguously by id.
+   * Calling code that wants non-card markup adjacent to a grid
+   * should put it outside the grid wrapper.
    */
   children: React.ReactNode
-}
-
-/**
- * Builds a `Map<id, MagpieCardManifestEntry>` from the manifest array
- * once per render. Linear scan because manifests are short (one
- * entry per card on the page); the map shape lets the per-child
- * lookup stay O(1).
- */
-function buildManifestIndex(
-  manifest: readonly MagpieCardManifestEntry[] | undefined,
-): Map<string, MagpieCardManifestEntry> {
-  const index = new Map<string, MagpieCardManifestEntry>()
-  if (manifest === undefined) return index
-  for (const manifestEntry of manifest) {
-    index.set(manifestEntry.id, manifestEntry)
-  }
-  return index
 }
 
 /**
@@ -125,6 +171,116 @@ function setEntryField(
     next.push({ id: cardId, [field]: value })
   }
   return next
+}
+
+/**
+ * Computes the **effective manifest** for rendering: every card that
+ * the grid receives as a child gets a manifest entry, in the order
+ * they will be rendered. Cards already in the manifest keep their
+ * declared position; cards without a manifest entry append in JSX
+ * order behind them.
+ *
+ * This shape is what feeds the sortable layer — `@dnd-kit/sortable`
+ * needs every draggable card to have an id in the `items` array, so
+ * any card without a manifest entry must be materialized as a
+ * synthetic entry. When the user drags such a card, the drag-end
+ * handler writes the full effective manifest back, persisting the
+ * synthesis.
+ */
+function buildEffectiveManifest(
+  manifest: readonly MagpieCardManifestEntry[],
+  childCardIds: readonly string[],
+): MagpieCardManifestEntry[] {
+  const manifestIds = new Set(manifest.map((manifestEntry) => manifestEntry.id))
+  const synthetic: MagpieCardManifestEntry[] = childCardIds
+    .filter((cardId) => !manifestIds.has(cardId))
+    .map((cardId) => ({ id: cardId }))
+  // Manifest entries first (in their declared order), then synthetic
+  // entries for unmentioned cards. Hidden entries stay in the
+  // effective manifest — the grid filters them out at render time,
+  // not here, so the manifest stored to localStorage remembers
+  // hidden cards' positions.
+  return [...manifest, ...synthetic]
+}
+
+/**
+ * Sortable wrapper around a single {@link MagpieCard}. Calls
+ * `useSortable(id)` (which requires being inside a
+ * {@link SortableContext}) and clones the card with the
+ * ref/style/handle-props the dnd-kit layer needs. This component
+ * exists because hooks can't be called inside the
+ * {@link Children.map} callback in the grid below — each draggable
+ * item must be its own component instance so it can host its own
+ * hook.
+ *
+ * Props: the original `card` element (whose `id` is the sortable
+ * id) and any pre-computed overrides the grid wants to merge in
+ * (span overrides, collapsed flag, chrome callbacks). The wrapper
+ * merges those with the sortable bag before calling `cloneElement`
+ * exactly once.
+ */
+function SortableMagpieCard({
+  card,
+  cardId,
+  overrides,
+  draggable,
+}: {
+  card: React.ReactElement
+  cardId: string
+  overrides: Partial<MagpieCardProps>
+  /**
+   * When false, the drag handle is suppressed (no `dragHandleProps`
+   * injected so the MagpieCard's handle button doesn't render) but
+   * the SortableContext is still active for the OTHER cards in the
+   * grid that might be draggable. Used for sections with explicit
+   * grid placement where drag would be a false affordance.
+   */
+  draggable: boolean
+}): React.ReactElement {
+  const sortable = useSortable({ id: cardId })
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = sortable
+  // dnd-kit's listeners type is the internal `SyntheticListenerMap`
+  // which isn't part of its public type surface; cast through
+  // unknown to the loose `Record<string, fn>` shape MagpieCard's
+  // public prop expects. The runtime contract (event-name keys
+  // bound to handlers) is identical.
+  const dragHandleProps: MagpieCardDragHandleProps | undefined = draggable
+    ? {
+        attributes,
+        listeners: listeners as unknown as
+          | Record<string, (event: unknown) => void>
+          | undefined,
+      }
+    : undefined
+  const wrapperStyle: React.CSSProperties = {
+    // `CSS.Transform.toString` formats the dnd-kit Transform tuple as
+    // a CSS `translate3d(...) scale(...)` string. Returns `undefined`
+    // when no transform is active — that's fine; React skips the
+    // style attribute in that case.
+    transform: CSS.Transform.toString(transform),
+    transition,
+  }
+  // Cast through `MagpieCardGridForwardedProps`: the wrapper element
+  // is typed as `React.ReactElement` (unknown props) because it can
+  // be either a direct `<MagpieCard>` or a wrapper component, and
+  // cloneElement's inference can't bridge that gap. The contract is
+  // that any card in a MagpieCardGrid accepts this bag and forwards
+  // it onto its internal MagpieCard.
+  const sortableProps: MagpieCardGridForwardedProps = {
+    ...overrides,
+    setNodeRef,
+    wrapperStyle,
+    dragHandleProps,
+    isDragging,
+  }
+  return cloneElement(card, sortableProps as Partial<MagpieCardProps>)
 }
 
 /**
@@ -199,107 +355,276 @@ function HiddenCardsPill({
  * links (`#card-foo`) are stable identifiers per card, and dense
  * flow would move cards between visits if a neighbour got hidden.
  *
- * Manifest precedence: card-declared defaults are the source of
+ * **Manifest precedence**: card-declared defaults are the source of
  * truth when no manifest is provided; with a manifest, each entry's
  * fields fully override the card's defaults (mix-and-match —
  * `colSpan` from manifest, `rowSpan` from card — is supported by
  * leaving the override undefined).
  *
  * **Controlled chrome** — when `onManifestChange` is supplied, the
- * grid threads collapse/hide callbacks into each card so the
- * chevron and hide button render and mutate the manifest via the
- * supplied callback. When `onManifestChange` is omitted the grid
- * stays a pure presentational layout (no chrome controls, no
- * mutations).
+ * grid wraps its children in a `DndContext` + `SortableContext` and
+ * threads collapse/hide/drag callbacks into each card so the
+ * chevron, hide button, and drag handle render and mutate the
+ * manifest via the supplied callback. When `onManifestChange` is
+ * omitted the grid stays a pure presentational layout (no chrome
+ * controls, no mutations, no drag).
+ *
+ * **Render order** — when a manifest is present, cards render in
+ * manifest order (cards without an entry append in JSX order
+ * behind those with entries). When no manifest is supplied, JSX
+ * order wins.
  *
  * See `/dev/magpie-grid` for the working demo.
  */
 export function MagpieCardGrid({
   manifest,
   onManifestChange,
+  draggable = true,
   children,
 }: MagpieCardGridProps): React.ReactElement {
-  const manifestIndex = buildManifestIndex(manifest)
-  // The chrome controls (chevron + hide) only render when the parent
-  // owns manifest state. Otherwise there's no consumer for the
-  // mutations and surfacing the controls would be dishonest UX.
+  // The chrome controls (drag handle + chevron + hide) only render
+  // when the parent owns manifest state. Otherwise there's no
+  // consumer for the mutations and surfacing the controls would be
+  // dishonest UX.
   const chromeEnabled = onManifestChange !== undefined
   const currentManifest = manifest ?? []
 
-  // Walk the children once, decide per-child whether to omit (hidden)
-  // or clone-with-overrides (when manifest entry mutates a span or
-  // collapsed flag, or chrome callbacks need to be injected).
-  // Non-MagpieCard children pass through unmodified.
-  const processedChildren = Children.map(children, (child) => {
-    if (!isValidElement(child)) return child
-    if (child.type !== MagpieCard) return child
+  // Build a `Map<id, element>` from JSX children so the manifest-
+  // ordered iteration below can look each card up by id.
+  //
+  // Children are identified by a string `props.id`, NOT by
+  // `child.type === MagpieCard`. Real-world cards are usually
+  // wrapper components (e.g. `<CacheEfficiencyCard range="7d" />`
+  // whose render returns a `<MagpieCard id="cache-efficiency" ...>`).
+  // A type-equality check would reject those wrappers because their
+  // `.type` is the function reference, not `MagpieCard`. Reading the
+  // id off `child.props.id` is the contract: cards (direct or
+  // wrapped) MUST set `id`, and wrappers MUST accept and forward the
+  // `MagpieCardGridForwardedProps` bag onto their internal
+  // `<MagpieCard>` or chrome mutations get applied to a function
+  // that ignores them.
+  //
+  // Elements without a string `id` are silently dropped — they
+  // can't be addressed by the manifest, and accepting them would
+  // make the rendered order ambiguous.
+  const cardElementsById = new Map<string, React.ReactElement>()
+  Children.forEach(children, (child) => {
+    if (!isValidElement(child)) return
+    const cardId = (child.props as { id?: unknown }).id
+    if (typeof cardId !== 'string') return
+    cardElementsById.set(cardId, child)
+  })
 
-    const cardProps = child.props as MagpieCardProps
-    const manifestEntry = manifestIndex.get(cardProps.id)
-    if (manifestEntry?.hidden === true) return null
+  // Effective manifest = current manifest order + synthetic entries
+  // for any JSX-supplied card that's not yet in the manifest. This
+  // is what drives both render order and the SortableContext's
+  // `items` array. Synthesizing entries unconditionally (not just
+  // when chrome is on) ensures cards without a manifest entry still
+  // render in JSX order even on chrome-less grids — without the
+  // synthesis those cards would be silently dropped.
+  const childCardIds = Array.from(cardElementsById.keys())
+  const effectiveManifest = buildEffectiveManifest(
+    currentManifest,
+    childCardIds,
+  )
+  // Manifest visible to dnd-kit: filter out hidden cards from the
+  // sortable items list AND the render list. Hidden cards stay in
+  // the manifest (so their position is remembered when restored)
+  // but they're absent from the live DOM.
+  const visibleManifestEntries = effectiveManifest.filter(
+    (manifestEntry) => manifestEntry.hidden !== true,
+  )
+  const sortableItemIds = visibleManifestEntries.map(
+    (manifestEntry) => manifestEntry.id,
+  )
 
-    // Build the override prop bag. Span fields override card defaults
-    // when present in the manifest; collapsed flag flows through if
-    // set; chrome callbacks attach only when chromeEnabled.
+  // Render order = manifest order for entries that have a card;
+  // any cards not in the manifest fall through to the
+  // passthrough-children list (handled separately above).
+  const orderedCards = visibleManifestEntries
+    .map((manifestEntry) => {
+      const cardElement = cardElementsById.get(manifestEntry.id)
+      if (cardElement === undefined) return null
+      return { manifestEntry, cardElement }
+    })
+    .filter(
+      (
+        value,
+      ): value is {
+        manifestEntry: MagpieCardManifestEntry
+        cardElement: React.ReactElement
+      } => value !== null,
+    )
+
+  /**
+   * Builds the per-card prop overrides the grid wants to merge into
+   * its cloned child: span overrides from the manifest, collapsed
+   * flag, and chrome callbacks (collapse/hide) when chrome is
+   * enabled. Drag-handle props are NOT injected here — they come
+   * from the {@link SortableMagpieCard} wrapper below, which has
+   * access to `useSortable`'s output.
+   */
+  function buildOverridesForCard(
+    manifestEntry: MagpieCardManifestEntry,
+  ): Partial<MagpieCardProps> {
     const overrides: Partial<MagpieCardProps> = {}
-    if (manifestEntry?.colSpan !== undefined) {
+    if (manifestEntry.colSpan !== undefined) {
       overrides.defaultColSpan = manifestEntry.colSpan
     }
-    if (manifestEntry?.rowSpan !== undefined) {
+    if (manifestEntry.rowSpan !== undefined) {
       overrides.defaultRowSpan = manifestEntry.rowSpan
     }
-    if (manifestEntry?.collapsed !== undefined) {
+    if (manifestEntry.colStart !== undefined) {
+      overrides.defaultColStart = manifestEntry.colStart
+    }
+    if (manifestEntry.rowStart !== undefined) {
+      overrides.defaultRowStart = manifestEntry.rowStart
+    }
+    if (manifestEntry.collapsed !== undefined) {
       overrides.collapsed = manifestEntry.collapsed
     }
     if (chromeEnabled) {
       overrides.onCollapsedChange = (nextCollapsed: boolean): void =>
         onManifestChange(
           setEntryField(
-            currentManifest,
-            cardProps.id,
+            effectiveManifest,
+            manifestEntry.id,
             'collapsed',
             nextCollapsed,
           ),
         )
       overrides.onHide = (): void =>
         onManifestChange(
-          setEntryField(currentManifest, cardProps.id, 'hidden', true),
+          setEntryField(effectiveManifest, manifestEntry.id, 'hidden', true),
         )
     }
+    return overrides
+  }
 
-    if (Object.keys(overrides).length === 0) return child
-    return cloneElement(child, overrides)
-  })
+  // Sensors: PointerSensor with a small activation distance so a
+  // single click on the drag handle doesn't accidentally initiate a
+  // drag. KeyboardSensor wires the handle's keyboard activation
+  // path (Space to pick up, arrow keys to move, Space again to
+  // drop) — a11y is non-optional for chrome operations.
+  // SECURITY/UX nuance: useSensors must be called every render with
+  // the same sensor list, so we register both even when chrome is
+  // disabled. They're inert outside a DndContext.
+  const sensors = useSensors(
+    useSensor(PointerSensor, {
+      activationConstraint: { distance: DRAG_POINTER_ACTIVATION_DISTANCE_PX },
+    }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    }),
+  )
+
+  /**
+   * Handler for `DndContext`'s `onDragEnd`. Computes the new
+   * manifest by moving the dragged entry from its current position
+   * to the drop target's position, then emits the result via
+   * `onManifestChange`. No-op when chrome is disabled (the
+   * DndContext isn't mounted in that case, but the callback type
+   * still requires this to be defined).
+   */
+  function handleDragEnd(event: DragEndEvent): void {
+    if (!chromeEnabled) return
+    // Defense-in-depth: with `draggable={false}` the drag handle is
+    // suppressed so no drag can start, but guard the handler anyway
+    // so an out-of-band drag (e.g. keyboard activation on a handle
+    // some future code path forgets to suppress) can't reorder the
+    // manifest while the section is supposed to be pinned.
+    if (!draggable) return
+    const { active, over } = event
+    if (over === null || active.id === over.id) return
+    const oldIndex = effectiveManifest.findIndex(
+      (manifestEntry) => manifestEntry.id === active.id,
+    )
+    const newIndex = effectiveManifest.findIndex(
+      (manifestEntry) => manifestEntry.id === over.id,
+    )
+    if (oldIndex === -1 || newIndex === -1) return
+    const reordered = arrayMove([...effectiveManifest], oldIndex, newIndex)
+    onManifestChange(reordered)
+  }
 
   // Surface the "N cards hidden" pill only when the parent is in
   // control AND something is actually hidden. Without a manifest
   // mutator there's no way to restore, so we don't tempt the user.
   const hiddenIds: string[] = chromeEnabled
-    ? currentManifest
+    ? effectiveManifest
         .filter((manifestEntry) => manifestEntry.hidden === true)
         .map((manifestEntry) => manifestEntry.id)
     : []
 
+  // The rendered grid body. When chrome is enabled each card is
+  // wrapped in a SortableMagpieCard (which calls useSortable and
+  // injects ref+style+handle-props); otherwise we just clone with
+  // span/collapsed overrides directly.
+  const gridBody: React.ReactNode = (
+    <div
+      className={cn(
+        // Row tracks size by content (`grid-auto-rows: auto` is the
+        // implicit default) so a fully-collapsed row shrinks to the
+        // height of its headers instead of holding the 240px
+        // baseline. Each expanded {@link MagpieCard} enforces its
+        // own per-rowSpan `min-height` so the baseline survives
+        // wherever an expanded card lives.
+        'grid grid-cols-1 gap-4 md:grid-cols-4',
+      )}
+      data-magpie-card-grid
+    >
+      {orderedCards.map(({ manifestEntry, cardElement }) => {
+        const overrides = buildOverridesForCard(manifestEntry)
+        if (!chromeEnabled) {
+          // No chrome → no drag → clone directly. Skip the sortable
+          // wrapper entirely; nothing inside it would matter. The
+          // `key` prop is mandatory because we're rendering inside a
+          // `.map()` — without it React warns and reconciliation
+          // gets fragile when manifest order changes.
+          // Cast: cardElement is React.ReactElement (unknown props
+          // because wrapper components are valid children), but
+          // overrides is `Partial<MagpieCardProps>` — the wrapper's
+          // forwarding contract closes the gap at runtime.
+          return cloneElement(cardElement, {
+            ...overrides,
+            key: manifestEntry.id,
+          } as Partial<MagpieCardProps>)
+        }
+        return (
+          <SortableMagpieCard
+            key={manifestEntry.id}
+            card={cardElement}
+            cardId={manifestEntry.id}
+            overrides={overrides}
+            draggable={draggable}
+          />
+        )
+      })}
+    </div>
+  )
+
   return (
     <div>
-      <div
-        className={cn(
-          // Row tracks size by content (`grid-auto-rows: auto` is the
-          // implicit default) so a fully-collapsed row shrinks to the
-          // height of its headers instead of holding the 240px
-          // baseline. Each expanded {@link MagpieCard} enforces its
-          // own per-rowSpan `min-height` so the baseline survives
-          // wherever an expanded card lives.
-          'grid grid-cols-1 gap-4 md:grid-cols-4',
-        )}
-        data-magpie-card-grid
-      >
-        {processedChildren}
-      </div>
+      {chromeEnabled ? (
+        <DndContext
+          sensors={sensors}
+          collisionDetection={closestCenter}
+          onDragEnd={handleDragEnd}
+        >
+          <SortableContext
+            items={sortableItemIds}
+            strategy={rectSortingStrategy}
+          >
+            {gridBody}
+          </SortableContext>
+        </DndContext>
+      ) : (
+        gridBody
+      )}
       {hiddenIds.length > 0 && onManifestChange !== undefined && (
         <HiddenCardsPill
           hiddenIds={hiddenIds}
-          manifest={currentManifest}
+          manifest={effectiveManifest}
           onManifestChange={onManifestChange}
         />
       )}

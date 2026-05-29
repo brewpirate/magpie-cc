@@ -37,6 +37,7 @@ export {
 } from './schemas/mcp'
 // Schemas — observability route response shapes
 export type {
+  AgentFanoutResponse,
   ApiErrorRow,
   AttentionIssue,
   CacheRegressionResponse,
@@ -49,6 +50,8 @@ export type {
   EditMissesResponse,
   HookActivityResponse,
   HookActivityRow,
+  ObsByProjectResponse,
+  ObsByProjectRow,
   OtelEvent,
   PressureData,
   TokenUsageDay,
@@ -58,6 +61,7 @@ export type {
   ToolSequencesResponse,
 } from './schemas/observability'
 export {
+  AgentFanoutResponseSchema,
   AgentFanoutRowSchema,
   ApiErrorRowSchema,
   OtelEventSchema,
@@ -85,6 +89,7 @@ export {
   LatencyRowSchema,
   MetricDailyRowSchema,
   MetricSumRowSchema,
+  ObsByProjectResponseSchema,
   ObsByProjectRowSchema,
   OutcomeBucketRowSchema,
   PendingCountRowSchema,

@@ -6,9 +6,14 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from 'recharts'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
-import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
+import { EmptyState } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useCacheEfficiency, useCacheRegression } from '@/hooks/useQueries'
 import { fmtBigInt, formatShortDate } from '@/lib/format'
@@ -67,37 +72,56 @@ function SparkTooltip({
 }
 
 /**
- * Command-page card surfacing prompt-cache hit ratio over the selected
- * range. High cache use signals the agent is reusing context across
- * turns; low / dropping use signals cache invalidation or context churn.
+ * Headline percentage block rendered in {@link MagpieCard}'s actions slot.
+ * Lives at the right of the card header so the operator's eye lands on
+ * the hit-rate first; the smaller "hit rate" label underneath disambiguates
+ * what the percentage measures.
  */
-export function CacheEfficiencyCard({
-  range,
+function HitRateActions({ hitRate }: { hitRate: number }): React.ReactElement {
+  const hitPct = Math.round(hitRate * 100)
+  return (
+    <div className="text-right">
+      <p
+        className={cn(
+          'font-bold font-mono text-3xl tabular-nums leading-none',
+          ratioTone(hitRate),
+        )}
+      >
+        {hitPct}
+        <span className="text-muted-foreground text-xl">%</span>
+      </p>
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">hit rate</p>
+    </div>
+  )
+}
+
+/**
+ * Body of the loaded card: sparkline + best/worst row + optional
+ * regression-vs-trailing-median footer. Extracted as its own component
+ * so the {@link MagpieQueryCard} render-prop has a clean call site and
+ * the body's data is non-null by the contract of the lifecycle wrapper.
+ */
+function CacheEfficiencyBody({
+  data,
 }: {
-  range: Range
+  data: CacheResponse
 }): React.ReactElement {
-  const { data: cache, isLoading } = useCacheEfficiency(range)
+  // The secondary regression query is non-blocking: its absence shouldn't
+  // gate the sparkline. Call it inside the body where the primary data is
+  // already resolved; the regression footer renders conditionally below.
   const { data: regression } = useCacheRegression()
-  if (isLoading) return <SkeletonCard />
-  if (!cache || cache.daily.length === 0) {
+  if (data.daily.length === 0) {
     return (
-      <Card className="flex h-full flex-col">
-        <CardHeader className="mb-3">
-          <CardTitle>Cache Efficiency</CardTitle>
-        </CardHeader>
-        <EmptyState
-          message="No cache data"
-          detail="Need billable_tokens in this range."
-        />
-      </Card>
+      <EmptyState
+        message="No cache data"
+        detail="Need billable_tokens in this range."
+      />
     )
   }
-  const hitPct = Math.round(cache.hit_rate * 100)
-  const billable = cache.billable_tokens
-  const best = cache.daily.reduce((max, row) =>
+  const best = data.daily.reduce((max, row) =>
     row.hit_rate > max.hit_rate ? row : max,
   )
-  const worst = cache.daily.reduce((min, row) =>
+  const worst = data.daily.reduce((min, row) =>
     row.hit_rate < min.hit_rate ? row : min,
   )
   const showRegression =
@@ -107,39 +131,11 @@ export function CacheEfficiencyCard({
   const deltaPp = regression?.delta_pct ?? 0
   const deltaSign = deltaPp >= 0 ? '+' : ''
   return (
-    <Card className="flex h-full flex-col">
-      <CardHeader className="mb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <CardTitle>Cache Efficiency</CardTitle>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              {fmtBigInt(billable)} billable tokens
-              {cache.low_sample && (
-                <span className="ml-1 text-status-amber">· low sample</span>
-              )}
-            </p>
-          </div>
-          <div className="text-right">
-            <p
-              className={cn(
-                'font-bold font-mono text-3xl tabular-nums leading-none',
-                ratioTone(cache.hit_rate),
-              )}
-            >
-              {hitPct}
-              <span className="text-muted-foreground text-xl">%</span>
-            </p>
-            <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-              hit rate
-            </p>
-          </div>
-        </div>
-      </CardHeader>
-
+    <>
       <div className="min-h-20 flex-1">
         <ResponsiveContainer width="100%" height="100%">
           <AreaChart
-            data={cache.daily}
+            data={data.daily}
             margin={{ top: 4, right: 4, bottom: 0, left: 0 }}
           >
             <defs>
@@ -224,6 +220,62 @@ export function CacheEfficiencyCard({
           </span>
         </div>
       )}
-    </Card>
+    </>
+  )
+}
+
+/**
+ * Command-page card surfacing prompt-cache hit ratio over the selected
+ * range. High cache use signals the agent is reusing context across
+ * turns; low / dropping use signals cache invalidation or context churn.
+ *
+ * Composes the Magpie card system: {@link MagpieCard} owns the chrome
+ * (title + data-derived subtitle/actions + grid span), and
+ * {@link MagpieQueryCard} owns the lifecycle (skeleton / error / empty
+ * / loaded). The primary hook is called once at panel scope so both
+ * layers consume the same `UseQueryResult`.
+ */
+export function CacheEfficiencyCard(
+  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  // Destructure in the body (per options-objects.md). The `id` flows
+  // through as a required prop because MagpieCardGrid identifies
+  // children by `child.props.id` — a wrapper component whose render
+  // returns `<MagpieCard id="..." ...>` is opaque to the grid's
+  // children scan, so the id MUST be set on the wrapper's boundary.
+  const { id, range, ...gridProps } = props
+  const query = useCacheEfficiency(range)
+  const { data } = query
+  // Derive the header chrome from the same `data` the body will see.
+  // While loading or after error, `data` is undefined; we let the
+  // subtitle and actions slots stay empty in those states so the
+  // header doesn't show stale text alongside a SkeletonCard.
+  const subtitle =
+    data !== undefined
+      ? `${fmtBigInt(data.billable_tokens)} billable tokens${
+          data.low_sample ? ' · low sample' : ''
+        }`
+      : undefined
+  const actions =
+    data !== undefined ? <HitRateActions hitRate={data.hit_rate} /> : null
+  return (
+    <MagpieCard
+      id={id}
+      title="Cache Efficiency"
+      subtitle={subtitle}
+      actions={actions}
+      {...gridProps}
+    >
+      <MagpieQueryCard
+        query={query}
+        errorFallback={(error: Error): React.ReactElement => (
+          <ErrorState error={error} label="cache efficiency" />
+        )}
+      >
+        {(loaded: CacheResponse): React.ReactElement => (
+          <CacheEfficiencyBody data={loaded} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

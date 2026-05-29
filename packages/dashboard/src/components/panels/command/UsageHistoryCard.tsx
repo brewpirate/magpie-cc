@@ -1,5 +1,6 @@
 import type React from 'react'
 import { useMemo } from 'react'
+import type { UsageHistoryResponse } from '@helios/core'
 import {
   Area,
   AreaChart,
@@ -9,15 +10,13 @@ import {
   XAxis,
   YAxis,
 } from 'recharts'
+import { ErrorState } from '@/components/magpie/ErrorState'
 import {
-  Card,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/Card'
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
-import { PanelError } from '@/components/ui/PanelError'
-import { SkeletonCard } from '@/components/ui/Skeleton'
 import { useAccounts, useUsageHistory } from '@/hooks/useQueries'
 
 /**
@@ -133,27 +132,23 @@ function ChartHoverCard({
  * empty state rather than disappearing — the slot reserves space below the
  * switcher card so the page layout stays stable across account churn.
  */
-export function UsageHistoryCard(): React.ReactElement {
-  const accountsQuery = useAccounts()
-  const activeAccountId = accountsQuery.data?.active ?? null
-
-  // The hook accepts an optional accountId; passing undefined lets the
-  // server resolve "currently active" on its end. We pass the explicit id
-  // when we have it so the card stops re-fetching on every account
-  // switcher refetch (which would otherwise invalidate the implicit-active
-  // query key).
-  const historyQuery = useUsageHistory(
-    activeAccountId !== null ? { accountId: activeAccountId } : {},
-  )
-
+/**
+ * Body of the loaded card: stacked-area chart of session + weekly
+ * usage windows + a legend strip. Extracted so the lifecycle wrapper
+ * sees non-null data.
+ */
+function UsageHistoryBody({
+  data,
+}: {
+  data: UsageHistoryResponse
+}): React.ReactElement {
   // Discover the weekly series keys in encounter order. Order matters
-  // because it drives the colour assignment below — keep it stable across
-  // re-renders or the chart visibly redraws on every poll.
+  // because it drives the colour assignment below — keep it stable
+  // across re-renders or the chart visibly redraws on every poll.
   const { chartData, weeklyKeys } = useMemo(() => {
-    if (!historyQuery.data) return { chartData: [], weeklyKeys: [] }
     const discoveredKeys: string[] = []
     const seenKeys = new Set<string>()
-    const points: ChartPoint[] = historyQuery.data.points.map((point) => {
+    const points: ChartPoint[] = data.points.map((point) => {
       const row: ChartPoint = {
         ts: fmtTimestamp(point.ts),
         [SESSION_SERIES_KEY]: point.session_used_pct ?? 0,
@@ -168,11 +163,11 @@ export function UsageHistoryCard(): React.ReactElement {
       return row
     })
     return { chartData: points, weeklyKeys: discoveredKeys }
-  }, [historyQuery.data])
+  }, [data])
 
-  // Series rendering order: session first (primary tone, always present),
-  // then weekly windows in encounter order. Tooltip + legend iterate this
-  // same list so they cannot drift apart.
+  // Series rendering order: session first (primary tone, always
+  // present), then weekly windows in encounter order. Tooltip +
+  // legend iterate this same list so they cannot drift apart.
   const seriesOrder: readonly string[] = [SESSION_SERIES_KEY, ...weeklyKeys]
   const colorByKey: Record<string, string> = {
     [SESSION_SERIES_KEY]: SESSION_SERIES_COLOR,
@@ -189,20 +184,13 @@ export function UsageHistoryCard(): React.ReactElement {
     labelByKey[weeklyKey] = weeklyKey
   }
 
-  if (historyQuery.isLoading) return <SkeletonCard />
-  if (historyQuery.isError)
-    return <PanelError error={historyQuery.error} label="usage history" />
-
   return (
-    <Card className="flex flex-col">
-      <CardHeader>
-        <CardTitle>Usage history</CardTitle>
-        <CardDescription className="mt-0.5">
-          Anthropic-reported utilization captured every five minutes for the
-          currently-active account. Session = the rolling 5-hour window; weekly
-          windows track the named caps Anthropic surfaces.
-        </CardDescription>
-      </CardHeader>
+    <>
+      <p className="mb-3 text-muted-foreground text-xs">
+        Anthropic-reported utilization captured every five minutes for the
+        currently-active account. Session = the rolling 5-hour window; weekly
+        windows track the named caps Anthropic surfaces.
+      </p>
       {chartData.length === 0 ? (
         <div className="flex h-32 items-center justify-center text-muted-foreground text-sm">
           No usage snapshots yet — the capture loop populates this every five
@@ -301,6 +289,47 @@ export function UsageHistoryCard(): React.ReactElement {
           ))}
         </div>
       )}
-    </Card>
+    </>
+  )
+}
+
+/**
+ * Card surfacing the usage-history time series for the currently-
+ * active account. Composes the Magpie card system:
+ * {@link MagpieCard} owns chrome, {@link MagpieQueryCard} owns
+ * lifecycle. The card renders a quiet empty state rather than
+ * disappearing when no account is active — the slot reserves space
+ * below the switcher card so the page layout stays stable across
+ * account churn.
+ */
+export function UsageHistoryCard(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
+  const accountsQuery = useAccounts()
+  const activeAccountId = accountsQuery.data?.active ?? null
+
+  // The hook accepts an optional accountId; passing undefined lets
+  // the server resolve "currently active" on its end. We pass the
+  // explicit id when we have it so the card stops re-fetching on
+  // every account switcher refetch (which would otherwise invalidate
+  // the implicit-active query key).
+  const historyQuery = useUsageHistory(
+    activeAccountId !== null ? { accountId: activeAccountId } : {},
+  )
+
+  return (
+    <MagpieCard id={id} title="Usage history" {...gridProps}>
+      <MagpieQueryCard
+        query={historyQuery}
+        errorFallback={(error: Error): React.ReactElement => (
+          <ErrorState error={error} label="usage history" />
+        )}
+      >
+        {(loaded: UsageHistoryResponse): React.ReactElement => (
+          <UsageHistoryBody data={loaded} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }
