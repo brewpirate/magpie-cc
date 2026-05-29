@@ -134,6 +134,26 @@ function TokensPage(): React.ReactElement {
     storageKey: 'tokens-breakdown',
     defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
   })
+  // Each of the remaining migrated panels claims a full row, so its
+  // grid section holds exactly one card. Keeping per-section manifest
+  // state means the user's chrome state (collapsed / hidden) survives
+  // reloads independently of the other sections on this page.
+  const [treemapManifest, setTreemapManifest] = useManifestState({
+    storageKey: 'tokens-treemap',
+    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [byToolManifest, setByToolManifest] = useManifestState({
+    storageKey: 'tokens-by-tool',
+    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [topSessionsManifest, setTopSessionsManifest] = useManifestState({
+    storageKey: 'tokens-top-sessions',
+    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [promptDistManifest, setPromptDistManifest] = useManifestState({
+    storageKey: 'tokens-prompt-distribution',
+    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
+  })
 
   // Mirror the active preset range into shared persistence. Custom from/to
   // windows are page-local and don't carry over to other pages.
@@ -226,13 +246,39 @@ function TokensPage(): React.ReactElement {
           />
         )}
       </MagpieCardGrid>
-      <NestedTreemapCard
-        query={query}
-        onSelectCwd={(cwd: string) => navigate({ search: { ...search, cwd } })}
-      />
-      <TopSessionsTable query={query} />
-      <TokensByToolPanel query={query} />
-      <PromptDistributionChart query={query} />
+      <MagpieCardGrid
+        manifest={treemapManifest}
+        onManifestChange={setTreemapManifest}
+      >
+        <NestedTreemapCard
+          id="tokens-treemap"
+          query={query}
+          onSelectCwd={(cwd: string) =>
+            navigate({ search: { ...search, cwd } })
+          }
+        />
+      </MagpieCardGrid>
+      <MagpieCardGrid
+        manifest={topSessionsManifest}
+        onManifestChange={setTopSessionsManifest}
+      >
+        <TopSessionsTable id="tokens-top-sessions" query={query} />
+      </MagpieCardGrid>
+      <MagpieCardGrid
+        manifest={byToolManifest}
+        onManifestChange={setByToolManifest}
+      >
+        <TokensByToolPanel id="tokens-by-tool" query={query} />
+      </MagpieCardGrid>
+      <MagpieCardGrid
+        manifest={promptDistManifest}
+        onManifestChange={setPromptDistManifest}
+      >
+        <PromptDistributionChart
+          id="tokens-prompt-distribution"
+          query={query}
+        />
+      </MagpieCardGrid>
     </div>
   )
 }

@@ -1,9 +1,12 @@
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
-import { PanelError } from '@/components/ui/PanelError'
 import { Sheet } from '@/components/ui/Sheet'
 import { Skeleton } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
@@ -161,7 +164,7 @@ function SessionDrawer({
           <p className="kicker mb-2">Tool Timeline</p>
           {isLoading && <Skeleton className="h-32" />}
           {!isLoading && isError && (
-            <PanelError error={error} label="session details" />
+            <ErrorState error={error} label="session details" />
           )}
           {!(isLoading || isError) && (
             <div className="max-h-64 space-y-1 overflow-y-auto">
@@ -242,12 +245,18 @@ function SortHeader({
   )
 }
 
-/** Tokens-page table listing top sessions by total tokens for the selected range. Rows link into the session detail page for drill-down. */
-export function TopSessionsTable({
-  query,
-}: {
-  query: TokensQuery
-}): React.ReactElement {
+/**
+ * Tokens-page table listing top sessions by total tokens for the
+ * selected range. Rows link into the session detail page for
+ * drill-down. Composes the Magpie card system: chrome (title,
+ * subtitle, headline figure) sits in {@link MagpieCard}'s named
+ * slots, lifecycle handling stays inline because the loaded body
+ * also owns local sort/page state the lifecycle wrapper can't see.
+ */
+export function TopSessionsTable(
+  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, query, ...gridProps } = props
   const [sort, setSort] = useState<TokensSort>('effective')
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<TokensSessionRow | null>(null)
@@ -275,48 +284,38 @@ export function TopSessionsTable({
     0,
   )
 
+  const subtitle = data
+    ? `${data.total.toLocaleString()} sessions · sorted by ${sort}` +
+      (totalErrors > 0 ? ` · ${totalErrors} errors` : '')
+    : 'loading…'
+  const headlineActions = top ? (
+    <div className="text-right">
+      <p
+        className={cn(
+          'font-bold font-mono text-3xl tabular-nums leading-none',
+          effectiveTokensTone(top.effective_tokens),
+        )}
+      >
+        {fmtTokens(top.effective_tokens)}
+      </p>
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+        top session eff
+      </p>
+    </div>
+  ) : null
+
   return (
     <>
-      <Card className="flex flex-col">
-        <CardHeader className="mb-3">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <CardTitle>Top sessions</CardTitle>
-              <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-                {data
-                  ? `${data.total.toLocaleString()} sessions · sorted by ${sort}`
-                  : 'loading…'}
-                {totalErrors > 0 && (
-                  <>
-                    {' '}
-                    ·{' '}
-                    <span className="text-status-red">
-                      {totalErrors} errors
-                    </span>
-                  </>
-                )}
-              </p>
-            </div>
-            {top && (
-              <div className="text-right">
-                <p
-                  className={cn(
-                    'font-bold font-mono text-3xl tabular-nums leading-none',
-                    effectiveTokensTone(top.effective_tokens),
-                  )}
-                >
-                  {fmtTokens(top.effective_tokens)}
-                </p>
-                <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-                  top session eff
-                </p>
-              </div>
-            )}
-          </div>
-        </CardHeader>
-
+      <MagpieCard
+        id={id}
+        title="Top sessions"
+        subtitle={subtitle}
+        actions={headlineActions}
+        defaultColSpan={4}
+        {...gridProps}
+      >
         {isLoading && <Skeleton className="h-40" />}
-        {isError && <PanelError error={error} label="top sessions" />}
+        {isError && <ErrorState error={error} label="top sessions" />}
 
         {!(isLoading || isError) && items.length === 0 && (
           <p className="py-4 text-muted-foreground text-xs">
@@ -509,7 +508,7 @@ export function TopSessionsTable({
             </div>
           </>
         )}
-      </Card>
+      </MagpieCard>
       {selected && (
         <SessionDrawer session={selected} onClose={() => setSelected(null)} />
       )}
