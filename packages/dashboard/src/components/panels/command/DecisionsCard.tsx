@@ -2,8 +2,11 @@ import { useQueryClient } from '@tanstack/react-query'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { Textarea } from '@/components/ui/Textarea'
 import { useDecisions } from '@/hooks/useQueries'
@@ -110,10 +113,18 @@ function DecisionRow({
 }
 
 /**
- * Shows pending decisions from Claude sessions that require human input.
- * Allows answering or dismissing decisions inline.
+ * Tasks-page card showing pending decisions from Claude sessions that
+ * require human input. Allows answering or dismissing decisions inline.
+ *
+ * Lifecycle stays inline because the body owns local `showResolved`
+ * state and the per-row `markRead`/`dismiss` mutations need
+ * QueryClient access. Chrome (title + pending-count badge) sits in
+ * {@link MagpieCard}.
  */
-export function DecisionsCard(): React.ReactElement {
+export function DecisionsCard(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
   const { data, isLoading } = useDecisions('pending')
   const { data: resolvedData } = useDecisions('answered')
   const [showResolved, setShowResolved] = useState(false)
@@ -122,23 +133,26 @@ export function DecisionsCard(): React.ReactElement {
   const pending = (data?.decisions ?? []) as Decision[]
   const resolved = (resolvedData?.decisions ?? []) as Decision[]
 
-  if (isLoading) return <SkeletonCard />
+  const pendingActions =
+    pending.length > 0 ? <Badge color="amber">{pending.length}</Badge> : null
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <CardTitle>Decisions</CardTitle>
-          {pending.length > 0 && <Badge color="amber">{pending.length}</Badge>}
-        </div>
-      </CardHeader>
-      {pending.length === 0 && resolved.length === 0 ? (
+    <MagpieCard
+      id={id}
+      title="Decisions"
+      actions={pendingActions}
+      defaultColSpan={1}
+      {...gridProps}
+    >
+      {isLoading && <SkeletonCard />}
+      {!isLoading && pending.length === 0 && resolved.length === 0 && (
         <EmptyState
           message="No pending decisions"
           detail="DECISION: markers in session output appear here."
         />
-      ) : (
-        <div className="mt-2 space-y-2">
+      )}
+      {!isLoading && (pending.length > 0 || resolved.length > 0) && (
+        <div className="space-y-2">
           {pending.map((decision) => (
             <DecisionRow
               key={decision.decision_id}
@@ -152,7 +166,7 @@ export function DecisionsCard(): React.ReactElement {
             <button
               type="button"
               onClick={(): void => setShowResolved((shown) => !shown)}
-              className="mt-2 flex w-full items-center gap-1.5 border-border/40 border-t pt-2 text-muted-foreground text-xs transition-colors hover:text-muted-foreground"
+              className="mt-2 flex w-full items-center gap-1.5 border-border/40 border-t pt-2 text-muted-foreground text-xs transition-colors hover:text-foreground"
             >
               {showResolved ? (
                 <ChevronDown size={13} />
@@ -175,6 +189,6 @@ export function DecisionsCard(): React.ReactElement {
             ))}
         </div>
       )}
-    </Card>
+    </MagpieCard>
   )
 }

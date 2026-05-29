@@ -1,8 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import type React from 'react'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { useInbox } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
@@ -19,41 +22,53 @@ interface InboxMessage {
 }
 
 /**
- * Displays messages from Claude sessions marked with INBOX: markers.
- * Supports marking messages as read and deleting them.
+ * Tasks-page card displaying messages from Claude sessions marked
+ * with INBOX: markers. Supports marking messages as read and
+ * deleting them.
+ *
+ * Lifecycle stays inline because the loaded body owns the
+ * `markRead` / `remove` callbacks which need access to the
+ * QueryClient for invalidation — MagpieQueryCard's render-prop can't
+ * thread that. Chrome (title + unread-count badge) sits in
+ * {@link MagpieCard}.
  */
-export function InboxCard(): React.ReactElement {
+export function InboxCard(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
   const { data, isLoading } = useInbox(false)
   const qc = useQueryClient()
   const messages = (data?.messages ?? []) as InboxMessage[]
   const unread = data?.unread_count ?? 0
 
-  if (isLoading) return <SkeletonCard />
+  async function markRead(messageId: string): Promise<void> {
+    await api.markInboxRead(messageId)
+    qc.invalidateQueries({ queryKey: ['inbox'] })
+  }
+  async function remove(messageId: string): Promise<void> {
+    await api.deleteInboxMessage(messageId)
+    qc.invalidateQueries({ queryKey: ['inbox'] })
+  }
 
-  async function markRead(id: string): Promise<void> {
-    await api.markInboxRead(id)
-    qc.invalidateQueries({ queryKey: ['inbox'] })
-  }
-  async function remove(id: string): Promise<void> {
-    await api.deleteInboxMessage(id)
-    qc.invalidateQueries({ queryKey: ['inbox'] })
-  }
+  const unreadActions = unread > 0 ? <Badge color="cyan">{unread}</Badge> : null
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <CardTitle>Inbox</CardTitle>
-          {unread > 0 && <Badge color="cyan">{unread}</Badge>}
-        </div>
-      </CardHeader>
-      {messages.length === 0 ? (
+    <MagpieCard
+      id={id}
+      title="Inbox"
+      actions={unreadActions}
+      defaultColSpan={1}
+      {...gridProps}
+    >
+      {isLoading && <SkeletonCard />}
+      {!isLoading && messages.length === 0 && (
         <EmptyState
           message="Inbox empty"
           detail="INBOX: markers in session output appear here."
         />
-      ) : (
-        <div className="mt-2 space-y-1">
+      )}
+      {!isLoading && messages.length > 0 && (
+        <div className="space-y-1">
           {messages.map((message) => (
             <div
               key={message.message_id}
@@ -80,7 +95,7 @@ export function InboxCard(): React.ReactElement {
                   onClick={(): void => {
                     void markRead(message.message_id)
                   }}
-                  className="shrink-0 text-muted-foreground text-xs transition-colors hover:text-muted-foreground"
+                  className="shrink-0 text-muted-foreground text-xs transition-colors hover:text-foreground"
                 >
                   ✓
                 </button>
@@ -98,6 +113,6 @@ export function InboxCard(): React.ReactElement {
           ))}
         </div>
       )}
-    </Card>
+    </MagpieCard>
   )
 }
