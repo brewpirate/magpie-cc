@@ -153,13 +153,18 @@ function ModelsTotalActions({
   )
 }
 
-/** Body of the loaded card: donut + per-model breakdown. */
+/**
+ * Body of the loaded card: donut + per-model breakdown. Takes the
+ * already-folded `visible` rows from {@link foldModels} as a prop so
+ * the chrome's `visibleCount` / `dominant` / `totalTokens` and this
+ * body share *one* fold call per render — the wrapper has the only
+ * `foldModels(data)` invocation in this file.
+ */
 function ProjectModelsBody({
-  data,
+  visible,
 }: {
-  data: ProjectModelsResponse
+  visible: VisibleModelRow[]
 }): React.ReactElement {
-  const { visible } = foldModels(data)
   if (visible.length === 0) {
     return <EmptyState message="No model data" />
   }
@@ -254,10 +259,13 @@ export function ProjectModelsCard(
   // Single fold call so we don't redo filter→map→sort just for the
   // subtitle (per PR #340 takedown on the analogous TokensByModel
   // chrome). See feedback_apply_review_findings_before_next_commit.
+  // `visible` threads down into the body as a prop so the body does
+  // not re-invoke foldModels — the wrapper is the only fold site.
   const folded = data ? foldModels(data) : null
   const visibleCount = folded?.visible.length ?? 0
   const dominant = folded?.dominant
   const totalTokens = folded?.totalTokens ?? 0
+  const visibleRows = folded?.visible ?? []
 
   const subtitle = data
     ? `${visibleCount} model${visibleCount === 1 ? '' : 's'}` +
@@ -281,8 +289,8 @@ export function ProjectModelsCard(
           <ErrorState error={error} label="models" />
         )}
       >
-        {(loaded: ProjectModelsResponse): React.ReactElement => (
-          <ProjectModelsBody data={loaded} />
+        {(_loaded: ProjectModelsResponse): React.ReactElement => (
+          <ProjectModelsBody visible={visibleRows} />
         )}
       </MagpieQueryCard>
     </MagpieCard>

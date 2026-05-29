@@ -51,6 +51,22 @@ const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   errored: 'Errored',
 }
 
+/**
+ * Zeroed totals object used as the default when the body renders
+ * before {@link foldTimeline} has computed real values. In practice
+ * the body only runs inside {@link MagpieQueryCard}'s render-prop
+ * (so the outer `folded` is guaranteed non-null), but TypeScript
+ * cannot see that invariant — this default keeps the prop type
+ * non-optional.
+ */
+const EMPTY_OUTCOME_TOTALS: Record<(typeof OUTCOME_ORDER)[number], number> = {
+  ok: 0,
+  unfinished: 0,
+  truncated: 0,
+  rate_limited: 0,
+  errored: 0,
+}
+
 /** Aggregate folded once and shared between chrome + body. */
 interface TimelineTotals {
   totals: Record<(typeof OUTCOME_ORDER)[number], number>
@@ -164,14 +180,23 @@ function SuccessRateActions({
   )
 }
 
-/** Body of the loaded card: stacked-bar chart + per-outcome legend totals. */
+/**
+ * Body of the loaded card: stacked-bar chart + per-outcome legend
+ * totals. Takes the already-folded `totals` / `totalSessions` from
+ * {@link foldTimeline} (computed once in the wrapper) plus the raw
+ * `daily` rows for the chart, so chrome and body share *one* fold
+ * call per render — the wrapper has the only `foldTimeline(data)`
+ * invocation in this file.
+ */
 function ProjectTimelineBody({
-  data,
+  daily,
+  totals,
+  totalSessions,
 }: {
-  data: ProjectTimelineResponse
+  daily: OutcomeDay[]
+  totals: Record<(typeof OUTCOME_ORDER)[number], number>
+  totalSessions: number
 }): React.ReactElement {
-  const daily = (data.daily ?? []) as OutcomeDay[]
-  const { totals, totalSessions } = foldTimeline(data)
   if (totalSessions === 0) {
     return <EmptyState message="No sessions in this range" />
   }
@@ -287,7 +312,11 @@ export function ProjectTimeline(
         )}
       >
         {(loaded: ProjectTimelineResponse): React.ReactElement => (
-          <ProjectTimelineBody data={loaded} />
+          <ProjectTimelineBody
+            daily={(loaded.daily ?? []) as OutcomeDay[]}
+            totals={folded?.totals ?? EMPTY_OUTCOME_TOTALS}
+            totalSessions={folded?.totalSessions ?? 0}
+          />
         )}
       </MagpieQueryCard>
     </MagpieCard>
