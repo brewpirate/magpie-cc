@@ -108,16 +108,17 @@ function ProjectDetailPage(): React.ReactElement {
   useEffect(() => {
     setPersistedRange(range)
   }, [range])
-  // Memory card is 600+ lines of content. Default-collapsed via the
-  // initial manifest entry so the rest of the page renders without
-  // waiting on it; the user's preference (collapsed or expanded)
-  // persists through MagpieCardGrid's existing manifest storage,
-  // replacing the bespoke `projectMemoryOpen` localStorage key.
+  // Memory card state persists via MagpieCardGrid's manifest, replacing
+  // the bespoke `projectMemoryOpen` localStorage key. Defaults to
+  // expanded — the previous default-collapsed UX worked because the
+  // route's "Show memory" CTA had explanatory text; Magpie's collapsed
+  // chrome (chevron only) doesn't communicate "there's content here,"
+  // so an operator first hitting the page saw a near-empty card.
+  // The collapse chevron is still available for users who don't want
+  // the heavy panel rendered every visit.
   const [memoryManifest, setMemoryManifest] = useManifestState({
     storageKey: 'project-memory',
-    defaultManifest: [
-      { id: 'project-memory', collapsed: true, hidden: false },
-    ] as const,
+    defaultManifest: [] as const,
   })
 
   return (
