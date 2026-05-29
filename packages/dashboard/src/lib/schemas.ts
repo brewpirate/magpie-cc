@@ -73,8 +73,10 @@ export { type Summary, SummarySchema } from '@helios/core'
 // falls back to the bucket defaults while the config query loads; both live in
 // core so the editor and the server enforcement share one vocabulary.
 export {
+  ANTHROPIC_RATE_DEFAULT_PER_MIN,
   ANTHROPIC_RATE_MAX_PER_MIN,
   ANTHROPIC_RATE_MIN_PER_MIN,
+  ANTHROPIC_USAGE_CACHE_TTL_DEFAULT_MS,
   INTERVAL_MAX_MS,
   INTERVAL_MIN_MS,
   type OpsConfig,

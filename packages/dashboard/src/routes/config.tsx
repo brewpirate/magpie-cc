@@ -26,9 +26,13 @@ import {
 } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
 import {
+  ANTHROPIC_RATE_DEFAULT_PER_MIN,
+  ANTHROPIC_USAGE_CACHE_TTL_DEFAULT_MS,
   type OpsConfig,
+  REFRESH_BUCKET_DEFAULTS_MS,
   REFRESH_BUCKETS,
   type RefreshBucket,
+  SERVER_TASK_DEFAULTS_MS,
   SERVER_TASK_KEYS,
   type ServerTaskKey,
 } from '@/lib/schemas'
@@ -1017,6 +1021,16 @@ const REFRESH_BUCKET_LABELS: Record<RefreshBucket, string> = {
   usage: 'Usage — limits, history',
 }
 
+/** One-line explanation of what each refresh bucket controls, shown under its input. */
+const REFRESH_BUCKET_DESCRIPTIONS: Record<RefreshBucket, string> = {
+  realtime:
+    'How often the active account is re-checked, so a switch made elsewhere is noticed quickly.',
+  live: 'Live session list, the Tasks page, and the terminal stats strip — the fastest-moving panels.',
+  lists: 'The attention, decisions, and inbox lists.',
+  dashboards: 'System health, the main-page summary, and the accounts panels.',
+  usage: 'The Anthropic usage-limits card and the usage-history chart.',
+}
+
 /** Human labels for each server background-task loop, shown beside its input. */
 const SERVER_TASK_LABELS: Record<ServerTaskKey, string> = {
   sync: 'Session sync',
@@ -1026,8 +1040,53 @@ const SERVER_TASK_LABELS: Record<ServerTaskKey, string> = {
   retention: 'Retention sweep',
 }
 
+/** One-line explanation of what each server task loop does, shown under its input. */
+const SERVER_TASK_DESCRIPTIONS: Record<ServerTaskKey, string> = {
+  sync: 'How often the server re-scans Claude session JSONL files into the database.',
+  usageCapture:
+    "How often the active account's Anthropic usage is snapshotted for the history chart.",
+  scheduleMaterialize: 'How often due schedules are turned into tasks.',
+  totpCleanup:
+    'How often expired terminal-auth sessions are purged from the database.',
+  retention:
+    'How often old OTEL events and tool calls are deleted (only acts when a retention window is set).',
+}
+
 /** Milliseconds per second — interval inputs are edited in seconds for legibility. */
 const MS_PER_SECOND = 1000
+
+/** Seconds per minute — for the human duration formatter below. */
+const SECONDS_PER_MINUTE = 60
+/** Minutes per hour — for the human duration formatter below. */
+const MINUTES_PER_HOUR = 60
+
+/**
+ * The factory-default operational config — the core defaults the server falls
+ * back to. Shown per-field ("Default …") and applied by the Revert button so
+ * the operator can return to a known-good baseline.
+ */
+const DEFAULT_OPS_CONFIG: OpsConfig = {
+  refreshBuckets: REFRESH_BUCKET_DEFAULTS_MS,
+  serverTasks: SERVER_TASK_DEFAULTS_MS,
+  anthropic: {
+    rateLimitPerMin: ANTHROPIC_RATE_DEFAULT_PER_MIN,
+    usageCacheTtlMs: ANTHROPIC_USAGE_CACHE_TTL_DEFAULT_MS,
+  },
+}
+
+/**
+ * Format a millisecond duration as a compact human label ("2s", "5m", "4h")
+ * for the per-field default hint, so a 14_400_000 ms default reads as "4h"
+ * rather than "14400 sec".
+ */
+function formatDurationLabel(milliseconds: number): string {
+  const seconds = milliseconds / MS_PER_SECOND
+  if (seconds < SECONDS_PER_MINUTE) return `${seconds}s`
+  const minutes = seconds / SECONDS_PER_MINUTE
+  if (minutes < MINUTES_PER_HOUR) return `${minutes}m`
+  const hours = minutes / MINUTES_PER_HOUR
+  return `${hours}h`
+}
 
 /**
  * Editor for the operational config (#339): the dashboard refresh-interval
@@ -1127,6 +1186,14 @@ function OpsConfigSection(): React.ReactElement {
     }
   }
 
+  // Reset the draft to the factory defaults. Does not persist — the operator
+  // reviews the reset values then clicks Save, matching the rest of this page.
+  function revertToDefaults(): void {
+    setDraft(DEFAULT_OPS_CONFIG)
+    setSavedOk(false)
+    setSaveError(null)
+  }
+
   if (isLoading || !draft) {
     return <p className="text-muted-foreground text-xs">Loading…</p>
   }
@@ -1140,33 +1207,40 @@ function OpsConfigSection(): React.ReactElement {
           but busier. Takes effect immediately on save.
         </p>
         {REFRESH_BUCKETS.map((bucket) => (
-          <label
-            key={bucket}
-            htmlFor={`ops-refresh-${bucket}`}
-            className="flex items-center justify-between gap-3"
-          >
-            <span className="text-foreground text-xs">
-              {REFRESH_BUCKET_LABELS[bucket]}
-            </span>
-            <span className="flex items-center gap-2">
-              <Input
-                id={`ops-refresh-${bucket}`}
-                type="number"
-                min={1}
-                value={Math.round(draft.refreshBuckets[bucket] / MS_PER_SECOND)}
-                onChange={(
-                  event: React.ChangeEvent<HTMLInputElement>,
-                ): void => {
-                  const seconds = Number(event.target.value)
-                  if (Number.isFinite(seconds)) {
-                    setRefreshBucketSeconds(bucket, seconds)
-                  }
-                }}
-                className="w-24 text-right font-mono"
-              />
-              <span className="text-muted-foreground text-xs">sec</span>
-            </span>
-          </label>
+          <div key={bucket} className="space-y-1">
+            <label
+              htmlFor={`ops-refresh-${bucket}`}
+              className="flex items-center justify-between gap-3"
+            >
+              <span className="text-foreground text-xs">
+                {REFRESH_BUCKET_LABELS[bucket]}
+              </span>
+              <span className="flex items-center gap-2">
+                <Input
+                  id={`ops-refresh-${bucket}`}
+                  type="number"
+                  min={1}
+                  value={Math.round(
+                    draft.refreshBuckets[bucket] / MS_PER_SECOND,
+                  )}
+                  onChange={(
+                    event: React.ChangeEvent<HTMLInputElement>,
+                  ): void => {
+                    const seconds = Number(event.target.value)
+                    if (Number.isFinite(seconds)) {
+                      setRefreshBucketSeconds(bucket, seconds)
+                    }
+                  }}
+                  className="w-24 text-right font-mono"
+                />
+                <span className="text-muted-foreground text-xs">sec</span>
+              </span>
+            </label>
+            <p className="text-muted-foreground text-xs">
+              {REFRESH_BUCKET_DESCRIPTIONS[bucket]} Default{' '}
+              {formatDurationLabel(REFRESH_BUCKET_DEFAULTS_MS[bucket])}.
+            </p>
+          </div>
         ))}
       </div>
 
@@ -1177,33 +1251,38 @@ function OpsConfigSection(): React.ReactElement {
           the loop on its next tick — no restart.
         </p>
         {SERVER_TASK_KEYS.map((task) => (
-          <label
-            key={task}
-            htmlFor={`ops-task-${task}`}
-            className="flex items-center justify-between gap-3"
-          >
-            <span className="text-foreground text-xs">
-              {SERVER_TASK_LABELS[task]}
-            </span>
-            <span className="flex items-center gap-2">
-              <Input
-                id={`ops-task-${task}`}
-                type="number"
-                min={1}
-                value={Math.round(draft.serverTasks[task] / MS_PER_SECOND)}
-                onChange={(
-                  event: React.ChangeEvent<HTMLInputElement>,
-                ): void => {
-                  const seconds = Number(event.target.value)
-                  if (Number.isFinite(seconds)) {
-                    setServerTaskSeconds(task, seconds)
-                  }
-                }}
-                className="w-24 text-right font-mono"
-              />
-              <span className="text-muted-foreground text-xs">sec</span>
-            </span>
-          </label>
+          <div key={task} className="space-y-1">
+            <label
+              htmlFor={`ops-task-${task}`}
+              className="flex items-center justify-between gap-3"
+            >
+              <span className="text-foreground text-xs">
+                {SERVER_TASK_LABELS[task]}
+              </span>
+              <span className="flex items-center gap-2">
+                <Input
+                  id={`ops-task-${task}`}
+                  type="number"
+                  min={1}
+                  value={Math.round(draft.serverTasks[task] / MS_PER_SECOND)}
+                  onChange={(
+                    event: React.ChangeEvent<HTMLInputElement>,
+                  ): void => {
+                    const seconds = Number(event.target.value)
+                    if (Number.isFinite(seconds)) {
+                      setServerTaskSeconds(task, seconds)
+                    }
+                  }}
+                  className="w-24 text-right font-mono"
+                />
+                <span className="text-muted-foreground text-xs">sec</span>
+              </span>
+            </label>
+            <p className="text-muted-foreground text-xs">
+              {SERVER_TASK_DESCRIPTIONS[task]} Default{' '}
+              {formatDurationLabel(SERVER_TASK_DEFAULTS_MS[task])}.
+            </p>
+          </div>
         ))}
       </div>
 
@@ -1214,48 +1293,66 @@ function OpsConfigSection(): React.ReactElement {
           per-credential ceiling; the cache TTL is how long usage numbers are
           served before re-fetching.
         </p>
-        <label
-          htmlFor="ops-anthropic-rate"
-          className="flex items-center justify-between gap-3"
-        >
-          <span className="text-foreground text-xs">Rate cap</span>
-          <span className="flex items-center gap-2">
-            <Input
-              id="ops-anthropic-rate"
-              type="number"
-              min={1}
-              value={draft.anthropic.rateLimitPerMin}
-              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
-                const perMin = Number(event.target.value)
-                if (Number.isFinite(perMin)) setRateLimitPerMin(perMin)
-              }}
-              className="w-24 text-right font-mono"
-            />
-            <span className="text-muted-foreground text-xs">calls/min</span>
-          </span>
-        </label>
-        <label
-          htmlFor="ops-anthropic-ttl"
-          className="flex items-center justify-between gap-3"
-        >
-          <span className="text-foreground text-xs">Usage cache TTL</span>
-          <span className="flex items-center gap-2">
-            <Input
-              id="ops-anthropic-ttl"
-              type="number"
-              min={0}
-              value={Math.round(
-                draft.anthropic.usageCacheTtlMs / MS_PER_SECOND,
-              )}
-              onChange={(event: React.ChangeEvent<HTMLInputElement>): void => {
-                const seconds = Number(event.target.value)
-                if (Number.isFinite(seconds)) setUsageCacheTtlSeconds(seconds)
-              }}
-              className="w-24 text-right font-mono"
-            />
-            <span className="text-muted-foreground text-xs">sec</span>
-          </span>
-        </label>
+        <div className="space-y-1">
+          <label
+            htmlFor="ops-anthropic-rate"
+            className="flex items-center justify-between gap-3"
+          >
+            <span className="text-foreground text-xs">Rate cap</span>
+            <span className="flex items-center gap-2">
+              <Input
+                id="ops-anthropic-rate"
+                type="number"
+                min={1}
+                value={draft.anthropic.rateLimitPerMin}
+                onChange={(
+                  event: React.ChangeEvent<HTMLInputElement>,
+                ): void => {
+                  const perMin = Number(event.target.value)
+                  if (Number.isFinite(perMin)) setRateLimitPerMin(perMin)
+                }}
+                className="w-24 text-right font-mono"
+              />
+              <span className="text-muted-foreground text-xs">calls/min</span>
+            </span>
+          </label>
+          <p className="text-muted-foreground text-xs">
+            Hard ceiling on upstream Anthropic calls per credential — a safety
+            limit; normal use stays well under it. Default{' '}
+            {ANTHROPIC_RATE_DEFAULT_PER_MIN} calls/min.
+          </p>
+        </div>
+        <div className="space-y-1">
+          <label
+            htmlFor="ops-anthropic-ttl"
+            className="flex items-center justify-between gap-3"
+          >
+            <span className="text-foreground text-xs">Usage cache TTL</span>
+            <span className="flex items-center gap-2">
+              <Input
+                id="ops-anthropic-ttl"
+                type="number"
+                min={0}
+                value={Math.round(
+                  draft.anthropic.usageCacheTtlMs / MS_PER_SECOND,
+                )}
+                onChange={(
+                  event: React.ChangeEvent<HTMLInputElement>,
+                ): void => {
+                  const seconds = Number(event.target.value)
+                  if (Number.isFinite(seconds)) setUsageCacheTtlSeconds(seconds)
+                }}
+                className="w-24 text-right font-mono"
+              />
+              <span className="text-muted-foreground text-xs">sec</span>
+            </span>
+          </label>
+          <p className="text-muted-foreground text-xs">
+            How long usage numbers are served from cache before re-fetching from
+            Anthropic. Default{' '}
+            {formatDurationLabel(ANTHROPIC_USAGE_CACHE_TTL_DEFAULT_MS)}.
+          </p>
+        </div>
       </div>
 
       <div className="flex items-center gap-3">
@@ -1266,6 +1363,14 @@ function OpsConfigSection(): React.ReactElement {
           className="rounded-lg border border-primary/40 bg-primary/10 px-4 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20 disabled:opacity-50"
         >
           {isSaving ? 'Saving…' : 'Save'}
+        </button>
+        <button
+          type="button"
+          onClick={revertToDefaults}
+          disabled={isSaving}
+          className="rounded-lg border border-border px-4 py-1.5 text-muted-foreground text-xs transition-colors hover:text-foreground disabled:opacity-50"
+        >
+          Revert to defaults
         </button>
         {savedOk && (
           <span className="font-mono text-status-green text-xs">Saved</span>
