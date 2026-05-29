@@ -122,6 +122,10 @@ function TokensPage(): React.ReactElement {
   // Per-section manifest state for the Magpie-migrated grids on this
   // page. Each section gets its own localStorage key (`tokens-<slug>`)
   // so a user's per-section layout doesn't bleed across sections.
+  const [cacheManifest, setCacheManifest] = useManifestState({
+    storageKey: 'tokens-cache',
+    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
+  })
   const [pressureManifest, setPressureManifest] = useManifestState({
     storageKey: 'tokens-pressure',
     defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
@@ -186,10 +190,13 @@ function TokensPage(): React.ReactElement {
 
       <TokensKpiStrip query={query} />
       <TokensTimeline id="tokens-timeline-page" query={query} />
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <CacheLeveragePanel query={query} />
-        <EffectiveVsRawPanel query={query} />
-      </div>
+      <MagpieCardGrid
+        manifest={cacheManifest}
+        onManifestChange={setCacheManifest}
+      >
+        <CacheLeveragePanel id="cache-leverage" query={query} />
+        <EffectiveVsRawPanel id="effective-vs-raw" query={query} />
+      </MagpieCardGrid>
       <MagpieCardGrid
         manifest={pressureManifest}
         onManifestChange={setPressureManifest}
