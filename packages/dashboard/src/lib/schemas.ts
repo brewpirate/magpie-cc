@@ -77,6 +77,8 @@ export {
   OutcomeDaySchema,
   type SessionDetailResponse,
   SessionDetailResponseSchema,
+  type SessionOutcomesResponse,
+  SessionOutcomesResponseSchema,
   type SessionsResponse,
   SessionsResponseSchema,
 } from '@helios/core'
