@@ -3,6 +3,7 @@ import type { RangePreset } from '@/lib/schemas'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useState } from 'react'
+import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
 import { ProjectCacheCard } from '@/components/panels/projects/ProjectCacheCard'
 import { ProjectHeader } from '@/components/panels/projects/ProjectHeader'
 import { ProjectKpiStrip } from '@/components/panels/projects/ProjectKpiStrip'
@@ -16,6 +17,7 @@ import { ProjectToolErrorsCard } from '@/components/panels/projects/ProjectToolE
 import { ProjectToolsCard } from '@/components/panels/projects/ProjectToolsCard'
 import { Card } from '@/components/ui/Card'
 import { SectionLabel } from '@/components/ui/SectionLabel'
+import { useManifestState } from '@/hooks/useManifestState'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import { lastProjectHash, projectMemoryOpen } from '@/lib/storage-keys'
 
@@ -51,6 +53,14 @@ export const Route = createFileRoute('/projects/$hash')({
 })
 
 /**
+ * Empty default manifest shared by every Magpie section on
+ * `/projects/$hash`. Each migrated panel declares its own
+ * `defaultColSpan` so the grid renders them in JSX order with declared
+ * spans until the user mutates something via the chrome controls.
+ */
+const PROJECT_EMPTY_DEFAULT_MANIFEST = [] as const
+
+/**
  * Renders the `/projects/$hash` detail screen: the full per-project view —
  * header, KPI strip, activity timeline, token-trend, health section, and a
  * collapsible project-memory card. Reached by selecting a project from the
@@ -60,6 +70,32 @@ export const Route = createFileRoute('/projects/$hash')({
 function ProjectDetailPage(): React.ReactElement {
   const { range } = Route.useSearch()
   const { hash } = Route.useParams()
+
+  // Per-section manifest state for the Magpie-migrated grids on this
+  // page. Each section gets its own localStorage key
+  // (`project-<slug>`) so a user's per-section layout doesn't bleed
+  // across sections, and so the per-project state is shared across
+  // every project (chrome state isn't a per-project preference).
+  const [overviewManifest, setOverviewManifest] = useManifestState({
+    storageKey: 'project-overview',
+    defaultManifest: PROJECT_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [activityManifest, setActivityManifest] = useManifestState({
+    storageKey: 'project-activity',
+    defaultManifest: PROJECT_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [healthManifest, setHealthManifest] = useManifestState({
+    storageKey: 'project-health',
+    defaultManifest: PROJECT_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [compositionManifest, setCompositionManifest] = useManifestState({
+    storageKey: 'project-composition',
+    defaultManifest: PROJECT_EMPTY_DEFAULT_MANIFEST,
+  })
+  const [sessionsManifest, setSessionsManifest] = useManifestState({
+    storageKey: 'project-sessions',
+    defaultManifest: PROJECT_EMPTY_DEFAULT_MANIFEST,
+  })
 
   // Remember the most recently viewed project so `/projects` (no hash) can
   // restore the user's last context on return. Writes from here cover every
@@ -91,50 +127,71 @@ function ProjectDetailPage(): React.ReactElement {
   return (
     <div className="space-y-6 pb-6">
       <ProjectHeader hash={hash} range={range} />
-      <ProjectKpiStrip hash={hash} range={range} />
+      <MagpieCardGrid
+        manifest={overviewManifest}
+        onManifestChange={setOverviewManifest}
+      >
+        <ProjectKpiStrip id="project-kpi" hash={hash} range={range} />
+      </MagpieCardGrid>
 
       <section>
         <SectionLabel label="Activity" hint={range} />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 xl:col-span-8">
-            <ProjectTimeline hash={hash} range={range} />
-          </div>
-          <div className="col-span-12 xl:col-span-4">
-            <ProjectTokenTrendCard hash={hash} range={range} />
-          </div>
-        </div>
+        <MagpieCardGrid
+          manifest={activityManifest}
+          onManifestChange={setActivityManifest}
+        >
+          <ProjectTimeline id="project-timeline" hash={hash} range={range} />
+          <ProjectTokenTrendCard
+            id="project-token-trend"
+            hash={hash}
+            range={range}
+          />
+        </MagpieCardGrid>
       </section>
 
       <section>
         <SectionLabel label="Health" hint={range} />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 lg:col-span-6">
-            <ProjectToolErrorsCard hash={hash} range={range} />
-          </div>
-          <div className="col-span-12 lg:col-span-6">
-            <ProjectCacheCard hash={hash} range={range} />
-          </div>
-        </div>
+        <MagpieCardGrid
+          manifest={healthManifest}
+          onManifestChange={setHealthManifest}
+        >
+          <ProjectToolErrorsCard
+            id="project-tool-errors"
+            hash={hash}
+            range={range}
+          />
+          <ProjectCacheCard id="project-cache" hash={hash} range={range} />
+        </MagpieCardGrid>
       </section>
 
       <section>
         <SectionLabel label="Composition" hint={range} />
-        <div className="grid grid-cols-12 gap-4">
-          <div className="col-span-12 md:col-span-6 xl:col-span-4">
-            <ProjectModelsCard hash={hash} range={range} />
-          </div>
-          <div className="col-span-12 md:col-span-6 xl:col-span-4">
-            <ProjectSubagentsCard hash={hash} range={range} />
-          </div>
-          <div className="col-span-12 md:col-span-12 xl:col-span-4">
-            <ProjectToolsCard hash={hash} range={range} />
-          </div>
-        </div>
+        <MagpieCardGrid
+          manifest={compositionManifest}
+          onManifestChange={setCompositionManifest}
+        >
+          <ProjectModelsCard id="project-models" hash={hash} range={range} />
+          <ProjectSubagentsCard
+            id="project-subagents"
+            hash={hash}
+            range={range}
+          />
+          <ProjectToolsCard id="project-tools" hash={hash} range={range} />
+        </MagpieCardGrid>
       </section>
 
       <section>
         <SectionLabel label="Sessions" hint={range} />
-        <ProjectSessionsCard hash={hash} range={range} />
+        <MagpieCardGrid
+          manifest={sessionsManifest}
+          onManifestChange={setSessionsManifest}
+        >
+          <ProjectSessionsCard
+            id="project-sessions"
+            hash={hash}
+            range={range}
+          />
+        </MagpieCardGrid>
       </section>
 
       <section>

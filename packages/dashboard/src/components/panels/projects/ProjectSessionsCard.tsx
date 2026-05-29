@@ -2,8 +2,12 @@ import { Link } from '@tanstack/react-router'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
+import { ErrorState } from '@/components/magpie/ErrorState'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
 import { Badge } from '@/components/ui/Badge'
-import { Card, CardHeader, CardTitle } from '@/components/ui/Card'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useProjectSessions } from '@/hooks/useQueries'
@@ -50,21 +54,26 @@ function stopReasonBadge(
 }
 
 /**
- * Paginated session list for this project, with tone-coded effective-token
- * counts, model + git-branch hints, and an outcome badge per row. Each row
- * links to the full session detail page.
+ * Projects-page paginated session list with tone-coded effective-token
+ * counts, model + git-branch hints, and an outcome badge per row.
+ * Lifecycle stays inline because the loaded body owns local `page`
+ * state the wrapper can't see; chrome (title + top-session-eff) sits
+ * in {@link MagpieCard}.
  */
-export function ProjectSessionsCard({
-  hash,
-  range,
-}: {
-  hash: string
-  range: string
-}): React.ReactElement {
+export function ProjectSessionsCard(
+  props: {
+    id: string
+    hash: string
+    range: string
+  } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, hash, range, ...gridProps } = props
   const [page, setPage] = useState(1)
-  const { data, isLoading } = useProjectSessions(hash, page, range)
-  if (isLoading) return <SkeletonCard />
-
+  const { data, isLoading, isError, error } = useProjectSessions(
+    hash,
+    page,
+    range,
+  )
   const sessions = data?.sessions ?? []
   const total = data?.total ?? 0
   const totalPages = Math.ceil(total / SESSIONS_PER_PAGE)
@@ -77,39 +86,41 @@ export function ProjectSessionsCard({
         )
       : null
 
-  return (
-    <Card className="flex flex-col">
-      <CardHeader className="mb-3">
-        <div className="flex items-start justify-between gap-3">
-          <div>
-            <CardTitle>Sessions</CardTitle>
-            <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-              {total} total{' '}
-              {total > SESSIONS_PER_PAGE &&
-                `· page ${page} of ${totalPages || 1}`}
-            </p>
-          </div>
-          {top && (
-            <div className="text-right">
-              <p
-                className={cn(
-                  'font-bold font-mono text-3xl tabular-nums leading-none',
-                  effectiveTokensTone(top.effective_tokens ?? 0),
-                )}
-              >
-                {fmtTokens(top.effective_tokens ?? 0)}
-              </p>
-              <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-                top session eff
-              </p>
-            </div>
-          )}
-        </div>
-      </CardHeader>
+  const subtitle = data
+    ? `${total} total` +
+      (total > SESSIONS_PER_PAGE ? ` · page ${page} of ${totalPages || 1}` : '')
+    : undefined
+  const headlineActions = top ? (
+    <div className="text-right">
+      <p
+        className={cn(
+          'font-bold font-mono text-3xl tabular-nums leading-none',
+          effectiveTokensTone(top.effective_tokens ?? 0),
+        )}
+      >
+        {fmtTokens(top.effective_tokens ?? 0)}
+      </p>
+      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+        top session eff
+      </p>
+    </div>
+  ) : null
 
-      {sessions.length === 0 ? (
+  return (
+    <MagpieCard
+      id={id}
+      title="Sessions"
+      subtitle={subtitle}
+      actions={headlineActions}
+      defaultColSpan={4}
+      {...gridProps}
+    >
+      {isLoading && <SkeletonCard />}
+      {isError && <ErrorState error={error} label="project sessions" />}
+      {!(isLoading || isError) && sessions.length === 0 && (
         <EmptyState message="No sessions" />
-      ) : (
+      )}
+      {!(isLoading || isError) && sessions.length > 0 && (
         <>
           <div className="-mx-2 overflow-auto px-2">
             <table className="w-full caption-bottom border-separate border-spacing-0 text-xs tabular-nums">
@@ -133,8 +144,8 @@ export function ProjectSessionsCard({
                 </tr>
               </thead>
               <tbody>
-                {sessions.map((session, index) => {
-                  const zebra = index % 2 === 1
+                {sessions.map((session, rowIndex) => {
+                  const zebra = rowIndex % 2 === 1
                   const eff = session.effective_tokens ?? 0
                   return (
                     <tr
@@ -186,7 +197,6 @@ export function ProjectSessionsCard({
               </tbody>
             </table>
           </div>
-
           {totalPages > 1 && (
             <div className="mt-3 flex items-center justify-between border-border border-t pt-3 font-mono text-[10px]">
               <span className="text-muted-foreground uppercase tracking-wider">
@@ -196,7 +206,7 @@ export function ProjectSessionsCard({
                 <button
                   type="button"
                   disabled={page === 1}
-                  onClick={() => setPage((page) => Math.max(1, page - 1))}
+                  onClick={() => setPage((current) => Math.max(1, current - 1))}
                   className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
                 >
                   <ChevronUp size={10} className="rotate-[-90deg]" /> prev
@@ -205,7 +215,7 @@ export function ProjectSessionsCard({
                   type="button"
                   disabled={page >= totalPages}
                   onClick={() =>
-                    setPage((page) => Math.min(totalPages, page + 1))
+                    setPage((current) => Math.min(totalPages, current + 1))
                   }
                   className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
                 >
@@ -216,6 +226,6 @@ export function ProjectSessionsCard({
           )}
         </>
       )}
-    </Card>
+    </MagpieCard>
   )
 }
