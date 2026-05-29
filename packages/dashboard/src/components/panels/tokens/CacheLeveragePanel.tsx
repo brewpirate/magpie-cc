@@ -40,8 +40,13 @@ interface ChartPoint {
   is_spike: boolean
 }
 
-/** Picks the status color for a cache hit-rate so higher rates read greener. */
+/**
+ * Picks the status color for a cache hit-rate so higher rates read
+ * greener; thin wrapper over {@link ratioTone} that handles this
+ * panel's 0–100 scale.
+ */
 function hitRateTone(rate: number): string {
+  // `rate` here is on a 0–100 scale; {@link ratioTone} expects 0–1.
   return ratioTone(rate / 100)
 }
 
@@ -331,14 +336,14 @@ export function CacheLeveragePanel(
 
   // Compute the chrome's headline % from the data once it lands.
   // `null` when loading so chrome doesn't show stale numbers.
+  // Plain let/if rather than an IIFE-in-ternary so the branch reads
+  // without reasoning (the-posture rule 4).
   const spikeCount = data?.create_spikes.length ?? 0
-  const actions =
-    data !== undefined
-      ? (() => {
-          const { avgHitRate } = foldCacheLeverage(data)
-          return <HitRateActions avgHitRate={avgHitRate} />
-        })()
-      : null
+  let actions: React.ReactElement | null = null
+  if (data !== undefined) {
+    const { avgHitRate } = foldCacheLeverage(data)
+    actions = <HitRateActions avgHitRate={avgHitRate} />
+  }
 
   const subtitle =
     `Hit rate = cache_read / (cache_read + input) · spikes = cache_create >3× median` +

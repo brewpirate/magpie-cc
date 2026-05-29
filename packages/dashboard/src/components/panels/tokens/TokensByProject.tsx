@@ -29,7 +29,13 @@ const PROJECT_PALETTE = [
   'var(--color-status-red)',
 ] as const
 
-/** FNV-1a 32-bit — better distribution than the previous `* 31` hash. */
+/**
+ * Hashes a seed string to one of {@link PROJECT_PALETTE}'s slots so a
+ * given project gets a stable color across reloads without us having
+ * to persist a project→color map. Uses FNV-1a 32-bit because the
+ * previous `* 31` hash collided on the specific paths in our project
+ * list, so two different projects ended up the same color.
+ */
 function hashColor(seed: string): string {
   let hash = 0x81_1c_9d_c5
   for (let i = 0; i < seed.length; i++) {
@@ -39,7 +45,11 @@ function hashColor(seed: string): string {
   return PROJECT_PALETTE[hash % PROJECT_PALETTE.length]
 }
 
-/** Reduces a full CWD to just its final path segment. */
+/**
+ * Reduces a full CWD to just its final path segment before hashing,
+ * so two checkouts of the same project folder under different parent
+ * paths still hash to the same color.
+ */
 function colorSeed(cwd: string): string {
   const lastSlash = cwd.lastIndexOf('/')
   return lastSlash === -1 ? cwd : cwd.slice(lastSlash + 1)

@@ -263,13 +263,16 @@ export function TokensByModel(
   const query = useTokensByModel(tokensQuery)
   const { data } = query
 
-  // Pre-compute chrome figures.
+  // Pre-compute chrome figures. `foldByModel` runs the full
+  // filter→map→reduce chain, so destructure from a single call rather
+  // than calling it twice for `dominant` + `totalEffective`.
   const visibleCount = data
     ? data.models.filter((row) => row.effective_tokens > 0 || row.share > 0)
         .length
     : 0
-  const dominant = data ? foldByModel(data).dominant : undefined
-  const totalEffective = data ? foldByModel(data).totalEffective : 0
+  const folded = data ? foldByModel(data) : null
+  const dominant = folded?.dominant
+  const totalEffective = folded?.totalEffective ?? 0
 
   const subtitle = data
     ? `${visibleCount} model${visibleCount === 1 ? '' : 's'}` +

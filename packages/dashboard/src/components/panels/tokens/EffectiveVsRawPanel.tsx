@@ -312,14 +312,13 @@ export function EffectiveVsRawPanel(
 
   // Pre-compute the headline savings percentage from the data when
   // available, so the chrome shows a real number while the body's
-  // chart renders below.
-  const actions =
-    data !== undefined
-      ? (() => {
-          const { overallSavingsPct } = foldTimeline(data)
-          return <SavingsActions overallSavingsPct={overallSavingsPct} />
-        })()
-      : null
+  // chart renders below. Plain let/if rather than an IIFE-in-ternary
+  // so the branch reads without reasoning (the-posture rule 4).
+  let actions: React.ReactElement | null = null
+  if (data !== undefined) {
+    const { overallSavingsPct } = foldTimeline(data)
+    actions = <SavingsActions overallSavingsPct={overallSavingsPct} />
+  }
 
   return (
     <MagpieCard
