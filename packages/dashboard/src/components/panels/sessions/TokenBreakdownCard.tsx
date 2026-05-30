@@ -148,8 +148,9 @@ function aggregateBreakdown(
     const eventOutput = usage.output_tokens ?? 0
     const eventCacheRead = usage.cache_read_input_tokens ?? 0
     const eventCacheCreate = usage.cache_creation_input_tokens ?? 0
-    if (eventInput + eventOutput + eventCacheRead + eventCacheCreate === 0)
+    if (eventInput + eventOutput + eventCacheRead + eventCacheCreate === 0) {
       continue
+    }
 
     inputTokens += eventInput
     outputTokens += eventOutput
