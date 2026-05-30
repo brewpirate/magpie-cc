@@ -36,7 +36,7 @@ interface ActivitySearch {
 
 export const Route = createFileRoute('/activity')({
   validateSearch: (search: Record<string, unknown>): ActivitySearch => {
-    const out: ActivitySearch = {
+    const normalizedSearch: ActivitySearch = {
       range: VALID_RANGES.includes(search.range as Range)
         ? (search.range as Range)
         : (getPersistedRange(VALID_RANGES) ?? ('7d' as const)),
@@ -45,9 +45,9 @@ export const Route = createFileRoute('/activity')({
         : ('session' as const),
     }
     if (typeof search.account === 'string' && search.account.length > 0) {
-      out.account = search.account
+      normalizedSearch.account = search.account
     }
-    return out
+    return normalizedSearch
   },
   component: ActivityPage,
 })

@@ -144,39 +144,46 @@ function aggregateBreakdown(
   for (const event of events) {
     const usage = event.message?.usage
     if (!usage) continue
-    const inp = usage.input_tokens ?? 0
-    const out = usage.output_tokens ?? 0
-    const cr = usage.cache_read_input_tokens ?? 0
-    const cc = usage.cache_creation_input_tokens ?? 0
-    if (inp + out + cr + cc === 0) continue
+    const eventInput = usage.input_tokens ?? 0
+    const eventOutput = usage.output_tokens ?? 0
+    const eventCacheRead = usage.cache_read_input_tokens ?? 0
+    const eventCacheCreate = usage.cache_creation_input_tokens ?? 0
+    if (eventInput + eventOutput + eventCacheRead + eventCacheCreate === 0) {
+      continue
+    }
 
-    inputTokens += inp
-    outputTokens += out
-    cacheReadTokens += cr
-    cacheCreateTokens += cc
+    inputTokens += eventInput
+    outputTokens += eventOutput
+    cacheReadTokens += eventCacheRead
+    cacheCreateTokens += eventCacheCreate
 
     const model = fallbackModel ?? 'unknown'
     const pricing = pricingFor(model)
     const cost = priceCost(
-      { inputTokens: inp, outputTokens: out, cacheRead: cr, cacheCreate: cc },
+      {
+        inputTokens: eventInput,
+        outputTokens: eventOutput,
+        cacheRead: eventCacheRead,
+        cacheCreate: eventCacheCreate,
+      },
       pricing,
     )
     totalEstimatedCost += cost
 
     const existing = byModel.get(model)
     if (existing) {
-      existing.inputTokens += inp
-      existing.outputTokens += out
-      existing.cacheRead += cr
-      existing.cacheCreate += cc
+      existing.inputTokens += eventInput
+      existing.outputTokens += eventOutput
+      existing.cacheRead += eventCacheRead
+      existing.cacheCreate += eventCacheCreate
       existing.estimatedCost += cost
     } else {
       byModel.set(model, {
         model,
-        inputTokens: inp,
-        outputTokens: out,
-        cacheRead: cr,
-        cacheCreate: cc,
+        inputTokens: eventInput,
+        outputTokens: eventOutput,
+        cacheRead: eventCacheRead,
+        cacheCreate: eventCacheCreate,
         estimatedCost: cost,
       })
     }
