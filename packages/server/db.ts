@@ -82,8 +82,9 @@ export function getDb(): Database {
 
 /**
  * Runs every pending versioned migration via `zqlite.migrate`. The baseline
- * migration captures the schema as a list of idempotent `CREATE TABLE/INDEX
- * IF NOT EXISTS` statements, so existing DBs apply it as a no-op and fresh
+ * migration captures the schema as a list of idempotent
+ * `CREATE TABLE/INDEX IF NOT EXISTS` statements, so existing DBs apply it
+ * as a no-op and fresh
  * DBs get the full schema in one shot. `schema_version` tracks what's
  * applied; subsequent calls skip anything already at the recorded version.
  */

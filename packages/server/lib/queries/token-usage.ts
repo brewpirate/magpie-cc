@@ -20,9 +20,10 @@ const TokenUsageTotalsSchema = z.object({
 })
 
 /**
- * One row of the daily token-usage breakdown. The grain is `(date, model,
- * source)` — the same primary key the sync writer uses on the underlying
- * `token_usage` table — so callers can render trends without re-grouping.
+ * One row of the daily token-usage breakdown. The grain is
+ * `(date, model, source)` — the same primary key the sync writer uses on
+ * the underlying `token_usage` table — so callers can render trends
+ * without re-grouping.
  */
 export interface TokenUsageDailyRow {
   date: string

@@ -11,8 +11,8 @@ export const OUTCOME_CHART_CONFIG = {
  * Config for the session detail timeline chart. Covers both `counts` and
  * `tokens` modes — same chart container, different `<Bar dataKey>`. Required
  * by `<ChartContainer>` so `<ChartTooltipContent>` can resolve labels and
- * theme tokens (the previous unwrapped usage threw `useChart must be used
- * within <ChartContainer />` on every render).
+ * theme tokens (the previous unwrapped usage threw
+ * `useChart must be used within <ChartContainer />` on every render).
  */
 export const SESSION_TIMELINE_CHART_CONFIG = {
   text: { label: 'Text', color: 'var(--primary)' },
