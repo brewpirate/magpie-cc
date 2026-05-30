@@ -48,7 +48,7 @@ or {
     register_diagnostic(span=$name, message="Single-character name — use a descriptive name. Exempt: loop counters i/j/k, underscore, Zod's z, and React event `e`. See naming-and-style.md.", severity="warn")
   },
   JsIdentifierBinding() as $name where {
-    $name <: r"^(?:acc|amt|arr|attr|attrs|attType|auth|btn|cb|cfg|cnt|conf|ctx|cur|curr|dest|df|dir|dirs|dist|doc|docs|dst|el|elem|elems|ev|evt|ext|exts|func|hdr|idx|len|lib|mod|msg|num|obj|pkg|qs|qty|req|res|ret|retval|sep|sig|src|stdDev|str|tbl|temp|tit|tmp|ts|util|utils|val|vars|ver|win|bx|cmd|dec|dur|hi|lo|mem|prs|wf|sk|er)$",
+    $name <: r"^(?:acc|amt|arr|attr|attrs|attType|auth|btn|cb|cc|cfg|cnt|conf|cr|ctx|cur|curr|dest|df|dir|dirs|dist|doc|docs|dst|el|elem|elems|ev|evt|ext|exts|func|hdr|idx|inp|len|lib|mod|msg|num|obj|out|pkg|qs|qty|req|res|ret|retval|sep|sig|src|stdDev|str|tbl|temp|tit|tmp|ts|util|utils|val|vars|ver|win|bx|cmd|dec|dur|hi|lo|mem|prs|wf|sk|er)$",
     register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="error")
   },
   // Advisory tier — generic names where the surrounding AST gives the agent
