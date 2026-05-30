@@ -100,15 +100,15 @@ const COMMAND_NAME_PATTERN = /<command-name>([^<]+)<\/command-name>/gu
  * lane.
  */
 function extractCommandsFromContent(content: unknown): string[] {
-  const out: string[] = []
+  const commandNames: string[] = []
   const collect = (text: string): void => {
     for (const match of text.matchAll(COMMAND_NAME_PATTERN)) {
-      out.push(match[1])
+      commandNames.push(match[1])
     }
   }
   if (typeof content === 'string') {
     collect(content)
-    return out
+    return commandNames
   }
   if (Array.isArray(content)) {
     for (const block of content) {
@@ -122,7 +122,7 @@ function extractCommandsFromContent(content: unknown): string[] {
       }
     }
   }
-  return out
+  return commandNames
 }
 
 /** Reports whether a message's content carries a failed tool_result, so the builder can surface an `error`-lane marker for that turn. */

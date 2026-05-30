@@ -94,7 +94,7 @@ interface SessionsSearch {
 
 export const Route = createFileRoute('/sessions/')({
   validateSearch: (search: Record<string, unknown>): SessionsSearch => {
-    const out: SessionsSearch = {
+    const normalizedSearch: SessionsSearch = {
       range: VALID_RANGES.includes(search.range as Range)
         ? (search.range as Range)
         : (getPersistedRange(VALID_RANGES) ?? DEFAULT_SESSION_RANGE),
@@ -104,27 +104,27 @@ export const Route = createFileRoute('/sessions/')({
       tag: typeof search.tag === 'string' ? search.tag : '',
     }
     if (VALID_STATUS.includes(search.status as StatusFilter)) {
-      out.status = search.status as StatusFilter
+      normalizedSearch.status = search.status as StatusFilter
     }
     if (typeof search.project === 'string' && search.project.length > 0) {
-      out.project = search.project
+      normalizedSearch.project = search.project
     }
     if (VALID_GROUP.includes(search.group as GroupMode)) {
-      out.group = search.group as GroupMode
+      normalizedSearch.group = search.group as GroupMode
     }
     if (VALID_SORT.includes(search.sort as SortMode)) {
-      out.sort = search.sort as SortMode
+      normalizedSearch.sort = search.sort as SortMode
     }
     if (
       typeof search.limit === 'number' &&
       (VALID_LIMITS as readonly number[]).includes(search.limit)
     ) {
-      out.limit = search.limit
+      normalizedSearch.limit = search.limit
     }
     if (typeof search.account === 'string' && search.account.length > 0) {
-      out.account = search.account
+      normalizedSearch.account = search.account
     }
-    return out
+    return normalizedSearch
   },
   component: SessionsListPage,
 })

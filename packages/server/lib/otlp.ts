@@ -128,7 +128,7 @@ export type InsertBatchResult = z.infer<typeof InsertBatchResultSchema>
 export function flattenAttributes(
   attributes: OtlpAttribute[],
 ): Record<string, unknown> {
-  const out: Record<string, unknown> = {}
+  const flattened: Record<string, unknown> = {}
   for (const attribute of attributes) {
     const value = attribute.value
     let intParsed: number | undefined
@@ -138,10 +138,10 @@ export function flattenAttributes(
           ? parseInt(value.intValue, 10)
           : value.intValue
     }
-    out[attribute.key] =
+    flattened[attribute.key] =
       value.stringValue ?? value.boolValue ?? intParsed ?? value.doubleValue
   }
-  return out
+  return flattened
 }
 
 /**

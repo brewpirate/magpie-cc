@@ -234,11 +234,11 @@ function SessionTimelineChartInner({
     const targetTicks = 8
     const rawStride = duration_ms / targetTicks
     const niceStride = niceRound(rawStride)
-    const out: { ms: number; label: string }[] = []
+    const tickMarks: { ms: number; label: string }[] = []
     for (let tickMs = 0; tickMs <= duration_ms; tickMs += niceStride) {
-      out.push({ ms: tickMs, label: fmtRel(tickMs) })
+      tickMarks.push({ ms: tickMs, label: fmtRel(tickMs) })
     }
-    return out
+    return tickMarks
   }, [duration_ms])
 
   const brushOverlay = brushedRange

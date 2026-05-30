@@ -67,7 +67,7 @@ function searchToQuery(search: TokensPageSearch): TokensQuery {
 export const Route = createFileRoute('/tokens')({
   component: TokensPage,
   validateSearch: (search: Record<string, unknown>): TokensPageSearch => {
-    const out: TokensPageSearch = {}
+    const normalizedSearch: TokensPageSearch = {}
     const range = search.range
     if (
       range === 'today' ||
@@ -75,26 +75,30 @@ export const Route = createFileRoute('/tokens')({
       range === '7d' ||
       range === '30d'
     ) {
-      out.range = range
+      normalizedSearch.range = range
     }
-    if (typeof search.from === 'string') out.from = search.from
-    if (typeof search.to === 'string') out.to = search.to
-    if (typeof search.cwd === 'string') out.cwd = search.cwd
+    if (typeof search.from === 'string') normalizedSearch.from = search.from
+    if (typeof search.to === 'string') normalizedSearch.to = search.to
+    if (typeof search.cwd === 'string') normalizedSearch.cwd = search.cwd
     if (typeof search.account === 'string' && search.account.length > 0) {
-      out.account = search.account
+      normalizedSearch.account = search.account
     }
     // No URL range and no custom window — pick up the user's last-selected
     // range from localStorage so other pages stay in sync.
-    if (out.range == null && out.from == null && out.to == null) {
+    if (
+      normalizedSearch.range == null &&
+      normalizedSearch.from == null &&
+      normalizedSearch.to == null
+    ) {
       const persisted = getPersistedRange([
         'today',
         '24h',
         '7d',
         '30d',
       ] as const)
-      if (persisted != null) out.range = persisted
+      if (persisted != null) normalizedSearch.range = persisted
     }
-    return out
+    return normalizedSearch
   },
 })
 
