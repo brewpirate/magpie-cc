@@ -376,7 +376,7 @@ export function GitStatsCard(
       id={id}
       title="Git activity"
       actions={actions}
-      defaultColSpan={1}
+      defaultColSpan={3}
       defaultRowSpan={2}
       {...gridProps}
     >

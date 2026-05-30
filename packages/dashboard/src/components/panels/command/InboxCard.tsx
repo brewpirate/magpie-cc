@@ -57,7 +57,7 @@ export function InboxCard(
       id={id}
       title="Inbox"
       actions={unreadActions}
-      defaultColSpan={1}
+      defaultColSpan={3}
       {...gridProps}
     >
       {isLoading && <SkeletonCard />}

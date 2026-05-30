@@ -113,9 +113,10 @@ describe('MagpieCardGrid', () => {
         </MagpieCard>
       </MagpieCardGrid>,
     )
-    // No throw; present card renders normally with its default span.
+    // No throw; present card renders normally with its default span
+    // (3-col quarter-width default on the 12-column grid — #338).
     const wrapper = container.querySelector('[data-magpie-card-id="present"]')
-    expect(wrapper?.className.includes('md:col-span-1')).toBe(true)
+    expect(wrapper?.className.includes('md:col-span-3')).toBe(true)
   })
 
   test('non-MagpieCard children are dropped (grid contract is card-only)', () => {

@@ -382,7 +382,7 @@ export function PromptDistributionChart(
       title="Prompt size distribution"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={4}
+      defaultColSpan={12}
       defaultRowSpan={2}
       {...gridProps}
     >

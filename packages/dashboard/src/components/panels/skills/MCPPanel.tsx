@@ -201,7 +201,7 @@ export function MCPPanel(
       id={id}
       title="MCP Servers"
       actions={rangeActions}
-      defaultColSpan={4}
+      defaultColSpan={12}
       {...gridProps}
     >
       {isLoading && <SkeletonCard />}

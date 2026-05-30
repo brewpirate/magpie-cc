@@ -134,7 +134,7 @@ export function ProjectToolErrorsCard(
       title="Tool Errors"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={2}
+      defaultColSpan={6}
       defaultRowSpan={4}
       {...gridProps}
     >

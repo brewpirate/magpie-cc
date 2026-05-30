@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useManifestState } from '../src/hooks/useManifestState'
 
-const STORAGE_KEY_PREFIX = 'cc:magpie-grid:'
+// Mirrors the production prefix in useManifestState.ts. Bumped to `-v2`
+// in #338 (the 12-column migration orphans the old 4-col manifests).
+const STORAGE_KEY_PREFIX = 'cc:magpie-grid-v2:'
 const TEST_SUFFIX = 'test-key'
 const fullKey = STORAGE_KEY_PREFIX + TEST_SUFFIX
 
@@ -121,7 +123,7 @@ describe('useManifestState', () => {
     expect(manifest).toEqual(defaultManifest)
   })
 
-  test('persists under the cc:magpie-grid: namespace prefix', () => {
+  test('persists under the cc:magpie-grid-v2: namespace prefix', () => {
     const { result } = renderHook(() =>
       useManifestState({
         storageKey: TEST_SUFFIX,

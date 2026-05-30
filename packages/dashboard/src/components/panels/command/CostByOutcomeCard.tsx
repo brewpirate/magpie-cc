@@ -319,7 +319,7 @@ export function CostByOutcomeCard(
       title="Cost by Outcome"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={2}
+      defaultColSpan={6}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="cost by outcome">

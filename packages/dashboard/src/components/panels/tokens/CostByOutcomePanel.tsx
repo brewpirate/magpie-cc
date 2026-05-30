@@ -185,7 +185,7 @@ export function CostByOutcomePanel(
       id={id}
       title="Cost by outcome"
       subtitle="How much spend went to sessions that errored, hit rate limits, or were truncated vs completed cleanly."
-      defaultColSpan={2}
+      defaultColSpan={6}
       {...gridProps}
     >
       {isCustomWindow ? (

@@ -267,7 +267,7 @@ export function SchedulesCard(
         id={id}
         title="Schedules"
         actions={newScheduleAction}
-        defaultColSpan={1}
+        defaultColSpan={3}
         {...gridProps}
       >
         {isLoading && <SkeletonCard />}

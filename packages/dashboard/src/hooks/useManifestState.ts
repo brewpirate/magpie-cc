@@ -7,8 +7,23 @@ import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid
  * with other consumers of `localStorage`. Pattern mirrors the
  * pre-existing `cc:session-card::*` namespace used elsewhere in the
  * dashboard for per-session card preferences.
+ *
+ * **`-v2` is the #338 12-column migration boundary.** The original
+ * `cc:magpie-grid:` manifests stored column spans on the old 4-column
+ * scale; on the widened 12-column grid those values would render every
+ * card at a quarter of its intended width. Bumping the prefix orphans
+ * the v1 manifests so every grid starts fresh from the rescaled
+ * defaults. This is deliberately a hard reset rather than a scale-on-
+ * read migration: scaling an old manifest would have to write the
+ * scaled spans back as *explicit* `colSpan`s, and an explicit `colSpan`
+ * is exactly the "locked" signal that tells {@link MagpieCardGrid}'s
+ * proportional row-stretch NOT to fill that row — so a migrated layout
+ * would be full of gaps the operator never chose. A clean reset leaves
+ * every card a stretch "hint", which is the intended fresh-12-col look.
+ * The only cost is re-applying any manual drag/hide tweaks once (these
+ * are localStorage-only; nothing server-side is lost).
  */
-const STORAGE_KEY_PREFIX = 'cc:magpie-grid:'
+const STORAGE_KEY_PREFIX = 'cc:magpie-grid-v2:'
 
 /**
  * Options for {@link useManifestState}. `storageKey` is the per-route

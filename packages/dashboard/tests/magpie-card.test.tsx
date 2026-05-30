@@ -91,14 +91,17 @@ describe('MagpieCard', () => {
     expect(wrapper?.className.includes('row-span-2')).toBe(true)
   })
 
-  test('defaults to 1×1 footprint when spans omitted', () => {
+  test('defaults to a quarter-width (3-col) × 1-row footprint when spans omitted', () => {
+    // #338: on the 12-column grid the implicit colSpan default is 3
+    // (a quarter), preserving the pre-12-col "implicit = quarter-width"
+    // behaviour. Row default stays 1.
     const { container } = render(
       <MagpieCard id="default" title="Title">
         <div>body</div>
       </MagpieCard>,
     )
     const wrapper = container.querySelector('[data-magpie-card-id]')
-    expect(wrapper?.className.includes('md:col-span-1')).toBe(true)
+    expect(wrapper?.className.includes('md:col-span-3')).toBe(true)
     expect(wrapper?.className.includes('row-span-1')).toBe(true)
   })
 

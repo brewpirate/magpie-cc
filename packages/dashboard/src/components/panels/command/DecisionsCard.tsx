@@ -141,7 +141,7 @@ export function DecisionsCard(
       id={id}
       title="Decisions"
       actions={pendingActions}
-      defaultColSpan={1}
+      defaultColSpan={3}
       {...gridProps}
     >
       {isLoading && <SkeletonCard />}

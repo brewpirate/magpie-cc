@@ -310,7 +310,7 @@ export function TasksCard(
     <MagpieCard
       id={id}
       title="Tasks"
-      defaultColSpan={1}
+      defaultColSpan={3}
       defaultRowSpan={2}
       {...gridProps}
     >

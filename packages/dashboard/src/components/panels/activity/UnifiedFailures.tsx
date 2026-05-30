@@ -83,7 +83,7 @@ export function UnifiedFailures(
     <MagpieCard
       id={id}
       title="Sessions with Errors"
-      defaultColSpan={4}
+      defaultColSpan={12}
       defaultRowSpan={3}
       {...gridProps}
     >

@@ -335,7 +335,7 @@ export function TokensByProject(
       title="By project"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={2}
+      defaultColSpan={6}
       defaultRowSpan={2}
       {...gridProps}
     >

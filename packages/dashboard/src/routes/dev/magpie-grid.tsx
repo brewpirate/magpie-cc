@@ -134,7 +134,7 @@ function PropSpansSection(): React.ReactElement {
           id="prop-2x1"
           title="2 × 1"
           subtitle="defaultColSpan=2"
-          defaultColSpan={2}
+          defaultColSpan={6}
         >
           <DemoBody label="2 × 1" />
         </MagpieCard>
@@ -150,7 +150,7 @@ function PropSpansSection(): React.ReactElement {
           id="prop-2x2"
           title="2 × 2"
           subtitle="both 2"
-          defaultColSpan={2}
+          defaultColSpan={6}
           defaultRowSpan={2}
         >
           <DemoBody label="2 × 2 (square)" />
@@ -159,7 +159,7 @@ function PropSpansSection(): React.ReactElement {
           id="prop-4x1"
           title="4 × 1"
           subtitle="full-row span"
-          defaultColSpan={4}
+          defaultColSpan={12}
         >
           <DemoBody label="4 × 1 (full row)" />
         </MagpieCard>
@@ -174,14 +174,15 @@ function PropSpansSection(): React.ReactElement {
  */
 function ManifestOverrideSection(): React.ReactElement {
   const [isManifestActive, setIsManifestActive] = useState(false)
-  // Override the prop spans completely — swap 4×1 → 2×2, 2×2 → 1×1,
-  // 1×2 → 4×1. Demonstrates the manifest fully replaces props per
-  // card when it has an entry.
+  // Override the prop spans completely — each entry's colSpan/rowSpan
+  // fully replaces the card's declared defaults. Column spans are on the
+  // 12-column scale (#338); an explicit colSpan here is a "locked" width
+  // that the grid's proportional row-stretch leaves untouched.
   const overrideManifest: readonly MagpieCardManifestEntry[] = [
-    { id: 'override-a', colSpan: 2, rowSpan: 2 },
-    { id: 'override-b', colSpan: 1, rowSpan: 1 },
-    { id: 'override-c', colSpan: 4, rowSpan: 1 },
-    { id: 'override-d', colSpan: 1, rowSpan: 2 },
+    { id: 'override-a', colSpan: 6, rowSpan: 2 },
+    { id: 'override-b', colSpan: 3, rowSpan: 1 },
+    { id: 'override-c', colSpan: 12, rowSpan: 1 },
+    { id: 'override-d', colSpan: 3, rowSpan: 2 },
   ]
   return (
     <section className="space-y-2">
@@ -209,7 +210,7 @@ function ManifestOverrideSection(): React.ReactElement {
           id="override-a"
           title="A"
           subtitle="prop: 4×1 · manifest: 2×2"
-          defaultColSpan={4}
+          defaultColSpan={12}
         >
           <DemoBody label="card A" />
         </MagpieCard>
@@ -217,7 +218,7 @@ function ManifestOverrideSection(): React.ReactElement {
           id="override-b"
           title="B"
           subtitle="prop: 2×2 · manifest: 1×1"
-          defaultColSpan={2}
+          defaultColSpan={6}
           defaultRowSpan={2}
         >
           <DemoBody label="card B" />
@@ -233,7 +234,7 @@ function ManifestOverrideSection(): React.ReactElement {
           id="override-d"
           title="D"
           subtitle="prop: 2×1 · manifest: 1×2"
-          defaultColSpan={2}
+          defaultColSpan={6}
         >
           <DemoBody label="card D" />
         </MagpieCard>

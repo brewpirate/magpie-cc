@@ -243,7 +243,7 @@ export function StruggleCard(
       id={id}
       title="Struggle"
       actions={actions}
-      defaultColSpan={1}
+      defaultColSpan={3}
       defaultRowSpan={2}
       {...gridProps}
     >

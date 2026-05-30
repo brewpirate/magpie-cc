@@ -337,7 +337,7 @@ export function ToolLatencyCard(
       id={id}
       title="Tool Latency"
       subtitle={subtitle}
-      defaultColSpan={3}
+      defaultColSpan={9}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="tool latency">

@@ -536,7 +536,7 @@ export function SessionVerticalTimeline(
     <MagpieCard
       id={id}
       title="Timeline"
-      defaultColSpan={4}
+      defaultColSpan={12}
       defaultRowSpan={4}
       {...gridProps}
     >

@@ -104,7 +104,7 @@ export function CompactionCliffPanel(
       id={id}
       title="Compaction cliff"
       subtitle="Sessions that hit context limits and compacted 2+ times — signal of runaway context growth."
-      defaultColSpan={2}
+      defaultColSpan={6}
       {...gridProps}
     >
       {isCustomWindow ? (

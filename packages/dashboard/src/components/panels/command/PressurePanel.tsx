@@ -374,7 +374,7 @@ export function PressurePanel(
     <MagpieCard
       id={id}
       title="System Pressure"
-      defaultColSpan={4}
+      defaultColSpan={12}
       defaultRowSpan={2}
       {...gridProps}
     >

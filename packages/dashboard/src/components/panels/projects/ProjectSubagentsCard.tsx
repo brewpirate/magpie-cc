@@ -125,7 +125,7 @@ export function ProjectSubagentsCard(
       title="Subagents"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={2}
+      defaultColSpan={6}
       defaultRowSpan={2}
       {...gridProps}
     >

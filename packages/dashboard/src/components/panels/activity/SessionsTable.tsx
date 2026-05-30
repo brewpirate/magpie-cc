@@ -75,7 +75,7 @@ export function SessionsTable(
       id={id}
       title="Sessions"
       actions={totalActions}
-      defaultColSpan={4}
+      defaultColSpan={12}
       defaultRowSpan={2}
       {...gridProps}
     >

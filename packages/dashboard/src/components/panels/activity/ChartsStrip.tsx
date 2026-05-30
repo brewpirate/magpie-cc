@@ -143,7 +143,7 @@ export function ChartsStrip(
       id={id}
       title="Session Outcomes"
       actions={actions}
-      defaultColSpan={4}
+      defaultColSpan={12}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="session outcomes">

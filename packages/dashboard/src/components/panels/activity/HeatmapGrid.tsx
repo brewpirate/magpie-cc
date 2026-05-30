@@ -91,7 +91,7 @@ export function HeatmapGrid(
     <MagpieCard
       id={id}
       title="Token Activity (Past Year)"
-      defaultColSpan={4}
+      defaultColSpan={12}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="token activity">

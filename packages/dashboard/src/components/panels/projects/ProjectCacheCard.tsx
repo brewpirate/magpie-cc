@@ -215,7 +215,7 @@ export function ProjectCacheCard(
       title="Cache Hit Rate"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={2}
+      defaultColSpan={6}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="cache hit rate">

@@ -91,7 +91,7 @@ export function ContextHealthCard(
     <MagpieCard
       id={id}
       title="Context Health"
-      defaultColSpan={2}
+      defaultColSpan={6}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="context health">

@@ -370,7 +370,7 @@ export function CacheLeveragePanel(
       title="Cache leverage"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={2}
+      defaultColSpan={6}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="cache leverage">

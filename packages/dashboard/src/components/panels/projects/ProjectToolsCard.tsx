@@ -126,7 +126,7 @@ export function ProjectToolsCard(
       title="Top Tools"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={2}
+      defaultColSpan={6}
       defaultRowSpan={3}
       {...gridProps}
     >
