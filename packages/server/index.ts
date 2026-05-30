@@ -20,12 +20,15 @@ import {
   bootstrapActiveSwitch,
 } from './lib/accounts/backfill'
 import { captureActiveAccountUsage } from './lib/accounts/usage'
+import { createAnthropicClient } from './lib/anthropic/client'
+import { createOpsConfig } from './lib/config/ops-config'
 import { createDispatcher } from './lib/dispatcher'
 import {
   reconcilePendingTasks,
   reconcileRunningOrphans,
 } from './lib/dispatcher-reconcile'
 import { readLogFilePath } from './lib/logging-config'
+import { scheduleManagedLoop } from './lib/managed-loop'
 import { runRetention } from './lib/retention'
 import { materializeSchedules } from './lib/scheduler'
 import { syncSessions } from './lib/sync_sessions'
@@ -76,6 +79,25 @@ serverLogger.info({ dbPath: config.dbPath }, 'opening database')
  * injected into every router and lib function (the dependency-injection seam).
  */
 const db = getDb()
+
+/**
+ * Operational-config store (issue #339) — refresh-interval buckets, server task
+ * cadences, and the Anthropic rate cap, resolved from `system_state` over env
+ * over core defaults and cached in memory. Constructed once here and injected
+ * into the background loops, the config route, and the Anthropic client so a
+ * saved change takes effect live without a restart.
+ */
+const opsConfig = createOpsConfig(db)
+
+/**
+ * Controlled Anthropic transport seam (issue #339). Every upstream Anthropic
+ * call (usage limits, NL schedule parsing) goes through this one client, which
+ * applies single-flight, a proactive per-credential rate cap (read live from
+ * opsConfig), and 429 backoff. Constructed once and injected like db/opsConfig.
+ */
+const anthropic = createAnthropicClient({
+  getConfig: () => opsConfig.read().anthropic,
+})
 
 // One-shot migration of the legacy claude-switch catalog into SQLite
 // (issue #306, Phase 1) — pulls both metadata (`accounts.json`) and per-slot
@@ -222,15 +244,15 @@ api.route('/firehose', firehoseRouter(db))
 
 // Phase 2 routes
 api.route('/tasks', tasksRouter(db, dispatcher))
-api.route('/schedules', schedulesRouter(db))
+api.route('/schedules', schedulesRouter(db, anthropic))
 api.route('/decisions', decisionsRouter(db, dispatcher))
 api.route('/inbox', inboxRouter(db, dispatcher))
 api.route('/diary', diaryRouter(db))
 api.route('/tags', tagsRouter(db))
 api.route('/cc-settings', ccSettingsRouter())
 api.route('/status', statusRouter())
-api.route('/accounts', accountsRouter(db))
-api.route('/config', configRouter(db))
+api.route('/accounts', accountsRouter(db, anthropic))
+api.route('/config', configRouter(db, opsConfig))
 
 // Dispatcher controls: trigger + emergency-stop (per-task and stop-all).
 api.route('/', dispatcherRouter(db, dispatcher))
@@ -277,111 +299,73 @@ app.notFound(async (context) => {
 })
 
 // ---- Background loops ----
-/**
- * Guard flag so overlapping sync ticks don't run concurrently — a slow sync
- * that outlasts the interval is skipped rather than stacked (see async-patterns
- * background-interval rule).
- */
-let syncRunning = false
-setInterval(async () => {
-  if (syncRunning) return
-  syncRunning = true
-  try {
+// All five loops run via scheduleManagedLoop: a self-rescheduling timer that
+// re-reads its interval from the injected opsConfig each cycle, so an operator
+// editing a cadence on the config page takes effect on the next tick with no
+// restart (issue #339). The helper carries the overlap guard + swallow-and-log
+// posture the loops previously hand-rolled (see async-patterns.md).
+
+scheduleManagedLoop({
+  name: 'sync',
+  getIntervalMs: () => opsConfig.read().serverTasks.sync,
+  tick: async () => {
     const syncResult = syncSessions(db)
     writeSystemStateValue(db, 'last_sync_result', JSON.stringify(syncResult))
     // Subagent sync runs after main sync so tool_calls is populated for the
     // parent_tool_use_id correlation.
     await syncSubagents(db)
     insertSyncHeartbeat.runInTransaction({ created_at: nowIso() })
-  } catch (error) {
-    serverLogger.warn({ error: errorMessage(error) }, 'sync loop error')
-  } finally {
-    syncRunning = false
-  }
-}, config.syncIntervalMs)
+  },
+})
 
-/**
- * Cadence for the account usage-snapshot capture loop (issue #306, Phase 3).
- * Five minutes is well inside the usage cache's TTL, so this adds at most one
- * Anthropic call per cache window — independent of dashboard polling.
- */
-const USAGE_CAPTURE_INTERVAL_MS = 5 * 60 * 1000
-/**
- * Guard for the usage-capture interval — skips a tick when the previous one
- * is still in flight (the Anthropic round-trip can outlast the 5-min cadence
- * under network pressure). Errors are swallowed, never crashing the loop.
- */
-let usageCaptureRunning = false
-setInterval(async () => {
-  if (usageCaptureRunning) return
-  usageCaptureRunning = true
-  try {
-    await captureActiveAccountUsage(db)
-  } catch (error) {
-    serverLogger.warn(
-      { error: errorMessage(error) },
-      'usage capture loop error',
-    )
-  } finally {
-    usageCaptureRunning = false
-  }
-}, USAGE_CAPTURE_INTERVAL_MS)
+// Account usage-snapshot capture (issue #306, Phase 3). The default cadence is
+// well inside the usage cache's TTL, so this adds at most one Anthropic call
+// per cache window — independent of dashboard polling.
+scheduleManagedLoop({
+  name: 'usage-capture',
+  getIntervalMs: () => opsConfig.read().serverTasks.usageCapture,
+  tick: async () => {
+    await captureActiveAccountUsage(db, anthropic)
+  },
+})
 
-// Schedule materializer — runs every 60s. Errors (incl. zqlite's
-// TransactionRollbackError signalling DB indeterminate state) are logged but
-// don't crash the loop.
-setInterval(() => {
-  try {
+// Schedule materializer — turns due schedules into tasks.
+scheduleManagedLoop({
+  name: 'schedule-materialize',
+  getIntervalMs: () => opsConfig.read().serverTasks.scheduleMaterialize,
+  tick: () => {
     materializeSchedules(db)
-  } catch (error) {
-    serverLogger.warn(
-      { error: errorMessage(error) },
-      'schedule materialization failed',
-    )
-  }
-}, 60_000)
+  },
+})
 
-/**
- * Interval (ms) between TOTP session-cleanup sweeps — every 5 minutes the
- * server purges expired terminal-auth sessions so they don't accumulate in
- * the DB.
- */
-const TOTP_SESSION_CLEANUP_INTERVAL = 5 * 60 * 1000
+// TOTP session-cleanup sweep — purges expired terminal-auth sessions so they
+// don't accumulate. Run once immediately at startup, then on the loop cadence.
 cleanExpiredTotpSessions(db)
-setInterval(() => {
-  try {
+scheduleManagedLoop({
+  name: 'totp-cleanup',
+  getIntervalMs: () => opsConfig.read().serverTasks.totpCleanup,
+  tick: () => {
     cleanExpiredTotpSessions(db)
-  } catch (error) {
-    serverLogger.warn(
-      { error: errorMessage(error) },
-      'totp session cleanup failed',
-    )
-  }
-}, TOTP_SESSION_CLEANUP_INTERVAL)
+  },
+})
 
-// Nightly retention check (every 4h, only deletes if CC_RETENTION_*_DAYS > 0)
-setInterval(
-  () => {
-    try {
-      const summary = runRetention(db)
-      if (summary.otelDeleted + summary.toolCallsDeleted > 0) {
-        serverLogger.info(
-          {
-            otelDeleted: summary.otelDeleted,
-            toolCallsDeleted: summary.toolCallsDeleted,
-          },
-          'retention deleted records',
-        )
-      }
-    } catch (error) {
-      serverLogger.warn(
-        { error: errorMessage(error) },
-        'retention check failed',
+// Retention check — only deletes if CC_RETENTION_*_DAYS > 0.
+scheduleManagedLoop({
+  name: 'retention',
+  getIntervalMs: () => opsConfig.read().serverTasks.retention,
+  tick: () => {
+    const summary = runRetention(db)
+    if (summary.otelDeleted + summary.toolCallsDeleted > 0) {
+      serverLogger.info(
+        {
+          otelDeleted: summary.otelDeleted,
+          toolCallsDeleted: summary.toolCallsDeleted,
+        },
+        'retention deleted records',
       )
     }
   },
-  4 * 60 * 60 * 1000,
-)
+})
 
 // Initial sync on startup
 try {

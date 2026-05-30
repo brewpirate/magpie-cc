@@ -328,6 +328,27 @@ export {
 // Schemas — logging
 export type { LoggingConfig, LoggingConfigBody } from './schemas/logging'
 export { LoggingConfigBodySchema, LoggingConfigSchema } from './schemas/logging'
+// Schemas — operational config (refresh intervals, task cadences, Anthropic rate cap)
+export type {
+  OpsConfig,
+  OpsConfigBody,
+  RefreshBucket,
+  ServerTaskKey,
+} from './schemas/ops-config'
+export {
+  ANTHROPIC_RATE_DEFAULT_PER_MIN,
+  ANTHROPIC_RATE_MAX_PER_MIN,
+  ANTHROPIC_RATE_MIN_PER_MIN,
+  ANTHROPIC_USAGE_CACHE_TTL_DEFAULT_MS,
+  INTERVAL_MAX_MS,
+  INTERVAL_MIN_MS,
+  OpsConfigBodySchema,
+  OpsConfigSchema,
+  REFRESH_BUCKET_DEFAULTS_MS,
+  REFRESH_BUCKETS,
+  SERVER_TASK_DEFAULTS_MS,
+  SERVER_TASK_KEYS,
+} from './schemas/ops-config'
 // Schemas — summary
 export type { Summary } from './schemas/summary'
 export { SummarySchema } from './schemas/summary'

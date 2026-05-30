@@ -10,6 +10,8 @@ import { createAccountCatalog } from "../lib/accounts/catalog";
 import { createAccountSwitchLog } from "../lib/accounts/switch-log";
 import { backfillAccountsFromJson, bootstrapActiveSwitch } from "../lib/accounts/backfill";
 import { captureActiveAccountUsage, captureUsageSnapshot } from "../lib/accounts/usage";
+import { type AnthropicClient, createAnthropicClient } from "../lib/anthropic/client";
+import { config } from "../config";
 import type { UsageLimits } from "@helios/core";
 import { nowIso, UsageLimitsSchema } from "@helios/core";
 import type { Database } from "bun:sqlite";
@@ -23,6 +25,12 @@ let credsPath: string;
 // Account metadata now lives in SQLite (issue #306). Seed + query must share
 // one db per test, so it's created in beforeEach and passed to accountsRouter.
 let db: Database;
+// Controlled Anthropic seam, rebuilt per test so its per-credential rate
+// bucket + 429 cooldown are isolated between tests but PERSIST across the
+// multiple get() calls within one test (the backoff assertion depends on the
+// cooldown surviving from the first call to the second). TTL is read live from
+// config so the CC_USAGE_CACHE_TTL_MS mutations in the usage tests still work.
+let anthropic: AnthropicClient;
 const origSwitchDir = process.env.CLAUDE_SWITCH_DIR;
 const origCredsPath = process.env.CLAUDE_CREDS_PATH;
 
@@ -73,6 +81,9 @@ beforeEach(() => {
   process.env.CLAUDE_SWITCH_DIR = switchDir;
   process.env.CLAUDE_CREDS_PATH = credsPath;
   db = newMemoryDb();
+  anthropic = createAnthropicClient({
+    getConfig: () => ({ rateLimitPerMin: 10, usageCacheTtlMs: config.usageCacheTtlMs }),
+  });
 });
 
 afterEach(() => {
@@ -84,7 +95,7 @@ afterEach(() => {
 });
 
 function makeApp() {
-  return accountsRouter(db);
+  return accountsRouter(db, anthropic);
 }
 
 async function get(path = "/") {
@@ -616,12 +627,12 @@ describe("GET /usage-limits", () => {
   test("captureActiveAccountUsage snapshots independently of the route, and no-ops without an active account", async () => {
     // No active pointer → skip.
     stubAnthropicUsage({ payload: anthropicUsageFixture });
-    expect(await captureActiveAccountUsage(db)).toBe(false);
+    expect(await captureActiveAccountUsage(db, anthropic)).toBe(false);
 
     // With an active account → fetch + snapshot.
     seedAccounts({ snap2: { identifier: "s", username: "s@example.com", description: "", lastUsed: null } });
     setActive("snap2");
-    expect(await captureActiveAccountUsage(db)).toBe(true);
+    expect(await captureActiveAccountUsage(db, anthropic)).toBe(true);
     expect(snapshotCount("snap2")).toBe(1);
   });
 });

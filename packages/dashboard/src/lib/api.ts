@@ -64,6 +64,7 @@ import {
   ClaudeStatusSchema,
   EditDecisionsResponseSchema,
   HookActivityResponseSchema,
+  OpsConfigSchema,
   PressureDataSchema,
   ProductivityResponseSchema,
   SessionSignalsResponseSchema,
@@ -99,6 +100,8 @@ import type {
   HookActivityResponse,
   ImportAccountBody,
   LoggingConfig,
+  OpsConfig,
+  OpsConfigBody,
   OtelEvent,
   OutcomeDay,
   PressureData,
@@ -768,6 +771,17 @@ export const api = {
     }),
   loggingConfig: (): Promise<LoggingConfig> =>
     apiFetch<LoggingConfig>('/api/config/logging'),
+  opsConfig: (): Promise<OpsConfig> =>
+    apiFetch<OpsConfig>('/api/config/ops', { schema: OpsConfigSchema }),
+  saveOpsConfig: (body: OpsConfigBody): Promise<OpsConfig> =>
+    apiFetch<OpsConfig>('/api/config/ops', {
+      schema: OpsConfigSchema,
+      init: {
+        method: 'PUT',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(body),
+      },
+    }),
   saveLoggingConfig: (
     config: Partial<LoggingConfig>,
   ): Promise<{ ok: boolean }> =>

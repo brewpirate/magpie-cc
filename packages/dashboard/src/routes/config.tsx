@@ -19,11 +19,23 @@ import {
   useDeleteAccount,
   useImportAccount,
   useLoggingConfig,
+  useOpsConfig,
   usePatchAccount,
   useSwitchAccount,
   useTerminalConfig,
 } from '@/hooks/useQueries'
 import { api } from '@/lib/api'
+import {
+  ANTHROPIC_RATE_DEFAULT_PER_MIN,
+  ANTHROPIC_USAGE_CACHE_TTL_DEFAULT_MS,
+  type OpsConfig,
+  REFRESH_BUCKET_DEFAULTS_MS,
+  REFRESH_BUCKETS,
+  type RefreshBucket,
+  SERVER_TASK_DEFAULTS_MS,
+  SERVER_TASK_KEYS,
+  type ServerTaskKey,
+} from '@/lib/schemas'
 import {
   terminalColorTheme,
   totpSessionExpires,
@@ -998,12 +1010,385 @@ function LoggingSettingsSection(): React.ReactElement {
   )
 }
 
+// ─── Operational config (issue #339) ───────────────────────────────────────
+
+/** Human labels for each refresh-interval bucket, shown beside its input. */
+const REFRESH_BUCKET_LABELS: Record<RefreshBucket, string> = {
+  realtime: 'Realtime — account version',
+  live: 'Live — sessions, tasks, terminal',
+  lists: 'Lists — attention, decisions, inbox',
+  dashboards: 'Dashboards — health, summary, accounts',
+  usage: 'Usage — limits, history',
+}
+
+/** One-line explanation of what each refresh bucket controls, shown under its input. */
+const REFRESH_BUCKET_DESCRIPTIONS: Record<RefreshBucket, string> = {
+  realtime:
+    'How often the active account is re-checked, so a switch made elsewhere is noticed quickly.',
+  live: 'Live session list, the Tasks page, and the terminal stats strip — the fastest-moving panels.',
+  lists: 'The attention, decisions, and inbox lists.',
+  dashboards: 'System health, the main-page summary, and the accounts panels.',
+  usage: 'The Anthropic usage-limits card and the usage-history chart.',
+}
+
+/** Human labels for each server background-task loop, shown beside its input. */
+const SERVER_TASK_LABELS: Record<ServerTaskKey, string> = {
+  sync: 'Session sync',
+  usageCapture: 'Usage capture',
+  scheduleMaterialize: 'Schedule materializer',
+  totpCleanup: 'TOTP session cleanup',
+  retention: 'Retention sweep',
+}
+
+/** One-line explanation of what each server task loop does, shown under its input. */
+const SERVER_TASK_DESCRIPTIONS: Record<ServerTaskKey, string> = {
+  sync: 'How often the server re-scans Claude session JSONL files into the database.',
+  usageCapture:
+    "How often the active account's Anthropic usage is snapshotted for the history chart.",
+  scheduleMaterialize: 'How often due schedules are turned into tasks.',
+  totpCleanup:
+    'How often expired terminal-auth sessions are purged from the database.',
+  retention:
+    'How often old OTEL events and tool calls are deleted (only acts when a retention window is set).',
+}
+
+/** Milliseconds per second — interval inputs are edited in seconds for legibility. */
+const MS_PER_SECOND = 1000
+
+/** Seconds per minute — for the human duration formatter below. */
+const SECONDS_PER_MINUTE = 60
+/** Minutes per hour — for the human duration formatter below. */
+const MINUTES_PER_HOUR = 60
+
+/**
+ * The factory-default operational config — the core defaults the server falls
+ * back to. Shown per-field ("Default …") and applied by the Revert button so
+ * the operator can return to a known-good baseline.
+ */
+const DEFAULT_OPS_CONFIG: OpsConfig = {
+  refreshBuckets: REFRESH_BUCKET_DEFAULTS_MS,
+  serverTasks: SERVER_TASK_DEFAULTS_MS,
+  anthropic: {
+    rateLimitPerMin: ANTHROPIC_RATE_DEFAULT_PER_MIN,
+    usageCacheTtlMs: ANTHROPIC_USAGE_CACHE_TTL_DEFAULT_MS,
+  },
+}
+
+/**
+ * Format a millisecond duration as a compact human label ("2s", "5m", "4h")
+ * for the per-field default hint, so a 14_400_000 ms default reads as "4h"
+ * rather than "14400 sec".
+ */
+function formatDurationLabel(milliseconds: number): string {
+  const seconds = milliseconds / MS_PER_SECOND
+  if (seconds < SECONDS_PER_MINUTE) return `${seconds}s`
+  const minutes = seconds / SECONDS_PER_MINUTE
+  if (minutes < MINUTES_PER_HOUR) return `${minutes}m`
+  const hours = minutes / MINUTES_PER_HOUR
+  return `${hours}h`
+}
+
+/**
+ * Editor for the operational config (#339): the dashboard refresh-interval
+ * buckets, the server task-loop cadences, and the Anthropic rate cap + usage
+ * cache TTL. Intervals are edited in seconds (converted to ms on save). One
+ * Save persists the whole config via `PUT /api/config/ops`; the resulting
+ * `['opsConfig']` invalidation makes the new cadences take effect live, both
+ * in the dashboard polling hooks and the server loops.
+ */
+function OpsConfigSection(): React.ReactElement {
+  const queryClient = useQueryClient()
+  const { data: opsConfig, isLoading } = useOpsConfig()
+
+  const [draft, setDraft] = useState<OpsConfig | undefined>(opsConfig)
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [savedOk, setSavedOk] = useState(false)
+
+  useEffect(() => {
+    if (opsConfig) setDraft(opsConfig)
+  }, [opsConfig])
+
+  function setRefreshBucketSeconds(
+    bucket: RefreshBucket,
+    seconds: number,
+  ): void {
+    setDraft((previous) =>
+      previous
+        ? {
+            ...previous,
+            refreshBuckets: {
+              ...previous.refreshBuckets,
+              [bucket]: seconds * MS_PER_SECOND,
+            },
+          }
+        : previous,
+    )
+  }
+
+  function setServerTaskSeconds(task: ServerTaskKey, seconds: number): void {
+    setDraft((previous) =>
+      previous
+        ? {
+            ...previous,
+            serverTasks: {
+              ...previous.serverTasks,
+              [task]: seconds * MS_PER_SECOND,
+            },
+          }
+        : previous,
+    )
+  }
+
+  function setRateLimitPerMin(perMin: number): void {
+    setDraft((previous) =>
+      previous
+        ? {
+            ...previous,
+            anthropic: { ...previous.anthropic, rateLimitPerMin: perMin },
+          }
+        : previous,
+    )
+  }
+
+  function setUsageCacheTtlSeconds(seconds: number): void {
+    setDraft((previous) =>
+      previous
+        ? {
+            ...previous,
+            anthropic: {
+              ...previous.anthropic,
+              usageCacheTtlMs: seconds * MS_PER_SECOND,
+            },
+          }
+        : previous,
+    )
+  }
+
+  async function saveSettings(): Promise<void> {
+    if (!draft) return
+    setIsSaving(true)
+    setSaveError(null)
+    setSavedOk(false)
+    try {
+      await api.saveOpsConfig({
+        refreshBuckets: draft.refreshBuckets,
+        serverTasks: draft.serverTasks,
+        anthropic: draft.anthropic,
+      })
+      await queryClient.invalidateQueries({ queryKey: ['opsConfig'] })
+      setSavedOk(true)
+      setTimeout(() => setSavedOk(false), 2000)
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'Save failed')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
+  // Reset the draft to the factory defaults. Does not persist — the operator
+  // reviews the reset values then clicks Save, matching the rest of this page.
+  function revertToDefaults(): void {
+    setDraft(DEFAULT_OPS_CONFIG)
+    setSavedOk(false)
+    setSaveError(null)
+  }
+
+  if (isLoading || !draft) {
+    return <p className="text-muted-foreground text-xs">Loading…</p>
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2">
+        <h3 className="text-foreground text-sm">Dashboard refresh intervals</h3>
+        <p className="text-muted-foreground text-xs">
+          How often each group of dashboard panels re-fetches. Lower is fresher
+          but busier. Takes effect immediately on save.
+        </p>
+        {REFRESH_BUCKETS.map((bucket) => (
+          <div key={bucket} className="space-y-1">
+            <label
+              htmlFor={`ops-refresh-${bucket}`}
+              className="flex items-center justify-between gap-3"
+            >
+              <span className="text-foreground text-xs">
+                {REFRESH_BUCKET_LABELS[bucket]}
+              </span>
+              <span className="flex items-center gap-2">
+                <Input
+                  id={`ops-refresh-${bucket}`}
+                  type="number"
+                  min={1}
+                  value={Math.round(
+                    draft.refreshBuckets[bucket] / MS_PER_SECOND,
+                  )}
+                  onChange={(
+                    event: React.ChangeEvent<HTMLInputElement>,
+                  ): void => {
+                    const seconds = Number(event.target.value)
+                    if (Number.isFinite(seconds)) {
+                      setRefreshBucketSeconds(bucket, seconds)
+                    }
+                  }}
+                  className="w-24 text-right font-mono"
+                />
+                <span className="text-muted-foreground text-xs">sec</span>
+              </span>
+            </label>
+            <p className="text-muted-foreground text-xs">
+              {REFRESH_BUCKET_DESCRIPTIONS[bucket]} Default{' '}
+              {formatDurationLabel(REFRESH_BUCKET_DEFAULTS_MS[bucket])}.
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-foreground text-sm">Background tasks</h3>
+        <p className="text-muted-foreground text-xs">
+          Cadence of the server's background loops. A saved change reschedules
+          the loop on its next tick — no restart.
+        </p>
+        {SERVER_TASK_KEYS.map((task) => (
+          <div key={task} className="space-y-1">
+            <label
+              htmlFor={`ops-task-${task}`}
+              className="flex items-center justify-between gap-3"
+            >
+              <span className="text-foreground text-xs">
+                {SERVER_TASK_LABELS[task]}
+              </span>
+              <span className="flex items-center gap-2">
+                <Input
+                  id={`ops-task-${task}`}
+                  type="number"
+                  min={1}
+                  value={Math.round(draft.serverTasks[task] / MS_PER_SECOND)}
+                  onChange={(
+                    event: React.ChangeEvent<HTMLInputElement>,
+                  ): void => {
+                    const seconds = Number(event.target.value)
+                    if (Number.isFinite(seconds)) {
+                      setServerTaskSeconds(task, seconds)
+                    }
+                  }}
+                  className="w-24 text-right font-mono"
+                />
+                <span className="text-muted-foreground text-xs">sec</span>
+              </span>
+            </label>
+            <p className="text-muted-foreground text-xs">
+              {SERVER_TASK_DESCRIPTIONS[task]} Default{' '}
+              {formatDurationLabel(SERVER_TASK_DEFAULTS_MS[task])}.
+            </p>
+          </div>
+        ))}
+      </div>
+
+      <div className="space-y-2">
+        <h3 className="text-foreground text-sm">Anthropic API</h3>
+        <p className="text-muted-foreground text-xs">
+          Controls on every upstream Anthropic call. The rate cap is a hard
+          per-credential ceiling; the cache TTL is how long usage numbers are
+          served before re-fetching.
+        </p>
+        <div className="space-y-1">
+          <label
+            htmlFor="ops-anthropic-rate"
+            className="flex items-center justify-between gap-3"
+          >
+            <span className="text-foreground text-xs">Rate cap</span>
+            <span className="flex items-center gap-2">
+              <Input
+                id="ops-anthropic-rate"
+                type="number"
+                min={1}
+                value={draft.anthropic.rateLimitPerMin}
+                onChange={(
+                  event: React.ChangeEvent<HTMLInputElement>,
+                ): void => {
+                  const perMin = Number(event.target.value)
+                  if (Number.isFinite(perMin)) setRateLimitPerMin(perMin)
+                }}
+                className="w-24 text-right font-mono"
+              />
+              <span className="text-muted-foreground text-xs">calls/min</span>
+            </span>
+          </label>
+          <p className="text-muted-foreground text-xs">
+            Hard ceiling on upstream Anthropic calls per credential — a safety
+            limit; normal use stays well under it. Default{' '}
+            {ANTHROPIC_RATE_DEFAULT_PER_MIN} calls/min.
+          </p>
+        </div>
+        <div className="space-y-1">
+          <label
+            htmlFor="ops-anthropic-ttl"
+            className="flex items-center justify-between gap-3"
+          >
+            <span className="text-foreground text-xs">Usage cache TTL</span>
+            <span className="flex items-center gap-2">
+              <Input
+                id="ops-anthropic-ttl"
+                type="number"
+                min={0}
+                value={Math.round(
+                  draft.anthropic.usageCacheTtlMs / MS_PER_SECOND,
+                )}
+                onChange={(
+                  event: React.ChangeEvent<HTMLInputElement>,
+                ): void => {
+                  const seconds = Number(event.target.value)
+                  if (Number.isFinite(seconds)) setUsageCacheTtlSeconds(seconds)
+                }}
+                className="w-24 text-right font-mono"
+              />
+              <span className="text-muted-foreground text-xs">sec</span>
+            </span>
+          </label>
+          <p className="text-muted-foreground text-xs">
+            How long usage numbers are served from cache before re-fetching from
+            Anthropic. Default{' '}
+            {formatDurationLabel(ANTHROPIC_USAGE_CACHE_TTL_DEFAULT_MS)}.
+          </p>
+        </div>
+      </div>
+
+      <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={saveSettings}
+          disabled={isSaving}
+          className="rounded-lg border border-primary/40 bg-primary/10 px-4 py-1.5 text-primary text-xs transition-colors hover:bg-primary/20 disabled:opacity-50"
+        >
+          {isSaving ? 'Saving…' : 'Save'}
+        </button>
+        <button
+          type="button"
+          onClick={revertToDefaults}
+          disabled={isSaving}
+          className="rounded-lg border border-border px-4 py-1.5 text-muted-foreground text-xs transition-colors hover:text-foreground disabled:opacity-50"
+        >
+          Revert to defaults
+        </button>
+        {savedOk && (
+          <span className="font-mono text-status-green text-xs">Saved</span>
+        )}
+        {saveError && (
+          <span className="font-mono text-status-red text-xs">{saveError}</span>
+        )}
+      </div>
+    </div>
+  )
+}
+
 // ─── Page ─────────────────────────────────────────────────────────────────────
 
 /**
  * Renders the `/config` screen: the system settings page, stacking the
- * collapsible Terminal, Logging, and Accounts sections. The top-level
- * configuration surface for the dashboard.
+ * collapsible Terminal, Logging, Operational, and Accounts sections. The
+ * top-level configuration surface for the dashboard.
  */
 function ConfigPage(): React.ReactElement {
   return (
@@ -1016,6 +1401,10 @@ function ConfigPage(): React.ReactElement {
 
       <CollapsibleSection id="config-logging" title="Logging">
         <LoggingSettingsSection />
+      </CollapsibleSection>
+
+      <CollapsibleSection id="config-ops" title="Refresh intervals & tasks">
+        <OpsConfigSection />
       </CollapsibleSection>
 
       <CollapsibleSection id="config-accounts" title="Accounts">

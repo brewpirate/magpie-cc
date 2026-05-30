@@ -16,6 +16,19 @@ mock.module('@tanstack/react-query', () => ({
   },
 }))
 
+// hookFor now resolves a refetchInterval BUCKET → ms via useRefreshIntervals
+// (issue #339). These tests call hooks directly (not inside a render), so stub
+// the context hook to return the default bucket→ms map without touching React.
+mock.module('../src/hooks/refresh-intervals-context', () => ({
+  useRefreshIntervals: () => ({
+    realtime: 2_000,
+    live: 5_000,
+    lists: 10_000,
+    dashboards: 30_000,
+    usage: 300_000,
+  }),
+}))
+
 const { hookFor } = await import('../src/hooks/use-query-factory')
 
 function reset(): void {
@@ -46,14 +59,15 @@ describe('hookFor', () => {
     expect(lastOpts?.staleTime).toBe(0)
   })
 
-  test('forwards refetchInterval', () => {
+  test('resolves a refetchInterval bucket to its configured ms', () => {
     reset()
     const useLiveSessions = hookFor({
       queryKey: 'liveSessions',
       queryFn: async () => ({ sessions: [] }),
-      refetchInterval: 5_000,
+      refetchInterval: 'live',
     })
     useLiveSessions()
+    // 'live' resolves to 5_000 ms from the (stubbed) refresh-interval map.
     expect(lastOpts?.refetchInterval).toBe(5_000)
   })
 
@@ -96,7 +110,7 @@ describe('hookFor', () => {
     const useHealth = hookFor({
       queryKey: 'health',
       queryFn: async () => ({ ok: true }),
-      refetchInterval: 30_000,
+      refetchInterval: 'dashboards',
     })
     useHealth()
     expect(lastOpts?.queryKey).toEqual(['health'])
