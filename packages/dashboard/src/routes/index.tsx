@@ -6,30 +6,14 @@ import {
   MagpieCardGrid,
   type MagpieCardManifestEntry,
 } from '@/components/magpie/MagpieCardGrid'
-import { CleanRunTile } from '@/components/cards/highlights/CleanRunTile'
-import { HighestTokensTile } from '@/components/cards/highlights/HighestTokensTile'
-import { LongestSessionTile } from '@/components/cards/highlights/LongestSessionTile'
-import { AccountSwitcherCard } from '@/components/cards/live/AccountSwitcherCard'
-import { ClaudeStatusCard } from '@/components/cards/live/ClaudeStatusCard'
-import { LiveSessionsCard } from '@/components/cards/live/LiveSessionsCard'
-import { UsageHistoryCard } from '@/components/cards/live/UsageHistoryCard'
-import { CacheEfficiencyCard } from '@/components/cards/metrics/CacheEfficiencyCard'
-import { EditAcceptanceCard } from '@/components/cards/metrics/EditAcceptanceCard'
-import { HookActivityCard } from '@/components/cards/metrics/HookActivityCard'
-import { ProductivityCard } from '@/components/cards/metrics/ProductivityCard'
-import { CostByOutcomeCard } from '@/components/cards/outcomes/CostByOutcomeCard'
-import { ProjectBreakdownCard } from '@/components/cards/outcomes/ProjectBreakdownCard'
-import { SessionOutcomesCard } from '@/components/cards/outcomes/SessionOutcomesCard'
-import { PressurePanel } from '@/components/cards/pressure/PressurePanel'
-import { TokensTimeline } from '@/components/cards/tokens/TokensTimeline'
-import { AgentFanoutCard } from '@/components/cards/tools/AgentFanoutCard'
-import { ToolLatencyCard } from '@/components/cards/tools/ToolLatencyCard'
+import { PageProvider } from '@/components/pages/PageContext'
 import { AttentionBar } from '@/components/panels/command/AttentionBar'
 import { KpiRow } from '@/components/panels/command/KpiRow'
 import { SystemHealthStrip } from '@/components/panels/command/SystemHealthStrip'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { useMainSectionsState } from '@/hooks/useMainSectionsState'
+import { CARD_REGISTRY } from '@/lib/card-registry'
 import {
   addSection,
   applyManifestToSection,
@@ -71,102 +55,28 @@ export const Route = createFileRoute('/')({
  * section references cards by id and renders `pool[id]` wherever that id
  * currently lives.
  *
- * Built per-render from `range` because the range-driven cards close over
- * the active window; the section *structure* is static
- * ({@link DEFAULT_MAIN_SECTIONS}), the elements are not.
- *
- * @param range - The active time window threaded into range-aware cards.
+ * Sourced from {@link CARD_REGISTRY} (#338 Slice 1): every entry is rendered
+ * with the uniform `(props: {id})` signature, with `id === cardKey`. Cards no
+ * longer take a `range` prop — range-aware cards read the active window from
+ * {@link PageProvider} context, so this no longer closes over `range` and is
+ * stable across range changes (the cards re-fetch themselves via context).
+ * This is the step that proves the registry against the real Main cards while
+ * leaving the rendered output byte-identical.
  */
-function buildMainCardPool(
-  range: StandardRange,
-): Record<string, React.ReactElement> {
+function buildMainCardPool(): Record<string, React.ReactElement> {
   // `key` matches `id` on every element: the section-cards array passed
   // as grid children is keyed by React on the id (stable + unique
   // page-wide), so a card keeps its identity when it later moves between
   // sections. The grid re-keys internally too, but the array in JSX
   // children position needs keys at creation to satisfy React.
-  return {
-    'account-switcher': (
-      <AccountSwitcherCard key="account-switcher" id="account-switcher" />
-    ),
-    'usage-history': (
-      <UsageHistoryCard key="usage-history" id="usage-history" />
-    ),
-    'claude-status': (
-      <ClaudeStatusCard key="claude-status" id="claude-status" />
-    ),
-    'live-sessions': (
-      <LiveSessionsCard key="live-sessions" id="live-sessions" />
-    ),
-    'longest-session': (
-      <LongestSessionTile
-        key="longest-session"
-        id="longest-session"
-        range="all"
-      />
-    ),
-    'highest-tokens': (
-      <HighestTokensTile key="highest-tokens" id="highest-tokens" range="all" />
-    ),
-    'clean-run': <CleanRunTile key="clean-run" id="clean-run" range="30d" />,
-    'tokens-timeline': (
-      <TokensTimeline
-        key="tokens-timeline"
-        id="tokens-timeline"
-        query={{ range }}
-      />
-    ),
-    'cache-efficiency': (
-      <CacheEfficiencyCard
-        key="cache-efficiency"
-        id="cache-efficiency"
-        range={range}
-      />
-    ),
-    'edit-acceptance': (
-      <EditAcceptanceCard
-        key="edit-acceptance"
-        id="edit-acceptance"
-        range={range}
-      />
-    ),
-    productivity: (
-      <ProductivityCard key="productivity" id="productivity" range={range} />
-    ),
-    'hook-activity': (
-      <HookActivityCard key="hook-activity" id="hook-activity" range={range} />
-    ),
-    'session-outcomes': (
-      <SessionOutcomesCard
-        key="session-outcomes"
-        id="session-outcomes"
-        range={range}
-      />
-    ),
-    'cost-by-outcome': (
-      <CostByOutcomeCard
-        key="cost-by-outcome"
-        id="cost-by-outcome"
-        range={range}
-      />
-    ),
-    'tool-latency': (
-      <ToolLatencyCard key="tool-latency" id="tool-latency" range={range} />
-    ),
-    'agent-fanout': (
-      <AgentFanoutCard key="agent-fanout" id="agent-fanout" range={range} />
-    ),
-    'project-breakdown': (
-      <ProjectBreakdownCard
-        key="project-breakdown"
-        id="project-breakdown"
-        range={range}
-      />
-    ),
-    'system-pressure': (
-      <PressurePanel key="system-pressure" id="system-pressure" range={range} />
-    ),
+  const pool: Record<string, React.ReactElement> = {}
+  for (const definition of Object.values(CARD_REGISTRY)) {
+    const CardComponentForEntry = definition.component
+    pool[definition.cardKey] = (
+      <CardComponentForEntry key={definition.cardKey} id={definition.cardKey} />
+    )
   }
+  return pool
 }
 
 /**
@@ -224,10 +134,11 @@ function CommandPage(): React.ReactElement {
   // seven per-section manifests this page used pre-#338-Phase-2.
   const [sections, setSections] = useMainSectionsState(DEFAULT_MAIN_SECTIONS)
 
-  // The card-element pool, rebuilt when the range changes. Sections
+  // The card-element pool, sourced from the card registry. Sections
   // reference cards by id; we render `cardPool[id]` wherever the id
-  // currently lives.
-  const cardPool = buildMainCardPool(range)
+  // currently lives. Cards read the active window from <PageProvider>
+  // (below), so the pool no longer depends on `range`.
+  const cardPool = buildMainCardPool()
 
   // Layout-edit mode: one page-level toggle that pins every card's chrome
   // visible and surfaces the section-authoring affordances — per-card
@@ -269,147 +180,153 @@ function CommandPage(): React.ReactElement {
   )
 
   return (
-    <div className="space-y-8">
-      <div className="space-y-4">
-        <SystemHealthStrip />
-        <AttentionBar />
-        <KpiRow />
-      </div>
+    // PageProvider publishes the active range into context so the
+    // registry-driven cards below read it via usePageContext() instead of
+    // a prop (#338 Slice 1). The page route stays the range authority
+    // (search param + WindowControlBar); this is a read-only bridge.
+    <PageProvider range={range}>
+      <div className="space-y-8">
+        <div className="space-y-4">
+          <SystemHealthStrip />
+          <AttentionBar />
+          <KpiRow />
+        </div>
 
-      <div className="sticky top-0 z-10 -mx-6 flex items-center justify-between gap-4 border-border border-y bg-background/85 px-6 py-2 backdrop-blur-md">
-        <WindowControlBar
-          value={{ range }}
-          onChange={onRangeChange}
-          showCwd={false}
-          showCustom={false}
-        />
-        {/* Layout-edit toggle. In edit mode every card pins its chrome and
+        <div className="sticky top-0 z-10 -mx-6 flex items-center justify-between gap-4 border-border border-y bg-background/85 px-6 py-2 backdrop-blur-md">
+          <WindowControlBar
+            value={{ range }}
+            onChange={onRangeChange}
+            showCwd={false}
+            showCustom={false}
+          />
+          {/* Layout-edit toggle. In edit mode every card pins its chrome and
             shows resize + the "Move to section" menu; section headers show
             reorder/rename/delete controls and an "Add section" button. */}
-        <button
-          type="button"
-          onClick={(): void => setIsEditMode((previous) => !previous)}
-          aria-pressed={isEditMode}
-          className="shrink-0 rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
-        >
-          {isEditMode ? 'Done' : 'Edit layout'}
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={(): void => setIsEditMode((previous) => !previous)}
+            aria-pressed={isEditMode}
+            className="shrink-0 rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
+          >
+            {isEditMode ? 'Done' : 'Edit layout'}
+          </button>
+        </div>
 
-      {visibleSections.map((section) => {
-        const isUnplaced = section.id === UNPLACED_SECTION_ID
-        // Index in the FULL list (not the filtered one) so reorder bounds
-        // are correct even when Unplaced is hidden.
-        const realIndex = sections.findIndex(
-          (candidate) => candidate.id === section.id,
-        )
-        const nextSection = sections[realIndex + 1]
-        // Cards may move out of any draggable section (incl. Unplaced) but
-        // not Live (its cards are explicitly placed). Targets exclude Live,
-        // Unplaced, and the card's own section.
-        const moveTargets = computeMoveTargets(sections, section.id)
-        const canMoveCardsOut = section.draggable && moveTargets.length > 0
-        return (
-          <section key={section.id}>
-            <SectionLabel
-              label={section.header}
-              hint={resolveSectionHint(section, range)}
-              isEditMode={isEditMode}
-              // The Unplaced holding section is system-managed: no rename,
-              // reorder, or delete. Every other section gets the controls.
-              onRename={
-                isUnplaced
-                  ? undefined
-                  : (header: string): void =>
-                      setSections(
-                        renameSection({
-                          sections,
-                          sectionId: section.id,
-                          header,
-                        }),
-                      )
-              }
-              onMoveUp={
-                isUnplaced
-                  ? undefined
-                  : (): void =>
-                      setSections(
-                        reorderSection({
-                          sections,
-                          sectionId: section.id,
-                          direction: 'up',
-                        }),
-                      )
-              }
-              onMoveDown={
-                isUnplaced
-                  ? undefined
-                  : (): void =>
-                      setSections(
-                        reorderSection({
-                          sections,
-                          sectionId: section.id,
-                          direction: 'down',
-                        }),
-                      )
-              }
-              canMoveUp={realIndex > 0}
-              canMoveDown={
-                realIndex < sections.length - 1 &&
-                nextSection?.id !== UNPLACED_SECTION_ID
-              }
-              onDelete={
-                isUnplaced
-                  ? undefined
-                  : (): void =>
-                      setSections(
-                        deleteSection({ sections, sectionId: section.id }),
-                      )
-              }
-            />
-            <MagpieCardGrid
-              manifest={deriveManifest(section)}
-              onManifestChange={(
-                nextManifest: readonly MagpieCardManifestEntry[],
-              ): void =>
-                setSections(
-                  applyManifestToSection(sections, section.id, nextManifest),
-                )
-              }
-              draggable={section.draggable}
-              isEditMode={isEditMode}
-              stretch={section.stretch}
-              moveTargets={canMoveCardsOut ? moveTargets : undefined}
-              onMoveCard={
-                canMoveCardsOut
-                  ? (cardId: string, targetId: string): void =>
-                      handleMoveCard({
-                        cardId,
-                        fromSectionId: section.id,
-                        toSectionId: targetId,
-                      })
-                  : undefined
-              }
-            >
-              {section.cards
-                .map((card) => cardPool[card.id])
-                .filter((cardElement) => cardElement !== undefined)}
-            </MagpieCardGrid>
-          </section>
-        )
-      })}
+        {visibleSections.map((section) => {
+          const isUnplaced = section.id === UNPLACED_SECTION_ID
+          // Index in the FULL list (not the filtered one) so reorder bounds
+          // are correct even when Unplaced is hidden.
+          const realIndex = sections.findIndex(
+            (candidate) => candidate.id === section.id,
+          )
+          const nextSection = sections[realIndex + 1]
+          // Cards may move out of any draggable section (incl. Unplaced) but
+          // not Live (its cards are explicitly placed). Targets exclude Live,
+          // Unplaced, and the card's own section.
+          const moveTargets = computeMoveTargets(sections, section.id)
+          const canMoveCardsOut = section.draggable && moveTargets.length > 0
+          return (
+            <section key={section.id}>
+              <SectionLabel
+                label={section.header}
+                hint={resolveSectionHint(section, range)}
+                isEditMode={isEditMode}
+                // The Unplaced holding section is system-managed: no rename,
+                // reorder, or delete. Every other section gets the controls.
+                onRename={
+                  isUnplaced
+                    ? undefined
+                    : (header: string): void =>
+                        setSections(
+                          renameSection({
+                            sections,
+                            sectionId: section.id,
+                            header,
+                          }),
+                        )
+                }
+                onMoveUp={
+                  isUnplaced
+                    ? undefined
+                    : (): void =>
+                        setSections(
+                          reorderSection({
+                            sections,
+                            sectionId: section.id,
+                            direction: 'up',
+                          }),
+                        )
+                }
+                onMoveDown={
+                  isUnplaced
+                    ? undefined
+                    : (): void =>
+                        setSections(
+                          reorderSection({
+                            sections,
+                            sectionId: section.id,
+                            direction: 'down',
+                          }),
+                        )
+                }
+                canMoveUp={realIndex > 0}
+                canMoveDown={
+                  realIndex < sections.length - 1 &&
+                  nextSection?.id !== UNPLACED_SECTION_ID
+                }
+                onDelete={
+                  isUnplaced
+                    ? undefined
+                    : (): void =>
+                        setSections(
+                          deleteSection({ sections, sectionId: section.id }),
+                        )
+                }
+              />
+              <MagpieCardGrid
+                manifest={deriveManifest(section)}
+                onManifestChange={(
+                  nextManifest: readonly MagpieCardManifestEntry[],
+                ): void =>
+                  setSections(
+                    applyManifestToSection(sections, section.id, nextManifest),
+                  )
+                }
+                draggable={section.draggable}
+                isEditMode={isEditMode}
+                stretch={section.stretch}
+                moveTargets={canMoveCardsOut ? moveTargets : undefined}
+                onMoveCard={
+                  canMoveCardsOut
+                    ? (cardId: string, targetId: string): void =>
+                        handleMoveCard({
+                          cardId,
+                          fromSectionId: section.id,
+                          toSectionId: targetId,
+                        })
+                    : undefined
+                }
+              >
+                {section.cards
+                  .map((card) => cardPool[card.id])
+                  .filter((cardElement) => cardElement !== undefined)}
+              </MagpieCardGrid>
+            </section>
+          )
+        })}
 
-      {/* Section authoring: add a new empty section (edit mode only). The
+        {/* Section authoring: add a new empty section (edit mode only). The
           user populates it via other cards' "Move to section" menus. */}
-      {isEditMode && (
-        <button
-          type="button"
-          onClick={(): void => setSections(addSection(sections))}
-          className="rounded border border-border border-dashed px-3 py-2 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
-        >
-          + Add section
-        </button>
-      )}
-    </div>
+        {isEditMode && (
+          <button
+            type="button"
+            onClick={(): void => setSections(addSection(sections))}
+            className="rounded border border-border border-dashed px-3 py-2 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
+          >
+            + Add section
+          </button>
+        )}
+      </div>
+    </PageProvider>
   )
 }

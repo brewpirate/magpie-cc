@@ -1,3 +1,4 @@
+import type { ToolLatencyResponse } from '@helios/core'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'
@@ -6,16 +7,13 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useToolLatency } from '@/hooks/useQueries'
 import { fmtDuration, shortenToolName } from '@/lib/format'
-import type { ToolLatencyResponse } from '@helios/core'
-import type { StandardRange, ToolLatency } from '@/lib/schemas'
+import type { ToolLatency } from '@/lib/schemas'
 import { errorRateTone, latencyTone } from '@/lib/tone'
-
-/** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
-type Range = StandardRange
 
 /**
  * The set of latency-row fields a user can sort the table by;
@@ -311,9 +309,12 @@ function ToolLatencyBody({
  * owns lifecycle. The summary stat row + table render in the body.
  */
 export function ToolLatencyCard(
-  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window from page context (uniform card-library signature,
+  // #338 Slice 1) — the card always renders inside a <PageProvider>.
+  const { range } = usePageContext()
   const query = useToolLatency({ range })
   const { data } = query
 

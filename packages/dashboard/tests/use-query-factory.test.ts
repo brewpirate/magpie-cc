@@ -9,11 +9,30 @@ interface CapturedOpts {
 
 let lastOpts: CapturedOpts | null = null
 
+// NOTE: mock.module is GLOBAL across the whole `bun test` run, so this mock
+// must export EVERY value `@tanstack/react-query` symbol that any
+// transitively-imported module reads — not just the ones this file uses.
+// `useQueries.ts` imports useMutation + useQueryClient alongside useQuery, so
+// a test that transitively loads it (e.g. card-registry.test.ts → the card
+// components → useQueries) would otherwise fail to resolve those named
+// exports. hookFor itself only uses useQuery; the other two are inert stubs.
 mock.module('@tanstack/react-query', () => ({
   useQuery: (opts: CapturedOpts) => {
     lastOpts = opts
     return { data: undefined, isLoading: true, isError: false, error: null }
   },
+  useMutation: () => ({
+    mutate: () => {},
+    mutateAsync: async () => undefined,
+    isPending: false,
+    isError: false,
+    error: null,
+  }),
+  useQueryClient: () => ({
+    invalidateQueries: () => {},
+    setQueryData: () => {},
+    getQueryData: () => undefined,
+  }),
 }))
 
 // hookFor now resolves a refetchInterval BUCKET → ms via useRefreshIntervals
