@@ -490,7 +490,7 @@ export function Timeline({
     }, BRUSH_DEBOUNCE_MS)
   }
 
-  // Map brushRange (event-idx space) back to bucket-idx for Brush start/end props
+  // Map brushRange (event-index space) back to bucket-index for Brush start/end props
   let brushStartIdx = 0
   let brushEndIdx = rows.length - 1
   if (brushRange) {
