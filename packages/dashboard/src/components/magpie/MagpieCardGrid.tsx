@@ -91,9 +91,10 @@ export interface MagpieCardManifestEntry {
  * Props for {@link MagpieCardGrid}. The grid scans its children for
  * elements with a string `props.id` — that includes direct
  * `<MagpieCard>` usage AND wrapper components whose render returns a
- * MagpieCard (e.g. `<CacheEfficiencyCard id="cache-efficiency"
- * range="7d" />`). Identification by `props.id` (not `child.type ===
- * MagpieCard`) is what lets wrapper components live in a grid;
+ * MagpieCard (e.g.
+ * `<CacheEfficiencyCard id="cache-efficiency" range="7d" />`).
+ * Identification by `props.id` (not `child.type === MagpieCard`) is what
+ * lets wrapper components live in a grid;
  * wrappers must accept `id` as a required prop AND forward the
  * `MagpieCardGridForwardedProps` bag onto their internal MagpieCard.
  *

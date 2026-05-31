@@ -1,6 +1,6 @@
-import * as React from 'react'
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
+import * as React from 'react'
 import { cn } from './utils'
 
 /**
@@ -48,7 +48,7 @@ export interface ButtonProps
 /**
  * shadcn-style `Button` primitive with the project's variant set
  * (primary / secondary / ghost / danger) and size set (sm / md).
- * Defaults to secondary @ md. Use `asChild` to wrap a non-button
+ * Defaults to secondary at md. Use `asChild` to wrap a non-button
  * trigger (typically a routing Link) without losing button styling.
  */
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(

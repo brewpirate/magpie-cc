@@ -250,10 +250,11 @@ const SELECT_COLUMNS = `s.session_id, s.source, s.cwd, s.git_branch, s.model,
  *
  * Duration is computed from `started_at` / `ended_at` rather than the
  * `duration_ms` column — the latter exists in the schema but is never
- * populated by sync. After issue #154, live sessions have `ended_at IS
- * NULL` indefinitely; falling back to `last_event_ts` (then `CURRENT_TIMESTAMP`
- * for the placeholder-row case) keeps still-running sessions sortable on
- * their actual elapsed time instead of pinning them to 0.
+ * populated by sync. After issue #154, live sessions have
+ * `ended_at IS NULL` indefinitely; falling back to `last_event_ts` (then
+ * `CURRENT_TIMESTAMP` for the placeholder-row case) keeps still-running
+ * sessions sortable on their actual elapsed time instead of pinning them
+ * to 0.
  */
 const SORT_CLAUSES: Record<SessionSort, string> = {
   recent: 'ORDER BY s.started_at DESC',
