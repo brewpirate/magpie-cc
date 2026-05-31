@@ -236,6 +236,50 @@ describe('MagpieCardGrid', () => {
     ])
   })
 
+  test('move menu emits onMoveCard(cardId, targetId) when a target is picked', () => {
+    const onMoveCard = mock((_cardId: string, _targetId: string) => {})
+    render(
+      <MagpieCardGrid
+        manifest={[{ id: 'card', colSpan: 3 }]}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+        moveTargets={[
+          { id: 'beta', label: 'Beta' },
+          { id: 'gamma', label: 'Gamma' },
+        ]}
+        onMoveCard={onMoveCard}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    // Open the move menu, then choose the "Gamma" destination.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Move card to another section' }),
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Gamma' }))
+    expect(onMoveCard).toHaveBeenCalledTimes(1)
+    expect(onMoveCard.mock.calls[0]).toEqual(['card', 'gamma'])
+  })
+
+  test('move control is absent without moveTargets (the 8 other routes are unaffected)', () => {
+    render(
+      <MagpieCardGrid
+        manifest={[{ id: 'card', colSpan: 3 }]}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Move card to another section' }),
+    ).toBeNull()
+  })
+
   test('resize "-" is disabled at the minColSpan floor', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 3, minColSpan: 3 },
