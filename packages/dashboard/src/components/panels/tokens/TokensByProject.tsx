@@ -7,7 +7,7 @@ import {
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useTokensByProject } from '@/hooks/useQueries'
 import type {
   TokensByProjectResponse,
@@ -221,7 +221,7 @@ function TokensByProjectBody({
                 onClick={() => !isOther && onSelectCwd(project.cwd)}
                 disabled={isOther}
                 title={isOther ? undefined : project.cwd}
-                className={cn(
+                className={mergeClassNames(
                   'group block w-full rounded-md px-2 py-1.5 text-left transition-colors',
                   isOther
                     ? 'cursor-default opacity-60'

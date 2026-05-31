@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import { GitBranch } from 'lucide-react'
 import type React from 'react'
 import { Badge } from '@/components/ui/Badge'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import {
   fmtCost,
   fmtSpan,
@@ -222,7 +222,7 @@ export function SessionListCard({
     <Link
       to="/sessions/$id"
       params={{ id: session.session_id }}
-      className={cn(
+      className={mergeClassNames(
         'group block rounded-lg border border-border border-l-2 bg-card/40 px-4 py-3 transition-colors hover:border-border/80 hover:bg-card/70',
         accent,
       )}
@@ -256,7 +256,7 @@ export function SessionListCard({
 
       <div className="mt-1.5 flex min-w-0 items-baseline gap-2">
         <span
-          className={cn(
+          className={mergeClassNames(
             'shrink-0 font-mono text-xs',
             status === 'active' ? 'text-status-green' : 'text-primary',
           )}
@@ -283,7 +283,7 @@ export function SessionListCard({
                   event.stopPropagation()
                   onToggleTag(tag.slug)
                 }}
-                className={cn(
+                className={mergeClassNames(
                   'inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[11px] transition-colors',
                   isActiveFilter
                     ? 'bg-primary/15 text-primary'
@@ -304,7 +304,7 @@ export function SessionListCard({
 
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-muted-foreground text-xs">
         <span
-          className={cn(
+          className={mergeClassNames(
             status === 'active' && 'text-status-green',
             status === 'errored' && 'text-status-red',
           )}

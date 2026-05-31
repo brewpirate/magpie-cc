@@ -18,7 +18,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Eye } from 'lucide-react'
 import type React from 'react'
 import { Children, cloneElement, isValidElement, useState } from 'react'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import type {
   MagpieCardColSpan,
   MagpieCardDragHandleProps,
@@ -564,7 +564,7 @@ export function MagpieCardGrid({
   // span/collapsed overrides directly.
   const gridBody: React.ReactNode = (
     <div
-      className={cn(
+      className={mergeClassNames(
         // Row tracks size by content (`grid-auto-rows: auto` is the
         // implicit default) so a fully-collapsed row shrinks to the
         // height of its headers instead of holding the 240px

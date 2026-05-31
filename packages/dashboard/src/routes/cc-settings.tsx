@@ -44,7 +44,7 @@ import {
 import { Skeleton } from '@/components/ui/Skeleton'
 import { Textarea } from '@/components/ui/Textarea'
 import { Tooltip } from '@/components/ui/Tooltip'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useCcSettings } from '@/hooks/useQueries'
 import {
   api,
@@ -119,13 +119,13 @@ function ToggleField({
         role="switch"
         aria-checked={checked}
         onClick={(): void => onChange(!checked)}
-        className={cn(
+        className={mergeClassNames(
           'relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
           checked ? 'bg-primary' : 'bg-muted',
         )}
       >
         <span
-          className={cn(
+          className={mergeClassNames(
             'pointer-events-none inline-block h-4 w-4 rounded-full bg-white shadow ring-0 transition-transform duration-200',
             checked ? 'translate-x-4' : 'translate-x-0',
           )}
@@ -1019,7 +1019,7 @@ function SectionCard({
 }): React.ReactElement {
   const showButton = dirty || saving || saved
   return (
-    <Card id={id} className={cn('border-l-2', accentClass)}>
+    <Card id={id} className={mergeClassNames('border-l-2', accentClass)}>
       <CardHeader>
         <div className="flex items-center gap-2.5">
           <Icon size={15} className="shrink-0 text-muted-foreground" />
@@ -1040,7 +1040,7 @@ function SectionCard({
             size="sm"
             onClick={onSave}
             disabled={saving || saved}
-            className={cn(
+            className={mergeClassNames(
               'ml-auto transition-colors',
               saved && 'bg-status-green hover:bg-status-green',
             )}

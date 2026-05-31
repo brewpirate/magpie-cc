@@ -7,7 +7,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/Card'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 
 /**
  * Bag of `@dnd-kit/sortable` props the grid threads into the card so the
@@ -415,7 +415,7 @@ export function MagpieCard({
       data-magpie-card-id={id}
       ref={setNodeRef}
       style={wrapperStyle}
-      className={cn(
+      className={mergeClassNames(
         // The wrapper takes the default `align-self: stretch` — it
         // fills the grid cell's full row height. This is what gives
         // a row of expanded cards their equal-height alignment.
@@ -454,7 +454,7 @@ export function MagpieCard({
       )}
     >
       <Card
-        className={cn(
+        className={mergeClassNames(
           'group relative flex flex-col p-4',
           collapsed ? '' : 'h-full overflow-hidden',
         )}

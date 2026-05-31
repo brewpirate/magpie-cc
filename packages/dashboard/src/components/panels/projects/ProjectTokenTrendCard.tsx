@@ -15,7 +15,7 @@ import {
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useProjectTokenTrend } from '@/hooks/useQueries'
 import { fmtTokens, formatShortDate } from '@/lib/format'
 import type { ProjectTokenTrendResponse } from '@/lib/schemas'
@@ -82,7 +82,7 @@ function AvgTokensActions({
   return (
     <div className="text-right">
       <p
-        className={cn(
+        className={mergeClassNames(
           'font-bold font-mono text-3xl tabular-nums leading-none',
           effectiveTokensTone(avgTokens),
         )}

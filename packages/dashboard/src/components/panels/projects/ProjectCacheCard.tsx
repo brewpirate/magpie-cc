@@ -13,7 +13,7 @@ import {
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useProjectCache } from '@/hooks/useQueries'
 import { fmtBigInt, formatShortDate } from '@/lib/format'
 import type { ProjectCacheResponse } from '@/lib/schemas'
@@ -71,7 +71,7 @@ function HitRateActions({ overall }: { overall: number }): React.ReactElement {
   return (
     <div className="text-right">
       <p
-        className={cn(
+        className={mergeClassNames(
           'font-bold font-mono text-3xl tabular-nums leading-none',
           ratioTone(overall),
         )}

@@ -7,7 +7,7 @@
  * another. Each function documents its threshold ladder; if a panel needs a
  * genuinely different ladder, add a named function here rather than inlining.
  *
- * All functions return a `text-*` class string for use with `cn()`.
+ * All functions return a `text-*` class string for use with `mergeClassNames()`.
  */
 
 /**

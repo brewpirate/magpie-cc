@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/Select'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useLiveSessions, useTriageSessions } from '@/hooks/useQueries'
 import { fmtSpan, relTime, shortCwd } from '@/lib/format'
 import type { RangePreset, TriageSession } from '@/lib/schemas'
@@ -503,7 +503,7 @@ function SegmentedRange({
           key={option}
           type="button"
           onClick={(): void => onChange(option)}
-          className={cn(
+          className={mergeClassNames(
             'rounded px-3 py-1 transition-colors',
             value === option
               ? 'bg-card text-foreground shadow-sm'
@@ -636,7 +636,7 @@ function StatItem({
   return (
     <span className="flex items-center gap-1.5">
       <span
-        className={cn(
+        className={mergeClassNames(
           'inline-block size-1.5 rounded-full',
           TONE_SEVERITY[tone],
         )}
@@ -692,7 +692,7 @@ function FilterBar({
               key={kind}
               type="button"
               onClick={(): void => onToggleSignal(kind)}
-              className={cn(
+              className={mergeClassNames(
                 'rounded-full border px-2.5 py-0.5 font-mono text-[10px] transition-colors',
                 active
                   ? SIGNAL_CHIP_ACTIVE[color]
@@ -728,7 +728,7 @@ function SortableTh({
       <button
         type="button"
         onClick={onClick}
-        className={cn(
+        className={mergeClassNames(
           'inline-flex items-center gap-1 transition-colors',
           active ? 'text-foreground' : 'hover:text-foreground',
         )}
@@ -773,16 +773,27 @@ function TriageRow({
     <tr className="relative border-border/50 border-t transition-colors hover:bg-muted/20">
       <td className="relative py-2 pr-3 pl-4">
         <span
-          className={cn('absolute inset-y-0 left-0 w-0.5', TONE_SEVERITY[tone])}
+          className={mergeClassNames(
+            'absolute inset-y-0 left-0 w-0.5',
+            TONE_SEVERITY[tone],
+          )}
         />
         <div className="flex flex-col gap-1">
-          <span className={cn('font-semibold tabular-nums', TONE_TEXT[tone])}>
+          <span
+            className={mergeClassNames(
+              'font-semibold tabular-nums',
+              TONE_TEXT[tone],
+            )}
+          >
             {session.score_per_hour.toFixed(1)}
             <span className="ml-0.5 font-normal text-[10px]">/h</span>
           </span>
           <span className="block h-0.5 w-16 overflow-hidden rounded-full bg-border">
             <span
-              className={cn('block h-full rounded-full', TONE_BAR[tone])}
+              className={mergeClassNames(
+                'block h-full rounded-full',
+                TONE_BAR[tone],
+              )}
               style={{ width: `${barWidth}%` }}
             />
           </span>

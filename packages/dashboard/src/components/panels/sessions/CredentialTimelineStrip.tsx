@@ -1,7 +1,7 @@
 import type { AccountTimelineEntry } from '@helios/core'
 import type React from 'react'
 import { useMemo } from 'react'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useAccounts, useAccountTimeline } from '@/hooks/useQueries'
 
 /**
@@ -179,7 +179,7 @@ export function CredentialTimelineStrip({
           return (
             <div
               key={segment.fromIso}
-              className={cn('h-full', color)}
+              className={mergeClassNames('h-full', color)}
               style={{ width: `${widthPct}%` }}
               title={`${labelFor(segment.accountId)} · ${segment.fromIso} → ${segment.toIso}`}
             />
@@ -192,7 +192,12 @@ export function CredentialTimelineStrip({
             key={String(accountId)}
             className="inline-flex items-center gap-1.5"
           >
-            <span className={cn('inline-block size-2 rounded-sm', color)} />
+            <span
+              className={mergeClassNames(
+                'inline-block size-2 rounded-sm',
+                color,
+              )}
+            />
             <span>{labelFor(accountId)}</span>
           </span>
         ))}

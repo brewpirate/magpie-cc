@@ -6,7 +6,7 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useEditDecisions, useEditMisses } from '@/hooks/useQueries'
 import type {
   EditDecisionsByToolRow,
@@ -120,7 +120,7 @@ function AcceptRateActions({
   return (
     <div className="text-right">
       <p
-        className={cn(
+        className={mergeClassNames(
           'font-bold font-mono text-3xl tabular-nums leading-none',
           acceptRateTone(acceptRate),
         )}
@@ -260,7 +260,7 @@ function EditAcceptanceBody({
                 Edit failures
               </span>
               <span
-                className={cn(
+                className={mergeClassNames(
                   'tabular-nums',
                   errorRateTone(failureRate ?? 0, 'text-status-green'),
                 )}

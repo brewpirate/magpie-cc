@@ -5,7 +5,7 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useProjectToolErrors } from '@/hooks/useQueries'
 import { shortenToolName } from '@/lib/format'
 import type {
@@ -30,7 +30,7 @@ function ErrorTotalsActions({
   return (
     <div className="text-right">
       <p
-        className={cn(
+        className={mergeClassNames(
           'font-bold font-mono text-3xl tabular-nums leading-none',
           errorRateTone(overallRate, 'text-status-green'),
         )}
@@ -72,7 +72,7 @@ function ProjectToolErrorsBody({
             <span className="shrink-0 tabular-nums">
               <span className="text-foreground">{tool.error_count}</span>
               <span
-                className={cn(
+                className={mergeClassNames(
                   'ml-2',
                   errorRateTone(tool.error_rate, 'text-muted-foreground'),
                 )}

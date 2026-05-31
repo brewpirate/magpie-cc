@@ -1,7 +1,7 @@
 import type * as React from 'react'
 import * as SheetPrimitive from '@radix-ui/react-dialog'
 import { X } from 'lucide-react'
-import { cn } from './utils'
+import { mergeClassNames } from './utils'
 
 /**
  * Props for {@link Sheet}. `onClose` fires on overlay click / Escape / the close
@@ -41,7 +41,7 @@ export function Sheet({
         <SheetPrimitive.Content
           aria-describedby={undefined}
           style={{ width }}
-          className={cn(
+          className={mergeClassNames(
             'fixed inset-y-0 right-0 z-50 flex h-full flex-col border-border border-l bg-card',
             'transition ease-in-out',
             'data-[state=closed]:animate-out data-[state=open]:animate-in',

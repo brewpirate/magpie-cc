@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useEffect, useMemo, useState } from 'react'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useTerminalSessionStats } from '@/hooks/useQueries'
 import { fmtCost, fmtSpan, fmtTokens, shortId } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
@@ -121,7 +121,7 @@ function StatsRow(props: {
   children: React.ReactNode
 }): React.ReactElement {
   const { isActive, onClick, children } = props
-  const className = cn(
+  const className = mergeClassNames(
     'flex w-full flex-wrap items-center gap-4 border-[#2a2a3d] border-t bg-[#0a0a0f] px-4 py-2 text-left font-mono text-xs',
     isActive
       ? 'border-l-2 border-l-[#4d7cff] text-[#e8e8f0]'

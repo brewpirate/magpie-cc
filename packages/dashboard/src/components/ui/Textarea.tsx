@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { cn } from './utils'
+import { mergeClassNames } from './utils'
 
 /** shadcn `Textarea` primitive — vertically-resizable textarea matching {@link Input}'s style tokens. */
 export const Textarea = React.forwardRef<
@@ -8,7 +8,7 @@ export const Textarea = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <textarea
     ref={ref}
-    className={cn(
+    className={mergeClassNames(
       'flex min-h-20 w-full rounded-lg border border-border bg-background px-3 py-2 text-foreground text-sm shadow-none transition-colors',
       'placeholder:text-muted-foreground',
       'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50',

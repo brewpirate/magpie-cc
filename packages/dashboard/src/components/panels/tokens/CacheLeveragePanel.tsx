@@ -17,7 +17,7 @@ import {
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useTokensCacheLeverage } from '@/hooks/useQueries'
 import type { TokensCacheLeverageResponse, TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
@@ -90,7 +90,7 @@ function CustomTooltip({
         <div className="flex items-center gap-2">
           <span className="size-1.5 rounded-sm bg-status-green" />
           <span className="text-muted-foreground">Hit rate</span>
-          <span className={cn('ml-auto', hitRateTone(point.rate))}>
+          <span className={mergeClassNames('ml-auto', hitRateTone(point.rate))}>
             {point.rate.toFixed(2)}%
           </span>
         </div>
@@ -163,7 +163,7 @@ function HitRateActions({
   return (
     <div className="text-right">
       <p
-        className={cn(
+        className={mergeClassNames(
           'font-bold font-mono text-3xl tabular-nums leading-none',
           hitRateTone(avgHitRate),
         )}
