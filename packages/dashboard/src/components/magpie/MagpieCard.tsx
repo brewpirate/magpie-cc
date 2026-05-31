@@ -1,5 +1,12 @@
 import type { DraggableAttributes } from '@dnd-kit/core'
-import { ChevronDown, ChevronRight, GripVertical, X } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  GripVertical,
+  Minus,
+  Plus,
+  X,
+} from 'lucide-react'
 import type React from 'react'
 import {
   Card,
@@ -58,6 +65,11 @@ export interface MagpieCardGridForwardedProps {
    *  persistently visible (instead of hover-reveal) and surfaces edit
    *  affordances. */
   isEditMode?: MagpieCardProps['isEditMode']
+  /** Resize floor (columns) — disables the `-` control at the bound. */
+  minColSpan?: MagpieCardProps['minColSpan']
+  /** Resize intent handler — its presence (plus edit mode) renders the
+   *  +/- controls. */
+  onResize?: MagpieCardProps['onResize']
   /** Manifest override of the card's column footprint. */
   defaultColSpan?: MagpieCardProps['defaultColSpan']
   /** Manifest override of the card's row footprint. */
@@ -218,6 +230,22 @@ export interface MagpieCardProps {
    * clutter the dashboard at rest.
    */
   isEditMode?: boolean
+  /**
+   * Resize floor in columns. The `-` resize control is disabled once
+   * the card's current span reaches this value, so a resize can't
+   * shrink the card below its content's usable minimum. Only consulted
+   * when {@link MagpieCardProps.onResize} is wired and the card is in
+   * edit mode; defaults to 1.
+   */
+  minColSpan?: MagpieCardColSpan
+  /**
+   * Resize intent handler. Supplying it (together with edit mode)
+   * renders the `-` / `+` controls in the chrome cluster. The card
+   * emits a column delta (`-1` shrink, `+1` grow); the grid owns the
+   * clamp to `[minColSpan, 12]` and the pin. The card never mutates its
+   * own span — it only signals intent.
+   */
+  onResize?: (delta: number) => void
   /** Card body. Renders inside a thin border directly below the
    *  header. The body's overflow behaviour is whatever the body
    *  itself declares — the card does not inject `overflow-auto`,
@@ -369,6 +397,21 @@ const ROW_START_CLASS: Record<MagpieCardSpan, string> = {
 const CARD_CHROME_ICON_SIZE_PX = 14
 
 /**
+ * The grid's `md+` column count — the ceiling the `+` resize control
+ * stops at (a card can't span more than the grid's full width). Mirrors
+ * {@link MagpieCardGrid}'s `MAGPIE_GRID_COLUMN_COUNT`; both move together
+ * if the grid ever re-widens. Local copy here so the card can disable its
+ * own control without importing grid internals.
+ */
+const MAGPIE_GRID_COLUMN_COUNT = 12
+
+/**
+ * Default resize floor when a card declares no `minColSpan`. Mirrors
+ * {@link MagpieCardGrid}'s `MAGPIE_DEFAULT_MIN_COLSPAN`.
+ */
+const CARD_DEFAULT_MIN_COLSPAN = 1
+
+/**
  * Card shell with header chrome + body slot + grid-span declaration.
  * Composed inside a {@link MagpieCardGrid} which arranges multiple
  * cards according to their declared spans (and any manifest
@@ -411,6 +454,8 @@ export function MagpieCard({
   dragHandleProps,
   isDragging = false,
   isEditMode = false,
+  minColSpan = CARD_DEFAULT_MIN_COLSPAN,
+  onResize,
   children,
 }: MagpieCardProps): React.ReactElement {
   // Whether the chevron and hide button render is a function of
@@ -422,6 +467,12 @@ export function MagpieCard({
   const isCollapsible = onCollapsedChange !== undefined
   const isHideable = onHide !== undefined
   const isDraggable = dragHandleProps !== undefined
+  // Resize controls render only in edit mode and only when the grid
+  // supplied a handler. At the bounds the matching button is disabled so
+  // the user can't push a card past the grid edge or below its floor.
+  const isResizable = isEditMode && onResize !== undefined
+  const canShrink = defaultColSpan > minColSpan
+  const canGrow = defaultColSpan < MAGPIE_GRID_COLUMN_COUNT
 
   return (
     <div
@@ -486,7 +537,7 @@ export function MagpieCard({
           so the cluster reads as "part of the card" rather than
           floating off the surface.
         */}
-        {(isDraggable || isCollapsible || isHideable) && (
+        {(isDraggable || isCollapsible || isHideable || isResizable) && (
           <div
             className={cn(
               'absolute top-0 right-0 z-10 flex items-center gap-0.5 rounded-tr-card rounded-bl border-border border-b border-l bg-card p-0.5 transition-opacity duration-150',
@@ -498,6 +549,34 @@ export function MagpieCard({
                 : 'opacity-0 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100',
             )}
           >
+            {isResizable && onResize !== undefined && (
+              // Resize controls — edit-mode only. The `-`/`+` emit a
+              // column delta; the grid clamps to [minColSpan, 12] and
+              // pins the card. Each button disables at its bound so the
+              // user can't push past the grid edge or below the floor.
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onClick={(): void => onResize(-1)}
+                  disabled={!canShrink}
+                  className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                  aria-label="Make card narrower"
+                  title="Narrower"
+                >
+                  <Minus size={CARD_CHROME_ICON_SIZE_PX} />
+                </button>
+                <button
+                  type="button"
+                  onClick={(): void => onResize(1)}
+                  disabled={!canGrow}
+                  className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                  aria-label="Make card wider"
+                  title="Wider"
+                >
+                  <Plus size={CARD_CHROME_ICON_SIZE_PX} />
+                </button>
+              </div>
+            )}
             {isDraggable && (
               <button
                 type="button"

@@ -280,6 +280,10 @@ export function deriveManifest(
     if (card.rowStart !== undefined) entry.rowStart = card.rowStart
     if (card.collapsed !== undefined) entry.collapsed = card.collapsed
     if (card.hidden !== undefined) entry.hidden = card.hidden
+    // minColSpan and pinned are now grid-visible: the grid needs the
+    // floor to clamp resize and the pin to skip a card during stretch.
+    if (card.minColSpan !== undefined) entry.minColSpan = card.minColSpan
+    if (card.pinned !== undefined) entry.pinned = card.pinned
     return entry
   })
 }
@@ -322,8 +326,11 @@ export function applyManifestToSection(
         rowSpan: manifestEntry.rowSpan ?? existing?.rowSpan,
         colStart: manifestEntry.colStart ?? existing?.colStart,
         rowStart: manifestEntry.rowStart ?? existing?.rowStart,
-        minColSpan: existing?.minColSpan,
-        pinned: existing?.pinned,
+        // minColSpan + pinned now round-trip through the manifest (the
+        // resize action sets them on the grid side), so take the entry's
+        // value when present, falling back to the stored config.
+        minColSpan: manifestEntry.minColSpan ?? existing?.minColSpan,
+        pinned: manifestEntry.pinned ?? existing?.pinned,
         collapsed: manifestEntry.collapsed ?? existing?.collapsed,
         hidden: manifestEntry.hidden ?? existing?.hidden,
       }

@@ -49,6 +49,33 @@ const HIDDEN_PILL_ICON_SIZE_PX = 12
 const DRAG_POINTER_ACTIVATION_DISTANCE_PX = 4
 
 /**
+ * The grid's column count at `md+` (the `md:grid-cols-12` track). The
+ * resize action clamps a card's `colSpan` to this ceiling so a card can
+ * never declare more columns than the grid has. Named per the
+ * no-magic-numbers rule; if the grid ever re-widens, this and the
+ * `COL_SPAN_CLASS` table move together.
+ */
+const MAGPIE_GRID_COLUMN_COUNT = 12
+
+/**
+ * Absolute floor for a card's `colSpan` when its manifest entry declares
+ * no `minColSpan`. One column is the smallest a card can be without
+ * vanishing; per-card floors (stat tiles 3, charts 4, tables 6) override
+ * this upward via the manifest's `minColSpan`.
+ */
+const MAGPIE_DEFAULT_MIN_COLSPAN = 1
+
+/**
+ * The column span a card renders at when neither its manifest entry nor
+ * its props declare one — mirrors {@link MagpieCard}'s `defaultColSpan`
+ * fallback (a quarter of the 12-col grid). Used only by the resize
+ * handler's defensive fallback; every Main-page card config declares an
+ * explicit `colSpan`, so this rarely fires. Kept in sync with the card's
+ * default by the comment on both sides.
+ */
+const IMPLICIT_DEFAULT_COLSPAN: MagpieCardColSpan = 3
+
+/**
  * One entry in a {@link MagpieCardGrid}'s manifest. The `id` matches a
  * child {@link MagpieCard}'s `id`; the optional fields override the
  * card's declared defaults. Entries for unknown ids are silently
@@ -86,6 +113,15 @@ export interface MagpieCardManifestEntry {
    *  header. The grid track is shared, not selectively shrinkable
    *  per cell — CSS Grid can't do that. */
   collapsed?: boolean
+  /** Resize floor — the in-edit-mode `-` button can't shrink the card
+   *  below this many columns. Forwarded to the card so it can disable
+   *  the `-` control at the floor. Defaults to 1 when absent. */
+  minColSpan?: MagpieCardColSpan
+  /** Set by the resize action. A pinned card holds its exact `colSpan`
+   *  during proportional row-stretch; unpinned cards share the row
+   *  remainder by weight. This is the explicit lock signal — seeding a
+   *  `colSpan` alone does NOT lock a card. */
+  pinned?: boolean
 }
 
 /**
@@ -499,6 +535,11 @@ export function MagpieCardGrid({
     if (manifestEntry.collapsed !== undefined) {
       overrides.collapsed = manifestEntry.collapsed
     }
+    // Forward the resize floor so the card can disable its `-` control at
+    // the bound. Defaults to 1 in the card if absent.
+    if (manifestEntry.minColSpan !== undefined) {
+      overrides.minColSpan = manifestEntry.minColSpan
+    }
     if (chromeEnabled) {
       overrides.onCollapsedChange = (nextCollapsed: boolean): void =>
         onManifestChange(
@@ -513,8 +554,54 @@ export function MagpieCardGrid({
         onManifestChange(
           setEntryField(effectiveManifest, manifestEntry.id, 'hidden', true),
         )
+      // Resize: the card emits a +1/-1 column intent; the grid clamps to
+      // [minColSpan, 12], pins the card, and writes the new manifest. The
+      // card only renders the +/- controls in edit mode (see MagpieCard).
+      // Gated on `draggable` so explicit-placement sections (Live, with
+      // hand-tuned colStart geometry) are NOT freely resizable — growing
+      // a colStart-pinned card would overlap its neighbours.
+      if (draggable) {
+        overrides.onResize = (delta: number): void =>
+          handleResize(manifestEntry.id, delta)
+      }
     }
     return overrides
+  }
+
+  /**
+   * Applies a resize intent to one card: clamps `currentColSpan + delta`
+   * to `[minColSpan, MAGPIE_GRID_COLUMN_COUNT]`, marks the card `pinned`
+   * (so proportional stretch holds its width), and emits the new
+   * manifest. A no-op when the clamp leaves the span unchanged (already
+   * at a bound) so we don't churn state or pin a card the user didn't
+   * actually resize.
+   *
+   * @param cardId - The card whose span changes.
+   * @param delta - Column step, normally +1 (grow) or -1 (shrink).
+   */
+  function handleResize(cardId: string, delta: number): void {
+    if (!chromeEnabled) return
+    const targetEntry = effectiveManifest.find(
+      (manifestEntry) => manifestEntry.id === cardId,
+    )
+    if (targetEntry === undefined) return
+    const currentColSpan = targetEntry.colSpan ?? IMPLICIT_DEFAULT_COLSPAN
+    const floor = targetEntry.minColSpan ?? MAGPIE_DEFAULT_MIN_COLSPAN
+    const requested = currentColSpan + delta
+    // Clamp into [floor, 12]. Math.min/max keeps it an integer in range;
+    // the cast is safe because both bounds are valid MagpieCardColSpan
+    // values and the result lies between them.
+    const clamped = Math.max(
+      floor,
+      Math.min(MAGPIE_GRID_COLUMN_COUNT, requested),
+    ) as MagpieCardColSpan
+    if (clamped === currentColSpan) return
+    const nextManifest = effectiveManifest.map((manifestEntry) =>
+      manifestEntry.id === cardId
+        ? { ...manifestEntry, colSpan: clamped, pinned: true }
+        : manifestEntry,
+    )
+    onManifestChange(nextManifest)
   }
 
   // Sensors: PointerSensor with a small activation distance so a

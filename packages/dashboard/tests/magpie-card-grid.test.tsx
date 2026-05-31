@@ -206,6 +206,117 @@ describe('MagpieCardGrid', () => {
     ])
   })
 
+  // Resize controls (#338 Phase 2) — edit-mode only, draggable sections
+  // only. The card emits a +1/-1 intent; the grid clamps to
+  // [minColSpan, 12] and sets `pinned: true` so stretch holds the width.
+
+  test('resize "+" click emits a manifest with grown colSpan and pinned:true', () => {
+    const onManifestChange = mock(
+      (_next: readonly MagpieCardManifestEntry[]) => {},
+    )
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 3, minColSpan: 3 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={onManifestChange}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Make card wider' }))
+    expect(onManifestChange).toHaveBeenCalledTimes(1)
+    expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
+      { id: 'card', colSpan: 4, minColSpan: 3, pinned: true },
+    ])
+  })
+
+  test('resize "-" is disabled at the minColSpan floor', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 3, minColSpan: 3 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    const shrink = screen.getByRole('button', {
+      name: 'Make card narrower',
+    }) as HTMLButtonElement
+    expect(shrink.disabled).toBe(true)
+  })
+
+  test('resize "+" is disabled at the 12-column ceiling', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 12, minColSpan: 6 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    const grow = screen.getByRole('button', {
+      name: 'Make card wider',
+    }) as HTMLButtonElement
+    expect(grow.disabled).toBe(true)
+  })
+
+  test('resize controls are NOT rendered outside edit mode', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 3, minColSpan: 3 },
+    ]
+    render(
+      <MagpieCardGrid manifest={manifest} onManifestChange={(): void => {}}>
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Make card wider' }),
+    ).toBeNull()
+  })
+
+  test('resize controls are NOT rendered for a non-draggable section', () => {
+    // Live-style explicit-placement sections (draggable={false}) must
+    // not be freely resized — growing a colStart-pinned card overlaps
+    // its neighbours.
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 3, minColSpan: 3, colStart: 1 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+        draggable={false}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Make card wider' }),
+    ).toBeNull()
+  })
+
   test('chrome controls are NOT rendered when onManifestChange is omitted', () => {
     // Without onManifestChange, the grid can't propagate mutations,
     // so the controls would be dishonest. The hide/expand buttons
