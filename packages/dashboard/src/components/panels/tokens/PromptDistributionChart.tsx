@@ -16,7 +16,7 @@ import {
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useTokensPromptDistribution } from '@/hooks/useQueries'
 import type { TokensPromptDistributionResponse, TokensQuery } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
@@ -82,7 +82,7 @@ function StatTile({
     <div className="rounded-card border border-border bg-muted/30 px-3 py-2">
       <span className="kicker">{label}</span>
       <p
-        className={cn(
+        className={mergeClassNames(
           'mt-0.5 font-bold font-mono text-lg tabular-nums leading-none',
           tone ?? 'text-foreground',
         )}
@@ -141,7 +141,7 @@ function PromptP95Actions({ p95 }: { p95: number | null }): React.ReactElement {
   return (
     <div className="text-right">
       <p
-        className={cn(
+        className={mergeClassNames(
           'font-bold font-mono text-3xl tabular-nums leading-none',
           promptSizeTone(p95),
         )}
@@ -336,7 +336,7 @@ function PromptDistributionBody({
                     Over 10k tokens
                   </span>
                   <span
-                    className={cn(
+                    className={mergeClassNames(
                       'tabular-nums',
                       largeShare >= 5 ? 'text-status-red' : 'text-status-amber',
                     )}

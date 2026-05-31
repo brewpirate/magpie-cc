@@ -1,5 +1,5 @@
 import type React from 'react'
-import { cn } from './utils'
+import { mergeClassNames } from './utils'
 
 /**
  * Animated placeholder div for loading states — a muted block that
@@ -11,7 +11,11 @@ export function Skeleton({
 }: {
   className?: string
 }): React.ReactElement {
-  return <div className={cn('animate-pulse rounded bg-muted', className)} />
+  return (
+    <div
+      className={mergeClassNames('animate-pulse rounded bg-muted', className)}
+    />
+  )
 }
 
 /**

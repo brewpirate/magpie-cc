@@ -16,7 +16,7 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import {
   SESSION_CONVERSATION_LIMIT,
   useSessionConversation,
@@ -451,7 +451,7 @@ function SessionVerticalTimelineBody({
               type="button"
               key={lane}
               onClick={(): void => toggleLane(lane)}
-              className={cn(
+              className={mergeClassNames(
                 'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition-colors',
                 isOn
                   ? LANE_ACCENT[lane]
@@ -573,7 +573,7 @@ function TimelineRow({
   return (
     <li className="relative">
       <span
-        className={cn(
+        className={mergeClassNames(
           'absolute top-1.5 size-2.5 -translate-x-[14px] rounded-full border border-border',
           completedLook != null ? 'bg-status-green' : LANE_DOT[item.lane],
         )}
@@ -587,7 +587,7 @@ function TimelineRow({
         <div className="flex items-baseline gap-2">
           <Icon
             size={11}
-            className={cn(
+            className={mergeClassNames(
               'shrink-0',
               LANE_ACCENT[item.lane].split(' ').slice(-1)[0],
             )}

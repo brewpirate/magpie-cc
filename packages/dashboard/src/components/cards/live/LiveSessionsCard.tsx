@@ -7,7 +7,7 @@ import {
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useLiveSessions } from '@/hooks/useQueries'
 import {
   fmtCost,
@@ -48,7 +48,7 @@ function LiveSessionsBody({
             key={session.session_id}
             to="/sessions/$id"
             params={{ id: session.session_id }}
-            className={cn(
+            className={mergeClassNames(
               'group block rounded-lg border border-border border-l-2 border-l-status-green/70 bg-card/40 px-4 py-3 transition-colors hover:border-border/80 hover:bg-card/70',
             )}
           >

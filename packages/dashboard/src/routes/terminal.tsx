@@ -5,7 +5,7 @@ import { Terminal } from '@xterm/xterm'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { SessionStatsBar } from '@/components/terminal/SessionStatsBar'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import {
   useTerminalAuthMode,
   useTerminalProjectsList,
@@ -251,7 +251,7 @@ function TabStrip(props: {
         return (
           <div
             key={tab.id}
-            className={cn(
+            className={mergeClassNames(
               'flex shrink-0 items-center gap-2 rounded px-2 py-1',
               isActive
                 ? 'bg-[#12121a] text-[#e8e8f0]'

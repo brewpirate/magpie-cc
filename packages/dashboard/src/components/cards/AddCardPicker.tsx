@@ -2,7 +2,7 @@ import { Check } from 'lucide-react'
 import type React from 'react'
 import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid'
 import { Sheet } from '@/components/ui/Sheet'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import {
   CARD_REGISTRY,
   type CardCategory,
@@ -134,7 +134,7 @@ export function AddCardPicker(props: AddCardPickerProps): React.ReactElement {
                     type="button"
                     onClick={(): void => toggleCard(definition.cardKey)}
                     aria-pressed={isPresent}
-                    className={cn(
+                    className={mergeClassNames(
                       'flex w-full items-center justify-between rounded border px-3 py-2 text-left text-sm transition-colors',
                       isPresent
                         ? 'border-primary bg-primary/10 text-foreground'

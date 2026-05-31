@@ -1,6 +1,6 @@
 import * as React from 'react'
 import * as TooltipPrimitive from '@radix-ui/react-tooltip'
-import { cn } from './utils'
+import { mergeClassNames } from './utils'
 
 /** Radix `Tooltip.Provider` re-export — mount at the app root so child triggers can share delay-group configuration. */
 export const TooltipProvider: typeof TooltipPrimitive.Provider =
@@ -14,7 +14,7 @@ export const TooltipContent = React.forwardRef<
   <TooltipPrimitive.Content
     ref={ref}
     sideOffset={sideOffset}
-    className={cn(
+    className={mergeClassNames(
       'z-50 whitespace-nowrap rounded-lg border border-border bg-muted px-2.5 py-1.5 text-foreground text-xs shadow-xl',
       'fade-in-0 zoom-in-95 data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 animate-in data-[state=closed]:animate-out',
       'data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',

@@ -14,7 +14,7 @@ import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { usePageContext } from '@/components/pages/PageContext'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useCacheEfficiency, useCacheRegression } from '@/hooks/useQueries'
 import { fmtBigInt, formatShortDate } from '@/lib/format'
 import type { CacheRegressionResponse, CacheResponse } from '@/lib/schemas'
@@ -75,7 +75,7 @@ function HitRateActions({ hitRate }: { hitRate: number }): React.ReactElement {
   return (
     <div className="text-right">
       <p
-        className={cn(
+        className={mergeClassNames(
           'font-bold font-mono text-3xl tabular-nums leading-none',
           ratioTone(hitRate),
         )}
@@ -198,7 +198,7 @@ function CacheEfficiencyBody({
             vs trailing median
           </span>
           <span
-            className={cn(
+            className={mergeClassNames(
               'tabular-nums',
               REGRESSION_TONE[regression.severity] ?? 'text-foreground',
             )}

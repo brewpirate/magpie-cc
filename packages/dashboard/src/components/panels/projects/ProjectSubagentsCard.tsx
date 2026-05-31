@@ -5,7 +5,7 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useProjectSubagents } from '@/hooks/useQueries'
 import { fmtTokens } from '@/lib/format'
 import type {
@@ -68,7 +68,7 @@ function ProjectSubagentsBody({
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
             <div
-              className={cn(
+              className={mergeClassNames(
                 'h-full rounded-full',
                 rowIndex === 0 ? 'bg-primary' : 'bg-secondary',
               )}

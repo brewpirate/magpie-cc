@@ -18,7 +18,7 @@ import {
 } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { relTime, shortCwd, shortId, shortModel, splitCwd } from '@/lib/format'
 
 /** Formats a session's `started_at` as `MMM D, YYYY` for the header footer band. Returns `—` for null inputs. */
@@ -312,7 +312,7 @@ function StatusPill({
   return (
     <div className="inline-flex items-center gap-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
       <span
-        className={cn(
+        className={mergeClassNames(
           'size-1.5 rounded-full',
           dotClass,
           animate && 'animate-pulse',
@@ -620,7 +620,7 @@ function GitBranchChip({
     : 'border-border bg-background/30 text-muted-foreground'
   return (
     <span
-      className={cn(
+      className={mergeClassNames(
         'inline-flex max-w-[260px] items-center gap-1.5 truncate rounded-md border px-2 py-0.5 font-mono text-[11px]',
         className,
       )}
@@ -795,7 +795,7 @@ function SummaryChip({
 }): React.ReactElement {
   return (
     <span
-      className={cn(
+      className={mergeClassNames(
         'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px]',
         variant === 'live'
           ? 'border-status-green/40 bg-status-green/5 text-status-green'
@@ -868,7 +868,7 @@ function CopyCommandButton({
     <button
       type="button"
       onClick={(): void => copy(command)}
-      className={cn(baseClass, variantClass)}
+      className={mergeClassNames(baseClass, variantClass)}
       title={`Copies: ${command}`}
     >
       {icon}
@@ -981,7 +981,7 @@ function LegendItem({
   return (
     <span className="inline-flex items-center gap-1.5">
       <span
-        className={cn('size-1.5 shrink-0 rounded-full', dotClass)}
+        className={mergeClassNames('size-1.5 shrink-0 rounded-full', dotClass)}
         aria-hidden
       />
       <span>{children}</span>
@@ -1177,7 +1177,7 @@ function TreeRow({
       <span className="flex min-w-0 items-baseline gap-2 truncate">
         {statusDot}
         <span
-          className={cn(
+          className={mergeClassNames(
             href === null ? 'text-muted-foreground' : 'text-primary',
           )}
         >
@@ -1208,7 +1208,7 @@ function TreeRow({
       {href !== null ? (
         <Link
           to={href}
-          className={cn(
+          className={mergeClassNames(
             rowClass,
             'transition-colors hover:bg-foreground/[0.03]',
           )}
@@ -1250,7 +1250,7 @@ function TreeDot({
 }): React.ReactElement {
   return (
     <span
-      className={cn(
+      className={mergeClassNames(
         'size-1.5 shrink-0 self-center rounded-full',
         TREE_DOT_CLASS[status],
       )}
@@ -1281,7 +1281,7 @@ function StatusPillSmall({
 }): React.ReactElement {
   return (
     <span
-      className={cn(
+      className={mergeClassNames(
         'rounded px-1.5 py-px font-bold font-mono text-[9px] uppercase tracking-widest',
         STATUS_PILL_SMALL_CLASS[status],
       )}

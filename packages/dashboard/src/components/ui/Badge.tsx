@@ -1,6 +1,6 @@
 import type * as React from 'react'
 import { cva, type VariantProps } from 'class-variance-authority'
-import { cn } from './utils'
+import { mergeClassNames } from './utils'
 
 /**
  * cva style recipe backing {@link Badge} — maps each `pill-*` design token to a
@@ -50,7 +50,12 @@ export function Badge({
   className,
   ...props
 }: BadgeProps): React.ReactElement {
-  return <span className={cn(badgeVariants({ color }), className)} {...props} />
+  return (
+    <span
+      className={mergeClassNames(badgeVariants({ color }), className)}
+      {...props}
+    />
+  )
 }
 
 /**

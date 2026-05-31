@@ -16,7 +16,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/Card'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 
 /**
  * One destination offered by a card's edit-mode "Move to section" menu.
@@ -528,7 +528,7 @@ export function MagpieCard({
       data-magpie-card-id={id}
       ref={setNodeRef}
       style={wrapperStyle}
-      className={cn(
+      className={mergeClassNames(
         // The wrapper takes the default `align-self: stretch` — it
         // fills the grid cell's full row height. This is what gives
         // a row of expanded cards their equal-height alignment.
@@ -567,7 +567,7 @@ export function MagpieCard({
       )}
     >
       <Card
-        className={cn(
+        className={mergeClassNames(
           'group relative flex flex-col p-4',
           collapsed ? '' : 'h-full overflow-hidden',
         )}
@@ -591,7 +591,7 @@ export function MagpieCard({
           isResizable ||
           isMovable) && (
           <div
-            className={cn(
+            className={mergeClassNames(
               'absolute top-0 right-0 z-10 flex items-center gap-0.5 rounded-tr-card rounded-bl border-border border-b border-l bg-card p-0.5 transition-opacity duration-150',
               // Edit mode pins the cluster visible so the affordances are
               // always reachable; read mode keeps the at-rest opacity-0 +

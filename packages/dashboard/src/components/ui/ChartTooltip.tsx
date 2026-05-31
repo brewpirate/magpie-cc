@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { cn } from './utils'
+import { mergeClassNames } from './utils'
 
 /**
  * Styled container for chart tooltips (Recharts) and small hover popovers.
@@ -17,7 +17,7 @@ export const ChartTooltip = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn(
+    className={mergeClassNames(
       'rounded-md border border-border bg-popover px-2.5 py-2 text-xs shadow-md',
       className,
     )}

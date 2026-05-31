@@ -9,7 +9,7 @@ import {
 import { Badge } from '@/components/ui/Badge'
 import { Sheet } from '@/components/ui/Sheet'
 import { Skeleton } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useSessionDetails, useTokensSessions } from '@/hooks/useQueries'
 import type { TokensQuery, TokensSessionRow, TokensSort } from '@/lib/api'
 import {
@@ -224,7 +224,7 @@ function SortHeader({
   const isActive = current === col.key
   return (
     <th
-      className={cn(
+      className={mergeClassNames(
         'sticky top-0 z-10 whitespace-nowrap bg-card px-2 pb-2 font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider',
         col.align === 'right' ? 'text-right' : 'text-left',
         isActive && 'text-foreground',
@@ -233,7 +233,7 @@ function SortHeader({
       <button
         type="button"
         onClick={() => onSort(col.key)}
-        className={cn(
+        className={mergeClassNames(
           'inline-flex items-center gap-1 transition-colors hover:text-foreground',
           col.align === 'right' && 'flex-row-reverse',
         )}
@@ -291,7 +291,7 @@ export function TopSessionsTable(
   const headlineActions = top ? (
     <div className="text-right">
       <p
-        className={cn(
+        className={mergeClassNames(
           'font-bold font-mono text-3xl tabular-nums leading-none',
           effectiveTokensTone(top.effective_tokens),
         )}
@@ -373,7 +373,7 @@ export function TopSessionsTable(
                       <tr
                         key={session.session_id}
                         onClick={() => setSelected(session)}
-                        className={cn(
+                        className={mergeClassNames(
                           'cursor-pointer transition-colors hover:bg-muted/40',
                           zebra && 'bg-background/40',
                           isTop && 'ring-1 ring-primary/20 ring-inset',
@@ -415,7 +415,7 @@ export function TopSessionsTable(
                           {shortModel(session.model)}
                         </td>
                         <td
-                          className={cn(
+                          className={mergeClassNames(
                             'hidden whitespace-nowrap px-2 py-1.5 text-right font-mono lg:table-cell',
                             cacheRoiTone(cacheRoi),
                           )}
@@ -423,7 +423,7 @@ export function TopSessionsTable(
                           {fmtCacheRoi(cacheRoi)}
                         </td>
                         <td
-                          className={cn(
+                          className={mergeClassNames(
                             'hidden whitespace-nowrap px-2 py-1.5 text-right font-mono lg:table-cell',
                             outputDensity.ratio != null &&
                               outputDensity.ratio < LOW_OUTPUT_DENSITY_THRESHOLD
@@ -434,7 +434,7 @@ export function TopSessionsTable(
                           {outputDensity.value}
                         </td>
                         <td
-                          className={cn(
+                          className={mergeClassNames(
                             'whitespace-nowrap px-2 py-1.5 text-right font-mono',
                             effectiveTokensTone(session.effective_tokens),
                           )}
@@ -455,7 +455,7 @@ export function TopSessionsTable(
                               </span>
                             )}
                             <span
-                              className={cn(
+                              className={mergeClassNames(
                                 isOutlierCost
                                   ? 'text-status-amber'
                                   : 'text-foreground',

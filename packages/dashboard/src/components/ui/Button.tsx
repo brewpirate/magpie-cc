@@ -1,7 +1,7 @@
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
 import * as React from 'react'
-import { cn } from './utils'
+import { mergeClassNames } from './utils'
 
 /**
  * cva style recipe backing {@link Button} — the single source of truth for the
@@ -57,7 +57,9 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     return (
       <Component
         ref={ref}
-        className={cn(buttonVariants({ variant, size, className }))}
+        className={mergeClassNames(
+          buttonVariants({ variant, size, className }),
+        )}
         {...props}
       />
     )

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { cn } from './utils'
+import { mergeClassNames } from './utils'
 
 /**
  * shadcn `Table` family — minimal-style data table primitives composed by
@@ -14,7 +14,7 @@ export const Table = React.forwardRef<
   <div className="w-full overflow-auto">
     <table
       ref={ref}
-      className={cn('w-full caption-bottom text-xs', className)}
+      className={mergeClassNames('w-full caption-bottom text-xs', className)}
       {...props}
     />
   </div>
@@ -28,7 +28,10 @@ export const TableHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <thead
     ref={ref}
-    className={cn('[&_tr]:border-border [&_tr]:border-b', className)}
+    className={mergeClassNames(
+      '[&_tr]:border-border [&_tr]:border-b',
+      className,
+    )}
     {...props}
   />
 ))
@@ -41,7 +44,7 @@ export const TableBody = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <tbody
     ref={ref}
-    className={cn('[&_tr:last-child]:border-0', className)}
+    className={mergeClassNames('[&_tr:last-child]:border-0', className)}
     {...props}
   />
 ))
@@ -54,7 +57,7 @@ export const TableRow = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <tr
     ref={ref}
-    className={cn(
+    className={mergeClassNames(
       'border-border/50 border-b transition-colors hover:bg-muted/30 data-[state=selected]:bg-muted',
       className,
     )}
@@ -70,7 +73,7 @@ export const TableHead = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <th
     ref={ref}
-    className={cn(
+    className={mergeClassNames(
       'pb-2 text-left font-medium font-mono text-muted-foreground [&:has([role=checkbox])]:pr-0',
       className,
     )}
@@ -86,7 +89,10 @@ export const TableCell = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <td
     ref={ref}
-    className={cn('py-1 align-middle [&:has([role=checkbox])]:pr-0', className)}
+    className={mergeClassNames(
+      'py-1 align-middle [&:has([role=checkbox])]:pr-0',
+      className,
+    )}
     {...props}
   />
 ))

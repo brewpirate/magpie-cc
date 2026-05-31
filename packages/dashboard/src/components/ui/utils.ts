@@ -8,6 +8,6 @@ import { twMerge } from 'tailwind-merge'
  * every UI primitive that accepts a `className` prop so caller-provided
  * classes always win over the primitive's defaults.
  */
-export function cn(...inputs: ClassValue[]): string {
+export function mergeClassNames(...inputs: ClassValue[]): string {
   return twMerge(clsx(inputs))
 }

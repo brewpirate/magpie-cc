@@ -5,7 +5,7 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import {
   SESSION_CONVERSATION_LIMIT,
   useSessionConversation,
@@ -268,7 +268,7 @@ function TasksCardBody({
           >
             <StatusDot status={task.status} />
             <span
-              className={cn(
+              className={mergeClassNames(
                 'truncate',
                 task.status === 'completed'
                   ? 'text-muted-foreground/70 line-through'
