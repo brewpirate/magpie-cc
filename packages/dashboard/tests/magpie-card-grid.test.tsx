@@ -2,6 +2,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MagpieCard } from '../src/components/magpie/MagpieCard'
 import {
+  computeStretchedColSpans,
   MagpieCardGrid,
   type MagpieCardManifestEntry,
 } from '../src/components/magpie/MagpieCardGrid'
@@ -449,5 +450,97 @@ describe('MagpieCardGrid', () => {
       container.querySelectorAll('[data-magpie-card-id]'),
     ).map((cardElement) => cardElement.getAttribute('data-magpie-card-id'))
     expect(renderedCardIds).toEqual(['second-in-jsx', 'first-in-jsx'])
+  })
+})
+
+// Proportional row-stretch (#338 Phase 2). The seeded colSpan is a
+// weight; pinned cards hold their width, unpinned cards share the row
+// remainder. `3` is the implicit fallback span used by the grid.
+describe('computeStretchedColSpans', () => {
+  const FALLBACK_COLSPAN = 3 as const
+
+  test('fills an under-filled row proportionally (3,3,3 -> 4,4,4)', () => {
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'a', colSpan: 3 },
+      { id: 'b', colSpan: 3 },
+      { id: 'c', colSpan: 3 },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    expect(result.get('a')).toBe(4)
+    expect(result.get('b')).toBe(4)
+    expect(result.get('c')).toBe(4)
+  })
+
+  test('leaves an already-full row unchanged (3,3,3,3)', () => {
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'a', colSpan: 3 },
+      { id: 'b', colSpan: 3 },
+      { id: 'c', colSpan: 3 },
+      { id: 'd', colSpan: 3 },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    expect([...result.values()]).toEqual([3, 3, 3, 3])
+  })
+
+  test('a pinned card holds its width; unpinned cards share the remainder', () => {
+    // longest pinned at 6 → the two unpinned 3-weight cards split the
+    // remaining 6 columns, 3 each; the row still sums to 12.
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'pinned', colSpan: 6, pinned: true },
+      { id: 'x', colSpan: 3 },
+      { id: 'y', colSpan: 3 },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    expect(result.get('pinned')).toBe(6)
+    expect(result.get('x')).toBe(3)
+    expect(result.get('y')).toBe(3)
+    const rowTotal =
+      (result.get('pinned') ?? 0) +
+      (result.get('x') ?? 0) +
+      (result.get('y') ?? 0)
+    expect(rowTotal).toBe(12)
+  })
+
+  test('rounding drift is absorbed so the row sums to exactly 12', () => {
+    // Two unequal-weight unpinned cards (4 and 2) over a full 12-col row:
+    // 4*12/6 = 8, 2*12/6 = 4 → 8+4 = 12, exact, no drift. Use a case that
+    // does round: weights 5 and 2 with remainder 12 → 8.57→9 and 3.43→3
+    // = 12 (one rounds up, one down). Assert the total regardless.
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'big', colSpan: 5 },
+      { id: 'small', colSpan: 2 },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    const rowTotal = (result.get('big') ?? 0) + (result.get('small') ?? 0)
+    expect(rowTotal).toBe(12)
+    // The heavier card should be at least as wide as the lighter one.
+    expect(result.get('big') ?? 0).toBeGreaterThanOrEqual(
+      result.get('small') ?? 0,
+    )
+  })
+
+  test('partitions into multiple rows and stretches each independently', () => {
+    // Row 1: a(6) + b(3) = 9 (under-filled → fills). Row 2: c(12) full.
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'a', colSpan: 6 },
+      { id: 'b', colSpan: 3 },
+      { id: 'c', colSpan: 12 },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    // Row 1 sums to 12 after stretch.
+    expect((result.get('a') ?? 0) + (result.get('b') ?? 0)).toBe(12)
+    // Row 2 is a single full-width card, unchanged.
+    expect(result.get('c')).toBe(12)
+  })
+
+  test('falls back to the supplied span when an entry declares none', () => {
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'a' },
+      { id: 'b' },
+      { id: 'c' },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    // Three fallback-3 cards in one row → 4,4,4.
+    expect([...result.values()]).toEqual([4, 4, 4])
   })
 })

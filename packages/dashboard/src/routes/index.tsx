@@ -247,6 +247,7 @@ function CommandPage(): React.ReactElement {
             }
             draggable={section.draggable}
             isEditMode={isEditMode}
+            stretch={section.stretch}
           >
             {section.cards
               .map((card) => cardPool[card.id])
