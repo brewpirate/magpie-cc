@@ -228,7 +228,7 @@ export function SkillsCard(
     <MagpieCard
       id={id}
       title="Skills"
-      defaultColSpan={2}
+      defaultColSpan={6}
       defaultRowSpan={2}
       {...gridProps}
     >

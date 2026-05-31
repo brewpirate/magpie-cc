@@ -65,12 +65,23 @@ export interface MagpieCardGridForwardedProps {
 }
 
 /**
- * Width and height a {@link MagpieCard} occupies inside a
- * {@link MagpieCardGrid}. The grid is a 4-column base, so a span of `4`
- * fills the row. Higher values are clamped silently — the lookup tables
- * below only have entries for 1–4.
+ * Row-axis footprint a {@link MagpieCard} occupies inside a
+ * {@link MagpieCardGrid} — used for `rowSpan` and `rowStart`. Rows are a
+ * fixed 240px baseline (see the height tables below); a card never
+ * declares more than four row-tracks of height, so this stays 1–4. The
+ * column axis is wider — see {@link MagpieCardColSpan}.
  */
 export type MagpieCardSpan = 1 | 2 | 3 | 4
+
+/**
+ * Column-axis footprint — used for `colSpan` and `colStart`. The grid is
+ * a **12-column** base at `md+` (widened from 4 in #338 so cards can be
+ * sized in twelfths — thirds, quarters, "a little wider than half"), so
+ * a span of `12` fills the row. The column lookup tables below carry an
+ * entry per 1–12; an out-of-range value falls through to the mobile
+ * single-column default rather than throwing.
+ */
+export type MagpieCardColSpan = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12
 
 /**
  * Props for {@link MagpieCard}. `id` is load-bearing: it's both the
@@ -115,14 +126,16 @@ export interface MagpieCardProps {
    * row, separated by a flex gap.
    */
   actions?: React.ReactNode
-  /** Default column footprint (1–4). Grid honours unless a manifest
-   *  entry overrides. */
-  defaultColSpan?: MagpieCardSpan
+  /** Default column footprint (1–12); defaults to `3` (a quarter of the
+   *  12-column grid) when unset, so a card placed without an explicit
+   *  span renders at quarter-width rather than 1/12. Grid honours this
+   *  unless a manifest entry overrides. */
+  defaultColSpan?: MagpieCardColSpan
   /** Default row footprint (1–4). Each row is a fixed base height
    *  declared by the surrounding grid. */
   defaultRowSpan?: MagpieCardSpan
   /**
-   * Explicit column-start placement (1–4) at md+ breakpoints. When
+   * Explicit column-start placement (1–12) at md+ breakpoints. When
    * supplied, the card pins to that column instead of taking the
    * next-available auto-placement slot. Used to express precise
    * layouts where two cards stack vertically in the same column
@@ -130,7 +143,7 @@ export interface MagpieCardProps {
    * rowSpan=1 lands in row 2 of col 1). Below md, the grid is
    * single-column so this is ignored.
    */
-  defaultColStart?: MagpieCardSpan
+  defaultColStart?: MagpieCardColSpan
   /**
    * Explicit row-start placement (1–4) at md+ breakpoints.
    * Symmetric with {@link MagpieCardProps.defaultColStart}. CSS
@@ -206,11 +219,19 @@ export interface MagpieCardProps {
  * `col-span-${n}` would not be extracted; an explicit table keeps the
  * classes in plain text the compiler can see.
  */
-const COL_SPAN_CLASS: Record<MagpieCardSpan, string> = {
+const COL_SPAN_CLASS: Record<MagpieCardColSpan, string> = {
   1: 'md:col-span-1',
   2: 'md:col-span-2',
   3: 'md:col-span-3',
   4: 'md:col-span-4',
+  5: 'md:col-span-5',
+  6: 'md:col-span-6',
+  7: 'md:col-span-7',
+  8: 'md:col-span-8',
+  9: 'md:col-span-9',
+  10: 'md:col-span-10',
+  11: 'md:col-span-11',
+  12: 'md:col-span-12',
 }
 
 /**
@@ -291,11 +312,19 @@ const EXPANDED_MAX_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
  * site; the explicit table keeps the classes in plain text the
  * compiler can extract.
  */
-const COL_START_CLASS: Record<MagpieCardSpan, string> = {
+const COL_START_CLASS: Record<MagpieCardColSpan, string> = {
   1: 'md:col-start-1',
   2: 'md:col-start-2',
   3: 'md:col-start-3',
   4: 'md:col-start-4',
+  5: 'md:col-start-5',
+  6: 'md:col-start-6',
+  7: 'md:col-start-7',
+  8: 'md:col-start-8',
+  9: 'md:col-start-9',
+  10: 'md:col-start-10',
+  11: 'md:col-start-11',
+  12: 'md:col-start-12',
 }
 
 /**
@@ -352,7 +381,12 @@ export function MagpieCard({
   title,
   subtitle,
   actions,
-  defaultColSpan = 1,
+  // Defaults to a quarter of the 12-column grid (#338). Cards that want
+  // a different footprint pass an explicit defaultColSpan; this fallback
+  // is what an implicit-span card (no prop, no manifest entry) gets, and
+  // 3/12 = quarter-width preserves the pre-12-col "implicit = quarter"
+  // behaviour instead of rendering at a sliver of 1/12.
+  defaultColSpan = 3,
   defaultRowSpan = 1,
   defaultColStart,
   defaultRowStart,

@@ -212,7 +212,7 @@ export function ProjectMemoryCard(
         id={id}
         title="Memory"
         actions={newMemoryAction}
-        defaultColSpan={4}
+        defaultColSpan={12}
         defaultRowSpan={4}
         {...gridProps}
       >

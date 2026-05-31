@@ -147,28 +147,28 @@ function CommandPage(): React.ReactElement {
             id="account-switcher"
             defaultColStart={1}
             defaultRowStart={1}
-            defaultColSpan={1}
+            defaultColSpan={3}
             defaultRowSpan={1}
           />
           <UsageHistoryCard
             id="usage-history"
             defaultColStart={1}
             defaultRowStart={2}
-            defaultColSpan={1}
+            defaultColSpan={3}
             defaultRowSpan={1}
           />
           <ClaudeStatusCard
             id="claude-status"
-            defaultColStart={2}
+            defaultColStart={4}
             defaultRowStart={1}
-            defaultColSpan={2}
+            defaultColSpan={6}
             defaultRowSpan={2}
           />
           <LiveSessionsCard
             id="live-sessions"
-            defaultColStart={4}
+            defaultColStart={10}
             defaultRowStart={1}
-            defaultColSpan={1}
+            defaultColSpan={3}
             defaultRowSpan={2}
           />
         </MagpieCardGrid>

@@ -568,7 +568,7 @@ export function TaskBoard(
         id={id}
         title="Task Board"
         actions={newTaskAction}
-        defaultColSpan={4}
+        defaultColSpan={12}
         defaultRowSpan={2}
         {...gridProps}
       >

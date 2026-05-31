@@ -160,7 +160,7 @@ export function ToolsCard(
     <MagpieCard
       id={id}
       title="Tools"
-      defaultColSpan={2}
+      defaultColSpan={6}
       defaultRowSpan={3}
       {...gridProps}
     >

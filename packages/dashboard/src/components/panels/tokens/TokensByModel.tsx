@@ -307,7 +307,7 @@ export function TokensByModel(
       title="By model"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={2}
+      defaultColSpan={6}
       defaultRowSpan={2}
       {...gridProps}
     >

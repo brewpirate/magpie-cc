@@ -305,7 +305,7 @@ export function SessionOutcomesCard(
       title="Session Outcomes"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={2}
+      defaultColSpan={6}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="session outcomes">

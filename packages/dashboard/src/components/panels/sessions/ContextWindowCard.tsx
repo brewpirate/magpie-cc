@@ -567,7 +567,7 @@ export function ContextWindowCard(
     <MagpieCard
       id={id}
       title="Context window"
-      defaultColSpan={2}
+      defaultColSpan={6}
       defaultRowSpan={2}
       {...gridProps}
     >

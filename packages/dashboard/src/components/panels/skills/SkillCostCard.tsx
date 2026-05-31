@@ -79,7 +79,7 @@ export function SkillCostCard(
     <MagpieCard
       id={id}
       title="Skill Autonomy"
-      defaultColSpan={2}
+      defaultColSpan={6}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="skill autonomy">

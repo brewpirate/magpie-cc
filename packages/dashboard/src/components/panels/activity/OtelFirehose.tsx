@@ -88,7 +88,7 @@ export function OtelFirehose(
       id={id}
       title="OTEL Firehose"
       actions={<ConnectionIndicator connected={connected} />}
-      defaultColSpan={4}
+      defaultColSpan={12}
       defaultRowSpan={2}
       {...gridProps}
     >

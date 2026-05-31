@@ -1,25 +1,26 @@
 import {
+  closestCenter,
   DndContext,
   type DragEndEvent,
   KeyboardSensor,
   PointerSensor,
-  closestCenter,
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
 import {
-  SortableContext,
   arrayMove,
   rectSortingStrategy,
+  SortableContext,
   sortableKeyboardCoordinates,
   useSortable,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { Eye } from 'lucide-react'
-import { Children, cloneElement, isValidElement, useState } from 'react'
 import type React from 'react'
+import { Children, cloneElement, isValidElement, useState } from 'react'
 import { cn } from '@/components/ui/utils'
 import type {
+  MagpieCardColSpan,
   MagpieCardDragHandleProps,
   MagpieCardGridForwardedProps,
   MagpieCardProps,
@@ -64,11 +65,11 @@ export interface MagpieCardManifestEntry {
   /** Matches the {@link MagpieCard.id} prop. */
   id: string
   /** Overrides {@link MagpieCardProps.defaultColSpan}. */
-  colSpan?: MagpieCardSpan
+  colSpan?: MagpieCardColSpan
   /** Overrides {@link MagpieCardProps.defaultRowSpan}. */
   rowSpan?: MagpieCardSpan
   /** Overrides {@link MagpieCardProps.defaultColStart}. */
-  colStart?: MagpieCardSpan
+  colStart?: MagpieCardColSpan
   /** Overrides {@link MagpieCardProps.defaultRowStart}. */
   rowStart?: MagpieCardSpan
   /** When true, the grid omits the card entirely from the rendered
@@ -343,7 +344,7 @@ function HiddenCardsPill({
 }
 
 /**
- * Grid container that arranges {@link MagpieCard}s into a 4-column
+ * Grid container that arranges {@link MagpieCard}s into a 12-column
  * CSS grid at `md+` breakpoints and a single column at narrower
  * widths. Per-card spans come from either the card's declared
  * defaults or an optional manifest override.
@@ -570,7 +571,7 @@ export function MagpieCardGrid({
         // baseline. Each expanded {@link MagpieCard} enforces its
         // own per-rowSpan `min-height` so the baseline survives
         // wherever an expanded card lives.
-        'grid grid-cols-1 gap-4 md:grid-cols-4',
+        'grid grid-cols-1 gap-4 md:grid-cols-12',
       )}
       data-magpie-card-grid
     >

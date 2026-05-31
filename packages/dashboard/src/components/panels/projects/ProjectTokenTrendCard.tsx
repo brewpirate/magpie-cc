@@ -196,7 +196,7 @@ export function ProjectTokenTrendCard(
       title="Token Trend"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={1}
+      defaultColSpan={3}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="token trend">

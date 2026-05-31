@@ -104,7 +104,7 @@ export function ToolSequenceCard(
       id={id}
       title="Tool Sequences"
       actions={actions}
-      defaultColSpan={4}
+      defaultColSpan={12}
       defaultRowSpan={2}
       {...gridProps}
     >

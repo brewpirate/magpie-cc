@@ -139,7 +139,7 @@ export function TokensByToolPanel(
       title="Top tools by input tokens"
       subtitle="Which tools inflate prompts most · requires OTEL_LOG_TOOL_DETAILS=1"
       actions={actions}
-      defaultColSpan={4}
+      defaultColSpan={12}
       defaultRowSpan={2}
       {...gridProps}
     >

@@ -301,7 +301,7 @@ export function ProjectTimeline(
       title="Session Outcomes"
       subtitle={subtitle}
       actions={actions}
-      defaultColSpan={3}
+      defaultColSpan={9}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="session outcomes">

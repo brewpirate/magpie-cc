@@ -343,7 +343,7 @@ export function NestedTreemapCard(
       title="Token spread"
       subtitle={subtitle}
       actions={headlineActions}
-      defaultColSpan={4}
+      defaultColSpan={12}
       defaultRowSpan={2}
       {...gridProps}
     >

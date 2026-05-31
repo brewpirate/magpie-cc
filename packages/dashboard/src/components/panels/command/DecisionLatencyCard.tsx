@@ -115,7 +115,7 @@ export function DecisionLatencyCard(
       id={id}
       title="Decision Latency"
       actions={actions}
-      defaultColSpan={1}
+      defaultColSpan={3}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="decision latency">

@@ -325,7 +325,7 @@ export function EffectiveVsRawPanel(
       title="Effective vs raw"
       subtitle="Effective = input + output + cache_create. Gap = cache_read saved."
       actions={actions}
-      defaultColSpan={2}
+      defaultColSpan={6}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="effective vs raw">

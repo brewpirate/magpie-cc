@@ -441,7 +441,7 @@ export function TokenBreakdownCard(
       id={id}
       title="Token breakdown"
       subtitle={subtitle}
-      defaultColSpan={2}
+      defaultColSpan={6}
       defaultRowSpan={2}
       {...gridProps}
     >

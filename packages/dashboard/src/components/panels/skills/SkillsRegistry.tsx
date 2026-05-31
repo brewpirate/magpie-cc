@@ -124,7 +124,7 @@ export function SkillsRegistry(
       id={id}
       title="Skills Registry"
       actions={syncActions}
-      defaultColSpan={4}
+      defaultColSpan={12}
       {...gridProps}
     >
       {isLoading && <SkeletonCard />}

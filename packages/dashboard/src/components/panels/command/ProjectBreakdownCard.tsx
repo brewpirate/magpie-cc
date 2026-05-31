@@ -81,7 +81,7 @@ export function ProjectBreakdownCard(
   const query = useSessionsByProject(range)
 
   return (
-    <MagpieCard id={id} title="Projects" defaultColSpan={4} {...gridProps}>
+    <MagpieCard id={id} title="Projects" defaultColSpan={12} {...gridProps}>
       <MagpieQueryCard query={query} errorLabel="project breakdown">
         {(loaded: ObsByProjectResponse): React.ReactElement => (
           <ProjectBreakdownBody data={loaded} />
