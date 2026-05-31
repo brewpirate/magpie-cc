@@ -238,12 +238,14 @@ function CommandPage(): React.ReactElement {
 
   // Relocate a card to another section (the move-menu pick). Append to the
   // end of the target; `moveCardBetweenSections` clamps the index and
-  // preserves the card's full config.
-  function handleMoveCard(
-    cardId: string,
-    fromSectionId: string,
-    toSectionId: string,
-  ): void {
+  // preserves the card's full config. Options object (not positional) per
+  // `options-objects.md` — three params would otherwise be order-dependent.
+  function handleMoveCard(opts: {
+    cardId: string
+    fromSectionId: string
+    toSectionId: string
+  }): void {
+    const { cardId, fromSectionId, toSectionId } = opts
     const targetSection = sections.find((section) => section.id === toSectionId)
     const toIndex = targetSection?.cards.length ?? 0
     setSections(
@@ -381,7 +383,11 @@ function CommandPage(): React.ReactElement {
               onMoveCard={
                 canMoveCardsOut
                   ? (cardId: string, targetId: string): void =>
-                      handleMoveCard(cardId, section.id, targetId)
+                      handleMoveCard({
+                        cardId,
+                        fromSectionId: section.id,
+                        toSectionId: targetId,
+                      })
                   : undefined
               }
             >

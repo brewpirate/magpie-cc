@@ -421,6 +421,14 @@ export function renameSection(opts: RenameSectionOpts): MainSection[] {
   )
 }
 
+/** Options for {@link deleteSection}. */
+export interface DeleteSectionOpts {
+  /** The current full section list. */
+  sections: readonly MainSection[]
+  /** The section to delete. */
+  sectionId: string
+}
+
 /**
  * Deletes a section and parks its cards in the reserved Unplaced holding
  * section so no pool id is lost (the {@link UNPLACED_SECTION_ID}
@@ -430,10 +438,7 @@ export function renameSection(opts: RenameSectionOpts): MainSection[] {
  *
  * @returns A new section list; the input is not mutated.
  */
-export function deleteSection(opts: {
-  sections: readonly MainSection[]
-  sectionId: string
-}): MainSection[] {
+export function deleteSection(opts: DeleteSectionOpts): MainSection[] {
   const { sections, sectionId } = opts
   if (sectionId === UNPLACED_SECTION_ID) return [...sections]
   const target = sections.find((section) => section.id === sectionId)
