@@ -2,12 +2,14 @@ import type { DraggableAttributes } from '@dnd-kit/core'
 import {
   ChevronDown,
   ChevronRight,
+  FolderInput,
   GripVertical,
   Minus,
   Plus,
   X,
 } from 'lucide-react'
 import type React from 'react'
+import { useState } from 'react'
 import {
   Card,
   CardDescription,
@@ -15,6 +17,19 @@ import {
   CardTitle,
 } from '@/components/ui/Card'
 import { cn } from '@/components/ui/utils'
+
+/**
+ * One destination offered by a card's edit-mode "Move to section" menu.
+ * Deliberately generic (`id` + `label`) so the card primitive stays
+ * domain-agnostic — the Main page maps its sections to these, but the
+ * card neither knows nor cares that a target is a "section".
+ */
+export interface MagpieCardMoveTarget {
+  /** Opaque id passed back to {@link MagpieCardProps.onMoveTo} on select. */
+  id: string
+  /** Human-readable label shown in the menu. */
+  label: string
+}
 
 /**
  * Bag of `@dnd-kit/sortable` props the grid threads into the card so the
@@ -70,6 +85,11 @@ export interface MagpieCardGridForwardedProps {
   /** Resize intent handler — its presence (plus edit mode) renders the
    *  +/- controls. */
   onResize?: MagpieCardProps['onResize']
+  /** Destinations for the edit-mode "Move to section" menu. */
+  moveTargets?: MagpieCardProps['moveTargets']
+  /** Move-to-target handler — with `moveTargets` + edit mode, renders
+   *  the move menu. */
+  onMoveTo?: MagpieCardProps['onMoveTo']
   /** Manifest override of the card's column footprint. */
   defaultColSpan?: MagpieCardProps['defaultColSpan']
   /** Manifest override of the card's row footprint. */
@@ -246,6 +266,20 @@ export interface MagpieCardProps {
    * own span — it only signals intent.
    */
   onResize?: (delta: number) => void
+  /**
+   * Destinations for the edit-mode "Move to section" menu. When this is
+   * non-empty AND {@link MagpieCardProps.onMoveTo} is supplied AND the card
+   * is in edit mode, a folder-in icon renders in the chrome cluster; it
+   * opens a small menu of these labels. Cross-section relocation on the
+   * Main page is a button (not a drag) — this is that button's data.
+   */
+  moveTargets?: readonly MagpieCardMoveTarget[]
+  /**
+   * Emitted with a target id when the user picks a destination from the
+   * move menu. The owner (the Main page) performs the relocation; the card
+   * only signals intent, mirroring {@link MagpieCardProps.onResize}.
+   */
+  onMoveTo?: (targetId: string) => void
   /** Card body. Renders inside a thin border directly below the
    *  header. The body's overflow behaviour is whatever the body
    *  itself declares — the card does not inject `overflow-auto`,
@@ -456,8 +490,14 @@ export function MagpieCard({
   isEditMode = false,
   minColSpan = CARD_DEFAULT_MIN_COLSPAN,
   onResize,
+  moveTargets,
+  onMoveTo,
   children,
 }: MagpieCardProps): React.ReactElement {
+  // Local open/close state for the "Move to section" menu (edit mode).
+  // Card-local because it's pure transient UI — nothing upstream needs to
+  // know the menu is open.
+  const [isMoveMenuOpen, setIsMoveMenuOpen] = useState(false)
   // Whether the chevron and hide button render is a function of
   // whether the callbacks are supplied — a card with neither
   // callback emits no chrome controls and looks like a plain
@@ -473,6 +513,14 @@ export function MagpieCard({
   const isResizable = isEditMode && onResize !== undefined
   const canShrink = defaultColSpan > minColSpan
   const canGrow = defaultColSpan < MAGPIE_GRID_COLUMN_COUNT
+  // The "Move to section" menu renders only in edit mode, only when the
+  // owner supplied both a handler and at least one destination. Cards in
+  // non-relocatable sections (Live) get no targets → no move control.
+  const isMovable =
+    isEditMode &&
+    onMoveTo !== undefined &&
+    moveTargets !== undefined &&
+    moveTargets.length > 0
 
   return (
     <div
@@ -537,7 +585,11 @@ export function MagpieCard({
           so the cluster reads as "part of the card" rather than
           floating off the surface.
         */}
-        {(isDraggable || isCollapsible || isHideable || isResizable) && (
+        {(isDraggable ||
+          isCollapsible ||
+          isHideable ||
+          isResizable ||
+          isMovable) && (
           <div
             className={cn(
               'absolute top-0 right-0 z-10 flex items-center gap-0.5 rounded-tr-card rounded-bl border-border border-b border-l bg-card p-0.5 transition-opacity duration-150',
@@ -577,6 +629,53 @@ export function MagpieCard({
                 </button>
               </div>
             )}
+            {isMovable &&
+              onMoveTo !== undefined &&
+              moveTargets !== undefined && (
+                // "Move to section" menu — edit-mode only. Cross-section
+                // relocation is a button, not a drag (dnd-kit can't move a
+                // sortable item between separate SortableContexts via the
+                // keyboard, so a menu is the accessible, testable path). The
+                // menu is positioned `top-full` to drop inside the card body
+                // region; it stays within the card's min-height so the Card's
+                // `overflow-hidden` doesn't clip it.
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={(): void =>
+                      setIsMoveMenuOpen((previous) => !previous)
+                    }
+                    aria-haspopup="menu"
+                    aria-expanded={isMoveMenuOpen}
+                    aria-label="Move card to another section"
+                    title="Move to section"
+                    className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <FolderInput size={CARD_CHROME_ICON_SIZE_PX} />
+                  </button>
+                  {isMoveMenuOpen && (
+                    <div
+                      role="menu"
+                      className="absolute top-full right-0 z-20 mt-1 min-w-36 rounded border border-border bg-popover p-1 shadow-md"
+                    >
+                      {moveTargets.map((target) => (
+                        <button
+                          key={target.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={(): void => {
+                            onMoveTo(target.id)
+                            setIsMoveMenuOpen(false)
+                          }}
+                          className="block w-full truncate rounded px-2 py-1 text-left text-foreground text-xs hover:bg-muted"
+                        >
+                          {target.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             {isDraggable && (
               <button
                 type="button"

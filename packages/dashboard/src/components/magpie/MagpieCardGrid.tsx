@@ -23,6 +23,7 @@ import type {
   MagpieCardColSpan,
   MagpieCardDragHandleProps,
   MagpieCardGridForwardedProps,
+  MagpieCardMoveTarget,
   MagpieCardProps,
   MagpieCardSpan,
 } from './MagpieCard'
@@ -326,6 +327,20 @@ export interface MagpieCardGridProps {
    */
   stretch?: boolean
   /**
+   * Destinations offered by each card's edit-mode "Move to section" menu
+   * (the same list for every card in this grid — the page computes "all
+   * other relocatable sections"). Forwarded to each card's chrome. Omitted
+   * for sections whose cards can't move out (Live), which suppresses the
+   * move control entirely.
+   */
+  moveTargets?: readonly MagpieCardMoveTarget[]
+  /**
+   * Invoked when a card's move menu picks a destination. Receives the card
+   * id and the chosen target id; the page performs the relocation. Wired
+   * together with {@link MagpieCardGridProps.moveTargets}.
+   */
+  onMoveCard?: (cardId: string, targetId: string) => void
+  /**
    * The cards to arrange. The grid's contract is **MagpieCard
    * children only** — non-MagpieCard children are silently dropped
    * so the manifest can address every child unambiguously by id.
@@ -568,6 +583,8 @@ export function MagpieCardGrid({
   draggable = true,
   isEditMode = false,
   stretch = false,
+  moveTargets,
+  onMoveCard,
   children,
 }: MagpieCardGridProps): React.ReactElement {
   // The chrome controls (drag handle + chevron + hide) only render
@@ -720,6 +737,16 @@ export function MagpieCardGrid({
       if (draggable) {
         overrides.onResize = (delta: number): void =>
           handleResize(manifestEntry.id, delta)
+      }
+      // Move-to-section menu: forward the destination list + a per-card
+      // handler that closes over this card's id. The page supplies these
+      // only for sections whose cards may relocate (not Live), so the
+      // control simply doesn't render where it shouldn't. The card gates
+      // the menu on edit mode itself.
+      if (moveTargets !== undefined && onMoveCard !== undefined) {
+        overrides.moveTargets = moveTargets
+        overrides.onMoveTo = (targetId: string): void =>
+          onMoveCard(manifestEntry.id, targetId)
       }
     }
     return overrides
