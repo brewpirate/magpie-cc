@@ -9,7 +9,7 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useProjectSessions } from '@/hooks/useQueries'
 import { fmtTokens, relTime, shortId, shortModel } from '@/lib/format'
 import { effectiveTokensTone } from '@/lib/tone'
@@ -93,7 +93,7 @@ export function ProjectSessionsCard(
   const headlineActions = top ? (
     <div className="text-right">
       <p
-        className={cn(
+        className={mergeClassNames(
           'font-bold font-mono text-3xl tabular-nums leading-none',
           effectiveTokensTone(top.effective_tokens ?? 0),
         )}
@@ -151,7 +151,7 @@ export function ProjectSessionsCard(
                   return (
                     <tr
                       key={session.session_id}
-                      className={cn(
+                      className={mergeClassNames(
                         'transition-colors hover:bg-muted/40',
                         zebra && 'bg-background/40',
                       )}
@@ -176,7 +176,7 @@ export function ProjectSessionsCard(
                         {shortModel(session.model)}
                       </td>
                       <td
-                        className={cn(
+                        className={mergeClassNames(
                           'whitespace-nowrap px-2 py-1.5 text-right font-mono',
                           effectiveTokensTone(eff),
                         )}

@@ -1,5 +1,5 @@
 import * as React from 'react'
-import { cn } from './utils'
+import { mergeClassNames } from './utils'
 
 /**
  * shadcn `Card` primitive — bordered, padded container with the
@@ -14,7 +14,7 @@ export const Card = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn(
+    className={mergeClassNames(
       'animate-fade-in rounded-card border border-border bg-card p-6',
       className,
     )}
@@ -34,7 +34,7 @@ export const CardHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn('mb-4 flex flex-col gap-1', className)}
+    className={mergeClassNames('mb-4 flex flex-col gap-1', className)}
     {...props}
   />
 ))
@@ -52,7 +52,10 @@ export const CardTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h3
     ref={ref}
-    className={cn('font-semibold text-foreground text-sm', className)}
+    className={mergeClassNames(
+      'font-semibold text-foreground text-sm',
+      className,
+    )}
     {...props}
   />
 ))
@@ -69,7 +72,7 @@ export const CardDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <p
     ref={ref}
-    className={cn('text-muted-foreground text-xs', className)}
+    className={mergeClassNames('text-muted-foreground text-xs', className)}
     {...props}
   />
 ))
@@ -85,7 +88,7 @@ export const CardContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn('', className)} {...props} />
+  <div ref={ref} className={mergeClassNames('', className)} {...props} />
 ))
 CardContent.displayName = 'CardContent'
 
@@ -100,7 +103,7 @@ export const CardFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn(
+    className={mergeClassNames(
       'mt-4 flex items-center border-border border-t pt-4',
       className,
     )}

@@ -7,7 +7,7 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useToolLatency } from '@/hooks/useQueries'
 import { fmtDuration, shortenToolName } from '@/lib/format'
 import type { ToolLatencyResponse } from '@helios/core'
@@ -77,7 +77,7 @@ function SortHeader({
   const Icon = direction === 'asc' ? ChevronUp : ChevronDown
   return (
     <th
-      className={cn(
+      className={mergeClassNames(
         'sticky top-0 z-10 whitespace-nowrap bg-card pb-2 font-medium font-mono text-muted-foreground text-xs uppercase tracking-wider',
         align === 'right' ? 'pl-3 text-right' : 'w-full text-left',
       )}
@@ -85,7 +85,7 @@ function SortHeader({
       <button
         type="button"
         onClick={(): void => onClick(sortKey)}
-        className={cn(
+        className={mergeClassNames(
           'inline-flex items-center gap-1 transition-colors hover:text-foreground',
           align === 'right' ? 'flex-row-reverse' : '',
           isActive && 'text-foreground',
@@ -180,7 +180,9 @@ function ToolLatencyBody({
             </span>{' '}
             calls
           </span>
-          <span className={cn(errorRateTone(summary.overallErrorRate))}>
+          <span
+            className={mergeClassNames(errorRateTone(summary.overallErrorRate))}
+          >
             {(summary.overallErrorRate * 100).toFixed(1)}% err
           </span>
         </div>
@@ -245,7 +247,7 @@ function ToolLatencyBody({
               return (
                 <tr
                   key={tool.tool_name}
-                  className={cn(
+                  className={mergeClassNames(
                     'transition-colors hover:bg-muted/40',
                     zebra && 'bg-background/40',
                   )}
@@ -260,7 +262,7 @@ function ToolLatencyBody({
                     {fmtDuration(tool.p50_ms)}
                   </td>
                   <td
-                    className={cn(
+                    className={mergeClassNames(
                       'whitespace-nowrap py-1 pl-3 text-right font-mono',
                       latencyTone(tool.p95_ms),
                     )}
@@ -271,7 +273,7 @@ function ToolLatencyBody({
                     {fmtDuration(tool.max_ms)}
                   </td>
                   <td
-                    className={cn(
+                    className={mergeClassNames(
                       'whitespace-nowrap py-1 pl-3 text-right font-mono',
                       errorRateTone(tool.error_rate),
                     )}

@@ -14,7 +14,7 @@ import {
   Timeline,
   type TimelineMode,
 } from '@/components/panels/sessions/Timeline'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import type { SessionEvent } from '@/lib/api'
 
 /**
@@ -245,7 +245,7 @@ function LiveIndicator({
   else if (state === 'connecting') dotClass = 'bg-status-amber animate-pulse'
   return (
     <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-      <span className={cn('size-1.5 rounded-full', dotClass)} />
+      <span className={mergeClassNames('size-1.5 rounded-full', dotClass)} />
       {label}
     </span>
   )

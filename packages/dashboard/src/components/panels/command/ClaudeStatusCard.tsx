@@ -6,7 +6,7 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { Badge } from '@/components/ui/Badge'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useClaudeStatus } from '@/hooks/useQueries'
 import type { ClaudeStatus } from '@/lib/api'
 import { relativeTime } from '@/lib/format'
@@ -83,7 +83,7 @@ function StatusComponentList({
           </span>
           <div className="flex shrink-0 items-center gap-1.5">
             <div
-              className={cn(
+              className={mergeClassNames(
                 'h-1.5 w-1.5 rounded-full',
                 componentStatusDot(component.status),
               )}
@@ -118,7 +118,10 @@ function RefreshActions({
       className="shrink-0 rounded p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
       aria-label="Refresh Claude status"
     >
-      <RefreshCw size={13} className={cn(isFetching && 'animate-spin')} />
+      <RefreshCw
+        size={13}
+        className={mergeClassNames(isFetching && 'animate-spin')}
+      />
     </button>
   )
 }

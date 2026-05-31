@@ -10,7 +10,7 @@ import {
 import { Badge } from '@/components/ui/Badge'
 import { Modal } from '@/components/ui/Modal'
 import { EmptyState, Skeleton } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import {
   useAccounts,
   useAccountsVersion,
@@ -463,7 +463,10 @@ export function AccountSwitcherCard(
               // Dim the numbers when they are stale (served through a
               // rate-limit/error window) and surface the notice above them.
               <div
-                className={cn('mx-6 space-y-3', usage.stale && 'opacity-60')}
+                className={mergeClassNames(
+                  'mx-6 space-y-3',
+                  usage.stale && 'opacity-60',
+                )}
               >
                 {usage.notice && (
                   <p className="font-mono text-[10px] text-status-amber">

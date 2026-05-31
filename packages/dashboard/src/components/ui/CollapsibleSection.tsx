@@ -3,7 +3,7 @@ import { ChevronRight } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'
 import { collapsibleSectionOpen } from '@/lib/storage-keys'
-import { cn } from './utils'
+import { mergeClassNames } from './utils'
 
 /**
  * Props for {@link CollapsibleSection}. `id` is the localStorage key the
@@ -51,7 +51,7 @@ export function CollapsibleSection({
       <CollapsiblePrimitive.Trigger className="group flex w-full items-center gap-3 py-2">
         <ChevronRight
           size={14}
-          className={cn(
+          className={mergeClassNames(
             'text-muted-foreground transition-transform duration-200',
             open && 'rotate-90',
           )}

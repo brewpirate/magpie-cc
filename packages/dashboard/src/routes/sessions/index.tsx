@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from '@/components/ui/Select'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import {
   useAccounts,
   useLiveSessions,
@@ -163,7 +163,7 @@ function StatusSegmented({
             type="button"
             key={option}
             onClick={(): void => onChange(option)}
-            className={cn(
+            className={mergeClassNames(
               'flex items-center gap-1.5 px-3 py-1 font-mono text-xs transition-colors',
               isActive
                 ? 'bg-muted text-foreground'
@@ -173,7 +173,7 @@ function StatusSegmented({
             <span>{labels[option]}</span>
             {count > 0 && (
               <span
-                className={cn(
+                className={mergeClassNames(
                   'rounded-full px-1 text-[10px]',
                   option === 'active' && 'text-status-green',
                   option === 'errored' && 'text-status-red',
@@ -600,7 +600,7 @@ function SessionsListPage(): React.ReactElement {
                       type="button"
                       key={tagOption.tag_id}
                       onClick={(): void => toggleTag(tagOption.slug)}
-                      className={cn(
+                      className={mergeClassNames(
                         'flex w-full items-center gap-2 rounded px-2 py-1 text-left font-mono text-xs transition-colors hover:bg-muted',
                         isActiveFilter
                           ? 'text-primary'
@@ -608,7 +608,7 @@ function SessionsListPage(): React.ReactElement {
                       )}
                     >
                       <span
-                        className={cn(
+                        className={mergeClassNames(
                           'flex size-3 shrink-0 items-center justify-center rounded border',
                           isActiveFilter
                             ? 'border-primary bg-primary/20'

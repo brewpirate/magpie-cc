@@ -5,7 +5,7 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useTokensByTool } from '@/hooks/useQueries'
 import type { TokensByToolResponse, TokensQuery } from '@/lib/api'
 import { fmtTokens, shortenToolName } from '@/lib/format'
@@ -86,7 +86,7 @@ function TokensByToolBody({
             </div>
             <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
               <div
-                className={cn(
+                className={mergeClassNames(
                   'h-full rounded-full',
                   isTop ? 'bg-primary' : 'bg-secondary',
                 )}

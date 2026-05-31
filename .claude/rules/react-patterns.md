@@ -15,7 +15,7 @@ trigger_phrase:
 - `biome:plugin .biome-plugins/use-query-centralization.grit` — flags `useQuery` / `useInfiniteQuery` / `useQueries` outside `packages/dashboard/src/hooks/useQueries.ts` and the `use-query-factory.ts` helper. First turn (current): `useMutation` is **not** flagged — inline mutations are common across panels and need a triage pass before the gate folds them in. Second turn (#282 item 5 ratchet): flip on `useMutation` too.
 - `tsc` — TanStack Router auto-generated `routeTree.gen.ts` typings, component prop types
 - `react-doctor` — UX-level regression score (CI gate, see `hard-requirements.md`)
-- review-only — `useMutation` centralisation (until the second-turn ratchet), design-token usage (no arbitrary Tailwind values), `cn()` helper usage, `@/` alias preference
+- review-only — `useMutation` centralisation (until the second-turn ratchet), design-token usage (no arbitrary Tailwind values), `mergeClassNames()` helper usage, `@/` alias preference
 
 ## Stack
 
@@ -63,7 +63,7 @@ packages/dashboard/src/
   routes/         TanStack Router file-based routes
 ```
 
-Primitive UI components (`ui/`) accept `className` and spread `HTMLAttributes` for composability. They use the `cn()` helper from `ui/utils.ts`.
+Primitive UI components (`ui/`) accept `className` and spread `HTMLAttributes` for composability. They use the `mergeClassNames()` helper from `ui/utils.ts`.
 
 ## Tailwind Custom Tokens
 
@@ -119,14 +119,17 @@ import { Card } from '../../components/ui/Card'
 
 Within the same directory, `./sibling` relative imports are fine.
 
-## `cn()` for Class Merging
+## `mergeClassNames()` for Class Merging
 
-Use `cn()` from `@/components/ui/utils` to merge conditional class names:
+Use `mergeClassNames()` from `@/components/ui/utils` to merge conditional class
+names (renamed from the shadcn-idiom `cn` — a single-letter abbreviation that
+the-posture's no-abbreviations rule rejects regardless of how common the idiom
+is, per `naming-and-style.md`):
 
 ```typescript
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 
-<div className={cn('base-class', isActive && 'active-class', className)}>
+<div className={mergeClassNames('base-class', isActive && 'active-class', className)}>
 ```
 
 ## No Magic Tailwind Numbers

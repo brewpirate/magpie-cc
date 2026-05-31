@@ -2,7 +2,7 @@ import { errorMessage, type StruggleSignalKind } from '@helios/core'
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import {
   useJudgeSignalFire,
   useSessionSignals,
@@ -369,7 +369,7 @@ function JudgeButton({
       aria-pressed={active}
       disabled={disabled}
       onClick={onClick}
-      className={cn(
+      className={mergeClassNames(
         'flex size-5 items-center justify-center rounded border font-bold text-[10px] transition-colors disabled:opacity-50',
         active ? JUDGE_TONE_ACTIVE[tone] : JUDGE_TONE_IDLE[tone],
       )}

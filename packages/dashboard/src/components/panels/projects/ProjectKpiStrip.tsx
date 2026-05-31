@@ -4,7 +4,7 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import { useProjectDetail } from '@/hooks/useQueries'
 import { fmtCost, fmtDuration, fmtTokens, relTime } from '@/lib/format'
 import type { ProjectDetail } from '@/lib/schemas'
@@ -38,7 +38,7 @@ function StatTile({
     <div className="rounded-card border border-border bg-muted/30 px-3 py-2">
       <span className="kicker">{label}</span>
       <p
-        className={cn(
+        className={mergeClassNames(
           'mt-0.5 font-bold font-mono text-lg tabular-nums leading-none',
           tone ?? 'text-foreground',
         )}
@@ -62,7 +62,7 @@ function EffectiveTokensActions({
   return (
     <div className="text-right">
       <p
-        className={cn(
+        className={mergeClassNames(
           'font-bold font-mono text-3xl tabular-nums leading-none',
           effectiveTokensTone(effectiveTokens),
         )}

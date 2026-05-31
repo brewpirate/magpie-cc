@@ -1,7 +1,7 @@
 import { AlertTriangle, Scissors } from 'lucide-react'
 import type React from 'react'
 import { findAutocompactDrops } from '@/components/panels/sessions/ContextWindowCard'
-import { cn } from '@/components/ui/utils'
+import { mergeClassNames } from '@/components/ui/utils'
 import {
   SESSION_CONVERSATION_LIMIT,
   useSessionConversation,
@@ -269,7 +269,7 @@ function Tile({
   return (
     <a
       href={href}
-      className={cn(
+      className={mergeClassNames(
         'group block rounded-lg border bg-card px-4 py-3 transition-colors',
         isAlarming
           ? 'border-current/40 hover:border-current/70'
@@ -280,14 +280,14 @@ function Tile({
         {Icon && isAlarming && (
           <Icon
             size={11}
-            className={cn(
+            className={mergeClassNames(
               tone === 'bad' && 'text-status-red',
               tone === 'warn' && 'text-status-amber',
             )}
           />
         )}
         <span
-          className={cn(
+          className={mergeClassNames(
             tone === 'bad' && 'text-status-red/80',
             tone === 'warn' && 'text-status-amber/80',
             tone === 'neutral' && 'text-muted-foreground',
@@ -297,7 +297,7 @@ function Tile({
         </span>
       </div>
       <div
-        className={cn(
+        className={mergeClassNames(
           'mt-1 tabular-nums',
           isAlarming
             ? 'font-bold text-3xl'
