@@ -245,6 +245,229 @@ export const DEFAULT_MAIN_SECTIONS: readonly MainSection[] = [
   },
 ]
 
+/** Options for {@link moveCardBetweenSections}. */
+export interface MoveCardBetweenSectionsOpts {
+  /** The current full section list. */
+  sections: readonly MainSection[]
+  /** The card id being relocated. */
+  cardId: string
+  /** The section the card currently lives in. */
+  fromSectionId: string
+  /** The section the card is moving into. */
+  toSectionId: string
+  /** Insertion index within the target section's `cards` (clamped). */
+  toIndex: number
+}
+
+/**
+ * Moves a card from one section's `cards` array into another's at a given
+ * index, preserving the card's full {@link MainCardConfig} (span, pin,
+ * collapse, …). This is the state mutation behind the edit-mode
+ * **"Move to section"** control: the card chrome emits a target section
+ * id, the page calls this, and the card relocates. Section membership is
+ * explicit, so the move is a plain array splice between two `cards[]`.
+ *
+ * The target is filtered for the moving id first, so a repeated call can't
+ * duplicate the card. The caller is responsible for only offering
+ * droppable sections as targets (Live is excluded — its cards are
+ * CSS-grid hard-pinned); this helper does not consult `draggable`.
+ *
+ * @returns A new section list; the input is not mutated. A no-op (returns
+ * a shallow copy) when the move can't be resolved — same source/target, or
+ * the card isn't found in the source.
+ */
+export function moveCardBetweenSections(
+  opts: MoveCardBetweenSectionsOpts,
+): MainSection[] {
+  const { sections, cardId, fromSectionId, toSectionId, toIndex } = opts
+  if (fromSectionId === toSectionId) return [...sections]
+  const sourceSection = sections.find((section) => section.id === fromSectionId)
+  const movingCard = sourceSection?.cards.find((card) => card.id === cardId)
+  if (movingCard === undefined) return [...sections]
+
+  return sections.map((section) => {
+    if (section.id === fromSectionId) {
+      return {
+        ...section,
+        cards: section.cards.filter((card) => card.id !== cardId),
+      }
+    }
+    if (section.id === toSectionId) {
+      // Drop any existing copy first (defensive against a re-fire), then
+      // splice the moving card in at the clamped target index.
+      const withoutMoving = section.cards.filter((card) => card.id !== cardId)
+      const clampedIndex = Math.max(0, Math.min(toIndex, withoutMoving.length))
+      const nextCards = [
+        ...withoutMoving.slice(0, clampedIndex),
+        movingCard,
+        ...withoutMoving.slice(clampedIndex),
+      ]
+      return { ...section, cards: nextCards }
+    }
+    return section
+  })
+}
+
+/**
+ * Id of the reserved **Unplaced** holding section. Deleting a non-empty
+ * section parks its cards here instead of dropping them, preserving the
+ * invariant "every pool id lives in exactly one section's cards[]". It is
+ * rendered only in edit mode and only while it holds cards; it is never a
+ * reorder/rename/delete target and is never offered as a move target (a
+ * card leaves Unplaced by being moved back into a real section).
+ */
+export const UNPLACED_SECTION_ID = 'unplaced'
+
+/** Default header for a section created via {@link addSection}. */
+const NEW_SECTION_HEADER = 'New section'
+
+/** Options for {@link reorderSection}. */
+export interface ReorderSectionOpts {
+  /** The current full section list. */
+  sections: readonly MainSection[]
+  /** The section to move. */
+  sectionId: string
+  /** Direction to move it one step. */
+  direction: 'up' | 'down'
+}
+
+/**
+ * Moves a section one step up or down in the ordered list (the edit-mode
+ * ▲/▼ controls). The Unplaced holding section is pinned last: it never
+ * moves, and a real section can't be pushed below it. A no-op at the
+ * boundary (already first/last real section) or for an unknown id.
+ *
+ * @returns A new section list; the input is not mutated.
+ */
+export function reorderSection(opts: ReorderSectionOpts): MainSection[] {
+  const { sections, sectionId, direction } = opts
+  if (sectionId === UNPLACED_SECTION_ID) return [...sections]
+  const fromIndex = sections.findIndex((section) => section.id === sectionId)
+  if (fromIndex === -1) return [...sections]
+  const toIndex = direction === 'up' ? fromIndex - 1 : fromIndex + 1
+  if (toIndex < 0 || toIndex >= sections.length) return [...sections]
+  // Never swap a real section past Unplaced — it stays the last entry.
+  if (sections[toIndex]?.id === UNPLACED_SECTION_ID) return [...sections]
+  const next = [...sections]
+  const moving = next[fromIndex]
+  const displaced = next[toIndex]
+  if (moving === undefined || displaced === undefined) return [...sections]
+  next[fromIndex] = displaced
+  next[toIndex] = moving
+  return next
+}
+
+/**
+ * Appends a new empty section (draggable, stretching, no cards) so the
+ * user can populate it via the per-card "Move to section" control. The new
+ * section is inserted just before the Unplaced holding section when one
+ * exists, so Unplaced stays last; otherwise it is appended at the end.
+ *
+ * The id is derived deterministically from existing `section-N` ids
+ * (max + 1) rather than a random/time value, so the result is stable and
+ * testable and never collides with a live id.
+ *
+ * @returns A new section list; the input is not mutated.
+ */
+export function addSection(sections: readonly MainSection[]): MainSection[] {
+  // Highest existing `section-N` suffix, so a freshly added section never
+  // reuses an id even after deletes.
+  let highestSuffix = 0
+  for (const section of sections) {
+    const match = /^section-(\d+)$/.exec(section.id)
+    if (match !== null) {
+      const suffix = Number.parseInt(match[1] ?? '0', 10)
+      if (suffix > highestSuffix) highestSuffix = suffix
+    }
+  }
+  const newSection: MainSection = {
+    id: `section-${highestSuffix + 1}`,
+    header: NEW_SECTION_HEADER,
+    draggable: true,
+    stretch: true,
+    cards: [],
+  }
+  const unplacedIndex = sections.findIndex(
+    (section) => section.id === UNPLACED_SECTION_ID,
+  )
+  if (unplacedIndex === -1) return [...sections, newSection]
+  return [
+    ...sections.slice(0, unplacedIndex),
+    newSection,
+    ...sections.slice(unplacedIndex),
+  ]
+}
+
+/** Options for {@link renameSection}. */
+export interface RenameSectionOpts {
+  /** The current full section list. */
+  sections: readonly MainSection[]
+  /** The section to rename. */
+  sectionId: string
+  /** The new header text. */
+  header: string
+}
+
+/**
+ * Sets a section's header (the edit-mode inline rename). A no-op for an
+ * unknown id; other sections pass through unchanged.
+ *
+ * @returns A new section list; the input is not mutated.
+ */
+export function renameSection(opts: RenameSectionOpts): MainSection[] {
+  const { sections, sectionId, header } = opts
+  return sections.map((section) =>
+    section.id === sectionId ? { ...section, header } : section,
+  )
+}
+
+/** Options for {@link deleteSection}. */
+export interface DeleteSectionOpts {
+  /** The current full section list. */
+  sections: readonly MainSection[]
+  /** The section to delete. */
+  sectionId: string
+}
+
+/**
+ * Deletes a section and parks its cards in the reserved Unplaced holding
+ * section so no pool id is lost (the {@link UNPLACED_SECTION_ID}
+ * invariant). If Unplaced already exists its cards are appended; otherwise
+ * it is created at the end of the list. Deleting an empty section simply
+ * removes it (no Unplaced created). Deleting Unplaced itself is a no-op.
+ *
+ * @returns A new section list; the input is not mutated.
+ */
+export function deleteSection(opts: DeleteSectionOpts): MainSection[] {
+  const { sections, sectionId } = opts
+  if (sectionId === UNPLACED_SECTION_ID) return [...sections]
+  const target = sections.find((section) => section.id === sectionId)
+  if (target === undefined) return [...sections]
+
+  const remaining = sections.filter((section) => section.id !== sectionId)
+  // Nothing to rehome → plain removal.
+  if (target.cards.length === 0) return remaining
+
+  const existingUnplacedIndex = remaining.findIndex(
+    (section) => section.id === UNPLACED_SECTION_ID,
+  )
+  if (existingUnplacedIndex === -1) {
+    const unplacedSection: MainSection = {
+      id: UNPLACED_SECTION_ID,
+      header: 'Unplaced',
+      draggable: true,
+      stretch: true,
+      cards: [...target.cards],
+    }
+    return [...remaining, unplacedSection]
+  }
+  return remaining.map((section) =>
+    section.id === UNPLACED_SECTION_ID
+      ? { ...section, cards: [...section.cards, ...target.cards] }
+      : section,
+  )
+}
+
 /**
  * Resolves the hint string a section's {@link SectionLabel} should show.
  * Range-driven sections render the live range token (never a stored

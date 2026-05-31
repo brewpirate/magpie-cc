@@ -61,41 +61,81 @@ function readPersistedSections(): readonly MainSection[] | null {
 }
 
 /**
- * Merges a stored section list with the seeded defaults so a user's
- * saved layout survives additions to {@link DEFAULT_MAIN_SECTIONS}.
- * Stored sections (and their card order/spans) win; any default section
- * the store doesn't know about is appended, and within a matched section
- * any default card the store is missing is appended (carrying its seeded
- * spans). This is the section-aware analogue of
- * {@link useManifestState}'s `mergeWithDefaults`.
+ * Merges a stored section list with the seeded defaults so a user's saved
+ * layout survives additions to {@link DEFAULT_MAIN_SECTIONS}.
+ *
+ * **Persisted membership is authoritative.** The stored layout decides
+ * which section owns each card and in what order. Default back-fill only
+ * *places genuinely-new pool ids* — cards that were added to
+ * `DEFAULT_MAIN_SECTIONS` in a later release and that the stored layout
+ * has never seen — into their default section (appending a brand-new
+ * default section wholesale when the store doesn't have it). It never
+ * re-adds an id that already lives *somewhere* in the store.
+ *
+ * That "somewhere, not just this section" guard is the #354 fix: once
+ * cross-section drag (and section delete) can move a card out of its
+ * default section, a per-section back-fill ("this section is missing a
+ * default card → re-append it") would re-introduce the card under its
+ * original default section on reload, leaving it in TWO sections — a
+ * duplicate React key and a duplicate dnd-kit sortable id. Keying the
+ * guard on the whole stored layout keeps the invariant "every pool id
+ * lives in exactly one section's cards[]" across reloads.
  */
 function mergeSectionsWithDefaults(
   stored: readonly MainSection[],
   defaults: readonly MainSection[],
 ): MainSection[] {
+  // Every card id that already lives somewhere in the stored layout.
+  // Back-fill consults this so a relocated card is never re-placed under
+  // its original default section.
+  const placedCardIds = new Set<string>()
+  for (const storedSection of stored) {
+    for (const card of storedSection.cards) placedCardIds.add(card.id)
+  }
   const storedById = new Map<string, MainSection>(
     stored.map((section) => [section.id, section]),
   )
+
   const merged: MainSection[] = stored.map((storedSection) => {
     const defaultSection = defaults.find(
       (candidate) => candidate.id === storedSection.id,
     )
     if (defaultSection === undefined) return storedSection
-    // Append any default card the stored section is missing, so a new
-    // card added to a known section shows up without wiping the store.
-    const storedCardIds = new Set(storedSection.cards.map((card) => card.id))
-    const appendedCards = defaultSection.cards.filter(
-      (card) => !storedCardIds.has(card.id),
+    // Append only default cards whose id is not already placed ANYWHERE in
+    // the stored layout (not merely "missing from this section"). A card
+    // the user dragged elsewhere stays where they put it.
+    const newCards = defaultSection.cards.filter(
+      (card) => !placedCardIds.has(card.id),
     )
-    if (appendedCards.length === 0) return storedSection
+    if (newCards.length === 0) return storedSection
+    for (const card of newCards) placedCardIds.add(card.id)
     return {
       ...storedSection,
-      cards: [...storedSection.cards, ...appendedCards],
+      cards: [...storedSection.cards, ...newCards],
     }
   })
+
+  // Append brand-new default SECTIONS the store doesn't know about, but
+  // filter their cards to genuinely-new ids: a card listed under this
+  // default section may already have been relocated by the user into a
+  // stored section, in which case it must NOT reappear here.
+  //
+  // A missing default section that contributes ZERO new cards is NOT
+  // resurrected: that is a section the user deleted (its cards were parked
+  // in Unplaced or moved away, so they're already placed). Re-appending it
+  // would bring back an empty zombie section on every reload. Only a
+  // genuinely-new release section (with at least one unplaced card) is
+  // appended.
   for (const defaultSection of defaults) {
-    if (!storedById.has(defaultSection.id)) merged.push(defaultSection)
+    if (storedById.has(defaultSection.id)) continue
+    const newCards = defaultSection.cards.filter(
+      (card) => !placedCardIds.has(card.id),
+    )
+    if (newCards.length === 0) continue
+    for (const card of newCards) placedCardIds.add(card.id)
+    merged.push({ ...defaultSection, cards: newCards })
   }
+
   return merged
 }
 

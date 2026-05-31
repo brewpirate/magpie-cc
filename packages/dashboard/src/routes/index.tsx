@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import type React from 'react'
 import { useEffect, useState } from 'react'
+import type { MagpieCardMoveTarget } from '@/components/magpie/MagpieCard'
 import {
   MagpieCardGrid,
   type MagpieCardManifestEntry,
@@ -30,10 +31,17 @@ import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { useMainSectionsState } from '@/hooks/useMainSectionsState'
 import {
+  addSection,
   applyManifestToSection,
   DEFAULT_MAIN_SECTIONS,
+  deleteSection,
   deriveManifest,
+  type MainSection,
+  moveCardBetweenSections,
+  renameSection,
+  reorderSection,
   resolveSectionHint,
+  UNPLACED_SECTION_ID,
 } from '@/lib/main-sections'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import type { StandardRange, TokensQuery } from '@/lib/schemas'
@@ -162,6 +170,29 @@ function buildMainCardPool(
 }
 
 /**
+ * The destinations a card in `currentSectionId` may be moved to via the
+ * edit-mode "Move to section" menu: every OTHER section that accepts
+ * relocated cards. Live (`draggable:false`) is excluded — its cards are
+ * CSS-grid hard-pinned by colStart/rowStart — as is the card's own section
+ * and the Unplaced holding section (a card leaves Unplaced by moving INTO a
+ * real section, never the reverse). Labels are the section headers so the
+ * menu reads in the user's own section names.
+ */
+function computeMoveTargets(
+  sections: readonly MainSection[],
+  currentSectionId: string,
+): MagpieCardMoveTarget[] {
+  return sections
+    .filter(
+      (section) =>
+        section.id !== currentSectionId &&
+        section.draggable &&
+        section.id !== UNPLACED_SECTION_ID,
+    )
+    .map((section) => ({ id: section.id, label: section.header }))
+}
+
+/**
  * Renders the `/` command-center home screen: the top-level overview that
  * stitches together system health, the attention bar, KPI row, live-session
  * cards, and all-time highlight tiles. The landing page of the dashboard.
@@ -198,10 +229,44 @@ function CommandPage(): React.ReactElement {
   // currently lives.
   const cardPool = buildMainCardPool(range)
 
-  // Layout-edit mode: one page-level toggle that pins every card's
-  // chrome visible and (in later commits) surfaces resize + section
-  // authoring affordances. Read mode keeps the at-rest hover-reveal.
+  // Layout-edit mode: one page-level toggle that pins every card's chrome
+  // visible and surfaces the section-authoring affordances — per-card
+  // "Move to section" menus, section reorder ▲/▼, inline rename, delete,
+  // and the "Add section" button. Read mode keeps the at-rest hover-reveal
+  // and hides all authoring controls.
   const [isEditMode, setIsEditMode] = useState(false)
+
+  // Relocate a card to another section (the move-menu pick). Append to the
+  // end of the target; `moveCardBetweenSections` clamps the index and
+  // preserves the card's full config. Options object (not positional) per
+  // `options-objects.md` — three params would otherwise be order-dependent.
+  function handleMoveCard(opts: {
+    cardId: string
+    fromSectionId: string
+    toSectionId: string
+  }): void {
+    const { cardId, fromSectionId, toSectionId } = opts
+    const targetSection = sections.find((section) => section.id === toSectionId)
+    const toIndex = targetSection?.cards.length ?? 0
+    setSections(
+      moveCardBetweenSections({
+        sections,
+        cardId,
+        fromSectionId,
+        toSectionId,
+        toIndex,
+      }),
+    )
+  }
+
+  // The Unplaced holding section is hidden entirely in read mode, and in
+  // edit mode only while it holds parked cards. Every other section always
+  // renders (an empty one shows its header so the user can move cards in).
+  const visibleSections = sections.filter(
+    (section) =>
+      section.id !== UNPLACED_SECTION_ID ||
+      (isEditMode && section.cards.length > 0),
+  )
 
   return (
     <div className="space-y-8">
@@ -218,8 +283,9 @@ function CommandPage(): React.ReactElement {
           showCwd={false}
           showCustom={false}
         />
-        {/* Layout-edit toggle. In edit mode every card pins its chrome
-            and (later) shows resize + section-authoring controls. */}
+        {/* Layout-edit toggle. In edit mode every card pins its chrome and
+            shows resize + the "Move to section" menu; section headers show
+            reorder/rename/delete controls and an "Add section" button. */}
         <button
           type="button"
           onClick={(): void => setIsEditMode((previous) => !previous)}
@@ -230,31 +296,120 @@ function CommandPage(): React.ReactElement {
         </button>
       </div>
 
-      {sections.map((section) => (
-        <section key={section.id}>
-          <SectionLabel
-            label={section.header}
-            hint={resolveSectionHint(section, range)}
-          />
-          <MagpieCardGrid
-            manifest={deriveManifest(section)}
-            onManifestChange={(
-              nextManifest: readonly MagpieCardManifestEntry[],
-            ): void =>
-              setSections(
-                applyManifestToSection(sections, section.id, nextManifest),
-              )
-            }
-            draggable={section.draggable}
-            isEditMode={isEditMode}
-            stretch={section.stretch}
-          >
-            {section.cards
-              .map((card) => cardPool[card.id])
-              .filter((cardElement) => cardElement !== undefined)}
-          </MagpieCardGrid>
-        </section>
-      ))}
+      {visibleSections.map((section) => {
+        const isUnplaced = section.id === UNPLACED_SECTION_ID
+        // Index in the FULL list (not the filtered one) so reorder bounds
+        // are correct even when Unplaced is hidden.
+        const realIndex = sections.findIndex(
+          (candidate) => candidate.id === section.id,
+        )
+        const nextSection = sections[realIndex + 1]
+        // Cards may move out of any draggable section (incl. Unplaced) but
+        // not Live (its cards are explicitly placed). Targets exclude Live,
+        // Unplaced, and the card's own section.
+        const moveTargets = computeMoveTargets(sections, section.id)
+        const canMoveCardsOut = section.draggable && moveTargets.length > 0
+        return (
+          <section key={section.id}>
+            <SectionLabel
+              label={section.header}
+              hint={resolveSectionHint(section, range)}
+              isEditMode={isEditMode}
+              // The Unplaced holding section is system-managed: no rename,
+              // reorder, or delete. Every other section gets the controls.
+              onRename={
+                isUnplaced
+                  ? undefined
+                  : (header: string): void =>
+                      setSections(
+                        renameSection({
+                          sections,
+                          sectionId: section.id,
+                          header,
+                        }),
+                      )
+              }
+              onMoveUp={
+                isUnplaced
+                  ? undefined
+                  : (): void =>
+                      setSections(
+                        reorderSection({
+                          sections,
+                          sectionId: section.id,
+                          direction: 'up',
+                        }),
+                      )
+              }
+              onMoveDown={
+                isUnplaced
+                  ? undefined
+                  : (): void =>
+                      setSections(
+                        reorderSection({
+                          sections,
+                          sectionId: section.id,
+                          direction: 'down',
+                        }),
+                      )
+              }
+              canMoveUp={realIndex > 0}
+              canMoveDown={
+                realIndex < sections.length - 1 &&
+                nextSection?.id !== UNPLACED_SECTION_ID
+              }
+              onDelete={
+                isUnplaced
+                  ? undefined
+                  : (): void =>
+                      setSections(
+                        deleteSection({ sections, sectionId: section.id }),
+                      )
+              }
+            />
+            <MagpieCardGrid
+              manifest={deriveManifest(section)}
+              onManifestChange={(
+                nextManifest: readonly MagpieCardManifestEntry[],
+              ): void =>
+                setSections(
+                  applyManifestToSection(sections, section.id, nextManifest),
+                )
+              }
+              draggable={section.draggable}
+              isEditMode={isEditMode}
+              stretch={section.stretch}
+              moveTargets={canMoveCardsOut ? moveTargets : undefined}
+              onMoveCard={
+                canMoveCardsOut
+                  ? (cardId: string, targetId: string): void =>
+                      handleMoveCard({
+                        cardId,
+                        fromSectionId: section.id,
+                        toSectionId: targetId,
+                      })
+                  : undefined
+              }
+            >
+              {section.cards
+                .map((card) => cardPool[card.id])
+                .filter((cardElement) => cardElement !== undefined)}
+            </MagpieCardGrid>
+          </section>
+        )
+      })}
+
+      {/* Section authoring: add a new empty section (edit mode only). The
+          user populates it via other cards' "Move to section" menus. */}
+      {isEditMode && (
+        <button
+          type="button"
+          onClick={(): void => setSections(addSection(sections))}
+          className="rounded border border-border border-dashed px-3 py-2 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
+        >
+          + Add section
+        </button>
+      )}
     </div>
   )
 }
