@@ -14,7 +14,7 @@ const Tabs: typeof TabsPrimitive.Root = TabsPrimitive.Root
  * muted pill rail so the active tab reads as raised against its siblings.
  */
 const TabsList = React.forwardRef<
-  React.ElementRef<typeof TabsPrimitive.List>,
+  React.ComponentRef<typeof TabsPrimitive.List>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.List>
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.List
@@ -34,7 +34,7 @@ TabsList.displayName = TabsPrimitive.List.displayName
  * {@link TabsContent} sharing the same `value`.
  */
 const TabsTrigger = React.forwardRef<
-  React.ElementRef<typeof TabsPrimitive.Trigger>,
+  React.ComponentRef<typeof TabsPrimitive.Trigger>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.Trigger
@@ -54,7 +54,7 @@ TabsTrigger.displayName = TabsPrimitive.Trigger.displayName
  * tab's content lazy and self-contained.
  */
 const TabsContent = React.forwardRef<
-  React.ElementRef<typeof TabsPrimitive.Content>,
+  React.ComponentRef<typeof TabsPrimitive.Content>,
   React.ComponentPropsWithoutRef<typeof TabsPrimitive.Content>
 >(({ className, ...props }, ref) => (
   <TabsPrimitive.Content
