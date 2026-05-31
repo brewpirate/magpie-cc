@@ -16,7 +16,6 @@ import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as TagsRouteImport } from './routes/tags'
 import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as ProjectsRouteImport } from './routes/projects'
-import { Route as PRouteImport } from './routes/p'
 import { Route as DiaryRouteImport } from './routes/diary'
 import { Route as ConfigRouteImport } from './routes/config'
 import { Route as CcSettingsRouteImport } from './routes/cc-settings'
@@ -24,6 +23,7 @@ import { Route as ActivityRouteImport } from './routes/activity'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as SessionsIndexRouteImport } from './routes/sessions/index'
 import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
+import { Route as PagesIndexRouteImport } from './routes/pages/index'
 import { Route as SessionsIdRouteImport } from './routes/sessions/$id'
 import { Route as ProjectsHashRouteImport } from './routes/projects/$hash'
 import { Route as DevMagpieGridRouteImport } from './routes/dev/magpie-grid'
@@ -65,11 +65,6 @@ const ProjectsRoute = ProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
-const PRoute = PRouteImport.update({
-  id: '/p',
-  path: '/p',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const DiaryRoute = DiaryRouteImport.update({
   id: '/diary',
   path: '/diary',
@@ -105,6 +100,11 @@ const ProjectsIndexRoute = ProjectsIndexRouteImport.update({
   path: '/',
   getParentRoute: () => ProjectsRoute,
 } as any)
+const PagesIndexRoute = PagesIndexRouteImport.update({
+  id: '/pages/',
+  path: '/pages/',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SessionsIdRoute = SessionsIdRouteImport.update({
   id: '/sessions/$id',
   path: '/sessions/$id',
@@ -137,7 +137,6 @@ export interface FileRoutesByFullPath {
   '/cc-settings': typeof CcSettingsRoute
   '/config': typeof ConfigRoute
   '/diary': typeof DiaryRoute
-  '/p': typeof PRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/skills': typeof SkillsRoute
   '/tags': typeof TagsRoute
@@ -149,6 +148,7 @@ export interface FileRoutesByFullPath {
   '/dev/magpie-grid': typeof DevMagpieGridRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
+  '/pages/': typeof PagesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/sessions/': typeof SessionsIndexRoute
   '/sessions/$id/events': typeof SessionsIdEventsRoute
@@ -159,7 +159,6 @@ export interface FileRoutesByTo {
   '/cc-settings': typeof CcSettingsRoute
   '/config': typeof ConfigRoute
   '/diary': typeof DiaryRoute
-  '/p': typeof PRoute
   '/skills': typeof SkillsRoute
   '/tags': typeof TagsRoute
   '/tasks': typeof TasksRoute
@@ -170,6 +169,7 @@ export interface FileRoutesByTo {
   '/dev/magpie-grid': typeof DevMagpieGridRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
+  '/pages': typeof PagesIndexRoute
   '/projects': typeof ProjectsIndexRoute
   '/sessions': typeof SessionsIndexRoute
   '/sessions/$id/events': typeof SessionsIdEventsRoute
@@ -181,7 +181,6 @@ export interface FileRoutesById {
   '/cc-settings': typeof CcSettingsRoute
   '/config': typeof ConfigRoute
   '/diary': typeof DiaryRoute
-  '/p': typeof PRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/skills': typeof SkillsRoute
   '/tags': typeof TagsRoute
@@ -193,6 +192,7 @@ export interface FileRoutesById {
   '/dev/magpie-grid': typeof DevMagpieGridRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
+  '/pages/': typeof PagesIndexRoute
   '/projects/': typeof ProjectsIndexRoute
   '/sessions/': typeof SessionsIndexRoute
   '/sessions/$id_/events': typeof SessionsIdEventsRoute
@@ -205,7 +205,6 @@ export interface FileRouteTypes {
     | '/cc-settings'
     | '/config'
     | '/diary'
-    | '/p'
     | '/projects'
     | '/skills'
     | '/tags'
@@ -217,6 +216,7 @@ export interface FileRouteTypes {
     | '/dev/magpie-grid'
     | '/projects/$hash'
     | '/sessions/$id'
+    | '/pages/'
     | '/projects/'
     | '/sessions/'
     | '/sessions/$id/events'
@@ -227,7 +227,6 @@ export interface FileRouteTypes {
     | '/cc-settings'
     | '/config'
     | '/diary'
-    | '/p'
     | '/skills'
     | '/tags'
     | '/tasks'
@@ -238,6 +237,7 @@ export interface FileRouteTypes {
     | '/dev/magpie-grid'
     | '/projects/$hash'
     | '/sessions/$id'
+    | '/pages'
     | '/projects'
     | '/sessions'
     | '/sessions/$id/events'
@@ -248,7 +248,6 @@ export interface FileRouteTypes {
     | '/cc-settings'
     | '/config'
     | '/diary'
-    | '/p'
     | '/projects'
     | '/skills'
     | '/tags'
@@ -260,6 +259,7 @@ export interface FileRouteTypes {
     | '/dev/magpie-grid'
     | '/projects/$hash'
     | '/sessions/$id'
+    | '/pages/'
     | '/projects/'
     | '/sessions/'
     | '/sessions/$id_/events'
@@ -271,7 +271,6 @@ export interface RootRouteChildren {
   CcSettingsRoute: typeof CcSettingsRoute
   ConfigRoute: typeof ConfigRoute
   DiaryRoute: typeof DiaryRoute
-  PRoute: typeof PRoute
   ProjectsRoute: typeof ProjectsRouteWithChildren
   SkillsRoute: typeof SkillsRoute
   TagsRoute: typeof TagsRoute
@@ -282,6 +281,7 @@ export interface RootRouteChildren {
   DevMagpieRoute: typeof DevMagpieRoute
   DevMagpieGridRoute: typeof DevMagpieGridRoute
   SessionsIdRoute: typeof SessionsIdRoute
+  PagesIndexRoute: typeof PagesIndexRoute
   SessionsIndexRoute: typeof SessionsIndexRoute
   SessionsIdEventsRoute: typeof SessionsIdEventsRoute
 }
@@ -337,13 +337,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/p': {
-      id: '/p'
-      path: '/p'
-      fullPath: '/p'
-      preLoaderRoute: typeof PRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/diary': {
       id: '/diary'
       path: '/diary'
@@ -392,6 +385,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/projects/'
       preLoaderRoute: typeof ProjectsIndexRouteImport
       parentRoute: typeof ProjectsRoute
+    }
+    '/pages/': {
+      id: '/pages/'
+      path: '/pages'
+      fullPath: '/pages/'
+      preLoaderRoute: typeof PagesIndexRouteImport
+      parentRoute: typeof rootRouteImport
     }
     '/sessions/$id': {
       id: '/sessions/$id'
@@ -451,7 +451,6 @@ const rootRouteChildren: RootRouteChildren = {
   CcSettingsRoute: CcSettingsRoute,
   ConfigRoute: ConfigRoute,
   DiaryRoute: DiaryRoute,
-  PRoute: PRoute,
   ProjectsRoute: ProjectsRouteWithChildren,
   SkillsRoute: SkillsRoute,
   TagsRoute: TagsRoute,
@@ -462,6 +461,7 @@ const rootRouteChildren: RootRouteChildren = {
   DevMagpieRoute: DevMagpieRoute,
   DevMagpieGridRoute: DevMagpieGridRoute,
   SessionsIdRoute: SessionsIdRoute,
+  PagesIndexRoute: PagesIndexRoute,
   SessionsIndexRoute: SessionsIndexRoute,
   SessionsIdEventsRoute: SessionsIdEventsRoute,
 }

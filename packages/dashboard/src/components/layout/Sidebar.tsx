@@ -35,7 +35,7 @@ import { SettingsDrawer } from './SettingsDrawer'
  */
 const NAV_ITEMS = [
   { to: '/' as const, label: 'Main', icon: Terminal },
-  { to: '/p' as const, label: 'Scratchpad', icon: LayoutGrid },
+  { to: '/pages' as const, label: 'Pages', icon: LayoutGrid },
   { to: '/tasks' as const, label: 'Tasks', icon: ClipboardList },
   { to: '/tokens' as const, label: 'Tokens', icon: Coins },
   { to: '/activity' as const, label: 'Activity', icon: Activity },

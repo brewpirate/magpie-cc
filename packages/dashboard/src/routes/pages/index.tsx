@@ -6,12 +6,12 @@ import { RegistryCardGrid } from '@/components/magpie/RegistryCardGrid'
 import { PageProvider } from '@/components/pages/PageContext'
 import { useManifestState } from '@/hooks/useManifestState'
 
-export const Route = createFileRoute('/p')({
-  component: ScratchpadPage,
+export const Route = createFileRoute('/pages/')({
+  component: PagesPage,
 })
 
 /**
- * The Scratchpad's empty starting layout. Deliberately EMPTY: the page is
+ * The Pages index's empty starting layout. Deliberately EMPTY: the page is
  * composed entirely from the add-card picker, so there is nothing to seed.
  *
  * This is also load-bearing for correct add/remove round-tripping.
@@ -20,29 +20,31 @@ export const Route = createFileRoute('/p')({
  * reload after the user removed it (the membership-authoritative trap fixed for
  * the Main page's sections in #354). An empty default has nothing to resurrect.
  */
-const SCRATCHPAD_EMPTY_DEFAULT_MANIFEST = [] as const
+const PAGES_EMPTY_DEFAULT_MANIFEST = [] as const
 
 /**
- * `/p` — the Scratchpad: a blank dashboard page you compose entirely from the
- * card library (#338 Slice 2). It renders a single {@link RegistryCardGrid}
- * over a flat manifest; the {@link AddCardPicker} adds and removes cards, and
- * the grid's own chrome handles resize / hide / collapse / drag. The layout
- * persists in localStorage via {@link useManifestState}.
+ * `/pages` — the index of the user-composed pages namespace (#338 Slice 2a). A
+ * blank page you compose entirely from the card library: it renders a single
+ * {@link RegistryCardGrid} over a flat manifest; the {@link AddCardPicker} adds
+ * and removes cards, and the grid's own chrome handles resize / hide / collapse
+ * / drag. The layout persists in localStorage via {@link useManifestState}.
  *
  * This is the first page proving the registry-driven composition end-to-end —
  * the Main page still uses its bespoke sections-as-data layout; bringing the
- * picker to the Main page (section-aware) is the next slice.
+ * picker to the Main page (section-aware) is the next slice. A later slice adds
+ * multiple named pages under this namespace (`/pages/$pageId`), with this route
+ * as their index.
  *
  * **Range is fixed at `7d` for v1** (see the explicit {@link PageProvider}
  * below). Range-aware cards render their 7-day window; a real range control is
  * deferred to a later slice to keep this page minimal.
  */
-function ScratchpadPage(): React.ReactElement {
+function PagesPage(): React.ReactElement {
   // The page's single flat manifest — the source of truth for which cards are
   // present and their order. Empty until the user adds cards via the picker.
   const [manifest, setManifest] = useManifestState({
-    storageKey: 'scratchpad',
-    defaultManifest: SCRATCHPAD_EMPTY_DEFAULT_MANIFEST,
+    storageKey: 'pages-index',
+    defaultManifest: PAGES_EMPTY_DEFAULT_MANIFEST,
   })
 
   // Layout-edit mode: pins every card's chrome visible and enables resize,
@@ -62,9 +64,7 @@ function ScratchpadPage(): React.ReactElement {
       <div className="space-y-4">
         <div className="flex items-start justify-between gap-4">
           <div>
-            <h2 className="font-semibold text-foreground text-lg">
-              Scratchpad
-            </h2>
+            <h2 className="font-semibold text-foreground text-lg">Pages</h2>
             <p className="text-muted-foreground text-xs">
               A blank page you compose from the card library. Add cards, then
               resize, hide, and rearrange them in edit mode. Your layout is
