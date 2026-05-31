@@ -1,10 +1,11 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import type React from 'react'
 import { useEffect } from 'react'
-import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
-import { useManifestState } from '@/hooks/useManifestState'
+import {
+  MagpieCardGrid,
+  type MagpieCardManifestEntry,
+} from '@/components/magpie/MagpieCardGrid'
 import { AccountSwitcherCard } from '@/components/panels/command/AccountSwitcherCard'
-import { UsageHistoryCard } from '@/components/panels/command/UsageHistoryCard'
 import { AgentFanoutCard } from '@/components/panels/command/AgentFanoutCard'
 import { AttentionBar } from '@/components/panels/command/AttentionBar'
 import { CacheEfficiencyCard } from '@/components/panels/command/CacheEfficiencyCard'
@@ -20,12 +21,20 @@ import { ProjectBreakdownCard } from '@/components/panels/command/ProjectBreakdo
 import { SessionOutcomesCard } from '@/components/panels/command/SessionOutcomesCard'
 import { SystemHealthStrip } from '@/components/panels/command/SystemHealthStrip'
 import { ToolLatencyCard } from '@/components/panels/command/ToolLatencyCard'
+import { UsageHistoryCard } from '@/components/panels/command/UsageHistoryCard'
 import { CleanRunTile } from '@/components/panels/main/CleanRunTile'
 import { HighestTokensTile } from '@/components/panels/main/HighestTokensTile'
 import { LongestSessionTile } from '@/components/panels/main/LongestSessionTile'
 import { TokensTimeline } from '@/components/panels/tokens/TokensTimeline'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { SectionLabel } from '@/components/ui/SectionLabel'
+import { useMainSectionsState } from '@/hooks/useMainSectionsState'
+import {
+  applyManifestToSection,
+  DEFAULT_MAIN_SECTIONS,
+  deriveManifest,
+  resolveSectionHint,
+} from '@/lib/main-sections'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import type { StandardRange, TokensQuery } from '@/lib/schemas'
 
@@ -35,18 +44,6 @@ type Range = StandardRange
 /** Range presets accepted by the `/` search param; anything else falls back to
  *  the persisted range or `7d`. */
 const VALID_RANGES: Range[] = ['today', '24h', '7d', '30d']
-
-/**
- * Default manifest shared by every Main-page section's
- * MagpieCardGrid. Empty — each migrated card declares its own
- * `defaultColSpan`/`defaultRowSpan` via the MagpieCard props, so the
- * grid renders them in JSX order with declared spans until the user
- * drags / hides / collapses something. The first mutation
- * materializes manifest entries for the affected cards (and
- * synthetic entries for any unmentioned cards) via
- * `useManifestState`'s merge-on-mount.
- */
-const EMPTY_DEFAULT_MANIFEST = [] as const
 
 export const Route = createFileRoute('/')({
   validateSearch: (search: Record<string, unknown>) => ({
@@ -58,9 +55,123 @@ export const Route = createFileRoute('/')({
 })
 
 /**
+ * Builds the Main page's card-element pool: a lookup from card id to the
+ * rendered card element, with NO layout (span/start) props — those flow
+ * in via the section config's derived manifest so the page owns every
+ * card's footprint (see `lib/main-sections.ts`). The pool is the
+ * indirection that lets a card move between sections at runtime: a
+ * section references cards by id and renders `pool[id]` wherever that id
+ * currently lives.
+ *
+ * Built per-render from `range` because the range-driven cards close over
+ * the active window; the section *structure* is static
+ * ({@link DEFAULT_MAIN_SECTIONS}), the elements are not.
+ *
+ * @param range - The active time window threaded into range-aware cards.
+ */
+function buildMainCardPool(
+  range: StandardRange,
+): Record<string, React.ReactElement> {
+  // `key` matches `id` on every element: the section-cards array passed
+  // as grid children is keyed by React on the id (stable + unique
+  // page-wide), so a card keeps its identity when it later moves between
+  // sections. The grid re-keys internally too, but the array in JSX
+  // children position needs keys at creation to satisfy React.
+  return {
+    'account-switcher': (
+      <AccountSwitcherCard key="account-switcher" id="account-switcher" />
+    ),
+    'usage-history': (
+      <UsageHistoryCard key="usage-history" id="usage-history" />
+    ),
+    'claude-status': (
+      <ClaudeStatusCard key="claude-status" id="claude-status" />
+    ),
+    'live-sessions': (
+      <LiveSessionsCard key="live-sessions" id="live-sessions" />
+    ),
+    'longest-session': (
+      <LongestSessionTile
+        key="longest-session"
+        id="longest-session"
+        range="all"
+      />
+    ),
+    'highest-tokens': (
+      <HighestTokensTile key="highest-tokens" id="highest-tokens" range="all" />
+    ),
+    'clean-run': <CleanRunTile key="clean-run" id="clean-run" range="30d" />,
+    'tokens-timeline': (
+      <TokensTimeline
+        key="tokens-timeline"
+        id="tokens-timeline"
+        query={{ range }}
+      />
+    ),
+    'cache-efficiency': (
+      <CacheEfficiencyCard
+        key="cache-efficiency"
+        id="cache-efficiency"
+        range={range}
+      />
+    ),
+    'edit-acceptance': (
+      <EditAcceptanceCard
+        key="edit-acceptance"
+        id="edit-acceptance"
+        range={range}
+      />
+    ),
+    productivity: (
+      <ProductivityCard key="productivity" id="productivity" range={range} />
+    ),
+    'hook-activity': (
+      <HookActivityCard key="hook-activity" id="hook-activity" range={range} />
+    ),
+    'session-outcomes': (
+      <SessionOutcomesCard
+        key="session-outcomes"
+        id="session-outcomes"
+        range={range}
+      />
+    ),
+    'cost-by-outcome': (
+      <CostByOutcomeCard
+        key="cost-by-outcome"
+        id="cost-by-outcome"
+        range={range}
+      />
+    ),
+    'tool-latency': (
+      <ToolLatencyCard key="tool-latency" id="tool-latency" range={range} />
+    ),
+    'agent-fanout': (
+      <AgentFanoutCard key="agent-fanout" id="agent-fanout" range={range} />
+    ),
+    'project-breakdown': (
+      <ProjectBreakdownCard
+        key="project-breakdown"
+        id="project-breakdown"
+        range={range}
+      />
+    ),
+    'system-pressure': (
+      <PressurePanel key="system-pressure" id="system-pressure" range={range} />
+    ),
+  }
+}
+
+/**
  * Renders the `/` command-center home screen: the top-level overview that
  * stitches together system health, the attention bar, KPI row, live-session
  * cards, and all-time highlight tiles. The landing page of the dashboard.
+ *
+ * The card sections are **data-driven**: the page holds an ordered list of
+ * {@link MainSection}s (in localStorage via {@link useMainSectionsState})
+ * and renders each as a `<SectionLabel>` + `<MagpieCardGrid>`, pulling card
+ * elements from {@link buildMainCardPool} by id. This sections-as-data
+ * shape is what makes each card's span grid-visible — the precondition for
+ * proportional stretch, resize, and cross-section drag.
  */
 function CommandPage(): React.ReactElement {
   const { range } = Route.useSearch()
@@ -77,39 +188,15 @@ function CommandPage(): React.ReactElement {
     }
   }
 
-  // Per-section manifest state for the Magpie-migrated grids. Each
-  // section gets its own localStorage key (`main-<section-slug>`) so
-  // a user's Metrics layout doesn't bleed into Outcomes, etc. Empty
-  // default manifests mean cards render in JSX order with declared
-  // spans until the user mutates something.
-  const [metricsManifest, setMetricsManifest] = useManifestState({
-    storageKey: 'main-metrics',
-    defaultManifest: EMPTY_DEFAULT_MANIFEST,
-  })
-  const [outcomesManifest, setOutcomesManifest] = useManifestState({
-    storageKey: 'main-outcomes',
-    defaultManifest: EMPTY_DEFAULT_MANIFEST,
-  })
-  const [toolsManifest, setToolsManifest] = useManifestState({
-    storageKey: 'main-tools',
-    defaultManifest: EMPTY_DEFAULT_MANIFEST,
-  })
-  const [highlightsManifest, setHighlightsManifest] = useManifestState({
-    storageKey: 'main-highlights',
-    defaultManifest: EMPTY_DEFAULT_MANIFEST,
-  })
-  const [tokensManifest, setTokensManifest] = useManifestState({
-    storageKey: 'main-tokens',
-    defaultManifest: EMPTY_DEFAULT_MANIFEST,
-  })
-  const [pressureManifest, setPressureManifest] = useManifestState({
-    storageKey: 'main-pressure',
-    defaultManifest: EMPTY_DEFAULT_MANIFEST,
-  })
-  const [liveManifest, setLiveManifest] = useManifestState({
-    storageKey: 'main-live',
-    defaultManifest: EMPTY_DEFAULT_MANIFEST,
-  })
+  // Single source of truth for the Main page layout: an ordered list of
+  // titled sections, each owning its cards' ids + spans. Replaces the
+  // seven per-section manifests this page used pre-#338-Phase-2.
+  const [sections, setSections] = useMainSectionsState(DEFAULT_MAIN_SECTIONS)
+
+  // The card-element pool, rebuilt when the range changes. Sections
+  // reference cards by id; we render `cardPool[id]` wherever the id
+  // currently lives.
+  const cardPool = buildMainCardPool(range)
 
   return (
     <div className="space-y-8">
@@ -128,119 +215,29 @@ function CommandPage(): React.ReactElement {
         />
       </div>
 
-      <section>
-        <SectionLabel label="Live" hint="now" />
-        {/*
-          Live section reproduces the original three-column layout with
-          AccountSwitcher and UsageHistory stacked in col 1 (each
-          colStart=1, rowSpan=1 — auto-row packing puts UsageHistory in
-          row 2). ClaudeStatus spans cols 2-3 with rowSpan=2 so it
-          matches the height of the col-1 stack. LiveSessions takes col
-          4 with rowSpan=2 for the same reason.
-        */}
-        <MagpieCardGrid
-          manifest={liveManifest}
-          onManifestChange={setLiveManifest}
-          draggable={false}
-        >
-          <AccountSwitcherCard
-            id="account-switcher"
-            defaultColStart={1}
-            defaultRowStart={1}
-            defaultColSpan={3}
-            defaultRowSpan={1}
+      {sections.map((section) => (
+        <section key={section.id}>
+          <SectionLabel
+            label={section.header}
+            hint={resolveSectionHint(section, range)}
           />
-          <UsageHistoryCard
-            id="usage-history"
-            defaultColStart={1}
-            defaultRowStart={2}
-            defaultColSpan={3}
-            defaultRowSpan={1}
-          />
-          <ClaudeStatusCard
-            id="claude-status"
-            defaultColStart={4}
-            defaultRowStart={1}
-            defaultColSpan={6}
-            defaultRowSpan={2}
-          />
-          <LiveSessionsCard
-            id="live-sessions"
-            defaultColStart={10}
-            defaultRowStart={1}
-            defaultColSpan={3}
-            defaultRowSpan={2}
-          />
-        </MagpieCardGrid>
-      </section>
-
-      <section>
-        <SectionLabel label="Highlights" hint="all time" />
-        <MagpieCardGrid
-          manifest={highlightsManifest}
-          onManifestChange={setHighlightsManifest}
-        >
-          <LongestSessionTile id="longest-session" range="all" />
-          <HighestTokensTile id="highest-tokens" range="all" />
-          <CleanRunTile id="clean-run" range="30d" />
-        </MagpieCardGrid>
-      </section>
-
-      <section>
-        <SectionLabel label="Token Usage" hint={range} />
-        <MagpieCardGrid
-          manifest={tokensManifest}
-          onManifestChange={setTokensManifest}
-        >
-          <TokensTimeline id="tokens-timeline" query={{ range }} />
-        </MagpieCardGrid>
-      </section>
-
-      <section>
-        <SectionLabel label="Metrics" hint={range} />
-        <MagpieCardGrid
-          manifest={metricsManifest}
-          onManifestChange={setMetricsManifest}
-        >
-          <CacheEfficiencyCard id="cache-efficiency" range={range} />
-          <EditAcceptanceCard id="edit-acceptance" range={range} />
-          <ProductivityCard id="productivity" range={range} />
-          <HookActivityCard id="hook-activity" range={range} />
-        </MagpieCardGrid>
-      </section>
-
-      <section>
-        <SectionLabel label="Outcomes" hint={range} />
-        <MagpieCardGrid
-          manifest={outcomesManifest}
-          onManifestChange={setOutcomesManifest}
-        >
-          <SessionOutcomesCard id="session-outcomes" range={range} />
-          <CostByOutcomeCard id="cost-by-outcome" range={range} />
-        </MagpieCardGrid>
-      </section>
-
-      <section>
-        <SectionLabel label="Tools & Activity" hint={range} />
-        <MagpieCardGrid
-          manifest={toolsManifest}
-          onManifestChange={setToolsManifest}
-        >
-          <ToolLatencyCard id="tool-latency" range={range} />
-          <AgentFanoutCard id="agent-fanout" range={range} />
-          <ProjectBreakdownCard id="project-breakdown" range={range} />
-        </MagpieCardGrid>
-      </section>
-
-      <section>
-        <SectionLabel label="System Pressure" hint={range} />
-        <MagpieCardGrid
-          manifest={pressureManifest}
-          onManifestChange={setPressureManifest}
-        >
-          <PressurePanel id="system-pressure" range={range} />
-        </MagpieCardGrid>
-      </section>
+          <MagpieCardGrid
+            manifest={deriveManifest(section)}
+            onManifestChange={(
+              nextManifest: readonly MagpieCardManifestEntry[],
+            ): void =>
+              setSections(
+                applyManifestToSection(sections, section.id, nextManifest),
+              )
+            }
+            draggable={section.draggable}
+          >
+            {section.cards
+              .map((card) => cardPool[card.id])
+              .filter((cardElement) => cardElement !== undefined)}
+          </MagpieCardGrid>
+        </section>
+      ))}
     </div>
   )
 }
