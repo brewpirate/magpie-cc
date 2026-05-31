@@ -12,13 +12,14 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { cn } from '@/components/ui/utils'
 import { useSessionOutcomes } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
-import type { OutcomeDay, StandardRange } from '@/lib/schemas'
+import type { OutcomeDay } from '@/lib/schemas'
 
 /**
  * Shape returned by `api.sessionOutcomes` — exposed as `{ daily }`
@@ -28,10 +29,8 @@ import type { OutcomeDay, StandardRange } from '@/lib/schemas'
 interface SessionOutcomesResponse {
   daily: OutcomeDay[]
 }
-import { ratioTone } from '@/lib/tone'
 
-/** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
-type Range = StandardRange
+import { ratioTone } from '@/lib/tone'
 
 /**
  * Fixed stacking order of outcomes in each day's bar (clean at the
@@ -251,12 +250,15 @@ function SessionOutcomesBody({
  * owns lifecycle.
  */
 export function SessionOutcomesCard(
-  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   // Destructure in the body (per options-objects.md). `id` flows
   // through as a required prop because MagpieCardGrid identifies
   // children by `child.props.id`.
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window from page context (uniform card-library signature,
+  // #338 Slice 1) — the card always renders inside a <PageProvider>.
+  const { range } = usePageContext()
   const query = useSessionOutcomes(range)
   const { data } = query
 

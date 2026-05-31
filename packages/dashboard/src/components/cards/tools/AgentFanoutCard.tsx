@@ -4,17 +4,11 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useAgentFanout } from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
-import type { AgentFanoutResponse, StandardRange } from '@/lib/schemas'
-
-/**
- * Local alias so the component prop reads as `range: Range`; the
- * shared StandardRange in @helios/core is the source of truth for
- * the preset values.
- */
-type Range = StandardRange
+import type { AgentFanoutResponse } from '@/lib/schemas'
 
 /** Body of the loaded card: per-session agent-call counts. */
 function AgentFanoutBody({
@@ -56,9 +50,12 @@ function AgentFanoutBody({
  * lifecycle.
  */
 export function AgentFanoutCard(
-  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window from page context (uniform card-library signature,
+  // #338 Slice 1) — the card always renders inside a <PageProvider>.
+  const { range } = usePageContext()
   // `useAgentFanout` now returns a typed `UseQueryResult<AgentFanoutResponse, Error>`
   // — `api.agentFanout` parses against `AgentFanoutResponseSchema` at the
   // API boundary (per `zod-schemas.md`) so the body's render-prop sees
