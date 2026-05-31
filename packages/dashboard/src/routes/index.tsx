@@ -1,6 +1,6 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import type React from 'react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import {
   MagpieCardGrid,
   type MagpieCardManifestEntry,
@@ -198,6 +198,11 @@ function CommandPage(): React.ReactElement {
   // currently lives.
   const cardPool = buildMainCardPool(range)
 
+  // Layout-edit mode: one page-level toggle that pins every card's
+  // chrome visible and (in later commits) surfaces resize + section
+  // authoring affordances. Read mode keeps the at-rest hover-reveal.
+  const [isEditMode, setIsEditMode] = useState(false)
+
   return (
     <div className="space-y-8">
       <div className="space-y-4">
@@ -206,13 +211,23 @@ function CommandPage(): React.ReactElement {
         <KpiRow />
       </div>
 
-      <div className="sticky top-0 z-10 -mx-6 border-border border-y bg-background/85 px-6 py-2 backdrop-blur-md">
+      <div className="sticky top-0 z-10 -mx-6 flex items-center justify-between gap-4 border-border border-y bg-background/85 px-6 py-2 backdrop-blur-md">
         <WindowControlBar
           value={{ range }}
           onChange={onRangeChange}
           showCwd={false}
           showCustom={false}
         />
+        {/* Layout-edit toggle. In edit mode every card pins its chrome
+            and (later) shows resize + section-authoring controls. */}
+        <button
+          type="button"
+          onClick={(): void => setIsEditMode((previous) => !previous)}
+          aria-pressed={isEditMode}
+          className="shrink-0 rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
+        >
+          {isEditMode ? 'Done' : 'Edit layout'}
+        </button>
       </div>
 
       {sections.map((section) => (
@@ -231,6 +246,7 @@ function CommandPage(): React.ReactElement {
               )
             }
             draggable={section.draggable}
+            isEditMode={isEditMode}
           >
             {section.cards
               .map((card) => cardPool[card.id])

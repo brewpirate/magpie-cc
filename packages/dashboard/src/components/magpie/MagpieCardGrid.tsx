@@ -142,6 +142,15 @@ export interface MagpieCardGridProps {
    */
   draggable?: boolean
   /**
+   * When true, the grid is in layout-edit mode: every card keeps its
+   * chrome cluster persistently visible (instead of hover-reveal) and
+   * surfaces edit affordances. Threaded into each card via the
+   * forwarded props. Defaults to `false` (read mode). Independent of
+   * `draggable` — a non-draggable section (Live) still shows its
+   * collapse/hide chrome persistently in edit mode.
+   */
+  isEditMode?: boolean
+  /**
    * The cards to arrange. The grid's contract is **MagpieCard
    * children only** — non-MagpieCard children are silently dropped
    * so the manifest can address every child unambiguously by id.
@@ -382,6 +391,7 @@ export function MagpieCardGrid({
   manifest,
   onManifestChange,
   draggable = true,
+  isEditMode = false,
   children,
 }: MagpieCardGridProps): React.ReactElement {
   // The chrome controls (drag handle + chevron + hide) only render
@@ -470,6 +480,10 @@ export function MagpieCardGrid({
     manifestEntry: MagpieCardManifestEntry,
   ): Partial<MagpieCardProps> {
     const overrides: Partial<MagpieCardProps> = {}
+    // Edit mode is a grid-wide flag, not a per-entry one, but it rides
+    // the same override bag into each card so the card can pin its
+    // chrome and surface edit affordances.
+    overrides.isEditMode = isEditMode
     if (manifestEntry.colSpan !== undefined) {
       overrides.defaultColSpan = manifestEntry.colSpan
     }

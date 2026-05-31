@@ -54,6 +54,10 @@ export interface MagpieCardGridForwardedProps {
   onCollapsedChange?: MagpieCardProps['onCollapsedChange']
   /** Hide-button handler — its presence renders the button. */
   onHide?: MagpieCardProps['onHide']
+  /** Edit-mode flag — when true the card keeps its chrome cluster
+   *  persistently visible (instead of hover-reveal) and surfaces edit
+   *  affordances. */
+  isEditMode?: MagpieCardProps['isEditMode']
   /** Manifest override of the card's column footprint. */
   defaultColSpan?: MagpieCardProps['defaultColSpan']
   /** Manifest override of the card's row footprint. */
@@ -205,6 +209,15 @@ export interface MagpieCardProps {
    * landed yet). Purely cosmetic — does not affect grid math.
    */
   isDragging?: boolean
+  /**
+   * When true, the page is in layout-edit mode: the card's chrome
+   * cluster (drag handle, chevron, hide) stays persistently visible
+   * rather than revealing only on hover/focus, and edit-only
+   * affordances (resize controls) render. Read mode (`false`, the
+   * default) keeps the hover-reveal behaviour so the chrome doesn't
+   * clutter the dashboard at rest.
+   */
+  isEditMode?: boolean
   /** Card body. Renders inside a thin border directly below the
    *  header. The body's overflow behaviour is whatever the body
    *  itself declares — the card does not inject `overflow-auto`,
@@ -397,6 +410,7 @@ export function MagpieCard({
   wrapperStyle,
   dragHandleProps,
   isDragging = false,
+  isEditMode = false,
   children,
 }: MagpieCardProps): React.ReactElement {
   // Whether the chevron and hide button render is a function of
@@ -473,7 +487,17 @@ export function MagpieCard({
           floating off the surface.
         */}
         {(isDraggable || isCollapsible || isHideable) && (
-          <div className="absolute top-0 right-0 z-10 flex items-center gap-0.5 rounded-tr-card rounded-bl border-border border-b border-l bg-card p-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100">
+          <div
+            className={cn(
+              'absolute top-0 right-0 z-10 flex items-center gap-0.5 rounded-tr-card rounded-bl border-border border-b border-l bg-card p-0.5 transition-opacity duration-150',
+              // Edit mode pins the cluster visible so the affordances are
+              // always reachable; read mode keeps the at-rest opacity-0 +
+              // hover/focus reveal so the dashboard stays uncluttered.
+              isEditMode
+                ? 'opacity-100'
+                : 'opacity-0 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100',
+            )}
+          >
             {isDraggable && (
               <button
                 type="button"
