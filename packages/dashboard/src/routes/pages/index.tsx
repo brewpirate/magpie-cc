@@ -1,6 +1,11 @@
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
 import type React from 'react'
-import { useCreateDashboardPage, useDashboardPages } from '@/hooks/useQueries'
+import {
+  useCreateDashboardPage,
+  useDashboardPages,
+  useDeletePageTemplate,
+  usePageTemplates,
+} from '@/hooks/useQueries'
 import type { DashboardPageResponse } from '@/lib/schemas'
 
 export const Route = createFileRoute('/pages/')({
@@ -19,21 +24,26 @@ export const Route = createFileRoute('/pages/')({
 function PagesIndex(): React.ReactElement {
   const navigate = useNavigate()
   const pagesQuery = useDashboardPages()
+  const templatesQuery = usePageTemplates()
   const createPage = useCreateDashboardPage()
+  const deleteTemplate = useDeletePageTemplate()
   const pages = pagesQuery.data ?? []
+  const templates = templatesQuery.data ?? []
+
+  // Create a page (blank, or copied from a template) and open it.
+  function createAndOpen(opts: { templateId?: string }): void {
+    createPage.mutate(opts, {
+      onSuccess: (page: DashboardPageResponse): void => {
+        navigate({
+          to: '/pages/$pageId',
+          params: { pageId: page.page_id },
+        }).catch(() => {})
+      },
+    })
+  }
 
   function handleCreatePage(): void {
-    createPage.mutate(
-      {},
-      {
-        onSuccess: (page: DashboardPageResponse): void => {
-          navigate({
-            to: '/pages/$pageId',
-            params: { pageId: page.page_id },
-          }).catch(() => {})
-        },
-      },
-    )
+    createAndOpen({})
   }
 
   return (
@@ -55,6 +65,48 @@ function PagesIndex(): React.ReactElement {
           + New page
         </button>
       </div>
+
+      {templates.length > 0 && (
+        <div className="space-y-2">
+          <h3 className="font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+            Start from a template
+          </h3>
+          <div className="flex flex-wrap gap-2">
+            {templates.map((template) => (
+              <div
+                key={template.template_id}
+                className="flex items-center overflow-hidden rounded border border-border"
+              >
+                <button
+                  type="button"
+                  onClick={(): void =>
+                    createAndOpen({ templateId: template.template_id })
+                  }
+                  disabled={createPage.isPending}
+                  title={template.description ?? undefined}
+                  className="px-3 py-1 text-foreground text-xs transition-colors hover:bg-muted disabled:opacity-50"
+                >
+                  {template.name}
+                </button>
+                {/* User templates can be deleted; built-ins are server-protected. */}
+                {template.is_builtin === 0 && (
+                  <button
+                    type="button"
+                    onClick={(): void => {
+                      deleteTemplate.mutate(template.template_id)
+                    }}
+                    disabled={deleteTemplate.isPending}
+                    aria-label={`Delete template ${template.name}`}
+                    className="border-border border-l px-2 py-1 text-muted-foreground text-xs transition-colors hover:bg-destructive/10 hover:text-destructive disabled:opacity-50"
+                  >
+                    ×
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {pages.length === 0 ? (
         <button

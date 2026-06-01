@@ -6,6 +6,7 @@ import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid
 import { RegistryCardGrid } from '@/components/magpie/RegistryCardGrid'
 import { PageProvider } from '@/components/pages/PageContext'
 import {
+  useCreatePageTemplate,
   useDashboardPage,
   useDeleteDashboardPage,
   usePatchPageManifest,
@@ -72,6 +73,7 @@ function PageEditor({
   const patchManifest = usePatchPageManifest()
   const updatePage = useUpdateDashboardPage()
   const deletePage = useDeleteDashboardPage()
+  const createTemplate = useCreatePageTemplate()
 
   // Local working copy. Seeded once (this component remounts per page via the
   // `key` in DynamicPage). PageManifestEntry is structurally MagpieCardManifestEntry.
@@ -113,6 +115,17 @@ function PageEditor({
     updatePage.mutate({ pageId: page.page_id, name: trimmed })
   }
 
+  // Snapshot the current layout into a new user template. Reuses the page's
+  // name as the template name (rename the page first to name the template) —
+  // no separate name prompt in v1.
+  function handleSaveAsTemplate(): void {
+    createTemplate.mutate({
+      name,
+      manifest,
+      page_defaults: page.page_defaults,
+    })
+  }
+
   function handleDelete(): void {
     deletePage.mutate(page.page_id, {
       onSuccess: () => {
@@ -145,6 +158,16 @@ function PageEditor({
                 className="rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
               >
                 Manage cards
+              </button>
+            )}
+            {isEditMode && (
+              <button
+                type="button"
+                onClick={handleSaveAsTemplate}
+                disabled={createTemplate.isPending || isEmpty}
+                className="rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
+              >
+                {createTemplate.isSuccess ? 'Saved ✓' : 'Save as template'}
               </button>
             )}
             {isEditMode && (
