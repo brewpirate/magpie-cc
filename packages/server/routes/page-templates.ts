@@ -234,7 +234,9 @@ export function pageTemplatesRouter(db: SqliteAdapter): OpenAPIHono {
     const { id } = context.req.valid('param')
     const existing = findTemplateById.one({ template_id: id })
     if (!existing) return context.json({ error: 'not found' }, 404)
-    if (existing.is_builtin) {
+    // Explicit `=== 1` (not a truthy check): is_builtin is a 0/1 integer, and
+    // naming-and-style.md's Explicit Over Implicit rule bans `if (intValue)`.
+    if (existing.is_builtin === 1) {
       return context.json({ error: 'cannot delete a built-in template' }, 400)
     }
     deleteTemplateById.runInTransaction({ template_id: id })
