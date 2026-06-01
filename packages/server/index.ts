@@ -58,6 +58,7 @@ import { schedulesRouter } from './routes/schedules'
 import { sessionsRouter } from './routes/sessions'
 import { skillsRouter } from './routes/skills'
 import { dashboardPagesRouter } from './routes/dashboard-pages'
+import { pageTemplatesRouter } from './routes/page-templates'
 import { statusRouter } from './routes/status'
 import { summaryRouter } from './routes/summary'
 import { tagsRouter } from './routes/tags'
@@ -251,6 +252,7 @@ api.route('/inbox', inboxRouter(db, dispatcher))
 api.route('/diary', diaryRouter(db))
 api.route('/tags', tagsRouter(db))
 api.route('/dashboard-pages', dashboardPagesRouter(db))
+api.route('/page-templates', pageTemplatesRouter(db))
 api.route('/cc-settings', ccSettingsRouter())
 api.route('/status', statusRouter())
 api.route('/accounts', accountsRouter(db, anthropic))

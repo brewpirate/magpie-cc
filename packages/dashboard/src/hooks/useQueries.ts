@@ -11,7 +11,11 @@ import {
   type TokensQuery,
   type TokensSort,
 } from '@/lib/api'
-import type { ImportAccountBody, PageManifestEntry } from '@/lib/schemas'
+import type {
+  ImportAccountBody,
+  PageDefaults,
+  PageManifestEntry,
+} from '@/lib/schemas'
 import { useRefreshIntervals } from './refresh-intervals-context'
 import { hookFor } from './use-query-factory'
 
@@ -1040,11 +1044,11 @@ export const useDashboardPage = hookFor({
 export const useCreateDashboardPage = (): UseMutationResult<
   Awaited<ReturnType<typeof api.createDashboardPage>>,
   Error,
-  { name?: string }
+  { name?: string; templateId?: string }
 > => {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: (variables: { name?: string }) =>
+    mutationFn: (variables: { name?: string; templateId?: string }) =>
       api.createDashboardPage(variables),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['dashboardPages'] })
@@ -1125,6 +1129,53 @@ export const useDeleteDashboardPage = (): UseMutationResult<
     mutationFn: (pageId: string) => api.deleteDashboardPage(pageId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['dashboardPages'] })
+    },
+  })
+}
+
+// --- Layout templates (#338 Slice 5) ---
+
+/** Built-in presets + user-saved templates, for the new-page-from-template picker. */
+export const usePageTemplates = hookFor({
+  queryKey: 'pageTemplates',
+  queryFn: api.pageTemplates,
+})
+
+/** Variables for {@link useCreatePageTemplate} — a page's current layout. */
+type CreatePageTemplateVars = {
+  name: string
+  description?: string | null
+  manifest: readonly PageManifestEntry[]
+  page_defaults: PageDefaults
+}
+
+/** Save a page's layout as a new user template; refreshes the template list. */
+export const useCreatePageTemplate = (): UseMutationResult<
+  Awaited<ReturnType<typeof api.createPageTemplate>>,
+  Error,
+  CreatePageTemplateVars
+> => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: CreatePageTemplateVars) =>
+      api.createPageTemplate(variables),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pageTemplates'] })
+    },
+  })
+}
+
+/** Delete a user template (built-ins are server-protected); refreshes the list. */
+export const useDeletePageTemplate = (): UseMutationResult<
+  Awaited<ReturnType<typeof api.deletePageTemplate>>,
+  Error,
+  string
+> => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (templateId: string) => api.deletePageTemplate(templateId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pageTemplates'] })
     },
   })
 }
