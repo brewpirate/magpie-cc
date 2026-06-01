@@ -63,12 +63,17 @@ import type { ZodType } from 'zod'
 import type {
   DashboardPageResponse,
   DashboardPagesListResponse,
+  PageDefaults,
   PageManifestEntry,
+  PageTemplateResponse,
+  PageTemplatesListResponse,
 } from './schemas'
 import {
   ClaudeStatusSchema,
   DashboardPageResponseSchema,
   DashboardPagesListResponseSchema,
+  PageTemplateResponseSchema,
+  PageTemplatesListResponseSchema,
   EditDecisionsResponseSchema,
   HookActivityResponseSchema,
   OpsConfigSchema,
@@ -1140,7 +1145,7 @@ export const api = {
       schema: DashboardPageResponseSchema,
     }),
   createDashboardPage: (
-    opts: { name?: string } = {},
+    opts: { name?: string; templateId?: string } = {},
   ): Promise<DashboardPageResponse> =>
     apiFetch<DashboardPageResponse>('/api/dashboard-pages', {
       init: {
@@ -1183,6 +1188,30 @@ export const api = {
   },
   deleteDashboardPage: (pageId: string): Promise<null> =>
     apiFetch<null>(`/api/dashboard-pages/${pageId}`, {
+      init: { method: 'DELETE' },
+    }),
+
+  // Layout templates (#338 Slice 5): built-in presets + user-saved layouts.
+  pageTemplates: (): Promise<PageTemplatesListResponse> =>
+    apiFetch<PageTemplatesListResponse>('/api/page-templates', {
+      schema: PageTemplatesListResponseSchema,
+    }),
+  createPageTemplate: (opts: {
+    name: string
+    description?: string | null
+    manifest: readonly PageManifestEntry[]
+    page_defaults: PageDefaults
+  }): Promise<PageTemplateResponse> =>
+    apiFetch<PageTemplateResponse>('/api/page-templates', {
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts),
+      },
+      schema: PageTemplateResponseSchema,
+    }),
+  deletePageTemplate: (templateId: string): Promise<null> =>
+    apiFetch<null>(`/api/page-templates/${templateId}`, {
       init: { method: 'DELETE' },
     }),
 }

@@ -236,6 +236,17 @@ export {
   PageManifestEntrySchema,
 } from '@helios/core'
 
+// Layout templates (#338 Slice 5). The save-as-template + new-page-from-template
+// flows consume these.
+export {
+  type PageTemplateMeta,
+  PageTemplateMetaSchema,
+  type PageTemplateResponse,
+  PageTemplateResponseSchema,
+  type PageTemplatesListResponse,
+  PageTemplatesListResponseSchema,
+} from '@helios/core'
+
 // WindowQuerySchema + TokensQuerySchema canonical home is
 // `@helios/core/schemas/tokens` per `feedback_schemas_live_in_core` — both
 // re-exported here so existing dashboard imports stay unbroken while the
