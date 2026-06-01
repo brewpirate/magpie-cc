@@ -735,18 +735,18 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: cutoffParamsSchema,
     result: LatencyRowSchema,
-    sql: `SELECT (JULIANDAY(answered_at) - JULIANDAY(created_at)) * 1440.0 AS lat_min
+    sql: `SELECT (JULIANDAY(answered_at) - JULIANDAY(created_at)) * 1440.0 AS latency_minutes
           FROM ops_decisions
           WHERE status='answered' AND answered_at IS NOT NULL
             AND ${dateClause('created_at')}
-          ORDER BY lat_min`,
+          ORDER BY latency_minutes`,
   })
 
   const countPendingPastP95 = defineQuery({
     db,
     params: z.object({ p95_min: z.number() }),
     result: PendingCountRowSchema,
-    sql: `SELECT COUNT(*) AS cnt FROM ops_decisions
+    sql: `SELECT COUNT(*) AS pending_count FROM ops_decisions
           WHERE status='pending'
             AND (JULIANDAY('now') - JULIANDAY(created_at)) * 1440.0 > $p95_min`,
   })
@@ -1058,7 +1058,7 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
     const range = parseRange(context.req.valid('query').range)
     const latencies = listDecisionLatencies
       .all(cutoffParamsFor(range))
-      .map((row) => row.lat_min)
+      .map((row) => row.latency_minutes)
     const count = latencies.length
     const p50_min =
       count > 0 ? (latencies[Math.floor(count * 0.5)] ?? null) : null
@@ -1068,7 +1068,9 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
         : null
     const max_min = count > 0 ? (latencies[count - 1] ?? null) : null
     const pending_past_p95 =
-      p95_min != null ? (countPendingPastP95.one({ p95_min })?.cnt ?? 0) : 0
+      p95_min != null
+        ? (countPendingPastP95.one({ p95_min })?.pending_count ?? 0)
+        : 0
     const BUCKETS: Array<[string, number, number]> = [
       ['<1m', 0, 1],
       ['1-5m', 1, 5],

@@ -468,7 +468,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
     )
   `
   const PEAK_BURN_PROJECTION =
-    'COALESCE(SUM(e.input_tokens),0) + COALESCE(SUM(e.output_tokens),0) AS toks'
+    'COALESCE(SUM(e.input_tokens),0) + COALESCE(SUM(e.output_tokens),0) AS total_tokens'
 
   const findPeakBurnNoCwd = defineQuery({
     db,
@@ -480,7 +480,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
             AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
             AND ${attributedAccountForTimestamp('e.timestamp')}
           GROUP BY bucket
-          ORDER BY toks DESC
+          ORDER BY total_tokens DESC
           LIMIT 1`,
   })
 
@@ -496,7 +496,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
             AND s.cwd = $cwd
             AND ${attributedAccountForTimestamp('e.timestamp')}
           GROUP BY bucket
-          ORDER BY toks DESC
+          ORDER BY total_tokens DESC
           LIMIT 1`,
   })
 
@@ -518,9 +518,9 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
           to_iso: window.toIso,
           account_id: accountId,
         })
-    if (!row || row.toks === 0) return null
+    if (!row || row.total_tokens === 0) return null
     return {
-      tok_per_min: Math.round(row.toks / PEAK_BURN_WINDOW_MIN),
+      tok_per_min: Math.round(row.total_tokens / PEAK_BURN_WINDOW_MIN),
       window_minutes: PEAK_BURN_WINDOW_MIN,
       ts: row.bucket,
     }
@@ -553,7 +553,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: DateRangeParamsSchema,
     result: TokensPromptLengthRowSchema,
-    sql: `SELECT prompt_length AS n FROM otel_events e
+    sql: `SELECT prompt_length AS length FROM otel_events e
           WHERE prompt_length IS NOT NULL AND prompt_length > 0
             AND ($from_iso IS NULL OR e.timestamp >= $from_iso)
             AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
@@ -565,7 +565,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: DateRangeWithCwdParamsSchema,
     result: TokensPromptLengthRowSchema,
-    sql: `SELECT prompt_length AS n FROM otel_events e
+    sql: `SELECT prompt_length AS length FROM otel_events e
           JOIN sessions s USING (session_id)
           WHERE prompt_length IS NOT NULL AND prompt_length > 0
             AND ($from_iso IS NULL OR e.timestamp >= $from_iso)
@@ -730,25 +730,30 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
     cwd: z.string(),
   })
 
+  // The `AS input_tokens` alias on `e.input_tokens` looks self-referential but
+  // is load-bearing: the with-cwd variant JOINs `sessions`, and a bare
+  // `ORDER BY input_tokens` is then an ambiguous-column error. Aliasing the
+  // projection to an explicit output name lets ORDER BY resolve unambiguously.
+  // Keep it on both variants for symmetry. Do not "simplify" it away.
   const findToolValuesNoCwd = defineQuery({
     db,
     params: ToolValuesParamsSchema,
     result: TokensToolValueRowSchema,
-    sql: `SELECT e.tool_name, e.input_tokens AS v
+    sql: `SELECT e.tool_name, e.input_tokens AS input_tokens
           FROM otel_events e
           WHERE e.tool_name IN (SELECT value FROM json_each($tool_names_json))
             AND e.input_tokens IS NOT NULL
             AND ($from_iso IS NULL OR e.timestamp >= $from_iso)
             AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
             AND ${attributedAccountForTimestamp('e.timestamp')}
-          ORDER BY e.tool_name, v`,
+          ORDER BY e.tool_name, input_tokens`,
   })
 
   const findToolValuesWithCwd = defineQuery({
     db,
     params: ToolValuesWithCwdParamsSchema,
     result: TokensToolValueRowSchema,
-    sql: `SELECT e.tool_name, e.input_tokens AS v
+    sql: `SELECT e.tool_name, e.input_tokens AS input_tokens
           FROM otel_events e
           JOIN sessions s USING (session_id)
           WHERE e.tool_name IN (SELECT value FROM json_each($tool_names_json))
@@ -757,7 +762,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
             AND ($to_iso IS NULL OR e.timestamp <= $to_iso)
             AND s.cwd = $cwd
             AND ${attributedAccountForTimestamp('e.timestamp')}
-          ORDER BY e.tool_name, v`,
+          ORDER BY e.tool_name, input_tokens`,
   })
 
   app.openapi(getTimeline, (context) => {
@@ -825,7 +830,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
           to_iso: window.toIso,
           account_id: accountId,
         })
-    const lengths = lengthRows.map((row) => row.n)
+    const lengths = lengthRows.map((row) => row.length)
     const count = lengths.length
     // Nearest-rank percentile: index = ceil(p*n) - 1 for p in (0, 1]. Matches
     // the textbook definition — p=0.5 of [10, 20] returns 10, p=1.0 returns
@@ -866,7 +871,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
     }
     return context.json(
       {
-        n: count,
+        count,
         // <50 is the threshold below which percentiles are too noisy to plot
         // confidently. Picked empirically — under 50 prompts in a window,
         // p95 swings >10% with one new sample.
@@ -1089,7 +1094,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
         })
 
     const valuesByTool = new Map<string, number[]>()
-    for (const { tool_name, v: value } of allValues) {
+    for (const { tool_name, input_tokens: value } of allValues) {
       const existing = valuesByTool.get(tool_name)
       if (existing) {
         existing.push(value)

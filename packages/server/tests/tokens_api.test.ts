@@ -409,11 +409,11 @@ describe("tokens API — /prompt-distribution", () => {
       makeRequest("/tokens/prompt-distribution?range=24h"),
     );
     const data = (await res.json()) as {
-      n: number; low_sample: boolean;
+      count: number; low_sample: boolean;
       p50: number | null; p95: number | null; max: number | null;
       histogram: Array<{ bucket_lo: number; count: number }>;
     };
-    expect(data.n).toBe(10);
+    expect(data.count).toBe(10);
     expect(data.low_sample).toBe(true);
     // Nearest-rank p50 for n=10: ceil(5)-1=4 → 5th element (sorted ascending,
     // values 100..1000 in steps of 100) → 500.
@@ -437,8 +437,8 @@ describe("tokens API — /prompt-distribution", () => {
     const res = await app.fetch(
       makeRequest("/tokens/prompt-distribution?range=24h"),
     );
-    const data = (await res.json()) as { n: number; low_sample: boolean };
-    expect(data.n).toBe(60);
+    const data = (await res.json()) as { count: number; low_sample: boolean };
+    expect(data.count).toBe(60);
     expect(data.low_sample).toBe(false);
   });
 
@@ -449,9 +449,9 @@ describe("tokens API — /prompt-distribution", () => {
       makeRequest("/tokens/prompt-distribution?range=24h"),
     );
     const data = (await res.json()) as {
-      n: number; p50: number | null; max: number | null; low_sample: boolean;
+      count: number; p50: number | null; max: number | null; low_sample: boolean;
     };
-    expect(data.n).toBe(0);
+    expect(data.count).toBe(0);
     expect(data.p50).toBeNull();
     expect(data.max).toBeNull();
     expect(data.low_sample).toBe(true);
@@ -732,8 +732,8 @@ describe("tokens API — review followup", () => {
     const res = await app.fetch(
       makeRequest("/tokens/prompt-distribution?range=24h"),
     );
-    const data = (await res.json()) as { n: number; low_sample: boolean };
-    expect(data.n).toBe(50);
+    const data = (await res.json()) as { count: number; low_sample: boolean };
+    expect(data.count).toBe(50);
     expect(data.low_sample).toBe(false);
   });
 
