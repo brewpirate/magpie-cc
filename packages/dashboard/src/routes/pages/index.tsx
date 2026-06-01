@@ -5,6 +5,11 @@ import { AddCardPicker } from '@/components/cards/AddCardPicker'
 import { RegistryCardGrid } from '@/components/magpie/RegistryCardGrid'
 import { PageProvider } from '@/components/pages/PageContext'
 import { useManifestState } from '@/hooks/useManifestState'
+import {
+  addCardToManifest,
+  manifestContainsCard,
+  removeCardFromManifest,
+} from '@/lib/page-manifest'
 
 export const Route = createFileRoute('/pages/')({
   component: PagesPage,
@@ -116,8 +121,18 @@ function PagesPage(): React.ReactElement {
       <AddCardPicker
         open={isPickerOpen}
         onClose={(): void => setIsPickerOpen(false)}
-        manifest={manifest}
-        onManifestChange={setManifest}
+        isCardPresent={(cardKey: string): boolean =>
+          manifestContainsCard(manifest, cardKey)
+        }
+        onToggleCard={(cardKey: string): void => {
+          // On the flat-manifest Scratchpad, toggle = true add/remove. The
+          // empty default makes removal safe (nothing to resurrect).
+          setManifest(
+            manifestContainsCard(manifest, cardKey)
+              ? removeCardFromManifest(manifest, cardKey)
+              : addCardToManifest(manifest, cardKey),
+          )
+        }}
       />
     </PageProvider>
   )
