@@ -301,6 +301,46 @@ describe('MagpieCardGrid', () => {
     expect(shrink.disabled).toBe(true)
   })
 
+  // Regression (#353 review): under stretch, a tile at its floor must still
+  // disable "-". Three weight-3 tiles (floor 3) in a row stretch 3+3+3 → 4+4+4,
+  // so each RENDERS at 4 — but the stored weight is still 3 = floor. If
+  // `canShrink` were computed from the stretched display span (4 > 3) the "-"
+  // would render enabled, yet handleResize clamps the stored 3 back to 3 and
+  // no-ops: an enabled button that does nothing. It must stay disabled.
+  test('resize "-" stays disabled at the floor even when the tile is stretched wider', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'a', colSpan: 3, minColSpan: 3 },
+      { id: 'b', colSpan: 3, minColSpan: 3 },
+      { id: 'c', colSpan: 3, minColSpan: 3 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+        stretch={true}
+      >
+        <MagpieCard id="a" title="A">
+          <div>body-a</div>
+        </MagpieCard>
+        <MagpieCard id="b" title="B">
+          <div>body-b</div>
+        </MagpieCard>
+        <MagpieCard id="c" title="C">
+          <div>body-c</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    // The first tile renders stretched to 4 columns…
+    const wrapperA = document.querySelector('[data-magpie-card-id="a"]')
+    expect(wrapperA?.className.includes('md:col-span-4')).toBe(true)
+    // …but its "-" is still disabled because the stored weight (3) is the floor.
+    const shrinkButtons = screen.getAllByRole('button', {
+      name: 'Make card narrower',
+    }) as HTMLButtonElement[]
+    expect(shrinkButtons[0]?.disabled).toBe(true)
+  })
+
   test('resize "+" is disabled at the 12-column ceiling', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 12, minColSpan: 6 },
