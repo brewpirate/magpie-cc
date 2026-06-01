@@ -68,6 +68,8 @@ describe('dashboard-pages router', () => {
         id: 'cache-efficiency',
         colSpan: 4,
         rowSpan: 2,
+        colStart: 2,
+        rowStart: 1,
         minColSpan: 3,
         pinned: true,
         collapsed: true,
@@ -94,6 +96,8 @@ describe('dashboard-pages router', () => {
     expect(first?.id).toBe('cache-efficiency')
     expect(first?.colSpan).toBe(4)
     expect(first?.rowSpan).toBe(2)
+    expect(first?.colStart).toBe(2)
+    expect(first?.rowStart).toBe(1)
     expect(first?.minColSpan).toBe(3)
     expect(first?.pinned).toBe(true)
     expect(first?.collapsed).toBe(true)
