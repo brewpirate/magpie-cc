@@ -214,6 +214,40 @@ describe('MagpieCard', () => {
     expect(onHide).toHaveBeenCalledTimes(1)
   })
 
+  // Edit mode (#338 Phase 2) — the chrome cluster pins visible
+  // (opacity-100) instead of the at-rest opacity-0 hover-reveal, so the
+  // drag/collapse/hide affordances are always reachable while editing.
+  // The cluster only exists when at least one chrome callback is wired,
+  // so these render with onHide to materialize it.
+
+  test('edit mode pins the chrome cluster visible (opacity-100, not opacity-0)', () => {
+    const { container } = render(
+      <MagpieCard
+        id="edit-on"
+        title="Title"
+        onHide={(): void => {}}
+        isEditMode={true}
+      >
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const cluster = container.querySelector('.absolute.top-0.right-0')
+    expect(cluster?.className.includes('opacity-100')).toBe(true)
+    expect(cluster?.className.includes('opacity-0')).toBe(false)
+  })
+
+  test('read mode keeps the chrome cluster hover-revealed (opacity-0 at rest)', () => {
+    const { container } = render(
+      <MagpieCard id="edit-off" title="Title" onHide={(): void => {}}>
+        <div>body</div>
+      </MagpieCard>,
+    )
+    const cluster = container.querySelector('.absolute.top-0.right-0')
+    expect(cluster?.className.includes('opacity-0')).toBe(true)
+    // The hover/focus reveal classes are what bring it back in read mode.
+    expect(cluster?.className.includes('group-hover:opacity-100')).toBe(true)
+  })
+
   // Collapse-shrinks-card behaviour (the user-visible fix): the
   // wrapper carries a per-rowSpan min-height ONLY when expanded;
   // when collapsed, the constraint is dropped so the card visually

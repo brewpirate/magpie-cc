@@ -5,6 +5,7 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useEditDecisions, useEditMisses } from '@/hooks/useQueries'
@@ -294,12 +295,15 @@ function EditAcceptanceBody({
  * card title.
  */
 export function EditAcceptanceCard(
-  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   // Destructure in the body (per options-objects.md). The `id` flows
   // through as a required prop because MagpieCardGrid identifies
   // children by `child.props.id`.
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window from page context (uniform card-library signature,
+  // #338 Slice 1) — the card always renders inside a <PageProvider>.
+  const { range } = usePageContext()
   const query = useEditDecisions(range)
   const { data: decisions } = query
 

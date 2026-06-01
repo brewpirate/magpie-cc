@@ -60,8 +60,20 @@ import {
   UsageHistoryResponseSchema,
 } from '@helios/core'
 import type { ZodType } from 'zod'
+import type {
+  DashboardPageResponse,
+  DashboardPagesListResponse,
+  PageDefaults,
+  PageManifestEntry,
+  PageTemplateResponse,
+  PageTemplatesListResponse,
+} from './schemas'
 import {
   ClaudeStatusSchema,
+  DashboardPageResponseSchema,
+  DashboardPagesListResponseSchema,
+  PageTemplateResponseSchema,
+  PageTemplatesListResponseSchema,
   EditDecisionsResponseSchema,
   HookActivityResponseSchema,
   OpsConfigSchema,
@@ -1120,5 +1132,86 @@ export const api = {
   projectMemoryAuditFix: (hash: string): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/audit/fix`, {
       init: { method: 'POST' },
+    }),
+
+  // User-created dashboard pages (#338 Slice 3+4). Layout persistence for the
+  // dynamic /pages/$pageId route lives server-side via these.
+  dashboardPages: (): Promise<DashboardPagesListResponse> =>
+    apiFetch<DashboardPagesListResponse>('/api/dashboard-pages', {
+      schema: DashboardPagesListResponseSchema,
+    }),
+  dashboardPage: (pageId: string): Promise<DashboardPageResponse> =>
+    apiFetch<DashboardPageResponse>(`/api/dashboard-pages/${pageId}`, {
+      schema: DashboardPageResponseSchema,
+    }),
+  createDashboardPage: (
+    opts: { name?: string; templateId?: string } = {},
+  ): Promise<DashboardPageResponse> =>
+    apiFetch<DashboardPageResponse>('/api/dashboard-pages', {
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts),
+      },
+      schema: DashboardPageResponseSchema,
+    }),
+  updateDashboardPageManifest: (opts: {
+    pageId: string
+    manifest: readonly PageManifestEntry[]
+  }): Promise<DashboardPageResponse> =>
+    apiFetch<DashboardPageResponse>(
+      `/api/dashboard-pages/${opts.pageId}/manifest`,
+      {
+        init: {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ manifest: opts.manifest }),
+        },
+        schema: DashboardPageResponseSchema,
+      },
+    ),
+  updateDashboardPage: (opts: {
+    pageId: string
+    name?: string
+    icon?: string | null
+    position?: number
+  }): Promise<DashboardPageResponse> => {
+    const { pageId, ...patch } = opts
+    return apiFetch<DashboardPageResponse>(`/api/dashboard-pages/${pageId}`, {
+      init: {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      },
+      schema: DashboardPageResponseSchema,
+    })
+  },
+  deleteDashboardPage: (pageId: string): Promise<null> =>
+    apiFetch<null>(`/api/dashboard-pages/${pageId}`, {
+      init: { method: 'DELETE' },
+    }),
+
+  // Layout templates (#338 Slice 5): built-in presets + user-saved layouts.
+  pageTemplates: (): Promise<PageTemplatesListResponse> =>
+    apiFetch<PageTemplatesListResponse>('/api/page-templates', {
+      schema: PageTemplatesListResponseSchema,
+    }),
+  createPageTemplate: (opts: {
+    name: string
+    description?: string | null
+    manifest: readonly PageManifestEntry[]
+    page_defaults: PageDefaults
+  }): Promise<PageTemplateResponse> =>
+    apiFetch<PageTemplateResponse>('/api/page-templates', {
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts),
+      },
+      schema: PageTemplateResponseSchema,
+    }),
+  deletePageTemplate: (templateId: string): Promise<null> =>
+    apiFetch<null>(`/api/page-templates/${templateId}`, {
+      init: { method: 'DELETE' },
     }),
 }

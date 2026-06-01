@@ -11,20 +11,14 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useCacheEfficiency, useCacheRegression } from '@/hooks/useQueries'
 import { fmtBigInt, formatShortDate } from '@/lib/format'
-import type {
-  StandardRange,
-  CacheRegressionResponse,
-  CacheResponse,
-} from '@/lib/schemas'
+import type { CacheRegressionResponse, CacheResponse } from '@/lib/schemas'
 import { ratioTone } from '@/lib/tone'
-
-/** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
-type Range = StandardRange
 
 /**
  * Row type for the spark tooltip — picked off `CacheResponse['daily']`
@@ -235,14 +229,18 @@ function CacheEfficiencyBody({
  * layers consume the same `UseQueryResult`.
  */
 export function CacheEfficiencyCard(
-  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   // Destructure in the body (per options-objects.md). The `id` flows
   // through as a required prop because MagpieCardGrid identifies
   // children by `child.props.id` — a wrapper component whose render
   // returns `<MagpieCard id="..." ...>` is opaque to the grid's
   // children scan, so the id MUST be set on the wrapper's boundary.
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // The active window comes from page context (the page owns the range
+  // control), not a prop — the uniform card-library signature (#338
+  // Slice 1). The card is always rendered inside a <PageProvider>.
+  const { range } = usePageContext()
   const query = useCacheEfficiency(range)
   const { data } = query
   // Derive the header chrome from the same `data` the body will see.

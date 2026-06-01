@@ -23,6 +23,7 @@ import type {
   MagpieCardColSpan,
   MagpieCardDragHandleProps,
   MagpieCardGridForwardedProps,
+  MagpieCardMoveTarget,
   MagpieCardProps,
   MagpieCardSpan,
 } from './MagpieCard'
@@ -47,6 +48,166 @@ const HIDDEN_PILL_ICON_SIZE_PX = 12
  * doesn't trip on click jitter on a typical desktop mouse.
  */
 const DRAG_POINTER_ACTIVATION_DISTANCE_PX = 4
+
+/**
+ * The grid's column count at `md+` (the `md:grid-cols-12` track). The
+ * resize action clamps a card's `colSpan` to this ceiling so a card can
+ * never declare more columns than the grid has. Named per the
+ * no-magic-numbers rule; if the grid ever re-widens, this and the
+ * `COL_SPAN_CLASS` table move together.
+ */
+const MAGPIE_GRID_COLUMN_COUNT = 12
+
+/**
+ * Absolute floor for a card's `colSpan` when its manifest entry declares
+ * no `minColSpan`. One column is the smallest a card can be without
+ * vanishing; per-card floors (stat tiles 3, charts 4, tables 6) override
+ * this upward via the manifest's `minColSpan`.
+ */
+const MAGPIE_DEFAULT_MIN_COLSPAN = 1
+
+/**
+ * The column span a card renders at when neither its manifest entry nor
+ * its props declare one — mirrors {@link MagpieCard}'s `defaultColSpan`
+ * fallback (a quarter of the 12-col grid). Used only by the resize
+ * handler's defensive fallback; every Main-page card config declares an
+ * explicit `colSpan`, so this rarely fires. Kept in sync with the card's
+ * default by the comment on both sides.
+ */
+const IMPLICIT_DEFAULT_COLSPAN: MagpieCardColSpan = 3
+
+/**
+ * Clamps an arbitrary integer into the valid {@link MagpieCardColSpan}
+ * range `[1, 12]`. The cast is sound because the result is bounded to
+ * that range; the lookup tables in {@link MagpieCard} have an entry for
+ * every value 1–12.
+ */
+function clampColSpan(value: number): MagpieCardColSpan {
+  return Math.min(
+    MAGPIE_GRID_COLUMN_COUNT,
+    Math.max(MAGPIE_DEFAULT_MIN_COLSPAN, value),
+  ) as MagpieCardColSpan
+}
+
+/**
+ * Computes each card's **stretched** column span so every row fills the
+ * full grid width. The seeded `colSpan` is a proportional **weight**, not
+ * a fixed width: within a row, **pinned** cards (the resize action sets
+ * `pinned`) hold their exact `colSpan`, and the remaining columns are
+ * split among the **unpinned** cards in proportion to their weight.
+ *
+ * This is what makes a section like Highlights — three quarter-width
+ * tiles summing to 9/12 — fill the row (4+4+4) instead of leaving a gap,
+ * while a row that already sums to 12 is returned unchanged.
+ *
+ * Rows are partitioned by a greedy walk that sums raw `colSpan` until the
+ * next card would overflow 12. **Caveat — rowSpan is not modelled here:**
+ * a `rowSpan > 1` card occupies its column band across two grid rows, but
+ * this 1-D partition treats it as a single row's worth of width. That is
+ * safe for the current layout because the only under-filled row
+ * (Highlights) has no tall cards, and every section that *does* have a
+ * `rowSpan-2` card already sums to exactly 12 per row (so stretch is a
+ * no-op there). If a future layout puts a resizable, under-filled row
+ * next to a tall card, upgrade this to a 2-D pack.
+ *
+ * @param entries - Visible cards in render order (hidden already filtered).
+ * @param fallbackColSpan - Span assumed for an entry that declares none.
+ * @returns A map from card id to its stretched {@link MagpieCardColSpan}.
+ */
+export function computeStretchedColSpans(
+  entries: readonly MagpieCardManifestEntry[],
+  fallbackColSpan: MagpieCardColSpan,
+): Map<string, MagpieCardColSpan> {
+  const result = new Map<string, MagpieCardColSpan>()
+
+  type RowCard = { id: string; colSpan: number; pinned: boolean }
+  let currentRow: RowCard[] = []
+  let currentRowSum = 0
+
+  // Distributes one completed row's columns: pinned cards keep their
+  // width, unpinned cards share the remainder by weight, and any rounding
+  // drift is absorbed by the heaviest unpinned card so the row sums
+  // exactly to the grid width.
+  const flushRow = (): void => {
+    if (currentRow.length === 0) return
+    const pinnedCards = currentRow.filter((rowCard) => rowCard.pinned)
+    const unpinnedCards = currentRow.filter((rowCard) => !rowCard.pinned)
+    // Pinned cards always hold their declared span.
+    for (const pinnedCard of pinnedCards) {
+      result.set(pinnedCard.id, clampColSpan(pinnedCard.colSpan))
+    }
+    const pinnedSum = pinnedCards.reduce(
+      (sum, rowCard) => sum + rowCard.colSpan,
+      0,
+    )
+    const remainder = MAGPIE_GRID_COLUMN_COUNT - pinnedSum
+    const weightSum = unpinnedCards.reduce(
+      (sum, rowCard) => sum + rowCard.colSpan,
+      0,
+    )
+    // Nothing to stretch (no unpinned cards, zero weight, or no room left)
+    // → unpinned cards keep their raw width.
+    if (unpinnedCards.length === 0 || weightSum <= 0 || remainder <= 0) {
+      for (const unpinnedCard of unpinnedCards) {
+        result.set(unpinnedCard.id, clampColSpan(unpinnedCard.colSpan))
+      }
+      currentRow = []
+      currentRowSum = 0
+      return
+    }
+    const stretched = unpinnedCards.map((rowCard) => ({
+      id: rowCard.id,
+      weight: rowCard.colSpan,
+      span: Math.max(
+        MAGPIE_DEFAULT_MIN_COLSPAN,
+        Math.round((rowCard.colSpan * remainder) / weightSum),
+      ),
+    }))
+    const stretchedSum = stretched.reduce(
+      (sum, stretchedCard) => sum + stretchedCard.span,
+      0,
+    )
+    // Push rounding drift onto the heaviest card so the row totals exactly
+    // `remainder` (added to the pinned sum, the row hits the grid width).
+    const drift = remainder - stretchedSum
+    if (drift !== 0) {
+      const heaviest = stretched.reduce((winner, candidate) =>
+        candidate.weight > winner.weight ? candidate : winner,
+      )
+      heaviest.span = Math.max(
+        MAGPIE_DEFAULT_MIN_COLSPAN,
+        heaviest.span + drift,
+      )
+    }
+    for (const stretchedCard of stretched) {
+      result.set(stretchedCard.id, clampColSpan(stretchedCard.span))
+    }
+    currentRow = []
+    currentRowSum = 0
+  }
+
+  for (const manifestEntry of entries) {
+    const colSpan = manifestEntry.colSpan ?? fallbackColSpan
+    // Start a new row when this card would overflow the grid width (but
+    // never leave a row empty — a single >12 card can't happen since
+    // colSpan maxes at 12).
+    if (
+      currentRowSum + colSpan > MAGPIE_GRID_COLUMN_COUNT &&
+      currentRow.length > 0
+    ) {
+      flushRow()
+    }
+    currentRow.push({
+      id: manifestEntry.id,
+      colSpan,
+      pinned: manifestEntry.pinned === true,
+    })
+    currentRowSum += colSpan
+  }
+  flushRow()
+
+  return result
+}
 
 /**
  * One entry in a {@link MagpieCardGrid}'s manifest. The `id` matches a
@@ -86,6 +247,15 @@ export interface MagpieCardManifestEntry {
    *  header. The grid track is shared, not selectively shrinkable
    *  per cell — CSS Grid can't do that. */
   collapsed?: boolean
+  /** Resize floor — the in-edit-mode `-` button can't shrink the card
+   *  below this many columns. Forwarded to the card so it can disable
+   *  the `-` control at the floor. Defaults to 1 when absent. */
+  minColSpan?: MagpieCardColSpan
+  /** Set by the resize action. A pinned card holds its exact `colSpan`
+   *  during proportional row-stretch; unpinned cards share the row
+   *  remainder by weight. This is the explicit lock signal — seeding a
+   *  `colSpan` alone does NOT lock a card. */
+  pinned?: boolean
 }
 
 /**
@@ -141,6 +311,39 @@ export interface MagpieCardGridProps {
    * because no drag can start.
    */
   draggable?: boolean
+  /**
+   * When true, the grid is in layout-edit mode: every card keeps its
+   * chrome cluster persistently visible (instead of hover-reveal) and
+   * surfaces edit affordances. Threaded into each card via the
+   * forwarded props. Defaults to `false` (read mode). Independent of
+   * `draggable` — a non-draggable section (Live) still shows its
+   * collapse/hide chrome persistently in edit mode.
+   */
+  isEditMode?: boolean
+  /**
+   * When true, each row's unpinned cards stretch to fill the full
+   * 12-column width in proportion to their seeded `colSpan` weight
+   * (pinned cards hold their exact width). Defaults to `false` so grids
+   * that don't opt in — including the other routes that share this
+   * component — render at their declared spans unchanged. Sections with
+   * explicit `colStart`/`rowStart` placement (e.g. Live) must leave this
+   * `false`: stretching would rewrite the hand-tuned geometry.
+   */
+  stretch?: boolean
+  /**
+   * Destinations offered by each card's edit-mode "Move to section" menu
+   * (the same list for every card in this grid — the page computes "all
+   * other relocatable sections"). Forwarded to each card's chrome. Omitted
+   * for sections whose cards can't move out (Live), which suppresses the
+   * move control entirely.
+   */
+  moveTargets?: readonly MagpieCardMoveTarget[]
+  /**
+   * Invoked when a card's move menu picks a destination. Receives the card
+   * id and the chosen target id; the page performs the relocation. Wired
+   * together with {@link MagpieCardGridProps.moveTargets}.
+   */
+  onMoveCard?: (cardId: string, targetId: string) => void
   /**
    * The cards to arrange. The grid's contract is **MagpieCard
    * children only** — non-MagpieCard children are silently dropped
@@ -382,6 +585,10 @@ export function MagpieCardGrid({
   manifest,
   onManifestChange,
   draggable = true,
+  isEditMode = false,
+  stretch = false,
+  moveTargets,
+  onMoveCard,
   children,
 }: MagpieCardGridProps): React.ReactElement {
   // The chrome controls (drag handle + chevron + hide) only render
@@ -458,6 +665,17 @@ export function MagpieCardGrid({
       } => value !== null,
     )
 
+  // When the section opts into stretch, precompute each card's effective
+  // column span so rows fill the grid width (pinned cards hold; unpinned
+  // share the remainder by weight). `null` when stretch is off — cards
+  // then render at their raw declared span.
+  const stretchedColSpans = stretch
+    ? computeStretchedColSpans(
+        orderedCards.map((orderedCard) => orderedCard.manifestEntry),
+        IMPLICIT_DEFAULT_COLSPAN,
+      )
+    : null
+
   /**
    * Builds the per-card prop overrides the grid wants to merge into
    * its cloned child: span overrides from the manifest, collapsed
@@ -470,7 +688,17 @@ export function MagpieCardGrid({
     manifestEntry: MagpieCardManifestEntry,
   ): Partial<MagpieCardProps> {
     const overrides: Partial<MagpieCardProps> = {}
-    if (manifestEntry.colSpan !== undefined) {
+    // Edit mode is a grid-wide flag, not a per-entry one, but it rides
+    // the same override bag into each card so the card can pin its
+    // chrome and surface edit affordances.
+    overrides.isEditMode = isEditMode
+    // Effective column span: the stretched value when the section opts in,
+    // otherwise the raw declared span. Stretch wins because it's computed
+    // from that same declared span as a weight.
+    const stretchedColSpan = stretchedColSpans?.get(manifestEntry.id)
+    if (stretchedColSpan !== undefined) {
+      overrides.defaultColSpan = stretchedColSpan
+    } else if (manifestEntry.colSpan !== undefined) {
       overrides.defaultColSpan = manifestEntry.colSpan
     }
     if (manifestEntry.rowSpan !== undefined) {
@@ -484,6 +712,11 @@ export function MagpieCardGrid({
     }
     if (manifestEntry.collapsed !== undefined) {
       overrides.collapsed = manifestEntry.collapsed
+    }
+    // Forward the resize floor so the card can disable its `-` control at
+    // the bound. Defaults to 1 in the card if absent.
+    if (manifestEntry.minColSpan !== undefined) {
+      overrides.minColSpan = manifestEntry.minColSpan
     }
     if (chromeEnabled) {
       overrides.onCollapsedChange = (nextCollapsed: boolean): void =>
@@ -499,8 +732,73 @@ export function MagpieCardGrid({
         onManifestChange(
           setEntryField(effectiveManifest, manifestEntry.id, 'hidden', true),
         )
+      // Resize: the card emits a +1/-1 column intent; the grid clamps to
+      // [minColSpan, 12], pins the card, and writes the new manifest. The
+      // card only renders the +/- controls in edit mode (see MagpieCard).
+      // Gated on `draggable` so explicit-placement sections (Live, with
+      // hand-tuned colStart geometry) are NOT freely resizable — growing
+      // a colStart-pinned card would overlap its neighbours.
+      if (draggable) {
+        overrides.onResize = (delta: number): void =>
+          handleResize(manifestEntry.id, delta)
+        // Compute the +/- enabled flags from the STORED span weight (the same
+        // value handleResize clamps against), NOT the stretched display span
+        // the card receives as defaultColSpan. Otherwise a stretched tile
+        // (weight 3 shown as 4) would render an enabled `-` that clamps back
+        // to 3 and silently no-ops.
+        const storedColSpan = manifestEntry.colSpan ?? IMPLICIT_DEFAULT_COLSPAN
+        const floor = manifestEntry.minColSpan ?? MAGPIE_DEFAULT_MIN_COLSPAN
+        overrides.canShrink = storedColSpan > floor
+        overrides.canGrow = storedColSpan < MAGPIE_GRID_COLUMN_COUNT
+      }
+      // Move-to-section menu: forward the destination list + a per-card
+      // handler that closes over this card's id. The page supplies these
+      // only for sections whose cards may relocate (not Live), so the
+      // control simply doesn't render where it shouldn't. The card gates
+      // the menu on edit mode itself.
+      if (moveTargets !== undefined && onMoveCard !== undefined) {
+        overrides.moveTargets = moveTargets
+        overrides.onMoveTo = (targetId: string): void =>
+          onMoveCard(manifestEntry.id, targetId)
+      }
     }
     return overrides
+  }
+
+  /**
+   * Applies a resize intent to one card: clamps `currentColSpan + delta`
+   * to `[minColSpan, MAGPIE_GRID_COLUMN_COUNT]`, marks the card `pinned`
+   * (so proportional stretch holds its width), and emits the new
+   * manifest. A no-op when the clamp leaves the span unchanged (already
+   * at a bound) so we don't churn state or pin a card the user didn't
+   * actually resize.
+   *
+   * @param cardId - The card whose span changes.
+   * @param delta - Column step, normally +1 (grow) or -1 (shrink).
+   */
+  function handleResize(cardId: string, delta: number): void {
+    if (!chromeEnabled) return
+    const targetEntry = effectiveManifest.find(
+      (manifestEntry) => manifestEntry.id === cardId,
+    )
+    if (targetEntry === undefined) return
+    const currentColSpan = targetEntry.colSpan ?? IMPLICIT_DEFAULT_COLSPAN
+    const floor = targetEntry.minColSpan ?? MAGPIE_DEFAULT_MIN_COLSPAN
+    const requested = currentColSpan + delta
+    // Clamp into [floor, 12]. Math.min/max keeps it an integer in range;
+    // the cast is safe because both bounds are valid MagpieCardColSpan
+    // values and the result lies between them.
+    const clamped = Math.max(
+      floor,
+      Math.min(MAGPIE_GRID_COLUMN_COUNT, requested),
+    ) as MagpieCardColSpan
+    if (clamped === currentColSpan) return
+    const nextManifest = effectiveManifest.map((manifestEntry) =>
+      manifestEntry.id === cardId
+        ? { ...manifestEntry, colSpan: clamped, pinned: true }
+        : manifestEntry,
+    )
+    onManifestChange(nextManifest)
   }
 
   // Sensors: PointerSensor with a small activation distance so a

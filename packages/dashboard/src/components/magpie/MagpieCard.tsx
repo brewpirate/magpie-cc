@@ -1,6 +1,15 @@
 import type { DraggableAttributes } from '@dnd-kit/core'
-import { ChevronDown, ChevronRight, GripVertical, X } from 'lucide-react'
+import {
+  ChevronDown,
+  ChevronRight,
+  FolderInput,
+  GripVertical,
+  Minus,
+  Plus,
+  X,
+} from 'lucide-react'
 import type React from 'react'
+import { useState } from 'react'
 import {
   Card,
   CardDescription,
@@ -8,6 +17,19 @@ import {
   CardTitle,
 } from '@/components/ui/Card'
 import { mergeClassNames } from '@/components/ui/utils'
+
+/**
+ * One destination offered by a card's edit-mode "Move to section" menu.
+ * Deliberately generic (`id` + `label`) so the card primitive stays
+ * domain-agnostic — the Main page maps its sections to these, but the
+ * card neither knows nor cares that a target is a "section".
+ */
+export interface MagpieCardMoveTarget {
+  /** Opaque id passed back to {@link MagpieCardProps.onMoveTo} on select. */
+  id: string
+  /** Human-readable label shown in the menu. */
+  label: string
+}
 
 /**
  * Bag of `@dnd-kit/sortable` props the grid threads into the card so the
@@ -54,6 +76,26 @@ export interface MagpieCardGridForwardedProps {
   onCollapsedChange?: MagpieCardProps['onCollapsedChange']
   /** Hide-button handler — its presence renders the button. */
   onHide?: MagpieCardProps['onHide']
+  /** Edit-mode flag — when true the card keeps its chrome cluster
+   *  persistently visible (instead of hover-reveal) and surfaces edit
+   *  affordances. */
+  isEditMode?: MagpieCardProps['isEditMode']
+  /** Resize floor (columns) — disables the `-` control at the bound. */
+  minColSpan?: MagpieCardProps['minColSpan']
+  /** Whether the `-` control is enabled — computed by the grid from the
+   *  STORED span weight (pre-stretch), so it matches what `onResize` clamps
+   *  against rather than the stretched display span. */
+  canShrink?: MagpieCardProps['canShrink']
+  /** Whether the `+` control is enabled — computed from the stored span. */
+  canGrow?: MagpieCardProps['canGrow']
+  /** Resize intent handler — its presence (plus edit mode) renders the
+   *  +/- controls. */
+  onResize?: MagpieCardProps['onResize']
+  /** Destinations for the edit-mode "Move to section" menu. */
+  moveTargets?: MagpieCardProps['moveTargets']
+  /** Move-to-target handler — with `moveTargets` + edit mode, renders
+   *  the move menu. */
+  onMoveTo?: MagpieCardProps['onMoveTo']
   /** Manifest override of the card's column footprint. */
   defaultColSpan?: MagpieCardProps['defaultColSpan']
   /** Manifest override of the card's row footprint. */
@@ -205,6 +247,56 @@ export interface MagpieCardProps {
    * landed yet). Purely cosmetic — does not affect grid math.
    */
   isDragging?: boolean
+  /**
+   * When true, the page is in layout-edit mode: the card's chrome
+   * cluster (drag handle, chevron, hide) stays persistently visible
+   * rather than revealing only on hover/focus, and edit-only
+   * affordances (resize controls) render. Read mode (`false`, the
+   * default) keeps the hover-reveal behaviour so the chrome doesn't
+   * clutter the dashboard at rest.
+   */
+  isEditMode?: boolean
+  /**
+   * Resize floor in columns. The `-` resize control is disabled once
+   * the card's current span reaches this value, so a resize can't
+   * shrink the card below its content's usable minimum. Only consulted
+   * when {@link MagpieCardProps.onResize} is wired and the card is in
+   * edit mode; defaults to 1.
+   */
+  minColSpan?: MagpieCardColSpan
+  /**
+   * Whether the `-` / `+` resize controls are enabled. When the grid wires
+   * resize it computes these from the card's **stored** span weight
+   * (pre-stretch) — the same value {@link MagpieCardProps.onResize}'s clamp
+   * compares against — so an enabled button always produces a real change. If
+   * omitted (a card used outside the grid), they fall back to comparing
+   * `defaultColSpan` against the floor / 12, which is correct when no stretch
+   * is in play.
+   */
+  canShrink?: boolean
+  canGrow?: boolean
+  /**
+   * Resize intent handler. Supplying it (together with edit mode)
+   * renders the `-` / `+` controls in the chrome cluster. The card
+   * emits a column delta (`-1` shrink, `+1` grow); the grid owns the
+   * clamp to `[minColSpan, 12]` and the pin. The card never mutates its
+   * own span — it only signals intent.
+   */
+  onResize?: (delta: number) => void
+  /**
+   * Destinations for the edit-mode "Move to section" menu. When this is
+   * non-empty AND {@link MagpieCardProps.onMoveTo} is supplied AND the card
+   * is in edit mode, a folder-in icon renders in the chrome cluster; it
+   * opens a small menu of these labels. Cross-section relocation on the
+   * Main page is a button (not a drag) — this is that button's data.
+   */
+  moveTargets?: readonly MagpieCardMoveTarget[]
+  /**
+   * Emitted with a target id when the user picks a destination from the
+   * move menu. The owner (the Main page) performs the relocation; the card
+   * only signals intent, mirroring {@link MagpieCardProps.onResize}.
+   */
+  onMoveTo?: (targetId: string) => void
   /** Card body. Renders inside a thin border directly below the
    *  header. The body's overflow behaviour is whatever the body
    *  itself declares — the card does not inject `overflow-auto`,
@@ -356,6 +448,21 @@ const ROW_START_CLASS: Record<MagpieCardSpan, string> = {
 const CARD_CHROME_ICON_SIZE_PX = 14
 
 /**
+ * The grid's `md+` column count — the ceiling the `+` resize control
+ * stops at (a card can't span more than the grid's full width). Mirrors
+ * {@link MagpieCardGrid}'s `MAGPIE_GRID_COLUMN_COUNT`; both move together
+ * if the grid ever re-widens. Local copy here so the card can disable its
+ * own control without importing grid internals.
+ */
+const MAGPIE_GRID_COLUMN_COUNT = 12
+
+/**
+ * Default resize floor when a card declares no `minColSpan`. Mirrors
+ * {@link MagpieCardGrid}'s `MAGPIE_DEFAULT_MIN_COLSPAN`.
+ */
+const CARD_DEFAULT_MIN_COLSPAN = 1
+
+/**
  * Card shell with header chrome + body slot + grid-span declaration.
  * Composed inside a {@link MagpieCardGrid} which arranges multiple
  * cards according to their declared spans (and any manifest
@@ -397,8 +504,19 @@ export function MagpieCard({
   wrapperStyle,
   dragHandleProps,
   isDragging = false,
+  isEditMode = false,
+  minColSpan = CARD_DEFAULT_MIN_COLSPAN,
+  canShrink: canShrinkProp,
+  canGrow: canGrowProp,
+  onResize,
+  moveTargets,
+  onMoveTo,
   children,
 }: MagpieCardProps): React.ReactElement {
+  // Local open/close state for the "Move to section" menu (edit mode).
+  // Card-local because it's pure transient UI — nothing upstream needs to
+  // know the menu is open.
+  const [isMoveMenuOpen, setIsMoveMenuOpen] = useState(false)
   // Whether the chevron and hide button render is a function of
   // whether the callbacks are supplied — a card with neither
   // callback emits no chrome controls and looks like a plain
@@ -408,6 +526,25 @@ export function MagpieCard({
   const isCollapsible = onCollapsedChange !== undefined
   const isHideable = onHide !== undefined
   const isDraggable = dragHandleProps !== undefined
+  // Resize controls render only in edit mode and only when the grid
+  // supplied a handler. At the bounds the matching button is disabled so
+  // the user can't push a card past the grid edge or below its floor.
+  const isResizable = isEditMode && onResize !== undefined
+  // Prefer the grid-supplied flags (computed from the STORED span weight, so
+  // they match what `onResize`'s clamp acts on). Fall back to the display span
+  // for standalone use where no stretch is applied. Using `defaultColSpan`
+  // here directly would be wrong under stretch: a tile stretched 3→4 would
+  // show an enabled `-` that clamps back to 3 and no-ops.
+  const canShrink = canShrinkProp ?? defaultColSpan > minColSpan
+  const canGrow = canGrowProp ?? defaultColSpan < MAGPIE_GRID_COLUMN_COUNT
+  // The "Move to section" menu renders only in edit mode, only when the
+  // owner supplied both a handler and at least one destination. Cards in
+  // non-relocatable sections (Live) get no targets → no move control.
+  const isMovable =
+    isEditMode &&
+    onMoveTo !== undefined &&
+    moveTargets !== undefined &&
+    moveTargets.length > 0
 
   return (
     <div
@@ -472,8 +609,97 @@ export function MagpieCard({
           so the cluster reads as "part of the card" rather than
           floating off the surface.
         */}
-        {(isDraggable || isCollapsible || isHideable) && (
-          <div className="absolute top-0 right-0 z-10 flex items-center gap-0.5 rounded-tr-card rounded-bl border-border border-b border-l bg-card p-0.5 opacity-0 transition-opacity duration-150 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100">
+        {(isDraggable ||
+          isCollapsible ||
+          isHideable ||
+          isResizable ||
+          isMovable) && (
+          <div
+            className={mergeClassNames(
+              'absolute top-0 right-0 z-10 flex items-center gap-0.5 rounded-tr-card rounded-bl border-border border-b border-l bg-card p-0.5 transition-opacity duration-150',
+              // Edit mode pins the cluster visible so the affordances are
+              // always reachable; read mode keeps the at-rest opacity-0 +
+              // hover/focus reveal so the dashboard stays uncluttered.
+              isEditMode
+                ? 'opacity-100'
+                : 'opacity-0 focus-within:opacity-100 group-focus-within:opacity-100 group-hover:opacity-100',
+            )}
+          >
+            {isResizable && onResize !== undefined && (
+              // Resize controls — edit-mode only. The `-`/`+` emit a
+              // column delta; the grid clamps to [minColSpan, 12] and
+              // pins the card. Each button disables at its bound so the
+              // user can't push past the grid edge or below the floor.
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onClick={(): void => onResize(-1)}
+                  disabled={!canShrink}
+                  className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                  aria-label="Make card narrower"
+                  title="Narrower"
+                >
+                  <Minus size={CARD_CHROME_ICON_SIZE_PX} />
+                </button>
+                <button
+                  type="button"
+                  onClick={(): void => onResize(1)}
+                  disabled={!canGrow}
+                  className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                  aria-label="Make card wider"
+                  title="Wider"
+                >
+                  <Plus size={CARD_CHROME_ICON_SIZE_PX} />
+                </button>
+              </div>
+            )}
+            {isMovable &&
+              onMoveTo !== undefined &&
+              moveTargets !== undefined && (
+                // "Move to section" menu — edit-mode only. Cross-section
+                // relocation is a button, not a drag (dnd-kit can't move a
+                // sortable item between separate SortableContexts via the
+                // keyboard, so a menu is the accessible, testable path). The
+                // menu is positioned `top-full` to drop inside the card body
+                // region; it stays within the card's min-height so the Card's
+                // `overflow-hidden` doesn't clip it.
+                <div className="relative">
+                  <button
+                    type="button"
+                    onClick={(): void =>
+                      setIsMoveMenuOpen((previous) => !previous)
+                    }
+                    aria-haspopup="menu"
+                    aria-expanded={isMoveMenuOpen}
+                    aria-label="Move card to another section"
+                    title="Move to section"
+                    className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
+                  >
+                    <FolderInput size={CARD_CHROME_ICON_SIZE_PX} />
+                  </button>
+                  {isMoveMenuOpen && (
+                    <div
+                      role="menu"
+                      className="absolute top-full right-0 z-20 mt-1 min-w-36 rounded border border-border bg-popover p-1 shadow-md"
+                    >
+                      {moveTargets.map((target) => (
+                        <button
+                          key={target.id}
+                          type="button"
+                          role="menuitem"
+                          onClick={(): void => {
+                            onMoveTo(target.id)
+                            setIsMoveMenuOpen(false)
+                          }}
+                          className="block w-full truncate rounded px-2 py-1 text-left text-foreground text-xs hover:bg-muted"
+                        >
+                          {target.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             {isDraggable && (
               <button
                 type="button"

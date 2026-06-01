@@ -4,17 +4,11 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useSessionsByProject } from '@/hooks/useQueries'
 import { shortCwd } from '@/lib/format'
-import type { ObsByProjectResponse, StandardRange } from '@/lib/schemas'
-
-/**
- * Local alias so the component prop reads as `range: Range`; the
- * shared StandardRange in @helios/core is the source of truth for
- * the preset values.
- */
-type Range = StandardRange
+import type { ObsByProjectResponse } from '@/lib/schemas'
 
 /** Body of the loaded card: per-project bar chart. */
 function ProjectBreakdownBody({
@@ -71,9 +65,12 @@ function ProjectBreakdownBody({
  * {@link MagpieQueryCard} owns lifecycle.
  */
 export function ProjectBreakdownCard(
-  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window from page context (uniform card-library signature,
+  // #338 Slice 1) — the card always renders inside a <PageProvider>.
+  const { range } = usePageContext()
   // `useSessionsByProject` now returns `UseQueryResult<ObsByProjectResponse, Error>`
   // — `api.sessionsByProject` parses against `ObsByProjectResponseSchema` at
   // the API boundary (per `zod-schemas.md`) so the body's render-prop sees

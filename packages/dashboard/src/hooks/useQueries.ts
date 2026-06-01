@@ -11,7 +11,11 @@ import {
   type TokensQuery,
   type TokensSort,
 } from '@/lib/api'
-import type { ImportAccountBody } from '@/lib/schemas'
+import type {
+  ImportAccountBody,
+  PageDefaults,
+  PageManifestEntry,
+} from '@/lib/schemas'
 import { useRefreshIntervals } from './refresh-intervals-context'
 import { hookFor } from './use-query-factory'
 
@@ -1013,3 +1017,165 @@ export const useDiaryEntry = (
     staleTime: 30_000,
     enabled: date !== null,
   })
+
+// --- User-created dashboard pages (#338 Slice 3+4) ---
+
+/** Page metadata for the sidebar "Pages" nav section and the pages index. */
+export const useDashboardPages = hookFor({
+  queryKey: 'dashboardPages',
+  queryFn: api.dashboardPages,
+})
+
+/**
+ * One page with its parsed manifest, keyed `['dashboardPage', pageId]`. The
+ * dynamic `/pages/$pageId` route seeds a LOCAL working copy from this once (see
+ * the route) — it does not bind the grid straight to this query, so a refetch
+ * can't clobber an in-flight edit.
+ */
+export const useDashboardPage = hookFor({
+  queryKey: 'dashboardPage',
+  queryFn: api.dashboardPage,
+})
+
+/**
+ * Create a blank page. Invalidates the page list so the new page appears in the
+ * nav/index; the caller navigates to the returned page's id.
+ */
+export const useCreateDashboardPage = (): UseMutationResult<
+  Awaited<ReturnType<typeof api.createDashboardPage>>,
+  Error,
+  { name?: string; templateId?: string }
+> => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: { name?: string; templateId?: string }) =>
+      api.createDashboardPage(variables),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['dashboardPages'] })
+    },
+  })
+}
+
+/** Variables for {@link usePatchPageManifest}. */
+type PatchPageManifestVars = {
+  pageId: string
+  manifest: readonly PageManifestEntry[]
+}
+
+/**
+ * Persist a page's layout. On success it writes the server's canonical page
+ * straight into the `['dashboardPage', pageId]` cache via `setQueryData` and
+ * deliberately does NOT invalidate that key — an invalidate would refetch and
+ * reset the grid mid-edit. The page list is untouched (layout doesn't change
+ * name/position).
+ */
+export const usePatchPageManifest = (): UseMutationResult<
+  Awaited<ReturnType<typeof api.updateDashboardPageManifest>>,
+  Error,
+  PatchPageManifestVars
+> => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: PatchPageManifestVars) =>
+      api.updateDashboardPageManifest(variables),
+    onSuccess: (
+      data: Awaited<ReturnType<typeof api.updateDashboardPageManifest>>,
+      variables: PatchPageManifestVars,
+    ) => {
+      qc.setQueryData(['dashboardPage', variables.pageId], data)
+    },
+  })
+}
+
+/** Variables for {@link useUpdateDashboardPage}. */
+type UpdateDashboardPageVars = {
+  pageId: string
+  name?: string
+  icon?: string | null
+  position?: number
+}
+
+/**
+ * Update a page's metadata (rename / reposition / icon). Updates the page cache
+ * AND invalidates the list, since name/position drive the nav and index order.
+ */
+export const useUpdateDashboardPage = (): UseMutationResult<
+  Awaited<ReturnType<typeof api.updateDashboardPage>>,
+  Error,
+  UpdateDashboardPageVars
+> => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: UpdateDashboardPageVars) =>
+      api.updateDashboardPage(variables),
+    onSuccess: (
+      data: Awaited<ReturnType<typeof api.updateDashboardPage>>,
+      variables: UpdateDashboardPageVars,
+    ) => {
+      qc.setQueryData(['dashboardPage', variables.pageId], data)
+      qc.invalidateQueries({ queryKey: ['dashboardPages'] })
+    },
+  })
+}
+
+/** Delete a page; invalidates the list so it leaves the nav/index. */
+export const useDeleteDashboardPage = (): UseMutationResult<
+  Awaited<ReturnType<typeof api.deleteDashboardPage>>,
+  Error,
+  string
+> => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (pageId: string) => api.deleteDashboardPage(pageId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['dashboardPages'] })
+    },
+  })
+}
+
+// --- Layout templates (#338 Slice 5) ---
+
+/** Built-in presets + user-saved templates, for the new-page-from-template picker. */
+export const usePageTemplates = hookFor({
+  queryKey: 'pageTemplates',
+  queryFn: api.pageTemplates,
+})
+
+/** Variables for {@link useCreatePageTemplate} — a page's current layout. */
+type CreatePageTemplateVars = {
+  name: string
+  description?: string | null
+  manifest: readonly PageManifestEntry[]
+  page_defaults: PageDefaults
+}
+
+/** Save a page's layout as a new user template; refreshes the template list. */
+export const useCreatePageTemplate = (): UseMutationResult<
+  Awaited<ReturnType<typeof api.createPageTemplate>>,
+  Error,
+  CreatePageTemplateVars
+> => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (variables: CreatePageTemplateVars) =>
+      api.createPageTemplate(variables),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pageTemplates'] })
+    },
+  })
+}
+
+/** Delete a user template (built-ins are server-protected); refreshes the list. */
+export const useDeletePageTemplate = (): UseMutationResult<
+  Awaited<ReturnType<typeof api.deletePageTemplate>>,
+  Error,
+  string
+> => {
+  const qc = useQueryClient()
+  return useMutation({
+    mutationFn: (templateId: string) => api.deletePageTemplate(templateId),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['pageTemplates'] })
+    },
+  })
+}

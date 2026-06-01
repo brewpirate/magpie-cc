@@ -4,16 +4,10 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useHookActivity } from '@/hooks/useQueries'
-import type { HookActivityResponse, StandardRange } from '@/lib/schemas'
-
-/**
- * Local alias so the component prop reads as `range: Range`; the
- * shared StandardRange in @helios/core is the source of truth for
- * the preset values.
- */
-type Range = StandardRange
+import type { HookActivityResponse } from '@/lib/schemas'
 
 /**
  * Display labels for the three hook OTEL event types, keyed by the
@@ -173,12 +167,15 @@ function HookActivityBody({
  * otherwise the body's EmptyState carries the message.
  */
 export function HookActivityCard(
-  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   // Destructure in the body (per options-objects.md). The `id` flows
   // through as a required prop because MagpieCardGrid identifies
   // children by `child.props.id`.
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window from page context (uniform card-library signature,
+  // #338 Slice 1) — the card always renders inside a <PageProvider>.
+  const { range } = usePageContext()
   const query = useHookActivity(range)
   const { data: response } = query
 

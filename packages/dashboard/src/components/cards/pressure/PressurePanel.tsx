@@ -1,9 +1,11 @@
+import type { PressureData } from '@helios/core'
 import type React from 'react'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState } from '@/components/ui/Skeleton'
 import {
   Table,
@@ -15,7 +17,6 @@ import {
 } from '@/components/ui/Table'
 import { useCompactionCliff, usePressure } from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
-import type { PressureData } from '@helios/core'
 import type { ApiErrorRow, StandardRange } from '@/lib/schemas'
 
 /**
@@ -365,9 +366,13 @@ function PressureBody({
  * lifecycle.
  */
 export function PressurePanel(
-  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window from page context (uniform card-library signature,
+  // #338 Slice 1) — the panel always renders inside a <PageProvider>;
+  // it threads the range down to PressureBody's compaction-cliff query.
+  const { range } = usePageContext()
   const query = usePressure()
 
   return (

@@ -379,12 +379,21 @@ function isSchemaLiteralExport(node: ts.Node): boolean {
 
 function scanFile(filePath: string, content: string): Hit[] {
   const hits: Hit[] = []
+  // Parse `.tsx` files as JSX. Parsing them as plain TS misreads every
+  // `<Component …>` as a comparison / type-argument, garbling the AST via
+  // error-recovery — which can hoist a nested JSX-bearing `const` to
+  // apparent top level and fire a false positive (the real declaration is
+  // a function-body local the rule doesn't gate). Pick the ScriptKind from
+  // the extension so the top-level walk sees the true statement list.
+  const scriptKind = filePath.endsWith('.tsx')
+    ? ts.ScriptKind.TSX
+    : ts.ScriptKind.TS
   const sourceFile = ts.createSourceFile(
     filePath,
     content,
     ts.ScriptTarget.Latest,
     /* setParentNodes */ true,
-    ts.ScriptKind.TS,
+    scriptKind,
   )
 
   const isInTemplateShapeDir = isTemplateShapeDir(filePath)

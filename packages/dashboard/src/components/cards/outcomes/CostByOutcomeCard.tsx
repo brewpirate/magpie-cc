@@ -12,19 +12,13 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
-import type { CostByOutcomeResponse, StandardRange } from '@/lib/schemas'
-
-/**
- * Local alias so the component prop reads as `range: Range`; the
- * shared StandardRange in @helios/core is the source of truth for
- * the preset values.
- */
-type Range = StandardRange
+import type { CostByOutcomeResponse } from '@/lib/schemas'
 
 /**
  * Fixed outcome ordering, best-to-worst, that drives the stacking
@@ -277,12 +271,15 @@ function CostByOutcomeBody({
  * chrome, {@link MagpieQueryCard} owns lifecycle.
  */
 export function CostByOutcomeCard(
-  props: { id: string; range: Range } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   // Destructure in the body (per options-objects.md). `id` flows
   // through as a required prop because MagpieCardGrid identifies
   // children by `child.props.id`.
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window from page context (uniform card-library signature,
+  // #338 Slice 1) — the card always renders inside a <PageProvider>.
+  const { range } = usePageContext()
   const query = useCostByOutcome(range)
   const { data } = query
 

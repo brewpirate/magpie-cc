@@ -7,6 +7,7 @@ import {
   Coins,
   Command,
   FolderOpen,
+  LayoutGrid,
   MessagesSquare,
   Moon,
   Plus,
@@ -21,7 +22,7 @@ import {
 } from 'lucide-react'
 import type React from 'react'
 import { useState } from 'react'
-import { useTags } from '@/hooks/useQueries'
+import { useDashboardPages, useTags } from '@/hooks/useQueries'
 import { useTheme } from '@/hooks/useTheme'
 import { MOD_KEY } from '@/lib/platform'
 import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
@@ -50,6 +51,71 @@ const NAV_ITEMS = [
   },
   { to: '/config' as const, label: 'Config', icon: Settings },
 ] as const
+
+/**
+ * Renders the collapsible "Pages" group: the header links to the `/pages`
+ * index, and expanding it lists the user's server-persisted dashboard pages
+ * (each a link to `/pages/$pageId`). Data-driven like {@link TagsNavSection} —
+ * the list changes as pages are created/deleted, so it can't be a static
+ * {@link NAV_ITEMS} entry (#338 Slice 3+4). The static `/pages` nav link was
+ * folded into this section's header to avoid a duplicate entry.
+ */
+function PagesNavSection(): React.ReactElement {
+  const [open, setOpen] = useState(false)
+  const { data } = useDashboardPages()
+  const pages = data ?? []
+
+  return (
+    <div className="flex flex-col">
+      <div className="flex items-center">
+        <button
+          type="button"
+          onClick={(): void => setOpen((isOpen) => !isOpen)}
+          className="flex items-center gap-1 rounded px-1 py-2 text-sidebar-foreground/50 transition-colors hover:text-sidebar-accent-foreground"
+          aria-label={open ? 'Collapse pages' : 'Expand pages'}
+        >
+          <ChevronRight
+            size={10}
+            className={
+              open ? 'rotate-90 transition-transform' : 'transition-transform'
+            }
+          />
+        </button>
+        <Link
+          to="/pages"
+          className="flex flex-1 items-center gap-2.5 rounded-lg px-2 py-2 text-sidebar-foreground/70 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          activeProps={{
+            className:
+              'flex flex-1 items-center gap-2.5 px-2 py-2 rounded-lg text-sm bg-sidebar-accent text-sidebar-accent-foreground',
+          }}
+        >
+          <LayoutGrid size={14} className="shrink-0" />
+          Pages
+        </Link>
+      </div>
+      {open && pages.length > 0 && (
+        <ul className="ml-5 flex flex-col gap-0.5 border-sidebar-border border-l pl-2">
+          {pages.map((page) => (
+            <li key={page.page_id}>
+              <Link
+                to="/pages/$pageId"
+                params={{ pageId: page.page_id }}
+                className="block truncate rounded px-2 py-1 font-mono text-sidebar-foreground/60 text-xs transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+              >
+                {page.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && pages.length === 0 && (
+        <p className="ml-7 py-1 pl-2 font-mono text-sidebar-foreground/40 text-xs">
+          no pages yet
+        </p>
+      )}
+    </div>
+  )
+}
 
 /**
  * Renders the collapsible "Tags" group in the sidebar: a toggle plus the live
@@ -158,6 +224,7 @@ export function Sidebar({
               {label}
             </Link>
           ))}
+          <PagesNavSection />
           <TagsNavSection />
         </nav>
 

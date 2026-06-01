@@ -2,6 +2,7 @@ import { afterEach, describe, expect, mock, test } from 'bun:test'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MagpieCard } from '../src/components/magpie/MagpieCard'
 import {
+  computeStretchedColSpans,
   MagpieCardGrid,
   type MagpieCardManifestEntry,
 } from '../src/components/magpie/MagpieCardGrid'
@@ -206,6 +207,201 @@ describe('MagpieCardGrid', () => {
     ])
   })
 
+  // Resize controls (#338 Phase 2) — edit-mode only, draggable sections
+  // only. The card emits a +1/-1 intent; the grid clamps to
+  // [minColSpan, 12] and sets `pinned: true` so stretch holds the width.
+
+  test('resize "+" click emits a manifest with grown colSpan and pinned:true', () => {
+    const onManifestChange = mock(
+      (_next: readonly MagpieCardManifestEntry[]) => {},
+    )
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 3, minColSpan: 3 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={onManifestChange}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Make card wider' }))
+    expect(onManifestChange).toHaveBeenCalledTimes(1)
+    expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
+      { id: 'card', colSpan: 4, minColSpan: 3, pinned: true },
+    ])
+  })
+
+  test('move menu emits onMoveCard(cardId, targetId) when a target is picked', () => {
+    const onMoveCard = mock((_cardId: string, _targetId: string) => {})
+    render(
+      <MagpieCardGrid
+        manifest={[{ id: 'card', colSpan: 3 }]}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+        moveTargets={[
+          { id: 'beta', label: 'Beta' },
+          { id: 'gamma', label: 'Gamma' },
+        ]}
+        onMoveCard={onMoveCard}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    // Open the move menu, then choose the "Gamma" destination.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Move card to another section' }),
+    )
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Gamma' }))
+    expect(onMoveCard).toHaveBeenCalledTimes(1)
+    expect(onMoveCard.mock.calls[0]).toEqual(['card', 'gamma'])
+  })
+
+  test('move control is absent without moveTargets (the 8 other routes are unaffected)', () => {
+    render(
+      <MagpieCardGrid
+        manifest={[{ id: 'card', colSpan: 3 }]}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Move card to another section' }),
+    ).toBeNull()
+  })
+
+  test('resize "-" is disabled at the minColSpan floor', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 3, minColSpan: 3 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    const shrink = screen.getByRole('button', {
+      name: 'Make card narrower',
+    }) as HTMLButtonElement
+    expect(shrink.disabled).toBe(true)
+  })
+
+  // Regression (#353 review): under stretch, a tile at its floor must still
+  // disable "-". Three weight-3 tiles (floor 3) in a row stretch 3+3+3 → 4+4+4,
+  // so each RENDERS at 4 — but the stored weight is still 3 = floor. If
+  // `canShrink` were computed from the stretched display span (4 > 3) the "-"
+  // would render enabled, yet handleResize clamps the stored 3 back to 3 and
+  // no-ops: an enabled button that does nothing. It must stay disabled.
+  test('resize "-" stays disabled at the floor even when the tile is stretched wider', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'a', colSpan: 3, minColSpan: 3 },
+      { id: 'b', colSpan: 3, minColSpan: 3 },
+      { id: 'c', colSpan: 3, minColSpan: 3 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+        stretch={true}
+      >
+        <MagpieCard id="a" title="A">
+          <div>body-a</div>
+        </MagpieCard>
+        <MagpieCard id="b" title="B">
+          <div>body-b</div>
+        </MagpieCard>
+        <MagpieCard id="c" title="C">
+          <div>body-c</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    // The first tile renders stretched to 4 columns…
+    const wrapperA = document.querySelector('[data-magpie-card-id="a"]')
+    expect(wrapperA?.className.includes('md:col-span-4')).toBe(true)
+    // …but its "-" is still disabled because the stored weight (3) is the floor.
+    const shrinkButtons = screen.getAllByRole('button', {
+      name: 'Make card narrower',
+    }) as HTMLButtonElement[]
+    expect(shrinkButtons[0]?.disabled).toBe(true)
+  })
+
+  test('resize "+" is disabled at the 12-column ceiling', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 12, minColSpan: 6 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    const grow = screen.getByRole('button', {
+      name: 'Make card wider',
+    }) as HTMLButtonElement
+    expect(grow.disabled).toBe(true)
+  })
+
+  test('resize controls are NOT rendered outside edit mode', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 3, minColSpan: 3 },
+    ]
+    render(
+      <MagpieCardGrid manifest={manifest} onManifestChange={(): void => {}}>
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Make card wider' }),
+    ).toBeNull()
+  })
+
+  test('resize controls are NOT rendered for a non-draggable section', () => {
+    // Live-style explicit-placement sections (draggable={false}) must
+    // not be freely resized — growing a colStart-pinned card overlaps
+    // its neighbours.
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 3, minColSpan: 3, colStart: 1 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+        draggable={false}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Make card wider' }),
+    ).toBeNull()
+  })
+
   test('chrome controls are NOT rendered when onManifestChange is omitted', () => {
     // Without onManifestChange, the grid can't propagate mutations,
     // so the controls would be dishonest. The hide/expand buttons
@@ -338,5 +534,97 @@ describe('MagpieCardGrid', () => {
       container.querySelectorAll('[data-magpie-card-id]'),
     ).map((cardElement) => cardElement.getAttribute('data-magpie-card-id'))
     expect(renderedCardIds).toEqual(['second-in-jsx', 'first-in-jsx'])
+  })
+})
+
+// Proportional row-stretch (#338 Phase 2). The seeded colSpan is a
+// weight; pinned cards hold their width, unpinned cards share the row
+// remainder. `3` is the implicit fallback span used by the grid.
+describe('computeStretchedColSpans', () => {
+  const FALLBACK_COLSPAN = 3 as const
+
+  test('fills an under-filled row proportionally (3,3,3 -> 4,4,4)', () => {
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'a', colSpan: 3 },
+      { id: 'b', colSpan: 3 },
+      { id: 'c', colSpan: 3 },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    expect(result.get('a')).toBe(4)
+    expect(result.get('b')).toBe(4)
+    expect(result.get('c')).toBe(4)
+  })
+
+  test('leaves an already-full row unchanged (3,3,3,3)', () => {
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'a', colSpan: 3 },
+      { id: 'b', colSpan: 3 },
+      { id: 'c', colSpan: 3 },
+      { id: 'd', colSpan: 3 },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    expect([...result.values()]).toEqual([3, 3, 3, 3])
+  })
+
+  test('a pinned card holds its width; unpinned cards share the remainder', () => {
+    // longest pinned at 6 → the two unpinned 3-weight cards split the
+    // remaining 6 columns, 3 each; the row still sums to 12.
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'pinned', colSpan: 6, pinned: true },
+      { id: 'x', colSpan: 3 },
+      { id: 'y', colSpan: 3 },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    expect(result.get('pinned')).toBe(6)
+    expect(result.get('x')).toBe(3)
+    expect(result.get('y')).toBe(3)
+    const rowTotal =
+      (result.get('pinned') ?? 0) +
+      (result.get('x') ?? 0) +
+      (result.get('y') ?? 0)
+    expect(rowTotal).toBe(12)
+  })
+
+  test('rounding drift is absorbed so the row sums to exactly 12', () => {
+    // Two unequal-weight unpinned cards (4 and 2) over a full 12-col row:
+    // 4*12/6 = 8, 2*12/6 = 4 → 8+4 = 12, exact, no drift. Use a case that
+    // does round: weights 5 and 2 with remainder 12 → 8.57→9 and 3.43→3
+    // = 12 (one rounds up, one down). Assert the total regardless.
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'big', colSpan: 5 },
+      { id: 'small', colSpan: 2 },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    const rowTotal = (result.get('big') ?? 0) + (result.get('small') ?? 0)
+    expect(rowTotal).toBe(12)
+    // The heavier card should be at least as wide as the lighter one.
+    expect(result.get('big') ?? 0).toBeGreaterThanOrEqual(
+      result.get('small') ?? 0,
+    )
+  })
+
+  test('partitions into multiple rows and stretches each independently', () => {
+    // Row 1: a(6) + b(3) = 9 (under-filled → fills). Row 2: c(12) full.
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'a', colSpan: 6 },
+      { id: 'b', colSpan: 3 },
+      { id: 'c', colSpan: 12 },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    // Row 1 sums to 12 after stretch.
+    expect((result.get('a') ?? 0) + (result.get('b') ?? 0)).toBe(12)
+    // Row 2 is a single full-width card, unchanged.
+    expect(result.get('c')).toBe(12)
+  })
+
+  test('falls back to the supplied span when an entry declares none', () => {
+    const entries: readonly MagpieCardManifestEntry[] = [
+      { id: 'a' },
+      { id: 'b' },
+      { id: 'c' },
+    ]
+    const result = computeStretchedColSpans(entries, FALLBACK_COLSPAN)
+    // Three fallback-3 cards in one row → 4,4,4.
+    expect([...result.values()]).toEqual([4, 4, 4])
   })
 })
