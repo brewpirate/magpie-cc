@@ -60,8 +60,15 @@ import {
   UsageHistoryResponseSchema,
 } from '@helios/core'
 import type { ZodType } from 'zod'
+import type {
+  DashboardPageResponse,
+  DashboardPagesListResponse,
+  PageManifestEntry,
+} from './schemas'
 import {
   ClaudeStatusSchema,
+  DashboardPageResponseSchema,
+  DashboardPagesListResponseSchema,
   EditDecisionsResponseSchema,
   HookActivityResponseSchema,
   OpsConfigSchema,
@@ -1120,5 +1127,62 @@ export const api = {
   projectMemoryAuditFix: (hash: string): Promise<{ ok: boolean }> =>
     apiFetch<{ ok: boolean }>(`/api/projects/${hash}/memory/audit/fix`, {
       init: { method: 'POST' },
+    }),
+
+  // User-created dashboard pages (#338 Slice 3+4). Layout persistence for the
+  // dynamic /pages/$pageId route lives server-side via these.
+  dashboardPages: (): Promise<DashboardPagesListResponse> =>
+    apiFetch<DashboardPagesListResponse>('/api/dashboard-pages', {
+      schema: DashboardPagesListResponseSchema,
+    }),
+  dashboardPage: (pageId: string): Promise<DashboardPageResponse> =>
+    apiFetch<DashboardPageResponse>(`/api/dashboard-pages/${pageId}`, {
+      schema: DashboardPageResponseSchema,
+    }),
+  createDashboardPage: (
+    opts: { name?: string } = {},
+  ): Promise<DashboardPageResponse> =>
+    apiFetch<DashboardPageResponse>('/api/dashboard-pages', {
+      init: {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts),
+      },
+      schema: DashboardPageResponseSchema,
+    }),
+  updateDashboardPageManifest: (opts: {
+    pageId: string
+    manifest: readonly PageManifestEntry[]
+  }): Promise<DashboardPageResponse> =>
+    apiFetch<DashboardPageResponse>(
+      `/api/dashboard-pages/${opts.pageId}/manifest`,
+      {
+        init: {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ manifest: opts.manifest }),
+        },
+        schema: DashboardPageResponseSchema,
+      },
+    ),
+  updateDashboardPage: (opts: {
+    pageId: string
+    name?: string
+    icon?: string | null
+    position?: number
+  }): Promise<DashboardPageResponse> => {
+    const { pageId, ...patch } = opts
+    return apiFetch<DashboardPageResponse>(`/api/dashboard-pages/${pageId}`, {
+      init: {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      },
+      schema: DashboardPageResponseSchema,
+    })
+  },
+  deleteDashboardPage: (pageId: string): Promise<null> =>
+    apiFetch<null>(`/api/dashboard-pages/${pageId}`, {
+      init: { method: 'DELETE' },
     }),
 }

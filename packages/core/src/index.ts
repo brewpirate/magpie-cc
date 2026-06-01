@@ -568,6 +568,28 @@ export {
   OpsTaskRowUpdateSchema,
 } from './db/tables/ops-tasks'
 
+// dashboard_pages
+export type {
+  DashboardPageMeta,
+  DashboardPageResponse,
+  DashboardPageRow,
+  DashboardPagesListResponse,
+  PageDefaults,
+  PageManifestEntry,
+} from './db/tables/dashboard-pages'
+export {
+  CREATE_DASHBOARD_PAGES_DDL,
+  DASHBOARD_PAGES_INDEX_DDL,
+  DashboardPageMetaSchema,
+  DashboardPageResponseSchema,
+  DashboardPageRowInsertSchema,
+  DashboardPageRowSchema,
+  DashboardPageRowUpdateSchema,
+  DashboardPagesListResponseSchema,
+  PageDefaultsSchema,
+  PageManifestEntrySchema,
+} from './db/tables/dashboard-pages'
+
 // otel
 export type { OtelEventRow, OtelMetricRow } from './db/tables/otel'
 export {

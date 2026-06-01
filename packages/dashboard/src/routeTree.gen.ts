@@ -26,6 +26,7 @@ import { Route as ProjectsIndexRouteImport } from './routes/projects/index'
 import { Route as PagesIndexRouteImport } from './routes/pages/index'
 import { Route as SessionsIdRouteImport } from './routes/sessions/$id'
 import { Route as ProjectsHashRouteImport } from './routes/projects/$hash'
+import { Route as PagesPageIdRouteImport } from './routes/pages/$pageId'
 import { Route as DevMagpieGridRouteImport } from './routes/dev/magpie-grid'
 import { Route as DevMagpieRouteImport } from './routes/dev/magpie'
 import { Route as SessionsIdEventsRouteImport } from './routes/sessions/$id_.events'
@@ -115,6 +116,11 @@ const ProjectsHashRoute = ProjectsHashRouteImport.update({
   path: '/$hash',
   getParentRoute: () => ProjectsRoute,
 } as any)
+const PagesPageIdRoute = PagesPageIdRouteImport.update({
+  id: '/pages/$pageId',
+  path: '/pages/$pageId',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DevMagpieGridRoute = DevMagpieGridRouteImport.update({
   id: '/dev/magpie-grid',
   path: '/dev/magpie-grid',
@@ -146,6 +152,7 @@ export interface FileRoutesByFullPath {
   '/triage': typeof TriageRoute
   '/dev/magpie': typeof DevMagpieRoute
   '/dev/magpie-grid': typeof DevMagpieGridRoute
+  '/pages/$pageId': typeof PagesPageIdRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/pages/': typeof PagesIndexRoute
@@ -167,6 +174,7 @@ export interface FileRoutesByTo {
   '/triage': typeof TriageRoute
   '/dev/magpie': typeof DevMagpieRoute
   '/dev/magpie-grid': typeof DevMagpieGridRoute
+  '/pages/$pageId': typeof PagesPageIdRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/pages': typeof PagesIndexRoute
@@ -190,6 +198,7 @@ export interface FileRoutesById {
   '/triage': typeof TriageRoute
   '/dev/magpie': typeof DevMagpieRoute
   '/dev/magpie-grid': typeof DevMagpieGridRoute
+  '/pages/$pageId': typeof PagesPageIdRoute
   '/projects/$hash': typeof ProjectsHashRoute
   '/sessions/$id': typeof SessionsIdRoute
   '/pages/': typeof PagesIndexRoute
@@ -214,6 +223,7 @@ export interface FileRouteTypes {
     | '/triage'
     | '/dev/magpie'
     | '/dev/magpie-grid'
+    | '/pages/$pageId'
     | '/projects/$hash'
     | '/sessions/$id'
     | '/pages/'
@@ -235,6 +245,7 @@ export interface FileRouteTypes {
     | '/triage'
     | '/dev/magpie'
     | '/dev/magpie-grid'
+    | '/pages/$pageId'
     | '/projects/$hash'
     | '/sessions/$id'
     | '/pages'
@@ -257,6 +268,7 @@ export interface FileRouteTypes {
     | '/triage'
     | '/dev/magpie'
     | '/dev/magpie-grid'
+    | '/pages/$pageId'
     | '/projects/$hash'
     | '/sessions/$id'
     | '/pages/'
@@ -280,6 +292,7 @@ export interface RootRouteChildren {
   TriageRoute: typeof TriageRoute
   DevMagpieRoute: typeof DevMagpieRoute
   DevMagpieGridRoute: typeof DevMagpieGridRoute
+  PagesPageIdRoute: typeof PagesPageIdRoute
   SessionsIdRoute: typeof SessionsIdRoute
   PagesIndexRoute: typeof PagesIndexRoute
   SessionsIndexRoute: typeof SessionsIndexRoute
@@ -407,6 +420,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsHashRouteImport
       parentRoute: typeof ProjectsRoute
     }
+    '/pages/$pageId': {
+      id: '/pages/$pageId'
+      path: '/pages/$pageId'
+      fullPath: '/pages/$pageId'
+      preLoaderRoute: typeof PagesPageIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dev/magpie-grid': {
       id: '/dev/magpie-grid'
       path: '/dev/magpie-grid'
@@ -460,6 +480,7 @@ const rootRouteChildren: RootRouteChildren = {
   TriageRoute: TriageRoute,
   DevMagpieRoute: DevMagpieRoute,
   DevMagpieGridRoute: DevMagpieGridRoute,
+  PagesPageIdRoute: PagesPageIdRoute,
   SessionsIdRoute: SessionsIdRoute,
   PagesIndexRoute: PagesIndexRoute,
   SessionsIndexRoute: SessionsIndexRoute,

@@ -221,6 +221,21 @@ export {
   ImportAccountBodySchema,
 } from '@helios/core'
 
+// Server-persisted user dashboard pages (#338 Slice 3+4). The dynamic
+// /pages/$pageId route, the pages index, and the sidebar nav consume these.
+export {
+  type DashboardPageMeta,
+  DashboardPageMetaSchema,
+  type DashboardPageResponse,
+  DashboardPageResponseSchema,
+  type DashboardPagesListResponse,
+  DashboardPagesListResponseSchema,
+  type PageDefaults,
+  PageDefaultsSchema,
+  type PageManifestEntry,
+  PageManifestEntrySchema,
+} from '@helios/core'
+
 // WindowQuerySchema + TokensQuerySchema canonical home is
 // `@helios/core/schemas/tokens` per `feedback_schemas_live_in_core` — both
 // re-exported here so existing dashboard imports stay unbroken while the
