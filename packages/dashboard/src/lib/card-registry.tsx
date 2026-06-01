@@ -78,6 +78,12 @@ export interface CardDefinition {
   defaultRowSpan: MagpieCardSpan
   /** Resize floor — the narrowest column span the card stays legible at. */
   minColSpan: MagpieCardColSpan
+  /** Resize floor — the shortest row span the card stays legible at. The
+   *  height `−` control disables once a card reaches this. Defaults to 1 for
+   *  every current card (no card declares a taller minimum yet); kept explicit
+   *  so a future content-heavy card can raise its own floor without a schema
+   *  change. */
+  minRowSpan: MagpieCardSpan
   /** The card component, conforming to the uniform {@link CardComponent} signature. */
   component: CardComponent
 }
@@ -101,6 +107,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 1,
     minColSpan: 3,
+    minRowSpan: 1,
     component: AccountSwitcherCard,
   },
   'usage-history': {
@@ -110,6 +117,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 1,
     minColSpan: 3,
+    minRowSpan: 1,
     component: UsageHistoryCard,
   },
   'claude-status': {
@@ -119,6 +127,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 6,
     defaultRowSpan: 2,
     minColSpan: 4,
+    minRowSpan: 1,
     component: ClaudeStatusCard,
   },
   'live-sessions': {
@@ -128,6 +137,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 2,
     minColSpan: 3,
+    minRowSpan: 1,
     component: LiveSessionsCard,
   },
   // Highlights (single-stat tiles; fixed all-time / 30d windows internally).
@@ -138,6 +148,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 1,
     minColSpan: 3,
+    minRowSpan: 1,
     component: LongestSessionTile,
   },
   'highest-tokens': {
@@ -147,6 +158,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 1,
     minColSpan: 3,
+    minRowSpan: 1,
     component: HighestTokensTile,
   },
   'clean-run': {
@@ -156,6 +168,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 1,
     minColSpan: 3,
+    minRowSpan: 1,
     component: CleanRunTile,
   },
   // Token usage.
@@ -166,6 +179,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 12,
     defaultRowSpan: 2,
     minColSpan: 6,
+    minRowSpan: 1,
     component: TokensTimelineCard,
   },
   // Metrics (range-aware aggregates).
@@ -176,6 +190,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 1,
     minColSpan: 3,
+    minRowSpan: 1,
     component: CacheEfficiencyCard,
   },
   'edit-acceptance': {
@@ -185,6 +200,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 1,
     minColSpan: 3,
+    minRowSpan: 1,
     component: EditAcceptanceCard,
   },
   productivity: {
@@ -194,6 +210,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 1,
     minColSpan: 3,
+    minRowSpan: 1,
     component: ProductivityCard,
   },
   'hook-activity': {
@@ -203,6 +220,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 1,
     minColSpan: 3,
+    minRowSpan: 1,
     component: HookActivityCard,
   },
   // Outcomes.
@@ -213,6 +231,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 6,
     defaultRowSpan: 1,
     minColSpan: 4,
+    minRowSpan: 1,
     component: SessionOutcomesCard,
   },
   'cost-by-outcome': {
@@ -222,6 +241,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 6,
     defaultRowSpan: 1,
     minColSpan: 4,
+    minRowSpan: 1,
     component: CostByOutcomeCard,
   },
   'project-breakdown': {
@@ -231,6 +251,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 12,
     defaultRowSpan: 1,
     minColSpan: 6,
+    minRowSpan: 1,
     component: ProjectBreakdownCard,
   },
   // Tools & activity.
@@ -241,6 +262,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 9,
     defaultRowSpan: 1,
     minColSpan: 6,
+    minRowSpan: 1,
     component: ToolLatencyCard,
   },
   'agent-fanout': {
@@ -250,6 +272,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 3,
     defaultRowSpan: 2,
     minColSpan: 3,
+    minRowSpan: 1,
     component: AgentFanoutCard,
   },
   // System pressure.
@@ -260,6 +283,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     defaultColSpan: 12,
     defaultRowSpan: 2,
     minColSpan: 6,
+    minRowSpan: 1,
     component: PressurePanel,
   },
 }
