@@ -82,6 +82,12 @@ export interface MagpieCardGridForwardedProps {
   isEditMode?: MagpieCardProps['isEditMode']
   /** Resize floor (columns) — disables the `-` control at the bound. */
   minColSpan?: MagpieCardProps['minColSpan']
+  /** Whether the `-` control is enabled — computed by the grid from the
+   *  STORED span weight (pre-stretch), so it matches what `onResize` clamps
+   *  against rather than the stretched display span. */
+  canShrink?: MagpieCardProps['canShrink']
+  /** Whether the `+` control is enabled — computed from the stored span. */
+  canGrow?: MagpieCardProps['canGrow']
   /** Resize intent handler — its presence (plus edit mode) renders the
    *  +/- controls. */
   onResize?: MagpieCardProps['onResize']
@@ -258,6 +264,17 @@ export interface MagpieCardProps {
    * edit mode; defaults to 1.
    */
   minColSpan?: MagpieCardColSpan
+  /**
+   * Whether the `-` / `+` resize controls are enabled. When the grid wires
+   * resize it computes these from the card's **stored** span weight
+   * (pre-stretch) — the same value {@link MagpieCardProps.onResize}'s clamp
+   * compares against — so an enabled button always produces a real change. If
+   * omitted (a card used outside the grid), they fall back to comparing
+   * `defaultColSpan` against the floor / 12, which is correct when no stretch
+   * is in play.
+   */
+  canShrink?: boolean
+  canGrow?: boolean
   /**
    * Resize intent handler. Supplying it (together with edit mode)
    * renders the `-` / `+` controls in the chrome cluster. The card
@@ -489,6 +506,8 @@ export function MagpieCard({
   isDragging = false,
   isEditMode = false,
   minColSpan = CARD_DEFAULT_MIN_COLSPAN,
+  canShrink: canShrinkProp,
+  canGrow: canGrowProp,
   onResize,
   moveTargets,
   onMoveTo,
@@ -511,8 +530,13 @@ export function MagpieCard({
   // supplied a handler. At the bounds the matching button is disabled so
   // the user can't push a card past the grid edge or below its floor.
   const isResizable = isEditMode && onResize !== undefined
-  const canShrink = defaultColSpan > minColSpan
-  const canGrow = defaultColSpan < MAGPIE_GRID_COLUMN_COUNT
+  // Prefer the grid-supplied flags (computed from the STORED span weight, so
+  // they match what `onResize`'s clamp acts on). Fall back to the display span
+  // for standalone use where no stretch is applied. Using `defaultColSpan`
+  // here directly would be wrong under stretch: a tile stretched 3→4 would
+  // show an enabled `-` that clamps back to 3 and no-ops.
+  const canShrink = canShrinkProp ?? defaultColSpan > minColSpan
+  const canGrow = canGrowProp ?? defaultColSpan < MAGPIE_GRID_COLUMN_COUNT
   // The "Move to section" menu renders only in edit mode, only when the
   // owner supplied both a handler and at least one destination. Cards in
   // non-relocatable sections (Live) get no targets → no move control.

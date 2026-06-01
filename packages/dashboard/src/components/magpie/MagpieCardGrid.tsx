@@ -186,8 +186,8 @@ export function computeStretchedColSpans(
     currentRowSum = 0
   }
 
-  for (const entry of entries) {
-    const colSpan = entry.colSpan ?? fallbackColSpan
+  for (const manifestEntry of entries) {
+    const colSpan = manifestEntry.colSpan ?? fallbackColSpan
     // Start a new row when this card would overflow the grid width (but
     // never leave a row empty — a single >12 card can't happen since
     // colSpan maxes at 12).
@@ -197,7 +197,11 @@ export function computeStretchedColSpans(
     ) {
       flushRow()
     }
-    currentRow.push({ id: entry.id, colSpan, pinned: entry.pinned === true })
+    currentRow.push({
+      id: manifestEntry.id,
+      colSpan,
+      pinned: manifestEntry.pinned === true,
+    })
     currentRowSum += colSpan
   }
   flushRow()
@@ -737,6 +741,15 @@ export function MagpieCardGrid({
       if (draggable) {
         overrides.onResize = (delta: number): void =>
           handleResize(manifestEntry.id, delta)
+        // Compute the +/- enabled flags from the STORED span weight (the same
+        // value handleResize clamps against), NOT the stretched display span
+        // the card receives as defaultColSpan. Otherwise a stretched tile
+        // (weight 3 shown as 4) would render an enabled `-` that clamps back
+        // to 3 and silently no-ops.
+        const storedColSpan = manifestEntry.colSpan ?? IMPLICIT_DEFAULT_COLSPAN
+        const floor = manifestEntry.minColSpan ?? MAGPIE_DEFAULT_MIN_COLSPAN
+        overrides.canShrink = storedColSpan > floor
+        overrides.canGrow = storedColSpan < MAGPIE_GRID_COLUMN_COUNT
       }
       // Move-to-section menu: forward the destination list + a per-card
       // handler that closes over this card's id. The page supplies these

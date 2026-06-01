@@ -549,12 +549,12 @@ export function resolveSectionHint(
 
 /**
  * Projects a section's card configs into the {@link MagpieCardManifestEntry}
- * array a {@link MagpieCardGrid} consumes. Only the grid-known fields are
- * forwarded — `minColSpan` and `pinned` stay on the page side because the
- * grid doesn't (yet) act on them. The card's `colSpan` becomes the
- * manifest's `colSpan`, which the grid injects as a `defaultColSpan`
- * override so the seeded span renders without the card component having
- * to declare it.
+ * array a {@link MagpieCardGrid} consumes. Every grid-relevant field is
+ * forwarded, including `minColSpan` (the grid clamps resize to this floor) and
+ * `pinned` (the grid skips pinned cards during proportional stretch) — both are
+ * grid-visible now, not page-only. The card's `colSpan` becomes the manifest's
+ * `colSpan`, which the grid injects as a `defaultColSpan` override so the
+ * seeded span renders without the card component having to declare it.
  */
 export function deriveManifest(
   section: MainSection,
@@ -578,16 +578,16 @@ export function deriveManifest(
 }
 
 /**
- * Folds a grid's `onManifestChange` emission back into the page's
- * section list. The grid only ever reorders entries or toggles
- * collapsed/hidden, so this re-derives the target section's `cards` in
- * the manifest's new order while **preserving** the page-only fields
- * (`minColSpan`, `pinned`) the grid never sees. Other sections pass
- * through unchanged.
+ * Folds a grid's `onManifestChange` emission back into the page's section list.
+ * The grid emits on reorder, collapse/hide toggles, AND resize (which writes
+ * `colSpan` + `pinned: true`), so every field round-trips through here: this
+ * re-derives the target section's `cards` in the manifest's new order, taking
+ * each field from the manifest entry when present and falling back to the
+ * stored config otherwise. Other sections pass through unchanged.
  *
  * @param sections - The current full section list.
  * @param sectionId - Which section the grid emitted a change for.
- * @param nextManifest - The grid's new manifest (reordered / toggled).
+ * @param nextManifest - The grid's new manifest (reordered / toggled / resized).
  */
 export function applyManifestToSection(
   sections: readonly MainSection[],
