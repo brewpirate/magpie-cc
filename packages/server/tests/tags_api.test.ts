@@ -129,9 +129,9 @@ describe('tags API', () => {
     const res = await app.fetch(makeRequest('DELETE', `/${tag.tag_id}`))
     expect(res.status).toBe(200)
     const remaining = db
-      .prepare('SELECT COUNT(*) AS n FROM ops_session_tags WHERE tag_id = ?')
-      .get(tag.tag_id) as { n: number }
-    expect(remaining.n).toBe(0)
+      .prepare('SELECT COUNT(*) AS count FROM ops_session_tags WHERE tag_id = ?')
+      .get(tag.tag_id) as { count: number }
+    expect(remaining.count).toBe(0)
   })
 
   test('DELETE nonexistent tag returns 404', async () => {

@@ -120,8 +120,8 @@ export function createAccountSwitchLog(db: SqliteAdapter): AccountSwitchLog {
   const selectCount = defineQuery({
     db,
     params: z.object({}),
-    result: z.object({ n: z.number().int() }),
-    sql: 'SELECT COUNT(*) AS n FROM account_switches',
+    result: z.object({ count: z.number().int() }),
+    sql: 'SELECT COUNT(*) AS count FROM account_switches',
   })
 
   const selectSwitchesInWindow = defineQuery({
@@ -167,6 +167,6 @@ export function createAccountSwitchLog(db: SqliteAdapter): AccountSwitchLog {
       fromIso: string | null
       toIso: string | null
     }): AccountSwitchRow[] => selectSwitchesInWindow.all(opts),
-    count: (): number => selectCount.one({})?.n ?? 0,
+    count: (): number => selectCount.one({})?.count ?? 0,
   }
 }

@@ -502,8 +502,8 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
   const countUniqueHookSessions = defineQuery({
     db,
     params: cutoffParamsSchema,
-    result: z.object({ n: z.number().int() }),
-    sql: `SELECT COUNT(DISTINCT session_id) AS n
+    result: z.object({ count: z.number().int() }),
+    sql: `SELECT COUNT(DISTINCT session_id) AS count
           FROM otel_events
           WHERE event_name LIKE 'hook_%'
             AND session_id IS NOT NULL
@@ -580,7 +580,7 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: z.object({ max_retries: z.number().int() }),
     result: CountRowSchema,
-    sql: `SELECT COUNT(*) AS n FROM otel_events
+    sql: `SELECT COUNT(*) AS count FROM otel_events
           WHERE event_name='api_request'
             AND attempt_count >= $max_retries
             AND DATE(timestamp,'localtime') >= DATE('now','-7 days','localtime')`,
@@ -590,7 +590,7 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: z.object({}),
     result: CountRowSchema,
-    sql: `SELECT COUNT(*) AS n FROM otel_events
+    sql: `SELECT COUNT(*) AS count FROM otel_events
           WHERE event_name='compaction'
             AND DATE(timestamp,'localtime') >= DATE('now','-7 days','localtime')`,
   })
@@ -622,7 +622,7 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: z.object({}),
     result: CountRowSchema,
-    sql: `SELECT COUNT(*) AS n FROM otel_events
+    sql: `SELECT COUNT(*) AS count FROM otel_events
           WHERE event_name='api_error'
             AND timestamp > DATETIME('now','-5 minutes')`,
   })
@@ -827,7 +827,7 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
     const params = cutoffParamsFor(range)
     const daily = listHookActivityDaily.all(params)
     const totalFires = daily.reduce((sum, row) => sum + row.fires, 0)
-    const uniqueSessions = countUniqueHookSessions.one(params)?.n ?? 0
+    const uniqueSessions = countUniqueHookSessions.one(params)?.count ?? 0
     return context.json({ totalFires, uniqueSessions, daily }, 200)
   })
 
@@ -892,8 +892,8 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getPressure, (context) => {
     const maxRetries = config.claudeCodeMaxRetries
     const exhausted =
-      countRetryExhausted.one({ max_retries: maxRetries })?.n ?? 0
-    const compactions = countCompactionEvents.one({})?.n ?? 0
+      countRetryExhausted.one({ max_retries: maxRetries })?.count ?? 0
+    const compactions = countCompactionEvents.one({})?.count ?? 0
     const recent_api_errors = listRecentApiErrors.all({})
     return context.json(
       {
@@ -914,7 +914,7 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
         type: 'stuck_session',
         message: `Session ${session.session_id.slice(0, 8)} running since ${session.started_at}`,
       })
-    const errorCount = countRecentApiErrors.one({})?.n ?? 0
+    const errorCount = countRecentApiErrors.one({})?.count ?? 0
     if (errorCount >= 3)
       issues.push({
         type: 'api_errors',

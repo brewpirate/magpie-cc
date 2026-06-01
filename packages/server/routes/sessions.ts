@@ -772,7 +772,7 @@ export function sessionsRouter(
             JOIN ancestors a ON s.session_id = a.session_id
             WHERE s.forked_from_session_id IS NOT NULL AND a.depth < ${MAX_LINEAGE_DEPTH}
           )
-          SELECT COUNT(*) AS n FROM ancestors`,
+          SELECT COUNT(*) AS count FROM ancestors`,
   })
 
   const listSubagentsForSession = defineQuery({
@@ -1143,7 +1143,7 @@ export function sessionsRouter(
     const ancestorRow = countSessionAncestors.one({ session_id: id })
 
     const lineageSummary = SessionLineageSummarySchema.parse({
-      ancestor_count: ancestorRow?.n ?? 0,
+      ancestor_count: ancestorRow?.count ?? 0,
       descendant_count: descendantCount,
       max_depth: maxDepth,
     })

@@ -300,7 +300,7 @@ function buildListSessionsQueries(db: SqliteAdapter): ListSessionsQueries {
     db,
     params: CountListedSessionsParamsSchema,
     result: CountRowSchema,
-    sql: `SELECT COUNT(*) AS n FROM sessions s ${FILTER_CLAUSE}`,
+    sql: `SELECT COUNT(*) AS count FROM sessions s ${FILTER_CLAUSE}`,
   })
   const bySort = {} as Record<SessionSort, ListQuery>
   for (const sort of Object.keys(SORT_CLAUSES) as SessionSort[]) {
@@ -416,7 +416,7 @@ export function listSessions(opts: ListSessionsOpts): ListSessionsResult {
     account_id: accountId ?? null,
   }
 
-  const total = queries.count.one(sharedFilters)?.n ?? 0
+  const total = queries.count.one(sharedFilters)?.count ?? 0
 
   // SQLite returns the EXISTS column as 0/1; SessionSchema declares
   // `has_branches: boolean`. Coerce at the query boundary so the route

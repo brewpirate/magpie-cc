@@ -102,6 +102,6 @@ describe("materializeSchedules", () => {
 
     materializeSchedules(db);
 
-    expect(db.prepare(`SELECT COUNT(*) AS n FROM ops_tasks WHERE schedule_id=?`).get(scheduleId)).toMatchObject({ n: 0 });
+    expect(db.prepare(`SELECT COUNT(*) AS count FROM ops_tasks WHERE schedule_id=?`).get(scheduleId)).toMatchObject({ count: 0 });
   });
 });

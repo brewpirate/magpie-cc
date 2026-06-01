@@ -670,7 +670,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: DateRangeParamsSchema.extend({ cwd: z.string().nullable() }),
     result: CountRowSchema,
-    sql: `SELECT COUNT(*) AS n FROM sessions
+    sql: `SELECT COUNT(*) AS count FROM sessions
           WHERE ($from_iso IS NULL OR started_at >= $from_iso)
             AND ($to_iso IS NULL OR started_at <= $to_iso)
             AND ($cwd IS NULL OR cwd = $cwd)
@@ -1047,7 +1047,7 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
         to_iso: window.toIso,
         cwd: query.cwd ?? null,
         account_id: query.account_id ?? null,
-      })?.n ?? 0
+      })?.count ?? 0
     return context.json({ items, total }, 200)
   })
 

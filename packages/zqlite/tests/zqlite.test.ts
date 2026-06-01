@@ -361,7 +361,7 @@ describe('zodToSqliteDDL', () => {
   })
 
   test('emits TEXT for zJsonSchema columns', () => {
-    const schema = z.object({ metadata: zJsonSchema(z.object({ v: z.number() })) })
+    const schema = z.object({ metadata: zJsonSchema(z.object({ value: z.number() })) })
     const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain('metadata TEXT')
   })
@@ -952,8 +952,8 @@ describe('migrate', () => {
 
   test('records applied version in schema_version', () => {
     migrate(db, [{ version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' }])
-    const row = db.query<{ v: number }, []>('SELECT MAX(version) as v FROM schema_version').get()
-    expect(row?.v).toBe(1)
+    const row = db.query<{ version: number }, []>('SELECT MAX(version) as version FROM schema_version').get()
+    expect(row?.version).toBe(1)
   })
 
   test('applies migrations in version order regardless of array order', () => {
@@ -988,8 +988,8 @@ describe('migrate', () => {
     expect(() =>
       migrate(db, [{ version: 2, up: 'NOT VALID SQL !!!' }])
     ).toThrow()
-    const row = db.query<{ v: number }, []>('SELECT MAX(version) as v FROM schema_version').get()
-    expect(row?.v).toBe(1)
+    const row = db.query<{ version: number }, []>('SELECT MAX(version) as version FROM schema_version').get()
+    expect(row?.version).toBe(1)
   })
 
   test('array up form applies every statement in order', () => {
@@ -1040,11 +1040,11 @@ describe('migrate', () => {
       .all()
     expect(tables).toHaveLength(0)
     const row = db
-      .query<{ v: number | null }, []>(
-        'SELECT MAX(version) as v FROM schema_version',
+      .query<{ version: number | null }, []>(
+        'SELECT MAX(version) as version FROM schema_version',
       )
       .get()
-    expect(row?.v).toBeNull()
+    expect(row?.version).toBeNull()
   })
 
   test('function up form receives the live db and writes commit via the surrounding transaction', () => {
@@ -1066,9 +1066,9 @@ describe('migrate', () => {
       { id: 2, n: 200 },
     ])
     const versionRow = db
-      .query<{ v: number }, []>('SELECT MAX(version) as v FROM schema_version')
+      .query<{ version: number }, []>('SELECT MAX(version) as version FROM schema_version')
       .get()
-    expect(versionRow?.v).toBe(1)
+    expect(versionRow?.version).toBe(1)
   })
 
   test('function up form throwing rolls back and schema_version stays unchanged', () => {
@@ -1090,11 +1090,11 @@ describe('migrate', () => {
       .all()
     expect(tables).toHaveLength(0)
     const row = db
-      .query<{ v: number | null }, []>(
-        'SELECT MAX(version) as v FROM schema_version',
+      .query<{ version: number | null }, []>(
+        'SELECT MAX(version) as version FROM schema_version',
       )
       .get()
-    expect(row?.v).toBeNull()
+    expect(row?.version).toBeNull()
   })
 })
 
@@ -1411,8 +1411,8 @@ describe('execWrite', () => {
         throw new Error('oops')
       })
     ).toThrow('oops')
-    const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
-    expect(count?.n).toBe(0)
+    const countRow = db.query<{ count: number }, []>('SELECT COUNT(*) as count FROM items').get()
+    expect(countRow?.count).toBe(0)
   })
 
   test('returns the value from fn', () => {
@@ -1570,8 +1570,8 @@ describe('defineWrite — .runInTransaction()', () => {
       sql: 'INSERT INTO items VALUES ($id, $label)',
     })
     expect(() => insertItem.runInTransaction({ id: 2, label: 'existing' })).toThrow()
-    const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
-    expect(count?.n).toBe(1)
+    const countRow = db.query<{ count: number }, []>('SELECT COUNT(*) as count FROM items').get()
+    expect(countRow?.count).toBe(1)
   })
 
   test('rolls back and rethrows when Zod validation fails', () => {
@@ -1583,8 +1583,8 @@ describe('defineWrite — .runInTransaction()', () => {
     })
     // @ts-expect-error — bad shape, BEGIN IMMEDIATE fires before parse so ROLLBACK runs
     expect(() => insertItem.runInTransaction({ id: 'not-a-number' })).toThrow()
-    const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
-    expect(count?.n).toBe(0)
+    const countRow = db.query<{ count: number }, []>('SELECT COUNT(*) as count FROM items').get()
+    expect(countRow?.count).toBe(0)
   })
 })
 

@@ -1058,9 +1058,9 @@ describe("syncSessions end-to-end", () => {
       .get(sessionId) as { prs_scanned: number };
     expect(scanned.prs_scanned).toBe(1);
     const prRows = db
-      .prepare("SELECT COUNT(*) AS n FROM session_prs WHERE session_id = ?")
-      .get(sessionId) as { n: number };
-    expect(prRows.n).toBe(0);
+      .prepare("SELECT COUNT(*) AS count FROM session_prs WHERE session_id = ?")
+      .get(sessionId) as { count: number };
+    expect(prRows.count).toBe(0);
   });
 
   test("does not re-populate session_prs when rows already exist (issue #179)", async () => {

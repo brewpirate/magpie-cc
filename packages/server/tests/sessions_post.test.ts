@@ -40,9 +40,9 @@ async function post(
 function rowCount(db: Database, sessionId: string): number {
   return (
     db
-      .prepare('SELECT COUNT(*) AS n FROM sessions WHERE session_id = ?')
-      .get(sessionId) as { n: number }
-  ).n
+      .prepare('SELECT COUNT(*) AS count FROM sessions WHERE session_id = ?')
+      .get(sessionId) as { count: number }
+  ).count
 }
 
 describe('POST /sessions/:id placeholder provisioning (issue #155)', () => {
