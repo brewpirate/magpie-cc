@@ -27,7 +27,7 @@ const DEFAULT_PAGE_NAME = 'New page'
 const ManifestArraySchema = z.array(PageManifestEntrySchema)
 
 /** Path-param shape (`{id}`) shared by the per-page routes. */
-const PageIdParam = z.object({ id: z.string() })
+const PageIdParamSchema = z.object({ id: z.string() })
 
 /**
  * Parses a raw `dashboard_pages` row into the API response shape: the
@@ -116,7 +116,7 @@ const getPageRoute = createRoute({
   path: '/{id}',
   tags: ['DashboardPages'],
   summary: 'Get one page with its parsed manifest + defaults',
-  request: { params: PageIdParam },
+  request: { params: PageIdParamSchema },
   responses: {
     200: {
       content: { 'application/json': { schema: DashboardPageResponseSchema } },
@@ -140,7 +140,7 @@ const updateManifestRoute = createRoute({
   tags: ['DashboardPages'],
   summary: 'Replace a page’s card layout (manifest)',
   request: {
-    params: PageIdParam,
+    params: PageIdParamSchema,
     body: {
       content: {
         'application/json': {
@@ -173,7 +173,7 @@ const updateMetaRoute = createRoute({
   tags: ['DashboardPages'],
   summary: 'Update page metadata (name / icon / position / defaults)',
   request: {
-    params: PageIdParam,
+    params: PageIdParamSchema,
     body: {
       content: {
         'application/json': {
@@ -210,7 +210,7 @@ const deletePageRoute = createRoute({
   path: '/{id}',
   tags: ['DashboardPages'],
   summary: 'Delete a page',
-  request: { params: PageIdParam },
+  request: { params: PageIdParamSchema },
   responses: {
     200: {
       content: { 'application/json': { schema: OkSchema } },
@@ -355,7 +355,14 @@ export function dashboardPagesRouter(db: SqliteAdapter): OpenAPIHono {
     if (!created) {
       return context.json({ error: 'failed to read back created page' }, 500)
     }
-    return context.json(parsePageRow(created), 201)
+    try {
+      return context.json(parsePageRow(created), 201)
+    } catch (err) {
+      return context.json(
+        { error: `stored page JSON is malformed: ${errorMessage(err)}` },
+        500,
+      )
+    }
   })
 
   app.openapi(getPageRoute, (context) => {
@@ -386,7 +393,14 @@ export function dashboardPagesRouter(db: SqliteAdapter): OpenAPIHono {
     if (!updated) {
       return context.json({ error: 'failed to read back updated page' }, 500)
     }
-    return context.json(parsePageRow(updated), 200)
+    try {
+      return context.json(parsePageRow(updated), 200)
+    } catch (err) {
+      return context.json(
+        { error: `stored page JSON is malformed: ${errorMessage(err)}` },
+        500,
+      )
+    }
   })
 
   app.openapi(updateMetaRoute, (context) => {
@@ -413,7 +427,14 @@ export function dashboardPagesRouter(db: SqliteAdapter): OpenAPIHono {
     if (!updated) {
       return context.json({ error: 'failed to read back updated page' }, 500)
     }
-    return context.json(parsePageRow(updated), 200)
+    try {
+      return context.json(parsePageRow(updated), 200)
+    } catch (err) {
+      return context.json(
+        { error: `stored page JSON is malformed: ${errorMessage(err)}` },
+        500,
+      )
+    }
   })
 
   app.openapi(deletePageRoute, (context) => {
