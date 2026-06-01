@@ -2,6 +2,8 @@ import type { DraggableAttributes } from '@dnd-kit/core'
 import {
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   FolderInput,
   GripVertical,
   Minus,
@@ -80,17 +82,28 @@ export interface MagpieCardGridForwardedProps {
    *  persistently visible (instead of hover-reveal) and surfaces edit
    *  affordances. */
   isEditMode?: MagpieCardProps['isEditMode']
-  /** Resize floor (columns) — disables the `-` control at the bound. */
+  /** Resize floor (columns) — disables the width `-` control at the bound. */
   minColSpan?: MagpieCardProps['minColSpan']
-  /** Whether the `-` control is enabled — computed by the grid from the
+  /** Resize floor (rows) — disables the height `-` control at the bound. */
+  minRowSpan?: MagpieCardProps['minRowSpan']
+  /** Whether the width `-` control is enabled — computed by the grid from the
    *  STORED span weight (pre-stretch), so it matches what `onResize` clamps
    *  against rather than the stretched display span. */
   canShrink?: MagpieCardProps['canShrink']
-  /** Whether the `+` control is enabled — computed from the stored span. */
+  /** Whether the width `+` control is enabled — computed from the stored span. */
   canGrow?: MagpieCardProps['canGrow']
-  /** Resize intent handler — its presence (plus edit mode) renders the
-   *  +/- controls. */
+  /** Whether the height `-` control is enabled — computed from the stored
+   *  rowSpan (the row axis has no stretch, so stored equals displayed). */
+  canShrinkRow?: MagpieCardProps['canShrinkRow']
+  /** Whether the height `+` control is enabled — computed from the stored
+   *  rowSpan. */
+  canGrowRow?: MagpieCardProps['canGrowRow']
+  /** Width-resize intent handler — its presence (plus edit mode) renders the
+   *  width +/- controls. */
   onResize?: MagpieCardProps['onResize']
+  /** Height-resize intent handler — its presence (plus edit mode) renders the
+   *  height +/- controls. */
+  onResizeRow?: MagpieCardProps['onResizeRow']
   /** Destinations for the edit-mode "Move to section" menu. */
   moveTargets?: MagpieCardProps['moveTargets']
   /** Move-to-target handler — with `moveTargets` + edit mode, renders
@@ -257,7 +270,7 @@ export interface MagpieCardProps {
    */
   isEditMode?: boolean
   /**
-   * Resize floor in columns. The `-` resize control is disabled once
+   * Resize floor in columns. The width `-` control is disabled once
    * the card's current span reaches this value, so a resize can't
    * shrink the card below its content's usable minimum. Only consulted
    * when {@link MagpieCardProps.onResize} is wired and the card is in
@@ -265,8 +278,16 @@ export interface MagpieCardProps {
    */
   minColSpan?: MagpieCardColSpan
   /**
-   * Whether the `-` / `+` resize controls are enabled. When the grid wires
-   * resize it computes these from the card's **stored** span weight
+   * Resize floor in rows. The height `-` control is disabled once the card's
+   * current row span reaches this value, so a resize can't shrink a card below
+   * the height its body needs to read (a chart squeezed to one row). Only
+   * consulted when {@link MagpieCardProps.onResizeRow} is wired and the card is
+   * in edit mode; defaults to 1. Symmetric with {@link MagpieCardProps.minColSpan}.
+   */
+  minRowSpan?: MagpieCardSpan
+  /**
+   * Whether the width `-` / `+` resize controls are enabled. When the grid
+   * wires resize it computes these from the card's **stored** span weight
    * (pre-stretch) — the same value {@link MagpieCardProps.onResize}'s clamp
    * compares against — so an enabled button always produces a real change. If
    * omitted (a card used outside the grid), they fall back to comparing
@@ -276,13 +297,30 @@ export interface MagpieCardProps {
   canShrink?: boolean
   canGrow?: boolean
   /**
-   * Resize intent handler. Supplying it (together with edit mode)
-   * renders the `-` / `+` controls in the chrome cluster. The card
-   * emits a column delta (`-1` shrink, `+1` grow); the grid owns the
+   * Whether the height `-` / `+` resize controls are enabled. Computed by the
+   * grid from the card's stored `rowSpan`. The row axis has no proportional
+   * stretch, so stored equals displayed — no display-span split to guard
+   * against. If omitted, they fall back to comparing `defaultRowSpan` against
+   * the floor / 4.
+   */
+  canShrinkRow?: boolean
+  canGrowRow?: boolean
+  /**
+   * Width-resize intent handler. Supplying it (together with edit mode)
+   * renders the width `-` / `+` controls in the chrome cluster. The card
+   * emits a column delta (`-1` narrower, `+1` wider); the grid owns the
    * clamp to `[minColSpan, 12]` and the pin. The card never mutates its
    * own span — it only signals intent.
    */
   onResize?: (delta: number) => void
+  /**
+   * Height-resize intent handler. Supplying it (together with edit mode)
+   * renders the height `-` / `+` controls in the chrome cluster. The card
+   * emits a row delta (`-1` shorter, `+1` taller); the grid owns the clamp
+   * to `[minRowSpan, 4]`. Symmetric with {@link MagpieCardProps.onResize} on
+   * the row axis — the card only signals intent.
+   */
+  onResizeRow?: (delta: number) => void
   /**
    * Destinations for the edit-mode "Move to section" menu. When this is
    * non-empty AND {@link MagpieCardProps.onMoveTo} is supplied AND the card
@@ -463,6 +501,21 @@ const MAGPIE_GRID_COLUMN_COUNT = 12
 const CARD_DEFAULT_MIN_COLSPAN = 1
 
 /**
+ * The grid's maximum row span — the ceiling the height `+` resize control
+ * stops at (a card can't be taller than four row-tracks). Mirrors
+ * {@link MagpieCardGrid}'s `MAGPIE_GRID_MAX_ROWSPAN`; both move together if the
+ * row axis ever grows. Local copy here so the card can disable its own control
+ * without importing grid internals.
+ */
+const MAGPIE_GRID_MAX_ROWSPAN = 4
+
+/**
+ * Default height-resize floor when a card declares no `minRowSpan`. Mirrors
+ * {@link MagpieCardGrid}'s `MAGPIE_DEFAULT_MIN_ROWSPAN`.
+ */
+const CARD_DEFAULT_MIN_ROWSPAN = 1
+
+/**
  * Card shell with header chrome + body slot + grid-span declaration.
  * Composed inside a {@link MagpieCardGrid} which arranges multiple
  * cards according to their declared spans (and any manifest
@@ -506,9 +559,13 @@ export function MagpieCard({
   isDragging = false,
   isEditMode = false,
   minColSpan = CARD_DEFAULT_MIN_COLSPAN,
+  minRowSpan = CARD_DEFAULT_MIN_ROWSPAN,
   canShrink: canShrinkProp,
   canGrow: canGrowProp,
+  canShrinkRow: canShrinkRowProp,
+  canGrowRow: canGrowRowProp,
   onResize,
+  onResizeRow,
   moveTargets,
   onMoveTo,
   children,
@@ -530,6 +587,9 @@ export function MagpieCard({
   // supplied a handler. At the bounds the matching button is disabled so
   // the user can't push a card past the grid edge or below its floor.
   const isResizable = isEditMode && onResize !== undefined
+  // Height-resize controls follow the same gate on the row axis: edit mode
+  // plus a wired handler.
+  const isRowResizable = isEditMode && onResizeRow !== undefined
   // Prefer the grid-supplied flags (computed from the STORED span weight, so
   // they match what `onResize`'s clamp acts on). Fall back to the display span
   // for standalone use where no stretch is applied. Using `defaultColSpan`
@@ -537,6 +597,10 @@ export function MagpieCard({
   // show an enabled `-` that clamps back to 3 and no-ops.
   const canShrink = canShrinkProp ?? defaultColSpan > minColSpan
   const canGrow = canGrowProp ?? defaultColSpan < MAGPIE_GRID_COLUMN_COUNT
+  // Height flags mirror the width ones on the row axis. No stretch applies to
+  // rows, so the fallback comparison against `defaultRowSpan` is always exact.
+  const canShrinkRow = canShrinkRowProp ?? defaultRowSpan > minRowSpan
+  const canGrowRow = canGrowRowProp ?? defaultRowSpan < MAGPIE_GRID_MAX_ROWSPAN
   // The "Move to section" menu renders only in edit mode, only when the
   // owner supplied both a handler and at least one destination. Cards in
   // non-relocatable sections (Live) get no targets → no move control.
@@ -613,6 +677,7 @@ export function MagpieCard({
           isCollapsible ||
           isHideable ||
           isResizable ||
+          isRowResizable ||
           isMovable) && (
           <div
             className={mergeClassNames(
@@ -650,6 +715,36 @@ export function MagpieCard({
                   title="Wider"
                 >
                   <Plus size={CARD_CHROME_ICON_SIZE_PX} />
+                </button>
+              </div>
+            )}
+            {isRowResizable && onResizeRow !== undefined && (
+              // Height-resize controls — edit-mode only. The `-`/`+` emit a row
+              // delta; the grid clamps to [minRowSpan, 4]. Vertical chevron
+              // icons (collapse-in / expand-out) distinguish these from the
+              // horizontal width `-`/`+` sitting beside them in the cluster.
+              // Each button disables at its bound so the user can't push the
+              // card past the row ceiling or below its floor.
+              <div className="flex items-center">
+                <button
+                  type="button"
+                  onClick={(): void => onResizeRow(-1)}
+                  disabled={!canShrinkRow}
+                  className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                  aria-label="Make card shorter"
+                  title="Shorter"
+                >
+                  <ChevronsDownUp size={CARD_CHROME_ICON_SIZE_PX} />
+                </button>
+                <button
+                  type="button"
+                  onClick={(): void => onResizeRow(1)}
+                  disabled={!canGrowRow}
+                  className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent"
+                  aria-label="Make card taller"
+                  title="Taller"
+                >
+                  <ChevronsUpDown size={CARD_CHROME_ICON_SIZE_PX} />
                 </button>
               </div>
             )}

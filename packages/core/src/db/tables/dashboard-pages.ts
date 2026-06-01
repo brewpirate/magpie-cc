@@ -36,11 +36,17 @@ const RowSpanSchema = z.literal([1, 2, 3, 4])
  * manifest must be validated as JSON at the server boundary, so the schema
  * lives here.
  *
- * **All nine grid fields are enumerated on purpose.** The grid WRITES `pinned`
- * (resize), `collapsed`/`hidden` (chrome) back into the manifest; omitting any
- * field would make `.parse()` silently strip it, so a user's resize/pin would
- * survive in memory but vanish on the next reload. If a field is added to
- * `MagpieCardManifestEntry`, add it here too.
+ * **All ten grid fields are enumerated on purpose.** The grid WRITES `colSpan`
+ * + `pinned` (width resize), `rowSpan` (height resize), `collapsed`/`hidden`
+ * (chrome) back into the manifest; omitting any field would make `.parse()`
+ * silently strip it, so a user's resize/pin would survive in memory but vanish
+ * on the next reload. If a field is added to `MagpieCardManifestEntry`, add it
+ * here too.
+ *
+ * `minColSpan` / `minRowSpan` are the resize floors: the grid clamps a width /
+ * height resize so the card can't shrink below the span its body stays legible
+ * at. They round-trip through the manifest so a per-card floor survives a
+ * reload alongside the resized span.
  *
  * `id` is the registry `cardKey` in v1 (the grid looks cards up by
  * `CARD_REGISTRY[entry.id]`). A separate instance-`id` / `cardKey` split and
@@ -56,6 +62,7 @@ export const PageManifestEntrySchema = z.object({
   hidden: z.boolean().optional(),
   collapsed: z.boolean().optional(),
   minColSpan: ColumnSpanSchema.optional(),
+  minRowSpan: RowSpanSchema.optional(),
   pinned: z.boolean().optional(),
 })
 
