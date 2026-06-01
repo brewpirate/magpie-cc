@@ -469,6 +469,72 @@ export function deleteSection(opts: DeleteSectionOpts): MainSection[] {
 }
 
 /**
+ * True when `cardKey` is present on the Main page AND currently visible —
+ * i.e. it lives in some section's `cards` and is not flagged `hidden`. This
+ * is the "present" signal the add-card picker's checkbox reads on the Main
+ * page (checked = visible).
+ *
+ * Note the Main page does NOT support true removal (splicing a card out of
+ * the store): {@link mergeSectionsWithDefaults} would back-fill any default
+ * card absent from the store on the next reload, resurrecting it. So the
+ * picker curates via the `hidden` flag instead (see
+ * {@link setCardHiddenInSections}), and a removed card reads here as
+ * not-visible while staying in the store.
+ */
+export function isCardVisibleInSections(
+  sections: readonly MainSection[],
+  cardKey: string,
+): boolean {
+  for (const section of sections) {
+    for (const card of section.cards) {
+      if (card.id === cardKey) return card.hidden !== true
+    }
+  }
+  return false
+}
+
+/** Options for {@link setCardHiddenInSections}. */
+export interface SetCardHiddenInSectionsOpts {
+  /** The current full section list. */
+  sections: readonly MainSection[]
+  /** The card id to hide or restore. */
+  cardKey: string
+  /** `true` hides the card (removes it from render); `false` restores it. */
+  hidden: boolean
+}
+
+/**
+ * Sets the `hidden` flag on whichever section holds `cardKey`, leaving the
+ * card in place. This is how the add-card picker "removes" (hide) and
+ * "adds back" (restore) a card on the Main page without splicing it out of
+ * the store — see {@link isCardVisibleInSections} for why true removal is
+ * unsafe here.
+ *
+ * A hidden card stays in its section's `cards` (so its slot, span, and pin
+ * are remembered) but {@link deriveManifest} forwards `hidden:true` and the
+ * grid omits it from render — identical to the per-card hide button and the
+ * HiddenCardsPill restore, just driven from the picker.
+ *
+ * A no-op (returns a shallow copy) when no section holds the card.
+ *
+ * @returns A new section list; the input is not mutated.
+ */
+export function setCardHiddenInSections(
+  opts: SetCardHiddenInSectionsOpts,
+): MainSection[] {
+  const { sections, cardKey, hidden } = opts
+  return sections.map((section) => {
+    if (!section.cards.some((card) => card.id === cardKey)) return section
+    return {
+      ...section,
+      cards: section.cards.map((card) =>
+        card.id === cardKey ? { ...card, hidden } : card,
+      ),
+    }
+  })
+}
+
+/**
  * Resolves the hint string a section's {@link SectionLabel} should show.
  * Range-driven sections render the live range token (never a stored
  * value); static sections render their literal hint.

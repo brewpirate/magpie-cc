@@ -1,6 +1,5 @@
 import { Check } from 'lucide-react'
 import type React from 'react'
-import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid'
 import { Sheet } from '@/components/ui/Sheet'
 import { mergeClassNames } from '@/components/ui/utils'
 import {
@@ -8,11 +7,6 @@ import {
   type CardCategory,
   type CardDefinition,
 } from '@/lib/card-registry'
-import {
-  addCardToManifest,
-  manifestContainsCard,
-  removeCardFromManifest,
-} from '@/lib/page-manifest'
 
 /**
  * Human-readable section headers for each {@link CardCategory}, used as the
@@ -73,46 +67,37 @@ function groupRegistryByCategory(): {
 }
 
 /**
- * Props for {@link AddCardPicker}. The picker is a controlled surface over the
- * page's flat manifest: it reads `manifest` to show which cards are present and
- * emits the next manifest via `onManifestChange` on each toggle.
+ * Props for {@link AddCardPicker}. The picker is storage-agnostic: it reads
+ * presence and emits toggles through two callbacks, so the SAME picker drives
+ * both a flat-manifest page (`/pages`, where toggle = true add/remove) and the
+ * section-based Main page (where toggle = hide/restore). It knows nothing about
+ * manifests or sections.
  */
 export interface AddCardPickerProps {
   /** Whether the picker sheet is open. */
   open: boolean
   /** Closes the sheet (overlay click / Escape / close button). */
   onClose: () => void
-  /** The page's current flat manifest — drives each row's checked state. */
-  manifest: readonly MagpieCardManifestEntry[]
-  /** Receives the next manifest after a card is added or removed. */
-  onManifestChange: (next: readonly MagpieCardManifestEntry[]) => void
+  /** Whether a card is currently present on the page (drives the checkbox). */
+  isCardPresent: (cardKey: string) => boolean
+  /** Toggle a card's presence — the page decides whether that means
+   *  add/remove (flat manifest) or hide/restore (sections). */
+  onToggleCard: (cardKey: string) => void
 }
 
 /**
  * The add-card picker: a right-edge {@link Sheet} listing every library card
- * grouped by category. Each row is a toggle — present cards show a check and
- * removing them; absent cards add on click. One surface does add AND remove, so
- * a registry-composed page (e.g. `/p`, the Scratchpad) needs no separate
- * "remove" affordance beyond the grid's hide control.
+ * grouped by category. Each row is a toggle — present cards show a check; a
+ * click flips presence. One surface does add AND remove (or hide/restore),
+ * so a page needs no separate "remove" affordance beyond the grid's controls.
  *
- * Toggling routes through the pure {@link addCardToManifest} /
- * {@link removeCardFromManifest} helpers and emits the result, so the page owns
- * the manifest state (and its localStorage persistence) — the picker is
- * stateless.
+ * Storage-agnostic by design (see {@link AddCardPickerProps}): the picker calls
+ * `onToggleCard` and reads `isCardPresent`; the page owns what "present" and
+ * "toggle" mean for its layout model and persistence.
  */
 export function AddCardPicker(props: AddCardPickerProps): React.ReactElement {
-  const { open, onClose, manifest, onManifestChange } = props
+  const { open, onClose, isCardPresent, onToggleCard } = props
   const groups = groupRegistryByCategory()
-
-  // Toggle one card: present → remove, absent → add. Each branch returns a new
-  // manifest from the pure helper; the page persists it.
-  function toggleCard(cardKey: string): void {
-    if (manifestContainsCard(manifest, cardKey)) {
-      onManifestChange(removeCardFromManifest(manifest, cardKey))
-    } else {
-      onManifestChange(addCardToManifest(manifest, cardKey))
-    }
-  }
 
   return (
     <Sheet open={open} onClose={onClose} title="Manage cards">
@@ -124,15 +109,12 @@ export function AddCardPicker(props: AddCardPickerProps): React.ReactElement {
             </h3>
             <div className="space-y-1">
               {group.cards.map((definition) => {
-                const isPresent = manifestContainsCard(
-                  manifest,
-                  definition.cardKey,
-                )
+                const isPresent = isCardPresent(definition.cardKey)
                 return (
                   <button
                     key={definition.cardKey}
                     type="button"
-                    onClick={(): void => toggleCard(definition.cardKey)}
+                    onClick={(): void => onToggleCard(definition.cardKey)}
                     aria-pressed={isPresent}
                     className={mergeClassNames(
                       'flex w-full items-center justify-between rounded border px-3 py-2 text-left text-sm transition-colors',

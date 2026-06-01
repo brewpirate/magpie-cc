@@ -1,6 +1,7 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import type React from 'react'
 import { useEffect, useState } from 'react'
+import { AddCardPicker } from '@/components/cards/AddCardPicker'
 import type { MagpieCardMoveTarget } from '@/components/magpie/MagpieCard'
 import {
   MagpieCardGrid,
@@ -20,11 +21,13 @@ import {
   DEFAULT_MAIN_SECTIONS,
   deleteSection,
   deriveManifest,
+  isCardVisibleInSections,
   type MainSection,
   moveCardBetweenSections,
   renameSection,
   reorderSection,
   resolveSectionHint,
+  setCardHiddenInSections,
   UNPLACED_SECTION_ID,
 } from '@/lib/main-sections'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
@@ -147,6 +150,14 @@ function CommandPage(): React.ReactElement {
   // and hides all authoring controls.
   const [isEditMode, setIsEditMode] = useState(false)
 
+  // Whether the add-card ("Manage cards") picker sheet is open. The picker
+  // curates the Main page by toggling each card's `hidden` flag — NOT by
+  // adding/removing cards from the section store. True removal would be
+  // resurrected on reload by useMainSectionsState's merge-with-defaults
+  // back-fill (a removed default card looks "missing" and gets re-added);
+  // hiding leaves the card in its section so the merge never re-places it.
+  const [isPickerOpen, setIsPickerOpen] = useState(false)
+
   // Relocate a card to another section (the move-menu pick). Append to the
   // end of the target; `moveCardBetweenSections` clamps the index and
   // preserves the card's full config. Options object (not positional) per
@@ -199,17 +210,30 @@ function CommandPage(): React.ReactElement {
             showCwd={false}
             showCustom={false}
           />
-          {/* Layout-edit toggle. In edit mode every card pins its chrome and
-            shows resize + the "Move to section" menu; section headers show
-            reorder/rename/delete controls and an "Add section" button. */}
-          <button
-            type="button"
-            onClick={(): void => setIsEditMode((previous) => !previous)}
-            aria-pressed={isEditMode}
-            className="shrink-0 rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
-          >
-            {isEditMode ? 'Done' : 'Edit layout'}
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            {/* "Manage cards" opens the picker (edit mode only) — it curates
+              which cards show by toggling each card's hidden flag. */}
+            {isEditMode && (
+              <button
+                type="button"
+                onClick={(): void => setIsPickerOpen(true)}
+                className="rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground"
+              >
+                Manage cards
+              </button>
+            )}
+            {/* Layout-edit toggle. In edit mode every card pins its chrome and
+              shows resize + the "Move to section" menu; section headers show
+              reorder/rename/delete controls and an "Add section" button. */}
+            <button
+              type="button"
+              onClick={(): void => setIsEditMode((previous) => !previous)}
+              aria-pressed={isEditMode}
+              className="rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
+            >
+              {isEditMode ? 'Done' : 'Edit layout'}
+            </button>
+          </div>
         </div>
 
         {visibleSections.map((section) => {
@@ -327,6 +351,27 @@ function CommandPage(): React.ReactElement {
           </button>
         )}
       </div>
+
+      <AddCardPicker
+        open={isPickerOpen}
+        onClose={(): void => setIsPickerOpen(false)}
+        isCardPresent={(cardKey: string): boolean =>
+          isCardVisibleInSections(sections, cardKey)
+        }
+        onToggleCard={(cardKey: string): void => {
+          // Toggle = hide/restore (NOT add/remove): a visible card is hidden,
+          // a hidden card is restored. `hidden` = "is it currently visible",
+          // so the next state is the inverse. Keeps the card in its section
+          // (no resurrection-on-reload — see isPickerOpen above).
+          setSections(
+            setCardHiddenInSections({
+              sections,
+              cardKey,
+              hidden: isCardVisibleInSections(sections, cardKey),
+            }),
+          )
+        }}
+      />
     </PageProvider>
   )
 }
