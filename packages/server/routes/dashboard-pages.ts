@@ -11,6 +11,7 @@ import {
   OkSchema,
   PageDefaultsSchema,
   PageManifestEntrySchema,
+  PageTemplateRowSchema,
   randomUUIDv7,
 } from '@helios/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
@@ -80,10 +81,14 @@ const createPageRoute = createRoute({
     body: {
       content: {
         'application/json': {
-          // Anonymous inline body (allowed to stay local): only an optional
-          // name; everything else is server-defaulted (blank manifest, next
-          // position, 7d range).
-          schema: z.object({ name: z.string().optional() }),
+          // Anonymous inline body (allowed to stay local): an optional name and
+          // an optional `templateId`. With a templateId the new page's layout
+          // is COPIED from that template (snapshot); otherwise it's blank
+          // (empty manifest, next position, 7d range).
+          schema: z.object({
+            name: z.string().optional(),
+            templateId: z.string().optional(),
+          }),
         },
       },
       required: true,
@@ -93,6 +98,10 @@ const createPageRoute = createRoute({
     201: {
       content: { 'application/json': { schema: DashboardPageResponseSchema } },
       description: 'Created',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'templateId given but no such template',
     },
     500: {
       content: { 'application/json': { schema: ErrorSchema } },
@@ -286,6 +295,20 @@ export function dashboardPagesRouter(db: SqliteAdapter): OpenAPIHono {
     sql: 'DELETE FROM dashboard_pages WHERE page_id = $page_id',
   })
 
+  // Read a template's copyable layout for "new page from template". The
+  // template's manifest/page_defaults are snapshotted into the new page row —
+  // editing the page never touches the template.
+  const findTemplateForCopy = defineQuery({
+    db,
+    params: z.object({ template_id: z.string() }),
+    result: PageTemplateRowSchema.pick({
+      name: true,
+      manifest: true,
+      page_defaults: true,
+    }),
+    sql: 'SELECT name, manifest, page_defaults FROM page_templates WHERE template_id = $template_id',
+  })
+
   app.openapi(listPagesRoute, (context) => {
     try {
       return context.json(listPages.all({}), 200)
@@ -300,17 +323,31 @@ export function dashboardPagesRouter(db: SqliteAdapter): OpenAPIHono {
   })
 
   app.openapi(createPageRoute, (context) => {
-    const { name } = context.req.valid('json')
+    const { name, templateId } = context.req.valid('json')
+    // Resolve the new page's layout: copied from a template when `templateId`
+    // is supplied, else blank. The copy is a snapshot — the stored manifest /
+    // page_defaults JSON is duplicated verbatim, not linked.
+    let seedManifest = '[]'
+    let seedPageDefaults = JSON.stringify({ range: DEFAULT_PAGE_RANGE })
+    let seedName = name ?? DEFAULT_PAGE_NAME
+    if (templateId !== undefined) {
+      const template = findTemplateForCopy.one({ template_id: templateId })
+      if (!template) return context.json({ error: 'template not found' }, 404)
+      seedManifest = template.manifest
+      seedPageDefaults = template.page_defaults
+      // Fall back to the template's name only when the caller didn't pick one.
+      seedName = name ?? template.name
+    }
     const pageId = randomUUIDv7()
     const timestamp = nowIso()
     const nextPosition = (findMaxPosition.one({})?.max_position ?? 0) + 1
     insertPage.runInTransaction({
       page_id: pageId,
-      name: name ?? DEFAULT_PAGE_NAME,
+      name: seedName,
       icon: null,
       position: nextPosition,
-      manifest: '[]',
-      page_defaults: JSON.stringify({ range: DEFAULT_PAGE_RANGE }),
+      manifest: seedManifest,
+      page_defaults: seedPageDefaults,
       created_at: timestamp,
       updated_at: timestamp,
     })
