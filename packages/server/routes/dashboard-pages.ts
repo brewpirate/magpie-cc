@@ -1,0 +1,391 @@
+import {
+  DashboardPageMetaSchema,
+  DashboardPageResponseSchema,
+  DashboardPageRowInsertSchema,
+  type DashboardPageRow,
+  DashboardPageRowSchema,
+  DashboardPagesListResponseSchema,
+  errorMessage,
+  ErrorSchema,
+  nowIso,
+  OkSchema,
+  PageDefaultsSchema,
+  PageManifestEntrySchema,
+  randomUUIDv7,
+} from '@helios/core'
+import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
+import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
+
+/** Default range seeded into a freshly-created page's `page_defaults`. */
+const DEFAULT_PAGE_RANGE = '7d' as const
+
+/** Default name for a page created with no name supplied. */
+const DEFAULT_PAGE_NAME = 'New page'
+
+/** The parsed-manifest schema applied to the stored JSON TEXT column. */
+const ManifestArraySchema = z.array(PageManifestEntrySchema)
+
+/** Path-param shape (`{id}`) shared by the per-page routes. */
+const PageIdParam = z.object({ id: z.string() })
+
+/**
+ * Parses a raw `dashboard_pages` row into the API response shape: the
+ * `manifest` / `page_defaults` JSON TEXT columns are `JSON.parse`d and
+ * validated through their schemas. Throws if either column is malformed —
+ * callers wrap this in a narrow try/catch and surface a 500 (a corrupt stored
+ * blob is a server-side data problem, not a client error).
+ */
+function parsePageRow(
+  row: DashboardPageRow,
+): z.infer<typeof DashboardPageResponseSchema> {
+  return {
+    page_id: row.page_id,
+    name: row.name,
+    icon: row.icon,
+    position: row.position,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+    manifest: ManifestArraySchema.parse(JSON.parse(row.manifest)),
+    page_defaults: PageDefaultsSchema.parse(JSON.parse(row.page_defaults)),
+  }
+}
+
+/** GET / — page metadata for the sidebar "Pages" section + the pages index, position-ordered. */
+const listPagesRoute = createRoute({
+  method: 'get',
+  path: '/',
+  tags: ['DashboardPages'],
+  summary: 'List user dashboard pages (metadata only), in nav/position order',
+  responses: {
+    200: {
+      content: {
+        'application/json': { schema: DashboardPagesListResponseSchema },
+      },
+      description: 'OK',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'DB row failed schema validation',
+    },
+  },
+})
+
+/** POST / — create a blank page (empty manifest, next position, 7d default). */
+const createPageRoute = createRoute({
+  method: 'post',
+  path: '/',
+  tags: ['DashboardPages'],
+  summary: 'Create a blank page (empty manifest); appended at the end',
+  request: {
+    body: {
+      content: {
+        'application/json': {
+          // Anonymous inline body (allowed to stay local): only an optional
+          // name; everything else is server-defaulted (blank manifest, next
+          // position, 7d range).
+          schema: z.object({ name: z.string().optional() }),
+        },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    201: {
+      content: { 'application/json': { schema: DashboardPageResponseSchema } },
+      description: 'Created',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Failed to read back created page',
+    },
+  },
+})
+
+/** GET /{id} — one page with its `manifest` / `page_defaults` JSON parsed. */
+const getPageRoute = createRoute({
+  method: 'get',
+  path: '/{id}',
+  tags: ['DashboardPages'],
+  summary: 'Get one page with its parsed manifest + defaults',
+  request: { params: PageIdParam },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: DashboardPageResponseSchema } },
+      description: 'OK',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Not found',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Stored manifest/defaults JSON is malformed',
+    },
+  },
+})
+
+/** PATCH /{id}/manifest — replace the card layout (the picker/grid mutation sink). */
+const updateManifestRoute = createRoute({
+  method: 'patch',
+  path: '/{id}/manifest',
+  tags: ['DashboardPages'],
+  summary: 'Replace a page’s card layout (manifest)',
+  request: {
+    params: PageIdParam,
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({ manifest: ManifestArraySchema }),
+        },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: DashboardPageResponseSchema } },
+      description: 'OK',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Not found',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Failed to read back updated page',
+    },
+  },
+})
+
+/** PATCH /{id} — partial metadata update (name / icon / position / defaults). */
+const updateMetaRoute = createRoute({
+  method: 'patch',
+  path: '/{id}',
+  tags: ['DashboardPages'],
+  summary: 'Update page metadata (name / icon / position / defaults)',
+  request: {
+    params: PageIdParam,
+    body: {
+      content: {
+        'application/json': {
+          schema: z.object({
+            name: z.string().optional(),
+            icon: z.string().nullable().optional(),
+            position: z.number().int().optional(),
+            page_defaults: PageDefaultsSchema.optional(),
+          }),
+        },
+      },
+      required: true,
+    },
+  },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: DashboardPageResponseSchema } },
+      description: 'OK',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Not found',
+    },
+    500: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Failed to read back updated page',
+    },
+  },
+})
+
+/** DELETE /{id} — remove a page. */
+const deletePageRoute = createRoute({
+  method: 'delete',
+  path: '/{id}',
+  tags: ['DashboardPages'],
+  summary: 'Delete a page',
+  request: { params: PageIdParam },
+  responses: {
+    200: {
+      content: { 'application/json': { schema: OkSchema } },
+      description: 'OK',
+    },
+    404: {
+      content: { 'application/json': { schema: ErrorSchema } },
+      description: 'Not found',
+    },
+  },
+})
+
+/**
+ * HTTP route group for user-created dashboard pages (#338 Slice 3+4). CRUD on
+ * `dashboard_pages`; powers the dynamic `/pages/$pageId` route and the sidebar
+ * "Pages" section. The `manifest` / `page_defaults` JSON columns are validated
+ * through their Zod schemas on the way out ({@link parsePageRow}) and on the
+ * way in (the PATCH body schemas), so a corrupt blob can't reach the client
+ * unnoticed and an invalid layout can't be persisted.
+ */
+export function dashboardPagesRouter(db: SqliteAdapter): OpenAPIHono {
+  const app = new OpenAPIHono()
+
+  const listPages = defineQuery({
+    db,
+    params: z.object({}),
+    result: DashboardPageMetaSchema,
+    sql: 'SELECT page_id, name, icon, position, created_at, updated_at FROM dashboard_pages ORDER BY position ASC',
+  })
+
+  const findPageById = defineQuery({
+    db,
+    params: z.object({ page_id: z.string() }),
+    result: DashboardPageRowSchema,
+    sql: 'SELECT * FROM dashboard_pages WHERE page_id = $page_id',
+  })
+
+  // Aggregate: highest existing position so a new page appends at the end.
+  // `max_position` is NULL when the table is empty.
+  const findMaxPosition = defineQuery({
+    db,
+    params: z.object({}),
+    result: z.object({ max_position: z.number().int().nullable() }),
+    sql: 'SELECT MAX(position) AS max_position FROM dashboard_pages',
+  })
+
+  const insertPage = defineWrite({
+    db,
+    params: DashboardPageRowInsertSchema,
+    sql: 'INSERT INTO dashboard_pages (page_id, name, icon, position, manifest, page_defaults, created_at, updated_at) VALUES ($page_id, $name, $icon, $position, $manifest, $page_defaults, $created_at, $updated_at)',
+  })
+
+  const updatePageManifest = defineWrite({
+    db,
+    params: z.object({
+      page_id: z.string(),
+      manifest: z.string(),
+      updated_at: z.iso.datetime(),
+    }),
+    sql: 'UPDATE dashboard_pages SET manifest = $manifest, updated_at = $updated_at WHERE page_id = $page_id',
+  })
+
+  // Single handle that writes all four meta columns at once; the route reads
+  // the existing row and fills unset fields, so partial PATCHes don't need a
+  // handle per field-combination.
+  const updatePageMeta = defineWrite({
+    db,
+    params: z.object({
+      page_id: z.string(),
+      name: z.string(),
+      icon: z.string().nullable(),
+      position: z.number().int(),
+      page_defaults: z.string(),
+      updated_at: z.iso.datetime(),
+    }),
+    sql: 'UPDATE dashboard_pages SET name = $name, icon = $icon, position = $position, page_defaults = $page_defaults, updated_at = $updated_at WHERE page_id = $page_id',
+  })
+
+  const deletePageById = defineWrite({
+    db,
+    params: z.object({ page_id: z.string() }),
+    sql: 'DELETE FROM dashboard_pages WHERE page_id = $page_id',
+  })
+
+  app.openapi(listPagesRoute, (context) => {
+    try {
+      return context.json(listPages.all({}), 200)
+    } catch (err) {
+      return context.json(
+        {
+          error: `dashboard_pages row validation failed: ${errorMessage(err)}`,
+        },
+        500,
+      )
+    }
+  })
+
+  app.openapi(createPageRoute, (context) => {
+    const { name } = context.req.valid('json')
+    const pageId = randomUUIDv7()
+    const timestamp = nowIso()
+    const nextPosition = (findMaxPosition.one({})?.max_position ?? 0) + 1
+    insertPage.runInTransaction({
+      page_id: pageId,
+      name: name ?? DEFAULT_PAGE_NAME,
+      icon: null,
+      position: nextPosition,
+      manifest: '[]',
+      page_defaults: JSON.stringify({ range: DEFAULT_PAGE_RANGE }),
+      created_at: timestamp,
+      updated_at: timestamp,
+    })
+    const created = findPageById.one({ page_id: pageId })
+    if (!created) {
+      return context.json({ error: 'failed to read back created page' }, 500)
+    }
+    return context.json(parsePageRow(created), 201)
+  })
+
+  app.openapi(getPageRoute, (context) => {
+    const { id } = context.req.valid('param')
+    const row = findPageById.one({ page_id: id })
+    if (!row) return context.json({ error: 'not found' }, 404)
+    try {
+      return context.json(parsePageRow(row), 200)
+    } catch (err) {
+      return context.json(
+        { error: `stored page JSON is malformed: ${errorMessage(err)}` },
+        500,
+      )
+    }
+  })
+
+  app.openapi(updateManifestRoute, (context) => {
+    const { id } = context.req.valid('param')
+    if (!findPageById.one({ page_id: id }))
+      return context.json({ error: 'not found' }, 404)
+    const { manifest } = context.req.valid('json')
+    updatePageManifest.runInTransaction({
+      page_id: id,
+      manifest: JSON.stringify(manifest),
+      updated_at: nowIso(),
+    })
+    const updated = findPageById.one({ page_id: id })
+    if (!updated) {
+      return context.json({ error: 'failed to read back updated page' }, 500)
+    }
+    return context.json(parsePageRow(updated), 200)
+  })
+
+  app.openapi(updateMetaRoute, (context) => {
+    const { id } = context.req.valid('param')
+    const existing = findPageById.one({ page_id: id })
+    if (!existing) return context.json({ error: 'not found' }, 404)
+    const patch = context.req.valid('json')
+    // Fill unset fields from the existing row so a partial PATCH only changes
+    // what the caller sent. `page_defaults` is re-serialised from the patched
+    // object or carried forward as the stored string.
+    const nextPageDefaults =
+      patch.page_defaults !== undefined
+        ? JSON.stringify(patch.page_defaults)
+        : existing.page_defaults
+    updatePageMeta.runInTransaction({
+      page_id: id,
+      name: patch.name ?? existing.name,
+      icon: patch.icon !== undefined ? patch.icon : existing.icon,
+      position: patch.position ?? existing.position,
+      page_defaults: nextPageDefaults,
+      updated_at: nowIso(),
+    })
+    const updated = findPageById.one({ page_id: id })
+    if (!updated) {
+      return context.json({ error: 'failed to read back updated page' }, 500)
+    }
+    return context.json(parsePageRow(updated), 200)
+  })
+
+  app.openapi(deletePageRoute, (context) => {
+    const { id } = context.req.valid('param')
+    if (!findPageById.one({ page_id: id }))
+      return context.json({ error: 'not found' }, 404)
+    deletePageById.runInTransaction({ page_id: id })
+    return context.json({ ok: true as const }, 200)
+  })
+
+  return app
+}
