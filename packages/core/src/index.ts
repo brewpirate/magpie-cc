@@ -590,6 +590,24 @@ export {
   PageManifestEntrySchema,
 } from './db/tables/dashboard-pages'
 
+// page_templates
+export type {
+  PageTemplateMeta,
+  PageTemplateResponse,
+  PageTemplateRow,
+  PageTemplatesListResponse,
+} from './db/tables/page-templates'
+export {
+  CREATE_PAGE_TEMPLATES_DDL,
+  PAGE_TEMPLATES_INDEX_DDL,
+  PageTemplateMetaSchema,
+  PageTemplateResponseSchema,
+  PageTemplateRowInsertSchema,
+  PageTemplateRowSchema,
+  PageTemplateRowUpdateSchema,
+  PageTemplatesListResponseSchema,
+} from './db/tables/page-templates'
+
 // otel
 export type { OtelEventRow, OtelMetricRow } from './db/tables/otel'
 export {
