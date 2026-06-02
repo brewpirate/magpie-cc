@@ -6,7 +6,7 @@ import { type Migration, migrateRenameColumn, type SqliteAdapter } from 'zqlite'
  * abbreviation; the project's naming gate now treats the abbreviated property
  * key `ts` as a violation and is being promoted from warn to error, so the
  * column is renamed to the verbose `timestamp` to match the row schema in
- * `@helios/core/src/db/tables/tool-calls.ts`.
+ * `@magpie/core/src/db/tables/tool-calls.ts`.
  *
  * Uses {@link migrateRenameColumn} (a guarded rename) rather than a bare
  * `ALTER TABLE ... RENAME COLUMN` because the baseline migration (001)
