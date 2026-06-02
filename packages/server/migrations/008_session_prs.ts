@@ -1,4 +1,4 @@
-import { CREATE_SESSION_PRS_DDL, SESSION_PRS_INDEX_DDL } from '@helios/core'
+import { CREATE_SESSION_PRS_DDL, SESSION_PRS_INDEX_DDL } from '@magpie/core'
 import { type Migration, migrateAddColumn, type SqliteAdapter } from 'zqlite'
 
 /**

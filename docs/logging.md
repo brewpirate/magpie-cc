@@ -63,7 +63,7 @@ A log file path can be configured in **Config → Logging**. When set, pino writ
 
 ```sh
 # Equivalent manual approach (no file path set):
-bun run packages/server/index.ts 2>&1 | tee /var/log/helios/server.log
+bun run packages/server/index.ts 2>&1 | tee /var/log/magpie/server.log
 ```
 
 ## Filtering with jq

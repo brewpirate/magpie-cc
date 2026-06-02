@@ -60,6 +60,13 @@ export interface MainCardConfig {
    */
   minColSpan?: MagpieCardColSpan
   /**
+   * Height-resize floor (rows). The height `-` button can't shrink the card
+   * below this many rows. Optional (defaults to 1); seeded now so the persisted
+   * shape is stable from the first version. Symmetric with `minColSpan` on the
+   * row axis. Must be `<= rowSpan` or the card would start below its own floor.
+   */
+  minRowSpan?: MagpieCardSpan
+  /**
    * Set true by the resize action. A pinned card holds its exact
    * `colSpan` during row-stretch; unpinned cards share the row remainder
    * by weight. This is the explicit lock signal — see the type doc above.
@@ -569,9 +576,10 @@ export function deriveManifest(
     if (card.rowStart !== undefined) entry.rowStart = card.rowStart
     if (card.collapsed !== undefined) entry.collapsed = card.collapsed
     if (card.hidden !== undefined) entry.hidden = card.hidden
-    // minColSpan and pinned are now grid-visible: the grid needs the
-    // floor to clamp resize and the pin to skip a card during stretch.
+    // minColSpan/minRowSpan and pinned are now grid-visible: the grid needs
+    // the floors to clamp resize and the pin to skip a card during stretch.
     if (card.minColSpan !== undefined) entry.minColSpan = card.minColSpan
+    if (card.minRowSpan !== undefined) entry.minRowSpan = card.minRowSpan
     if (card.pinned !== undefined) entry.pinned = card.pinned
     return entry
   })
@@ -615,10 +623,11 @@ export function applyManifestToSection(
         rowSpan: manifestEntry.rowSpan ?? existing?.rowSpan,
         colStart: manifestEntry.colStart ?? existing?.colStart,
         rowStart: manifestEntry.rowStart ?? existing?.rowStart,
-        // minColSpan + pinned now round-trip through the manifest (the
-        // resize action sets them on the grid side), so take the entry's
+        // minColSpan/minRowSpan + pinned now round-trip through the manifest
+        // (the resize actions set them on the grid side), so take the entry's
         // value when present, falling back to the stored config.
         minColSpan: manifestEntry.minColSpan ?? existing?.minColSpan,
+        minRowSpan: manifestEntry.minRowSpan ?? existing?.minRowSpan,
         pinned: manifestEntry.pinned ?? existing?.pinned,
         collapsed: manifestEntry.collapsed ?? existing?.collapsed,
         hidden: manifestEntry.hidden ?? existing?.hidden,

@@ -1,5 +1,5 @@
 /**
- * Diary — user-authored markdown notes at ~/.claude/diary/YYYY-MM-DD.md
+ * Field Notes — user-authored markdown notes at ~/.claude/field-notes/YYYY-MM-DD.md
  *
  * Filesystem-first: the markdown files on disk are canonical. The dashboard
  * is a renderer + capture surface, not the owner. No DB tables. No indexing.
@@ -8,16 +8,16 @@
  * Slice 1: list/read/append/open-in-editor.
  * Slice 2: GET /entries/:date returns parsed `## HH:MM` blocks with
  *   tier-ranked session matches per block (active-during, adjacent ±5min,
- *   same-day fallback). See lib/diary_links.ts for the matching algorithm.
+ *   same-day fallback). See lib/field-notes-links.ts for the matching algorithm.
  */
 
 import type { Database } from 'bun:sqlite'
 import { join, sep as pathSep, resolve } from 'node:path'
 import {
-  DiaryEntrySchema,
-  DiaryEntrySummarySchema,
   ErrorSchema,
-} from '@helios/core'
+  FieldNotesEntrySchema,
+  FieldNotesEntrySummarySchema,
+} from '@magpie/core'
 import {
   appendFileSync,
   ensureDir,
@@ -30,28 +30,29 @@ import {
   stat,
   statSync,
   whichBinary,
-} from '@helios/core/fs'
+} from '@magpie/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { config } from '../config'
-import { resolveEntry } from '../lib/diary_links'
+import { resolveEntry } from '../lib/field-notes-links'
 
 /** Reused decoder for byte-range → UTF-8 conversion in {@link readTailBytes}. */
 const utf8Decoder = new TextDecoder()
 
-/** Validates the `YYYY-MM-DD` diary date shape — also the path-traversal guard's first line of defense. */
+/** Validates the `YYYY-MM-DD` field-notes date shape — also the path-traversal guard's first line of defense. */
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
 /**
- * Where diary files live. Reads HOME at call time so tests can redirect via
- * a temp HOME without import-order gymnastics. The HELIOS_DIARY_DIR override
- * takes precedence — tests use it to skip touching the real ~/.claude tree.
+ * Where field-notes files live. Reads HOME at call time so tests can redirect
+ * via a temp HOME without import-order gymnastics. The MAGPIE_FIELD_NOTES_DIR
+ * override takes precedence — tests use it to skip touching the real
+ * ~/.claude tree.
  */
-function diaryDir(): string {
-  return config.heliosDiaryDir
+function fieldNotesDir(): string {
+  return config.magpieFieldNotesDir
 }
 
 /**
- * Resolve a date filename inside diaryDir() with path-traversal guards.
+ * Resolve a date filename inside fieldNotesDir() with path-traversal guards.
  * Returns null if the date is malformed or the resolved path escapes.
  *
  * Uses `path.sep` so the prefix check works on both POSIX and Windows. The
@@ -60,8 +61,8 @@ function diaryDir(): string {
  */
 function safeFilePath(date: string): string | null {
   if (!DATE_RE.test(date)) return null
-  const candidate = resolve(diaryDir(), `${date}.md`)
-  if (!candidate.startsWith(resolve(diaryDir()) + pathSep)) return null
+  const candidate = resolve(fieldNotesDir(), `${date}.md`)
+  if (!candidate.startsWith(resolve(fieldNotesDir()) + pathSep)) return null
   return candidate
 }
 
@@ -92,11 +93,11 @@ function readTailBytes(path: string, byteCount: number): string {
  */
 function parseEditor(
   editor: string,
-): { cmd: string; preArgs: string[] } | null {
+): { command: string; preArgs: string[] } | null {
   const tokens = editor.trim().split(/\s+/).filter(Boolean)
   const command = tokens[0]
   if (!command) return null
-  return { cmd: command, preArgs: tokens.slice(1) }
+  return { command, preArgs: tokens.slice(1) }
 }
 
 /**
@@ -178,20 +179,21 @@ function previewSnippet(content: string, maxLen = 140): string {
 }
 
 /**
- * GET /entries — lists every diary file (newest date first) with a per-file
- * summary (entry count, preview snippet, size, mtime) for the diary page's
- * index. Unreadable / non-date files are skipped rather than failing the list.
+ * GET /entries — lists every field-notes file (newest date first) with a
+ * per-file summary (entry count, preview snippet, size, mtime) for the
+ * field-notes page's index. Unreadable / non-date files are skipped rather
+ * than failing the list.
  */
 const listEntries = createRoute({
   method: 'get',
   path: '/entries',
-  tags: ['Diary'],
-  summary: 'List all diary entry files, newest first',
+  tags: ['Field Notes'],
+  summary: 'List all field-notes entry files, newest first',
   responses: {
     200: {
       content: {
         'application/json': {
-          schema: z.object({ entries: z.array(DiaryEntrySummarySchema) }),
+          schema: z.object({ entries: z.array(FieldNotesEntrySummarySchema) }),
         },
       },
       description: 'OK',
@@ -201,20 +203,20 @@ const listEntries = createRoute({
 
 /**
  * GET /entries/:date — returns one day's entry parsed into `## HH:MM` blocks,
- * each annotated with tier-ranked session links (see `lib/diary_links.ts`), so
- * the page can render the note alongside the sessions active around it. 400 on
- * a malformed date, 404 when no file exists for that date.
+ * each annotated with tier-ranked session links (see `lib/field-notes-links.ts`),
+ * so the page can render the note alongside the sessions active around it. 400
+ * on a malformed date, 404 when no file exists for that date.
  */
 const readEntry = createRoute({
   method: 'get',
   path: '/entries/{date}',
-  tags: ['Diary'],
+  tags: ['Field Notes'],
   summary: 'Read parsed entry for YYYY-MM-DD with per-block session links',
   request: { params: z.object({ date: z.string().regex(DATE_RE) }) },
   responses: {
     200: {
       content: {
-        'application/json': { schema: DiaryEntrySchema },
+        'application/json': { schema: FieldNotesEntrySchema },
       },
       description: 'OK',
     },
@@ -231,14 +233,14 @@ const readEntry = createRoute({
 
 /**
  * POST /append — appends a Quick-Capture block (`## HH:MM` + text) to today's
- * diary file, creating the file with its date header if it's the first entry of
- * the day. Backs the dashboard's quick-capture box. Returns the date/time used
- * and the new file size.
+ * field-notes file, creating the file with its date header if it's the first
+ * entry of the day. Backs the dashboard's quick-capture box. Returns the
+ * date/time used and the new file size.
  */
 const appendEntry = createRoute({
   method: 'post',
   path: '/append',
-  tags: ['Diary'],
+  tags: ['Field Notes'],
   summary: "Append a Quick-Capture block to today's file",
   request: {
     body: {
@@ -269,15 +271,15 @@ const appendEntry = createRoute({
 })
 
 /**
- * POST /open-in-editor — launches the given date's diary file in the operator's
- * editor (tries OS opener, then $EDITOR, then vim) on the machine running the
- * server. A local-only convenience for editing notes outside the dashboard.
- * 404 if no file exists, 500 if no launcher could be started.
+ * POST /open-in-editor — launches the given date's field-notes file in the
+ * operator's editor (tries OS opener, then $EDITOR, then vim) on the machine
+ * running the server. A local-only convenience for editing notes outside the
+ * dashboard. 404 if no file exists, 500 if no launcher could be started.
  */
 const openInEditor = createRoute({
   method: 'post',
   path: '/open-in-editor',
-  tags: ['Diary'],
+  tags: ['Field Notes'],
   summary: 'Open the file for a given date in the OS default markdown editor',
   request: {
     body: {
@@ -312,28 +314,28 @@ const openInEditor = createRoute({
 })
 
 /**
- * HTTP route group for diary entries — markdown files stored under
- * `~/.claude/diary/`. Lists / reads / writes operator notes; the dashboard's
- * diary page reads from this group exclusively.
+ * HTTP route group for field-notes entries — markdown files stored under
+ * `~/.claude/field-notes/`. Lists / reads / writes operator notes; the
+ * dashboard's field-notes page reads from this group exclusively.
  */
-export function diaryRouter(db: Database): OpenAPIHono {
+export function fieldNotesRouter(db: Database): OpenAPIHono {
   const app = new OpenAPIHono()
 
   app.openapi(listEntries, async (context) => {
-    await ensureDir(diaryDir()).catch(() => {
+    await ensureDir(fieldNotesDir()).catch(() => {
       // If we can't create the dir we likely can't read it either —
       // the scan below will catch that and we'll return an empty list.
     })
-    const entries: z.infer<typeof DiaryEntrySummarySchema>[] = []
+    const entries: z.infer<typeof FieldNotesEntrySummarySchema>[] = []
     // `globFiles(dir, '*.md')` is the facade replacement for
     // `readdirSync(dir)` filtered to `.md` extensions. Returns names
     // relative to `dir`.
     try {
-      for await (const name of globFiles(diaryDir(), '*.md')) {
+      for await (const name of globFiles(fieldNotesDir(), '*.md')) {
         const dateMatch = name.match(/^(\d{4}-\d{2}-\d{2})\.md$/)
         if (!dateMatch?.[1]) continue
         const date = dateMatch[1]
-        const fullPath = join(diaryDir(), name)
+        const fullPath = join(fieldNotesDir(), name)
         try {
           const [content, fileStat] = await Promise.all([
             readFile(fullPath),
@@ -352,7 +354,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
         }
       }
     } catch {
-      // Diary dir doesn't exist or is unreadable — return empty.
+      // Field-notes dir doesn't exist or is unreadable — return empty.
     }
     entries.sort((first, second) => (first.date < second.date ? 1 : -1))
     return context.json({ entries }, 200)
@@ -374,7 +376,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
       // contract change from the previous `statSync`+`readFileSync`
       // path which re-threw non-ENOENT errors as 500s. Permission
       // failures on an existing file now look the same as "no file"
-      // to the client. Acceptable for a single-user personal diary
+      // to the client. Acceptable for single-user personal field notes
       // (the operator owns the disk); document the flattening here
       // so a future reader doesn't restore the 500-throw thinking
       // it's a regression.
@@ -409,7 +411,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
     const trimmed = text.trim()
     if (!trimmed) return context.json({ error: 'empty text' }, 400)
 
-    await ensureDir(diaryDir())
+    await ensureDir(fieldNotesDir())
     const date = todayDateLocal()
     const time = nowHHMM()
     const path = safeFilePath(date) as string
@@ -417,7 +419,7 @@ export function diaryRouter(db: Database): OpenAPIHono {
     // existsSync→append has a tiny TOCTOU window: if the file is deleted
     // between the check and the append, we'll re-create it WITHOUT the
     // `# YYYY-MM-DD` header. Self-healing — the next entry that day fixes
-    // the header. Acceptable for personal-diary semantics.
+    // the header. Acceptable for personal field-notes semantics.
     const isNewFile = !(await exists(path))
     let prefix = ''
     if (isNewFile) {
@@ -455,11 +457,11 @@ export function diaryRouter(db: Database): OpenAPIHono {
     // is appended at spawn time. spawn() is invoked WITHOUT shell:true, so
     // arg-array entries cannot inject — even if path or pre-args contain
     // metacharacters, they're delivered as opaque argv elements.
-    const launchers: { cmd: string; preArgs: string[] }[] = []
+    const launchers: { command: string; preArgs: string[] }[] = []
     if (process.platform === 'darwin') {
-      launchers.push({ cmd: 'open', preArgs: [] })
+      launchers.push({ command: 'open', preArgs: [] })
     } else if (process.platform === 'linux') {
-      launchers.push({ cmd: 'xdg-open', preArgs: [] })
+      launchers.push({ command: 'xdg-open', preArgs: [] })
     }
     const editorEnv = config.editor
     if (editorEnv) {
@@ -468,9 +470,9 @@ export function diaryRouter(db: Database): OpenAPIHono {
     }
     // Issue #17 mentioned `${EDITOR:-vim}` — if neither xdg-open/open nor
     // $EDITOR works, fall through to plain vim before giving up.
-    launchers.push({ cmd: 'vim', preArgs: [] })
+    launchers.push({ command: 'vim', preArgs: [] })
 
-    for (const { cmd: command, preArgs } of launchers) {
+    for (const { command, preArgs } of launchers) {
       const ok = trySpawnDetached(command, [...preArgs, path])
       if (ok) return context.json({ ok: true, launcher: command }, 200)
     }
@@ -499,7 +501,7 @@ export const _internals: {
   readTailBytes: typeof readTailBytes
   parseEditor: typeof parseEditor
   trySpawnDetached: typeof trySpawnDetached
-  diaryDir: typeof diaryDir
+  fieldNotesDir: typeof fieldNotesDir
 } = {
   safeFilePath,
   countEntries,
@@ -507,5 +509,5 @@ export const _internals: {
   readTailBytes,
   parseEditor,
   trySpawnDetached,
-  diaryDir,
+  fieldNotesDir,
 }

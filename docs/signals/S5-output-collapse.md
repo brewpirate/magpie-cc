@@ -47,7 +47,7 @@ No rolling window — this is contiguous-run detection. The run breaks at the fi
 
 ## References
 
-- Issue [#18](https://github.com/brewpirate/helios/issues/18) catalog row S5
+- Issue [#18](https://github.com/brewpirate/magpie/issues/18) catalog row S5
 - Plan: `docs/plans/struggle-detection-v1.md`
 - Engine: `packages/core/src/struggle.ts` → `detectOutputCollapse`
 - Tests: `packages/dashboard/tests/struggle.test.ts` → `describe('… S5 output-collapse')`

@@ -91,7 +91,7 @@ function TaskDetailDrawer({
   const tools = data?.tools as
     | Array<{
         tool_name: string
-        ts: string
+        timestamp: string
         duration_ms: number | null
         error: string | null
       }>
@@ -168,11 +168,11 @@ function TaskDetailDrawer({
               <div className="max-h-48 space-y-1 overflow-y-auto">
                 {tools?.map((tool) => (
                   <div
-                    key={`${tool.tool_name}-${tool.ts}`}
+                    key={`${tool.tool_name}-${tool.timestamp}`}
                     className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
                   >
                     <span className="shrink-0 font-mono text-muted-foreground">
-                      {new Date(tool.ts).toLocaleTimeString()}
+                      {new Date(tool.timestamp).toLocaleTimeString()}
                     </span>
                     <span
                       className={`font-mono ${tool.error ? 'text-status-red' : 'text-primary'}`}

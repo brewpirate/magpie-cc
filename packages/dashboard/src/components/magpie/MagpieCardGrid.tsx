@@ -77,32 +77,6 @@ const MAGPIE_DEFAULT_MIN_COLSPAN = 1
 const IMPLICIT_DEFAULT_COLSPAN: MagpieCardColSpan = 3
 
 /**
- * The grid's row-span ceiling — the `+` height-resize control stops here. A
- * card never declares more than four 240px row-tracks of height (the
- * `RowSpanSchema` / {@link MagpieCardSpan} literal union is `1–4`), so this is
- * the height analogue of {@link MAGPIE_GRID_COLUMN_COUNT}. Named per the
- * no-magic-numbers rule; if the row ceiling ever changes, this and the
- * `ROW_SPAN_CLASS` / height tables in {@link MagpieCard} move together.
- */
-const MAGPIE_GRID_MAX_ROWSPAN = 4
-
-/**
- * Absolute floor for a card's `rowSpan` when its manifest entry declares no
- * `minRowSpan`. One row is the shortest a card can be; per-card floors override
- * this upward via the manifest's `minRowSpan`. Height analogue of
- * {@link MAGPIE_DEFAULT_MIN_COLSPAN}.
- */
-const MAGPIE_DEFAULT_MIN_ROWSPAN = 1
-
-/**
- * The row span a card renders at when neither its manifest entry nor its props
- * declare one — mirrors {@link MagpieCard}'s `defaultRowSpan` fallback of a
- * single row. Used only by the height-resize handler's defensive fallback;
- * every registry card seeds an explicit `rowSpan`, so this rarely fires.
- */
-const IMPLICIT_DEFAULT_ROWSPAN: MagpieCardSpan = 1
-
-/**
  * Clamps an arbitrary integer into the valid {@link MagpieCardColSpan}
  * range `[1, 12]`. The cast is sound because the result is bounded to
  * that range; the lookup tables in {@link MagpieCard} have an entry for
@@ -114,6 +88,32 @@ function clampColSpan(value: number): MagpieCardColSpan {
     Math.max(MAGPIE_DEFAULT_MIN_COLSPAN, value),
   ) as MagpieCardColSpan
 }
+
+/**
+ * The grid's maximum row span — the ceiling the height-resize `+` control stops
+ * at. Rows are a fixed 240px baseline (see {@link MagpieCard}'s height tables),
+ * and a card never declares more than four row-tracks of height, so this caps
+ * at 4. Named per the no-magic-numbers rule; mirrors {@link MagpieCard}'s
+ * `MAGPIE_GRID_MAX_ROWSPAN` and the row lookup tables, which move together if
+ * the row axis ever grows.
+ */
+const MAGPIE_GRID_MAX_ROWSPAN = 4
+
+/**
+ * Absolute floor for a card's `rowSpan` when its manifest entry declares no
+ * `minRowSpan`. One row is the smallest a card can be; per-card floors (a chart
+ * that needs two rows to read) override this upward via the manifest's
+ * `minRowSpan`. Mirrors {@link MAGPIE_DEFAULT_MIN_COLSPAN} on the column axis.
+ */
+const MAGPIE_DEFAULT_MIN_ROWSPAN = 1
+
+/**
+ * The row span a card renders at when neither its manifest entry nor its props
+ * declare one — mirrors {@link MagpieCard}'s `defaultRowSpan` fallback (one
+ * row). Used only by the height-resize handler's defensive fallback; most card
+ * configs declare an explicit `rowSpan`, so this rarely fires.
+ */
+const IMPLICIT_DEFAULT_ROWSPAN: MagpieCardSpan = 1
 
 /**
  * Computes each card's **stretched** column span so every row fills the
@@ -277,11 +277,10 @@ export interface MagpieCardManifestEntry {
    *  below this many columns. Forwarded to the card so it can disable
    *  the `-` control at the floor. Defaults to 1 when absent. */
   minColSpan?: MagpieCardColSpan
-  /** Height resize floor — the in-edit-mode height `−` button can't shrink the
-   *  card below this many rows. Forwarded to the card so it can disable the
-   *  control at the floor. Defaults to 1 when absent. The height analogue of
-   *  {@link MagpieCardManifestEntry.minColSpan}; unlike width there is no
-   *  `pinned`-equivalent because row-stretch operates on `colSpan` only. */
+  /** Height-resize floor — the in-edit-mode height `-` control can't shrink
+   *  the card below this many rows. Forwarded to the card so it can disable
+   *  the control at the floor. Defaults to 1 when absent. Mirrors
+   *  {@link MagpieCardManifestEntry.minColSpan} on the row axis. */
   minRowSpan?: MagpieCardSpan
   /** Set by the resize action. A pinned card holds its exact `colSpan`
    *  during proportional row-stretch; unpinned cards share the row
@@ -745,12 +744,11 @@ export function MagpieCardGrid({
     if (manifestEntry.collapsed !== undefined) {
       overrides.collapsed = manifestEntry.collapsed
     }
-    // Forward the resize floor so the card can disable its `-` control at
-    // the bound. Defaults to 1 in the card if absent.
+    // Forward the resize floors so the card can disable its `-` controls at
+    // the bounds. Both default to 1 in the card if absent.
     if (manifestEntry.minColSpan !== undefined) {
       overrides.minColSpan = manifestEntry.minColSpan
     }
-    // Forward the height resize floor — height analogue of minColSpan.
     if (manifestEntry.minRowSpan !== undefined) {
       overrides.minRowSpan = manifestEntry.minRowSpan
     }
@@ -786,11 +784,11 @@ export function MagpieCardGrid({
         const floor = manifestEntry.minColSpan ?? MAGPIE_DEFAULT_MIN_COLSPAN
         overrides.canShrink = storedColSpan > floor
         overrides.canGrow = storedColSpan < MAGPIE_GRID_COLUMN_COUNT
-        // Height resize mirrors width: the card emits a +1/-1 row intent; the
-        // grid clamps to [minRowSpan, 4] and writes `rowSpan`. No `pinned`
-        // equivalent — proportional stretch acts on colSpan only, so rowSpan is
-        // set directly. The enabled flags read the STORED rowSpan (the same
-        // value handleResizeRow clamps against), defaulting to a single row.
+        // Height resize — symmetric with width but on the row axis. The card
+        // emits a +1/-1 row intent; the grid clamps to [minRowSpan, 4]. Row
+        // span does NOT participate in proportional stretch (which is a
+        // column-axis concern), so the stored rowSpan IS the display rowSpan —
+        // no stretch/display split to guard against here, unlike the columns.
         overrides.onResizeRow = (delta: number): void =>
           handleResizeRow(manifestEntry.id, delta)
         const storedRowSpan = manifestEntry.rowSpan ?? IMPLICIT_DEFAULT_ROWSPAN
@@ -850,12 +848,13 @@ export function MagpieCardGrid({
 
   /**
    * Applies a height-resize intent to one card: clamps `currentRowSpan + delta`
-   * to `[minRowSpan, MAGPIE_GRID_MAX_ROWSPAN]` and writes `rowSpan` back to the
-   * manifest entry. The vertical counterpart to {@link handleResize}, but
-   * simpler: there is no `pinned` flag because proportional row-stretch
-   * operates on `colSpan` only (and is off for registry/user pages anyway), so
-   * `rowSpan` is set directly. A no-op when the clamp leaves the span unchanged
-   * (already at a bound) so we don't churn state on a button at its limit.
+   * to `[minRowSpan, MAGPIE_GRID_MAX_ROWSPAN]` and emits the new manifest. A
+   * no-op when the clamp leaves the span unchanged (already at a bound) so we
+   * don't churn state for a resize the user couldn't actually make.
+   *
+   * The row axis has no `pinned` equivalent: proportional stretch redistributes
+   * the *column* axis only, so a card's `rowSpan` is always exactly what the
+   * manifest stores — there is no stretched-vs-stored split to reconcile.
    *
    * @param cardId - The card whose row span changes.
    * @param delta - Row step, normally +1 (taller) or -1 (shorter).
@@ -869,8 +868,9 @@ export function MagpieCardGrid({
     const currentRowSpan = targetEntry.rowSpan ?? IMPLICIT_DEFAULT_ROWSPAN
     const floor = targetEntry.minRowSpan ?? MAGPIE_DEFAULT_MIN_ROWSPAN
     const requested = currentRowSpan + delta
-    // Clamp into [floor, 4]. The cast is safe because both bounds are valid
-    // MagpieCardSpan values and the result lies between them.
+    // Clamp into [floor, 4]. Math.min/max keeps it an integer in range; the
+    // cast is safe because both bounds are valid MagpieCardSpan values and the
+    // result lies between them.
     const clamped = Math.max(
       floor,
       Math.min(MAGPIE_GRID_MAX_ROWSPAN, requested),

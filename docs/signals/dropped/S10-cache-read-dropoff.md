@@ -64,6 +64,6 @@ Could also tighten to "shrinks by ≥ X tokens per turn" instead of "any shrink"
 
 ## References
 
-- Issue [#18](https://github.com/brewpirate/helios/issues/18) catalog row S10
+- Issue [#18](https://github.com/brewpirate/magpie/issues/18) catalog row S10
 - Engine: `packages/core/src/struggle.ts` → `detectCacheReadDropoff`
 - Tests: `packages/dashboard/tests/struggle.test.ts` → `describe('… S10 cache-read-dropoff')`

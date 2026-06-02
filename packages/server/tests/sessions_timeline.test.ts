@@ -26,11 +26,11 @@ function seedSession(db: Database, opts: { started_at?: string | null; ended_at?
   `).run(SID, opts.started_at === undefined ? NOW : opts.started_at, opts.ended_at ?? null, NOW);
 }
 
-function insertTool(db: Database, args: { tool_use_id: string; tool_name: string; ts: string; duration_ms?: number | null; error?: string | null }): void {
+function insertTool(db: Database, args: { tool_use_id: string; tool_name: string; timestamp: string; duration_ms?: number | null; error?: string | null }): void {
   db.prepare(`
-    INSERT INTO tool_calls (session_id, tool_use_id, tool_name, ts, duration_ms, error)
+    INSERT INTO tool_calls (session_id, tool_use_id, tool_name, timestamp, duration_ms, error)
     VALUES (?, ?, ?, ?, ?, ?)
-  `).run(SID, args.tool_use_id, args.tool_name, args.ts, args.duration_ms ?? null, args.error ?? null);
+  `).run(SID, args.tool_use_id, args.tool_name, args.timestamp, args.duration_ms ?? null, args.error ?? null);
 }
 
 function insertSubagent(db: Database, args: { agent_id: string; parent_tool_use_id: string | null; agent_type?: string | null; description?: string | null; total_tokens?: number }): void {
@@ -87,16 +87,16 @@ describe("GET /:id/timeline", () => {
     expect(res.status).toBe(500);
   });
 
-  test("500 when a tool_calls row has malformed ts (z.iso.datetime contract)", async () => {
-    // `ts` is `z.iso.datetime()` in the row schema (migrated from `z.string()`),
+  test("500 when a tool_calls row has malformed timestamp (z.iso.datetime contract)", async () => {
+    // `timestamp` is `z.iso.datetime()` in the row schema (migrated from `z.string()`),
     // so a non-ISO value fails the array parse and the timeline route surfaces
     // it as 500 — matching the existing strict-contract behavior for bad
     // duration_ms below. Production ingest writes timestamps via
     // `new Date().toISOString()`, so this case should not occur in practice.
     const db = newMemoryDb();
     seedSession(db);
-    insertTool(db, { tool_use_id: "tu_good", tool_name: "Bash", ts: "2026-04-30T10:00:01Z", duration_ms: 100 });
-    insertTool(db, { tool_use_id: "tu_bad", tool_name: "Bash", ts: "not-a-date", duration_ms: 100 });
+    insertTool(db, { tool_use_id: "tu_good", tool_name: "Bash", timestamp: "2026-04-30T10:00:01Z", duration_ms: 100 });
+    insertTool(db, { tool_use_id: "tu_bad", tool_name: "Bash", timestamp: "not-a-date", duration_ms: 100 });
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     expect(res.status).toBe(500);
@@ -107,10 +107,10 @@ describe("GET /:id/timeline", () => {
   test("lane dispatch: Agent/Task → agent_lanes, Skill → skill_markers, others → main_lane", async () => {
     const db = newMemoryDb();
     seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
-    insertTool(db, { tool_use_id: "tu_bash", tool_name: "Bash", ts: "2026-04-30T10:00:05Z", duration_ms: 200 });
-    insertTool(db, { tool_use_id: "tu_agent", tool_name: "Agent", ts: "2026-04-30T10:00:10Z", duration_ms: 5000 });
-    insertTool(db, { tool_use_id: "tu_task", tool_name: "Task", ts: "2026-04-30T10:00:15Z", duration_ms: 3000 });
-    insertTool(db, { tool_use_id: "tu_skill", tool_name: "Skill", ts: "2026-04-30T10:00:20Z" });
+    insertTool(db, { tool_use_id: "tu_bash", tool_name: "Bash", timestamp: "2026-04-30T10:00:05Z", duration_ms: 200 });
+    insertTool(db, { tool_use_id: "tu_agent", tool_name: "Agent", timestamp: "2026-04-30T10:00:10Z", duration_ms: 5000 });
+    insertTool(db, { tool_use_id: "tu_task", tool_name: "Task", timestamp: "2026-04-30T10:00:15Z", duration_ms: 3000 });
+    insertTool(db, { tool_use_id: "tu_skill", tool_name: "Skill", timestamp: "2026-04-30T10:00:20Z" });
 
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
@@ -130,8 +130,8 @@ describe("GET /:id/timeline", () => {
   test("error rows duplicate into error_markers AND remain in their primary lane", async () => {
     const db = newMemoryDb();
     seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
-    insertTool(db, { tool_use_id: "tu_main_err", tool_name: "Bash", ts: "2026-04-30T10:00:05Z", error: "boom" });
-    insertTool(db, { tool_use_id: "tu_agent_err", tool_name: "Agent", ts: "2026-04-30T10:00:10Z", duration_ms: 1000, error: "agent boom" });
+    insertTool(db, { tool_use_id: "tu_main_err", tool_name: "Bash", timestamp: "2026-04-30T10:00:05Z", error: "boom" });
+    insertTool(db, { tool_use_id: "tu_agent_err", tool_name: "Agent", timestamp: "2026-04-30T10:00:10Z", duration_ms: 1000, error: "agent boom" });
 
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
@@ -149,7 +149,7 @@ describe("GET /:id/timeline", () => {
   test("subagent join: matched parent_tool_use_id populates label/agent_type/agent_id/token_cost", async () => {
     const db = newMemoryDb();
     seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
-    insertTool(db, { tool_use_id: "tu_agent_match", tool_name: "Agent", ts: "2026-04-30T10:00:10Z", duration_ms: 5000 });
+    insertTool(db, { tool_use_id: "tu_agent_match", tool_name: "Agent", timestamp: "2026-04-30T10:00:10Z", duration_ms: 5000 });
     insertSubagent(db, {
       agent_id: "abc1234567890abcd",
       parent_tool_use_id: "tu_agent_match",
@@ -171,7 +171,7 @@ describe("GET /:id/timeline", () => {
   test("subagent join: unmatched Agent tool gets explicit unsynced label, nullable fields null", async () => {
     const db = newMemoryDb();
     seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
-    insertTool(db, { tool_use_id: "tu_orphan", tool_name: "Agent", ts: "2026-04-30T10:00:10Z", duration_ms: 5000 });
+    insertTool(db, { tool_use_id: "tu_orphan", tool_name: "Agent", timestamp: "2026-04-30T10:00:10Z", duration_ms: 5000 });
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
     const body = await res.json() as { agent_lanes: Array<{ label: string; agent_type: string | null; agent_id: string | null; token_cost: number | null }> };
@@ -200,7 +200,7 @@ describe("GET /:id/timeline", () => {
     // duration_ms is INTEGER affinity; non-numeric text fails to convert and
     // gets stored as TEXT, which ToolCallSchema (z.number().nullable()) rejects.
     db.prepare(`
-      INSERT INTO tool_calls (session_id, tool_use_id, tool_name, ts, duration_ms, error)
+      INSERT INTO tool_calls (session_id, tool_use_id, tool_name, timestamp, duration_ms, error)
       VALUES (?, ?, ?, ?, ?, ?)
     `).run(SID, "tu_bad", "Bash", "2026-04-30T10:00:01Z", "not_a_number" as unknown as number, null);
 

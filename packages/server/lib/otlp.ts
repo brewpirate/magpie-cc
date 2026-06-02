@@ -1,4 +1,4 @@
-import { createLogger, errorMessage, splitMcpToolName } from '@helios/core'
+import { createLogger, errorMessage, splitMcpToolName } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 

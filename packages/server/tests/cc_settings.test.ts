@@ -187,19 +187,19 @@ describe("GET /backups", () => {
     ]);
   });
 
-  test("returns filename, ts, and size_bytes for each backup", async () => {
+  test("returns filename, timestamp, and size_bytes for each backup", async () => {
     const backupDir = join(tmpDir, "settings_backups");
     mkdirSync(backupDir, { recursive: true });
     writeFileSync(join(backupDir, "settings.2026-03-15T09-30-45-123Z.json"), '{"x":1}', "utf-8");
 
     const res = await get("/backups");
-    const body = await res.json() as { backups: Array<{ filename: string; ts: string; size_bytes: number }> };
+    const body = await res.json() as { backups: Array<{ filename: string; timestamp: string; size_bytes: number }> };
     expect(body.backups.length).toBe(1);
     const entry = body.backups[0]!;
     expect(entry.filename).toBe("settings.2026-03-15T09-30-45-123Z.json");
     expect(entry.size_bytes).toBeGreaterThan(0);
-    // ts must be parseable as a valid date
-    const d = new Date(entry.ts);
+    // timestamp must be parseable as a valid date
+    const d = new Date(entry.timestamp);
     expect(isNaN(d.getTime())).toBe(false);
     expect(d.getFullYear()).toBe(2026);
   });

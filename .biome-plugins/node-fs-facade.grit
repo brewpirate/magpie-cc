@@ -1,6 +1,6 @@
 // Node-fs facade gate — flags direct imports of `node:fs` and
 // `node:fs/promises` from anywhere except the facade itself, build
-// scripts, and tests. Production code goes through `@helios/core/fs`,
+// scripts, and tests. Production code goes through `@magpie/core/fs`,
 // which is the single seam between this codebase and the underlying
 // filesystem runtime.
 //
@@ -31,5 +31,5 @@ or {
   `import $_ from 'node:fs'`,
   `import $_ from 'node:fs/promises'`
 } as $node where {
-  register_diagnostic(span=$node, message="Direct `node:fs` import — use `@helios/core/fs` facade instead. The facade is the single seam between this codebase and the filesystem runtime, so future swaps (Bun-native, etc.) touch one file rather than N callers. See bun-native-apis.md.", severity="error")
+  register_diagnostic(span=$node, message="Direct `node:fs` import — use `@magpie/core/fs` facade instead. The facade is the single seam between this codebase and the filesystem runtime, so future swaps (Bun-native, etc.) touch one file rather than N callers. See bun-native-apis.md.", severity="error")
 }

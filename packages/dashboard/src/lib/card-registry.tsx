@@ -78,12 +78,17 @@ export interface CardDefinition {
   defaultRowSpan: MagpieCardSpan
   /** Resize floor — the narrowest column span the card stays legible at. */
   minColSpan: MagpieCardColSpan
-  /** Resize floor — the shortest row span the card stays legible at. The
-   *  height `−` control disables once a card reaches this. Defaults to 1 for
-   *  every current card (no card declares a taller minimum yet); kept explicit
-   *  so a future content-heavy card can raise its own floor without a schema
-   *  change. */
-  minRowSpan: MagpieCardSpan
+  /**
+   * Height-resize floor — the shortest row span the card stays legible at.
+   * Optional and defaults to 1 (most cards read fine at a single row), unlike
+   * the required {@link CardDefinition.minColSpan} which has a real per-card
+   * value for nearly every card. Set it only on a card whose body needs more
+   * than one row to be readable (a time-axis chart, a multi-row table); the
+   * grid disables the height `-` control once a card reaches this floor. A
+   * visual audit decides which cards earn a value above 1 — left unset here so
+   * we don't bake speculative floors before that audit.
+   */
+  minRowSpan?: MagpieCardSpan
   /** The card component, conforming to the uniform {@link CardComponent} signature. */
   component: CardComponent
 }

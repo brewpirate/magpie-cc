@@ -1,5 +1,5 @@
-import { createLogger, nowIso } from '@helios/core'
-import { exists, readFile } from '@helios/core/fs'
+import { createLogger, nowIso } from '@magpie/core'
+import { exists, readFile } from '@magpie/core/fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import type { SqliteAdapter } from 'zqlite'

@@ -101,11 +101,11 @@ export function getMcpServers(
         COUNT(*) AS total_calls,
         SUM(CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END) AS error_count,
         AVG(duration_ms) AS avg_ms,
-        MAX(ts) AS last_seen
+        MAX(timestamp) AS last_seen
       FROM tool_calls
       WHERE tool_name LIKE 'mcp__%'
-        AND ($from_iso IS NULL OR ts >= $from_iso)
-        AND ($to_iso IS NULL OR ts <= $to_iso)
+        AND ($from_iso IS NULL OR timestamp >= $from_iso)
+        AND ($to_iso IS NULL OR timestamp <= $to_iso)
       GROUP BY server
       HAVING server IS NOT NULL AND server != ''
     `,
@@ -239,8 +239,8 @@ export function getMcpToolStats(opts: GetMcpToolStatsOpts): McpToolStats[] {
         SUM(CASE WHEN error IS NOT NULL THEN 1 ELSE 0 END) AS errors
       FROM tool_calls
       WHERE tool_name LIKE $prefix_like
-        AND ($from_iso IS NULL OR ts >= $from_iso)
-        AND ($to_iso IS NULL OR ts <= $to_iso)
+        AND ($from_iso IS NULL OR timestamp >= $from_iso)
+        AND ($to_iso IS NULL OR timestamp <= $to_iso)
       GROUP BY tool
     `,
   })

@@ -1,5 +1,5 @@
 <!--
-Draft body for a tracking issue to be filed at brewpirate/helios.
+Draft body for a tracking issue to be filed at brewpirate/magpie.
 Template: .github/ISSUE_TEMPLATE/tracking.md
 Status: pre-filing draft; awaiting sign-off.
 -->

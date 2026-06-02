@@ -1,5 +1,5 @@
-import { createLogger } from '@helios/core'
-import { spawnSubprocess, type Subprocess } from '@helios/core/fs'
+import { createLogger } from '@magpie/core'
+import { spawnSubprocess, type Subprocess } from '@magpie/core/fs'
 import type { ServerWebSocket } from 'bun'
 import { config } from '../config'
 

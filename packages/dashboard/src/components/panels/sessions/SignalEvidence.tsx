@@ -1,4 +1,4 @@
-import { errorMessage, type StruggleSignalKind } from '@helios/core'
+import { errorMessage, type StruggleSignalKind } from '@magpie/core'
 import { ChevronDown, ChevronRight, ExternalLink } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'
@@ -137,21 +137,21 @@ export function SignalEvidence({
  */
 const SIGNAL_KIND_DOC_LINK: Record<StruggleSignalKind, string> = {
   'duplicate-tool':
-    'https://github.com/brewpirate/helios/blob/main/docs/signals/S1-duplicate-tool.md',
+    'https://github.com/brewpirate/magpie/blob/main/docs/signals/S1-duplicate-tool.md',
   'output-collapse':
-    'https://github.com/brewpirate/helios/blob/main/docs/signals/S5-output-collapse.md',
+    'https://github.com/brewpirate/magpie/blob/main/docs/signals/S5-output-collapse.md',
   'stderr-retry':
-    'https://github.com/brewpirate/helios/blob/main/docs/signals/S3-stderr-retry.md',
+    'https://github.com/brewpirate/magpie/blob/main/docs/signals/S3-stderr-retry.md',
   'thinking-spike':
-    'https://github.com/brewpirate/helios/blob/main/docs/signals/S4-thinking-spike.md',
+    'https://github.com/brewpirate/magpie/blob/main/docs/signals/S4-thinking-spike.md',
   'time-gap':
-    'https://github.com/brewpirate/helios/blob/main/docs/signals/S19-time-gap.md',
+    'https://github.com/brewpirate/magpie/blob/main/docs/signals/S19-time-gap.md',
   'plan-mode-no-exit':
-    'https://github.com/brewpirate/helios/blob/main/docs/signals/S6-plan-mode-no-exit.md',
+    'https://github.com/brewpirate/magpie/blob/main/docs/signals/S6-plan-mode-no-exit.md',
   'task-reminder':
-    'https://github.com/brewpirate/helios/blob/main/docs/signals/S7-task-reminder.md',
+    'https://github.com/brewpirate/magpie/blob/main/docs/signals/S7-task-reminder.md',
   'rare-command':
-    'https://github.com/brewpirate/helios/blob/main/docs/signals/S20-rare-command.md',
+    'https://github.com/brewpirate/magpie/blob/main/docs/signals/S20-rare-command.md',
 }
 
 /**

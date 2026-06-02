@@ -1,13 +1,13 @@
-import { OpsTaskRowSchema } from '@helios/core'
+import { OpsTaskRowSchema } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, type QueryHandle, type SqliteAdapter } from 'zqlite'
 
 /**
- * Result shape for `SELECT COUNT(*) AS n` aggregates. Used everywhere a
+ * Result shape for `SELECT COUNT(*) AS count` aggregates. Used everywhere a
  * route or lib needs a single row count — extracted here so the schema
- * is declared once and `n: z.number().int()` doesn't drift between files.
+ * is declared once and `count: z.number().int()` doesn't drift between files.
  */
-export const CountRowSchema = z.object({ n: z.number().int() })
+export const CountRowSchema = z.object({ count: z.number().int() })
 
 /**
  * Result shape for the running-task lookup. Derived from {@link OpsTaskRowSchema}

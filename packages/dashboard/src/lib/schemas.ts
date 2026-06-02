@@ -1,12 +1,12 @@
-import type { RangePreset } from '@helios/core'
+import type { RangePreset } from '@magpie/core'
 
 export {
   type SignalLabelJudgment,
   SignalLabelJudgmentSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 /**
- * Re-exported from `@helios/core` so dashboard components import the range
+ * Re-exported from `@magpie/core` so dashboard components import the range
  * vocabulary from the schema hub alongside the rest of their types. The
  * canonical list is {@link RangePreset} in core.
  */
@@ -39,7 +39,7 @@ export type {
   TokenUsageResponse,
   ToolLatency,
   ToolSequencesResponse,
-} from '@helios/core'
+} from '@magpie/core'
 export {
   AgentFanoutResponseSchema,
   AttentionIssueSchema,
@@ -57,16 +57,16 @@ export {
   TokenUsageResponseSchema,
   ToolLatencySchema,
   ToolSequencesResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
   type HealthResponse,
   HealthResponseSchema,
   type SystemHealth,
   SystemHealthSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
-export { type Summary, SummarySchema } from '@helios/core'
+export { type Summary, SummarySchema } from '@magpie/core'
 
 // Operational config (issue #339) — refresh-interval buckets, server task
 // cadences, and the Anthropic rate cap. The dashboard renders the editor and
@@ -89,9 +89,9 @@ export {
   type ServerTaskKey,
   SERVER_TASK_DEFAULTS_MS,
   SERVER_TASK_KEYS,
-} from '@helios/core'
+} from '@magpie/core'
 
-// SessionsResponse, SessionDetailResponse, OutcomeDay live in @helios/core
+// SessionsResponse, SessionDetailResponse, OutcomeDay live in @magpie/core
 // (`core/schemas/session.ts`) — the response envelopes are shared with the
 // server's createRoute responses so the dashboard parses against the exact
 // contract the server documents. Re-exported below.
@@ -104,20 +104,20 @@ export {
   SessionOutcomesResponseSchema,
   type SessionsResponse,
   SessionsResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
-  type DiaryBlock,
-  DiaryBlockSchema,
-  type DiaryEntry,
-  DiaryEntrySchema,
-  type DiaryEntrySummary,
-  DiaryEntrySummarySchema,
-  type DiaryLinkTier,
-  DiaryLinkTierSchema,
-  type DiarySessionLink,
-  DiarySessionLinkSchema,
-} from '@helios/core'
+  type FieldNotesBlock,
+  FieldNotesBlockSchema,
+  type FieldNotesEntry,
+  FieldNotesEntrySchema,
+  type FieldNotesEntrySummary,
+  FieldNotesEntrySummarySchema,
+  type FieldNotesLinkTier,
+  FieldNotesLinkTierSchema,
+  type FieldNotesSessionLink,
+  FieldNotesSessionLinkSchema,
+} from '@magpie/core'
 
 export {
   type SessionEvent,
@@ -126,7 +126,7 @@ export {
   SessionTimelineSchema,
   type TimelineEvent,
   TimelineEventSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
   type ProductivityDailyRow,
@@ -135,9 +135,9 @@ export {
   ProductivityResponseSchema,
   type ProductivityTotals,
   ProductivityTotalsSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
-// HookActivity + EditDecisions response contracts live in @helios/core
+// HookActivity + EditDecisions response contracts live in @magpie/core
 // (`core/schemas/observability.ts`) — server tightened from
 // `z.record(z.string(), z.unknown())` to the strict row schemas; dashboard
 // re-exports below.
@@ -150,7 +150,7 @@ export {
   HookActivityResponseSchema,
   type HookActivityRow,
   HookActivityRowSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
   type ApiErrorRow,
@@ -159,7 +159,7 @@ export {
   OtelEventSchema,
   type PressureData,
   PressureDataSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
   type ClaudeSettingsBackup,
@@ -172,7 +172,7 @@ export {
   ClaudeSettingsMcpServerSchema,
   type ClaudeSettingsSshConfig,
   ClaudeSettingsSshConfigSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 /**
  * Schema for the contents of `~/.claude/settings.json` (the Claude Code
@@ -181,7 +181,7 @@ export {
  * `.passthrough()` so the dashboard never drops a setting it doesn't
  * yet know about during a round-trip read/write.
  */
-export { type ClaudeSettings, ClaudeSettingsSchema } from '@helios/core'
+export { type ClaudeSettings, ClaudeSettingsSchema } from '@magpie/core'
 
 export {
   type AccountsResponse,
@@ -192,21 +192,21 @@ export {
   CurrentIdentitySchema,
   type UsageLimits,
   UsageLimitsSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
   type TerminalConfigBody,
   TerminalConfigBodySchema,
   type TerminalConfigResponse,
   TerminalConfigResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
   type TerminalAuthMode,
   TerminalAuthModeSchema,
   type TotpSession,
   TotpSessionSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 /** Single project entry returned by `/api/sessions/projects/list`. */
 export {
@@ -214,12 +214,12 @@ export {
   TerminalProjectListItemSchema,
   type TerminalProjectsList,
   TerminalProjectsListSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
   type ImportAccountBody,
   ImportAccountBodySchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 // Server-persisted user dashboard pages (#338 Slice 3+4). The dynamic
 // /pages/$pageId route, the pages index, and the sidebar nav consume these.
@@ -234,7 +234,7 @@ export {
   PageDefaultsSchema,
   type PageManifestEntry,
   PageManifestEntrySchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 // Layout templates (#338 Slice 5). The save-as-template + new-page-from-template
 // flows consume these.
@@ -245,10 +245,10 @@ export {
   PageTemplateResponseSchema,
   type PageTemplatesListResponse,
   PageTemplatesListResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 // WindowQuerySchema + TokensQuerySchema canonical home is
-// `@helios/core/schemas/tokens` per `feedback_schemas_live_in_core` — both
+// `@magpie/core/schemas/tokens` per `feedback_schemas_live_in_core` — both
 // re-exported here so existing dashboard imports stay unbroken while the
 // schema lives in exactly one place.
 export {
@@ -256,7 +256,7 @@ export {
   TokensQuerySchema,
   type WindowQuery,
   WindowQuerySchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export type {
   TokensByModelResponse,
@@ -273,7 +273,7 @@ export type {
   TokensSummaryResponse,
   TokensTimelinePoint,
   TokensTimelineResponse,
-} from '@helios/core'
+} from '@magpie/core'
 export {
   TokensByModelResponseSchema,
   TokensByModelRowSchema,
@@ -289,10 +289,10 @@ export {
   TokensSummaryResponseSchema,
   TokensTimelinePointSchema,
   TokensTimelineResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 // ---- Projects ----
-// All project response/row schemas live in `@helios/core/schemas/projects.ts`
+// All project response/row schemas live in `@magpie/core/schemas/projects.ts`
 // alongside the server-internal query-row schemas, so both sides reference
 // the same API contract. Re-exported here for dashboard import ergonomics.
 
@@ -319,7 +319,7 @@ export type {
   ProjectToolErrorsResponse,
   ProjectToolRow,
   ProjectToolsResponse,
-} from '@helios/core'
+} from '@magpie/core'
 export {
   ProjectCacheDaySchema,
   ProjectCacheResponseSchema,
@@ -343,12 +343,12 @@ export {
   ProjectToolErrorsResponseSchema,
   ProjectToolRowSchema,
   ProjectToolsResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
   type LoggingConfig,
   LoggingConfigSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
   StruggleEvidenceSchema,
@@ -362,10 +362,10 @@ export {
   TriageResponseSchema,
   type TriageSession,
   TriageSessionSchema,
-} from '@helios/core'
+} from '@magpie/core'
 
 export {
   type ClaudeStatus,
   ClaudeStatusComponentSchema,
   ClaudeStatusSchema,
-} from '@helios/core'
+} from '@magpie/core'

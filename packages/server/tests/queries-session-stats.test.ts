@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { SessionSchema } from '@helios/core'
+import { SessionSchema } from '@magpie/core'
 import { z } from 'zod'
 import { execWrite } from 'zqlite'
 import { newMemoryDb } from '../db'

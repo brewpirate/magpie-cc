@@ -5,8 +5,8 @@ import {
   type UsageHistoryPoint,
   type UsageLimits,
   type UsageStatus,
-} from '@helios/core'
-import { exists, readFile } from '@helios/core/fs'
+} from '@magpie/core'
+import { exists, readFile } from '@magpie/core/fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {
@@ -613,7 +613,7 @@ export function loadUsageHistory(opts: {
       // session window % which we read out as a column.
     }
     return {
-      ts: row.captured_at,
+      timestamp: row.captured_at,
       session_used_pct: row.session_used_pct,
       weekly,
     }

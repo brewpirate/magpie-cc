@@ -994,26 +994,26 @@ export const useSessionTimelineLive = (
   })
 }
 
-// ── Diary hooks ─────────────────────────────────────────────────────────
+// ── Field Notes hooks ───────────────────────────────────────────────────
 
-export const useDiaryEntries = hookFor({
-  queryKey: 'diary-entries',
-  queryFn: api.diaryEntries,
+export const useFieldNotesEntries = hookFor({
+  queryKey: 'field-notes-entries',
+  queryFn: api.fieldNotesEntries,
   staleTime: 30_000,
 })
 
 /**
- * Diary-entry fetch gated by a non-null date param — the diary route
- * auto-selects the most recent entry on mount, so `effectiveDate` is
+ * Field-notes-entry fetch gated by a non-null date param — the field-notes
+ * route auto-selects the most recent entry on mount, so `effectiveDate` is
  * `null` until that selection resolves. `enabled` keeps the query
  * idle in that gap rather than firing with an empty id.
  */
-export const useDiaryEntry = (
+export const useFieldNotesEntry = (
   date: string | null,
-): UseQueryResult<Awaited<ReturnType<typeof api.diaryEntry>>, Error> =>
+): UseQueryResult<Awaited<ReturnType<typeof api.fieldNotesEntry>>, Error> =>
   useQuery({
-    queryKey: ['diary-entry', date],
-    queryFn: () => api.diaryEntry(date as string),
+    queryKey: ['field-notes-entry', date],
+    queryFn: () => api.fieldNotesEntry(date as string),
     staleTime: 30_000,
     enabled: date !== null,
   })

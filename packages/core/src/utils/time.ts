@@ -8,7 +8,7 @@
  *    occurrences of the same builtin call.
  * 2. **Single point of override.** Tests that want a frozen clock or a
  *    deterministic timestamp can mock this module instead of patching
- *    every call site (see `mock.module('@helios/core/...', ...)` precedent
+ *    every call site (see `mock.module('@magpie/core/...', ...)` precedent
  *    in `imports-and-modules.md`).
  * 3. **Future-proofing.** If we ever switch to a wider timestamp format
  *    (microsecond precision, monotonic clocks, etc.) the swap is one

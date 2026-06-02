@@ -5,7 +5,7 @@ import {
   nowIso,
   OkSchema,
   randomUUIDv7,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
@@ -224,7 +224,7 @@ export function inboxRouter(
     db,
     params: z.object({}),
     result: CountRowSchema,
-    sql: 'SELECT COUNT(*) AS n FROM ops_inbox WHERE read=0',
+    sql: 'SELECT COUNT(*) AS count FROM ops_inbox WHERE read=0',
   })
 
   const inboxExists = defineQuery({
@@ -257,7 +257,7 @@ export function inboxRouter(
         500,
       )
     }
-    const unread_count = countUnread.one({})?.n ?? 0
+    const unread_count = countUnread.one({})?.count ?? 0
     return context.json({ messages, unread_count }, 200)
   })
 

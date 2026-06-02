@@ -20,7 +20,7 @@ Saved 2026-05-18 ~10:05 before a Claude restart to refresh MCP server processes.
 
 2. **File the tracking issue.** Use `mcp__github-brewpirate__issue_write` with:
    - `method`: `"create"`
-   - `owner`: `"brewpirate"`, `repo`: `"helios"`
+   - `owner`: `"brewpirate"`, `repo`: `"magpie"`
    - `title`: `SessionStatsBar: stuck on "starting…" then jumps to "ended" while live`
    - `labels`: `["tracking"]` (label may not exist yet; if 422, retry without the label or create it first via a one-off API call)
    - `body`: contents of `docs/plans/session-stats-bar-tracking.md` (strip the leading HTML comment if desired)

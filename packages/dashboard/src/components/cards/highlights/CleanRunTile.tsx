@@ -48,7 +48,7 @@ export interface CleanRunTileProps extends MagpieCardGridForwardedProps {
 /**
  * Envelope returned by `useTokensSessions`. Locally declared because
  * the API surface returns an `items` array of {@link TokensSessionRow}
- * without a shared response wrapper in `@helios/core`.
+ * without a shared response wrapper in `@magpie/core`.
  */
 interface CleanRunResponse {
   items: TokensSessionRow[]

@@ -1,4 +1,4 @@
-import { nowIso } from '@helios/core'
+import { nowIso } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 

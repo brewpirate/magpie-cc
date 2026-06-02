@@ -1,4 +1,4 @@
-import type { AccountTimelineEntry } from '@helios/core'
+import type { AccountTimelineEntry } from '@magpie/core'
 import type React from 'react'
 import { useMemo } from 'react'
 import { mergeClassNames } from '@/components/ui/utils'

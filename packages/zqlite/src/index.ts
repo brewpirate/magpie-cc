@@ -28,7 +28,12 @@ export {
   zJsonSchema,
 } from './json'
 export type { Migration, MigrationStep } from './migrate'
-export { migrate, migrateAddColumn, migrateDropColumn } from './migrate'
+export {
+  migrate,
+  migrateAddColumn,
+  migrateDropColumn,
+  migrateRenameColumn,
+} from './migrate'
 export type { DefineQueryOptions, QueryHandle } from './query'
 export { defineQuery } from './query'
 export type {

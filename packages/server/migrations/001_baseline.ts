@@ -27,7 +27,7 @@ import {
   SUBAGENT_SESSIONS_INDEX_DDL,
   TOOL_CALLS_INDEX_DDL,
   TOTP_SESSIONS_INDEX_DDL,
-} from '@helios/core'
+} from '@magpie/core'
 import type { Migration } from 'zqlite'
 
 /**

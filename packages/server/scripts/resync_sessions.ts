@@ -45,13 +45,13 @@ const countEndedSessions = defineQuery({
   db,
   params: z.object({}),
   result: CountRowSchema,
-  sql: 'SELECT COUNT(*) AS n FROM sessions WHERE ended_at IS NOT NULL',
+  sql: 'SELECT COUNT(*) AS count FROM sessions WHERE ended_at IS NOT NULL',
 })
 const countLastEventSessions = defineQuery({
   db,
   params: z.object({}),
   result: CountRowSchema,
-  sql: 'SELECT COUNT(*) AS n FROM sessions WHERE last_event_ts IS NOT NULL',
+  sql: 'SELECT COUNT(*) AS count FROM sessions WHERE last_event_ts IS NOT NULL',
 })
 
 execWrite(db, () => {
@@ -74,8 +74,8 @@ console.log(
   ),
 )
 
-const endedCount: number = countEndedSessions.one({})?.n ?? 0
-const lastEventCount: number = countLastEventSessions.one({})?.n ?? 0
+const endedCount: number = countEndedSessions.one({})?.count ?? 0
+const lastEventCount: number = countLastEventSessions.one({})?.count ?? 0
 
 console.log(
   `\nPost-resync: ${endedCount} sessions with ended_at set (real claude -p ends), ${lastEventCount} with last_event_ts set.`,

@@ -13,7 +13,7 @@ import {
   PageManifestEntrySchema,
   PageTemplateRowSchema,
   randomUUIDv7,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 
@@ -85,8 +85,11 @@ const createPageRoute = createRoute({
           // an optional `templateId`. With a templateId the new page's layout
           // is COPIED from that template (snapshot); otherwise it's blank
           // (empty manifest, next position, 7d range).
+          // `name` is `.min(1)` so a present-but-empty `""` is rejected at the
+          // boundary rather than creating a blank-titled page — an absent name
+          // still falls back to the default (mirrors `createTemplateRoute`).
           schema: z.object({
-            name: z.string().optional(),
+            name: z.string().min(1).optional(),
             templateId: z.string().optional(),
           }),
         },
@@ -178,7 +181,9 @@ const updateMetaRoute = createRoute({
       content: {
         'application/json': {
           schema: z.object({
-            name: z.string().optional(),
+            // `.min(1)`: a metadata PATCH can rename a page but not blank its
+            // title — an empty `""` would overwrite the name with nothing.
+            name: z.string().min(1).optional(),
             icon: z.string().nullable().optional(),
             position: z.number().int().optional(),
             page_defaults: PageDefaultsSchema.optional(),

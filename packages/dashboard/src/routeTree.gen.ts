@@ -16,7 +16,7 @@ import { Route as TasksRouteImport } from './routes/tasks'
 import { Route as TagsRouteImport } from './routes/tags'
 import { Route as SkillsRouteImport } from './routes/skills'
 import { Route as ProjectsRouteImport } from './routes/projects'
-import { Route as DiaryRouteImport } from './routes/diary'
+import { Route as FieldNotesRouteImport } from './routes/field-notes'
 import { Route as ConfigRouteImport } from './routes/config'
 import { Route as CcSettingsRouteImport } from './routes/cc-settings'
 import { Route as ActivityRouteImport } from './routes/activity'
@@ -66,9 +66,9 @@ const ProjectsRoute = ProjectsRouteImport.update({
   path: '/projects',
   getParentRoute: () => rootRouteImport,
 } as any)
-const DiaryRoute = DiaryRouteImport.update({
-  id: '/diary',
-  path: '/diary',
+const FieldNotesRoute = FieldNotesRouteImport.update({
+  id: '/field-notes',
+  path: '/field-notes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ConfigRoute = ConfigRouteImport.update({
@@ -142,7 +142,7 @@ export interface FileRoutesByFullPath {
   '/activity': typeof ActivityRoute
   '/cc-settings': typeof CcSettingsRoute
   '/config': typeof ConfigRoute
-  '/diary': typeof DiaryRoute
+  '/field-notes': typeof FieldNotesRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/skills': typeof SkillsRoute
   '/tags': typeof TagsRoute
@@ -165,7 +165,7 @@ export interface FileRoutesByTo {
   '/activity': typeof ActivityRoute
   '/cc-settings': typeof CcSettingsRoute
   '/config': typeof ConfigRoute
-  '/diary': typeof DiaryRoute
+  '/field-notes': typeof FieldNotesRoute
   '/skills': typeof SkillsRoute
   '/tags': typeof TagsRoute
   '/tasks': typeof TasksRoute
@@ -188,7 +188,7 @@ export interface FileRoutesById {
   '/activity': typeof ActivityRoute
   '/cc-settings': typeof CcSettingsRoute
   '/config': typeof ConfigRoute
-  '/diary': typeof DiaryRoute
+  '/field-notes': typeof FieldNotesRoute
   '/projects': typeof ProjectsRouteWithChildren
   '/skills': typeof SkillsRoute
   '/tags': typeof TagsRoute
@@ -213,7 +213,7 @@ export interface FileRouteTypes {
     | '/activity'
     | '/cc-settings'
     | '/config'
-    | '/diary'
+    | '/field-notes'
     | '/projects'
     | '/skills'
     | '/tags'
@@ -236,7 +236,7 @@ export interface FileRouteTypes {
     | '/activity'
     | '/cc-settings'
     | '/config'
-    | '/diary'
+    | '/field-notes'
     | '/skills'
     | '/tags'
     | '/tasks'
@@ -258,7 +258,7 @@ export interface FileRouteTypes {
     | '/activity'
     | '/cc-settings'
     | '/config'
-    | '/diary'
+    | '/field-notes'
     | '/projects'
     | '/skills'
     | '/tags'
@@ -282,7 +282,7 @@ export interface RootRouteChildren {
   ActivityRoute: typeof ActivityRoute
   CcSettingsRoute: typeof CcSettingsRoute
   ConfigRoute: typeof ConfigRoute
-  DiaryRoute: typeof DiaryRoute
+  FieldNotesRoute: typeof FieldNotesRoute
   ProjectsRoute: typeof ProjectsRouteWithChildren
   SkillsRoute: typeof SkillsRoute
   TagsRoute: typeof TagsRoute
@@ -350,11 +350,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ProjectsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/diary': {
-      id: '/diary'
-      path: '/diary'
-      fullPath: '/diary'
-      preLoaderRoute: typeof DiaryRouteImport
+    '/field-notes': {
+      id: '/field-notes'
+      path: '/field-notes'
+      fullPath: '/field-notes'
+      preLoaderRoute: typeof FieldNotesRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/config': {
@@ -470,7 +470,7 @@ const rootRouteChildren: RootRouteChildren = {
   ActivityRoute: ActivityRoute,
   CcSettingsRoute: CcSettingsRoute,
   ConfigRoute: ConfigRoute,
-  DiaryRoute: DiaryRoute,
+  FieldNotesRoute: FieldNotesRoute,
   ProjectsRoute: ProjectsRouteWithChildren,
   SkillsRoute: SkillsRoute,
   TagsRoute: TagsRoute,

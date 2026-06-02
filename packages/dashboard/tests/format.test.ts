@@ -9,12 +9,12 @@ import {
 
 describe('projectFolder', () => {
   test('returns the leaf folder name from an absolute path', () => {
-    expect(projectFolder('/home/user/helios')).toBe('helios')
+    expect(projectFolder('/home/user/magpie')).toBe('magpie')
     expect(projectFolder('/Users/alice/code/my-project')).toBe('my-project')
   })
 
   test('returns the input unchanged when there is no slash', () => {
-    expect(projectFolder('helios')).toBe('helios')
+    expect(projectFolder('magpie')).toBe('magpie')
   })
 
   test('returns the placeholder for null/undefined/empty input', () => {
@@ -28,7 +28,7 @@ describe('projectFolder', () => {
   })
 
   test('returns "" for paths with a trailing slash', () => {
-    expect(projectFolder('/home/user/helios/')).toBe('')
+    expect(projectFolder('/home/user/magpie/')).toBe('')
   })
 
   test('extracts only the final segment when multiple slashes are present', () => {

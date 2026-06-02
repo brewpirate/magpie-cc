@@ -1,4 +1,4 @@
-import { createLogger, errorMessage, INTERVAL_MIN_MS } from '@helios/core'
+import { createLogger, errorMessage, INTERVAL_MIN_MS } from '@magpie/core'
 
 /** Module logger for managed background-loop tick failures. */
 const logger = createLogger('managed-loop')

@@ -34,10 +34,9 @@ export function manifestContainsCard(
 
 /**
  * Appends a manifest entry for `cardKey`, seeded from the card's
- * {@link CARD_REGISTRY} default footprint (`colSpan` / `rowSpan` / `minColSpan`
- * / `minRowSpan`) so a freshly-added card lands at its intended size rather
- * than a generic 1×1, and both resize floors (width and height) are carried
- * from the first version.
+ * {@link CARD_REGISTRY} default footprint (`colSpan` / `rowSpan` / `minColSpan`,
+ * plus `minRowSpan` when the card declares a height floor) so a freshly-added
+ * card lands at its intended size rather than a generic 1×1.
  *
  * No-op (returns the input array's contents unchanged in a new array) when the
  * card is already present or `cardKey` isn't a registry key — adding is
@@ -64,7 +63,11 @@ export function addCardToManifest(
     colSpan: definition.defaultColSpan,
     rowSpan: definition.defaultRowSpan,
     minColSpan: definition.minColSpan,
-    minRowSpan: definition.minRowSpan,
+  }
+  // minRowSpan is optional on the registry (defaults to 1) — only seed it when
+  // the card declares a real height floor, so the persisted entry stays minimal.
+  if (definition.minRowSpan !== undefined) {
+    seededEntry.minRowSpan = definition.minRowSpan
   }
   return [...manifest, seededEntry]
 }

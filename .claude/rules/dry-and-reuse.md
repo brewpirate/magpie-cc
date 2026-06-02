@@ -26,8 +26,8 @@ Before introducing any of these, search for an existing version *first*:
 
 - A **derived expression** (path resolution, string/number formatting, date math, a config lookup) → grep the pattern. If it exists in 2+ files there should be a helper; if you'd be occurrence #3, extract the helper *now* instead of adding the copy.
 - A **literal union or constant array** (`'today' | '7d' | '30d'`, status sets, a model list) → grep for it. These are *vocabularies* and belong in one place (see the table below).
-- A **type or interface for data that crosses a module/API boundary** → check `@helios/core` first; it may already be a Zod schema (see `zod-schemas.md`).
-- A **helper, formatter, or utility** → check the package's `lib/` (or `@helios/core` for cross-package) before writing a new one.
+- A **type or interface for data that crosses a module/API boundary** → check `@magpie/core` first; it may already be a Zod schema (see `zod-schemas.md`).
+- A **helper, formatter, or utility** → check the package's `lib/` (or `@magpie/core` for cross-package) before writing a new one.
 
 One grep before writing costs nothing. Forty inline copies cost a multi-day cleanup when the value changes (see #278 range presets, #192 F7 model pricing).
 
@@ -35,13 +35,13 @@ One grep before writing costs nothing. Forty inline copies cost a multi-day clea
 
 | Need | Home |
 |---|---|
-| Vocabulary/type crossing server↔dashboard (presets, enums, model lists, response shapes) | `@helios/core` — `as const` + Zod enum / schema |
+| Vocabulary/type crossing server↔dashboard (presets, enums, model lists, response shapes) | `@magpie/core` — `as const` + Zod enum / schema |
 | Logic used by 2+ files within one package | that package's `lib/` |
 | Dashboard UI primitive | `packages/dashboard/src/components/ui/` |
 | Dashboard formatter / display helper | `packages/dashboard/src/lib/format.ts` |
 | SQL reused across routes | `packages/server/lib/queries/` (via `defineQuery`) |
 
-**Cross-boundary vocabularies are never hand-redeclared.** A constant set used by both server and dashboard (range presets, model lists, status enums) lives in `@helios/core` as `as const` + a Zod enum — exactly once.
+**Cross-boundary vocabularies are never hand-redeclared.** A constant set used by both server and dashboard (range presets, model lists, status enums) lives in `@magpie/core` as `as const` + a Zod enum — exactly once.
 
 ## Extract at 3+ — and not before
 

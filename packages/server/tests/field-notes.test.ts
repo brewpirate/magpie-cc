@@ -1,37 +1,37 @@
 /**
- * Diary route tests — exercises the security surface (path traversal),
+ * Field Notes route tests — exercises the security surface (path traversal),
  * append correctness (new file header, separator handling, same-minute
  * blocks), and the helpers used by /open-in-editor (parseEditor, tail read).
  *
- * The diary module reads HELIOS_DIARY_DIR at call time, so each test points
+ * The field-notes module reads MAGPIE_FIELD_NOTES_DIR at call time, so each test points
  * it at a fresh tmpdir. No state leaks between tests.
  */
 import { describe, test, expect, beforeEach, afterEach } from "bun:test";
-import { diaryRouter, _internals } from "../routes/diary";
+import { fieldNotesRouter, _internals } from "../routes/field-notes";
 import { newMemoryDb } from "../db";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 let tmpDir: string;
-let app: ReturnType<typeof diaryRouter>;
-const originalDiaryDir = process.env.HELIOS_DIARY_DIR;
+let app: ReturnType<typeof fieldNotesRouter>;
+const originalFieldNotesDir = process.env.MAGPIE_FIELD_NOTES_DIR;
 const originalEditor = process.env.EDITOR;
 
 beforeEach(() => {
-  tmpDir = mkdtempSync(join(tmpdir(), "cc-diary-test-"));
-  process.env.HELIOS_DIARY_DIR = tmpDir;
-  // Slice 2: diaryRouter takes a db for session-link resolution. The tests
+  tmpDir = mkdtempSync(join(tmpdir(), "cc-field-notes-test-"));
+  process.env.MAGPIE_FIELD_NOTES_DIR = tmpDir;
+  // Slice 2: fieldNotesRouter takes a db for session-link resolution. The tests
   // that exist here don't seed sessions, so an empty in-memory db is fine —
   // the entry-read tests will see `blocks: [...{ sessions: [] }]` rather
   // than asserting on session content.
-  app = diaryRouter(newMemoryDb());
+  app = fieldNotesRouter(newMemoryDb());
 });
 
 afterEach(() => {
   rmSync(tmpDir, { recursive: true, force: true });
-  if (originalDiaryDir === undefined) delete process.env.HELIOS_DIARY_DIR;
-  else process.env.HELIOS_DIARY_DIR = originalDiaryDir;
+  if (originalFieldNotesDir === undefined) delete process.env.MAGPIE_FIELD_NOTES_DIR;
+  else process.env.MAGPIE_FIELD_NOTES_DIR = originalFieldNotesDir;
   if (originalEditor === undefined) delete process.env.EDITOR;
   else process.env.EDITOR = originalEditor;
 });
@@ -56,7 +56,7 @@ describe("path traversal — defense in depth", () => {
     expect(_internals.safeFilePath("2026-04-30/extra")).toBeNull();
   });
 
-  test("safeFilePath returns a path inside DIARY_DIR for valid dates", () => {
+  test("safeFilePath returns a path inside FIELD_NOTES_DIR for valid dates", () => {
     const p = _internals.safeFilePath("2026-04-30");
     expect(p).not.toBeNull();
     expect(p!).toBe(join(tmpDir, "2026-04-30.md"));
@@ -160,7 +160,7 @@ describe("listing", () => {
     writeFileSync(join(tmpDir, "2026-04-28.md"), "# 2026-04-28\n\n## 09:00\n\nold\n", "utf8");
     writeFileSync(join(tmpDir, "2026-04-30.md"), "# 2026-04-30\n\n## 14:00\n\nnewer\n## 16:00\n\nnewest line\n", "utf8");
     writeFileSync(join(tmpDir, "2026-04-29.md"), "# 2026-04-29\n\n## 11:00\n\nmid\n", "utf8");
-    // Non-diary files in the directory should be ignored
+    // Non-field-notes files in the directory should be ignored
     writeFileSync(join(tmpDir, "notes.md"), "ignored\n", "utf8");
     writeFileSync(join(tmpDir, "2026-04-30.md.bak"), "ignored\n", "utf8");
 
@@ -187,7 +187,7 @@ describe("read", () => {
 
   test("blocks[].sessions links a seeded session to the correct block", async () => {
     const { newMemoryDb } = await import("../db");
-    const { diaryRouter: mkRouter } = await import("../routes/diary");
+    const { fieldNotesRouter: mkRouter } = await import("../routes/field-notes");
     const testDb = newMemoryDb();
     const testApp = mkRouter(testDb);
 
@@ -215,19 +215,19 @@ describe("read", () => {
 
 describe("parseEditor (I6)", () => {
   test("plain command, no args", () => {
-    expect(_internals.parseEditor("vim")).toEqual({ cmd: "vim", preArgs: [] });
+    expect(_internals.parseEditor("vim")).toEqual({ command: "vim", preArgs: [] });
   });
 
   test("command with single arg", () => {
-    expect(_internals.parseEditor("vim -O")).toEqual({ cmd: "vim", preArgs: ["-O"] });
+    expect(_internals.parseEditor("vim -O")).toEqual({ command: "vim", preArgs: ["-O"] });
   });
 
   test("command with multiple args", () => {
-    expect(_internals.parseEditor("code -n -r")).toEqual({ cmd: "code", preArgs: ["-n", "-r"] });
+    expect(_internals.parseEditor("code -n -r")).toEqual({ command: "code", preArgs: ["-n", "-r"] });
   });
 
   test("trims and collapses whitespace", () => {
-    expect(_internals.parseEditor("  subl   -w  ")).toEqual({ cmd: "subl", preArgs: ["-w"] });
+    expect(_internals.parseEditor("  subl   -w  ")).toEqual({ command: "subl", preArgs: ["-w"] });
   });
 
   test("empty / whitespace-only returns null", () => {

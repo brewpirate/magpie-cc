@@ -1,5 +1,5 @@
 /**
- * Diary auto-linking tests — covers tier precedence (active-during /
+ * Field-notes auto-linking tests — covers tier precedence (active-during /
  * adjacent / same-day), still-running session handling, and the boundary
  * cases that decide whether a block links to a session.
  *
@@ -14,7 +14,7 @@ import { describe, test, expect, beforeEach } from "bun:test";
 import { newMemoryDb } from "../db";
 import {
   parseBlocks, localToUtcIso, findSessionsForTime, resolveEntry,
-} from "../lib/diary_links";
+} from "../lib/field-notes-links";
 import type { Database } from "bun:sqlite";
 
 let db: Database;
@@ -35,11 +35,11 @@ function seedSession(args: {
     args.started, args.ended ?? null, "2026-04-30T00:00:00.000Z",
   );
 }
-function seedToolCall(sessionId: string, ts: string) {
+function seedToolCall(sessionId: string, timestamp: string) {
   db.prepare(`
-    INSERT INTO tool_calls (session_id, tool_use_id, tool_name, ts)
+    INSERT INTO tool_calls (session_id, tool_use_id, tool_name, timestamp)
     VALUES (?, ?, ?, ?)
-  `).run(sessionId, `tu-${Math.random()}`, "Read", ts);
+  `).run(sessionId, `tu-${Math.random()}`, "Read", timestamp);
 }
 
 describe("parseBlocks", () => {

@@ -9,7 +9,7 @@ import {
   THINKING_SPIKE_LOOKAHEAD_EVENTS,
   TIME_GAP_THRESHOLD_SECONDS,
   type StruggleSourceEvent,
-} from '@helios/core'
+} from '@magpie/core'
 
 type SessionEvent = StruggleSourceEvent & {
   type: string

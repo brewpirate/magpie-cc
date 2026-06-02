@@ -32,7 +32,7 @@ import {
   SubagentSummaryRowSchema,
   TerminalProjectsListSchema,
   ToolCallSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
@@ -51,7 +51,7 @@ import { attachTagsToSessions } from '../lib/queries/session-tags'
 import { readSession, readSubagent } from '../lib/session_reader'
 import { syncSessions } from '../lib/sync_sessions'
 
-// Query-layer row schemas for this router now live in `@helios/core`
+// Query-layer row schemas for this router now live in `@magpie/core`
 // (`core/schemas/session.ts`) and are imported above — see that module for
 // the projections deriving from SessionRowSchema / SubagentSessionRowSchema /
 // the session-prs table schema. The raw timeline tool-call result reuses the
@@ -729,8 +729,8 @@ export function sessionsRouter(
     db,
     params: z.object({ session_id: z.string() }),
     result: ToolCallSchema,
-    sql: `SELECT tool_use_id, tool_name, ts, duration_ms, error
-          FROM tool_calls WHERE session_id = $session_id ORDER BY ts ASC`,
+    sql: `SELECT tool_use_id, tool_name, timestamp, duration_ms, error
+          FROM tool_calls WHERE session_id = $session_id ORDER BY timestamp ASC`,
   })
 
   // Point-check that a `sessions.session_id` row exists. Used by the
@@ -772,7 +772,7 @@ export function sessionsRouter(
             JOIN ancestors a ON s.session_id = a.session_id
             WHERE s.forked_from_session_id IS NOT NULL AND a.depth < ${MAX_LINEAGE_DEPTH}
           )
-          SELECT COUNT(*) AS n FROM ancestors`,
+          SELECT COUNT(*) AS count FROM ancestors`,
   })
 
   const listSubagentsForSession = defineQuery({
@@ -1064,7 +1064,7 @@ export function sessionsRouter(
 
     // Fork lineage (issue #175). `forked_from` is the immediate parent
     // pointer; `branches` is every session pointing back to this one. Both
-    // shapes are stable Zod schemas in `@helios/core` so the dashboard
+    // shapes are stable Zod schemas in `@magpie/core` so the dashboard
     // parses-not-casts. `root_exists` is computed by a correlated point
     // SELECT — cheap because the `sessions` PK is indexed — and tells the
     // dashboard whether to link the parent or show "(no longer available)"
@@ -1143,7 +1143,7 @@ export function sessionsRouter(
     const ancestorRow = countSessionAncestors.one({ session_id: id })
 
     const lineageSummary = SessionLineageSummarySchema.parse({
-      ancestor_count: ancestorRow?.n ?? 0,
+      ancestor_count: ancestorRow?.count ?? 0,
       descendant_count: descendantCount,
       max_depth: maxDepth,
     })
@@ -1155,7 +1155,7 @@ export function sessionsRouter(
         forked_from: forkedFrom,
         branches,
         git_branches: gitBranches,
-        prs: pullRequests,
+        pullRequests,
         lineage_summary: lineageSummary,
       },
       200,
@@ -1329,7 +1329,7 @@ export function sessionsRouter(
       }[] = []
 
       for (const toolCall of tools) {
-        const tsMs = Date.parse(toolCall.ts)
+        const tsMs = Date.parse(toolCall.timestamp)
         if (!Number.isFinite(tsMs)) {
           continue
         }

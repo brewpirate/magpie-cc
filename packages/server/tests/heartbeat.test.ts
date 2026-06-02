@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import { z } from "zod";
-import { OpsDecisionRowSchema, OpsInboxRowSchema } from "@helios/core";
+import { OpsDecisionRowSchema, OpsInboxRowSchema } from "@magpie/core";
 import { newMemoryDb } from "../db";
 import { processHeartbeatLine } from "../lib/heartbeat";
 import { randomUUID } from "crypto";
@@ -56,9 +56,9 @@ describe("processHeartbeatLine", () => {
     processHeartbeatLine(db, sid, "some random output line");
     processHeartbeatLine(db, sid, "  DECISION without colon");
     const decisions = CountRowSchema.parse(
-      db.prepare(`SELECT COUNT(*) AS n FROM ops_decisions WHERE session_id=?`).get(sid),
+      db.prepare(`SELECT COUNT(*) AS count FROM ops_decisions WHERE session_id=?`).get(sid),
     );
-    expect(decisions.n).toBe(0);
+    expect(decisions.count).toBe(0);
   });
 
   test("trims whitespace from prompt and body", () => {

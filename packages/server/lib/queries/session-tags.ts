@@ -1,4 +1,4 @@
-import { type Tag, TagSchema } from '@helios/core'
+import { type Tag, TagSchema } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 

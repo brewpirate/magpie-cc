@@ -4,21 +4,23 @@ import type React from 'react'
 import { useEffect, useMemo, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
-import { useDiaryEntries, useDiaryEntry } from '@/hooks/useQueries'
+import { useFieldNotesEntries, useFieldNotesEntry } from '@/hooks/useQueries'
 import {
   api,
-  type DiaryBlock,
-  type DiaryEntry,
-  type DiaryEntrySummary,
-  type DiarySessionLink,
+  type FieldNotesBlock,
+  type FieldNotesEntry,
+  type FieldNotesEntrySummary,
+  type FieldNotesSessionLink,
 } from '@/lib/api'
 import { projectFolder, shortId } from '@/lib/format'
 import { MOD_KEY } from '@/lib/platform'
 
-export const Route = createFileRoute('/diary')({ component: DiaryPage })
+export const Route = createFileRoute('/field-notes')({
+  component: FieldNotesPage,
+})
 
 /**
- * Formats a YYYY-MM-DD date for the diary sidebar, collapsing today and
+ * Formats a YYYY-MM-DD date for the field-notes sidebar, collapsing today and
  * yesterday to friendly words and otherwise showing a short weekday/month/day
  * label (e.g. "Mon, Apr 30") so the list reads at a glance.
  */
@@ -41,25 +43,25 @@ function fmtRelDate(date: string): string {
 }
 
 /**
- * Renders the /diary screen: a two-pane work journal with a searchable date
+ * Renders the /field-notes screen: a two-pane work journal with a searchable date
  * list in the sidebar and the selected day's entry on the right. Auto-selects
  * the most recent entry and jumps to today when a Quick Capture save fires.
  */
-function DiaryPage(): React.ReactElement {
+function FieldNotesPage(): React.ReactElement {
   const [selectedDate, setSelectedDate] = useState<string | null>(null)
   const [search, setSearch] = useState('')
   const [openingEditor, setOpeningEditor] = useState(false)
 
   // The Quick Capture modal is owned by AppShell so it's reachable from any
-  // page; listen for its `diary:saved` event so we can jump to today when the
+  // page; listen for its `field-notes:saved` event so we can jump to today when the
   // user captures while looking at another date.
   useEffect(() => {
     const handler = (event: Event): void => {
       const customEvent = event as CustomEvent<{ date: string }>
       if (customEvent.detail?.date) setSelectedDate(customEvent.detail.date)
     }
-    window.addEventListener('diary:saved', handler)
-    return (): void => window.removeEventListener('diary:saved', handler)
+    window.addEventListener('field-notes:saved', handler)
+    return (): void => window.removeEventListener('field-notes:saved', handler)
   }, [])
 
   const {
@@ -67,7 +69,7 @@ function DiaryPage(): React.ReactElement {
     isLoading: listLoading,
     isError: listError,
     error: listErrorVal,
-  } = useDiaryEntries()
+  } = useFieldNotesEntries()
 
   // Auto-select most recent on first load
   const entries = list?.entries ?? []
@@ -78,15 +80,15 @@ function DiaryPage(): React.ReactElement {
     isLoading: entryLoading,
     isError: entryError,
     error: entryErrorVal,
-  } = useDiaryEntry(effectiveDate)
+  } = useFieldNotesEntry(effectiveDate)
 
-  const filtered = useMemo<DiaryEntrySummary[]>(() => {
+  const filtered = useMemo<FieldNotesEntrySummary[]>(() => {
     if (!search.trim()) return entries
     const needle = search.trim().toLowerCase()
     return entries.filter(
-      (diaryEntry) =>
-        diaryEntry.date.includes(needle) ||
-        diaryEntry.preview.toLowerCase().includes(needle),
+      (fieldNotesEntry) =>
+        fieldNotesEntry.date.includes(needle) ||
+        fieldNotesEntry.preview.toLowerCase().includes(needle),
     )
   }, [entries, search])
 
@@ -94,7 +96,7 @@ function DiaryPage(): React.ReactElement {
     if (!effectiveDate) return
     setOpeningEditor(true)
     try {
-      await api.diaryOpenInEditor(effectiveDate)
+      await api.fieldNotesOpenInEditor(effectiveDate)
     } catch (_err) {
     } finally {
       setOpeningEditor(false)
@@ -104,7 +106,7 @@ function DiaryPage(): React.ReactElement {
   function openCapture(): void {
     // Trigger AppShell's globally-mounted Quick Capture modal. AppShell owns
     // the keybinding and the modal state; we just emit the request.
-    window.dispatchEvent(new CustomEvent('diary:open-capture'))
+    window.dispatchEvent(new CustomEvent('field-notes:open-capture'))
   }
 
   return (
@@ -247,11 +249,11 @@ function DiaryPage(): React.ReactElement {
 }
 
 /**
- * Renders the body of the selected diary entry: an optional preamble plus each
+ * Renders the body of the selected field-notes entry: an optional preamble plus each
  * timestamped block. Falls back to rendering the raw markdown content when the
  * server didn't supply structured blocks (defensive against a stale client).
  */
-function EntryBody({ entry }: { entry: DiaryEntry }): React.ReactElement {
+function EntryBody({ entry }: { entry: FieldNotesEntry }): React.ReactElement {
   // Falls back to rendering raw content when blocks are absent (defensive
   // — server always sends them now, but this guards against a stale client
   // hitting an old build).
@@ -281,10 +283,10 @@ function EntryBody({ entry }: { entry: DiaryEntry }): React.ReactElement {
 }
 
 /**
- * Renders a single timestamped block within a diary entry: a "## time" heading,
+ * Renders a single timestamped block within a field-notes entry: a "## time" heading,
  * the block's markdown body, and (when present) the associated session links.
  */
-function BlockView({ block }: { block: DiaryBlock }): React.ReactElement {
+function BlockView({ block }: { block: FieldNotesBlock }): React.ReactElement {
   return (
     <section className="-ml-3 border-border border-l-2 pl-3">
       <h3 className="mb-2 font-mono text-muted-foreground text-sm">
@@ -303,7 +305,7 @@ function BlockView({ block }: { block: DiaryBlock }): React.ReactElement {
  * the block footer so the relationship reads as words ("during"/"near"/"earlier")
  * rather than a raw enum value.
  */
-const TIER_LABEL: Record<DiarySessionLink['tier'], string> = {
+const TIER_LABEL: Record<FieldNotesSessionLink['tier'], string> = {
   'active-during': 'during',
   adjacent: 'near',
   'same-day': 'earlier',
@@ -313,7 +315,7 @@ const TIER_LABEL: Record<DiarySessionLink['tier'], string> = {
  * match renders solid and the weakest as an outline, giving an at-a-glance
  * visual signal of how confidently the session is tied to the entry.
  */
-const TIER_DOT: Record<DiarySessionLink['tier'], string> = {
+const TIER_DOT: Record<FieldNotesSessionLink['tier'], string> = {
   // Strongest match → solid; weakest → outline. Visual signal of confidence.
   'active-during': 'bg-primary',
   adjacent: 'bg-primary/50',
@@ -321,7 +323,7 @@ const TIER_DOT: Record<DiarySessionLink['tier'], string> = {
 }
 
 /**
- * Formats the time gap between a diary block and an adjacent session as a
+ * Formats the time gap between a field-notes block and an adjacent session as a
  * compact "±Ns" / "±Nm" suffix, so near-miss session links show how close in
  * time they were. Returns an empty string when no delta is available.
  */
@@ -332,7 +334,7 @@ function fmtDelta(seconds?: number): string {
 }
 
 /**
- * Renders the footer beneath a diary block linking to the Claude sessions that
+ * Renders the footer beneath a field-notes block linking to the Claude sessions that
  * overlap or sit near that block's timestamp. Each link carries a tier dot and
  * label so the reader can gauge how confidently the session is associated with
  * the entry.
@@ -340,7 +342,7 @@ function fmtDelta(seconds?: number): string {
 function SessionFooter({
   sessions,
 }: {
-  sessions: DiarySessionLink[]
+  sessions: FieldNotesSessionLink[]
 }): React.ReactElement {
   return (
     <div className="mt-2 flex flex-wrap items-center gap-1.5 font-mono text-muted-foreground text-xs">

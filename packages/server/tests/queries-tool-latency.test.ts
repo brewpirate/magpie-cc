@@ -21,7 +21,7 @@ function seedToolCalls(rows: readonly SeedToolCall[]): void {
   execWrite(db, () => {
     rows.forEach((row, index) => {
       db.prepare(
-        `INSERT INTO tool_calls (session_id, tool_use_id, tool_name, ts, duration_ms, error)
+        `INSERT INTO tool_calls (session_id, tool_use_id, tool_name, timestamp, duration_ms, error)
          VALUES (?, ?, ?, ?, ?, ?)`,
       ).run(
         'session-1',

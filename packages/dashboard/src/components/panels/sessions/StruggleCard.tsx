@@ -6,7 +6,7 @@ import {
   type StruggleEvidence,
   type StruggleSignalEvent,
   type StruggleSignalKind,
-} from '@helios/core'
+} from '@magpie/core'
 import type React from 'react'
 import {
   MagpieCard,

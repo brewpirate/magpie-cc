@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { TerminalAuthModeSchema, TotpSessionSchema } from '@helios/core'
+import { TerminalAuthModeSchema, TotpSessionSchema } from '@magpie/core'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { newMemoryDb } from '../db'
 import { setTotpSecret } from '../lib/totp'
@@ -34,11 +34,11 @@ describe('GET /terminal/config', () => {
   test("auth 'none' when no secret, 'totp' once configured", async () => {
     const before = await get('/terminal/config')
     expect(before.status).toBe(200)
-    expect(TerminalAuthModeSchema.parse(await before.json()).auth).toBe('none')
+    expect(TerminalAuthModeSchema.parse(await before.json()).authMode).toBe('none')
 
     setTotpSecret(db, 'JBSWY3DPEHPK3PXP')
     const after = await get('/terminal/config')
-    expect(TerminalAuthModeSchema.parse(await after.json()).auth).toBe('totp')
+    expect(TerminalAuthModeSchema.parse(await after.json()).authMode).toBe('totp')
   })
 })
 

@@ -1,4 +1,4 @@
-import type { ToolLatencyResponse } from '@helios/core'
+import type { ToolLatencyResponse } from '@magpie/core'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 import type React from 'react'
 import { useMemo, useState } from 'react'

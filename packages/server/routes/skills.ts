@@ -1,4 +1,4 @@
-import { ErrorSchema, SkillSchema, SkillsResponseSchema } from '@helios/core'
+import { ErrorSchema, SkillSchema, SkillsResponseSchema } from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import {
   defineDynamicQuery,

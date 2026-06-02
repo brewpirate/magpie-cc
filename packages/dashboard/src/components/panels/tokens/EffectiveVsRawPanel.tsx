@@ -31,7 +31,7 @@ function fmtTs(timestamp: string, bucket: 'hour' | 'day'): string {
  * {@link CustomTooltip} render.
  */
 interface ChartPoint {
-  ts: string
+  timestamp: string
   effective: number
   cache_read: number
   total: number
@@ -120,7 +120,7 @@ function foldTimeline(data: TokensTimelineResponse): {
     const total = effective + cacheRead
     const savingsPct = total > 0 ? (cacheRead / total) * 100 : 0
     return {
-      ts: fmtTs(point.ts, data.bucket),
+      timestamp: fmtTs(point.bucketStart, data.bucket),
       effective,
       cache_read: cacheRead,
       total,
@@ -250,7 +250,7 @@ function EffectiveVsRawBody({
               strokeOpacity={0.5}
             />
             <XAxis
-              dataKey="ts"
+              dataKey="timestamp"
               tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
               axisLine={false}
               tickLine={false}

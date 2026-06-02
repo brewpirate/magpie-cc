@@ -5,7 +5,7 @@ import type {
   SessionGitBranch,
   SessionLineageSummary,
   SessionPr,
-} from '@helios/core'
+} from '@magpie/core'
 import { Link } from '@tanstack/react-router'
 import {
   ChevronDown,
@@ -1071,7 +1071,7 @@ function SelfRow({
         <PositionTag>this</PositionTag>
       </span>
       <StatusPillSmall status={status} />
-      <When ts={sinceTs} />
+      <When timestamp={sinceTs} />
     </li>
   )
 }
@@ -1194,7 +1194,7 @@ function TreeRow({
         )}
       </span>
       <span className="text-right">{statusPill}</span>
-      <When ts={when} />
+      <When timestamp={when} />
     </>
   )
   /**
@@ -1313,7 +1313,7 @@ function PositionTag({
  * Renders an empty span when there's no timestamp so the row's grid columns
  * stay aligned across nodes that do and don't have a time.
  */
-function When({ ts: timestamp }: { ts: string | null }): React.ReactElement {
+function When({ timestamp }: { timestamp: string | null }): React.ReactElement {
   if (timestamp === null) return <span />
   return (
     <span className="text-right font-mono text-[10px] text-muted-foreground/70">

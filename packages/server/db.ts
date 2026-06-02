@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { dirname } from 'node:path'
-import { chmodFileSync, ensureDirSync } from '@helios/core/fs'
+import { chmodFileSync, ensureDirSync } from '@magpie/core/fs'
 import { configureZqliteAdapter, type Migration, migrate } from 'zqlite'
 import { DEFAULT_DB_PATH as CONFIG_DEFAULT_DB_PATH, config } from './config'
 import { baseline } from './migrations/001_baseline'
@@ -18,6 +18,7 @@ import { accountUsageSnapshots } from './migrations/012_account_usage_snapshots'
 import { accountsCredentialsColumn } from './migrations/013_accounts_credentials_column'
 import { dashboardPages } from './migrations/014_dashboard_pages'
 import { pageTemplates } from './migrations/015_page_templates'
+import { toolCallsTsToTimestamp } from './migrations/016_tool_calls_ts_to_timestamp'
 
 /**
  * Default on-disk path for the SQLite database. Overridable via the
@@ -49,6 +50,7 @@ const migrations: Migration[] = [
   accountsCredentialsColumn,
   dashboardPages,
   pageTemplates,
+  toolCallsTsToTimestamp,
 ]
 
 /**

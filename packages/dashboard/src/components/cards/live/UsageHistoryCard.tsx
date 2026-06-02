@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useMemo } from 'react'
-import type { UsageHistoryResponse } from '@helios/core'
+import type { UsageHistoryResponse } from '@magpie/core'
 import {
   Area,
   AreaChart,
@@ -46,13 +46,13 @@ const SESSION_SERIES_LABEL = '5h session'
 const SESSION_SERIES_COLOR = 'var(--primary)'
 
 /**
- * Flat shape Recharts consumes per X tick — `ts` for the axis, then one key
+ * Flat shape Recharts consumes per X tick — `timestamp` for the axis, then one key
  * per Area series. We coerce nulls to 0 here so a missing capture doesn't
  * leave a hole in the stacked render (the underlying snapshot was simply
  * disabled at that instant).
  */
 interface ChartPoint {
-  ts: string
+  timestamp: string
   [seriesKey: string]: string | number
 }
 
@@ -149,7 +149,7 @@ function UsageHistoryBody({
     const seenKeys = new Set<string>()
     const points: ChartPoint[] = data.points.map((point) => {
       const row: ChartPoint = {
-        ts: fmtTimestamp(point.ts),
+        timestamp: fmtTimestamp(point.timestamp),
         [SESSION_SERIES_KEY]: point.session_used_pct ?? 0,
       }
       for (const weeklyKey of Object.keys(point.weekly)) {
@@ -232,7 +232,7 @@ function UsageHistoryBody({
                 strokeOpacity={0.5}
               />
               <XAxis
-                dataKey="ts"
+                dataKey="timestamp"
                 tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
                 axisLine={false}
                 tickLine={false}

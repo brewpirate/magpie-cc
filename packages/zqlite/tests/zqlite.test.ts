@@ -17,6 +17,7 @@ import {
   migrate,
   migrateAddColumn,
   migrateDropColumn,
+  migrateRenameColumn,
   NestedTypeError,
   QueryValidationError,
   TransactionRollbackError,
@@ -361,7 +362,7 @@ describe('zodToSqliteDDL', () => {
   })
 
   test('emits TEXT for zJsonSchema columns', () => {
-    const schema = z.object({ metadata: zJsonSchema(z.object({ v: z.number() })) })
+    const schema = z.object({ metadata: zJsonSchema(z.object({ value: z.number() })) })
     const ddl = zodToSqliteDDL({ table: 'items', schema })
     expect(ddl).toContain('metadata TEXT')
   })
@@ -952,8 +953,8 @@ describe('migrate', () => {
 
   test('records applied version in schema_version', () => {
     migrate(db, [{ version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' }])
-    const row = db.query<{ v: number }, []>('SELECT MAX(version) as v FROM schema_version').get()
-    expect(row?.v).toBe(1)
+    const row = db.query<{ version: number }, []>('SELECT MAX(version) as version FROM schema_version').get()
+    expect(row?.version).toBe(1)
   })
 
   test('applies migrations in version order regardless of array order', () => {
@@ -988,8 +989,8 @@ describe('migrate', () => {
     expect(() =>
       migrate(db, [{ version: 2, up: 'NOT VALID SQL !!!' }])
     ).toThrow()
-    const row = db.query<{ v: number }, []>('SELECT MAX(version) as v FROM schema_version').get()
-    expect(row?.v).toBe(1)
+    const row = db.query<{ version: number }, []>('SELECT MAX(version) as version FROM schema_version').get()
+    expect(row?.version).toBe(1)
   })
 
   test('array up form applies every statement in order', () => {
@@ -1040,11 +1041,11 @@ describe('migrate', () => {
       .all()
     expect(tables).toHaveLength(0)
     const row = db
-      .query<{ v: number | null }, []>(
-        'SELECT MAX(version) as v FROM schema_version',
+      .query<{ version: number | null }, []>(
+        'SELECT MAX(version) as version FROM schema_version',
       )
       .get()
-    expect(row?.v).toBeNull()
+    expect(row?.version).toBeNull()
   })
 
   test('function up form receives the live db and writes commit via the surrounding transaction', () => {
@@ -1066,9 +1067,9 @@ describe('migrate', () => {
       { id: 2, n: 200 },
     ])
     const versionRow = db
-      .query<{ v: number }, []>('SELECT MAX(version) as v FROM schema_version')
+      .query<{ version: number }, []>('SELECT MAX(version) as version FROM schema_version')
       .get()
-    expect(versionRow?.v).toBe(1)
+    expect(versionRow?.version).toBe(1)
   })
 
   test('function up form throwing rolls back and schema_version stays unchanged', () => {
@@ -1090,11 +1091,11 @@ describe('migrate', () => {
       .all()
     expect(tables).toHaveLength(0)
     const row = db
-      .query<{ v: number | null }, []>(
-        'SELECT MAX(version) as v FROM schema_version',
+      .query<{ version: number | null }, []>(
+        'SELECT MAX(version) as version FROM schema_version',
       )
       .get()
-    expect(row?.v).toBeNull()
+    expect(row?.version).toBeNull()
   })
 })
 
@@ -1390,6 +1391,102 @@ describe('migrateDropColumn', () => {
 })
 
 // ---------------------------------------------------------------------------
+// migrateRenameColumn
+// ---------------------------------------------------------------------------
+
+describe('migrateRenameColumn', () => {
+  test('renames the legacy column when only it is present', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
+    migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' })
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((columnInfo) => columnInfo.name)
+    expect(columns).toContain('timestamp')
+    expect(columns).not.toContain('ts')
+  })
+
+  test('preserves existing row data across the rename', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
+    db.run("INSERT INTO items (id, ts) VALUES (1, '2026-01-01T00:00:00Z')")
+    migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' })
+    const row = db
+      .query<{ timestamp: string }, []>('SELECT timestamp FROM items WHERE id = 1')
+      .get()
+    expect(row?.timestamp).toBe('2026-01-01T00:00:00Z')
+  })
+
+  test('is a no-op when the new column already exists (fresh DB)', () => {
+    // Mirrors a fresh DB whose generated DDL already named the column `timestamp`:
+    // there is no `ts` column, so the bare rename would throw — the guard skips it.
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, timestamp TEXT)')
+    expect(() =>
+      migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' }),
+    ).not.toThrow()
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((columnInfo) => columnInfo.name)
+    expect(columns).toContain('timestamp')
+    expect(columns).not.toContain('ts')
+  })
+
+  test('is idempotent — a second call after a successful rename is a no-op', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
+    migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' })
+    expect(() =>
+      migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' }),
+    ).not.toThrow()
+  })
+
+  test('matches the legacy column name case-insensitively', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
+    migrateRenameColumn({ db, table: 'items', from: 'TS', to: 'timestamp' })
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((columnInfo) => columnInfo.name)
+    expect(columns).toContain('timestamp')
+  })
+
+  test('throws MissingTableError when the target table does not exist', () => {
+    let caught: unknown
+    try {
+      migrateRenameColumn({ db, table: 'nonexistent', from: 'ts', to: 'timestamp' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(MissingTableError)
+    const wrapped = caught as MissingTableError
+    expect(wrapped.table).toBe('nonexistent')
+    expect(wrapped.operation).toBe('rename column')
+  })
+
+  test('throws InvalidIdentifierError with kind=table on invalid table name', () => {
+    let caught: unknown
+    try {
+      migrateRenameColumn({ db, table: 'bad-name', from: 'ts', to: 'timestamp' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(InvalidIdentifierError)
+    expect((caught as InvalidIdentifierError).kind).toBe('table')
+  })
+
+  test('throws InvalidIdentifierError with kind=column on an invalid target name', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
+    let caught: unknown
+    try {
+      migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'bad-col!' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(InvalidIdentifierError)
+    expect((caught as InvalidIdentifierError).kind).toBe('column')
+  })
+})
+
+// ---------------------------------------------------------------------------
 // execWrite
 // ---------------------------------------------------------------------------
 
@@ -1411,8 +1508,8 @@ describe('execWrite', () => {
         throw new Error('oops')
       })
     ).toThrow('oops')
-    const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
-    expect(count?.n).toBe(0)
+    const countRow = db.query<{ count: number }, []>('SELECT COUNT(*) as count FROM items').get()
+    expect(countRow?.count).toBe(0)
   })
 
   test('returns the value from fn', () => {
@@ -1570,8 +1667,8 @@ describe('defineWrite — .runInTransaction()', () => {
       sql: 'INSERT INTO items VALUES ($id, $label)',
     })
     expect(() => insertItem.runInTransaction({ id: 2, label: 'existing' })).toThrow()
-    const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
-    expect(count?.n).toBe(1)
+    const countRow = db.query<{ count: number }, []>('SELECT COUNT(*) as count FROM items').get()
+    expect(countRow?.count).toBe(1)
   })
 
   test('rolls back and rethrows when Zod validation fails', () => {
@@ -1583,8 +1680,8 @@ describe('defineWrite — .runInTransaction()', () => {
     })
     // @ts-expect-error — bad shape, BEGIN IMMEDIATE fires before parse so ROLLBACK runs
     expect(() => insertItem.runInTransaction({ id: 'not-a-number' })).toThrow()
-    const count = db.query<{ n: number }, []>('SELECT COUNT(*) as n FROM items').get()
-    expect(count?.n).toBe(0)
+    const countRow = db.query<{ count: number }, []>('SELECT COUNT(*) as count FROM items').get()
+    expect(countRow?.count).toBe(0)
   })
 })
 

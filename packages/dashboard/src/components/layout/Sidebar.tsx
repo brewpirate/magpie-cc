@@ -40,7 +40,7 @@ const NAV_ITEMS = [
   { to: '/activity' as const, label: 'Activity', icon: Activity },
   { to: '/sessions' as const, label: 'Sessions', icon: MessagesSquare },
   { to: '/triage' as const, label: 'Triage', icon: Siren },
-  { to: '/diary' as const, label: 'Diary', icon: BookOpen },
+  { to: '/field-notes' as const, label: 'Field Notes', icon: BookOpen },
   { to: '/projects' as const, label: 'Projects', icon: FolderOpen },
   { to: '/skills' as const, label: 'Skills & MCP', icon: Wrench },
   { to: '/terminal' as const, label: 'Terminal', icon: SquareTerminal },

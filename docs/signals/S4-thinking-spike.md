@@ -54,6 +54,6 @@ The `mean × 2` multiplier and 200-byte floor are unscientific. Both should be r
 
 ## References
 
-- Issue [#18](https://github.com/brewpirate/helios/issues/18) catalog row S4
+- Issue [#18](https://github.com/brewpirate/magpie/issues/18) catalog row S4
 - Engine: `packages/core/src/struggle.ts` → `detectThinkingSpike`
 - Tests: `packages/dashboard/tests/struggle.test.ts` → `describe('… S4 thinking-spike')`

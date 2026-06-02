@@ -9,7 +9,7 @@ import {
   SERVER_TASK_DEFAULTS_MS,
   SERVER_TASK_KEYS,
   type ServerTaskKey,
-} from '@helios/core'
+} from '@magpie/core'
 import type { SqliteAdapter } from 'zqlite'
 import { config } from '../../config'
 import { readSystemStateValue, writeSystemStateValue } from '../system-state'

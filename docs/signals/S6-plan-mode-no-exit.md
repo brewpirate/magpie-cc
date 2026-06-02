@@ -44,6 +44,6 @@ None — whole-session reconciliation. The signal cares about the final state, n
 
 ## References
 
-- Issue [#18](https://github.com/brewpirate/helios/issues/18) catalog row S6
+- Issue [#18](https://github.com/brewpirate/magpie/issues/18) catalog row S6
 - Engine: `packages/core/src/struggle.ts` → `detectPlanModeNoExit`
 - Tests: `packages/dashboard/tests/struggle.test.ts` → `describe('… S6 plan-mode-no-exit')`

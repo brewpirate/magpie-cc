@@ -74,7 +74,7 @@ type SeriesKey = (typeof SERIES)[number]['key']
  * derived `total` the tooltip and headline display.
  */
 interface ChartPoint {
-  ts: string
+  timestamp: string
   input: number
   output: number
   cache_read: number
@@ -187,7 +187,7 @@ function TokensTimelineBody({
     const cacheRead = point.cache_read ?? 0
     const cacheCreate = point.cache_create ?? 0
     return {
-      ts: fmtTs(point.ts, data.bucket),
+      timestamp: fmtTs(point.bucketStart, data.bucket),
       input,
       output,
       cache_read: cacheRead,
@@ -283,7 +283,7 @@ function TokensTimelineBody({
               strokeOpacity={0.5}
             />
             <XAxis
-              dataKey="ts"
+              dataKey="timestamp"
               tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
               axisLine={false}
               tickLine={false}

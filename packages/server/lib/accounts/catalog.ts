@@ -1,4 +1,4 @@
-import { type AccountRow, AccountRowSchema, nowIso } from '@helios/core'
+import { type AccountRow, AccountRowSchema, nowIso } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 
@@ -82,8 +82,8 @@ export function createAccountCatalog(db: SqliteAdapter): AccountCatalog {
   const selectCount = defineQuery({
     db,
     params: z.object({}),
-    result: z.object({ n: z.number().int() }),
-    sql: 'SELECT COUNT(*) AS n FROM accounts',
+    result: z.object({ count: z.number().int() }),
+    sql: 'SELECT COUNT(*) AS count FROM accounts',
   })
 
   const insertRow = defineWrite({
@@ -122,7 +122,7 @@ export function createAccountCatalog(db: SqliteAdapter): AccountCatalog {
   return {
     list: (): AccountRow[] => selectAll.all({}),
     get: (id: string): AccountRow | null => selectById.one({ id }),
-    count: (): number => selectCount.one({})?.n ?? 0,
+    count: (): number => selectCount.one({})?.count ?? 0,
     insert: (account: AccountRow): void => {
       insertRow.runInTransaction(account)
     },

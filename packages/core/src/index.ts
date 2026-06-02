@@ -178,7 +178,7 @@ export type {
   SessionDescendantRow,
   SessionDetailResponse,
   SessionDetailRow,
-  SessionDiaryRow,
+  SessionFieldNotesRow,
   SessionExistsRow,
   SessionForkInfo,
   SessionGitBranch,
@@ -213,7 +213,7 @@ export {
   SessionDescendantRowSchema,
   SessionDetailResponseSchema,
   SessionDetailRowSchema,
-  SessionDiaryRowSchema,
+  SessionFieldNotesRowSchema,
   SessionExistsRowSchema,
   SessionForkInfoSchema,
   SessionGitBranchQueryRowSchema,
@@ -255,21 +255,21 @@ export {
   ClaudeStatusComponentSchema,
   ClaudeStatusSchema,
 } from './schemas/status'
-// Schemas — diary
+// Schemas — field notes
 export type {
-  DiaryBlock,
-  DiaryEntry,
-  DiaryEntrySummary,
-  DiaryLinkTier,
-  DiarySessionLink,
-} from './schemas/diary'
+  FieldNotesBlock,
+  FieldNotesEntry,
+  FieldNotesEntrySummary,
+  FieldNotesLinkTier,
+  FieldNotesSessionLink,
+} from './schemas/field-notes'
 export {
-  DiaryBlockSchema,
-  DiaryEntrySchema,
-  DiaryEntrySummarySchema,
-  DiaryLinkTierSchema,
-  DiarySessionLinkSchema,
-} from './schemas/diary'
+  FieldNotesBlockSchema,
+  FieldNotesEntrySchema,
+  FieldNotesEntrySummarySchema,
+  FieldNotesLinkTierSchema,
+  FieldNotesSessionLinkSchema,
+} from './schemas/field-notes'
 // Schemas — activity
 export type {
   ProductivityDailyRow,
@@ -449,7 +449,7 @@ export { randomUUIDv7 } from './utils/uuid'
 
 // Filesystem facade — server-only. Import via the sub-path:
 //
-//   import { readFile, writeFile, exists } from '@helios/core/fs'
+//   import { readFile, writeFile, exists } from '@magpie/core/fs'
 //
 // NOT re-exported from this main entry: the facade imports `Bun.Glob`
 // and `node:fs/promises.mkdir`, which would land in the dashboard

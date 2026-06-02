@@ -1,4 +1,4 @@
-import { nextFireAt } from '@helios/core'
+import { nextFireAt } from '@magpie/core'
 import { useQueryClient } from '@tanstack/react-query'
 import { Trash2 } from 'lucide-react'
 import type React from 'react'

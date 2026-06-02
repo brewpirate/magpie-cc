@@ -50,13 +50,13 @@ These four rules describe how schemas relate to each other across the codebase. 
 
 ### Row Schemas Generate DDL
 
-Row schemas (`*RowSchema` in `@helios/core/src/db/tables/`) are the single source of truth for table shape. DDL is **generated** from the schema via `zqlite`'s `zodToSqliteDDL`; do not hand-write `CREATE TABLE` SQL alongside a Zod schema.
+Row schemas (`*RowSchema` in `@magpie/core/src/db/tables/`) are the single source of truth for table shape. DDL is **generated** from the schema via `zqlite`'s `zodToSqliteDDL`; do not hand-write `CREATE TABLE` SQL alongside a Zod schema.
 
 If a column shape needs to change, edit the row schema and let the generated DDL follow. Migrations that ALTER a generated table are written by hand in `packages/server/migrations/` — that's the only place raw DDL is acceptable (per `database-access.md`).
 
 ### Derive, Don't Parallel-Declare
 
-Consumer-facing schemas in `@helios/core/src/schemas/` derive from row schemas via `.omit()` / `.extend()` / `.pick()`. Never write a separate Zod schema that re-lists a row schema's fields by hand — a parallel declaration drifts silently when the row schema evolves.
+Consumer-facing schemas in `@magpie/core/src/schemas/` derive from row schemas via `.omit()` / `.extend()` / `.pick()`. Never write a separate Zod schema that re-lists a row schema's fields by hand — a parallel declaration drifts silently when the row schema evolves.
 
 ```typescript
 // CORRECT — derived from the row schema
@@ -87,11 +87,11 @@ result: z.object({ task_id: z.string(), status: z.string() })
 
 Canonical example: `packages/server/lib/queries/tasks.ts` (`createFindTaskStatus`).
 
-**Aggregate carve-out.** Queries that compute aggregates (`COUNT`, `SUM`, `AVG`, `MAX`, `MIN`, day-bucket rollups, joined projections) keep ad-hoc `z.object({...})` result schemas — their shapes aren't row data and there's nothing to derive from. The shared `CountRowSchema` in `lib/queries/common.ts` covers the most common one (`SELECT COUNT(*) AS n`). Add a one-line comment on other aggregate result schemas explaining the aggregate so a future reader doesn't try to "fix" them into a row-pick.
+**Aggregate carve-out.** Queries that compute aggregates (`COUNT`, `SUM`, `AVG`, `MAX`, `MIN`, day-bucket rollups, joined projections) keep ad-hoc `z.object({...})` result schemas — their shapes aren't row data and there's nothing to derive from. The shared `CountRowSchema` in `lib/queries/common.ts` covers the most common one (`SELECT COUNT(*) AS count`). Add a one-line comment on other aggregate result schemas explaining the aggregate so a future reader doesn't try to "fix" them into a row-pick.
 
 ### Dashboard Re-exports, Never Redeclares
 
-`packages/dashboard/src/lib/schemas.ts` imports from `@helios/core` and re-exports. Dashboard-only schemas (response shapes the server defines but core doesn't yet host) are allowed inline; mirrors of core schemas are not.
+`packages/dashboard/src/lib/schemas.ts` imports from `@magpie/core` and re-exports. Dashboard-only schemas (response shapes the server defines but core doesn't yet host) are allowed inline; mirrors of core schemas are not.
 
 If a schema needs to live in core, add it there and re-export through the dashboard schemas module. Core's tests verify the derivation; the dashboard side just passes the shape through.
 
@@ -101,14 +101,14 @@ Use `z.discriminatedUnion()` for shapes that vary by a literal field:
 
 ```typescript
 // CORRECT — Zod discriminated union
-export const DiarySessionLinkSchema = z.discriminatedUnion('tier', [
-  DiarySessionLinkBaseSchema.extend({ tier: z.literal('active-during') }),
-  DiarySessionLinkBaseSchema.extend({ tier: z.literal('adjacent'), delta_seconds: z.number() }),
-  DiarySessionLinkBaseSchema.extend({ tier: z.literal('same-day') }),
+export const FieldNotesSessionLinkSchema = z.discriminatedUnion('tier', [
+  FieldNotesSessionLinkBaseSchema.extend({ tier: z.literal('active-during') }),
+  FieldNotesSessionLinkBaseSchema.extend({ tier: z.literal('adjacent'), delta_seconds: z.number() }),
+  FieldNotesSessionLinkBaseSchema.extend({ tier: z.literal('same-day') }),
 ])
 
 // WRONG — hand-written type union
-type DiarySessionLink =
+type FieldNotesSessionLink =
   | { tier: 'active-during'; session_id: string }
   | { tier: 'adjacent'; session_id: string; delta_seconds: number }
 ```

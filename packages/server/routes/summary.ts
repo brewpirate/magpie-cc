@@ -1,4 +1,4 @@
-import { SummarySchema } from '@helios/core'
+import { SummarySchema } from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { syncSessions } from '../lib/sync_sessions'
@@ -71,7 +71,7 @@ export function summaryRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: z.object({}),
     result: z.object({ toolCount: z.number().int() }),
-    sql: "SELECT COUNT(*) AS toolCount FROM tool_calls WHERE DATE(ts,'localtime')=DATE('now','localtime')",
+    sql: "SELECT COUNT(*) AS toolCount FROM tool_calls WHERE DATE(timestamp,'localtime')=DATE('now','localtime')",
   })
 
   const findWeekSessionsSummary = defineQuery({

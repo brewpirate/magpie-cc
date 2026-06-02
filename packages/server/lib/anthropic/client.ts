@@ -1,4 +1,4 @@
-import { createLogger } from '@helios/core'
+import { createLogger } from '@magpie/core'
 
 /** Module logger for the Anthropic transport seam (rate-limit + backoff events). */
 const logger = createLogger('anthropic-client')

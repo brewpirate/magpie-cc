@@ -30,7 +30,7 @@ import {
   ToolAggregateRowSchema,
   ToolDurationRowSchema,
   ToolErrorRowSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import {
   ensureDir,
   exists,
@@ -39,7 +39,7 @@ import {
   renameFileSync,
   unlink,
   writeFile,
-} from '@helios/core/fs'
+} from '@magpie/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
@@ -269,7 +269,7 @@ function resolveCwdByHash(db: SqliteAdapter, hash: string): ResolveResult {
 
 // ---- Row schemas (used only within this module) ----
 
-// Query-layer row schemas for this router now live in `@helios/core`
+// Query-layer row schemas for this router now live in `@magpie/core`
 // (`core/schemas/projects.ts`) and are imported above. The shared
 // DurationRowSchema / ToolAggregateRowSchema (also used by
 // lib/queries/tool-latency.ts) are consolidated there; the projects-specific
@@ -722,8 +722,8 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   const sessionDateClause = `($offset_days IS NULL OR DATE(s.started_at, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR s.started_at >= DATETIME('now', '-' || $hours_window || ' hours'))`
   /** Same shape on the bare `sessions` table (no alias). */
   const sessionDateClauseBare = `($offset_days IS NULL OR DATE(started_at, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR started_at >= DATETIME('now', '-' || $hours_window || ' hours'))`
-  /** Tool-call timestamp filter — same NULL-guard pair on `tc.ts`. */
-  const toolCallDateClause = `($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))`
+  /** Tool-call timestamp filter — same NULL-guard pair on `tc.timestamp`. */
+  const toolCallDateClause = `($offset_days IS NULL OR DATE(tc.timestamp, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR tc.timestamp >= DATETIME('now', '-' || $hours_window || ' hours'))`
 
   const cwdParamsSchema = z.object({
     cwd: z.string().nullable(),
@@ -884,7 +884,7 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: cwdParamsSchema,
     result: CountRowSchema,
-    sql: `SELECT COUNT(*) AS n FROM sessions s
+    sql: `SELECT COUNT(*) AS count FROM sessions s
           WHERE ${cwdMatchClause} AND ${sessionDateClauseBare.replace(
             /\bstarted_at\b/g,
             's.started_at',
@@ -1146,7 +1146,7 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     const baseParams = cwdParams(cwd, projectRangeCutoffFor(range))
     const offset = (page - 1) * limit
 
-    const total = countSessionsForProject.one(baseParams)?.n ?? 0
+    const total = countSessionsForProject.one(baseParams)?.count ?? 0
     const sessions = listSessionsForProject.all({
       ...baseParams,
       limit,

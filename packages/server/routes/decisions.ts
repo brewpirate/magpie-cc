@@ -7,7 +7,7 @@ import {
   OkSchema,
   OpsDecisionRowSchema,
   randomUUIDv7,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'

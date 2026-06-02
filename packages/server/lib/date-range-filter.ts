@@ -4,13 +4,13 @@
 // templates, and the local dayFilter helpers in observability.ts and
 // sessions.ts. A bug in any preset boundary now requires a fix in one place.
 
-import { type RangePreset, RangePresetSchema } from '@helios/core'
+import { type RangePreset, RangePresetSchema } from '@magpie/core'
 import { z } from '@hono/zod-openapi'
 
 /**
  * Range preset accepted by every date-filtered route. `'all'` disables
  * the date predicate entirely (resolves to a no-op `1=1` clause). The
- * vocabulary itself lives in `@helios/core` ({@link RangePresetSchema}); this
+ * vocabulary itself lives in `@magpie/core` ({@link RangePresetSchema}); this
  * module re-exports the type for its existing consumers and owns the SQL
  * boundary math for each preset.
  */

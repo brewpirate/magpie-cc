@@ -362,6 +362,101 @@ describe('MagpieCardGrid', () => {
     expect(grow.disabled).toBe(true)
   })
 
+  // Height resize (#371) — symmetric with width but on the row axis. The card
+  // emits a +1/-1 row intent; the grid clamps to [minRowSpan, 4]. Unlike width
+  // there is NO `pinned` (rows don't participate in proportional stretch), so
+  // the emitted entry carries only the new rowSpan.
+
+  test('height "+" click emits a manifest with grown rowSpan and no pinned flag', () => {
+    const onManifestChange = mock(
+      (_next: readonly MagpieCardManifestEntry[]) => {},
+    )
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 6, rowSpan: 1 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={onManifestChange}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Make card taller' }))
+    expect(onManifestChange).toHaveBeenCalledTimes(1)
+    expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
+      { id: 'card', colSpan: 6, rowSpan: 2 },
+    ])
+  })
+
+  test('height "-" is disabled at the minRowSpan floor', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 6, rowSpan: 2, minRowSpan: 2 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    const shorter = screen.getByRole('button', {
+      name: 'Make card shorter',
+    }) as HTMLButtonElement
+    expect(shorter.disabled).toBe(true)
+  })
+
+  test('height "+" is disabled at the 4-row ceiling', () => {
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 6, rowSpan: 4 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    const taller = screen.getByRole('button', {
+      name: 'Make card taller',
+    }) as HTMLButtonElement
+    expect(taller.disabled).toBe(true)
+  })
+
+  test('height controls are NOT rendered for a non-draggable section', () => {
+    // Same reasoning as width: explicit-placement sections (Live) must not be
+    // freely resized — a taller rowStart-pinned card overlaps its neighbours.
+    const manifest: readonly MagpieCardManifestEntry[] = [
+      { id: 'card', colSpan: 3, rowSpan: 1, rowStart: 1 },
+    ]
+    render(
+      <MagpieCardGrid
+        manifest={manifest}
+        onManifestChange={(): void => {}}
+        isEditMode={true}
+        draggable={false}
+      >
+        <MagpieCard id="card" title="Title">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(
+      screen.queryByRole('button', { name: 'Make card taller' }),
+    ).toBeNull()
+  })
+
   test('resize controls are NOT rendered outside edit mode', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 3, minColSpan: 3 },

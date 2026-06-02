@@ -12,8 +12,8 @@ import { backfillAccountsFromJson, bootstrapActiveSwitch } from "../lib/accounts
 import { captureActiveAccountUsage, captureUsageSnapshot } from "../lib/accounts/usage";
 import { type AnthropicClient, createAnthropicClient } from "../lib/anthropic/client";
 import { config } from "../config";
-import type { UsageLimits } from "@helios/core";
-import { nowIso, UsageLimitsSchema } from "@helios/core";
+import type { UsageLimits } from "@magpie/core";
+import { nowIso, UsageLimitsSchema } from "@magpie/core";
 import type { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -593,9 +593,9 @@ describe("GET /usage-limits", () => {
   // Count snapshot rows for an account (raw query — tests may read directly).
   function snapshotCount(accountId: string): number {
     const row = db
-      .prepare("SELECT COUNT(*) AS n FROM account_usage_snapshots WHERE account_id = ?")
-      .get(accountId) as { n: number };
-    return row.n;
+      .prepare("SELECT COUNT(*) AS count FROM account_usage_snapshots WHERE account_id = ?")
+      .get(accountId) as { count: number };
+    return row.count;
   }
 
   test("records a usage snapshot for the active account on a successful fetch", async () => {
@@ -702,7 +702,7 @@ describe("GET /accounts/usage-history (Phase 4)", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as {
       account_id: string;
-      points: Array<{ ts: string; session_used_pct: number | null; weekly: Record<string, number | null> }>;
+      points: Array<{ timestamp: string; session_used_pct: number | null; weekly: Record<string, number | null> }>;
     };
     expect(body.account_id).toBe("a1");
     expect(body.points).toHaveLength(2);

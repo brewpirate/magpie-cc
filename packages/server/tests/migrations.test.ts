@@ -23,9 +23,9 @@ describe("schema init", () => {
     // the highest version registered in db.ts; bump alongside new
     // migrations.
     const row = db
-      .prepare("SELECT MAX(version) AS v FROM schema_version")
-      .get() as { v: number };
-    expect(row.v).toBe(15);
+      .prepare("SELECT MAX(version) AS version FROM schema_version")
+      .get() as { version: number };
+    expect(row.version).toBe(16);
   });
 
   test("second initSchema call stamps each migration exactly once", () => {
@@ -35,9 +35,9 @@ describe("schema init", () => {
     initSchema(db);
     initSchema(db);
     const row = db
-      .prepare("SELECT COUNT(*) AS n FROM schema_version")
-      .get() as { n: number };
-    expect(row.n).toBe(15);
+      .prepare("SELECT COUNT(*) AS count FROM schema_version")
+      .get() as { count: number };
+    expect(row.count).toBe(16);
   });
 
   test("migration 005 adds last_event_ts and backfills from ended_at without clobbering", () => {

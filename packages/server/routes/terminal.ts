@@ -3,7 +3,7 @@ import {
   OkSchema,
   TerminalAuthModeSchema,
   TotpSessionSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { SqliteAdapter } from 'zqlite'
 import {
@@ -174,7 +174,7 @@ export function terminalRouter(db: SqliteAdapter): OpenAPIHono {
 
   app.openapi(getTerminalConfigRoute, (context) => {
     return context.json(
-      { auth: getTotpSecret(db) ? ('totp' as const) : ('none' as const) },
+      { authMode: getTotpSecret(db) ? ('totp' as const) : ('none' as const) },
       200,
     )
   })

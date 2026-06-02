@@ -6,7 +6,7 @@ import {
   OkSchema,
   randomUUIDv7,
   TaskSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from '../lib/dispatcher'
@@ -16,7 +16,7 @@ import { createFindTaskStatus } from '../lib/queries/tasks'
 const ToolTimelineRowSchema = z.object({
   tool_use_id: z.string().nullable(),
   tool_name: z.string().nullable(),
-  ts: z.string().nullable(),
+  timestamp: z.iso.datetime().nullable(),
   duration_ms: z.number().nullable(),
   error: z.string().nullable(),
 })
@@ -256,7 +256,7 @@ export function tasksRouter(
     db,
     params: z.object({ session_id: z.string() }),
     result: ToolTimelineRowSchema,
-    sql: 'SELECT tool_use_id, tool_name, ts, duration_ms, error FROM tool_calls WHERE session_id = $session_id ORDER BY ts DESC LIMIT 50',
+    sql: 'SELECT tool_use_id, tool_name, timestamp, duration_ms, error FROM tool_calls WHERE session_id = $session_id ORDER BY timestamp DESC LIMIT 50',
   })
 
   const findTaskById = defineQuery({
@@ -278,14 +278,14 @@ export function tasksRouter(
     db,
     params: z.object({}),
     result: CountRowSchema,
-    sql: 'SELECT COUNT(*) AS n FROM ops_tasks',
+    sql: 'SELECT COUNT(*) AS count FROM ops_tasks',
   })
 
   const countTasksByStatus = defineQuery({
     db,
     params: z.object({ status: z.string() }),
     result: CountRowSchema,
-    sql: 'SELECT COUNT(*) AS n FROM ops_tasks WHERE status = $status',
+    sql: 'SELECT COUNT(*) AS count FROM ops_tasks WHERE status = $status',
   })
 
   const listTasksAll = defineQuery({
@@ -368,8 +368,8 @@ export function tasksRouter(
   app.openapi(getTasks, (context) => {
     const { status, limit, offset } = context.req.valid('query')
     const total = status
-      ? (countTasksByStatus.one({ status })?.n ?? 0)
-      : (countTasksAll.one({})?.n ?? 0)
+      ? (countTasksByStatus.one({ status })?.count ?? 0)
+      : (countTasksAll.one({})?.count ?? 0)
     let tasks: z.infer<typeof TaskSchema>[]
     try {
       tasks = status

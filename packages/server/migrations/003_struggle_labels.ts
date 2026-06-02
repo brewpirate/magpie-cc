@@ -8,7 +8,7 @@ import type { Migration } from 'zqlite'
  * `signal_labels` after the session-level granularity proved too coarse
  * for Tier 2.5 calibration.
  *
- * DDL is inlined here (rather than imported from `@helios/core`) because
+ * DDL is inlined here (rather than imported from `@magpie/core`) because
  * the source `struggle-labels.ts` module no longer exists. This migration
  * stays in the chain so previously-applied DBs report the correct
  * `schema_version` history.

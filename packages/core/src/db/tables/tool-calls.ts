@@ -9,7 +9,7 @@ export const ToolCallRowSchema = z.object({
   session_id: z.string(),
   tool_use_id: z.string(),
   tool_name: z.string(),
-  ts: z.iso.datetime(),
+  timestamp: z.iso.datetime(),
   duration_ms: z.number().int().nullable(),
   error: z.string().nullable(),
 })
@@ -25,5 +25,5 @@ export const CREATE_TOOL_CALLS_DDL = zodToSqliteDDL({
 })
 
 export const TOOL_CALLS_INDEX_DDL = [
-  'CREATE INDEX IF NOT EXISTS idx_tool_calls_name_ts ON tool_calls(tool_name, ts)',
+  'CREATE INDEX IF NOT EXISTS idx_tool_calls_name_ts ON tool_calls(tool_name, timestamp)',
 ]

@@ -259,10 +259,10 @@ describe('insertLogBatch', () => {
     expect(result.inserted).toBe(0)
     expect(result.dropped).toHaveLength(1)
     expect(result.dropped[0]?.kind).toBe('schema_mismatch')
-    const rows = db.prepare('SELECT COUNT(*) AS n FROM otel_events').get() as {
-      n: number
+    const rows = db.prepare('SELECT COUNT(*) AS count FROM otel_events').get() as {
+      count: number
     }
-    expect(rows.n).toBe(0)
+    expect(rows.count).toBe(0)
   })
 
   test('handles completely invalid payloads without throwing', () => {

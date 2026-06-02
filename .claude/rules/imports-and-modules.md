@@ -13,7 +13,7 @@ trigger_phrase:
 
 - `biome:noReExportAll` — disallows `export *`
 - `knip` — surfaces unused exports + dead modules across the package graph
-- `tsc` — module resolution for `@helios/core`, `@/` alias, relative paths
+- `tsc` — module resolution for `@magpie/core`, `@/` alias, relative paths
 - `scanner:discipline` — bans cross-directory `from '../...'` imports in `packages/dashboard/src/` (forces `@/` alias usage)
 - review-only — `node:` allowlist, `mock.module()` path-string matching, group ordering of imports
 
@@ -21,19 +21,19 @@ trigger_phrase:
 
 Three packages:
 
-- `packages/core/` — `@helios/core` shared schemas, logger factory, and cron utilities
+- `packages/core/` — `@magpie/core` shared schemas, logger factory, and cron utilities
 - `packages/server/` — Hono API server, SQLite, session sync, OTEL ingest
 - `packages/dashboard/` — React SPA (TanStack Router + Query)
 
-## Shared Package: `@helios/core`
+## Shared Package: `@magpie/core`
 
-Domain Zod schemas, the `createLogger()` factory, and cron utilities live in `@helios/core`. Both `packages/server` and `packages/dashboard` depend on it.
+Domain Zod schemas, the `createLogger()` factory, and cron utilities live in `@magpie/core`. Both `packages/server` and `packages/dashboard` depend on it.
 
 ```typescript
 // Import domain types and schemas — both packages
-import { SessionSchema, type Session } from '@helios/core'
-import { parseCron, nextFireAt } from '@helios/core'
-import { createLogger } from '@helios/core'
+import { SessionSchema, type Session } from '@magpie/core'
+import { parseCron, nextFireAt } from '@magpie/core'
+import { createLogger } from '@magpie/core'
 
 // Schemas that live in core:
 //   SessionSchema, LiveSessionSchema, SkillSchema
@@ -51,7 +51,7 @@ Server code (`packages/server/`) uses **relative imports** for all intra-package
 // CORRECT — relative within packages/server/
 import { getDb } from '../db'
 import { execWrite } from 'zqlite'
-import { ErrorSchema, TaskSchema } from '@helios/core'
+import { ErrorSchema, TaskSchema } from '@magpie/core'
 import type { Database } from 'bun:sqlite'
 
 // WRONG — @/ alias does not exist in server
@@ -68,7 +68,7 @@ Dashboard code (`packages/dashboard/src/`) uses the `@/` alias (maps to `package
 
 ```typescript
 // CORRECT — shared types from core
-import type { Session } from '@helios/core'
+import type { Session } from '@magpie/core'
 
 // CORRECT — dashboard-specific types from local schemas
 import type { SessionsResponse } from '@/lib/schemas'

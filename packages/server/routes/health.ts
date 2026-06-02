@@ -2,7 +2,7 @@ import {
   ErrorSchema,
   HealthResponseSchema,
   SystemHealthSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import { LastOtlpIngestSchema, readLastOtlpIngest } from '../lib/otlp'
@@ -24,7 +24,7 @@ const SyncStatusResponse = z.object({
 })
 
 /**
- * GET /health — minimal liveness probe returning `{ ok, ts }`. Cheap enough
+ * GET /health — minimal liveness probe returning `{ ok, timestamp }`. Cheap enough
  * to poll frequently; deeper diagnostics live at `/system/health`.
  */
 const getHealth = createRoute({
@@ -131,7 +131,9 @@ const postEmergencyResume = createRoute({
 export function healthRouter(db: SqliteAdapter): OpenAPIHono {
   const app = new OpenAPIHono()
 
-  const TimestampRowSchema = z.object({ ts: z.string().nullable() })
+  const TimestampRowSchema = z.object({
+    timestamp: z.iso.datetime().nullable(),
+  })
   const KeyValueRowSchema = z.object({
     key: z.string(),
     value: z.string().nullable(),
@@ -142,14 +144,14 @@ export function healthRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: z.object({}),
     result: TimestampRowSchema,
-    sql: 'SELECT MAX(received_at) AS ts FROM otel_events',
+    sql: 'SELECT MAX(received_at) AS timestamp FROM otel_events',
   })
 
   const findLastSyncHeartbeatAt = defineQuery({
     db,
     params: z.object({}),
     result: TimestampRowSchema,
-    sql: "SELECT MAX(created_at) AS ts FROM activities WHERE event_type='sync_loop_heartbeat'",
+    sql: "SELECT MAX(created_at) AS timestamp FROM activities WHERE event_type='sync_loop_heartbeat'",
   })
 
   const listAllSystemState = defineQuery({
@@ -173,7 +175,10 @@ export function healthRouter(db: SqliteAdapter): OpenAPIHono {
   })
 
   app.openapi(getHealth, (context) =>
-    context.json({ ok: true as const, ts: new Date().toISOString() }, 200),
+    context.json(
+      { ok: true as const, timestamp: new Date().toISOString() },
+      200,
+    ),
   )
 
   app.openapi(getSystemHealth, (context) => {
@@ -186,8 +191,8 @@ export function healthRouter(db: SqliteAdapter): OpenAPIHono {
         ok: true as const,
         uptime_ms: Date.now() - SERVER_STARTED,
         memory_rss_mb: Math.round(memory.rss / 1024 / 1024),
-        otel_last_event_at: lastOtel?.ts ?? null,
-        sync_last_at: lastSync?.ts ?? null,
+        otel_last_event_at: lastOtel?.timestamp ?? null,
+        sync_last_at: lastSync?.timestamp ?? null,
         otel_drops_total: lastIngest?.dropped_count ?? 0,
         tzname: Intl.DateTimeFormat().resolvedOptions().timeZone,
       },

@@ -218,9 +218,9 @@ export const ToolCallSchema = ToolCallRowSchema.omit({ session_id: true })
 export type ToolCall = z.infer<typeof ToolCallSchema>
 
 // ─── Server query-layer row schemas ─────────────────────────────────────
-// Shapes returned by the sessions/triage/diary `defineQuery` handles. These
-// were previously hand-declared in `packages/server/routes/sessions.ts`,
-// `routes/triage.ts`, and `lib/diary_links.ts` — including two local
+// Shapes returned by the sessions/triage/field-notes `defineQuery` handles.
+// These were previously hand-declared in `packages/server/routes/sessions.ts`,
+// `routes/triage.ts`, and `lib/field-notes-links.ts` — including two local
 // `SessionRowSchema` declarations that shadowed the core table schema above.
 // Centralised here so the row vocabulary has one home and projections stay
 // anchored to the row schemas they derive from (see
@@ -230,7 +230,7 @@ export type ToolCall = z.infer<typeof ToolCallSchema>
 // from the table schema rather than re-listing the columns.
 
 /**
- * Minimal session projection for diary time-matching and triage ranking
+ * Minimal session projection for field-notes time-matching and triage ranking
  * (`session_id`, `cwd`, timestamps). Replaces the two local `SessionRowSchema`
  * declarations that shadowed the core table schema. Derived from
  * {@link SessionRowSchema} so a column rename propagates.
@@ -244,11 +244,11 @@ export const SessionTimespanRowSchema = SessionRowSchema.pick({
 export type SessionTimespanRow = z.infer<typeof SessionTimespanRowSchema>
 
 /**
- * The diary variant additionally carries `title` and `last_event_ts` so the
- * diary renderer can bound an open-ended session at "last activity". Derived
- * from {@link SessionRowSchema}.
+ * The field-notes variant additionally carries `title` and `last_event_ts` so
+ * the field-notes renderer can bound an open-ended session at "last activity".
+ * Derived from {@link SessionRowSchema}.
  */
-export const SessionDiaryRowSchema = SessionRowSchema.pick({
+export const SessionFieldNotesRowSchema = SessionRowSchema.pick({
   session_id: true,
   cwd: true,
   title: true,
@@ -256,7 +256,7 @@ export const SessionDiaryRowSchema = SessionRowSchema.pick({
   ended_at: true,
   last_event_ts: true,
 })
-export type SessionDiaryRow = z.infer<typeof SessionDiaryRowSchema>
+export type SessionFieldNotesRow = z.infer<typeof SessionFieldNotesRowSchema>
 
 /**
  * Raw row for the session-detail SELECT (`SELECT s.*, o.user_title …`). The
@@ -428,7 +428,7 @@ export type SessionsResponse = z.infer<typeof SessionsResponseSchema>
  * tool-call list. The detail page only consumes `.session`; `tools` is kept as
  * `unknown[]` deliberately — validating it would couple this schema to a
  * server shape nothing depends on. Issue #113 Phase 2. The lineage fields
- * (`forked_from`, `branches`, `git_branches`, `prs`, `lineage_summary`) carry
+ * (`forked_from`, `branches`, `git_branches`, `pullRequests`, `lineage_summary`) carry
  * `.default(...)` so older server deployments without those fields still
  * parse — they were added in #175/#178/#179/#180.
  */
@@ -438,7 +438,7 @@ export const SessionDetailResponseSchema = z.object({
   forked_from: SessionForkInfoSchema.nullable().default(null),
   branches: z.array(SessionBranchSchema).default([]),
   git_branches: z.array(SessionGitBranchSchema).default([]),
-  prs: z.array(SessionPrSchema).default([]),
+  pullRequests: z.array(SessionPrSchema).default([]),
   lineage_summary: SessionLineageSummarySchema.default({
     ancestor_count: 0,
     descendant_count: 0,

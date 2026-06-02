@@ -4,8 +4,10 @@ import {
   nowIso,
   PinoAdapter,
   setDefaultAdapter,
-} from '@helios/core'
-import { readFile, statSync } from '@helios/core/fs'
+} from '@magpie/core'
+import { existsSync, readFile, renameFileSync, statSync } from '@magpie/core/fs'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import { OpenAPIHono } from '@hono/zod-openapi'
 import { Scalar } from '@scalar/hono-api-reference'
 import type { Server, ServerWebSocket } from 'bun'
@@ -45,7 +47,7 @@ import { accountsRouter } from './routes/accounts'
 import { ccSettingsRouter } from './routes/cc_settings'
 import { configRouter, readCorsOrigins } from './routes/config'
 import { decisionsRouter } from './routes/decisions'
-import { diaryRouter } from './routes/diary'
+import { fieldNotesRouter } from './routes/field-notes'
 import { dispatcherRouter } from './routes/dispatcher'
 import { firehoseRouter } from './routes/firehose'
 import { healthRouter } from './routes/health'
@@ -81,6 +83,40 @@ serverLogger.info({ dbPath: config.dbPath }, 'opening database')
  * injected into every router and lib function (the dependency-injection seam).
  */
 const db = getDb()
+
+/**
+ * One-shot, idempotent migration of the legacy on-disk "diary" directory to its
+ * "field notes" name (the Diary → Field Notes rename, #219). The markdown files
+ * are the canonical store, so the directory must be moved on disk — there is no
+ * DB table to migrate. Runs before any route is mounted so the field-notes route
+ * reads from the renamed location on the first request.
+ *
+ *   - legacy `~/.claude/diary` present AND target absent → atomic rename.
+ *   - both present → skip and warn (a human reconciles the split manually).
+ *   - legacy absent → no-op (the steady state on every boot after the first).
+ */
+function migrateLegacyDiaryDirectory(): void {
+  const startupLogger = createLogger('startup')
+  const legacyDiaryDir = join(homedir(), '.claude', 'diary')
+  const fieldNotesDir: string = config.magpieFieldNotesDir
+  if (!existsSync(legacyDiaryDir)) return
+  if (existsSync(fieldNotesDir)) {
+    startupLogger.warn(
+      { legacyDiaryDir, fieldNotesDir },
+      'both legacy diary and field-notes directories exist — skipping migration, reconcile manually',
+    )
+    return
+  }
+  // renameFileSync is the facade's atomic rename (same-volume rename(2)); the
+  // sync variant is correct here because this is a module-init path that must
+  // complete before route mount.
+  renameFileSync(legacyDiaryDir, fieldNotesDir)
+  startupLogger.info(
+    { legacyDiaryDir, fieldNotesDir },
+    'migrated legacy diary directory to field-notes',
+  )
+}
+migrateLegacyDiaryDirectory()
 
 /**
  * Operational-config store (issue #339) — refresh-interval buckets, server task
@@ -249,7 +285,7 @@ api.route('/tasks', tasksRouter(db, dispatcher))
 api.route('/schedules', schedulesRouter(db, anthropic))
 api.route('/decisions', decisionsRouter(db, dispatcher))
 api.route('/inbox', inboxRouter(db, dispatcher))
-api.route('/diary', diaryRouter(db))
+api.route('/field-notes', fieldNotesRouter(db))
 api.route('/tags', tagsRouter(db))
 api.route('/dashboard-pages', dashboardPagesRouter(db))
 api.route('/page-templates', pageTemplatesRouter(db))
