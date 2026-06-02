@@ -32,6 +32,7 @@
 
 import { run as runDiscipline } from './detect-discipline'
 import { run as runDuplication } from './detect-duplication'
+import { run as runFallow } from './detect-fallow'
 import { run as runTsdoc } from './detect-tsdoc'
 import { run as runTsdocSyntax } from './detect-tsdoc-syntax'
 
@@ -77,6 +78,11 @@ const DETECTORS: readonly DetectorEntry[] = [
     name: 'duplication',
     describe: 'Known-pattern duplication ratchet',
     run: runDuplication,
+  },
+  {
+    name: 'fallow-dupes',
+    describe: 'Structural clone detection (fallow), fingerprint baseline',
+    run: runFallow,
   },
   {
     name: 'discipline',

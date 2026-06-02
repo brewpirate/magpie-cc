@@ -39,12 +39,15 @@
     "knip:deps": "knip --cache --include dependencies",
     "knip:prod": "knip --cache --production",
     "knip:strict": "knip --cache --strict",
-    "audit:knip-preserves": "bun scripts/audit-knip-preserves.ts"
+    "audit:knip-preserves": "bun scripts/audit-knip-preserves.ts",
+    "dupes": "fallow dupes",
+    "dupes:baseline": "bun scripts/detect-fallow.ts --update-baseline"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.15",
     "@microsoft/tsdoc": "^0.16.0",
     "@types/bun": "^1.3.14",
+    "fallow": "2.86.0",
     "knip": "^6.7.0",
     "typescript": "^6.0.3"
   },

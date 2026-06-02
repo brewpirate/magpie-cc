@@ -1,0 +1,37 @@
+{
+  // Configuration for `fallow` (https://docs.fallow.tools) — the Rust-native
+  // codebase-intelligence tool. In this repo fallow is used for ONE thing:
+  // the structural duplicate-code gate driven by `scripts/detect-fallow.ts`
+  // (wired into the scanner harness, `scripts/scan.ts`). See
+  // `.claude/rules/dry-and-reuse.md` for how the gate fits the DRY ratchet.
+  //
+  // WHY these settings are pinned explicitly instead of relying on fallow's
+  // defaults: the gate compares each clone group's content fingerprint
+  // (`dup:<8hex>`) against a committed baseline. Those fingerprints are only
+  // stable run-to-run if the detection parameters that feed them are stable.
+  // Pinning `mode` / `minTokens` / `minLines` / `minOccurrences` here means a
+  // future change to fallow's defaults can't silently shift every fingerprint
+  // and invalidate the baseline. Treat this block as load-bearing for the
+  // gate's determinism — changing any value requires regenerating the
+  // baseline (`bun run dupes:baseline`).
+  "duplicates": {
+    // "mild" (fallow's default) normalises the AST so trivial differences
+    // (whitespace, formatting) don't hide a genuine copy-paste, while still
+    // requiring the same code structure. Stricter than "strict" (exact
+    // tokens) is too noisy here; "semantic" (renamed variables) is too
+    // aggressive for a first ratchet. Start mild; tighten later if it earns
+    // its keep — see the "We ship experiments" posture.
+    "mode": "mild",
+    // A clone must be at least this many tokens AND this many lines to count.
+    // These are fallow's defaults, pinned for determinism (see header).
+    "minTokens": 50,
+    "minLines": 5,
+    // Report a clone group only when the same block appears in 2+ places.
+    "minOccurrences": 2,
+    // Generated files are rewritten by tooling on every build, so flagging
+    // duplication inside them is noise the next generation overwrites. This
+    // mirrors the exclusions already baked into `detect-duplication.ts` and
+    // `detect-discipline.ts`.
+    "ignore": ["**/*.gen.ts", "**/*.gen.tsx"]
+  }
+}

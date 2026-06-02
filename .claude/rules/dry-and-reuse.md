@@ -11,8 +11,9 @@ trigger_phrase:
 
 ## Enforcement
 
-- `scanner:duplication` — `bun scripts/detect-duplication.ts`, runs in pre-commit **and** CI. Occurrence #3 of any pattern in `KNOWN_PATTERNS` is a **CI failure**, not a warning. The scanner is a *ratchet*: it only catches patterns already added to `KNOWN_PATTERNS`.
-- review-only — **discovering new duplication** the scanner doesn't yet track; **semantic duplication** where copies share a concept but not a syntax (e.g. two pricing tables with different field names — regex can't see it); the judgment of whether similarity is real duplication or coincidence.
+- `scanner:duplication` — `bun scripts/detect-duplication.ts`, runs in pre-commit **and** CI. Occurrence #3 of any pattern in `KNOWN_PATTERNS` is a **CI failure**, not a warning. The scanner is a *ratchet*: it only catches patterns already added to `KNOWN_PATTERNS`. This is the **pattern** ratchet — it catches *inline expressions* someone wrote a regex for.
+- `scanner:fallow-dupes` — `bun scripts/detect-fallow.ts` (run via the `scripts/scan.ts` harness), runs in pre-commit **and** CI. This is the **structural** complement to `scanner:duplication`: it runs [`fallow`](https://docs.fallow.tools)'s suffix-array clone detector over the whole tree and catches copy-pasted **blocks** (runs of ≥5 lines / ≥50 tokens appearing 2+ times) that no regex was ever written for. It is keyed by fallow's content **fingerprint** (`dup:<8hex>`) against a committed baseline (`scripts/fallow-dupes-baseline.json`); a clone group whose fingerprint is **absent** from the baseline is new duplication and **fails the gate**. Fingerprints (not file:line ranges) are the key because they survive unrelated line shifts — an edit above a grandfathered clone must not flag it as new. fallow is pinned to an exact version in `package.json` and its detection parameters are pinned in `.fallowrc.jsonc`, so fingerprints stay deterministic across machines and CI. See "Feeding the structural ratchet" below.
+- review-only — **discovering new duplication** neither scanner yet tracks; **semantic duplication** where copies share a concept but not a syntax (e.g. two pricing tables with different field names — regex can't see it, and structural detection only catches it in `semantic` mode, which the gate does not enable by default); the judgment of whether similarity is real duplication or coincidence.
 
 ## Why this rule is about habits, not willpower
 
@@ -52,6 +53,15 @@ One grep before writing costs nothing. Forty inline copies cost a multi-day clea
 ## When you consolidate, feed the ratchet
 
 After removing inline copies and extracting a helper, **add the inline pattern's regex to `KNOWN_PATTERNS` in `scripts/detect-duplication.ts`** so the gate catches the regression. Do not delete the entry later — a clean pattern with the entry in place is the gate doing its job. Land the entry **after** the sites are clean, or it blocks its own introduction (the scanner runs in pre-commit + CI). See `broken-windows.md` for the ratchet posture.
+
+## Feeding the structural ratchet
+
+The `scanner:fallow-dupes` gate maintains its own ratchet differently — you do **not** hand-curate it like `KNOWN_PATTERNS`:
+
+- **New duplication you should fix.** When the gate fails with a new clone group, the default answer is to extract the duplicated block to a shared helper (see "Where reuse lives" above). The gate clears itself once the clone is gone — no baseline edit needed.
+- **New duplication that is genuinely intentional** (framework boilerplate the detector can't tell apart, two blocks that look alike but encode different domain knowledge — apply the knowledge test above): regenerate the baseline with `bun run dupes:baseline` and commit `scripts/fallow-dupes-baseline.json`. The diff shows exactly which fingerprints you accepted — keep that diff small and reviewable.
+- **Removing a grandfathered clone.** When you refactor away an existing clone, its fingerprint just becomes a harmless stale entry in the baseline — it fails nothing. Trim it (and keep the baseline honest) by regenerating with `bun run dupes:baseline` as part of the same change.
+- **Do not hand-edit the baseline file.** It is generated machine state (like a lockfile). Always regenerate it through the script so the fingerprints match what the pinned fallow version actually emits.
 
 ## What is NOT a DRY violation
 
