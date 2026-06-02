@@ -288,3 +288,74 @@ export function migrateDropColumn(opts: {
   }
   db.prepare(`ALTER TABLE ${table} DROP COLUMN ${column}`).run()
 }
+
+/**
+ * Idempotent column rename. Renames `from` to `to` only when the table still
+ * carries the legacy `from` column and does not yet have `to`. Companion to
+ * {@link migrateAddColumn} / {@link migrateDropColumn} (same guarded-PRAGMA
+ * shape; not a strict inverse of either).
+ *
+ * The presence guard is the whole point: a column rename can NOT be expressed
+ * as a bare `ALTER TABLE … RENAME COLUMN` migration string, because this
+ * repo's baseline migration generates table DDL *from* the current row schema.
+ * Once the row schema names the column `to`, a fresh database is created with
+ * `to` directly and never has a `from` column — a bare rename would fail there
+ * with "no such column: <from>". Gating on "has `from` and not `to`" makes the
+ * migration a clean no-op on both a fresh DB (already `to`) and a re-run.
+ *
+ * Column lookup is case-insensitive — SQLite identifiers are case-insensitive,
+ * so `from: 'TS'` matches a declared `ts` column.
+ *
+ * SQLite's `ALTER TABLE … RENAME COLUMN` (3.25.0+) rewrites references to the
+ * column inside dependent index / trigger / view definitions in place, so an
+ * index over `from` keeps working under its original name — no drop/recreate
+ * is required. Bun's bundled SQLite satisfies the version requirement.
+ *
+ * Atomicity: this helper does **not** wrap its work in a transaction. The
+ * {@link migrate} runner already wraps each migration body in one; callers
+ * using this helper outside that runner should wrap it in {@link execWrite}.
+ *
+ * @param opts.db - The SQLite database connection
+ * @param opts.table - Table to alter; validated against `[a-zA-Z_][a-zA-Z0-9_]*`
+ * @param opts.from - Existing (legacy) column name; validated against the same pattern
+ * @param opts.to - New column name; validated against the same pattern
+ *
+ * @throws {@link InvalidIdentifierError} when `table`, `from`, or `to` fails identifier validation
+ * @throws {@link MissingTableError} when the target table does not exist —
+ *   surfaces typo'd table names immediately rather than silently no-op'ing
+ */
+export function migrateRenameColumn(opts: {
+  db: SqliteAdapter
+  table: string
+  from: string
+  to: string
+}): void {
+  const { db, table, from, to } = opts
+
+  if (!VALID_IDENTIFIER.test(table))
+    throw new InvalidIdentifierError('table', table)
+  if (!VALID_IDENTIFIER.test(from))
+    throw new InvalidIdentifierError('column', from)
+  if (!VALID_IDENTIFIER.test(to)) throw new InvalidIdentifierError('column', to)
+
+  const columns = db.prepare(`PRAGMA table_info(${table})`).all() as {
+    name: string
+  }[]
+  if (columns.length === 0) {
+    throw new MissingTableError(table, 'rename column')
+  }
+
+  const fromLower = from.toLowerCase()
+  const toLower = to.toLowerCase()
+  const hasFromColumn = columns.some(
+    (columnInfo) => columnInfo.name.toLowerCase() === fromLower,
+  )
+  const hasToColumn = columns.some(
+    (columnInfo) => columnInfo.name.toLowerCase() === toLower,
+  )
+  // Only rename when the legacy column is present and the new one is absent —
+  // a fresh DB (created with `to` directly) and a completed re-run both skip.
+  if (hasFromColumn && !hasToColumn) {
+    db.prepare(`ALTER TABLE ${table} RENAME COLUMN ${from} TO ${to}`).run()
+  }
+}

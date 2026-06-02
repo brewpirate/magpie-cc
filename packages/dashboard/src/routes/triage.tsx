@@ -207,9 +207,9 @@ function compareSessions(opts: {
   first: TriageSession
   second: TriageSession
   key: SortKey
-  dir: SortDir
+  direction: SortDir
 }): number {
-  const { first, second, key, dir: direction } = opts
+  const { first, second, key, direction } = opts
   const factor = direction === 'asc' ? 1 : -1
   if (key === 'rate') {
     return factor * (first.score_per_hour - second.score_per_hour)
@@ -242,9 +242,9 @@ function TriagePage(): React.ReactElement {
   const { data, isLoading, error } = useTriageSessions({ range })
   const { data: live } = useLiveSessions()
 
-  const [sort, setSort] = useState<{ key: SortKey; dir: SortDir }>({
+  const [sort, setSort] = useState<{ key: SortKey; direction: SortDir }>({
     key: 'rate',
-    dir: 'desc',
+    direction: 'desc',
   })
   const [selectedSignals, setSelectedSignals] = useState<
     Set<StruggleSignalKind>
@@ -294,7 +294,12 @@ function TriagePage(): React.ReactElement {
       return true
     })
     return rows.sort((first, second) =>
-      compareSessions({ first, second, key: sort.key, dir: sort.dir }),
+      compareSessions({
+        first,
+        second,
+        key: sort.key,
+        direction: sort.direction,
+      }),
     )
   }, [data, projectFilter, selectedSignals, sort, liveSessionIds])
 
@@ -334,8 +339,8 @@ function TriagePage(): React.ReactElement {
   const toggleSort = (key: SortKey): void => {
     setSort((prev) =>
       prev.key === key
-        ? { key, dir: prev.dir === 'desc' ? 'asc' : 'desc' }
-        : { key, dir: 'desc' },
+        ? { key, direction: prev.direction === 'desc' ? 'asc' : 'desc' }
+        : { key, direction: 'desc' },
     )
   }
 
@@ -398,7 +403,7 @@ function TriagePage(): React.ReactElement {
                   <SortableTh
                     label="Rate"
                     active={sort.key === 'rate'}
-                    dir={sort.dir}
+                    direction={sort.direction}
                     onClick={(): void => toggleSort('rate')}
                   />
                   <th className="px-3 py-2 text-left">Session</th>
@@ -407,13 +412,13 @@ function TriagePage(): React.ReactElement {
                   <SortableTh
                     label="Started"
                     active={sort.key === 'started'}
-                    dir={sort.dir}
+                    direction={sort.direction}
                     onClick={(): void => toggleSort('started')}
                   />
                   <SortableTh
                     label="Duration"
                     active={sort.key === 'duration'}
-                    dir={sort.dir}
+                    direction={sort.direction}
                     onClick={(): void => toggleSort('duration')}
                   />
                 </tr>
@@ -715,12 +720,12 @@ function FilterBar({
 function SortableTh({
   label,
   active,
-  dir: direction,
+  direction,
   onClick,
 }: {
   label: string
   active: boolean
-  dir: SortDir
+  direction: SortDir
   onClick: () => void
 }): React.ReactElement {
   return (

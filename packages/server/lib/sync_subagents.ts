@@ -60,7 +60,7 @@ const JsonObjectSchema = z.record(z.string(), z.unknown())
  */
 const ParentToolUseRowSchema = z.object({
   tool_use_id: z.string(),
-  ts: z.iso.datetime(),
+  timestamp: z.iso.datetime(),
 })
 
 /**
@@ -196,10 +196,11 @@ export function assignParentToolUseIds(
     return firstTimestamp - secondTimestamp
   })
   const sortedCandidates = [...parentToolUses].sort(
-    (first, second) => Date.parse(first.ts) - Date.parse(second.ts),
+    (first, second) =>
+      Date.parse(first.timestamp) - Date.parse(second.timestamp),
   )
   const candidateTimestamps = sortedCandidates.map((candidate) =>
-    Date.parse(candidate.ts),
+    Date.parse(candidate.timestamp),
   )
 
   const assignments: Assignment[] = []
@@ -434,10 +435,10 @@ export async function syncSubagents(
       window_end: z.iso.datetime(),
     }),
     result: ParentToolUseRowSchema,
-    sql: `SELECT tool_use_id, ts FROM tool_calls
+    sql: `SELECT tool_use_id, timestamp FROM tool_calls
           WHERE session_id = $session_id AND tool_name IN ('Agent','Task')
-            AND ts BETWEEN $window_start AND $window_end
-          ORDER BY ts ASC`,
+            AND timestamp BETWEEN $window_start AND $window_end
+          ORDER BY timestamp ASC`,
   })
 
   const findExistingMtimes = defineQuery({

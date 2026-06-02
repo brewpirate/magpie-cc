@@ -52,10 +52,10 @@ describe('appendOtlpDebugDump', () => {
     const lines = content.trim().split('\n')
     expect(lines).toHaveLength(1)
     const parsed = JSON.parse(lines[0] ?? '') as {
-      ts: string
+      timestamp: string
       body: typeof body
     }
-    expect(parsed.ts).toBe('2026-05-18T10:00:00.000Z')
+    expect(parsed.timestamp).toBe('2026-05-18T10:00:00.000Z')
     expect(parsed.body).toEqual(body)
   })
 

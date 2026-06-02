@@ -128,7 +128,7 @@ export function parseBlocks(content: string): {
  * Compose a local-time `YYYY-MM-DDTHH:MM` string into a UTC ISO timestamp.
  * The field-notes date+time are written in the user's local timezone (matching
  * `todayDateLocal`/`nowHHMM` in the route), but session.started_at /
- * tool_calls.ts are stored in UTC. Conversion happens here.
+ * tool_calls.timestamp are stored in UTC. Conversion happens here.
  */
 export function localToUtcIso(date: string, hhmm: string): string {
   // Construct as local time (no Z suffix → JS treats as local).
@@ -159,7 +159,7 @@ export function findSessionsForTime(
 
   // active-during: started_at <= T <= COALESCE(ended_at, last_tool_ts, T+1day)
   // The COALESCE handles still-running sessions: if ended_at is null, fall
-  // back to the most recent tool_calls.ts; if even that is null (rare —
+  // back to the most recent tool_calls.timestamp; if even that is null (rare —
   // brand-new session with no tool calls yet), use a 24h grace window so
   // we still catch the just-started case.
   const findActiveDuringSessions = defineQuery({
@@ -173,7 +173,7 @@ export function findSessionsForTime(
             AND datetime($at_iso) <= datetime(
               COALESCE(
                 s.ended_at,
-                (SELECT MAX(ts) FROM tool_calls WHERE session_id = s.session_id),
+                (SELECT MAX(timestamp) FROM tool_calls WHERE session_id = s.session_id),
                 datetime(s.started_at, '+1 day')
               )
             )`,
@@ -192,7 +192,7 @@ export function findSessionsForTime(
     sql: `SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at, s.last_event_ts,
                  COALESCE(
                    s.ended_at,
-                   (SELECT MAX(ts) FROM tool_calls WHERE session_id = s.session_id),
+                   (SELECT MAX(timestamp) FROM tool_calls WHERE session_id = s.session_id),
                    s.started_at
                  ) AS effective_end
           FROM sessions s

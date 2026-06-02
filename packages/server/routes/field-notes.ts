@@ -93,11 +93,11 @@ function readTailBytes(path: string, byteCount: number): string {
  */
 function parseEditor(
   editor: string,
-): { cmd: string; preArgs: string[] } | null {
+): { command: string; preArgs: string[] } | null {
   const tokens = editor.trim().split(/\s+/).filter(Boolean)
   const command = tokens[0]
   if (!command) return null
-  return { cmd: command, preArgs: tokens.slice(1) }
+  return { command, preArgs: tokens.slice(1) }
 }
 
 /**
@@ -457,11 +457,11 @@ export function fieldNotesRouter(db: Database): OpenAPIHono {
     // is appended at spawn time. spawn() is invoked WITHOUT shell:true, so
     // arg-array entries cannot inject — even if path or pre-args contain
     // metacharacters, they're delivered as opaque argv elements.
-    const launchers: { cmd: string; preArgs: string[] }[] = []
+    const launchers: { command: string; preArgs: string[] }[] = []
     if (process.platform === 'darwin') {
-      launchers.push({ cmd: 'open', preArgs: [] })
+      launchers.push({ command: 'open', preArgs: [] })
     } else if (process.platform === 'linux') {
-      launchers.push({ cmd: 'xdg-open', preArgs: [] })
+      launchers.push({ command: 'xdg-open', preArgs: [] })
     }
     const editorEnv = config.editor
     if (editorEnv) {
@@ -470,9 +470,9 @@ export function fieldNotesRouter(db: Database): OpenAPIHono {
     }
     // Issue #17 mentioned `${EDITOR:-vim}` — if neither xdg-open/open nor
     // $EDITOR works, fall through to plain vim before giving up.
-    launchers.push({ cmd: 'vim', preArgs: [] })
+    launchers.push({ command: 'vim', preArgs: [] })
 
-    for (const { cmd: command, preArgs } of launchers) {
+    for (const { command, preArgs } of launchers) {
       const ok = trySpawnDetached(command, [...preArgs, path])
       if (ok) return context.json({ ok: true, launcher: command }, 200)
     }

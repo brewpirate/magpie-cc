@@ -107,7 +107,7 @@ const GetSettingsResponse = z.object({
  */
 const BackupEntry = z.object({
   filename: z.string(),
-  ts: z.string(),
+  timestamp: z.iso.datetime(),
   size_bytes: z.number(),
 })
 /**
@@ -285,7 +285,11 @@ export function ccSettingsRouter(): OpenAPIHono {
     const directory = backupDir()
     if (!(await exists(directory))) return context.json({ backups: [] }, 200)
     try {
-      const backups: { filename: string; ts: string; size_bytes: number }[] = []
+      const backups: {
+        filename: string
+        timestamp: string
+        size_bytes: number
+      }[] = []
       for await (const filename of globFiles(directory, 'settings.*.json')) {
         const fullPath = join(directory, filename)
         // filename format: settings.2026-01-02T12-34-56-789Z.json
@@ -296,11 +300,13 @@ export function ccSettingsRouter(): OpenAPIHono {
           .replace(/T(\d{2})-(\d{2})-(\d{2})/, 'T$1:$2:$3')
         backups.push({
           filename,
-          ts: timestamp,
+          timestamp,
           size_bytes: await fileSize(fullPath),
         })
       }
-      backups.sort((first, second) => second.ts.localeCompare(first.ts))
+      backups.sort((first, second) =>
+        second.timestamp.localeCompare(first.timestamp),
+      )
       return context.json({ backups }, 200)
     } catch {
       return context.json({ backups: [] }, 200)

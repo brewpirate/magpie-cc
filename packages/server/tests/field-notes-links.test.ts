@@ -35,11 +35,11 @@ function seedSession(args: {
     args.started, args.ended ?? null, "2026-04-30T00:00:00.000Z",
   );
 }
-function seedToolCall(sessionId: string, ts: string) {
+function seedToolCall(sessionId: string, timestamp: string) {
   db.prepare(`
-    INSERT INTO tool_calls (session_id, tool_use_id, tool_name, ts)
+    INSERT INTO tool_calls (session_id, tool_use_id, tool_name, timestamp)
     VALUES (?, ?, ?, ?)
-  `).run(sessionId, `tu-${Math.random()}`, "Read", ts);
+  `).run(sessionId, `tu-${Math.random()}`, "Read", timestamp);
 }
 
 describe("parseBlocks", () => {

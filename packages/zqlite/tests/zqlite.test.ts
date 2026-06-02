@@ -17,6 +17,7 @@ import {
   migrate,
   migrateAddColumn,
   migrateDropColumn,
+  migrateRenameColumn,
   NestedTypeError,
   QueryValidationError,
   TransactionRollbackError,
@@ -1386,6 +1387,102 @@ describe('migrateDropColumn', () => {
       .all()
       .map((columnInfo) => columnInfo.name)
     expect(columns).toContain('old_name')
+  })
+})
+
+// ---------------------------------------------------------------------------
+// migrateRenameColumn
+// ---------------------------------------------------------------------------
+
+describe('migrateRenameColumn', () => {
+  test('renames the legacy column when only it is present', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
+    migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' })
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((columnInfo) => columnInfo.name)
+    expect(columns).toContain('timestamp')
+    expect(columns).not.toContain('ts')
+  })
+
+  test('preserves existing row data across the rename', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
+    db.run("INSERT INTO items (id, ts) VALUES (1, '2026-01-01T00:00:00Z')")
+    migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' })
+    const row = db
+      .query<{ timestamp: string }, []>('SELECT timestamp FROM items WHERE id = 1')
+      .get()
+    expect(row?.timestamp).toBe('2026-01-01T00:00:00Z')
+  })
+
+  test('is a no-op when the new column already exists (fresh DB)', () => {
+    // Mirrors a fresh DB whose generated DDL already named the column `timestamp`:
+    // there is no `ts` column, so the bare rename would throw — the guard skips it.
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, timestamp TEXT)')
+    expect(() =>
+      migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' }),
+    ).not.toThrow()
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((columnInfo) => columnInfo.name)
+    expect(columns).toContain('timestamp')
+    expect(columns).not.toContain('ts')
+  })
+
+  test('is idempotent — a second call after a successful rename is a no-op', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
+    migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' })
+    expect(() =>
+      migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' }),
+    ).not.toThrow()
+  })
+
+  test('matches the legacy column name case-insensitively', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
+    migrateRenameColumn({ db, table: 'items', from: 'TS', to: 'timestamp' })
+    const columns = db
+      .query<{ name: string }, []>('PRAGMA table_info(items)')
+      .all()
+      .map((columnInfo) => columnInfo.name)
+    expect(columns).toContain('timestamp')
+  })
+
+  test('throws MissingTableError when the target table does not exist', () => {
+    let caught: unknown
+    try {
+      migrateRenameColumn({ db, table: 'nonexistent', from: 'ts', to: 'timestamp' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(MissingTableError)
+    const wrapped = caught as MissingTableError
+    expect(wrapped.table).toBe('nonexistent')
+    expect(wrapped.operation).toBe('rename column')
+  })
+
+  test('throws InvalidIdentifierError with kind=table on invalid table name', () => {
+    let caught: unknown
+    try {
+      migrateRenameColumn({ db, table: 'bad-name', from: 'ts', to: 'timestamp' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(InvalidIdentifierError)
+    expect((caught as InvalidIdentifierError).kind).toBe('table')
+  })
+
+  test('throws InvalidIdentifierError with kind=column on an invalid target name', () => {
+    db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
+    let caught: unknown
+    try {
+      migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'bad-col!' })
+    } catch (error) {
+      caught = error
+    }
+    expect(caught).toBeInstanceOf(InvalidIdentifierError)
+    expect((caught as InvalidIdentifierError).kind).toBe('column')
   })
 })
 

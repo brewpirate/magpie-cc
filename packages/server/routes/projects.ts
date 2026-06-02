@@ -722,8 +722,8 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   const sessionDateClause = `($offset_days IS NULL OR DATE(s.started_at, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR s.started_at >= DATETIME('now', '-' || $hours_window || ' hours'))`
   /** Same shape on the bare `sessions` table (no alias). */
   const sessionDateClauseBare = `($offset_days IS NULL OR DATE(started_at, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR started_at >= DATETIME('now', '-' || $hours_window || ' hours'))`
-  /** Tool-call timestamp filter — same NULL-guard pair on `tc.ts`. */
-  const toolCallDateClause = `($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))`
+  /** Tool-call timestamp filter — same NULL-guard pair on `tc.timestamp`. */
+  const toolCallDateClause = `($offset_days IS NULL OR DATE(tc.timestamp, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime')) AND ($hours_window IS NULL OR tc.timestamp >= DATETIME('now', '-' || $hours_window || ' hours'))`
 
   const cwdParamsSchema = z.object({
     cwd: z.string().nullable(),

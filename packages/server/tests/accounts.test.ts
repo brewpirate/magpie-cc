@@ -702,7 +702,7 @@ describe("GET /accounts/usage-history (Phase 4)", () => {
     expect(res.status).toBe(200);
     const body = await res.json() as {
       account_id: string;
-      points: Array<{ ts: string; session_used_pct: number | null; weekly: Record<string, number | null> }>;
+      points: Array<{ timestamp: string; session_used_pct: number | null; weekly: Record<string, number | null> }>;
     };
     expect(body.account_id).toBe("a1");
     expect(body.points).toHaveLength(2);

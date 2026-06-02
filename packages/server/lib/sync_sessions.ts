@@ -132,7 +132,7 @@ const UpsertToolCallParamsSchema = z.object({
   session_id: z.string(),
   tool_use_id: z.string(),
   tool_name: z.string(),
-  ts: z.string(),
+  timestamp: z.iso.datetime(),
   duration_ms: z.number().nullable(),
   error: z.string().nullable(),
 })
@@ -449,8 +449,8 @@ function buildSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
       params: UpsertToolCallParamsSchema,
       result: EmptyResultSchema,
       sql: `INSERT OR REPLACE INTO tool_calls
-              (session_id, tool_use_id, tool_name, ts, duration_ms, error)
-            VALUES ($session_id, $tool_use_id, $tool_name, $ts, $duration_ms, $error)`,
+              (session_id, tool_use_id, tool_name, timestamp, duration_ms, error)
+            VALUES ($session_id, $tool_use_id, $tool_name, $timestamp, $duration_ms, $error)`,
     }),
     upsertJsonlOffset: defineQuery({
       db,
@@ -523,7 +523,7 @@ export type SyncResult = z.infer<typeof SyncResultSchema>
  */
 interface ToolUseStash {
   name: string
-  ts: string
+  timestamp: string
 }
 
 /**
@@ -536,7 +536,7 @@ interface ToolCallRecord {
   sessionId: string
   toolUseId: string
   toolName: string
-  ts: string
+  timestamp: string
   durationMs: number | null
   error: string | null
 }
@@ -589,7 +589,7 @@ interface SessionAccum {
   /**
    * Every unique `gitBranch` value seen, with first/last timestamps.
    * Persisted into `session_git_branches` at upsert time. Issue #178.
-   * `acc.gitBranch` (singular) remains the **last** value seen — drives
+   * `accumulator.gitBranch` (singular) remains the **last** value seen — drives
    * the existing `sessions.git_branch` column and the primary chip in the
    * UI.
    */
@@ -671,7 +671,7 @@ function localDateOf(iso: string): string {
 interface AccumulateLinesOpts {
   sessionId: string
   lines: string[]
-  acc: SessionAccum
+  accumulator: SessionAccum
 }
 
 /** Return value of {@link accumulateLines}: tool-call records the caller must persist, plus a count of malformed lines that were skipped. */
@@ -681,7 +681,7 @@ interface AccumulateLinesResult {
 }
 
 /**
- * Pure accumulator step: walks JSONL event lines, mutates `acc` with rolled-up
+ * Pure accumulator step: walks JSONL event lines, mutates `accumulator` with rolled-up
  * session/token state, and returns any tool_call records discovered (caller
  * persists them) plus a count of malformed lines that were skipped. Has no DB
  * dependency so it can be unit-tested with a plain string array.
@@ -689,7 +689,7 @@ interface AccumulateLinesResult {
 export function accumulateLines(
   opts: AccumulateLinesOpts,
 ): AccumulateLinesResult {
-  const { sessionId, lines, acc: accumulator } = opts
+  const { sessionId, lines, accumulator } = opts
   const toolCalls: ToolCallRecord[] = []
   let parseErrorCount = 0
 
@@ -718,7 +718,7 @@ export function accumulateLines(
         accumulator.lastEventTs = timestamp
     }
     if (event.cwd && !accumulator.cwd) accumulator.cwd = event.cwd as string
-    // Multi-branch tracking (issue #178). `acc.gitBranch` switches from
+    // Multi-branch tracking (issue #178). `accumulator.gitBranch` switches from
     // first-sight to last-sight semantics so it ends up as whichever
     // branch the user's terminal showed at session end — drives the
     // existing single `sessions.git_branch` column. The `gitBranchesSeen`
@@ -795,8 +795,7 @@ export function accumulateLines(
           if (block.type === 'tool_use') {
             const id = block.id as string
             const name = block.name as string
-            if (id && name)
-              accumulator.toolUseMap.set(id, { name, ts: timestamp })
+            if (id && name) accumulator.toolUseMap.set(id, { name, timestamp })
           }
         }
       }
@@ -817,7 +816,7 @@ export function accumulateLines(
             if (!toolUseId) continue
             const stash = accumulator.toolUseMap.get(toolUseId)
             if (stash) {
-              const startTs = new Date(stash.ts).getTime()
+              const startTs = new Date(stash.timestamp).getTime()
               const endTs = new Date(timestamp).getTime()
               let durationMs: number | null = endTs - startTs
               if (durationMs < 0 || durationMs > TEN_MINUTES_MS)
@@ -832,7 +831,7 @@ export function accumulateLines(
                 sessionId,
                 toolUseId,
                 toolName: stash.name,
-                ts: stash.ts,
+                timestamp: stash.timestamp,
                 durationMs,
                 error: errorContent,
               })
@@ -1350,7 +1349,7 @@ export function syncSessions(db: SqliteAdapter, _once = false): SyncResult {
         const { toolCalls, parseErrorCount } = accumulateLines({
           sessionId,
           lines: newLines,
-          acc: accumulator,
+          accumulator,
         })
 
         if (parseErrorCount > 0) {
@@ -1425,7 +1424,7 @@ export function syncSessions(db: SqliteAdapter, _once = false): SyncResult {
           // unique gitBranch value seen in this sync batch; merge
           // first/last timestamps with any pre-existing row. After the
           // batch, flip `is_last_active` so exactly the row matching
-          // `acc.gitBranch` is marked — matches `sessions.git_branch`.
+          // `accumulator.gitBranch` is marked — matches `sessions.git_branch`.
           for (const [
             branchName,
             branchTimestamps,
@@ -1472,7 +1471,7 @@ export function syncSessions(db: SqliteAdapter, _once = false): SyncResult {
               session_id: tc.sessionId,
               tool_use_id: tc.toolUseId,
               tool_name: tc.toolName,
-              ts: tc.ts,
+              timestamp: tc.timestamp,
               duration_ms: tc.durationMs,
               error: tc.error,
             })

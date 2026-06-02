@@ -71,7 +71,7 @@ export function summaryRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: z.object({}),
     result: z.object({ toolCount: z.number().int() }),
-    sql: "SELECT COUNT(*) AS toolCount FROM tool_calls WHERE DATE(ts,'localtime')=DATE('now','localtime')",
+    sql: "SELECT COUNT(*) AS toolCount FROM tool_calls WHERE DATE(timestamp,'localtime')=DATE('now','localtime')",
   })
 
   const findWeekSessionsSummary = defineQuery({

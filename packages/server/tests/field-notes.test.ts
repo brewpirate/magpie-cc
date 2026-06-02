@@ -215,19 +215,19 @@ describe("read", () => {
 
 describe("parseEditor (I6)", () => {
   test("plain command, no args", () => {
-    expect(_internals.parseEditor("vim")).toEqual({ cmd: "vim", preArgs: [] });
+    expect(_internals.parseEditor("vim")).toEqual({ command: "vim", preArgs: [] });
   });
 
   test("command with single arg", () => {
-    expect(_internals.parseEditor("vim -O")).toEqual({ cmd: "vim", preArgs: ["-O"] });
+    expect(_internals.parseEditor("vim -O")).toEqual({ command: "vim", preArgs: ["-O"] });
   });
 
   test("command with multiple args", () => {
-    expect(_internals.parseEditor("code -n -r")).toEqual({ cmd: "code", preArgs: ["-n", "-r"] });
+    expect(_internals.parseEditor("code -n -r")).toEqual({ command: "code", preArgs: ["-n", "-r"] });
   });
 
   test("trims and collapses whitespace", () => {
-    expect(_internals.parseEditor("  subl   -w  ")).toEqual({ cmd: "subl", preArgs: ["-w"] });
+    expect(_internals.parseEditor("  subl   -w  ")).toEqual({ command: "subl", preArgs: ["-w"] });
   });
 
   test("empty / whitespace-only returns null", () => {

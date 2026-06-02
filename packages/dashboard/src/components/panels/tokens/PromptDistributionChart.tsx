@@ -30,14 +30,14 @@ type HistogramRow = TokensPromptDistributionResponse['histogram'][number]
 
 /**
  * A histogram bucket reshaped for the bar chart: the formatted axis `label`,
- * the raw `lo`/`hi` edges kept for the small/large-share rollups, and flags for
+ * the raw `low`/`high` edges kept for the small/large-share rollups, and flags for
  * whether the p50/p95 markers fall in this bucket (used to recolor the bar).
  */
 interface ChartBucket {
   label: string
   count: number
-  lo: number
-  hi: number
+  low: number
+  high: number
   contains_p50: boolean
   contains_p95: boolean
 }
@@ -165,8 +165,8 @@ function PromptDistributionBody({
   const chartData: ChartBucket[] = histogram.map((row) => ({
     label: fmtBin(row.bucket_lo, row.bucket_hi),
     count: row.count,
-    lo: row.bucket_lo,
-    hi: row.bucket_hi,
+    low: row.bucket_lo,
+    high: row.bucket_hi,
     contains_p50: bucketContains(data.p50, row),
     contains_p95: bucketContains(data.p95, row),
   }))
@@ -176,12 +176,12 @@ function PromptDistributionBody({
   )
   const totalCount = chartData.reduce((sum, bucket) => sum + bucket.count, 0)
   const smallBucketCount = chartData
-    .filter((bucket) => bucket.hi >= 0 && bucket.hi <= 1000)
+    .filter((bucket) => bucket.high >= 0 && bucket.high <= 1000)
     .reduce((sum, bucket) => sum + bucket.count, 0)
   const smallShare =
     totalCount > 0 ? (smallBucketCount / totalCount) * 100 : null
   const largeBucketCount = chartData
-    .filter((bucket) => bucket.lo >= 10_000 || bucket.hi < 0)
+    .filter((bucket) => bucket.low >= 10_000 || bucket.high < 0)
     .reduce((sum, bucket) => sum + bucket.count, 0)
   const largeShare =
     totalCount > 0 ? (largeBucketCount / totalCount) * 100 : null
@@ -290,7 +290,7 @@ function PromptDistributionBody({
                       fill = 'var(--color-status-green)'
                     return (
                       <Cell
-                        key={`${bucket.lo}-${bucket.hi}`}
+                        key={`${bucket.low}-${bucket.high}`}
                         fill={fill}
                         fillOpacity={
                           bucket.contains_p95 || bucket.contains_p50

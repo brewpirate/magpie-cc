@@ -99,22 +99,25 @@ export function createAccountSwitchLog(db: SqliteAdapter): AccountSwitchLog {
   // Batch attribution: a CTE expands the JSON-array input into one row per
   // timestamp, LEFT JOIN against `account_switches` keeps timestamps that
   // predate every switch (account_id NULL), and the ROW_NUMBER window picks
-  // the latest switch <= each ts. One round-trip per call regardless of N.
+  // the latest switch <= each timestamp. One round-trip per call regardless of N.
   const selectAccountsAtTimes = defineQuery({
     db,
     params: z.object({ timestamps_json: z.string() }),
-    result: z.object({ ts: z.string(), account_id: z.string().nullable() }),
+    result: z.object({
+      timestamp: z.iso.datetime(),
+      account_id: z.string().nullable(),
+    }),
     sql: `WITH fact_rows AS (
-            SELECT value AS ts FROM json_each($timestamps_json)
+            SELECT value AS timestamp FROM json_each($timestamps_json)
           ),
           ranked AS (
-            SELECT f.ts,
+            SELECT f.timestamp,
                    a.account_id,
-                   ROW_NUMBER() OVER (PARTITION BY f.ts ORDER BY a.switched_at DESC) AS rn
+                   ROW_NUMBER() OVER (PARTITION BY f.timestamp ORDER BY a.switched_at DESC) AS rn
             FROM fact_rows f
-            LEFT JOIN account_switches a ON a.switched_at <= f.ts
+            LEFT JOIN account_switches a ON a.switched_at <= f.timestamp
           )
-          SELECT ts, account_id FROM ranked WHERE rn = 1`,
+          SELECT timestamp, account_id FROM ranked WHERE rn = 1`,
   })
 
   const selectCount = defineQuery({
@@ -159,7 +162,7 @@ export function createAccountSwitchLog(db: SqliteAdapter): AccountSwitchLog {
       })
       const result = new Map<string, string | null>()
       for (const row of rows) {
-        result.set(row.ts, row.account_id)
+        result.set(row.timestamp, row.account_id)
       }
       return result
     },

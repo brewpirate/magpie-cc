@@ -34,11 +34,11 @@ describe('GET /terminal/config', () => {
   test("auth 'none' when no secret, 'totp' once configured", async () => {
     const before = await get('/terminal/config')
     expect(before.status).toBe(200)
-    expect(TerminalAuthModeSchema.parse(await before.json()).auth).toBe('none')
+    expect(TerminalAuthModeSchema.parse(await before.json()).authMode).toBe('none')
 
     setTotpSecret(db, 'JBSWY3DPEHPK3PXP')
     const after = await get('/terminal/config')
-    expect(TerminalAuthModeSchema.parse(await after.json()).auth).toBe('totp')
+    expect(TerminalAuthModeSchema.parse(await after.json()).authMode).toBe('totp')
   })
 })
 

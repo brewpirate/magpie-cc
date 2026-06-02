@@ -76,8 +76,8 @@ export function getToolLatency(
                  SUM(CASE WHEN tc.error IS NOT NULL THEN 1 ELSE 0 END) AS error_count
           FROM tool_calls tc
           WHERE tc.duration_ms IS NOT NULL
-            AND ($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
-            AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))
+            AND ($offset_days IS NULL OR DATE(tc.timestamp, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+            AND ($hours_window IS NULL OR tc.timestamp >= DATETIME('now', '-' || $hours_window || ' hours'))
           GROUP BY tc.tool_name`,
   })
   const aggregateForCwd = defineQuery({
@@ -96,8 +96,8 @@ export function getToolLatency(
           JOIN sessions s USING (session_id)
           WHERE tc.duration_ms IS NOT NULL
             AND s.cwd = $cwd
-            AND ($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
-            AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))
+            AND ($offset_days IS NULL OR DATE(tc.timestamp, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+            AND ($hours_window IS NULL OR tc.timestamp >= DATETIME('now', '-' || $hours_window || ' hours'))
           GROUP BY tc.tool_name`,
   })
   const durationsNoCwd = defineQuery({
@@ -111,8 +111,8 @@ export function getToolLatency(
     sql: `SELECT tc.duration_ms FROM tool_calls tc
           WHERE tc.tool_name = $tool_name
             AND tc.duration_ms IS NOT NULL
-            AND ($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
-            AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))
+            AND ($offset_days IS NULL OR DATE(tc.timestamp, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+            AND ($hours_window IS NULL OR tc.timestamp >= DATETIME('now', '-' || $hours_window || ' hours'))
           ORDER BY tc.duration_ms`,
   })
   const durationsForCwd = defineQuery({
@@ -129,8 +129,8 @@ export function getToolLatency(
           WHERE tc.tool_name = $tool_name
             AND tc.duration_ms IS NOT NULL
             AND s.cwd = $cwd
-            AND ($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
-            AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))
+            AND ($offset_days IS NULL OR DATE(tc.timestamp, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+            AND ($hours_window IS NULL OR tc.timestamp >= DATETIME('now', '-' || $hours_window || ' hours'))
           ORDER BY tc.duration_ms`,
   })
 

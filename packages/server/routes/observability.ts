@@ -531,7 +531,7 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
     sql: `SELECT tc.session_id, s.title, COUNT(*) AS agent_calls
           FROM tool_calls tc
           JOIN sessions s ON s.session_id = tc.session_id
-          WHERE tc.tool_name='Agent' AND ${dateClause('tc.ts')}
+          WHERE tc.tool_name='Agent' AND ${dateClause('tc.timestamp')}
           GROUP BY tc.session_id
           ORDER BY agent_calls DESC LIMIT 20`,
   })
@@ -646,8 +646,8 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
     result: ToolSeqRowSchema,
     sql: `SELECT session_id, tool_name
           FROM tool_calls
-          WHERE ${dateClause('ts')}
-          ORDER BY session_id, ts`,
+          WHERE ${dateClause('timestamp')}
+          ORDER BY session_id, timestamp`,
   })
 
   // Cost-by-outcome buckets are pre-defined so each outcome maps to a
@@ -758,8 +758,8 @@ export function observabilityRouter(db: SqliteAdapter): OpenAPIHono {
     sql: `SELECT oe.session_id, s.title, COUNT(*) AS compaction_count, s.cost_usd, s.total_tokens,
             (SELECT COUNT(*) FROM tool_calls tc
              WHERE tc.session_id = oe.session_id
-               AND ($offset_days IS NULL OR DATE(tc.ts, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
-               AND ($hours_window IS NULL OR tc.ts >= DATETIME('now', '-' || $hours_window || ' hours'))
+               AND ($offset_days IS NULL OR DATE(tc.timestamp, 'localtime') >= DATE('now', '-' || $offset_days || ' days', 'localtime'))
+               AND ($hours_window IS NULL OR tc.timestamp >= DATETIME('now', '-' || $hours_window || ' hours'))
             ) AS tool_count
           FROM otel_events oe
           LEFT JOIN sessions s ON s.session_id = oe.session_id

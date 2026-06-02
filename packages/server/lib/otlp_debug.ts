@@ -59,7 +59,7 @@ export function appendOtlpDebugDump(opts: AppendOtlpDebugDumpOpts): void {
 
   try {
     ensureDirSync(directory)
-    const line = `${JSON.stringify({ ts: isoTimestamp, body })}\n`
+    const line = `${JSON.stringify({ timestamp: isoTimestamp, body })}\n`
     appendFileSync(path, line)
   } catch (err) {
     // Debug capture must never break the ingest path. Log and move on.

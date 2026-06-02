@@ -428,7 +428,7 @@ export type SessionsResponse = z.infer<typeof SessionsResponseSchema>
  * tool-call list. The detail page only consumes `.session`; `tools` is kept as
  * `unknown[]` deliberately — validating it would couple this schema to a
  * server shape nothing depends on. Issue #113 Phase 2. The lineage fields
- * (`forked_from`, `branches`, `git_branches`, `prs`, `lineage_summary`) carry
+ * (`forked_from`, `branches`, `git_branches`, `pullRequests`, `lineage_summary`) carry
  * `.default(...)` so older server deployments without those fields still
  * parse — they were added in #175/#178/#179/#180.
  */
@@ -438,7 +438,7 @@ export const SessionDetailResponseSchema = z.object({
   forked_from: SessionForkInfoSchema.nullable().default(null),
   branches: z.array(SessionBranchSchema).default([]),
   git_branches: z.array(SessionGitBranchSchema).default([]),
-  prs: z.array(SessionPrSchema).default([]),
+  pullRequests: z.array(SessionPrSchema).default([]),
   lineage_summary: SessionLineageSummarySchema.default({
     ancestor_count: 0,
     descendant_count: 0,

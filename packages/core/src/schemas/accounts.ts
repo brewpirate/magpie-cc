@@ -108,10 +108,10 @@ export type ImportAccountBody = z.infer<typeof ImportAccountBodySchema>
  * One point in the per-account usage time series (issue #306, Phase 4). One
  * row of `account_usage_snapshots` reshaped for the dashboard chart: the
  * session window's % and a flat map of weekly-window name → %. Captured at
- * `ts` (the snapshot's `captured_at`).
+ * `timestamp` (the snapshot's `captured_at`).
  */
 export const UsageHistoryPointSchema = z.object({
-  ts: z.iso.datetime(),
+  timestamp: z.iso.datetime(),
   session_used_pct: z.number().int().nullable(),
   weekly: z.record(z.string(), z.number().nullable()),
 })
