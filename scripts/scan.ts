@@ -80,11 +80,6 @@ const DETECTORS: readonly DetectorEntry[] = [
     run: runDuplication,
   },
   {
-    name: 'fallow-dupes',
-    describe: 'Structural clone detection (fallow), fingerprint baseline',
-    run: runFallow,
-  },
-  {
     name: 'discipline',
     describe: 'TODO/FIXME/HACK/@ts-ignore breadcrumbs',
     run: runDiscipline,
@@ -98,6 +93,15 @@ const DETECTORS: readonly DetectorEntry[] = [
     name: 'tsdoc-syntax',
     describe: 'Existing /** */ blocks with malformed TSDoc syntax',
     run: runTsdocSyntax,
+  },
+  // Last on purpose: fallow-dupes shells out to a Rust subprocess, the most
+  // expensive detector here. The cheap in-process grep/AST gates above run
+  // first so their output leads, honouring the "cheapest first" ordering note
+  // at the top of this list.
+  {
+    name: 'fallow-dupes',
+    describe: 'Structural clone detection (fallow), fingerprint baseline',
+    run: runFallow,
   },
 ]
 

@@ -217,7 +217,18 @@ async function loadBaseline(): Promise<Set<string>> {
     )
   }
 
-  const root = asRecord(JSON.parse(await file.text()), 'the baseline file')
+  // Guard the parse so a corrupt baseline produces an actionable message
+  // ("baseline malformed: ... not valid JSON") instead of a raw SyntaxError,
+  // matching how parseFallowOutput() handles fallow's stdout.
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(await file.text())
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    throw new Error(`baseline malformed: ${BASELINE_PATH} is not valid JSON: ${message}`)
+  }
+
+  const root = asRecord(parsed, 'the baseline file')
   const fingerprints = root.fingerprints
   if (!Array.isArray(fingerprints)) {
     throw new Error(`baseline malformed: expected \`fingerprints\` array in ${BASELINE_PATH}`)
