@@ -1155,7 +1155,7 @@ export function sessionsRouter(
         forked_from: forkedFrom,
         branches,
         git_branches: gitBranches,
-        prs: pullRequests,
+        pullRequests,
         lineage_summary: lineageSummary,
       },
       200,

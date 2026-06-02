@@ -184,7 +184,9 @@ function SessionDetailPage(): React.ReactElement {
   const forkedFrom = detailParsed.success ? detailParsed.data.forked_from : null
   const branches = detailParsed.success ? detailParsed.data.branches : []
   const gitBranches = detailParsed.success ? detailParsed.data.git_branches : []
-  const pullRequests = detailParsed.success ? detailParsed.data.prs : []
+  const pullRequests = detailParsed.success
+    ? detailParsed.data.pullRequests
+    : []
   const lineageSummary = detailParsed.success
     ? detailParsed.data.lineage_summary
     : null

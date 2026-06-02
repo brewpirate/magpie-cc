@@ -28,13 +28,13 @@ import '@/css/terminal.css'
 export const Route = createFileRoute('/terminal')({
   component: TerminalPage,
   validateSearch: (search: Record<string, unknown>) => ({
-    cmd: typeof search.cmd === 'string' ? search.cmd : undefined,
+    command: typeof search.command === 'string' ? search.command : undefined,
   }),
 })
 
 /**
  * Wraps a string in single quotes for safe injection into a shell command line,
- * escaping any embedded single quotes. Used when forwarding a `cmd` search param
+ * escaping any embedded single quotes. Used when forwarding a `command` search param
  * into the PTY so arbitrary text can't break out of the quoting.
  */
 function shellQuote(text: string): string {
@@ -306,7 +306,7 @@ function TabStrip(props: {
 function TerminalPage(): React.ReactElement {
   const containerRef = useRef<HTMLDivElement>(null)
   const wsRef = useRef<WebSocket | null>(null)
-  const { cmd: command } = Route.useSearch()
+  const { command } = Route.useSearch()
   const [tabs, setTabs] = useState<TerminalTab[]>(loadTabs)
   const [activeTabId, setActiveTabId] = useState<string>(() =>
     loadActiveTabId(tabs),
@@ -337,7 +337,7 @@ function TerminalPage(): React.ReactElement {
   }, [activeTabId])
 
   const { data: termConfig } = useTerminalAuthMode()
-  const authRequired = termConfig?.auth === 'totp'
+  const authRequired = termConfig?.authMode === 'totp'
 
   const { data: projectData } = useTerminalProjectsList()
   const projects = projectData?.projects ?? []
