@@ -24,6 +24,21 @@ export const SESSION_TIMELINE_CHART_CONFIG = {
   cache_create: { label: 'Cache create', color: 'var(--color-status-amber)' },
 } as const
 
+/**
+ * Fixed stacking order of outcome categories in the outcome stacked-bar
+ * charts (clean at the base, progressively worse upward) so the bar segments
+ * and legend stay in a stable best-to-worst sequence across renders. Shared
+ * by SessionOutcomesCard and ProjectTimeline (which both fold totals and
+ * render legends in this order) and by the shared {@link OutcomesBarChart}.
+ */
+export const OUTCOME_ORDER = [
+  'ok',
+  'unfinished',
+  'truncated',
+  'rate_limited',
+  'errored',
+] as const
+
 /** CSS color values for outcome legend dots rendered outside a ChartContainer. */
 export const OUTCOME_LEGEND_COLORS: Record<string, string> = {
   ok: 'var(--color-status-green)',

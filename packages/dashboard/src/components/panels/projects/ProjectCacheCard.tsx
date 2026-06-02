@@ -6,6 +6,7 @@ import {
   ResponsiveContainer,
   Tooltip,
 } from 'recharts'
+import { CacheBestWorstRows } from '@/components/cards/CacheBestWorstRows'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -155,28 +156,7 @@ function ProjectCacheBody({
         </ResponsiveContainer>
       </div>
       <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px]">
-        <div className="flex items-baseline justify-between">
-          <span className="text-muted-foreground uppercase tracking-wider">
-            Best
-          </span>
-          <span className="text-foreground tabular-nums">
-            {(best.hit_rate * 100).toFixed(1)}%
-            <span className="ml-1 text-muted-foreground">
-              {formatShortDate(best.date)}
-            </span>
-          </span>
-        </div>
-        <div className="flex items-baseline justify-between">
-          <span className="text-muted-foreground uppercase tracking-wider">
-            Worst
-          </span>
-          <span className="text-foreground tabular-nums">
-            {(worst.hit_rate * 100).toFixed(1)}%
-            <span className="ml-1 text-muted-foreground">
-              {formatShortDate(worst.date)}
-            </span>
-          </span>
-        </div>
+        <CacheBestWorstRows best={best} worst={worst} />
       </div>
     </>
   )

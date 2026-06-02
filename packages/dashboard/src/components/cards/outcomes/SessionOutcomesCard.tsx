@@ -1,12 +1,5 @@
 import type React from 'react'
-import {
-  Bar,
-  BarChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { OutcomesBarChart } from '@/components/charts/OutcomesBarChart'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -17,8 +10,7 @@ import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useSessionOutcomes } from '@/hooks/useQueries'
-import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
-import { formatShortDate } from '@/lib/format'
+import { OUTCOME_LEGEND_COLORS, OUTCOME_ORDER } from '@/lib/chartConfigs'
 import type { OutcomeDay } from '@/lib/schemas'
 
 /**
@@ -31,19 +23,6 @@ interface SessionOutcomesResponse {
 }
 
 import { ratioTone } from '@/lib/tone'
-
-/**
- * Fixed stacking order of outcomes in each day's bar (clean at the
- * base, progressively worse upward), so the stack reads consistently
- * and the legend matches the bars across renders.
- */
-const OUTCOME_ORDER = [
-  'ok',
-  'unfinished',
-  'truncated',
-  'rate_limited',
-  'errored',
-] as const
 
 /**
  * Human label per outcome shown in the legend and tooltip,
@@ -177,43 +156,7 @@ function SessionOutcomesBody({
 
   return (
     <>
-      <div className="min-h-36 flex-1">
-        <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={daily}
-            barCategoryGap="20%"
-            margin={{ top: 4, right: 4, bottom: 0, left: -24 }}
-          >
-            <XAxis
-              dataKey="date"
-              tickFormatter={formatShortDate}
-              tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-              axisLine={false}
-              tickLine={false}
-            />
-            <YAxis
-              tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-              axisLine={false}
-              tickLine={false}
-              width={28}
-              allowDecimals={false}
-            />
-            <Tooltip
-              cursor={{ fill: 'var(--muted)', opacity: 0.3 }}
-              content={<ChartTooltipContent />}
-            />
-            {OUTCOME_ORDER.map((key) => (
-              <Bar
-                key={key}
-                dataKey={key}
-                stackId="a"
-                fill={OUTCOME_LEGEND_COLORS[key]}
-                radius={key === 'errored' ? [2, 2, 0, 0] : 0}
-              />
-            ))}
-          </BarChart>
-        </ResponsiveContainer>
-      </div>
+      <OutcomesBarChart daily={daily} tooltip={<ChartTooltipContent />} />
       <div className="mt-3 grid @2xl/card:grid-cols-3 @sm/card:grid-cols-2 grid-cols-1 gap-x-3 gap-y-1">
         {OUTCOME_ORDER.filter((key) => totals[key] > 0).map((key) => {
           const value = totals[key]

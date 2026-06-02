@@ -1,12 +1,6 @@
 import type React from 'react'
-import {
-  Bar,
-  BarChart,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { outcomeStackBars } from '@/components/charts/OutcomesBarChart'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -16,22 +10,9 @@ import { usePageContext } from '@/components/pages/PageContext'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
-import { OUTCOME_LEGEND_COLORS } from '@/lib/chartConfigs'
+import { OUTCOME_LEGEND_COLORS, type OUTCOME_ORDER } from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
 import type { CostByOutcomeResponse } from '@/lib/schemas'
-
-/**
- * Fixed outcome ordering, best-to-worst, that drives the stacking
- * order of the bars and the legend so the chart reads consistently
- * regardless of which outcomes happen to appear in a given range.
- */
-const OUTCOME_ORDER = [
-  'ok',
-  'unfinished',
-  'truncated',
-  'rate_limited',
-  'errored',
-] as const
 
 /**
  * Human-readable labels for each session outcome, keyed by the raw
@@ -205,15 +186,7 @@ function CostByOutcomeBody({
               cursor={{ fill: 'var(--muted)', opacity: 0.3 }}
               content={<ChartTooltipContent />}
             />
-            {OUTCOME_ORDER.map((key) => (
-              <Bar
-                key={key}
-                dataKey={key}
-                stackId="a"
-                fill={OUTCOME_LEGEND_COLORS[key]}
-                radius={key === 'errored' ? [2, 2, 0, 0] : 0}
-              />
-            ))}
+            {outcomeStackBars()}
           </BarChart>
         </ResponsiveContainer>
       </div>
