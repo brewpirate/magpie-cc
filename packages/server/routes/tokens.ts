@@ -1094,12 +1094,12 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
         })
 
     const valuesByTool = new Map<string, number[]>()
-    for (const { tool_name, input_tokens: value } of allValues) {
+    for (const { tool_name, input_tokens } of allValues) {
       const existing = valuesByTool.get(tool_name)
       if (existing) {
-        existing.push(value)
+        existing.push(input_tokens)
       } else {
-        valuesByTool.set(tool_name, [value])
+        valuesByTool.set(tool_name, [input_tokens])
       }
     }
 
