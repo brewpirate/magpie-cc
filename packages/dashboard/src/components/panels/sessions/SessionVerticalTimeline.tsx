@@ -24,6 +24,10 @@ import {
   useSessionTimeline,
 } from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
+import {
+  extractCommandsFromContent,
+  isToolUseBlock,
+} from '@/lib/conversation-blocks'
 import { fmtTokens, shortenToolName } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
 import {
@@ -72,57 +76,6 @@ interface TimelineItem {
   lane: LaneKey
   title: string
   detail?: string
-}
-
-/** The minimal shape of a tool_use content block the builder reads — just enough to classify the call and pull a TaskCreate/TaskUpdate subject. */
-interface ToolUseBlock {
-  type: 'tool_use'
-  name?: string
-  input?: Record<string, unknown>
-}
-
-/** Narrows an opaque content block to a tool_use block so the builder can read its name/input without unchecked casts. */
-function isToolUseBlock(block: unknown): block is ToolUseBlock {
-  return (
-    typeof block === 'object' &&
-    block !== null &&
-    (block as { type?: unknown }).type === 'tool_use'
-  )
-}
-
-/** Matches the `<command-name>…</command-name>` tags Claude Code emits in user text when a slash command runs. */
-const COMMAND_NAME_PATTERN = /<command-name>([^<]+)<\/command-name>/gu
-
-/**
- * Pulls slash-command names out of a message's content. Commands arrive as
- * `<command-name>` tags inside user text rather than as tool_use blocks, so
- * they need their own extraction pass before they can be placed on the skill
- * lane.
- */
-function extractCommandsFromContent(content: unknown): string[] {
-  const commandNames: string[] = []
-  const collect = (text: string): void => {
-    for (const match of text.matchAll(COMMAND_NAME_PATTERN)) {
-      commandNames.push(match[1])
-    }
-  }
-  if (typeof content === 'string') {
-    collect(content)
-    return commandNames
-  }
-  if (Array.isArray(content)) {
-    for (const block of content) {
-      if (
-        typeof block === 'object' &&
-        block !== null &&
-        (block as { type?: unknown }).type === 'text'
-      ) {
-        const text = (block as { text?: unknown }).text
-        if (typeof text === 'string') collect(text)
-      }
-    }
-  }
-  return commandNames
 }
 
 /** Reports whether a message's content carries a failed tool_result, so the builder can surface an `error`-lane marker for that turn. */

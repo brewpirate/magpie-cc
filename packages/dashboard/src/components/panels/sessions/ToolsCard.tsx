@@ -10,6 +10,7 @@ import {
   useSessionConversation,
 } from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
+import { isToolUseBlock } from '@/lib/conversation-blocks'
 import { shortenToolName } from '@/lib/format'
 
 /** How many tools the card lists before truncating the long tail. */
@@ -20,27 +21,6 @@ interface ToolRow {
   name: string
   label: string
   count: number
-}
-
-/**
- * Minimal shape of a `tool_use` content block — only the tool name is needed
- * to tally usage, so the rest of the Anthropic block type is omitted.
- */
-interface ToolUseBlock {
-  type: 'tool_use'
-  name?: string
-}
-
-/**
- * Narrows an untyped conversation content block to a {@link ToolUseBlock} so
- * the tally loop can safely read its `name`.
- */
-function isToolUseBlock(block: unknown): block is ToolUseBlock {
-  return (
-    typeof block === 'object' &&
-    block !== null &&
-    (block as { type?: unknown }).type === 'tool_use'
-  )
 }
 
 /**

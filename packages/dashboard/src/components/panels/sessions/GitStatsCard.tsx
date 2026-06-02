@@ -12,6 +12,7 @@ import {
   useSessionDetails,
 } from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
+import { isToolUseBlock } from '@/lib/conversation-blocks'
 import { shortCwd } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
 
@@ -30,30 +31,6 @@ interface GitStats {
   filesWritten: Set<string>
   editOps: number
   writeOps: number
-}
-
-/**
- * Minimal shape of a `tool_use` content block — only the fields this card
- * reads (the tool name and its input bag) rather than the full Anthropic
- * message-block type.
- */
-interface ToolUseBlock {
-  type: 'tool_use'
-  name?: string
-  input?: Record<string, unknown>
-}
-
-/**
- * Narrows an unknown content block to a {@link ToolUseBlock} so the aggregation
- * loop can safely read `name`/`input` off blocks that arrive untyped from the
- * raw conversation JSON.
- */
-function isToolUseBlock(block: unknown): block is ToolUseBlock {
-  return (
-    typeof block === 'object' &&
-    block !== null &&
-    (block as { type?: unknown }).type === 'tool_use'
-  )
 }
 
 /**
