@@ -45,6 +45,40 @@ describe('dashboard-pages router', () => {
     expect(page.name).toBe('Token Ops')
   })
 
+  // Guard the empty-name gap the PR #370 review flagged: a direct API call with
+  // an explicit "" must be rejected at the boundary, not create a blank-titled
+  // page. (An *absent* name still falls back to the default — see above.)
+  test('POST / rejects an explicit empty name with 400', async () => {
+    const app = appFor()
+    const res = await app.fetch(
+      new Request('http://localhost/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: '' }),
+      }),
+    )
+    expect(res.status).toBe(400)
+  })
+
+  test('PATCH /{id} rejects renaming to an empty name with 400', async () => {
+    const app = appFor()
+    const created = await createPage(app, { name: 'Keep me' })
+    const res = await app.fetch(
+      new Request(`http://localhost/${created.page_id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: '' }),
+      }),
+    )
+    expect(res.status).toBe(400)
+    // The stored name is untouched by the rejected PATCH.
+    const after = await app.fetch(
+      new Request(`http://localhost/${created.page_id}`),
+    )
+    const page = (await after.json()) as DashboardPageResponse
+    expect(page.name).toBe('Keep me')
+  })
+
   test('GET /{id} returns the page; unknown id 404s', async () => {
     const app = appFor()
     const created = await createPage(app)
@@ -71,6 +105,7 @@ describe('dashboard-pages router', () => {
         colStart: 2,
         rowStart: 1,
         minColSpan: 3,
+        minRowSpan: 2,
         pinned: true,
         collapsed: true,
         hidden: false,
@@ -99,6 +134,7 @@ describe('dashboard-pages router', () => {
     expect(first?.colStart).toBe(2)
     expect(first?.rowStart).toBe(1)
     expect(first?.minColSpan).toBe(3)
+    expect(first?.minRowSpan).toBe(2)
     expect(first?.pinned).toBe(true)
     expect(first?.collapsed).toBe(true)
     expect(first?.hidden).toBe(false)
