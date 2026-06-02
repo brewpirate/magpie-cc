@@ -3,7 +3,7 @@ import {
   OkSchema,
   TerminalAuthModeSchema,
   TotpSessionSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { SqliteAdapter } from 'zqlite'
 import {

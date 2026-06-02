@@ -18,13 +18,13 @@ import {
   TokensTimelinePointSchema,
   TokensTimelineResponseSchema,
   TokensToolValueRowSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { defineDynamicQuery, defineQuery, type SqliteAdapter } from 'zqlite'
 import { attributedAccountForTimestamp } from '../lib/accounts/sql-fragments'
 import { parseRangeQuery, type ResolvedRange } from '../lib/date-range-filter'
 import { CountRowSchema } from '../lib/queries/common'
 
-// Query-layer row schemas for this router now live in `@helios/core`
+// Query-layer row schemas for this router now live in `@magpie/core`
 // (`core/schemas/tokens.ts`) — the by-* raw rows derive from the response row
 // schemas via `.omit`, the timeline/session rows reuse the existing core
 // schemas, and the standalone aggregates (peak-burn, prompt-length, tool-value)

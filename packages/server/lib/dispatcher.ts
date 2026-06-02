@@ -4,7 +4,7 @@ import {
   errorMessage,
   nowIso,
   OpsTaskRowSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import {
   appendFileSync,
   ensureDirSync,
@@ -17,7 +17,7 @@ import {
   unlink,
   writeFile,
   writeFileSync,
-} from '@helios/core/fs'
+} from '@magpie/core/fs'
 import { z } from 'zod'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'

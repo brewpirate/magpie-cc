@@ -1,4 +1,4 @@
-import { createLogger } from '@helios/core'
+import { createLogger } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 import type { Dispatcher } from './dispatcher'

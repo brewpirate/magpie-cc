@@ -1,4 +1,4 @@
-import type { Session } from '@helios/core'
+import type { Session } from '@magpie/core'
 import type { StandardRange } from '@/lib/schemas'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { ChevronDown, ChevronRight, X } from 'lucide-react'

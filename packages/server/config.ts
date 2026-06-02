@@ -65,7 +65,7 @@ const EnvSchema = z.object({
   CLAUDE_CREDS_PATH: z.string().optional(),
   CLAUDE_JSON_PATH: z.string().optional(),
   CLAUDE_SETTINGS_PATH: z.string().optional(),
-  HELIOS_DIARY_DIR: z.string().optional(),
+  MAGPIE_FIELD_NOTES_DIR: z.string().optional(),
   EDITOR: z.string().optional(),
   ANTHROPIC_API_KEY: z.string().optional(),
   CLAUDE_CODE_MAX_RETRIES: z.coerce.number().int().positive().optional(),
@@ -245,11 +245,14 @@ export const config = {
       join(userHome, '.claude', 'settings.json'),
     )
   },
-  /** Helios diary root (`HELIOS_DIARY_DIR`, defaults to `~/.claude/diary`). */
-  get heliosDiaryDir(): string {
-    return envString('HELIOS_DIARY_DIR', join(userHome, '.claude', 'diary'))
+  /** Field-notes root (`MAGPIE_FIELD_NOTES_DIR`, defaults to `~/.claude/field-notes`). */
+  get magpieFieldNotesDir(): string {
+    return envString(
+      'MAGPIE_FIELD_NOTES_DIR',
+      join(userHome, '.claude', 'field-notes'),
+    )
   },
-  /** Preferred `$EDITOR` for diary-edit dispatch — null when unset (UI prompts to set it). */
+  /** Preferred `$EDITOR` for field-notes-edit dispatch — null when unset (UI prompts to set it). */
   get editor(): string | null {
     return envOptional('EDITOR')
   },

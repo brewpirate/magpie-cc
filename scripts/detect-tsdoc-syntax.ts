@@ -14,7 +14,7 @@
  *   - `@param opts.field` dotted names — which `hard-requirements.md`
  *     *mandates* for options-object params.
  *   - Prose braces (`{id}/read`, `{ ok: true }`), prose angle brackets
- *     (`<Bar dataKey>`, SQL `<=`), and `@helios/core` package mentions —
+ *     (`<Bar dataKey>`, SQL `<=`), and `@magpie/core` package mentions —
  *     all read fine to a human/agent reading the source. They are only
  *     "errors" relative to a strict doc-renderer (api-extractor), which
  *     this repo's pipeline does not run.
@@ -119,7 +119,7 @@ const SUPPRESSED_MESSAGE_IDS = new Set<string>([
   // `<=` read as a malformed HTML start tag. Same rationale: these are
   // readable prose, not HTML the codebase intends to render.
   'tsdoc-malformed-html-name',
-  // `@helios/core` package mentions — TSDoc reads `@helios` as a block
+  // `@magpie/core` package mentions — TSDoc reads `@magpie` as a block
   // tag and `/core` as stray trailing characters. The package name is the
   // single most-referenced symbol in the repo's docs; it is prose, not a
   // tag.

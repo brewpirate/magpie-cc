@@ -1,7 +1,7 @@
 // Bun-spawn facade gate — flags direct use of `Bun.spawn` / `Bun.spawnSync`
 // / `Bun.which` AND value-imports of `node:child_process` / `child_process`
 // from anywhere except the facade itself, build scripts, and tests.
-// Production code goes through `@helios/core/fs`'s subprocess primitives:
+// Production code goes through `@magpie/core/fs`'s subprocess primitives:
 //   - `spawnSubprocess(args, opts?)` — wraps `Bun.spawn`, same options shape
 //     (including `terminal:` for PTY, `stdio:`, `stdin:`, `stdout:`,
 //     `stderr:`, `cwd`, `env`, etc.)
@@ -58,5 +58,5 @@ or {
   // and create no runtime dependency. Idiom from biomejs/gritql-stdlib
   // imports.grit; matches `node-fs-facade.grit` / `bun-file-facade.grit`.
   $node <: not includes "import type",
-  register_diagnostic(span=$node, message="Direct `Bun.spawn`/`Bun.spawnSync`/`Bun.which` or value-import from 'node:child_process' — use `@helios/core/fs` facade instead (`spawnSubprocess`, `whichBinary`, `fileSink` for stream redirection). The facade is the single seam between this codebase and the subprocess runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="error")
+  register_diagnostic(span=$node, message="Direct `Bun.spawn`/`Bun.spawnSync`/`Bun.which` or value-import from 'node:child_process' — use `@magpie/core/fs` facade instead (`spawnSubprocess`, `whichBinary`, `fileSink` for stream redirection). The facade is the single seam between this codebase and the subprocess runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="error")
 }

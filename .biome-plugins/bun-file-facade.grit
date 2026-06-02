@@ -3,7 +3,7 @@
 // imports erase at compile time and don't create a runtime dependency,
 // matching the carve-out precedent set in node-fs-facade.grit) from
 // anywhere except the facade itself, build scripts, and tests.
-// Production code goes through `@helios/core/fs`, which wraps these
+// Production code goes through `@magpie/core/fs`, which wraps these
 // primitives so future runtime swaps (we move off Bun, Bun ships sync
 // equivalents, etc.) touch one file rather than N callers.
 //
@@ -43,5 +43,5 @@ or {
   // compile time and creates no runtime dependency. Idiom from
   // biomejs/gritql-stdlib imports.grit.
   $node <: not includes "import type",
-  register_diagnostic(span=$node, message="Direct `Bun.file`/`Bun.write`/`Bun.Glob` or value-import from 'bun' — use `@helios/core/fs` facade instead (`readFile`, `writeFile`, `exists`, `fileSize`, `readBytes`, …). The facade is the single seam between this codebase and the filesystem runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="error")
+  register_diagnostic(span=$node, message="Direct `Bun.file`/`Bun.write`/`Bun.Glob` or value-import from 'bun' — use `@magpie/core/fs` facade instead (`readFile`, `writeFile`, `exists`, `fileSize`, `readBytes`, …). The facade is the single seam between this codebase and the filesystem runtime; future swaps touch one file rather than N callers. See bun-native-apis.md.", severity="error")
 }

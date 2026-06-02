@@ -1,4 +1,4 @@
-import { createLogger, nowIso, randomUUIDv7 } from '@helios/core'
+import { createLogger, nowIso, randomUUIDv7 } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, execWrite, type SqliteAdapter } from 'zqlite'
 

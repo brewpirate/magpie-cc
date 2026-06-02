@@ -1,5 +1,5 @@
 /**
- * Diary auto-linking — parse `## HH:MM` blocks and match each against the
+ * Field-notes auto-linking — parse `## HH:MM` blocks and match each against the
  * sessions table with tier-ranked precedence:
  *
  *   active-during > adjacent (±5min) > same-day fallback
@@ -13,13 +13,13 @@
  *
  * No storage. Compute on demand. The markdown file is canonical.
  */
-import { SessionDiaryRowSchema } from '@helios/core'
+import { SessionFieldNotesRowSchema } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 
 /**
- * Strength tier for a session linked from a diary entry. `active-during` is
- * the strongest (session was running while the diary entry's timeblock was
+ * Strength tier for a session linked from a field-notes entry. `active-during`
+ * is the strongest (session was running while the entry's timeblock was
  * recorded); `adjacent` is within {@link ADJACENT_WINDOW_SECONDS} of the
  * block start; `same-day` is the weakest fallback (just shares the date).
  */
@@ -40,7 +40,7 @@ interface SessionLinkBase {
 }
 
 /**
- * Discriminated union representing one session linked from a diary block,
+ * Discriminated union representing one session linked from a field-notes block,
  * with tier-specific extra fields. `adjacent` carries `delta_seconds` (gap
  * between block time and session start/end) so the UI can label the link
  * ("12 min before"); the other tiers don't need a delta.
@@ -51,27 +51,27 @@ export type SessionLink =
   | (SessionLinkBase & { tier: 'same-day' })
 
 /**
- * One `## HH:MM` block parsed out of a daily diary markdown file. `time` is
- * the heading's literal `HH:MM`; `body` is the markdown content below the
+ * One `## HH:MM` block parsed out of a daily field-notes markdown file. `time`
+ * is the heading's literal `HH:MM`; `body` is the markdown content below the
  * heading; `sessions` is the set of {@link SessionLink}s the linker
  * attached based on the block's time.
  */
-export interface DiaryBlock {
+export interface FieldNotesBlock {
   time: string // "HH:MM" as written
   body: string // markdown body of this block (no leading heading line)
   sessions: SessionLink[]
 }
 
 /**
- * Output of parsing one daily diary markdown file — its preamble (everything
- * before the first time block) plus the ordered list of {@link DiaryBlock}s.
- * Consumed by the diary route to render the entry, and by the linker that
- * attaches sessions to each block.
+ * Output of parsing one daily field-notes markdown file — its preamble
+ * (everything before the first time block) plus the ordered list of
+ * {@link FieldNotesBlock}s. Consumed by the field-notes route to render the
+ * entry, and by the linker that attaches sessions to each block.
  */
-export interface ParsedDiaryEntry {
+export interface ParsedFieldNotesEntry {
   /** Content before the first `## HH:MM` heading (typically the `# YYYY-MM-DD` title). */
   preamble: string
-  blocks: DiaryBlock[]
+  blocks: FieldNotesBlock[]
 }
 
 /** Matches a `## HH:MM` time-block heading: group 1 is the time, group 2 is any trailing text on the same line (folded into the block body). */
@@ -80,7 +80,7 @@ const HEADING_RE = /^##\s+(\d{2}:\d{2})\b\s*(.*)$/
 const ADJACENT_WINDOW_SECONDS = 5 * 60
 
 /**
- * Split a diary markdown file into preamble + per-`## HH:MM` blocks. Lines
+ * Split a field-notes markdown file into preamble + per-`## HH:MM` blocks. Lines
  * before the first heading become the preamble (typically the `# YYYY-MM-DD`
  * title); each subsequent heading starts a new block whose body is everything
  * up to the next heading.
@@ -126,7 +126,7 @@ export function parseBlocks(content: string): {
 
 /**
  * Compose a local-time `YYYY-MM-DDTHH:MM` string into a UTC ISO timestamp.
- * The diary date+time are written in the user's local timezone (matching
+ * The field-notes date+time are written in the user's local timezone (matching
  * `todayDateLocal`/`nowHHMM` in the route), but session.started_at /
  * tool_calls.timestamp are stored in UTC. Conversion happens here.
  */
@@ -136,11 +136,11 @@ export function localToUtcIso(date: string, hhmm: string): string {
 }
 
 /**
- * Diary session row plus a derived `effective_end` column — COALESCE of
+ * Field-notes session row plus a derived `effective_end` column — COALESCE of
  * ended_at / last_event_ts computed in SQL — so the active-during overlap test
  * has a single end timestamp to compare against without re-deriving it in JS.
  */
-const SessionRowWithEffectiveEndSchema = SessionDiaryRowSchema.extend({
+const SessionRowWithEffectiveEndSchema = SessionFieldNotesRowSchema.extend({
   effective_end: z.string().nullable(),
 })
 
@@ -165,7 +165,7 @@ export function findSessionsForTime(
   const findActiveDuringSessions = defineQuery({
     db,
     params: z.object({ at_iso: z.string() }),
-    result: SessionDiaryRowSchema,
+    result: SessionFieldNotesRowSchema,
     sql: `SELECT s.session_id, s.cwd, s.title, s.started_at, s.ended_at, s.last_event_ts
           FROM sessions s
           WHERE s.started_at IS NOT NULL
@@ -244,7 +244,7 @@ export function findSessionsForTime(
   const findSessionsForLocalDay = defineQuery({
     db,
     params: z.object({ local_day: z.string() }),
-    result: SessionDiaryRowSchema,
+    result: SessionFieldNotesRowSchema,
     sql: `SELECT session_id, cwd, title, started_at, ended_at, last_event_ts
           FROM sessions
           WHERE started_at IS NOT NULL
@@ -261,13 +261,13 @@ export function findSessionsForTime(
 
 /**
  * Parse an entry's content and resolve session links for every block.
- * The end-to-end function consumed by the diary route.
+ * The end-to-end function consumed by the field-notes route.
  */
 export function resolveEntry(
   db: SqliteAdapter,
   date: string,
   content: string,
-): ParsedDiaryEntry {
+): ParsedFieldNotesEntry {
   const { preamble, blocks } = parseBlocks(content)
   return {
     preamble,

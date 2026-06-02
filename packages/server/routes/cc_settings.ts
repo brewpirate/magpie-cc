@@ -1,4 +1,4 @@
-import { ErrorSchema, OkSchema } from '@helios/core'
+import { ErrorSchema, OkSchema } from '@magpie/core'
 import {
   copyFile,
   ensureDir,
@@ -9,7 +9,7 @@ import {
   readFile,
   unlink,
   writeFile,
-} from '@helios/core/fs'
+} from '@magpie/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { dirname, join } from 'node:path'
 import { config } from '../config'

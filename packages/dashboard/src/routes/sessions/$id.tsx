@@ -1,4 +1,4 @@
-import { errorMessage } from '@helios/core'
+import { errorMessage } from '@magpie/core'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { Check, Pencil, Plus, X } from 'lucide-react'
 import type React from 'react'

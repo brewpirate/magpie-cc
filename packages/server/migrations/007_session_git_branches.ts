@@ -1,7 +1,7 @@
 import {
   CREATE_SESSION_GIT_BRANCHES_DDL,
   SESSION_GIT_BRANCHES_INDEX_DDL,
-} from '@helios/core'
+} from '@magpie/core'
 import type { Migration } from 'zqlite'
 
 /**

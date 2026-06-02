@@ -75,7 +75,7 @@ cd ui && bun install && cd ..
 | `/sessions` | Sessions — session list and per-session detail |
 | `/tokens` | Tokens — token usage breakdown by model and project |
 | `/skills` | Skills & MCP — MCP server latency, skills registry |
-| `/diary` | Diary — quick-capture notes linked to sessions |
+| `/field-notes` | Field Notes — quick-capture notes linked to sessions |
 | `/terminal` | Terminal — PTY terminal with session attachment |
 | `/settings` | Settings — TOTP, theme, and server configuration |
 

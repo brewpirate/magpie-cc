@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query'
 import type React from 'react'
 import { useCallback, useEffect, useState } from 'react'
-import { QuickCaptureModal } from '@/components/diary/QuickCaptureModal'
+import { QuickCaptureModal } from '@/components/field-notes/QuickCaptureModal'
 import { TooltipProvider } from '@/components/ui/Tooltip'
 import { CommandPalette } from './CommandPalette'
 import { FilterBarProvider } from './FilterBarContext'
@@ -10,7 +10,7 @@ import { Sidebar } from './Sidebar'
 /**
  * Root layout shell wrapping every page. Owns the global keyboard shortcuts
  * (⌘/Ctrl-K command palette, ⌘/Ctrl-D quick capture — suppressed while typing
- * in inputs) and the `diary:open-capture` event bridge, and nests the app in
+ * in inputs) and the `field-notes:open-capture` event bridge, and nests the app in
  * the tooltip and filter-bar providers alongside the Sidebar, CommandPalette,
  * and QuickCaptureModal so each page renders only its own content.
  */
@@ -50,8 +50,9 @@ export function AppShell({
 
   useEffect(() => {
     const handler = (): void => setCaptureOpen(true)
-    window.addEventListener('diary:open-capture', handler)
-    return (): void => window.removeEventListener('diary:open-capture', handler)
+    window.addEventListener('field-notes:open-capture', handler)
+    return (): void =>
+      window.removeEventListener('field-notes:open-capture', handler)
   }, [])
 
   return (
@@ -81,10 +82,10 @@ export function AppShell({
         open={captureOpen}
         onClose={(): void => setCaptureOpen(false)}
         onSaved={(result: { date: string; time: string }): void => {
-          queryClient.invalidateQueries({ queryKey: ['diary-entries'] })
-          queryClient.invalidateQueries({ queryKey: ['diary-entry'] })
+          queryClient.invalidateQueries({ queryKey: ['field-notes-entries'] })
+          queryClient.invalidateQueries({ queryKey: ['field-notes-entry'] })
           window.dispatchEvent(
-            new CustomEvent('diary:saved', { detail: result }),
+            new CustomEvent('field-notes:saved', { detail: result }),
           )
         }}
       />

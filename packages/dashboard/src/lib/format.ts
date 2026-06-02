@@ -2,7 +2,7 @@
  * Shared formatting utilities used across multiple panel components.
  */
 
-import { splitMcpToolName } from '@helios/core'
+import { splitMcpToolName } from '@magpie/core'
 
 /**
  * Formats a timestamp as a human-readable relative time string.
@@ -296,7 +296,7 @@ export function splitCwd(cwd: string | null | undefined): {
  * are needed.
  *
  * @param path - Project or working directory path, or null
- * @returns The trailing folder segment (e.g. 'helios' for '/home/user/helios')
+ * @returns The trailing folder segment (e.g. 'magpie' for '/home/user/magpie')
  */
 export function projectFolder(path: string | null | undefined): string {
   if (!path) return '—'

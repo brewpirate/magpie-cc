@@ -1,6 +1,6 @@
 import type React from 'react'
 import { useMemo } from 'react'
-import type { UsageHistoryResponse } from '@helios/core'
+import type { UsageHistoryResponse } from '@magpie/core'
 import {
   Area,
   AreaChart,

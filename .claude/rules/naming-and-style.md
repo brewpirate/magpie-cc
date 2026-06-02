@@ -295,7 +295,7 @@ Never add a new path to the allowlist for runtime code. The allowlist is documen
 
 ## DRY & Reuse
 
-See `dry-and-reuse.md` — the canonical rule for duplication prevention and pattern reuse: grep-before-writing, where reuse lives (`@helios/core` for cross-boundary vocabularies, `lib/` for intra-package), extract-at-3+ (and not before), and the `scanner:duplication` ratchet.
+See `dry-and-reuse.md` — the canonical rule for duplication prevention and pattern reuse: grep-before-writing, where reuse lives (`@magpie/core` for cross-boundary vocabularies, `lib/` for intra-package), extract-at-3+ (and not before), and the `scanner:duplication` ratchet.
 
 ## Thin Routes
 

@@ -1,5 +1,5 @@
 /**
- * Diary auto-linking tests — covers tier precedence (active-during /
+ * Field-notes auto-linking tests — covers tier precedence (active-during /
  * adjacent / same-day), still-running session handling, and the boundary
  * cases that decide whether a block links to a session.
  *
@@ -14,7 +14,7 @@ import { describe, test, expect, beforeEach } from "bun:test";
 import { newMemoryDb } from "../db";
 import {
   parseBlocks, localToUtcIso, findSessionsForTime, resolveEntry,
-} from "../lib/diary_links";
+} from "../lib/field-notes-links";
 import type { Database } from "bun:sqlite";
 
 let db: Database;

@@ -5,7 +5,7 @@ import type {
   SessionGitBranch,
   SessionLineageSummary,
   SessionPr,
-} from '@helios/core'
+} from '@magpie/core'
 import { Link } from '@tanstack/react-router'
 import {
   ChevronDown,

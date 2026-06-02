@@ -1,4 +1,4 @@
-import { CREATE_ACCOUNTS_DDL } from '@helios/core'
+import { CREATE_ACCOUNTS_DDL } from '@magpie/core'
 import type { Migration } from 'zqlite'
 
 /**

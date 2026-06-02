@@ -1,6 +1,6 @@
 import type { Database } from 'bun:sqlite'
-import { createLogger, errorMessage } from '@helios/core'
-import { appendFileSync, ensureDirSync } from '@helios/core/fs'
+import { createLogger, errorMessage } from '@magpie/core'
+import { appendFileSync, ensureDirSync } from '@magpie/core/fs'
 import { dirname, join } from 'node:path'
 import { config } from '../config'
 import { readLogDebugEnabled } from './logging-config'

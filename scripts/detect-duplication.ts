@@ -33,7 +33,7 @@ const FILE_GLOB = `${TARGET_DIR}/**/*.{ts,tsx}`
  */
 const KNOWN_PATTERNS: Array<{ label: string; pattern: string }> = [
   {
-    label: 'inline error-message coercion — use errorMessage() from @helios/core instead of inlining',
+    label: 'inline error-message coercion — use errorMessage() from @magpie/core instead of inlining',
     pattern: 'instanceof\\s+Error\\s*\\?\\s*\\w+\\.message\\s*:\\s*String\\(\\w+\\)',
   },
   {
@@ -57,7 +57,7 @@ const KNOWN_PATTERNS: Array<{ label: string; pattern: string }> = [
   },
   {
     label:
-      'inline range-preset literal union — use StandardRange / RangePreset / Exclude<RangePreset, …> from @helios/core instead (see #316)',
+      'inline range-preset literal union — use StandardRange / RangePreset / Exclude<RangePreset, …> from @magpie/core instead (see #316)',
     pattern: "'today'\\s*\\|\\s*'(24h|7d)'",
   },
 ]

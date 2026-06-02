@@ -19,7 +19,7 @@
  *
  * **Why the helper exists at all:** `Bun.randomUUIDv7` is a Bun-specific
  * runtime primitive. Per `bun-native-apis.md`, Bun primitives go through
- * `@helios/core` (or its `fs` subpath) so future runtime swaps touch one
+ * `@magpie/core` (or its `fs` subpath) so future runtime swaps touch one
  * file rather than N callers. Also greppable: a single `randomUUIDv7()`
  * call site is easier to find than 40+ `randomUUID()` calls scattered
  * across files.

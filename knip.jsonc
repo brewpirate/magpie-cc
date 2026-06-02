@@ -57,7 +57,7 @@
       // triage_internal_errors are already reachable via package.json scripts;
       // the glob harmlessly re-covers them.) `tests/**/*.test.ts` is the entry
       // path that lets knip see test-only consumers (e.g. `_internals` exports
-      // imported by `cc_settings.test.ts` / `diary.test.ts`) — without it those
+      // imported by `cc_settings.test.ts` / `field-notes.test.ts`) — without it those
       // legitimate test-only exports get false-flagged as unused.
       "entry": ["index.ts", "scripts/*.ts", "tests/**/*.test.ts"]
     },

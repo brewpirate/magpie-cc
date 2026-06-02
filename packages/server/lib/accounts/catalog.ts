@@ -1,4 +1,4 @@
-import { type AccountRow, AccountRowSchema, nowIso } from '@helios/core'
+import { type AccountRow, AccountRowSchema, nowIso } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 

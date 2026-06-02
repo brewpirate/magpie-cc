@@ -1,8 +1,8 @@
 # SPEC: Session Fork Lineage
 
 **Status:** Draft
-**Issue:** [#175](https://github.com/brewpirate/helios/issues/175)
-**Related:** [#176](https://github.com/brewpirate/helios/issues/176) (within-session lifecycle markers)
+**Issue:** [#175](https://github.com/brewpirate/magpie/issues/175)
+**Related:** [#176](https://github.com/brewpirate/magpie/issues/176) (within-session lifecycle markers)
 **Authority:** [Claude Code — Manage sessions](https://code.claude.com/docs/en/sessions)
 
 ## Goal
@@ -83,7 +83,7 @@ forkedFrom?: {
 } | null
 ```
 
-A matching Zod schema in `@helios/core` (`ForkedFromSchema`) is added so the sync code parses-not-casts when reading the JSONL line:
+A matching Zod schema in `@magpie/core` (`ForkedFromSchema`) is added so the sync code parses-not-casts when reading the JSONL line:
 
 ```ts
 const ForkedFromSchema = z
@@ -108,7 +108,7 @@ Backfill: happens naturally — the existing sync re-touches every file, the new
 
 ## API
 
-### `@helios/core` schemas
+### `@magpie/core` schemas
 
 ```ts
 export const SessionForkInfoSchema = z.object({

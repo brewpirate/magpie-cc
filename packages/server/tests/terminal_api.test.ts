@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import { TerminalAuthModeSchema, TotpSessionSchema } from '@helios/core'
+import { TerminalAuthModeSchema, TotpSessionSchema } from '@magpie/core'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { newMemoryDb } from '../db'
 import { setTotpSecret } from '../lib/totp'

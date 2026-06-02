@@ -1,6 +1,6 @@
 import { describe, test, expect } from "bun:test";
 import { z } from "zod";
-import { OpsDecisionRowSchema, OpsInboxRowSchema } from "@helios/core";
+import { OpsDecisionRowSchema, OpsInboxRowSchema } from "@magpie/core";
 import { newMemoryDb } from "../db";
 import { processHeartbeatLine } from "../lib/heartbeat";
 import { randomUUID } from "crypto";

@@ -28,7 +28,7 @@ description: >
 | Async / concurrent | `async-patterns.md` | Always await promises. `Promise.all` for independent ops. SQLite writes must be serialized. |
 | React / frontend | `react-patterns.md` | TanStack Router + Query + Tailwind v4. Server state via Query. URL params for navigation state. |
 | Code quality / cleanup | `broken-windows.md` | Fix broken windows when encountered. react-doctor score must stay ≥ 97. |
-| Duplication / reuse | `dry-and-reuse.md` | Grep before writing. Cross-boundary vocabularies live in `@helios/core`. Extract at 3+ (not before). Feed `KNOWN_PATTERNS` on consolidation. |
+| Duplication / reuse | `dry-and-reuse.md` | Grep before writing. Cross-boundary vocabularies live in `@magpie/core`. Extract at 3+ (not before). Feed `KNOWN_PATTERNS` on consolidation. |
 | Functions ≥ 3 params | `options-objects.md` | Must use a single options object. Interface named `FunctionNameOpts`. Destructure in body, not signature. |
 | Error handling | `error-handling.md` | Inline JSON errors in routes. Narrow try-catch around specific I/O. Unknown catches must be coerced before use. |
 | Types / validation | `typescript-patterns.md` | No `any`. No `@ts-ignore`. Explicit return types on exports. `satisfies` for type checking. |

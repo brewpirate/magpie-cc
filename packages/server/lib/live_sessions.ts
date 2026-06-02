@@ -1,4 +1,4 @@
-import { LiveSessionStateRowSchema, type Tag } from '@helios/core'
+import { LiveSessionStateRowSchema, type Tag } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { attachTagsToSessions } from './queries/session-tags'

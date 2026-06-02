@@ -12,7 +12,7 @@ Adding more signals on top of an unvalidated engine compounds noise. The triage 
 
 ## Plan
 
-### 1. Move the engine to `@helios/core`
+### 1. Move the engine to `@magpie/core`
 
 `packages/dashboard/src/lib/struggle.ts` → `packages/core/src/struggle.ts`. Adjust the input type to a minimal structural interface (`uuid?: string; message?: { role?: string; content?: unknown; usage?: { output_tokens?: number } }`) so both `SessionEvent` (dashboard) and `ParsedEvent` (server) satisfy it without coupling.
 

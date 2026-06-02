@@ -1,4 +1,4 @@
-import { errorMessage } from '@helios/core'
+import { errorMessage } from '@magpie/core'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   SESSION_CONVERSATION_LIMIT,

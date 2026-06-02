@@ -1,4 +1,4 @@
-import { errorMessage } from '@helios/core'
+import { errorMessage } from '@magpie/core'
 import { useSessionTimelineLive } from '@/hooks/useQueries'
 import type React from 'react'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'

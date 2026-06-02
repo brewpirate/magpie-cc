@@ -3,7 +3,7 @@ import {
   lookupModelPricing,
   type ModelPricing,
   type Session,
-} from '@helios/core'
+} from '@magpie/core'
 import type React from 'react'
 import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import {

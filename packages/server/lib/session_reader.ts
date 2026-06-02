@@ -10,7 +10,7 @@
  * byte-bounded LRU when (if) memory becomes a real constraint.
  */
 
-import { listEntries, readBytes, stat } from '@helios/core/fs'
+import { listEntries, readBytes, stat } from '@magpie/core/fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'

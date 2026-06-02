@@ -4,7 +4,7 @@ import { durationHours, triageRouter } from '../routes/triage'
 
 /**
  * The score-correctness surface is covered by the engine's 15 unit tests in
- * @helios/core (struggle.test.ts). These tests verify the route wiring:
+ * @magpie/core (struggle.test.ts). These tests verify the route wiring:
  * range parsing, response shape, and the empty case. Scoring sessions from
  * real JSONL fixtures would need a temp-file harness we don't have today —
  * if a regression slips through this thin surface we can add fixture-based

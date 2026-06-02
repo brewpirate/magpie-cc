@@ -54,7 +54,7 @@ Confidence the signal is real and not just noise: 0.8. The calibration task (#30
 
 ## References
 
-- Issue [#18](https://github.com/brewpirate/helios/issues/18) catalog row S3
-- PR [#123](https://github.com/brewpirate/helios/pull/123)
+- Issue [#18](https://github.com/brewpirate/magpie/issues/18) catalog row S3
+- PR [#123](https://github.com/brewpirate/magpie/pull/123)
 - Engine: `packages/core/src/struggle.ts` → `detectStderrRetry`
 - Tests: `packages/dashboard/tests/struggle.test.ts` → `describe('… S3 stderr-retry')`

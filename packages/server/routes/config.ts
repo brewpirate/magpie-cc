@@ -6,7 +6,7 @@ import {
   OpsConfigSchema,
   TerminalConfigBodySchema,
   TerminalConfigResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { SqliteAdapter } from 'zqlite'
 import type { OpsConfigStore } from '../lib/config/ops-config'

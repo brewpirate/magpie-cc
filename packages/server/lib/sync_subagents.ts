@@ -25,8 +25,8 @@ import {
   createLogger,
   errorMessage,
   nowIso,
-} from '@helios/core'
-import { listEntries, readBytes, readFile, stat } from '@helios/core/fs'
+} from '@magpie/core'
+import { listEntries, readBytes, readFile, stat } from '@magpie/core/fs'
 import { z } from 'zod'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'

@@ -1,4 +1,4 @@
-import { SessionRowSchema } from '@helios/core'
+import { SessionRowSchema } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, type QueryHandle, type SqliteAdapter } from 'zqlite'
 import { attributedAccountForSession } from '../accounts/sql-fragments'

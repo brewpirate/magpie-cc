@@ -1,5 +1,5 @@
 import type { Database } from 'bun:sqlite'
-import { createLogger } from '@helios/core'
+import { createLogger } from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { readLogDebugEnabled } from '../lib/logging-config'
 import {

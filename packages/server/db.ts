@@ -1,6 +1,6 @@
 import { Database } from 'bun:sqlite'
 import { dirname } from 'node:path'
-import { chmodFileSync, ensureDirSync } from '@helios/core/fs'
+import { chmodFileSync, ensureDirSync } from '@magpie/core/fs'
 import { configureZqliteAdapter, type Migration, migrate } from 'zqlite'
 import { DEFAULT_DB_PATH as CONFIG_DEFAULT_DB_PATH, config } from './config'
 import { baseline } from './migrations/001_baseline'

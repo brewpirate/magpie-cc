@@ -3,7 +3,7 @@ paths:
   - "packages/server/**/*.ts"
 trigger_phrase:
   haiku: "filesystem facade no node fs imports"
-  opus: "use helios core fs facade no node fs"
+  opus: "use magpie core fs facade no node fs"
   sonnet: "use facade not node fs"
 ---
 
@@ -16,10 +16,10 @@ trigger_phrase:
 - `biome:plugin .biome-plugins/bun-spawn-facade.grit` — flags direct `Bun.spawn` / `Bun.spawnSync` / `Bun.which` use AND value-imports of `node:child_process` / `child_process` outside the same allowlist (type-only imports excluded per the same precedent). Closes the subprocess half of the rule. **Landed warn-only with 1 existing production fire** (`packages/server/lib/terminal_ws.ts:65` — PTY shell spawn); migration to `spawnSubprocess` is a per-site follow-up.
 - Native `biome:noRestrictedImports` (for the node:fs half) is still a candidate to replace the custom plugin once Biome's path-pattern config lands (deferred follow-up #204), but the GritQL plugins already cover the rule today.
 
-## Rule: Use `@helios/core/fs` for All Filesystem Operations
+## Rule: Use `@magpie/core/fs` for All Filesystem Operations
 
 Every filesystem operation in production code goes through the
-`@helios/core/fs` facade. Direct imports of `node:fs` or
+`@magpie/core/fs` facade. Direct imports of `node:fs` or
 `node:fs/promises` are not allowed outside the facade itself, build
 tooling, and test setup.
 
@@ -40,7 +40,7 @@ import {
   writeFileSync,
   existsSync,
   renameFileSync,
-} from '@helios/core/fs'
+} from '@magpie/core/fs'
 const content = readFileSync(path)
 writeFileSync(path, content)
 if (existsSync(path)) { ... }
@@ -93,7 +93,7 @@ Anything filesystem-related. Read the facade module header at
   `*Sync` variants.
 - **Sync `appendFileSync` for atomic appenders.** `O_APPEND`'s atomicity
   is a sync-syscall property — async wrappers cannot provide it. The
-  dispatcher queue, diary, and OTEL debug sink use `appendFileSync` on
+  dispatcher queue, field notes, and OTEL debug sink use `appendFileSync` on
   purpose.
 
 ## Acceptable `node:` Imports
@@ -110,6 +110,6 @@ Anything filesystem-related. Read the facade module header at
 **Removed from this allowlist** (now covered by the facade):
 
 - `node:child_process` — production code uses `spawnSubprocess` /
-  `whichBinary` from `@helios/core/fs`. The previous carve-out is
+  `whichBinary` from `@magpie/core/fs`. The previous carve-out is
   obsolete; gated by `.biome-plugins/bun-spawn-facade.grit` (warn-only
   outside the path-aware allowlist).

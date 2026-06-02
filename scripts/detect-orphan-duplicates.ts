@@ -42,7 +42,7 @@ export interface DirectoryPair {
   a: string
   /** Absolute or repo-relative path to directory B. */
   b: string
-  /** Human-readable label printed in the report (e.g. `@helios/server ↔ @helios/core`). */
+  /** Human-readable label printed in the report (e.g. `@magpie/server ↔ @magpie/core`). */
   label: string
 }
 
@@ -50,9 +50,9 @@ export interface DirectoryPair {
  * Default pair set. Extend when a package extraction lands and one
  * side is expected to be deleted or shimmed.
  *
- * **No active pairs in helios as of writing.** The four workspace
+ * **No active pairs in magpie as of writing.** The four workspace
  * packages (`core`, `dashboard`, `server`, `zqlite`) have no in-flight
- * extraction — the canonical bridge between them is the `@helios/core`
+ * extraction — the canonical bridge between them is the `@magpie/core`
  * re-export pattern, which is shim-based and would be classified
  * correctly if any pair were added.
  *
