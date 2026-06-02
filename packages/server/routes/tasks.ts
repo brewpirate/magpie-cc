@@ -278,14 +278,14 @@ export function tasksRouter(
     db,
     params: z.object({}),
     result: CountRowSchema,
-    sql: 'SELECT COUNT(*) AS n FROM ops_tasks',
+    sql: 'SELECT COUNT(*) AS count FROM ops_tasks',
   })
 
   const countTasksByStatus = defineQuery({
     db,
     params: z.object({ status: z.string() }),
     result: CountRowSchema,
-    sql: 'SELECT COUNT(*) AS n FROM ops_tasks WHERE status = $status',
+    sql: 'SELECT COUNT(*) AS count FROM ops_tasks WHERE status = $status',
   })
 
   const listTasksAll = defineQuery({
@@ -368,8 +368,8 @@ export function tasksRouter(
   app.openapi(getTasks, (context) => {
     const { status, limit, offset } = context.req.valid('query')
     const total = status
-      ? (countTasksByStatus.one({ status })?.n ?? 0)
-      : (countTasksAll.one({})?.n ?? 0)
+      ? (countTasksByStatus.one({ status })?.count ?? 0)
+      : (countTasksAll.one({})?.count ?? 0)
     let tasks: z.infer<typeof TaskSchema>[]
     try {
       tasks = status

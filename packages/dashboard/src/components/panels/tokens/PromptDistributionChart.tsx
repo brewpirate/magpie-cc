@@ -209,7 +209,7 @@ function PromptDistributionBody({
         />
       </div>
 
-      {data.n === 0 ? (
+      {data.count === 0 ? (
         <EmptyState
           message="No prompt-level data"
           detail="Set OTEL_LOG_TOOL_DETAILS=1 in Claude Code's env so user_prompt events emit prompt_length."
@@ -369,7 +369,7 @@ export function PromptDistributionChart(
   const query = useTokensPromptDistribution(tokensQuery)
   const { data } = query
 
-  const sampleCount = data?.n ?? 0
+  const sampleCount = data?.count ?? 0
   const subtitle = data
     ? `Per-prompt input_tokens · ${sampleCount.toLocaleString()} sample${sampleCount === 1 ? '' : 's'}${data.low_sample ? ' · low sample' : ''}`
     : undefined

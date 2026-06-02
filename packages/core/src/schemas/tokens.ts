@@ -200,7 +200,7 @@ export type TokensByToolResponse = z.infer<typeof TokensByToolResponseSchema>
 // ---- /tokens/prompt-distribution ----
 
 export const TokensPromptDistributionResponseSchema = z.object({
-  n: z.number(),
+  count: z.number(),
   low_sample: z.boolean(),
   p50: z.number().nullable(),
   p95: z.number().nullable(),
@@ -246,20 +246,24 @@ export const TokensByToolQueryRowSchema = TokensByToolRowSchema.omit({
 })
 export type TokensByToolQueryRow = z.infer<typeof TokensByToolQueryRowSchema>
 
-/** Peak-burn bucket aggregate (`bucket`, summed `toks`). */
+/** Peak-burn bucket aggregate (`bucket`, summed `total_tokens`). */
 export const TokensPeakBurnRowSchema = z.object({
   bucket: z.string(),
-  toks: z.number(),
+  total_tokens: z.number(),
 })
 export type TokensPeakBurnRow = z.infer<typeof TokensPeakBurnRowSchema>
 
-/** Single prompt-length count/avg aggregate row (`n` may be a float average). */
-export const TokensPromptLengthRowSchema = z.object({ n: z.number() })
+/**
+ * One prompt-length value per row (`SELECT prompt_length AS length`). The
+ * distribution route collects every row's `length` and computes the
+ * percentiles/histogram in JS — this is raw per-event data, not an aggregate.
+ */
+export const TokensPromptLengthRowSchema = z.object({ length: z.number() })
 export type TokensPromptLengthRow = z.infer<typeof TokensPromptLengthRowSchema>
 
-/** Generic per-tool numeric-value aggregate (`tool_name`, value `v`). */
+/** Per-tool input-token value row (`tool_name`, `input_tokens`). */
 export const TokensToolValueRowSchema = z.object({
   tool_name: z.string(),
-  v: z.number(),
+  input_tokens: z.number(),
 })
 export type TokensToolValueRow = z.infer<typeof TokensToolValueRowSchema>

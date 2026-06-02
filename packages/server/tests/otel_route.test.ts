@@ -56,9 +56,9 @@ describe('POST /logs persistence', () => {
     expect(response.status).toBe(200)
 
     const eventCount = db
-      .prepare('SELECT COUNT(*) AS n FROM otel_events')
-      .get() as { n: number }
-    expect(eventCount.n).toBe(1)
+      .prepare('SELECT COUNT(*) AS count FROM otel_events')
+      .get() as { count: number }
+    expect(eventCount.count).toBe(1)
 
     const ingest = readLastOtlpIngest(db)
     expect(ingest).not.toBeNull()

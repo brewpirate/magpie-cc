@@ -463,7 +463,7 @@ function buildSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
       db,
       params: EmptyParamsSchema,
       result: CountRowSchema,
-      sql: 'SELECT COUNT(*) AS n FROM sessions',
+      sql: 'SELECT COUNT(*) AS count FROM sessions',
     }),
   }
 }
@@ -1520,7 +1520,7 @@ if (import.meta.main) {
   const db = getDb()
 
   await syncSessions(db, true)
-  const _count = getSyncSessionsQueries(db).countAllSessions.one({})?.n ?? 0
+  const _count = getSyncSessionsQueries(db).countAllSessions.one({})?.count ?? 0
 
   process.exit(0)
 }

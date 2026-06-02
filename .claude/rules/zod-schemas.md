@@ -87,7 +87,7 @@ result: z.object({ task_id: z.string(), status: z.string() })
 
 Canonical example: `packages/server/lib/queries/tasks.ts` (`createFindTaskStatus`).
 
-**Aggregate carve-out.** Queries that compute aggregates (`COUNT`, `SUM`, `AVG`, `MAX`, `MIN`, day-bucket rollups, joined projections) keep ad-hoc `z.object({...})` result schemas — their shapes aren't row data and there's nothing to derive from. The shared `CountRowSchema` in `lib/queries/common.ts` covers the most common one (`SELECT COUNT(*) AS n`). Add a one-line comment on other aggregate result schemas explaining the aggregate so a future reader doesn't try to "fix" them into a row-pick.
+**Aggregate carve-out.** Queries that compute aggregates (`COUNT`, `SUM`, `AVG`, `MAX`, `MIN`, day-bucket rollups, joined projections) keep ad-hoc `z.object({...})` result schemas — their shapes aren't row data and there's nothing to derive from. The shared `CountRowSchema` in `lib/queries/common.ts` covers the most common one (`SELECT COUNT(*) AS count`). Add a one-line comment on other aggregate result schemas explaining the aggregate so a future reader doesn't try to "fix" them into a row-pick.
 
 ### Dashboard Re-exports, Never Redeclares
 

@@ -8,7 +8,7 @@ import { config } from '../config'
  * statement executed on the connection — usable because the DELETE and
  * the SELECT changes() run inside the same `execWrite` transaction.
  */
-const ChangesRowSchema = z.object({ n: z.number().int() })
+const ChangesRowSchema = z.object({ count: z.number().int() })
 
 /**
  * Deletes rows from `otel_events` and `tool_calls` older than the configured
@@ -33,7 +33,7 @@ export function runRetention(db: SqliteAdapter): {
     db,
     params: z.object({}),
     result: ChangesRowSchema,
-    sql: 'SELECT changes() AS n',
+    sql: 'SELECT changes() AS count',
   })
 
   const otelDays = config.retentionOtelDays
@@ -45,14 +45,14 @@ export function runRetention(db: SqliteAdapter): {
   if (otelDays > 0) {
     execWrite(db, () => {
       deleteOldOtelEvents.run({ days: otelDays })
-      otelDeleted = probeLastChanges.one({})?.n ?? 0
+      otelDeleted = probeLastChanges.one({})?.count ?? 0
     })
   }
 
   if (toolCallsDays > 0) {
     execWrite(db, () => {
       deleteOldToolCalls.run({ days: toolCallsDays })
-      toolCallsDeleted = probeLastChanges.one({})?.n ?? 0
+      toolCallsDeleted = probeLastChanges.one({})?.count ?? 0
     })
   }
 

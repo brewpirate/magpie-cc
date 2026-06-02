@@ -91,9 +91,9 @@ describe('PATCH /sessions/:id/title', () => {
 
     // No row left in the overrides table.
     const count = db
-      .prepare('SELECT COUNT(*) AS n FROM ops_session_overrides')
-      .get() as { n: number }
-    expect(count.n).toBe(0)
+      .prepare('SELECT COUNT(*) AS count FROM ops_session_overrides')
+      .get() as { count: number }
+    expect(count.count).toBe(0)
   })
 
   test('rejects an unknown session id with 404', async () => {

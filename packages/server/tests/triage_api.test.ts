@@ -131,10 +131,10 @@ describe('POST /triage/sessions/:id/signals/judge', () => {
     const count = (
       db
         .prepare(
-          'SELECT COUNT(*) AS n FROM signal_labels WHERE session_id=? AND signal_kind=? AND anchor_uuid=?',
+          'SELECT COUNT(*) AS count FROM signal_labels WHERE session_id=? AND signal_kind=? AND anchor_uuid=?',
         )
-        .get('abc', 'duplicate-tool', 'uuid-a') as { n: number }
-    ).n
+        .get('abc', 'duplicate-tool', 'uuid-a') as { count: number }
+    ).count
     expect(count).toBe(1)
   })
 
@@ -152,9 +152,9 @@ describe('POST /triage/sessions/:id/signals/judge', () => {
     )
     const count = (
       db
-        .prepare('SELECT COUNT(*) AS n FROM signal_labels WHERE session_id=?')
-        .get('abc') as { n: number }
-    ).n
+        .prepare('SELECT COUNT(*) AS count FROM signal_labels WHERE session_id=?')
+        .get('abc') as { count: number }
+    ).count
     expect(count).toBe(2)
   })
 
@@ -214,10 +214,10 @@ describe('DELETE /triage/sessions/:id/signals/judge', () => {
     )
     expect(response.status).toBe(204)
     const count = (
-      db.prepare('SELECT COUNT(*) AS n FROM signal_labels').get() as {
-        n: number
+      db.prepare('SELECT COUNT(*) AS count FROM signal_labels').get() as {
+        count: number
       }
-    ).n
+    ).count
     expect(count).toBe(0)
   })
 

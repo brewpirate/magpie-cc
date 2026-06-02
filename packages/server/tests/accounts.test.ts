@@ -593,9 +593,9 @@ describe("GET /usage-limits", () => {
   // Count snapshot rows for an account (raw query — tests may read directly).
   function snapshotCount(accountId: string): number {
     const row = db
-      .prepare("SELECT COUNT(*) AS n FROM account_usage_snapshots WHERE account_id = ?")
-      .get(accountId) as { n: number };
-    return row.n;
+      .prepare("SELECT COUNT(*) AS count FROM account_usage_snapshots WHERE account_id = ?")
+      .get(accountId) as { count: number };
+    return row.count;
   }
 
   test("records a usage snapshot for the active account on a successful fetch", async () => {

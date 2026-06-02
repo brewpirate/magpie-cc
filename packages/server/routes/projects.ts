@@ -884,7 +884,7 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     db,
     params: cwdParamsSchema,
     result: CountRowSchema,
-    sql: `SELECT COUNT(*) AS n FROM sessions s
+    sql: `SELECT COUNT(*) AS count FROM sessions s
           WHERE ${cwdMatchClause} AND ${sessionDateClauseBare.replace(
             /\bstarted_at\b/g,
             's.started_at',
@@ -1146,7 +1146,7 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     const baseParams = cwdParams(cwd, projectRangeCutoffFor(range))
     const offset = (page - 1) * limit
 
-    const total = countSessionsForProject.one(baseParams)?.n ?? 0
+    const total = countSessionsForProject.one(baseParams)?.count ?? 0
     const sessions = listSessionsForProject.all({
       ...baseParams,
       limit,

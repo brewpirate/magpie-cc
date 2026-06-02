@@ -51,10 +51,37 @@ or {
     // `cn`/`cx` are project additions beyond the unicorn dictionary: the
     // shadcn/clsx class-merge idioms. `cn` was renamed to `mergeClassNames`
     // repo-wide (#364); both are listed so the abbreviation can't regress as a
-    // binding/export name. (Property-key forms like `{ idx: … }` are NOT caught
-    // by this binding match — that AST gap is tracked separately; see #203.)
+    // binding/export name. (Property-key forms like `{ idx: … }` are caught by
+    // the `JsLiteralMemberName` tiers below — that AST gap is now closed.)
     $name <: r"^(?:acc|amt|arr|attr|attrs|attType|auth|btn|cb|cc|cfg|cn|cnt|conf|cr|ctx|cur|curr|cx|dest|df|dir|dirs|dist|doc|docs|dst|el|elem|elems|ev|evt|ext|exts|func|hdr|idx|inp|len|lib|mod|msg|num|obj|out|pkg|qs|qty|req|res|ret|retval|sep|sig|src|stdDev|str|tbl|temp|tit|tmp|ts|util|utils|val|vars|ver|win|bx|cmd|dec|dur|hi|lo|mem|prs|wf|sk|er)$",
     register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="error")
+  },
+  // ── Property-key tiers (closes the `{ idx: … }` AST gap noted above) ──
+  // `JsLiteralMemberName` reaches object-literal keys, type/interface members,
+  // and class member names — the shapes the `JsIdentifierBinding` tiers above
+  // structurally cannot see (`z.object({ n: … })`, `{ cnt: … }`). These are the
+  // exact abbreviations cleaned in the #322 / count-row sweep; gating them here
+  // stops the regression at the field-name level.
+  //
+  // What this does NOT reach: SQL aliases (`SELECT COUNT(*) AS n`) live inside
+  // template-literal strings, not the AST, so GritQL cannot see them. That half
+  // stays review-only — a `scripts/detect-*.ts` scanner is the tool if it ever
+  // needs gating.
+  //
+  // Severity is `warn`, NOT `error` like the binding-abbreviation tier above:
+  // this landed warn-only with ~81 existing production fires (43 of them `ts`),
+  // matching the `bun-file-facade` warn-only precedent. Promote to `error` once
+  // the keys are swept clean — the same ratchet the binding tier already passed.
+  // The abbreviation alternation below MUST stay in sync with the binding tier's
+  // (GritQL has no shared-constant mechanism; keep both lists identical).
+  JsLiteralMemberName() as $key where {
+    $key <: r"^[a-z]$",
+    not $key <: r"^(?:i|j|k|_|z|e|x|y)$",
+    register_diagnostic(span=$key, message="Single-character property key — use a descriptive field name (`{ n: … }` → `{ count: … }`). Exempt: x/y coordinates, loop-style i/j/k, _, Zod's z, React event e. See naming-and-style.md.", severity="warn")
+  },
+  JsLiteralMemberName() as $key where {
+    $key <: r"^(?:acc|amt|arr|attr|attrs|attType|auth|btn|cb|cc|cfg|cn|cnt|conf|cr|ctx|cur|curr|cx|dest|df|dir|dirs|dist|doc|docs|dst|el|elem|elems|ev|evt|ext|exts|func|hdr|idx|inp|len|lib|mod|msg|num|obj|out|pkg|qs|qty|req|res|ret|retval|sep|sig|src|stdDev|str|tbl|temp|tit|tmp|ts|util|utils|val|vars|ver|win|bx|cmd|dec|dur|hi|lo|mem|prs|wf|sk|er)$",
+    register_diagnostic(span=$key, message="Abbreviated property key — use the full word (`ts` → `timestamp`, `dir` → `directory`, `cmd` → `command`, `cnt` → `count`). Warn-only; clean per-site. See naming-and-style.md.", severity="warn")
   },
   // Advisory tier — generic names where the surrounding AST gives the agent
   // a better one for free. Surfaces as `info` (does NOT fail CI) and is

@@ -342,11 +342,18 @@ export const CostByOutcomeDailyRowSchema = z.object({
   ok: z.number(),
 })
 
-/** Single min-latency aggregate (`MIN(...) AS lat_min`). */
-export const LatencyRowSchema = z.object({ lat_min: z.number() })
+/**
+ * One answered-decision latency row, in minutes. The SQL scales the
+ * JULIANDAY (day-unit) difference by 1440 to minutes, so the unit lives in
+ * the field name (`latency_minutes`) rather than relying on the reader to
+ * recall the scale factor.
+ */
+export const LatencyRowSchema = z.object({ latency_minutes: z.number() })
 
-/** Single pending-count aggregate (`COUNT(*) AS cnt`). */
-export const PendingCountRowSchema = z.object({ cnt: z.number().int() })
+/** Single pending-count aggregate (`COUNT(*) AS pending_count`). */
+export const PendingCountRowSchema = z.object({
+  pending_count: z.number().int(),
+})
 
 /** Compaction-cliff session row (sessions compacted many times). */
 export const CompactionCliffRowSchema = z.object({
