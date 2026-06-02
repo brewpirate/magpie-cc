@@ -167,7 +167,7 @@ function CacheEfficiencyBody({
         </ResponsiveContainer>
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-xs">
+      <div className="mt-3 grid @sm/card:grid-cols-2 grid-cols-1 gap-x-3 gap-y-1 font-mono text-xs">
         <div className="flex items-baseline justify-between">
           <span className="text-muted-foreground uppercase tracking-wider">
             Best

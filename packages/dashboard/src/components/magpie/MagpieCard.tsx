@@ -857,7 +857,7 @@ export function MagpieCard({
             overflow — without it, flex items default to their
             content size and overflow leaks out. */}
         {!collapsed && (
-          <div className="-mx-4 mt-2 -mb-4 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
+          <div className="@container/card -mx-4 mt-2 -mb-4 flex min-h-0 flex-1 flex-col overflow-y-auto px-4 pb-4">
             {children}
           </div>
         )}
