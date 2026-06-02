@@ -12,6 +12,8 @@ trigger_phrase:
 - `biome:useNumericSeparators` — auto-fixed numeric literal grouping
 - `biome:noUselessTernary` / `noNestedTernary` — readability
 - `biome:noConsole` — direct calls flagged outside exempt paths
+- `.biome-plugins/naming.grit` (binding tiers) — single-char bindings (`warn`) and the abbreviation dictionary (`error`) on `JsIdentifierBinding` (const/let/var/params).
+- `.biome-plugins/naming.grit` (property-key tiers) — the same single-char and abbreviation-dictionary checks on `JsLiteralMemberName` (object-literal keys, type/interface members), so `z.object({ n: … })` / `{ cnt: … }` are caught where the binding tiers structurally can't reach. **Landed `warn`-only with ~81 existing fires** (43 of them `ts`); clean per-site and promote to `error` once swept, matching the binding tier's ratchet. SQL aliases inside template strings (`SELECT COUNT(*) AS n`) stay out of grit's reach — review-only until a `scripts/detect-*.ts` scanner exists.
 - review-only — verbose names (no abbreviations), descriptive index/counter names (not bare `i`/`j`/`k`), function naming (action + subject), boolean prefixes, "one operation per line", thin routes
 - Future candidate for `biome:useNamingConvention` once intentional snake_case API/DB/OTLP boundaries are scoped (deferred follow-up #203).
 
