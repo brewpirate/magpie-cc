@@ -32,7 +32,7 @@ import {
   SubagentSummaryRowSchema,
   TerminalProjectsListSchema,
   ToolCallSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { streamSSE } from 'hono/streaming'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
@@ -51,7 +51,7 @@ import { attachTagsToSessions } from '../lib/queries/session-tags'
 import { readSession, readSubagent } from '../lib/session_reader'
 import { syncSessions } from '../lib/sync_sessions'
 
-// Query-layer row schemas for this router now live in `@helios/core`
+// Query-layer row schemas for this router now live in `@magpie/core`
 // (`core/schemas/session.ts`) and are imported above — see that module for
 // the projections deriving from SessionRowSchema / SubagentSessionRowSchema /
 // the session-prs table schema. The raw timeline tool-call result reuses the
@@ -1064,7 +1064,7 @@ export function sessionsRouter(
 
     // Fork lineage (issue #175). `forked_from` is the immediate parent
     // pointer; `branches` is every session pointing back to this one. Both
-    // shapes are stable Zod schemas in `@helios/core` so the dashboard
+    // shapes are stable Zod schemas in `@magpie/core` so the dashboard
     // parses-not-casts. `root_exists` is computed by a correlated point
     // SELECT — cheap because the `sessions` PK is indexed — and tells the
     // dashboard whether to link the parent or show "(no longer available)"

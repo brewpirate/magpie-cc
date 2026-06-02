@@ -1,4 +1,4 @@
-import type { PressureData } from '@helios/core'
+import type { PressureData } from '@magpie/core'
 import type React from 'react'
 import {
   MagpieCard,

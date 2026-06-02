@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test } from 'bun:test'
 import type { Database } from 'bun:sqlite'
-import type { DashboardPageResponse, DashboardPageMeta } from '@helios/core'
+import type { DashboardPageResponse, DashboardPageMeta } from '@magpie/core'
 import { newMemoryDb } from '../db'
 import { dashboardPagesRouter } from '../routes/dashboard-pages'
 

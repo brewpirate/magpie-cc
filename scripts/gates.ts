@@ -90,7 +90,7 @@ const GATES: readonly Gate[] = [
  *
  * Why `Bun.spawn` not `node:child_process.spawn`: the project's
  * subprocess primitive is Bun-native (`bun-native-apis.md`). Root
- * `scripts/` doesn't have `@helios/core/fs` resolvable today, but
+ * `scripts/` doesn't have `@magpie/core/fs` resolvable today, but
  * `Bun.spawn` is the direct Bun primitive and follows the same
  * runtime-swap-isolation principle the facade exists to encode.
  */

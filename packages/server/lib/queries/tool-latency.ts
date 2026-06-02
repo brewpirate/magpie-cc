@@ -1,4 +1,4 @@
-import { DurationRowSchema, ToolAggregateRowSchema } from '@helios/core'
+import { DurationRowSchema, ToolAggregateRowSchema } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { type Range, rangeCutoffFor } from '../daybucket'

@@ -1,7 +1,7 @@
 import {
   CREATE_PAGE_TEMPLATES_DDL,
   PAGE_TEMPLATES_INDEX_DDL,
-} from '@helios/core'
+} from '@magpie/core'
 import type { Migration } from 'zqlite'
 
 /**

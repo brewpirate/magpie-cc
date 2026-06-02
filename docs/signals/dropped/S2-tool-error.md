@@ -53,7 +53,7 @@ The snippet shows in the card's evidence row when no duplicate-tool signal outra
 
 ## References
 
-- Issue [#18](https://github.com/brewpirate/helios/issues/18) catalog row S2 (note: the issue's S2 was *interrupted bash* via `toolUseResult.interrupted`. That field isn't surfaced through the dashboard event payload, so we downgraded to `is_error`. The downgrade is intentional and documented in the plan.)
+- Issue [#18](https://github.com/brewpirate/magpie/issues/18) catalog row S2 (note: the issue's S2 was *interrupted bash* via `toolUseResult.interrupted`. That field isn't surfaced through the dashboard event payload, so we downgraded to `is_error`. The downgrade is intentional and documented in the plan.)
 - Plan: `docs/plans/struggle-detection-v1.md`
 - Engine: `packages/core/src/struggle.ts` → `detectToolErrors`
 - Tests: `packages/dashboard/tests/struggle.test.ts` → `describe('… S2 tool-error')`

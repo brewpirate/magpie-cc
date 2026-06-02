@@ -1,4 +1,4 @@
-import { nowIso } from '@helios/core'
+import { nowIso } from '@magpie/core'
 import { generateSecret as gen, generateURI, verifySync } from 'otplib'
 import { z } from 'zod'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
@@ -107,7 +107,7 @@ export function verifyTotpCode(secret: string, code: string): boolean {
 export function buildAuthUri(
   secret: string,
   label = 'Command Centre',
-  issuer = 'Helios',
+  issuer = 'Magpie',
 ): string {
   return generateURI({ label, issuer, secret })
 }

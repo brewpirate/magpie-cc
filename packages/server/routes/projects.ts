@@ -30,7 +30,7 @@ import {
   ToolAggregateRowSchema,
   ToolDurationRowSchema,
   ToolErrorRowSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import {
   ensureDir,
   exists,
@@ -39,7 +39,7 @@ import {
   renameFileSync,
   unlink,
   writeFile,
-} from '@helios/core/fs'
+} from '@magpie/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
@@ -269,7 +269,7 @@ function resolveCwdByHash(db: SqliteAdapter, hash: string): ResolveResult {
 
 // ---- Row schemas (used only within this module) ----
 
-// Query-layer row schemas for this router now live in `@helios/core`
+// Query-layer row schemas for this router now live in `@magpie/core`
 // (`core/schemas/projects.ts`) and are imported above. The shared
 // DurationRowSchema / ToolAggregateRowSchema (also used by
 // lib/queries/tool-latency.ts) are consolidated there; the projects-specific

@@ -1,7 +1,7 @@
 import {
   CREATE_DASHBOARD_PAGES_DDL,
   DASHBOARD_PAGES_INDEX_DDL,
-} from '@helios/core'
+} from '@magpie/core'
 import type { Migration } from 'zqlite'
 
 /**

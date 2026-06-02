@@ -5,13 +5,13 @@ import {
   ForkedFromSchema,
   nowIso,
   SessionRowSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import {
   listEntriesSync,
   readBytesRangeSync,
   readFileSync,
   statSync,
-} from '@helios/core/fs'
+} from '@magpie/core/fs'
 import { z } from 'zod'
 import {
   defineQuery,

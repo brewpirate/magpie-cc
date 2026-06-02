@@ -5,7 +5,7 @@ import {
   OpsConfigSchema,
   REFRESH_BUCKET_DEFAULTS_MS,
   SERVER_TASK_DEFAULTS_MS,
-} from '@helios/core'
+} from '@magpie/core'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { newMemoryDb } from '../db'
 import { createOpsConfig } from '../lib/config/ops-config'

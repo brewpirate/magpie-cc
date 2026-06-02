@@ -57,11 +57,11 @@ const isRunningAsRoot: boolean =
  * the file", "exists returns false for missing"), so a future swap of
  * the underlying implementation has a behavioural anchor.
  */
-describe('@helios/core/fs', () => {
+describe('@magpie/core/fs', () => {
   let tmpRoot: string
 
   beforeEach(() => {
-    tmpRoot = mkdtempSync(join(tmpdir(), 'helios-fs-test-'))
+    tmpRoot = mkdtempSync(join(tmpdir(), 'magpie-fs-test-'))
   })
 
   afterEach(() => {
@@ -115,7 +115,7 @@ describe('@helios/core/fs', () => {
     const first = await lastModifiedMs(path)
     // Sleep 50ms — enough for ms-granularity filesystems (Linux ext4,
     // macOS APFS). Second-granularity filesystems (legacy HFS+, FAT32)
-    // would need 1s+ and aren't targets for helios dev/CI.
+    // would need 1s+ and aren't targets for magpie dev/CI.
     await Bun.sleep(50)
     await writeFile(path, 'b')
     const second = await lastModifiedMs(path)

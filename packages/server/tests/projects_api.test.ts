@@ -13,7 +13,7 @@ import {
   ProjectTokenTrendResponseSchema,
   ProjectToolErrorsResponseSchema,
   ProjectToolsResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { execWrite } from 'zqlite'
 import { newMemoryDb } from '../db'

@@ -15,7 +15,7 @@ import { z } from 'zod'
  *   result-cache TTL that together control how often the server calls
  *   Anthropic upstream.
  *
- * It lives in `@helios/core` because both the server (which enforces these
+ * It lives in `@magpie/core` because both the server (which enforces these
  * values in loops, the rate limiter, and the GET/PUT route) and the dashboard
  * (which renders the editor and falls back to the defaults while the config
  * query loads) need the exact same vocabulary and bounds. Declaring it once

@@ -8,7 +8,7 @@
  * API, we move off Bun, etc.) would have to touch them again. This module
  * is the single seam so the next swap touches one file instead of N. See
  * the `feedback_isolate_dependency_boundaries` memory and
- * [#220](https://github.com/brewpirate/helios/issues/220).
+ * [#220](https://github.com/brewpirate/magpie/issues/220).
  *
  * **Coverage policy.** Anything filesystem-related goes through this
  * module. `node:fs` and `node:fs/promises` are not to be imported in
@@ -155,7 +155,7 @@ export function fileSink(path: string): FsSink {
  * synchronously. exec failures (binary doesn't exist on PATH) surface
  * asynchronously via the returned subprocess's `exited` promise — pair
  * with {@link whichBinary} when the existence of the binary needs to
- * gate further work synchronously (e.g., the diary's xdg-open/open
+ * gate further work synchronously (e.g., the field-notes xdg-open/open
  * fallback chain).
  */
 export function spawnSubprocess(
@@ -627,7 +627,7 @@ export function writeBytesSync(path: string, content: Uint8Array): void {
  * `O_APPEND` and issues a single `write()` syscall — the kernel
  * guarantees that the entire payload lands contiguously at the
  * file's current end, even under concurrent writers. This is the
- * shape the dispatcher queue, the diary append-only log, and the
+ * shape the dispatcher queue, the field-notes append-only log, and the
  * OTEL debug sink all rely on for correctness.
  *
  * Do NOT replace with the async {@link appendFile} for concurrent

@@ -27,11 +27,11 @@ Bun monorepo with three packages:
 
 | Package | Role |
 |---|---|
-| `packages/core/` (`@helios/core`) | Zod schemas, logger, runtime facade (`@helios/core/fs` for filesystem + subprocess), cron utilities |
+| `packages/core/` (`@magpie/core`) | Zod schemas, logger, runtime facade (`@magpie/core/fs` for filesystem + subprocess), cron utilities |
 | `packages/server/` | Hono API, SQLite (`bun:sqlite`), OTEL ingest, dispatcher |
 | `packages/dashboard/` | React 19, TanStack Router/Query, Tailwind v4, Recharts |
 
-Filesystem + subprocess access flows through `@helios/core/fs`
+Filesystem + subprocess access flows through `@magpie/core/fs`
 (gate-enforced). See `.claude/rules/bun-native-apis.md`.
 
 ## Commands

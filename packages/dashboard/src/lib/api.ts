@@ -14,7 +14,7 @@ import type {
   TagsResponse,
   ToolLatencyResponse,
   UsageHistoryResponse,
-} from '@helios/core'
+} from '@magpie/core'
 import {
   AccountTimelineResponseSchema,
   AgentFanoutResponseSchema,
@@ -58,7 +58,7 @@ import {
   ToolLatencyResponseSchema,
   ToolSequencesResponseSchema,
   UsageHistoryResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import type { ZodType } from 'zod'
 import type {
   DashboardPageResponse,
@@ -101,11 +101,11 @@ import type {
   CostByOutcomeResponse,
   CurrentIdentity,
   DecisionLatencyResponse,
-  DiaryBlock,
-  DiaryEntry,
-  DiaryEntrySummary,
-  DiaryLinkTier,
-  DiarySessionLink,
+  FieldNotesBlock,
+  FieldNotesEntry,
+  FieldNotesEntrySummary,
+  FieldNotesLinkTier,
+  FieldNotesSessionLink,
   EditDecisionsResponse,
   EditMissesResponse,
   HealthResponse,
@@ -190,11 +190,11 @@ export type {
   CostByOutcomeResponse,
   CurrentIdentity,
   DecisionLatencyResponse,
-  DiaryBlock,
-  DiaryEntry,
-  DiaryEntrySummary,
-  DiaryLinkTier,
-  DiarySessionLink,
+  FieldNotesBlock,
+  FieldNotesEntry,
+  FieldNotesEntrySummary,
+  FieldNotesLinkTier,
+  FieldNotesSessionLink,
   EditMissesResponse,
   HealthResponse,
   ImportAccountBody,
@@ -926,16 +926,16 @@ export const api = {
   deleteInboxMessage: (id: string): Promise<unknown> =>
     apiFetch(`/api/inbox/${id}`, { init: { method: 'DELETE' } }),
 
-  // Diary — user-authored notes at ~/.claude/diary/YYYY-MM-DD.md
-  diaryEntries: (): Promise<{ entries: DiaryEntrySummary[] }> =>
-    apiFetch<{ entries: DiaryEntrySummary[] }>('/api/diary/entries'),
-  diaryEntry: (date: string): Promise<DiaryEntry> =>
-    apiFetch<DiaryEntry>(`/api/diary/entries/${date}`),
-  diaryAppend: (
+  // Field Notes — user-authored notes at ~/.claude/field-notes/YYYY-MM-DD.md
+  fieldNotesEntries: (): Promise<{ entries: FieldNotesEntrySummary[] }> =>
+    apiFetch<{ entries: FieldNotesEntrySummary[] }>('/api/field-notes/entries'),
+  fieldNotesEntry: (date: string): Promise<FieldNotesEntry> =>
+    apiFetch<FieldNotesEntry>(`/api/field-notes/entries/${date}`),
+  fieldNotesAppend: (
     text: string,
   ): Promise<{ date: string; time: string; size_bytes: number }> =>
     apiFetch<{ date: string; time: string; size_bytes: number }>(
-      '/api/diary/append',
+      '/api/field-notes/append',
       {
         init: {
           method: 'POST',
@@ -944,16 +944,19 @@ export const api = {
         },
       },
     ),
-  diaryOpenInEditor: (
+  fieldNotesOpenInEditor: (
     date: string,
   ): Promise<{ ok: boolean; launcher: string }> =>
-    apiFetch<{ ok: boolean; launcher: string }>('/api/diary/open-in-editor', {
-      init: {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ date }),
+    apiFetch<{ ok: boolean; launcher: string }>(
+      '/api/field-notes/open-in-editor',
+      {
+        init: {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ date }),
+        },
       },
-    }),
+    ),
 
   // Claude settings
   ccSettings: (): Promise<{ settings: ClaudeSettings; parseError?: boolean }> =>

@@ -4,7 +4,7 @@ import {
   nowIso,
   OpsScheduleRowSchema,
   randomUUIDv7,
-} from '@helios/core'
+} from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 

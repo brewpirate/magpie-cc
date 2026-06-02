@@ -12,8 +12,8 @@ import { backfillAccountsFromJson, bootstrapActiveSwitch } from "../lib/accounts
 import { captureActiveAccountUsage, captureUsageSnapshot } from "../lib/accounts/usage";
 import { type AnthropicClient, createAnthropicClient } from "../lib/anthropic/client";
 import { config } from "../config";
-import type { UsageLimits } from "@helios/core";
-import { nowIso, UsageLimitsSchema } from "@helios/core";
+import type { UsageLimits } from "@magpie/core";
+import { nowIso, UsageLimitsSchema } from "@magpie/core";
 import type { Database } from "bun:sqlite";
 import { mkdtempSync, rmSync, writeFileSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";

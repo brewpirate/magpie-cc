@@ -1,4 +1,4 @@
-import { ClaudeStatusSchema, ErrorSchema } from '@helios/core'
+import { ClaudeStatusSchema, ErrorSchema } from '@magpie/core'
 import { createRoute, OpenAPIHono } from '@hono/zod-openapi'
 
 /** Upstream Statuspage summary feed proxied by the `/claude` endpoint. */

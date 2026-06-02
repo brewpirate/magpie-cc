@@ -4,7 +4,7 @@ import type {
   DashboardPageResponse,
   PageTemplateMeta,
   PageTemplateResponse,
-} from '@helios/core'
+} from '@magpie/core'
 import { newMemoryDb } from '../db'
 import { dashboardPagesRouter } from '../routes/dashboard-pages'
 import { pageTemplatesRouter } from '../routes/page-templates'

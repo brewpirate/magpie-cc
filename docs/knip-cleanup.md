@@ -1,7 +1,7 @@
 # Knip dead-code cleanup loop
 
 [Knip](https://knip.dev) finds unused files, exports, dependencies, and types
-across the helios workspace. It's wired into `package.json` as a set of scoped
+across the magpie workspace. It's wired into `package.json` as a set of scoped
 scripts (and a single CI gate, when the local run is clean). This doc covers
 when to use which script, the commit-before-fix discipline that auto-fix runs
 require, the `@knip-preserve` protocol for exports knip can't see, and the

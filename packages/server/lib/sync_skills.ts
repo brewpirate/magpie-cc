@@ -1,4 +1,4 @@
-import { exists, listEntries, readFile, stat } from '@helios/core/fs'
+import { exists, listEntries, readFile, stat } from '@magpie/core/fs'
 import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 import { z } from 'zod'

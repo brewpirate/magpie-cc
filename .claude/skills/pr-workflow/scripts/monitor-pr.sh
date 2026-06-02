@@ -6,7 +6,7 @@
 #   scripts/monitor-pr.sh <owner/repo> <pr-number> [branch-name]
 #
 # Example:
-#   scripts/monitor-pr.sh brewpirate/helios 135 feat/triage-redesign
+#   scripts/monitor-pr.sh brewpirate/magpie 135 feat/triage-redesign
 #
 # Stop via TaskStop with the monitor's task ID.
 

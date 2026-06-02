@@ -63,6 +63,6 @@ Worth pairing with S2/S3 in calibration analysis — gaps that *coincide* with e
 
 ## References
 
-- Issue [#18](https://github.com/brewpirate/helios/issues/18) catalog row S19
+- Issue [#18](https://github.com/brewpirate/magpie/issues/18) catalog row S19
 - Engine: `packages/core/src/struggle.ts` → `detectTimeGap`
 - Tests: `packages/dashboard/tests/struggle.test.ts` → `describe('… S19 time-gap')`

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { Session } from '@helios/core'
+import type { Session } from '@magpie/core'
 import {
   deriveSessionStatus,
   lastActiveAt,

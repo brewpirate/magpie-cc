@@ -1,4 +1,4 @@
-import type { Session } from '@helios/core'
+import type { Session } from '@magpie/core'
 import { Link } from '@tanstack/react-router'
 import { GitBranch } from 'lucide-react'
 import type React from 'react'

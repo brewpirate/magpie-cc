@@ -4,7 +4,7 @@ import {
   CREATE_OPS_TAGS_DDL,
   OPS_SESSION_TAGS_INDEX_DDL,
   OPS_TAGS_INDEX_DDL,
-} from '@helios/core'
+} from '@magpie/core'
 import type { Migration } from 'zqlite'
 
 /**

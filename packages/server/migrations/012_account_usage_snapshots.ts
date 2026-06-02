@@ -1,7 +1,7 @@
 import {
   ACCOUNT_USAGE_SNAPSHOTS_INDEX_DDL,
   CREATE_ACCOUNT_USAGE_SNAPSHOTS_DDL,
-} from '@helios/core'
+} from '@magpie/core'
 import type { Migration } from 'zqlite'
 
 /**

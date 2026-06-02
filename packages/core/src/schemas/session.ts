@@ -218,9 +218,9 @@ export const ToolCallSchema = ToolCallRowSchema.omit({ session_id: true })
 export type ToolCall = z.infer<typeof ToolCallSchema>
 
 // ─── Server query-layer row schemas ─────────────────────────────────────
-// Shapes returned by the sessions/triage/diary `defineQuery` handles. These
-// were previously hand-declared in `packages/server/routes/sessions.ts`,
-// `routes/triage.ts`, and `lib/diary_links.ts` — including two local
+// Shapes returned by the sessions/triage/field-notes `defineQuery` handles.
+// These were previously hand-declared in `packages/server/routes/sessions.ts`,
+// `routes/triage.ts`, and `lib/field-notes-links.ts` — including two local
 // `SessionRowSchema` declarations that shadowed the core table schema above.
 // Centralised here so the row vocabulary has one home and projections stay
 // anchored to the row schemas they derive from (see
@@ -230,7 +230,7 @@ export type ToolCall = z.infer<typeof ToolCallSchema>
 // from the table schema rather than re-listing the columns.
 
 /**
- * Minimal session projection for diary time-matching and triage ranking
+ * Minimal session projection for field-notes time-matching and triage ranking
  * (`session_id`, `cwd`, timestamps). Replaces the two local `SessionRowSchema`
  * declarations that shadowed the core table schema. Derived from
  * {@link SessionRowSchema} so a column rename propagates.
@@ -244,11 +244,11 @@ export const SessionTimespanRowSchema = SessionRowSchema.pick({
 export type SessionTimespanRow = z.infer<typeof SessionTimespanRowSchema>
 
 /**
- * The diary variant additionally carries `title` and `last_event_ts` so the
- * diary renderer can bound an open-ended session at "last activity". Derived
- * from {@link SessionRowSchema}.
+ * The field-notes variant additionally carries `title` and `last_event_ts` so
+ * the field-notes renderer can bound an open-ended session at "last activity".
+ * Derived from {@link SessionRowSchema}.
  */
-export const SessionDiaryRowSchema = SessionRowSchema.pick({
+export const SessionFieldNotesRowSchema = SessionRowSchema.pick({
   session_id: true,
   cwd: true,
   title: true,
@@ -256,7 +256,7 @@ export const SessionDiaryRowSchema = SessionRowSchema.pick({
   ended_at: true,
   last_event_ts: true,
 })
-export type SessionDiaryRow = z.infer<typeof SessionDiaryRowSchema>
+export type SessionFieldNotesRow = z.infer<typeof SessionFieldNotesRowSchema>
 
 /**
  * Raw row for the session-detail SELECT (`SELECT s.*, o.user_title …`). The

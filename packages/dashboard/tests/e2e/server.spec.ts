@@ -6,7 +6,7 @@ import {
   TokensSessionsResponseSchema,
   TokensSummaryResponseSchema,
   TokensTimelineResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { expect, test } from '@playwright/test'
 
 // ---- Health ----

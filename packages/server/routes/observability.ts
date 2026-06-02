@@ -32,7 +32,7 @@ import {
   ToolLatencyResponseSchema,
   ToolSeqRowSchema,
   ToolSequencesResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, type SqliteAdapter } from 'zqlite'
 import { config } from '../config'
@@ -228,7 +228,7 @@ const getEditDecisions = createRoute({
     200: {
       content: {
         'application/json': {
-          // Follow-up: adopt EditDecisionsResponseSchema (in @helios/core)
+          // Follow-up: adopt EditDecisionsResponseSchema (in @magpie/core)
           // once this handler filters out null `tool_name` and coerces
           // `decision` to the enum. The EditDecisionRow query result allows
           // nulls that the strict schema rejects, so tightening would surface
@@ -444,7 +444,7 @@ const getEditMisses = createRoute({
  * they keep raw SQL and parse results through Zod row schemas. Not a fit for
  * defineQuery's static-SQL constraint.
  */
-// Query-layer row schemas for this router now live in `@helios/core`
+// Query-layer row schemas for this router now live in `@magpie/core`
 // (`core/schemas/observability.ts`) and are imported above — all aggregate /
 // joined-projection result rows with no row-table to derive from.
 

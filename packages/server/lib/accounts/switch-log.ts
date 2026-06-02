@@ -2,7 +2,7 @@ import {
   type AccountSwitchRow,
   AccountSwitchRowSchema,
   nowIso,
-} from '@helios/core'
+} from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 

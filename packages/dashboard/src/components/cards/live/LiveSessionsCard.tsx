@@ -19,7 +19,7 @@ import {
   shortModel,
   splitCwd,
 } from '@/lib/format'
-import type { LiveSessionsResponse } from '@helios/core'
+import type { LiveSessionsResponse } from '@magpie/core'
 
 /** Body of the loaded card: per-session row cards linking into the
  *  session detail. */

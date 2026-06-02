@@ -1,4 +1,4 @@
-import { errorMessage } from '@helios/core'
+import { errorMessage } from '@magpie/core'
 import { X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useRef, useState } from 'react'
@@ -8,8 +8,8 @@ import { ENTER_KEY, MOD_KEY } from '@/lib/platform'
 
 /**
  * Props for {@link QuickCaptureModal}. `onSaved` is optional because some
- * callers only need the modal to close; those that show the diary list pass
- * it so they can invalidate the cache and surface the new entry immediately.
+ * callers only need the modal to close; those that show the field-notes list
+ * pass it so they can invalidate the cache and surface the new entry immediately.
  */
 interface QuickCaptureModalProps {
   open: boolean
@@ -36,8 +36,8 @@ function fmtNow(): string {
 
 /**
  * Modal exposed via global keyboard shortcut to append a quick note to
- * the current day's diary entry. Writes via the diary API; closes on
- * submit or Esc. `onSaved` lets the caller invalidate the diary list
+ * the current day's field-notes entry. Writes via the field-notes API; closes
+ * on submit or Esc. `onSaved` lets the caller invalidate the field-notes list
  * cache so the new entry shows immediately.
  */
 export function QuickCaptureModal({
@@ -81,7 +81,7 @@ export function QuickCaptureModal({
     setSaving(true)
     setError(null)
     try {
-      const result = await api.diaryAppend(trimmed)
+      const result = await api.fieldNotesAppend(trimmed)
       onSaved?.(result)
       onClose()
     } catch (err) {

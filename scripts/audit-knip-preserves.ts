@@ -35,7 +35,7 @@ interface CommandResult {
 
 /**
  * Minimal no-throw command runner. Inlined here (rather than pulling in a core
- * util) so this dormant operational script adds no surface to `@helios/core`.
+ * util) so this dormant operational script adds no surface to `@magpie/core`.
  */
 async function runCommand(
   command: string,

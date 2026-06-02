@@ -43,6 +43,6 @@ None — whole-session count. A single reminder is normal noise (the system can 
 
 ## References
 
-- Issue [#18](https://github.com/brewpirate/helios/issues/18) catalog row S7
+- Issue [#18](https://github.com/brewpirate/magpie/issues/18) catalog row S7
 - Engine: `packages/core/src/struggle.ts` → `detectTaskReminder`
 - Tests: `packages/dashboard/tests/struggle.test.ts` → `describe('… S7 task-reminder')`

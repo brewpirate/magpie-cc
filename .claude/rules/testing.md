@@ -32,8 +32,8 @@ Server tests live flat in `packages/server/tests/`. There are no subdirectories.
 packages/server/tests/
   accounts.test.ts        ← routes/accounts.ts
   cc_settings.test.ts     ← routes/cc_settings.ts
-  diary.test.ts           ← routes/diary.ts
-  diary_links.test.ts     ← lib/diary_links.ts
+  field-notes.test.ts       ← routes/field-notes.ts
+  field-notes-links.test.ts ← lib/field-notes-links.ts
   heartbeat.test.ts       ← lib/heartbeat.ts
   mcp_analyzer.test.ts    ← lib/mcp_analyzer.ts
   migrations.test.ts      ← db.ts (migrateAddColumn, execWrite)

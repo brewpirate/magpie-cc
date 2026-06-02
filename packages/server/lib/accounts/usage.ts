@@ -5,8 +5,8 @@ import {
   type UsageHistoryPoint,
   type UsageLimits,
   type UsageStatus,
-} from '@helios/core'
-import { exists, readFile } from '@helios/core/fs'
+} from '@magpie/core'
+import { exists, readFile } from '@magpie/core/fs'
 import { join } from 'node:path'
 import { z } from 'zod'
 import {

@@ -2,7 +2,7 @@ import {
   ErrorSchema,
   HealthResponseSchema,
   SystemHealthSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import { LastOtlpIngestSchema, readLastOtlpIngest } from '../lib/otlp'

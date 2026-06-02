@@ -40,8 +40,8 @@ Confidence is on a 0–1 scale; "hours" assumes a developer already familiar wit
 | 2 | Self-contained session panels | **0.55** ↓ | 4–8h | **Reconsider shape** — see revision in section |
 | 3 | `sync_sessions.ts` internal split | 0.7  | 2–3d  | Only if alternate ingest sources appear |
 | 4 | `loadSessions` invariant | 0.8  | 1–2h  | Alongside next session-routes change |
-| 5 | Diary + Triage schemas to `@helios/core` | **0.9** ↑ | 1–2h | Quick win, second |
-| 6 | `@helios/storage` package split | 0.7  | 3–5h  | Last; verify need first |
+| 5 | Diary + Triage schemas to `@magpie/core` | **0.9** ↑ | 1–2h | Quick win, second |
+| 6 | `@magpie/storage` package split | 0.7  | 3–5h  | Last; verify need first |
 | 7 | OTLP `ParsedLogBatch` aggregate | **0.4** ↓ | 2–3h | **Probably retire** — premise was partially wrong |
 
 Arrows mark confidences revised after the audit. C2 dropped on real evidence about cache coordination and zero cross-route reuse; C7 dropped because part of the parse seam already exists; C5 rose because the schemas are byte-identical (clean move) and a second pair (Triage) was found in the same audit.
@@ -484,7 +484,7 @@ If a route only needs *some* session columns (a projection), the `load*` functio
 
 ---
 
-## Candidate 5 — Move duplicated schemas to `@helios/core`
+## Candidate 5 — Move duplicated schemas to `@magpie/core`
 
 ### What you'll find today
 
@@ -504,16 +504,16 @@ export const DiaryBlockSchema = z.object({
 })
 ```
 
-The dashboard's `lib/schemas.ts` already does the right thing for most schemas — it re-exports from `@helios/core`:
+The dashboard's `lib/schemas.ts` already does the right thing for most schemas — it re-exports from `@magpie/core`:
 
 ```ts
 // schemas.ts lines 1-33 — good pattern
-import { SessionSchema } from '@helios/core'
+import { SessionSchema } from '@magpie/core'
 export {
   AttentionIssueSchema,
   TagSchema,
   // …many more — all from core
-} from '@helios/core'
+} from '@magpie/core'
 ```
 
 But the diary schemas got added later and skipped this pattern. They're maintained in two places.
@@ -526,7 +526,7 @@ Deletion test on the dashboard's copy: delete it, the dashboard's runtime parsin
 
 ### What we'd change
 
-Move the diary schemas to `packages/core/src/schemas/diary.ts`, re-export from `packages/core/src/index.ts`, and have both server and dashboard import from `@helios/core`.
+Move the diary schemas to `packages/core/src/schemas/diary.ts`, re-export from `packages/core/src/index.ts`, and have both server and dashboard import from `@magpie/core`.
 
 ```ts
 // packages/core/src/schemas/diary.ts (new)
@@ -543,7 +543,7 @@ export { DiarySessionLinkSchema, DiaryBlockSchema } from './schemas/diary'
 export type { DiarySessionLink, DiaryBlock } from './schemas/diary'
 ```
 
-Then delete the two duplicate definitions. Server's `routes/diary.ts` imports from `@helios/core`. Dashboard's `lib/schemas.ts` removes its copy and re-exports from `@helios/core` (matching the pattern used for `TagSchema`, `SessionSchema`, etc.).
+Then delete the two duplicate definitions. Server's `routes/diary.ts` imports from `@magpie/core`. Dashboard's `lib/schemas.ts` removes its copy and re-exports from `@magpie/core` (matching the pattern used for `TagSchema`, `SessionSchema`, etc.).
 
 While you're in `lib/schemas.ts`, audit for other duplicates. Anything defined in *both* server and dashboard should move to core.
 
@@ -573,16 +573,16 @@ Up because the audit verified no drift, found additional matching duplicates (Tr
 
 ---
 
-## Candidate 6 — Split storage row schemas into `@helios/storage`
+## Candidate 6 — Split storage row schemas into `@magpie/storage`
 
 ### What you'll find today
 
-`@helios/core` exports both **API-shaped** schemas (`SessionSchema`, `TagSchema`, `LiveSessionSchema`) and **storage-row** schemas (`SessionRowSchema`, `OtelEventRowSchema`, `LiveSessionStateRowSchema`). They live side-by-side in `packages/core/src/index.ts`.
+`@magpie/core` exports both **API-shaped** schemas (`SessionSchema`, `TagSchema`, `LiveSessionSchema`) and **storage-row** schemas (`SessionRowSchema`, `OtelEventRowSchema`, `LiveSessionStateRowSchema`). They live side-by-side in `packages/core/src/index.ts`.
 
-The dashboard imports from `@helios/core`. Technically, nothing stops a dashboard component from doing:
+The dashboard imports from `@magpie/core`. Technically, nothing stops a dashboard component from doing:
 
 ```ts
-import { SessionRowSchema } from '@helios/core'  // works today
+import { SessionRowSchema } from '@magpie/core'  // works today
 ```
 
 …even though the dashboard has no business knowing about storage rows. Those are server-internal — column nullability, SQLite type quirks, all the things a frontend should be insulated from.
@@ -595,7 +595,7 @@ Right now this is mostly theoretical — the dashboard probably doesn't import `
 
 ### What we'd change
 
-Move storage row schemas into a new package: `packages/storage/` exporting `@helios/storage`. Add it as a dependency of `packages/server` only. The dashboard's `package.json` does not depend on it.
+Move storage row schemas into a new package: `packages/storage/` exporting `@magpie/storage`. Add it as a dependency of `packages/server` only. The dashboard's `package.json` does not depend on it.
 
 ```
 packages/
@@ -606,7 +606,7 @@ packages/
   zqlite/        ← unchanged
 ```
 
-Now `import { SessionRowSchema } from '@helios/storage'` is a build error in dashboard — the package isn't reachable.
+Now `import { SessionRowSchema } from '@magpie/storage'` is a build error in dashboard — the package isn't reachable.
 
 ### How tests get better
 
@@ -614,8 +614,8 @@ This is mostly a structural improvement, not a test-quality win. The benefit is 
 
 ### How to check you did it right
 
-- Try `import { SessionRowSchema } from '@helios/core'` in a dashboard file — should fail to typecheck.
-- The server's imports for row schemas all point to `@helios/storage`.
+- Try `import { SessionRowSchema } from '@magpie/core'` in a dashboard file — should fail to typecheck.
+- The server's imports for row schemas all point to `@magpie/storage`.
 
 ### What could go wrong
 
@@ -680,7 +680,7 @@ When you recognize the pattern, the fix is mostly predetermined. **Verify the pr
 | 3 | C4 — `loadSessions` invariant | 1–2h | Pays back across three call sites. Real runtime bug today (forgotten decoration → Zod parse error). Reframed as contract fix, not test fix. |
 | — | **C2 — self-contained panels** | — | **Deferred. Re-grill the wrapper/context alternative first** — the proposed shape creates a cache-coordination problem with no concrete reuse case. |
 | 4 | C3 — sync_sessions split | 2–3d | Only when a second ingest source is on the horizon. Big refactor for a future win. |
-| 5 | C6 — `@helios/storage` package | 3–5h | Grep first; if no dashboard files import `*Row` schemas today, this is preventive infra. |
+| 5 | C6 — `@magpie/storage` package | 3–5h | Grep first; if no dashboard files import `*Row` schemas today, this is preventive infra. |
 | — | **C7 — OTLP aggregate** | — | **Retired** unless a second consumer of parsed-but-not-persisted records appears. Per-record parse seam already exists. |
 
 Doing the top three (C1, C5, C4) is roughly half a day of work and covers the highest-confidence wins.
@@ -691,7 +691,7 @@ Doing the top three (C1, C5, C4) is roughly half a day of work and covers the hi
 
 1. **C2 alternative shape**: instead of self-contained panels, would a thin `<SessionPanels data={data} />` wrapper or a small React context inside the route remove the prop-threading without taking on cache coordination? Grill this before doing C2 in any shape.
 2. **C4 `loadSessions`**: three thin entry points (`loadLiveSessions`, `loadSessionsByIds`, `loadSessionList`) or one with a discriminator union? *(Doc recommends three thin entry points — easier to find the right one.)*
-3. **C5 / C6**: keep one `@helios/core` and split *within* it via sub-path imports, or split into separate packages? *(Doc recommends separate packages for C6 — the dependency graph itself enforces the rule.)*
+3. **C5 / C6**: keep one `@magpie/core` and split *within* it via sub-path imports, or split into separate packages? *(Doc recommends separate packages for C6 — the dependency graph itself enforces the rule.)*
 4. **C3**: is alternate-source ingest (REPL eval, replay tooling) actually on the roadmap? *(If no, defer.)*
 5. **`ApiErrorRowSchema` drift** (surfaced by the C5 audit): dashboard is stricter than server. Pick a direction and unify, or document the asymmetry. Not part of any candidate above — flagged separately.
 

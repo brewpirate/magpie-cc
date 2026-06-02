@@ -53,7 +53,7 @@ packages/dashboard/src/
     panels/       Feature panels (ActivityPage, TokensPage, SkillsPage, …)
     panels/tokens/ Token-specific sub-panels
     ui/           Primitive components: Badge, Button, Card, Sheet, Skeleton, Tile, Tooltip
-    diary/        QuickCaptureModal
+    field-notes/  QuickCaptureModal
   hooks/          useQueries.ts — all TanStack Query hooks
   lib/
     api.ts        fetch wrappers keyed to the Hono server

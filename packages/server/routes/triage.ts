@@ -17,7 +17,7 @@ import {
   type StruggleSignalEvent,
   type StruggleSignalKind,
   TriageResponseSchema,
-} from '@helios/core'
+} from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
 import { readSession } from '../lib/session_reader'

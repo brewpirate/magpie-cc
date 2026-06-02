@@ -1,4 +1,4 @@
-import { CREATE_SIGNAL_LABELS_DDL, SIGNAL_LABELS_INDEX_DDL } from '@helios/core'
+import { CREATE_SIGNAL_LABELS_DDL, SIGNAL_LABELS_INDEX_DDL } from '@magpie/core'
 import type { Migration } from 'zqlite'
 
 /**

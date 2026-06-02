@@ -1,4 +1,4 @@
-import { OpsTaskRowSchema } from '@helios/core'
+import { OpsTaskRowSchema } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, type QueryHandle, type SqliteAdapter } from 'zqlite'
 

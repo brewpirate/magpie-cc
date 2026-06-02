@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { INTERVAL_MIN_MS } from '@helios/core'
+import { INTERVAL_MIN_MS } from '@magpie/core'
 import { resolveLoopDelayMs } from '../lib/managed-loop'
 
 describe('resolveLoopDelayMs', () => {

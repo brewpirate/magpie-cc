@@ -48,7 +48,7 @@ Walk events. For each `tool_use` block:
 
 ## References
 
-- Issue [#18](https://github.com/brewpirate/helios/issues/18) catalog row S1
+- Issue [#18](https://github.com/brewpirate/magpie/issues/18) catalog row S1
 - Plan: `docs/plans/struggle-detection-v1.md`
 - Engine: `packages/core/src/struggle.ts` → `detectDuplicateTools`
 - Tests: `packages/dashboard/tests/struggle.test.ts` → `describe('… S1 duplicate-tool')`

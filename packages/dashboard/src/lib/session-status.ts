@@ -1,4 +1,4 @@
-import type { Session } from '@helios/core'
+import type { Session } from '@magpie/core'
 
 /**
  * Four-state model for a Claude session as it appears in the terminal

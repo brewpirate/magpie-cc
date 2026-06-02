@@ -1,7 +1,7 @@
 import {
   ACCOUNT_SWITCHES_INDEX_DDL,
   CREATE_ACCOUNT_SWITCHES_DDL,
-} from '@helios/core'
+} from '@magpie/core'
 import type { Migration } from 'zqlite'
 
 /**

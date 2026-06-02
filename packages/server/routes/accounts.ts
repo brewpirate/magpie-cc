@@ -10,8 +10,8 @@ import {
   nowIso,
   UsageHistoryResponseSchema,
   UsageLimitsSchema,
-} from '@helios/core'
-import { chmodFile, exists, readFile, unlink, writeFile } from '@helios/core/fs'
+} from '@magpie/core'
+import { chmodFile, exists, readFile, unlink, writeFile } from '@magpie/core/fs'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import type { SqliteAdapter } from 'zqlite'
 import { config } from '../config'

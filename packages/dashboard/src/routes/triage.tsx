@@ -3,7 +3,7 @@ import {
   SCORE_PER_HOUR_AMBER_THRESHOLD,
   SCORE_PER_HOUR_RED_THRESHOLD,
   type StruggleSignalKind,
-} from '@helios/core'
+} from '@magpie/core'
 import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import type React from 'react'
@@ -63,7 +63,7 @@ export const Route = createFileRoute('/triage')({
 
 /**
  * Buckets a session's struggle-score-per-hour into a red/amber/green tone using
- * the shared `@helios/core` thresholds, so the dashboard colour-codes sessions
+ * the shared `@magpie/core` thresholds, so the dashboard colour-codes sessions
  * with the same cutoffs the rest of the system uses.
  */
 function toneFor(scorePerHour: number): Tone {

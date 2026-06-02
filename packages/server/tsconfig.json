@@ -24,7 +24,7 @@
     "ignoreDeprecations": "6.0",
     "baseUrl": ".",
     "paths": {
-      "@helios/core": ["../core/src/index.ts"]
+      "@magpie/core": ["../core/src/index.ts"]
     }
   },
   "include": [
