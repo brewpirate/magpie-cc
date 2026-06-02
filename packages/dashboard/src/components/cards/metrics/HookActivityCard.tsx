@@ -129,7 +129,7 @@ function HookActivityBody({
       </div>
 
       {sortedPlugins.length > 0 && (
-        <div className="mt-4 border-border border-t pt-3">
+        <div className="mt-auto border-border border-t pt-3">
           <p className="kicker mb-2">By plugin</p>
           <div className="space-y-1">
             {sortedPlugins.map(([pluginName, fires]) => (
