@@ -65,6 +65,41 @@ function claudeJsonPath(): string {
  */
 const SAFE_ID = /^[a-zA-Z0-9_-]+$/
 
+/** One OpenAPI response entry whose body is the shared {@link ErrorSchema} envelope. */
+type ErrorResponseDefinition = {
+  content: { 'application/json': { schema: typeof ErrorSchema } }
+  description: string
+}
+
+/**
+ * Shared 400/404/500 OpenAPI response definitions for the account-mutation
+ * routes (delete / patch / switch). All three take a `:id` param, validate it
+ * against {@link SAFE_ID}, look the account up in the catalog, and surface
+ * filesystem failures the same way — so the error half of each route's
+ * `responses` is declared once here and spread in, leaving each route to
+ * declare only its distinct 200 shape. The status codes are kept as literal
+ * keys (not widened to `number`) so `@hono/zod-openapi` still infers each
+ * handler's permitted `context.json(..., status)` returns from the spread.
+ */
+const ACCOUNT_MUTATION_ERROR_RESPONSES: {
+  400: ErrorResponseDefinition
+  404: ErrorResponseDefinition
+  500: ErrorResponseDefinition
+} = {
+  400: {
+    content: { 'application/json': { schema: ErrorSchema } },
+    description: 'Invalid account id',
+  },
+  404: {
+    content: { 'application/json': { schema: ErrorSchema } },
+    description: 'Account not found',
+  },
+  500: {
+    content: { 'application/json': { schema: ErrorSchema } },
+    description: 'File I/O error',
+  },
+}
+
 /**
  * GET /current-identity — the email / display name / plan of the currently
  * active Claude login, read locally from `~/.claude.json`'s `oauthAccount`
@@ -175,18 +210,7 @@ const deleteAccount = createRoute({
       },
       description: 'OK',
     },
-    400: {
-      content: { 'application/json': { schema: ErrorSchema } },
-      description: 'Invalid account id',
-    },
-    404: {
-      content: { 'application/json': { schema: ErrorSchema } },
-      description: 'Account not found',
-    },
-    500: {
-      content: { 'application/json': { schema: ErrorSchema } },
-      description: 'File I/O error',
-    },
+    ...ACCOUNT_MUTATION_ERROR_RESPONSES,
   },
 })
 
@@ -222,18 +246,7 @@ const patchAccount = createRoute({
       },
       description: 'OK',
     },
-    400: {
-      content: { 'application/json': { schema: ErrorSchema } },
-      description: 'Invalid account id',
-    },
-    404: {
-      content: { 'application/json': { schema: ErrorSchema } },
-      description: 'Account not found',
-    },
-    500: {
-      content: { 'application/json': { schema: ErrorSchema } },
-      description: 'File I/O error',
-    },
+    ...ACCOUNT_MUTATION_ERROR_RESPONSES,
   },
 })
 
@@ -259,18 +272,7 @@ const switchAccount = createRoute({
       },
       description: 'OK',
     },
-    400: {
-      content: { 'application/json': { schema: ErrorSchema } },
-      description: 'Invalid account id',
-    },
-    404: {
-      content: { 'application/json': { schema: ErrorSchema } },
-      description: 'Account not found',
-    },
-    500: {
-      content: { 'application/json': { schema: ErrorSchema } },
-      description: 'File I/O error',
-    },
+    ...ACCOUNT_MUTATION_ERROR_RESPONSES,
   },
 })
 

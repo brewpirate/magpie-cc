@@ -267,6 +267,82 @@ function resolveCwdByHash(db: SqliteAdapter, hash: string): ResolveResult {
   return { cwd: null, found: false }
 }
 
+/** Discriminated outcome of {@link resolveProjectMemoryDirs}: either the 404 the route should return, or the resolved active + backup memory directories. */
+type ProjectMemoryDirs =
+  | { ok: false; status: 404; error: string }
+  | { ok: true; memoryDir: string; backupDir: string }
+
+/**
+ * Resolve a `:hash` project-memory route to its on-disk memory directories, or
+ * the 404 the handler should return instead. Every project-memory route opens
+ * the same way: resolve the hash to a cwd and reject two cases identically — an
+ * unknown hash ("project not found") and the uncategorized null-cwd bucket,
+ * which has no on-disk memory directory. Bundling that guard with the
+ * active/backup dir derivation lets the handlers share one resolution path — a
+ * single `if (!resolved.ok) return …` guard — instead of repeating the same
+ * ten-line block per route.
+ */
+function resolveProjectMemoryDirs(
+  db: SqliteAdapter,
+  hash: string,
+): ProjectMemoryDirs {
+  const resolved = resolveCwdByHash(db, hash)
+  if (!resolved.found)
+    return { ok: false, status: 404, error: 'project not found' }
+  if (resolved.cwd === null)
+    return {
+      ok: false,
+      status: 404,
+      error: 'memory not available for uncategorized sessions',
+    }
+  return {
+    ok: true,
+    memoryDir: projectMemoryDir(resolved.cwd),
+    backupDir: projectMemoryBackupDir(resolved.cwd),
+  }
+}
+
+/** Discriminated outcome of {@link resolveProjectMemoryFile}: either the 400/404 the route should return, or the resolved dirs plus the validated active + backup file paths. */
+type ProjectMemoryFile =
+  | { ok: false; status: 400 | 404; error: string }
+  | {
+      ok: true
+      memoryDir: string
+      backupDir: string
+      activePath: string
+      backupPath: string
+    }
+
+/**
+ * Resolve one `:filename` within a `:hash` project to its active/backup paths,
+ * or the error the handler should return. Layers the {@link safeMemoryPath}
+ * traversal guard on top of {@link resolveProjectMemoryDirs} — the five
+ * file-scoped routes (GET / PATCH / DELETE / disable / enable) all run the same
+ * three checks before touching disk: project resolves (404), filename stays
+ * in-tree (400). Callers branch on active-vs-backup existence themselves, since
+ * each route does something different once the paths are known.
+ */
+function resolveProjectMemoryFile(opts: {
+  db: SqliteAdapter
+  hash: string
+  filename: string
+}): ProjectMemoryFile {
+  const { db, hash, filename } = opts
+  const resolvedDirs = resolveProjectMemoryDirs(db, hash)
+  if (!resolvedDirs.ok) return resolvedDirs
+  const activePath = safeMemoryPath(resolvedDirs.memoryDir, filename)
+  const backupPath = safeMemoryPath(resolvedDirs.backupDir, filename)
+  if (!(activePath && backupPath))
+    return { ok: false, status: 400, error: 'invalid filename' }
+  return {
+    ok: true,
+    memoryDir: resolvedDirs.memoryDir,
+    backupDir: resolvedDirs.backupDir,
+    activePath,
+    backupPath,
+  }
+}
+
 // ---- Row schemas (used only within this module) ----
 
 // Query-layer row schemas for this router now live in `@magpie/core`
@@ -1243,18 +1319,9 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   // GET /api/projects/:hash/memory — list active + backup files
   app.openapi(getProjectMemoryRoute, async (context) => {
     const { hash } = context.req.valid('param')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
-      return context.json({ error: 'project not found' }, 404)
-    if (resolved.cwd === null)
-      return context.json(
-        { error: 'memory not available for uncategorized sessions' },
-        404,
-      )
-
-    const { cwd } = resolved
-    const memoryDir = projectMemoryDir(cwd)
-    const backupDir = projectMemoryBackupDir(cwd)
+    const resolved = resolveProjectMemoryDirs(db, hash)
+    if (!resolved.ok)
+      return context.json({ error: resolved.error }, resolved.status)
 
     const readDir = async (
       directory: string,
@@ -1283,8 +1350,8 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     }
 
     const [activeItems, backupItems] = await Promise.all([
-      readDir(memoryDir, true),
-      readDir(backupDir, false),
+      readDir(resolved.memoryDir, true),
+      readDir(resolved.backupDir, false),
     ])
 
     return context.json({ items: [...activeItems, ...backupItems] }, 200)
@@ -1293,27 +1360,20 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   // GET /api/projects/:hash/memory/audit — diff active files vs MEMORY.md
   app.openapi(getProjectMemoryAuditRoute, async (context) => {
     const { hash } = context.req.valid('param')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
-      return context.json({ error: 'project not found' }, 404)
-    if (resolved.cwd === null)
-      return context.json(
-        { error: 'memory not available for uncategorized sessions' },
-        404,
-      )
+    const resolved = resolveProjectMemoryDirs(db, hash)
+    if (!resolved.ok)
+      return context.json({ error: resolved.error }, resolved.status)
 
-    const memoryDir = projectMemoryDir(resolved.cwd)
-
-    if (!(await exists(memoryDir))) {
+    if (!(await exists(resolved.memoryDir))) {
       return context.json({ missing: [], extra: [], ok: true }, 200)
     }
 
     const activeFiles = new Set<string>()
-    for await (const file of globFiles(memoryDir, '*.md')) {
+    for await (const file of globFiles(resolved.memoryDir, '*.md')) {
       if (file !== 'MEMORY.md') activeFiles.add(file)
     }
 
-    const indexPath = join(memoryDir, 'MEMORY.md')
+    const indexPath = join(resolved.memoryDir, 'MEMORY.md')
     const indexedFiles = new Set<string>()
     if (await exists(indexPath)) {
       const content = await readFile(indexPath)
@@ -1338,50 +1398,29 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   // POST /api/projects/:hash/memory/audit/fix — repair MEMORY.md
   app.openapi(postProjectMemoryAuditFixRoute, async (context) => {
     const { hash } = context.req.valid('param')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
-      return context.json({ error: 'project not found' }, 404)
-    if (resolved.cwd === null)
-      return context.json(
-        { error: 'memory not available for uncategorized sessions' },
-        404,
-      )
-
-    const memoryDir = projectMemoryDir(resolved.cwd)
-    await ensureDir(memoryDir)
-    await regenerateMemoryIndex(memoryDir)
+    const resolved = resolveProjectMemoryDirs(db, hash)
+    if (!resolved.ok)
+      return context.json({ error: resolved.error }, resolved.status)
+    await ensureDir(resolved.memoryDir)
+    await regenerateMemoryIndex(resolved.memoryDir)
     return context.json({ ok: true as const }, 200)
   })
 
   // GET /api/projects/:hash/memory/:filename — single item with body
   app.openapi(getProjectMemoryFileRoute, async (context) => {
     const { hash, filename } = context.req.valid('param')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
-      return context.json({ error: 'project not found' }, 404)
-    if (resolved.cwd === null)
-      return context.json(
-        { error: 'memory not available for uncategorized sessions' },
-        404,
-      )
-
-    const { cwd } = resolved
-    const memoryDir = projectMemoryDir(cwd)
-    const backupDir = projectMemoryBackupDir(cwd)
+    const resolved = resolveProjectMemoryFile({ db, hash, filename })
+    if (!resolved.ok)
+      return context.json({ error: resolved.error }, resolved.status)
 
     // Check active dir first, then backup
-    const activePath = safeMemoryPath(memoryDir, filename)
-    const backupPath = safeMemoryPath(backupDir, filename)
-    if (!(activePath && backupPath))
-      return context.json({ error: 'invalid filename' }, 400)
-
     let content: string
     let enabled: boolean
-    if (await exists(activePath)) {
-      content = await readFile(activePath)
+    if (await exists(resolved.activePath)) {
+      content = await readFile(resolved.activePath)
       enabled = true
-    } else if (await exists(backupPath)) {
-      content = await readFile(backupPath)
+    } else if (await exists(resolved.backupPath)) {
+      content = await readFile(resolved.backupPath)
       enabled = false
     } else {
       return context.json({ error: 'memory file not found' }, 404)
@@ -1445,31 +1484,17 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   // PATCH /api/projects/:hash/memory/:filename — update a memory file
   app.openapi(patchProjectMemoryFileRoute, async (context) => {
     const { hash, filename } = context.req.valid('param')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
-      return context.json({ error: 'project not found' }, 404)
-    if (resolved.cwd === null)
-      return context.json(
-        { error: 'memory not available for uncategorized sessions' },
-        404,
-      )
-
-    const { cwd } = resolved
-    const memoryDir = projectMemoryDir(cwd)
-    const backupDir = projectMemoryBackupDir(cwd)
-
-    const activePath = safeMemoryPath(memoryDir, filename)
-    const backupPath = safeMemoryPath(backupDir, filename)
-    if (!(activePath && backupPath))
-      return context.json({ error: 'invalid filename' }, 400)
+    const resolved = resolveProjectMemoryFile({ db, hash, filename })
+    if (!resolved.ok)
+      return context.json({ error: resolved.error }, resolved.status)
 
     let filePath: string
     let isActive: boolean
-    if (await exists(activePath)) {
-      filePath = activePath
+    if (await exists(resolved.activePath)) {
+      filePath = resolved.activePath
       isActive = true
-    } else if (await exists(backupPath)) {
-      filePath = backupPath
+    } else if (await exists(resolved.backupPath)) {
+      filePath = resolved.backupPath
       isActive = false
     } else {
       return context.json({ error: 'memory file not found' }, 404)
@@ -1494,7 +1519,7 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     renameFileSync(tmpPath, filePath)
 
     // Only regenerate index when updating an active file (name/description may have changed)
-    if (isActive) await regenerateMemoryIndex(memoryDir)
+    if (isActive) await regenerateMemoryIndex(resolved.memoryDir)
 
     return context.json({ ok: true as const }, 200)
   })
@@ -1502,29 +1527,15 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   // DELETE /api/projects/:hash/memory/:filename — permanently delete
   app.openapi(deleteProjectMemoryFileRoute, async (context) => {
     const { hash, filename } = context.req.valid('param')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
-      return context.json({ error: 'project not found' }, 404)
-    if (resolved.cwd === null)
-      return context.json(
-        { error: 'memory not available for uncategorized sessions' },
-        404,
-      )
+    const resolved = resolveProjectMemoryFile({ db, hash, filename })
+    if (!resolved.ok)
+      return context.json({ error: resolved.error }, resolved.status)
 
-    const { cwd } = resolved
-    const memoryDir = projectMemoryDir(cwd)
-    const backupDir = projectMemoryBackupDir(cwd)
-
-    const activePath = safeMemoryPath(memoryDir, filename)
-    const backupPath = safeMemoryPath(backupDir, filename)
-    if (!(activePath && backupPath))
-      return context.json({ error: 'invalid filename' }, 400)
-
-    if (await exists(activePath)) {
-      await unlink(activePath)
-      await regenerateMemoryIndex(memoryDir)
-    } else if (await exists(backupPath)) {
-      await unlink(backupPath)
+    if (await exists(resolved.activePath)) {
+      await unlink(resolved.activePath)
+      await regenerateMemoryIndex(resolved.memoryDir)
+    } else if (await exists(resolved.backupPath)) {
+      await unlink(resolved.backupPath)
     } else {
       return context.json({ error: 'memory file not found' }, 404)
     }
@@ -1535,29 +1546,15 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   // POST /api/projects/:hash/memory/:filename/disable — move active → backup
   app.openapi(postProjectMemoryDisableRoute, async (context) => {
     const { hash, filename } = context.req.valid('param')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
-      return context.json({ error: 'project not found' }, 404)
-    if (resolved.cwd === null)
-      return context.json(
-        { error: 'memory not available for uncategorized sessions' },
-        404,
-      )
-
-    const { cwd } = resolved
-    const memoryDir = projectMemoryDir(cwd)
-    const backupDir = projectMemoryBackupDir(cwd)
-
-    const activePath = safeMemoryPath(memoryDir, filename)
-    const backupPath = safeMemoryPath(backupDir, filename)
-    if (!(activePath && backupPath))
-      return context.json({ error: 'invalid filename' }, 400)
-    if (!(await exists(activePath)))
+    const resolved = resolveProjectMemoryFile({ db, hash, filename })
+    if (!resolved.ok)
+      return context.json({ error: resolved.error }, resolved.status)
+    if (!(await exists(resolved.activePath)))
       return context.json({ error: 'memory file not found' }, 404)
 
-    await ensureDir(backupDir)
-    renameFileSync(activePath, backupPath)
-    await regenerateMemoryIndex(memoryDir)
+    await ensureDir(resolved.backupDir)
+    renameFileSync(resolved.activePath, resolved.backupPath)
+    await regenerateMemoryIndex(resolved.memoryDir)
 
     return context.json({ ok: true as const }, 200)
   })
@@ -1565,29 +1562,15 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   // POST /api/projects/:hash/memory/:filename/enable — move backup → active
   app.openapi(postProjectMemoryEnableRoute, async (context) => {
     const { hash, filename } = context.req.valid('param')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
-      return context.json({ error: 'project not found' }, 404)
-    if (resolved.cwd === null)
-      return context.json(
-        { error: 'memory not available for uncategorized sessions' },
-        404,
-      )
-
-    const { cwd } = resolved
-    const memoryDir = projectMemoryDir(cwd)
-    const backupDir = projectMemoryBackupDir(cwd)
-
-    const activePath = safeMemoryPath(memoryDir, filename)
-    const backupPath = safeMemoryPath(backupDir, filename)
-    if (!(activePath && backupPath))
-      return context.json({ error: 'invalid filename' }, 400)
-    if (!(await exists(backupPath)))
+    const resolved = resolveProjectMemoryFile({ db, hash, filename })
+    if (!resolved.ok)
+      return context.json({ error: resolved.error }, resolved.status)
+    if (!(await exists(resolved.backupPath)))
       return context.json({ error: 'memory file not found in backup' }, 404)
 
-    await ensureDir(memoryDir)
-    renameFileSync(backupPath, activePath)
-    await regenerateMemoryIndex(memoryDir)
+    await ensureDir(resolved.memoryDir)
+    renameFileSync(resolved.backupPath, resolved.activePath)
+    await regenerateMemoryIndex(resolved.memoryDir)
 
     return context.json({ ok: true as const }, 200)
   })
