@@ -1,4 +1,9 @@
-import { createLogger, errorMessage, splitMcpToolName } from '@magpie/core'
+import {
+  createLogger,
+  errorMessage,
+  OtelMetricRowInsertSchema,
+  splitMcpToolName,
+} from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, defineWrite, execWrite, type SqliteAdapter } from 'zqlite'
 
@@ -508,20 +513,6 @@ function parseLogRecord(
 }
 
 /**
- * Param schema for the `otel_metrics` row insert — one named field per column.
- * session_id and model are nullable because not every metric data point
- * carries those attributes.
- */
-const InsertOtelMetricParams = z.object({
-  metric_name: z.string(),
-  metric_type: z.string(),
-  value: z.number(),
-  session_id: z.string().nullable(),
-  model: z.string().nullable(),
-  timestamp: z.iso.datetime(),
-})
-
-/**
  * Persist one OTLP/HTTP metrics payload — validates against
  * {@link OtlpMetricsPayload}, expands each metric's data points into
  * one `otel_metrics` row per point, and inserts in a single
@@ -542,7 +533,7 @@ export function insertMetricBatch(
 
   const insertOtelMetric = defineWrite({
     db,
-    params: InsertOtelMetricParams,
+    params: OtelMetricRowInsertSchema,
     sql: `
       INSERT INTO otel_metrics (metric_name, metric_type, value, session_id, model, timestamp)
       VALUES ($metric_name, $metric_type, $value, $session_id, $model, $timestamp)
