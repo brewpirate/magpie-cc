@@ -32,6 +32,7 @@
 
 import { run as runDiscipline } from './detect-discipline'
 import { run as runDuplication } from './detect-duplication'
+import { run as runFallow } from './detect-fallow'
 import { run as runTsdoc } from './detect-tsdoc'
 import { run as runTsdocSyntax } from './detect-tsdoc-syntax'
 
@@ -92,6 +93,15 @@ const DETECTORS: readonly DetectorEntry[] = [
     name: 'tsdoc-syntax',
     describe: 'Existing /** */ blocks with malformed TSDoc syntax',
     run: runTsdocSyntax,
+  },
+  // Last on purpose: fallow-dupes shells out to a Rust subprocess, the most
+  // expensive detector here. The cheap in-process grep/AST gates above run
+  // first so their output leads, honouring the "cheapest first" ordering note
+  // at the top of this list.
+  {
+    name: 'fallow-dupes',
+    describe: 'Structural clone detection (fallow), fingerprint baseline',
+    run: runFallow,
   },
 ]
 
