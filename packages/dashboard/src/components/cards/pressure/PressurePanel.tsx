@@ -269,7 +269,7 @@ function PressureBody({
 
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
+      <div className="grid @2xl/card:grid-cols-3 @sm/card:grid-cols-2 grid-cols-1 gap-3">
         <StatTile
           label="Retry exhaustion"
           value={retryCount}
@@ -288,7 +288,7 @@ function PressureBody({
       {hasDetail && (
         <div
           className={`mt-4 grid grid-cols-1 gap-4 ${
-            hasErrors && hasCliff ? 'lg:grid-cols-2' : ''
+            hasErrors && hasCliff ? '@2xl/card:grid-cols-2' : ''
           }`}
         >
           {hasErrors && (

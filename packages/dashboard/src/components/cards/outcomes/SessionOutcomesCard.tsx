@@ -214,7 +214,7 @@ function SessionOutcomesBody({
           </BarChart>
         </ResponsiveContainer>
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
+      <div className="mt-3 grid @2xl/card:grid-cols-3 @sm/card:grid-cols-2 grid-cols-1 gap-x-3 gap-y-1">
         {OUTCOME_ORDER.filter((key) => totals[key] > 0).map((key) => {
           const value = totals[key]
           const share = (value / totalSessions) * 100
