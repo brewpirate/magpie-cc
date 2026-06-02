@@ -38,6 +38,7 @@ describe('addCardToManifest', () => {
     expect(addedEntry?.colSpan).toBe(KNOWN_DEFINITION?.defaultColSpan)
     expect(addedEntry?.rowSpan).toBe(KNOWN_DEFINITION?.defaultRowSpan)
     expect(addedEntry?.minColSpan).toBe(KNOWN_DEFINITION?.minColSpan)
+    expect(addedEntry?.minRowSpan).toBe(KNOWN_DEFINITION?.minRowSpan)
   })
 
   test('appends to the end, preserving existing order', () => {
