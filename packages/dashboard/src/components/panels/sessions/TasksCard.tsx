@@ -11,6 +11,7 @@ import {
   useSessionConversation,
 } from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
+import { isToolUseBlock } from '@/lib/conversation-blocks'
 
 /**
  * Lifecycle of a task as surfaced in the card. The first three mirror the
@@ -32,18 +33,6 @@ interface TaskRecord {
 }
 
 /**
- * The slice of a `tool_use` content block this card cares about. Only the
- * fields needed to identify a TaskCreate / TaskUpdate call (`id`, `name`,
- * `input`) are typed; the rest of the block is ignored.
- */
-interface ToolUseBlock {
-  type: 'tool_use'
-  id?: string
-  name?: string
-  input?: Record<string, unknown>
-}
-
-/**
  * The slice of a `tool_result` content block this card cares about. Only the
  * fields needed to link a result back to its TaskCreate call (`tool_use_id`)
  * and to scan its text (`content`) are typed; the rest of the block is ignored.
@@ -52,19 +41,6 @@ interface ToolResultBlock {
   type: 'tool_result'
   tool_use_id?: string
   content?: unknown
-}
-
-/**
- * Type guard for a `tool_use` content block. Event payloads arrive as
- * loosely-typed JSON, so this narrows before reading `name` / `input` when
- * scanning for TaskCreate / TaskUpdate calls.
- */
-function isToolUseBlock(block: unknown): block is ToolUseBlock {
-  return (
-    typeof block === 'object' &&
-    block !== null &&
-    (block as { type?: unknown }).type === 'tool_use'
-  )
 }
 
 /**

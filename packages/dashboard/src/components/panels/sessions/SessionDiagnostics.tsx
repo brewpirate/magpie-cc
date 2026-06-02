@@ -9,6 +9,7 @@ import {
   useSessionTimeline,
 } from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
+import { isToolUseBlock } from '@/lib/conversation-blocks'
 import { fmtCost } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
 
@@ -23,27 +24,6 @@ interface DiagnosticCounts {
   subagents: number
   tasksCreated: number
   estimatedCost: number
-}
-
-/**
- * The minimal `tool_use` block shape this card reads — only `name` is needed
- * to recognise a TaskCreate call; everything else in the block is ignored.
- */
-interface ToolUseBlock {
-  type: 'tool_use'
-  name?: string
-}
-
-/**
- * Type guard for a `tool_use` content block. Narrows the loosely-typed event
- * JSON before reading `name` when tallying TaskCreate calls.
- */
-function isToolUseBlock(block: unknown): block is ToolUseBlock {
-  return (
-    typeof block === 'object' &&
-    block !== null &&
-    (block as { type?: unknown }).type === 'tool_use'
-  )
 }
 
 /**

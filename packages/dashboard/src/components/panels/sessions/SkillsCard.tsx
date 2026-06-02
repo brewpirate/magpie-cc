@@ -11,13 +11,7 @@ import {
   useSessionTimeline,
 } from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
-
-/**
- * Matches the `<command-name>…</command-name>` markers Claude Code injects into
- * user content when a slash command runs; global so every command in a message
- * is captured, not just the first.
- */
-const COMMAND_NAME_PATTERN = /<command-name>([^<]+)<\/command-name>/gu
+import { extractCommandsFromContent } from '@/lib/conversation-blocks'
 
 /**
  * One row of the skills list: a skill or slash-command the session invoked,
@@ -40,38 +34,6 @@ interface SkillRow {
 interface SkillMarker {
   skill_name: string | null
   timestamp_ms: number
-}
-
-/**
- * Extract every `<command-name>...</command-name>` chunk out of an event's
- * content. Slash-command invocations land here as user text rather than
- * tool_use blocks, so the server's `Skill`-tool marker stream misses them
- * entirely — we walk the conversation directly to backfill.
- */
-function extractCommandsFromContent(content: unknown): string[] {
-  const commandNames: string[] = []
-  const collect = (text: string): void => {
-    for (const match of text.matchAll(COMMAND_NAME_PATTERN)) {
-      commandNames.push(match[1])
-    }
-  }
-  if (typeof content === 'string') {
-    collect(content)
-    return commandNames
-  }
-  if (Array.isArray(content)) {
-    for (const block of content) {
-      if (
-        typeof block === 'object' &&
-        block !== null &&
-        (block as { type?: unknown }).type === 'text'
-      ) {
-        const text = (block as { text?: unknown }).text
-        if (typeof text === 'string') collect(text)
-      }
-    }
-  }
-  return commandNames
 }
 
 /**

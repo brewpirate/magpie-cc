@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/Chart'
 import type { SessionEvent } from '@/lib/api'
 import { SESSION_TIMELINE_CHART_CONFIG } from '@/lib/chartConfigs'
+import { textBlocksOf } from '@/lib/conversation-blocks'
 import {
   COMPACTION_MIN_DROP_FRACTION,
   COMPACTION_MIN_DROP_TOKENS,
@@ -248,19 +249,9 @@ function eventHasError(content: unknown): boolean {
  * mirrors the vertical timeline's treatment of slash commands.
  */
 function eventHasCommand(content: unknown): boolean {
-  if (typeof content === 'string') return COMMAND_NAME_TEST.test(content)
-  if (!Array.isArray(content)) return false
-  for (const block of content) {
-    if (
-      typeof block === 'object' &&
-      block !== null &&
-      (block as { type?: unknown }).type === 'text'
-    ) {
-      const text = (block as { text?: unknown }).text
-      if (typeof text === 'string' && COMMAND_NAME_TEST.test(text)) return true
-    }
-  }
-  return false
+  return textBlocksOf(content).some((blockText) =>
+    COMMAND_NAME_TEST.test(blockText),
+  )
 }
 
 /**

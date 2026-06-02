@@ -35,6 +35,7 @@ import {
 } from '@/hooks/useQueries'
 import { useManifestState } from '@/hooks/useManifestState'
 import type { Subagent, Tag } from '@/lib/api'
+import { textBlocksOf } from '@/lib/conversation-blocks'
 import { fmtTokens, shortId } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
 
@@ -81,20 +82,7 @@ function stripCommandFraming(text: string): string {
  * worth turning into a title.
  */
 function asUserText(content: unknown): string {
-  if (typeof content === 'string') return content
-  if (!Array.isArray(content)) return ''
-  const parts: string[] = []
-  for (const block of content) {
-    if (
-      typeof block === 'object' &&
-      block !== null &&
-      (block as { type?: unknown }).type === 'text'
-    ) {
-      const text = (block as { text?: unknown }).text
-      if (typeof text === 'string') parts.push(text)
-    }
-  }
-  return parts.join('\n')
+  return textBlocksOf(content).join('\n')
 }
 
 /**
