@@ -10,7 +10,7 @@ beforeEach(() => { db = newMemoryDb(); });
 function insertToolCall(db: Database, name: string, durationMs: number | null, error: string | null = null) {
   execWrite(db, () => {
     db.prepare(`
-      INSERT INTO tool_calls (session_id,tool_use_id,tool_name,ts,duration_ms,error)
+      INSERT INTO tool_calls (session_id,tool_use_id,tool_name,timestamp,duration_ms,error)
       VALUES ('s1', ?, ?, '2024-01-15T10:00:00Z', ?, ?)
     `).run(`tu-${Math.random()}`, name, durationMs, error);
   });

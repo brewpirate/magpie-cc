@@ -119,7 +119,7 @@ function SessionDrawer({
         tools?: Array<{
           tool_use_id: string
           tool_name: string
-          ts: string
+          timestamp: string
           duration_ms: number | null
           error: string | null
         }> | null
@@ -174,7 +174,7 @@ function SessionDrawer({
                   className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
                 >
                   <span className="shrink-0 font-mono text-muted-foreground">
-                    {new Date(tool.ts).toLocaleTimeString()}
+                    {new Date(tool.timestamp).toLocaleTimeString()}
                   </span>
                   <span
                     className={`font-medium font-mono ${

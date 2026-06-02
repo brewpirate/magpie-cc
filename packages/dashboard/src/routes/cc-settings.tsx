@@ -1261,7 +1261,7 @@ function BackupsCard({
               >
                 <div className="min-w-0 flex-1">
                   <span className="text-foreground text-sm">
-                    {formatTs(backup.ts)}
+                    {formatTs(backup.timestamp)}
                   </span>
                   <span className="ml-3 font-mono text-muted-foreground text-xs">
                     {formatSize(backup.size_bytes)}

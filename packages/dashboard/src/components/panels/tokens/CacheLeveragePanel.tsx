@@ -42,7 +42,7 @@ const TARGET_HIT_RATE = 70
  * rolling baseline).
  */
 interface ChartPoint {
-  ts: string
+  timestamp: string
   rate: number
   billable: number
   is_spike: boolean
@@ -121,14 +121,14 @@ function foldCacheLeverage(data: TokensCacheLeverageResponse): {
   worst: ChartPoint | null
   spikeTimestamps: string[]
 } {
-  const spikeSet = new Set(data.create_spikes.map((spike) => spike.ts))
+  const spikeSet = new Set(data.create_spikes.map((spike) => spike.bucketStart))
   const chartData: ChartPoint[] = data.points
     .filter((point) => point.hit_rate != null)
     .map((point) => ({
-      ts: fmtTs(point.ts, data.bucket),
+      timestamp: fmtTs(point.bucketStart, data.bucket),
       rate: (point.hit_rate as number) * 100,
       billable: point.billable,
-      is_spike: spikeSet.has(point.ts),
+      is_spike: spikeSet.has(point.bucketStart),
     }))
   const avgHitRate =
     chartData.length > 0
@@ -149,7 +149,7 @@ function foldCacheLeverage(data: TokensCacheLeverageResponse): {
       ? chartData.reduce((min, point) => (point.rate < min.rate ? point : min))
       : null
   const spikeTimestamps = data.create_spikes.map((spike) =>
-    fmtTs(spike.ts, data.bucket),
+    fmtTs(spike.bucketStart, data.bucket),
   )
   return { chartData, avgHitRate, totalBillable, peak, worst, spikeTimestamps }
 }
@@ -241,7 +241,7 @@ function CacheLeverageBody({
               strokeOpacity={0.5}
             />
             <XAxis
-              dataKey="ts"
+              dataKey="timestamp"
               tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
               axisLine={false}
               tickLine={false}
@@ -312,7 +312,9 @@ function CacheLeverageBody({
               </span>
               <span className="text-foreground tabular-nums">
                 {fmtTokens(peak.billable)}
-                <span className="ml-2 text-muted-foreground">{peak.ts}</span>
+                <span className="ml-2 text-muted-foreground">
+                  {peak.timestamp}
+                </span>
               </span>
             </div>
           )}

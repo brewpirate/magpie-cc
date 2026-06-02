@@ -161,21 +161,21 @@ const InsertSkillParamsSchema = z.object({
  */
 export async function syncSkills(db: SqliteAdapter): Promise<number> {
   const home = homedir()
-  const sources: Array<{ dir: string; env: string }> = [
-    { dir: join(home, '.claude', 'skills'), env: 'ide:global' },
+  const sources: Array<{ directory: string; env: string }> = [
+    { directory: join(home, '.claude', 'skills'), env: 'ide:global' },
   ]
 
   // Also scan the project's own .claude/skills if CC_PROJECT_ROOT is set
   const projectRoot = config.projectRoot
   if (projectRoot) {
     sources.push({
-      dir: join(projectRoot, '.claude', 'skills'),
+      directory: join(projectRoot, '.claude', 'skills'),
       env: 'ide:project',
     })
   }
 
   const all: SkillEntry[] = []
-  for (const { dir: directory, env } of sources) {
+  for (const { directory, env } of sources) {
     all.push(...(await scanSkillsDir(directory, env)))
   }
 

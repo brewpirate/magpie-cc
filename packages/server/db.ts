@@ -18,6 +18,7 @@ import { accountUsageSnapshots } from './migrations/012_account_usage_snapshots'
 import { accountsCredentialsColumn } from './migrations/013_accounts_credentials_column'
 import { dashboardPages } from './migrations/014_dashboard_pages'
 import { pageTemplates } from './migrations/015_page_templates'
+import { toolCallsTsToTimestamp } from './migrations/016_tool_calls_ts_to_timestamp'
 
 /**
  * Default on-disk path for the SQLite database. Overridable via the
@@ -49,6 +50,7 @@ const migrations: Migration[] = [
   accountsCredentialsColumn,
   dashboardPages,
   pageTemplates,
+  toolCallsTsToTimestamp,
 ]
 
 /**

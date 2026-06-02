@@ -6,7 +6,7 @@ import { z } from 'zod'
  * prompt. `'none'` means open access (no second factor configured).
  */
 export const TerminalAuthModeSchema = z.object({
-  auth: z.enum(['totp', 'none']),
+  authMode: z.enum(['totp', 'none']),
 })
 export type TerminalAuthMode = z.infer<typeof TerminalAuthModeSchema>
 

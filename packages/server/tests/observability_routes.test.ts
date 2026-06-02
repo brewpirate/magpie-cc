@@ -40,7 +40,7 @@ function seedToolCall(toolName: string, durationMs: number): void {
   const now = new Date().toISOString()
   execWrite(db, () => {
     db.prepare(
-      `INSERT INTO tool_calls (session_id, tool_use_id, tool_name, ts, duration_ms, error)
+      `INSERT INTO tool_calls (session_id, tool_use_id, tool_name, timestamp, duration_ms, error)
        VALUES ('session-1', ?, ?, ?, ?, NULL)`,
     ).run(`tool-${toolName}-${durationMs}`, toolName, now, durationMs)
   })

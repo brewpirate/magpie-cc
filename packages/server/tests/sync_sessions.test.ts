@@ -58,12 +58,12 @@ describe("tool_calls pairing", () => {
   test("tool_calls table accepts upsert with OR REPLACE", () => {
     execWrite(db, () => {
       db.prepare(`
-        INSERT OR REPLACE INTO tool_calls (session_id,tool_use_id,tool_name,ts,duration_ms,error)
+        INSERT OR REPLACE INTO tool_calls (session_id,tool_use_id,tool_name,timestamp,duration_ms,error)
         VALUES ('s1','tu1','Read','2024-01-01T00:00:00Z',500,null)
       `).run();
       // Re-insert same tool_use_id — should not throw
       db.prepare(`
-        INSERT OR REPLACE INTO tool_calls (session_id,tool_use_id,tool_name,ts,duration_ms,error)
+        INSERT OR REPLACE INTO tool_calls (session_id,tool_use_id,tool_name,timestamp,duration_ms,error)
         VALUES ('s1','tu1','Read','2024-01-01T00:00:00Z',600,null)
       `).run();
     });
@@ -109,7 +109,7 @@ interface TestAccum {
   resumeCount: number;
   compactCount: number;
   clearCount: number;
-  toolUseMap: Map<string, { name: string; ts: string }>;
+  toolUseMap: Map<string, { name: string; timestamp: string }>;
   tokensByDay: Map<string, { input: number; output: number; cacheRead: number; cacheCreate: number }>;
 }
 
@@ -147,7 +147,7 @@ function emptyAccumForTest(sessionId: string): TestAccum {
 
 describe("accumulateLines (pure)", () => {
   test("rolls up tokens and pairs tool_use → tool_result without DB", () => {
-    const acc = emptyAccumForTest("s-pure-1");
+    const accumulator = emptyAccumForTest("s-pure-1");
     const lines = [
       JSON.stringify({
         type: "assistant",
@@ -177,15 +177,15 @@ describe("accumulateLines (pure)", () => {
     const { toolCalls, parseErrorCount } = accumulateLines({
       sessionId: "s-pure-1",
       lines,
-      acc,
+      accumulator,
     });
 
     expect(parseErrorCount).toBe(0);
-    expect(acc.inputTokens).toBe(100);
-    expect(acc.outputTokens).toBe(50);
-    expect(acc.cacheCreateTokens).toBe(10);
-    expect(acc.model).toBe("claude-opus-4-7");
-    expect(acc.stopReason).toBe("end_turn");
+    expect(accumulator.inputTokens).toBe(100);
+    expect(accumulator.outputTokens).toBe(50);
+    expect(accumulator.cacheCreateTokens).toBe(10);
+    expect(accumulator.model).toBe("claude-opus-4-7");
+    expect(accumulator.stopReason).toBe("end_turn");
     expect(toolCalls).toHaveLength(1);
     expect(toolCalls[0]?.toolName).toBe("Read");
     expect(toolCalls[0]?.durationMs).toBe(2000);
@@ -193,7 +193,7 @@ describe("accumulateLines (pure)", () => {
   });
 
   test("malformed JSONL line is counted, valid lines still processed", () => {
-    const acc = emptyAccumForTest("s-pure-2");
+    const accumulator = emptyAccumForTest("s-pure-2");
     const lines = [
       "{not json",
       JSON.stringify({
@@ -209,11 +209,11 @@ describe("accumulateLines (pure)", () => {
     const { toolCalls, parseErrorCount } = accumulateLines({
       sessionId: "s-pure-2",
       lines,
-      acc,
+      accumulator,
     });
 
     expect(parseErrorCount).toBe(1);
-    expect(acc.inputTokens).toBe(5);
+    expect(accumulator.inputTokens).toBe(5);
     expect(toolCalls).toHaveLength(0);
   });
 
@@ -221,7 +221,7 @@ describe("accumulateLines (pure)", () => {
     // The forkedFrom object appears on every line of a forked session that
     // was copied from its root. Capture it once on first sight; later lines
     // reaffirm the same value.
-    const acc = emptyAccumForTest("s-branch-1");
+    const accumulator = emptyAccumForTest("s-branch-1");
     const lines = [
       JSON.stringify({
         type: "attachment",
@@ -236,21 +236,21 @@ describe("accumulateLines (pure)", () => {
       }),
     ];
 
-    accumulateLines({ sessionId: "s-branch-1", lines, acc });
+    accumulateLines({ sessionId: "s-branch-1", lines, accumulator });
 
-    expect(acc.forkedFromSessionId).toBe("root-1");
+    expect(accumulator.forkedFromSessionId).toBe("root-1");
     // Captured from the first sight only; subsequent forkedFrom values on
     // other lines are ignored (they all point at the same root by
     // construction, so this is a clarity choice, not a correctness one).
-    expect(acc.forkedFromMessageUuid).toBe("msg-cut-uuid");
+    expect(accumulator.forkedFromMessageUuid).toBe("msg-cut-uuid");
   });
 
   test("tracks every unique gitBranch with first/last timestamps (issue #178)", () => {
-    // Multi-branch tracking — `acc.gitBranchesSeen` records every unique
-    // value with the timestamp window it spanned. `acc.gitBranch`
+    // Multi-branch tracking — `accumulator.gitBranchesSeen` records every unique
+    // value with the timestamp window it spanned. `accumulator.gitBranch`
     // becomes the LAST value seen (matches what the user's terminal
     // showed at session end), not the first.
-    const acc = emptyAccumForTest("s-multi-branch");
+    const accumulator = emptyAccumForTest("s-multi-branch");
     const lines = [
       JSON.stringify({
         type: "assistant",
@@ -272,27 +272,27 @@ describe("accumulateLines (pure)", () => {
       }),
     ];
 
-    accumulateLines({ sessionId: "s-multi-branch", lines, acc });
+    accumulateLines({ sessionId: "s-multi-branch", lines, accumulator });
 
-    expect(acc.gitBranchesSeen.size).toBe(2);
-    expect(acc.gitBranchesSeen.get("feat/foo")).toEqual({
+    expect(accumulator.gitBranchesSeen.size).toBe(2);
+    expect(accumulator.gitBranchesSeen.get("feat/foo")).toEqual({
       firstTs: "2024-01-01T10:00:00.000Z",
       lastTs: "2024-01-01T10:00:02.000Z",
     });
-    expect(acc.gitBranchesSeen.get("feat/bar")).toEqual({
+    expect(accumulator.gitBranchesSeen.get("feat/bar")).toEqual({
       firstTs: "2024-01-01T10:00:01.000Z",
       lastTs: "2024-01-01T10:00:01.000Z",
     });
     // Last-sight semantics — feat/foo appears at 10:00:00 and again at
     // 10:00:02 (last); feat/bar at 10:00:01 in between. Final
     // observation overall is feat/foo at 10:00:02.
-    expect(acc.gitBranch).toBe("feat/foo");
+    expect(accumulator.gitBranch).toBe("feat/foo");
   });
 
   test("counts SessionStart hook subtypes (issue #176)", () => {
     // Only the suffixed subtypes count — the bare `SessionStart` fires
     // on every session start and carries no signal.
-    const acc = emptyAccumForTest("s-lifecycle");
+    const accumulator = emptyAccumForTest("s-lifecycle");
     const lines = [
       JSON.stringify({
         type: "attachment",
@@ -326,15 +326,15 @@ describe("accumulateLines (pure)", () => {
       }),
     ];
 
-    accumulateLines({ sessionId: "s-lifecycle", lines, acc });
+    accumulateLines({ sessionId: "s-lifecycle", lines, accumulator });
 
-    expect(acc.resumeCount).toBe(2);
-    expect(acc.compactCount).toBe(1);
-    expect(acc.clearCount).toBe(1);
+    expect(accumulator.resumeCount).toBe(2);
+    expect(accumulator.compactCount).toBe(1);
+    expect(accumulator.clearCount).toBe(1);
   });
 
   test("collects unique PR refs from pr-link events (issue #179)", () => {
-    const acc = emptyAccumForTest("s-prs");
+    const accumulator = emptyAccumForTest("s-prs");
     const lines = [
       JSON.stringify({
         type: "pr-link",
@@ -360,23 +360,23 @@ describe("accumulateLines (pure)", () => {
       }),
     ];
 
-    accumulateLines({ sessionId: "s-prs", lines, acc });
+    accumulateLines({ sessionId: "s-prs", lines, accumulator });
 
-    expect(acc.prsSeen.size).toBe(2);
-    expect(acc.prsSeen.get("Owner/repo#42")).toEqual({
+    expect(accumulator.prsSeen.size).toBe(2);
+    expect(accumulator.prsSeen.get("Owner/repo#42")).toEqual({
       repository: "Owner/repo",
       number: 42,
       url: "https://github.com/Owner/repo/pull/42",
       firstTs: "2024-01-01T10:00:00.000Z",
     });
-    expect(acc.prsSeen.get("Owner/repo#7")?.number).toBe(7);
+    expect(accumulator.prsSeen.get("Owner/repo#7")?.number).toBe(7);
   });
 
   test("ignores malformed forkedFrom payloads", () => {
     // Real Claude Code data is well-formed, but the field is metadata, not
     // load-bearing — a bad value must not break the rest of the
     // accumulator.
-    const acc = emptyAccumForTest("s-bad-fork");
+    const accumulator = emptyAccumForTest("s-bad-fork");
     const lines = [
       JSON.stringify({
         type: "attachment",
@@ -390,11 +390,11 @@ describe("accumulateLines (pure)", () => {
       }),
     ];
 
-    accumulateLines({ sessionId: "s-bad-fork", lines, acc });
+    accumulateLines({ sessionId: "s-bad-fork", lines, accumulator });
 
-    expect(acc.forkedFromSessionId).toBeNull();
-    expect(acc.forkedFromMessageUuid).toBeNull();
-    expect(acc.inputTokens).toBe(1);
+    expect(accumulator.forkedFromSessionId).toBeNull();
+    expect(accumulator.forkedFromMessageUuid).toBeNull();
+    expect(accumulator.inputTokens).toBe(1);
   });
 });
 

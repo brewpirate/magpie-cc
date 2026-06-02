@@ -136,7 +136,7 @@ type ExpectedSubagent = {
 type ExpectedToolCall = {
   tool_use_id: string
   tool_name: string
-  ts: string
+  timestamp: string
   duration_ms: number | null
   error: string | null
 }

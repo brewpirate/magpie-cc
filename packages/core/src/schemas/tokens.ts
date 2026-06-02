@@ -46,7 +46,7 @@ export type TokensSort = z.infer<typeof TokensSortSchema>
 
 /** A single bucketed time-series data point from the timeline endpoint. */
 export const TokensTimelinePointSchema = z.object({
-  ts: z.string(),
+  bucketStart: z.string(),
   input: z.number(),
   output: z.number(),
   cache_read: z.number(),
@@ -76,7 +76,7 @@ export const TokensSummaryResponseSchema = z.object({
     .object({
       tok_per_min: z.number(),
       window_minutes: z.number(),
-      ts: z.string(),
+      bucketStart: z.string(),
     })
     .nullable(),
   previous_period: z
@@ -163,13 +163,13 @@ export const TokensCacheLeverageResponseSchema = z.object({
   bucket: z.enum(['hour', 'day']),
   points: z.array(
     z.object({
-      ts: z.string(),
+      bucketStart: z.string(),
       hit_rate: z.number().nullable(),
       billable: z.number(),
     }),
   ),
   create_spikes: z.array(
-    z.object({ ts: z.string(), cache_create_tokens: z.number() }),
+    z.object({ bucketStart: z.string(), cache_create_tokens: z.number() }),
   ),
 })
 export type TokensCacheLeverageResponse = z.infer<
