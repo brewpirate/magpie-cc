@@ -10,12 +10,14 @@
 // The abbreviation set is ported from eslint-plugin-unicorn's prevent-
 // abbreviations dictionary, MINUS this project's sanctioned conventions:
 // `err` (catch binding), `db` (DI injectable), `opts` (options objects),
-// `prev`/`props`/`prop`/`ref`/`refs` (React/TanStack idioms — `prev` covers
-// `setState((prev) => …)`, `setQueryData(key, (prev) => …)`, and TanStack
-// Router `search: (prev) => …` updaters, all of which are pervasive in the
-// dashboard), and the ambiguous/high-false-positive `args`/`params`/`fn`/`env`/
-// `dev`/`prod`/`def`/`rel`. Single letters (`e`/`i`/`j`) are handled by the
-// single-char rule.
+// `dest` (pino's `pino.destination({ dest })` option key — an external API
+// name we don't own; the property-key sweep #322 confirmed it was the only
+// `dest` fire and it can't be renamed), `prev`/`props`/`prop`/`ref`/`refs`
+// (React/TanStack idioms — `prev` covers `setState((prev) => …)`,
+// `setQueryData(key, (prev) => …)`, and TanStack Router `search: (prev) => …`
+// updaters, all of which are pervasive in the dashboard), and the
+// ambiguous/high-false-positive `args`/`params`/`fn`/`env`/`dev`/`prod`/`def`/
+// `rel`. Single letters (`e`/`i`/`j`) are handled by the single-char rule.
 //
 // Allowlist: edit the `not $name <: or { … }` set. Numeric loop counters
 // (i/j/k), `_`, zod's `z`, and React event handler `e` are exempt. `e` is
@@ -53,7 +55,7 @@ or {
     // repo-wide (#364); both are listed so the abbreviation can't regress as a
     // binding/export name. (Property-key forms like `{ idx: … }` are caught by
     // the `JsLiteralMemberName` tiers below — that AST gap is now closed.)
-    $name <: r"^(?:acc|amt|arr|attr|attrs|attType|auth|btn|cb|cc|cfg|cn|cnt|conf|cr|ctx|cur|curr|cx|dest|df|dir|dirs|dist|doc|docs|dst|el|elem|elems|ev|evt|ext|exts|func|hdr|idx|inp|len|lib|mod|msg|num|obj|out|pkg|qs|qty|req|res|ret|retval|sep|sig|src|stdDev|str|tbl|temp|tit|tmp|ts|util|utils|val|vars|ver|win|bx|cmd|dec|dur|hi|lo|mem|prs|wf|sk|er)$",
+    $name <: r"^(?:acc|amt|arr|attr|attrs|attType|auth|btn|cb|cc|cfg|cn|cnt|conf|cr|ctx|cur|curr|cx|df|dir|dirs|dist|doc|docs|dst|el|elem|elems|ev|evt|ext|exts|func|hdr|idx|inp|len|lib|mod|msg|num|obj|out|pkg|qs|qty|req|res|ret|retval|sep|sig|src|stdDev|str|tbl|temp|tit|tmp|ts|util|utils|val|vars|ver|win|bx|cmd|dec|dur|hi|lo|mem|prs|wf|sk|er)$",
     register_diagnostic(span=$name, message="Abbreviated name — use the full word (config, context, request, response, message, callback, index, element, …). See naming-and-style.md.", severity="error")
   },
   // ── Property-key tiers (closes the `{ idx: … }` AST gap noted above) ──
@@ -68,20 +70,25 @@ or {
   // stays review-only — a `scripts/detect-*.ts` scanner is the tool if it ever
   // needs gating.
   //
-  // Severity is `warn`, NOT `error` like the binding-abbreviation tier above:
-  // this landed warn-only with ~81 existing production fires (43 of them `ts`),
-  // matching the `bun-file-facade` warn-only precedent. Promote to `error` once
-  // the keys are swept clean — the same ratchet the binding tier already passed.
-  // The abbreviation alternation below MUST stay in sync with the binding tier's
-  // (GritQL has no shared-constant mechanism; keep both lists identical).
+  // Severity is `error`, matching the binding-abbreviation tier above. This
+  // landed `warn` with ~81 existing production fires (43 of them `ts`) and was
+  // promoted to `error` once the keys were swept clean in #322 — the same
+  // ratchet the binding tier already passed. The two single-char exemptions
+  // beyond the binding tier's (`p`/`a`) are react-markdown `components={{ … }}`
+  // map keys: those keys are HTML element tag names (paragraph/anchor), an
+  // external contract we don't own, and they sit alongside the multi-char
+  // `h1`/`ul`/`li` keys that never tripped the abbreviation tier. They join
+  // `x`/`y` (chart coordinates) as the sanctioned single-char property keys.
+  // The abbreviation alternation below MUST stay in sync with the binding
+  // tier's (GritQL has no shared-constant mechanism; keep both lists identical).
   JsLiteralMemberName() as $key where {
     $key <: r"^[a-z]$",
-    not $key <: r"^(?:i|j|k|_|z|e|x|y)$",
-    register_diagnostic(span=$key, message="Single-character property key — use a descriptive field name (`{ n: … }` → `{ count: … }`). Exempt: x/y coordinates, loop-style i/j/k, _, Zod's z, React event e. See naming-and-style.md.", severity="warn")
+    not $key <: r"^(?:i|j|k|_|z|e|x|y|p|a)$",
+    register_diagnostic(span=$key, message="Single-character property key — use a descriptive field name (`{ n: … }` → `{ count: … }`). Exempt: x/y coordinates, react-markdown p/a element keys, loop-style i/j/k, _, Zod's z, React event e. See naming-and-style.md.", severity="error")
   },
   JsLiteralMemberName() as $key where {
-    $key <: r"^(?:acc|amt|arr|attr|attrs|attType|auth|btn|cb|cc|cfg|cn|cnt|conf|cr|ctx|cur|curr|cx|dest|df|dir|dirs|dist|doc|docs|dst|el|elem|elems|ev|evt|ext|exts|func|hdr|idx|inp|len|lib|mod|msg|num|obj|out|pkg|qs|qty|req|res|ret|retval|sep|sig|src|stdDev|str|tbl|temp|tit|tmp|ts|util|utils|val|vars|ver|win|bx|cmd|dec|dur|hi|lo|mem|prs|wf|sk|er)$",
-    register_diagnostic(span=$key, message="Abbreviated property key — use the full word (`ts` → `timestamp`, `dir` → `directory`, `cmd` → `command`, `cnt` → `count`). Warn-only; clean per-site. See naming-and-style.md.", severity="warn")
+    $key <: r"^(?:acc|amt|arr|attr|attrs|attType|auth|btn|cb|cc|cfg|cn|cnt|conf|cr|ctx|cur|curr|cx|df|dir|dirs|dist|doc|docs|dst|el|elem|elems|ev|evt|ext|exts|func|hdr|idx|inp|len|lib|mod|msg|num|obj|out|pkg|qs|qty|req|res|ret|retval|sep|sig|src|stdDev|str|tbl|temp|tit|tmp|ts|util|utils|val|vars|ver|win|bx|cmd|dec|dur|hi|lo|mem|prs|wf|sk|er)$",
+    register_diagnostic(span=$key, message="Abbreviated property key — use the full word (`ts` → `timestamp`, `dir` → `directory`, `cmd` → `command`, `cnt` → `count`). See naming-and-style.md.", severity="error")
   },
   // Advisory tier — generic names where the surrounding AST gives the agent
   // a better one for free. Surfaces as `info` (does NOT fail CI) and is
