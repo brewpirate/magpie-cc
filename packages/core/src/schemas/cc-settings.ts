@@ -32,7 +32,7 @@ export type ClaudeSettingsMcpServer = z.infer<
 /** One settings-file backup listed by `/api/cc-settings/backups`. */
 export const ClaudeSettingsBackupSchema = z.object({
   filename: z.string(),
-  ts: z.string(),
+  timestamp: z.iso.datetime(),
   size_bytes: z.number(),
 })
 export type ClaudeSettingsBackup = z.infer<typeof ClaudeSettingsBackupSchema>

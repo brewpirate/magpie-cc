@@ -25,7 +25,7 @@ describe("schema init", () => {
     const row = db
       .prepare("SELECT MAX(version) AS version FROM schema_version")
       .get() as { version: number };
-    expect(row.version).toBe(15);
+    expect(row.version).toBe(16);
   });
 
   test("second initSchema call stamps each migration exactly once", () => {
@@ -37,7 +37,7 @@ describe("schema init", () => {
     const row = db
       .prepare("SELECT COUNT(*) AS count FROM schema_version")
       .get() as { count: number };
-    expect(row.count).toBe(15);
+    expect(row.count).toBe(16);
   });
 
   test("migration 005 adds last_event_ts and backfills from ended_at without clobbering", () => {

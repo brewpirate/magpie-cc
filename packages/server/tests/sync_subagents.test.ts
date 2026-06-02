@@ -80,17 +80,17 @@ function createSubagentFile(opts: {
 function insertParentToolUse(opts: {
   parentSessionId: string;
   toolUseId: string;
-  ts: string;
+  timestamp: string;
   toolName?: string;
 }): void {
   db.prepare(`
-    INSERT INTO tool_calls (session_id, tool_use_id, tool_name, ts, duration_ms, error)
+    INSERT INTO tool_calls (session_id, tool_use_id, tool_name, timestamp, duration_ms, error)
     VALUES (?, ?, ?, ?, NULL, NULL)
   `).run(
     opts.parentSessionId,
     opts.toolUseId,
     opts.toolName ?? "Agent",
-    opts.ts,
+    opts.timestamp,
   );
 }
 
@@ -132,7 +132,7 @@ describe("syncSubagents — basics", () => {
     insertParentToolUse({
       parentSessionId: "PARENT-1",
       toolUseId: "toolu_AAA",
-      ts: "2026-01-01T00:00:00.000Z",
+      timestamp: "2026-01-01T00:00:00.000Z",
     });
     createSubagentFile({
       projectDir: "-foo-bar",
@@ -191,8 +191,8 @@ describe("syncSubagents — basics", () => {
 describe("syncSubagents — parallel Task linkage (the review #2 case)", () => {
   test("two parallel subagents claim distinct parent tool_use_ids", async () => {
     // Two Task dispatches at t and t+1ms in the parent
-    insertParentToolUse({ parentSessionId: "P", toolUseId: "toolu_A", ts: "2026-01-01T00:00:00.000Z" });
-    insertParentToolUse({ parentSessionId: "P", toolUseId: "toolu_B", ts: "2026-01-01T00:00:00.001Z" });
+    insertParentToolUse({ parentSessionId: "P", toolUseId: "toolu_A", timestamp: "2026-01-01T00:00:00.000Z" });
+    insertParentToolUse({ parentSessionId: "P", toolUseId: "toolu_B", timestamp: "2026-01-01T00:00:00.001Z" });
 
     // Two subagents starting at t+5ms and t+8ms
     createSubagentFile({
@@ -341,7 +341,7 @@ describe("assignParentToolUseIds — pure function", () => {
       { agent_id: "a1", started_at: "2026-01-01T00:00:00.005Z" },
     ];
     const parentToolUses: ParentToolUse[] = [
-      { tool_use_id: "toolu_X", ts: "2026-01-01T00:00:00.000Z" },
+      { tool_use_id: "toolu_X", timestamp: "2026-01-01T00:00:00.000Z" },
     ];
     expect(assignParentToolUseIds(subagents, parentToolUses)).toEqual([
       { agent_id: "a1", parent_tool_use_id: "toolu_X" },
@@ -354,8 +354,8 @@ describe("assignParentToolUseIds — pure function", () => {
       { agent_id: "a2", started_at: "2026-01-01T00:00:00.008Z" },
     ];
     const parentToolUses: ParentToolUse[] = [
-      { tool_use_id: "toolu_A", ts: "2026-01-01T00:00:00.000Z" },
-      { tool_use_id: "toolu_B", ts: "2026-01-01T00:00:00.001Z" },
+      { tool_use_id: "toolu_A", timestamp: "2026-01-01T00:00:00.000Z" },
+      { tool_use_id: "toolu_B", timestamp: "2026-01-01T00:00:00.001Z" },
     ];
     const result = assignParentToolUseIds(subagents, parentToolUses);
     const links = result.map((assignment) => assignment.parent_tool_use_id);
@@ -377,7 +377,7 @@ describe("assignParentToolUseIds — pure function", () => {
       { agent_id: "a1", started_at: "2026-01-01T00:00:10.000Z" },
     ];
     const parentToolUses: ParentToolUse[] = [
-      { tool_use_id: "toolu_X", ts: "2026-01-01T00:00:00.000Z" },
+      { tool_use_id: "toolu_X", timestamp: "2026-01-01T00:00:00.000Z" },
     ];
     expect(assignParentToolUseIds(subagents, parentToolUses)).toEqual([
       { agent_id: "a1", parent_tool_use_id: null },
@@ -390,7 +390,7 @@ describe("assignParentToolUseIds — pure function", () => {
       { agent_id: "a2", started_at: "2026-01-01T00:00:00.010Z" },
     ];
     const parentToolUses: ParentToolUse[] = [
-      { tool_use_id: "toolu_X", ts: "2026-01-01T00:00:00.000Z" },
+      { tool_use_id: "toolu_X", timestamp: "2026-01-01T00:00:00.000Z" },
     ];
     const result = assignParentToolUseIds(subagents, parentToolUses);
     const bound = result.filter(
@@ -408,9 +408,9 @@ describe("assignParentToolUseIds — pure function", () => {
       { agent_id: "a3", started_at: "2026-01-01T00:00:00.012Z" },
     ];
     const parentToolUses: ParentToolUse[] = [
-      { tool_use_id: "toolu_A", ts: "2026-01-01T00:00:00.000Z" },
-      { tool_use_id: "toolu_B", ts: "2026-01-01T00:00:00.001Z" },
-      { tool_use_id: "toolu_C", ts: "2026-01-01T00:00:00.003Z" },
+      { tool_use_id: "toolu_A", timestamp: "2026-01-01T00:00:00.000Z" },
+      { tool_use_id: "toolu_B", timestamp: "2026-01-01T00:00:00.001Z" },
+      { tool_use_id: "toolu_C", timestamp: "2026-01-01T00:00:00.003Z" },
     ];
     const refSet = new Set(
       assignParentToolUseIds(subagents, parentToolUses).map(
@@ -440,7 +440,7 @@ describe("assignParentToolUseIds — pure function", () => {
   test("subagent with null started_at → null assignment, no crash", () => {
     const result = assignParentToolUseIds(
       [{ agent_id: "a1", started_at: null }],
-      [{ tool_use_id: "toolu_X", ts: "2026-01-01T00:00:00.000Z" }],
+      [{ tool_use_id: "toolu_X", timestamp: "2026-01-01T00:00:00.000Z" }],
     );
     expect(result).toEqual([{ agent_id: "a1", parent_tool_use_id: null }]);
   });

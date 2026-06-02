@@ -27,7 +27,7 @@ export function runRetention(db: SqliteAdapter): {
   const deleteOldToolCalls = defineWrite({
     db,
     params: z.object({ days: z.number().int() }),
-    sql: "DELETE FROM tool_calls WHERE ts < datetime('now', '-' || $days || ' days')",
+    sql: "DELETE FROM tool_calls WHERE timestamp < datetime('now', '-' || $days || ' days')",
   })
   const probeLastChanges = defineQuery({
     db,

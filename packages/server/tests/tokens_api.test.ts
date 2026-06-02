@@ -263,7 +263,7 @@ describe("tokens API — /summary", () => {
       peak_burn_rate: {
         tok_per_min: number;
         window_minutes: number;
-        ts: string;
+        timestamp: string;
       } | null;
     };
     const total = 100 + 200 + 5000 + 50;

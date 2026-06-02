@@ -58,12 +58,12 @@ describe("tool_calls pairing", () => {
   test("tool_calls table accepts upsert with OR REPLACE", () => {
     execWrite(db, () => {
       db.prepare(`
-        INSERT OR REPLACE INTO tool_calls (session_id,tool_use_id,tool_name,ts,duration_ms,error)
+        INSERT OR REPLACE INTO tool_calls (session_id,tool_use_id,tool_name,timestamp,duration_ms,error)
         VALUES ('s1','tu1','Read','2024-01-01T00:00:00Z',500,null)
       `).run();
       // Re-insert same tool_use_id — should not throw
       db.prepare(`
-        INSERT OR REPLACE INTO tool_calls (session_id,tool_use_id,tool_name,ts,duration_ms,error)
+        INSERT OR REPLACE INTO tool_calls (session_id,tool_use_id,tool_name,timestamp,duration_ms,error)
         VALUES ('s1','tu1','Read','2024-01-01T00:00:00Z',600,null)
       `).run();
     });
@@ -109,7 +109,7 @@ interface TestAccum {
   resumeCount: number;
   compactCount: number;
   clearCount: number;
-  toolUseMap: Map<string, { name: string; ts: string }>;
+  toolUseMap: Map<string, { name: string; timestamp: string }>;
   tokensByDay: Map<string, { input: number; output: number; cacheRead: number; cacheCreate: number }>;
 }
 

@@ -613,7 +613,7 @@ export function loadUsageHistory(opts: {
       // session window % which we read out as a column.
     }
     return {
-      ts: row.captured_at,
+      timestamp: row.captured_at,
       session_used_pct: row.session_used_pct,
       weekly,
     }

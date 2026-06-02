@@ -16,7 +16,7 @@ import { createFindTaskStatus } from '../lib/queries/tasks'
 const ToolTimelineRowSchema = z.object({
   tool_use_id: z.string().nullable(),
   tool_name: z.string().nullable(),
-  ts: z.string().nullable(),
+  timestamp: z.iso.datetime().nullable(),
   duration_ms: z.number().nullable(),
   error: z.string().nullable(),
 })
@@ -256,7 +256,7 @@ export function tasksRouter(
     db,
     params: z.object({ session_id: z.string() }),
     result: ToolTimelineRowSchema,
-    sql: 'SELECT tool_use_id, tool_name, ts, duration_ms, error FROM tool_calls WHERE session_id = $session_id ORDER BY ts DESC LIMIT 50',
+    sql: 'SELECT tool_use_id, tool_name, timestamp, duration_ms, error FROM tool_calls WHERE session_id = $session_id ORDER BY timestamp DESC LIMIT 50',
   })
 
   const findTaskById = defineQuery({

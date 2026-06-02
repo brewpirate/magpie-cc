@@ -729,8 +729,8 @@ export function sessionsRouter(
     db,
     params: z.object({ session_id: z.string() }),
     result: ToolCallSchema,
-    sql: `SELECT tool_use_id, tool_name, ts, duration_ms, error
-          FROM tool_calls WHERE session_id = $session_id ORDER BY ts ASC`,
+    sql: `SELECT tool_use_id, tool_name, timestamp, duration_ms, error
+          FROM tool_calls WHERE session_id = $session_id ORDER BY timestamp ASC`,
   })
 
   // Point-check that a `sessions.session_id` row exists. Used by the
@@ -1329,7 +1329,7 @@ export function sessionsRouter(
       }[] = []
 
       for (const toolCall of tools) {
-        const tsMs = Date.parse(toolCall.ts)
+        const tsMs = Date.parse(toolCall.timestamp)
         if (!Number.isFinite(tsMs)) {
           continue
         }

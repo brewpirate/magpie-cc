@@ -132,7 +132,7 @@ const UpsertToolCallParamsSchema = z.object({
   session_id: z.string(),
   tool_use_id: z.string(),
   tool_name: z.string(),
-  ts: z.string(),
+  timestamp: z.iso.datetime(),
   duration_ms: z.number().nullable(),
   error: z.string().nullable(),
 })
@@ -449,8 +449,8 @@ function buildSyncSessionsQueries(db: SqliteAdapter): SyncSessionsQueries {
       params: UpsertToolCallParamsSchema,
       result: EmptyResultSchema,
       sql: `INSERT OR REPLACE INTO tool_calls
-              (session_id, tool_use_id, tool_name, ts, duration_ms, error)
-            VALUES ($session_id, $tool_use_id, $tool_name, $ts, $duration_ms, $error)`,
+              (session_id, tool_use_id, tool_name, timestamp, duration_ms, error)
+            VALUES ($session_id, $tool_use_id, $tool_name, $timestamp, $duration_ms, $error)`,
     }),
     upsertJsonlOffset: defineQuery({
       db,
@@ -523,7 +523,7 @@ export type SyncResult = z.infer<typeof SyncResultSchema>
  */
 interface ToolUseStash {
   name: string
-  ts: string
+  timestamp: string
 }
 
 /**
@@ -536,7 +536,7 @@ interface ToolCallRecord {
   sessionId: string
   toolUseId: string
   toolName: string
-  ts: string
+  timestamp: string
   durationMs: number | null
   error: string | null
 }
@@ -795,8 +795,7 @@ export function accumulateLines(
           if (block.type === 'tool_use') {
             const id = block.id as string
             const name = block.name as string
-            if (id && name)
-              accumulator.toolUseMap.set(id, { name, ts: timestamp })
+            if (id && name) accumulator.toolUseMap.set(id, { name, timestamp })
           }
         }
       }
@@ -817,7 +816,7 @@ export function accumulateLines(
             if (!toolUseId) continue
             const stash = accumulator.toolUseMap.get(toolUseId)
             if (stash) {
-              const startTs = new Date(stash.ts).getTime()
+              const startTs = new Date(stash.timestamp).getTime()
               const endTs = new Date(timestamp).getTime()
               let durationMs: number | null = endTs - startTs
               if (durationMs < 0 || durationMs > TEN_MINUTES_MS)
@@ -832,7 +831,7 @@ export function accumulateLines(
                 sessionId,
                 toolUseId,
                 toolName: stash.name,
-                ts: stash.ts,
+                timestamp: stash.timestamp,
                 durationMs,
                 error: errorContent,
               })
@@ -1472,7 +1471,7 @@ export function syncSessions(db: SqliteAdapter, _once = false): SyncResult {
               session_id: tc.sessionId,
               tool_use_id: tc.toolUseId,
               tool_name: tc.toolName,
-              ts: tc.ts,
+              timestamp: tc.timestamp,
               duration_ms: tc.durationMs,
               error: tc.error,
             })

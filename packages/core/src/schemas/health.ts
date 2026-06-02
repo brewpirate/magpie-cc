@@ -1,9 +1,9 @@
 import { z } from 'zod'
 
-/** Liveness probe response from `/api/health` — `ts` is the server's ISO clock. */
+/** Liveness probe response from `/api/health` — `timestamp` is the server's ISO clock. */
 export const HealthResponseSchema = z.object({
   ok: z.boolean(),
-  ts: z.string(),
+  timestamp: z.iso.datetime(),
 })
 export type HealthResponse = z.infer<typeof HealthResponseSchema>
 
