@@ -82,7 +82,7 @@ function CleanRunBody({
     <Link
       to="/sessions/$id"
       params={{ id: session.session_id }}
-      className="group block transition-colors"
+      className="group flex h-full flex-col justify-center transition-colors"
     >
       <div className="font-semibold text-3xl text-foreground tabular-nums group-hover:text-primary">
         {fmtTokens(session.effective_tokens)}
