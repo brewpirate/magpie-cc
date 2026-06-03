@@ -444,7 +444,7 @@ export {
 // Utils
 export { nextFireAt, parseCron } from './utils/cron'
 export { errorMessage } from './utils/errors'
-export { nowIso } from './utils/time'
+export { localDayString, nowIso } from './utils/time'
 export { randomUUIDv7 } from './utils/uuid'
 
 // Filesystem facade — server-only. Import via the sub-path:

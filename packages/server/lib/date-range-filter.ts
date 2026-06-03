@@ -345,25 +345,6 @@ export function parseRange(raw: unknown): Range {
 }
 
 /**
- * Format a Date as `YYYY-MM-DD` (ISO 8601 day) in the server's local
- * timezone. Mirrors SQLite's `DATE(col, 'localtime')` output so JS-side
- * cutoffs compare correctly against `DATE(col, 'localtime')` filter
- * clauses without timezone drift.
- *
- * Manual construction rather than `toLocaleDateString('en-CA')` — the
- * locale trick produces the same output but couples the format to ICU
- * locale data. A future change to `en-US` would silently return
- * `1/15/2024` instead of `2024-01-15`, breaking lexicographic SQL
- * comparisons without any obvious symptom.
- */
-export function localDayString(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-/**
  * Options for {@link buildOlderThanFilter}. `column` is the SQL column to
  * compare (literal-trusted); `olderThanDays` is the retention horizon
  * (rows whose local-calendar day is before today − (N − 1) days are
