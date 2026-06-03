@@ -8,6 +8,7 @@ import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useProductivity } from '@/hooks/useQueries'
+import { densifyDailySeries, RANGE_DAYS } from '@/lib/daily-series'
 import type {
   ProductivityDailyRow,
   ProductivityResponse,
@@ -72,18 +73,6 @@ const METRIC_ORDER: MetricKey[] = [
 ]
 
 /**
- * Span in days of each preset window; each metric densifies its
- * sparkline to this many points so the line always fills the selected
- * window even when the server returns sparse days.
- */
-const RANGE_DAYS: Record<Range, number> = {
-  today: 1,
-  '24h': 1,
-  '7d': 7,
-  '30d': 30,
-}
-
-/**
  * Abbreviates large counts to a `k` suffix so headline metric values
  * stay compact in the card; smaller values keep full thousands
  * separators.
@@ -94,22 +83,12 @@ function formatNumber(value: number): string {
 }
 
 /**
- * Formats a date as a local-time `YYYY-MM-DD` key so the densified
- * series aligns with the server's day buckets without UTC offset
- * drift from `toISOString`.
- */
-function isoDay(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-/**
  * Builds a continuous per-day series for one metric, filling days
  * with no data as zero so each sparkline spans the full selected
  * range and trends stay comparable across metrics rather than
- * collapsing on sparse days.
+ * collapsing on sparse days. The zero-fill calendar walk lives in
+ * {@link densifyDailySeries}; this builds the metric-filtered
+ * `date → total` map it walks.
  */
 function densifySeries(
   rows: ProductivityDailyRow[],
@@ -121,15 +100,7 @@ function densifySeries(
     if (dailyRow.metric_name === metric)
       valueByDate.set(dailyRow.date, dailyRow.total)
   }
-  const series: Array<{ date: string; value: number }> = []
-  const now = new Date()
-  for (let dayOffset = days - 1; dayOffset >= 0; dayOffset--) {
-    const date = new Date(now)
-    date.setDate(now.getDate() - dayOffset)
-    const key = isoDay(date)
-    series.push({ date: key, value: valueByDate.get(key) ?? 0 })
-  }
-  return series
+  return densifyDailySeries(valueByDate, days)
 }
 
 /**

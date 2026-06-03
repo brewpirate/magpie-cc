@@ -20,3 +20,26 @@
 export function nowIso(): string {
   return new Date().toISOString()
 }
+
+/**
+ * Format a Date as `YYYY-MM-DD` (ISO 8601 day) in the host's local timezone.
+ * Mirrors SQLite's `DATE(col, 'localtime')` output so JS-side day cutoffs and
+ * day-bucket keys compare correctly against `DATE(col, 'localtime')` clauses
+ * without timezone drift.
+ *
+ * Manual construction rather than `toLocaleDateString('en-CA')` — the locale
+ * trick produces the same output but couples the format to ICU locale data. A
+ * future change to `en-US` would silently return `1/15/2024` instead of
+ * `2024-01-15`, breaking lexicographic comparisons without any obvious symptom.
+ *
+ * Lives in `@magpie/core` because both the server (retention/day cutoffs in
+ * `date-range-filter.ts`) and the dashboard (sparkline day buckets in
+ * `daily-series.ts`) need the exact same local-day key — it is a cross-boundary
+ * utility, so it is defined once here rather than re-implemented per package.
+ */
+export function localDayString(date: Date): string {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}

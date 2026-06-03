@@ -9,6 +9,7 @@ import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useEditDecisions, useEditMisses } from '@/hooks/useQueries'
+import { densifyDailySeries, RANGE_DAYS } from '@/lib/daily-series'
 import type {
   EditDecisionsByToolRow,
   EditDecisionsResponse,
@@ -21,35 +22,12 @@ import { acceptRateTone, errorRateTone } from '@/lib/tone'
 type Range = StandardRange
 
 /**
- * Span in days of each preset window; the card densifies its
- * sparkline to this many points so the line always fills the
- * selected window even when the server returns sparse buckets.
- */
-const RANGE_DAYS: Record<Range, number> = {
-  today: 1,
-  '24h': 1,
-  '7d': 7,
-  '30d': 30,
-}
-
-/**
- * Builds the day-bucket key used to align this card's densified
- * series with the server's buckets; done in local time on purpose so
- * a late-evening session lands on the right calendar day rather than
- * slipping a day via UTC.
- */
-function isoDay(date: Date): string {
-  const year = date.getFullYear()
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
-
-/**
  * Fills the daily edit-volume series with zero-valued points for any
  * day the server returned no row, so the sparkline shows a continuous
  * range-length baseline instead of collapsing gaps and distorting the
- * trend.
+ * trend. The zero-fill calendar walk lives in
+ * {@link densifyDailySeries}; this builds the misses-specific
+ * `date → total_edits` map it walks.
  */
 function densifyMissesSeries(
   daily: EditMissesResponse['daily'],
@@ -57,15 +35,7 @@ function densifyMissesSeries(
 ): Array<{ date: string; value: number }> {
   const byDate = new Map<string, number>()
   for (const dailyRow of daily) byDate.set(dailyRow.date, dailyRow.total_edits)
-  const series: Array<{ date: string; value: number }> = []
-  const now = new Date()
-  for (let dayOffset = days - 1; dayOffset >= 0; dayOffset--) {
-    const date = new Date(now)
-    date.setDate(now.getDate() - dayOffset)
-    const key = isoDay(date)
-    series.push({ date: key, value: byDate.get(key) ?? 0 })
-  }
-  return series
+  return densifyDailySeries(byDate, days)
 }
 
 /**
