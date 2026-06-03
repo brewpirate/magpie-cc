@@ -20,11 +20,9 @@
  *   1 — duplication found
  */
 
-import { Glob } from 'bun'
+import { scanPackageSourceLines } from './lib/package-source-scan'
 
 const THRESHOLD = 3
-const TARGET_DIR = 'packages'
-const FILE_GLOB = `${TARGET_DIR}/**/*.{ts,tsx}`
 
 /**
  * Repo-specific repeated patterns worth extracting (or already extracted but
@@ -77,39 +75,22 @@ async function scanPattern(
   const matches: Match[] = []
   const files = new Set<string>()
 
-  const glob = new Glob(FILE_GLOB)
-  for await (const filePath of glob.scan('.')) {
-    if (
-      filePath.includes('node_modules') ||
-      filePath.includes('.test.') ||
-      // Per-package scripts/ dirs are tooling — different env-var conventions
-      // (e.g. CC_DIR / DB_PATH vs runtime's CC_CLAUDE_PROJECTS / CC_DB_PATH).
-      // Excluded from duplication scans; they're already exempted from
-      // noConsole / noProcessEnv via biome.json overrides for the same reason.
-      filePath.includes('/scripts/') ||
-      // Generated files (e.g. TanStack Router's routeTree.gen.ts) are
-      // rewritten by tooling on every build; flagging duplication in them
-      // is noise — the next generation overwrites the fix.
-      filePath.endsWith('.gen.ts') ||
-      filePath.endsWith('.gen.tsx')
-    )
-      continue
-
-    const content = await Bun.file(filePath).text()
-    const lines = content.split('\n')
-
-    for (let index = 0; index < lines.length; index++) {
-      if (regex.test(lines[index])) {
-        matches.push({
-          file: filePath,
-          line: index + 1,
-          text: lines[index].trim(),
-        })
-        files.add(filePath)
-      }
-      regex.lastIndex = 0
+  // The file walk and skip filter live in the shared helper (see
+  // package-source-scan.ts); this scanner supplies only the per-line check:
+  // test the one compiled pattern against each line. The regex carries the
+  // `g` flag, so `lastIndex` must be reset after every `.test()` or the next
+  // call would resume mid-string and miss leading matches.
+  await scanPackageSourceLines((sourceLine) => {
+    if (regex.test(sourceLine.text)) {
+      matches.push({
+        file: sourceLine.filePath,
+        line: sourceLine.lineNumber,
+        text: sourceLine.text.trim(),
+      })
+      files.add(sourceLine.filePath)
     }
-  }
+    regex.lastIndex = 0
+  })
 
   return { label: displayLabel, matches, fileCount: files.size }
 }
