@@ -13,11 +13,11 @@
  */
 
 import type { Database } from 'bun:sqlite'
+import { randomUUID } from 'node:crypto'
 import { statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { execWrite } from 'zqlite'
 import { syncSessions } from '../lib/sync_sessions'
-import { randomUUID } from 'crypto'
 
 
 // The default model id used in synthetic assistant JSONL events across the
@@ -277,8 +277,11 @@ export function sessionStartHookLine(opts: {
  * @param opts.jsonlPath - The on-disk JSONL file; `statSync` reads its size and
  *   mtime so the offset row lands at EOF.
  * @param opts.extraColumns - Optional extra `sessions` columns to set on the
- *   seeded row, keyed by column name. String values are bound as text, numbers
- *   as integers.
+ *   seeded row, keyed by column name. The keys are interpolated directly into
+ *   the INSERT's column list (SQLite cannot parameterise identifiers), so they
+ *   MUST be trusted, hardcoded column-name literals — never user-supplied
+ *   input. All current callers pass string literals. Values, by contrast, are
+ *   bound as parameters: strings as text, numbers as integers.
  */
 export function seedStaleSyncedSession(opts: {
   db: Database
@@ -292,6 +295,9 @@ export function seedStaleSyncedSession(opts: {
   // Build the column + placeholder lists from the fixed base plus any extra
   // columns the test asked for, so the INSERT stays a single parameterised
   // statement regardless of which divergent columns this scenario needs.
+  // Note: only the column NAMES are interpolated (SQLite can't parameterise
+  // identifiers) — these come from trusted hardcoded literals in the callers,
+  // never user input; the column VALUES are always bound as `?` parameters.
   const extraColumnNames = Object.keys(extraColumns)
   const extraColumnList = extraColumnNames.map((columnName) => `, ${columnName}`).join('')
   const extraPlaceholders = extraColumnNames.map(() => ', ?').join('')
