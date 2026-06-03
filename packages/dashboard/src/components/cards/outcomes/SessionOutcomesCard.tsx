@@ -1,12 +1,14 @@
 import type React from 'react'
-import { OutcomesBarChart } from '@/components/charts/OutcomesBarChart'
+import {
+  OutcomeChartTooltip,
+  OutcomesBarChart,
+} from '@/components/charts/OutcomesBarChart'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { usePageContext } from '@/components/pages/PageContext'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useSessionOutcomes } from '@/hooks/useQueries'
@@ -34,59 +36,6 @@ const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
   truncated: 'Truncated',
   rate_limited: 'Rate limited',
   errored: 'Errored',
-}
-
-/** Hover card for a bar in the session-outcomes chart: lists each outcome's session count for that day plus the running total, so an operator can read how a day's runs split between clean and failed outcomes. */
-function ChartTooltipContent({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean
-  payload?: Array<{ name?: string; value?: number; dataKey?: string }>
-  label?: string
-}): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const total = payload.reduce(
-    (sum, payloadEntry) => sum + (payloadEntry.value ?? 0),
-    0,
-  )
-  return (
-    <ChartTooltip>
-      <p className="mb-1 font-mono text-muted-foreground text-xs">{label}</p>
-      <div className="space-y-0.5">
-        {payload
-          .filter((payloadEntry) => (payloadEntry.value ?? 0) > 0)
-          .map((payloadEntry) => (
-            <div
-              key={payloadEntry.dataKey ?? payloadEntry.name}
-              className="flex items-center gap-2 font-mono"
-            >
-              <span
-                className="size-1.5 rounded-sm"
-                style={{
-                  background:
-                    OUTCOME_LEGEND_COLORS[payloadEntry.dataKey ?? ''] ??
-                    'var(--muted-foreground)',
-                }}
-              />
-              <span className="text-muted-foreground">
-                {payloadEntry.dataKey}
-              </span>
-              <span className="ml-auto text-foreground">
-                {payloadEntry.value}
-              </span>
-            </div>
-          ))}
-        {total > 0 && (
-          <div className="mt-1 flex border-border border-t pt-1 font-mono text-muted-foreground">
-            <span>total</span>
-            <span className="ml-auto text-foreground">{total}</span>
-          </div>
-        )}
-      </div>
-    </ChartTooltip>
-  )
 }
 
 /**
@@ -156,7 +105,10 @@ function SessionOutcomesBody({
 
   return (
     <>
-      <OutcomesBarChart daily={daily} tooltip={<ChartTooltipContent />} />
+      <OutcomesBarChart
+        daily={daily}
+        tooltip={<OutcomeChartTooltip formatValue={(value: number) => value} />}
+      />
       <div className="mt-3 grid @2xl/card:grid-cols-3 @sm/card:grid-cols-2 grid-cols-1 gap-x-3 gap-y-1">
         {OUTCOME_ORDER.filter((key) => totals[key] > 0).map((key) => {
           const value = totals[key]
