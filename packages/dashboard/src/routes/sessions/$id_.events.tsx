@@ -1,4 +1,3 @@
-import { errorMessage } from '@magpie/core'
 import { useQueryClient } from '@tanstack/react-query'
 import {
   SESSION_CONVERSATION_LIMIT,
@@ -9,6 +8,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { ArrowLeft } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useMemo, useState } from 'react'
+import { ConversationLoadStates } from '@/components/panels/sessions/ConversationLoadStates'
 import { ConversationPane } from '@/components/panels/sessions/ConversationPane'
 import {
   Timeline,
@@ -125,21 +125,12 @@ function SessionEventsPage(): React.ReactElement {
           </div>
         </div>
 
-        {isLoading && (
-          <div className="font-mono text-muted-foreground text-sm">
-            Loading conversation…
-          </div>
-        )}
-        {error && (
-          <div className="font-mono text-sm text-status-red">
-            Failed to load: {errorMessage(error)}
-          </div>
-        )}
-        {data && data.events.length === 0 && (
-          <div className="font-mono text-muted-foreground text-sm">
-            No events in this session.
-          </div>
-        )}
+        <ConversationLoadStates
+          isLoading={isLoading}
+          error={error}
+          isEmpty={data !== undefined && data.events.length === 0}
+          emptyMessage="No events in this session."
+        />
         {data && data.events.length > 0 && (
           <EventsBody
             sessionId={id}

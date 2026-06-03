@@ -14,34 +14,7 @@ import type {
   TokensQuery,
 } from '@/lib/api'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
-
-/** Maps a model-name pattern to a fixed brand color. */
-const MODEL_COLOR_HINT: Array<{ match: RegExp; color: string }> = [
-  { match: /opus/i, color: 'var(--primary)' },
-  { match: /sonnet/i, color: 'var(--color-status-green)' },
-  { match: /haiku/i, color: 'var(--color-status-amber)' },
-  { match: /unknown|null/i, color: 'var(--muted-foreground)' },
-]
-
-/** Colors handed out round-robin to models that don't match a known family. */
-const FALLBACK_PALETTE = [
-  'var(--accent)',
-  'var(--color-status-cyan)',
-  'var(--color-status-orange)',
-  'var(--secondary)',
-]
-
-/**
- * Picks the pie-slice color for a model: a family hint if the name
- * matches one of {@link MODEL_COLOR_HINT}, otherwise a palette entry
- * chosen round-robin by index so unknown models stay visually
- * distinct from their neighbours.
- */
-function modelColor(name: string, fallbackIndex: number): string {
-  const hint = MODEL_COLOR_HINT.find((candidate) => candidate.match.test(name))
-  if (hint) return hint.color
-  return FALLBACK_PALETTE[fallbackIndex % FALLBACK_PALETTE.length]
-}
+import { modelColor } from '@/lib/model-colors'
 
 /**
  * Dollars per million effective tokens — the unit that lets you

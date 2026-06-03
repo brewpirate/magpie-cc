@@ -9,6 +9,7 @@ import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useProjectModels } from '@/hooks/useQueries'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
+import { modelColor } from '@/lib/model-colors'
 import type { ProjectModelsResponse } from '@/lib/schemas'
 
 /** One slice of the model-usage pie: a model name with its session count, effective token total, and cost for the selected range. */
@@ -23,38 +24,6 @@ interface ModelRow {
 interface VisibleModelRow extends ModelRow {
   color: string
   share: number
-}
-
-/**
- * Maps model-family name patterns to stable brand colors so Opus/Sonnet/
- * Haiku keep the same hue across every chart, rather than getting an
- * arbitrary palette slot. First matching pattern wins.
- */
-const MODEL_COLOR_HINT: Array<{ match: RegExp; color: string }> = [
-  { match: /opus/i, color: 'var(--primary)' },
-  { match: /sonnet/i, color: 'var(--color-status-green)' },
-  { match: /haiku/i, color: 'var(--color-status-amber)' },
-  { match: /unknown|null/i, color: 'var(--muted-foreground)' },
-]
-
-/** Palette cycled through for models that don't match any {@link MODEL_COLOR_HINT} family, so unknown models still get distinct, stable colors. */
-const FALLBACK_PALETTE = [
-  'var(--accent)',
-  'var(--color-status-cyan)',
-  'var(--color-status-orange)',
-  'var(--secondary)',
-]
-
-/**
- * Resolves the chart color for a model: a family hint if the name matches
- * one, otherwise a palette entry chosen by index so adjacent slices stay
- * visually distinct.
- */
-function modelColor(name: string, fallbackIndex: number): string {
-  const hint = MODEL_COLOR_HINT.find((candidate) => candidate.match.test(name))
-  return hint
-    ? hint.color
-    : FALLBACK_PALETTE[fallbackIndex % FALLBACK_PALETTE.length]
 }
 
 /**
