@@ -1,19 +1,15 @@
 import type React from 'react'
-import {
-  Area,
-  AreaChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-} from 'recharts'
 import { CacheBestWorstRows } from '@/components/cards/CacheBestWorstRows'
+import {
+  CacheSparkline,
+  CacheSparkTooltip,
+} from '@/components/charts/CacheSparkline'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { usePageContext } from '@/components/pages/PageContext'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useCacheEfficiency, useCacheRegression } from '@/hooks/useQueries'
@@ -27,42 +23,11 @@ import { ratioTone } from '@/lib/tone'
  */
 type CacheDailyRow = CacheResponse['daily'][number]
 
-/** The cache hit-rate (0–1) we aim for; drawn as a reference line on the sparkline so days falling below it stand out. */
-const TARGET_HIT_RATE = 0.7
-
 /** Text-color token per regression severity, so a detected drop in cache efficiency renders in a color matching how alarming it is (green/amber/red). */
 const REGRESSION_TONE: Record<CacheRegressionResponse['severity'], string> = {
   ok: 'text-status-green',
   warn: 'text-status-amber',
   alert: 'text-status-red',
-}
-
-/** Hover card for a point on the cache-efficiency sparkline: surfaces that day's cache hit rate and token figures so an operator can read the day behind a dip in the trend line. */
-function SparkTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean
-  payload?: Array<{ payload?: CacheDailyRow }>
-}): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const row = payload[0]?.payload
-  if (!row) return null
-  return (
-    <ChartTooltip>
-      <p className="font-mono text-muted-foreground text-xs">
-        {formatShortDate(row.date)}
-      </p>
-      <div className="mt-1 flex items-baseline gap-2 font-mono">
-        <span className={ratioTone(row.hit_rate)}>
-          {(row.hit_rate * 100).toFixed(1)}%
-        </span>
-        <span className="text-muted-foreground text-xs">
-          {fmtBigInt(row.billable_tokens)} tokens
-        </span>
-      </div>
-    </ChartTooltip>
-  )
 }
 
 /**
@@ -126,47 +91,17 @@ function CacheEfficiencyBody({
   const deltaSign = deltaPp >= 0 ? '+' : ''
   return (
     <>
-      <div className="min-h-20 flex-1">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart
-            data={data.daily}
-            margin={{ top: 4, right: 4, bottom: 0, left: 0 }}
-          >
-            <defs>
-              <linearGradient id="cache-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop
-                  offset="0%"
-                  stopColor="var(--color-status-green)"
-                  stopOpacity={0.4}
-                />
-                <stop
-                  offset="100%"
-                  stopColor="var(--color-status-green)"
-                  stopOpacity={0}
-                />
-              </linearGradient>
-            </defs>
-            <ReferenceLine
-              y={TARGET_HIT_RATE}
-              stroke="var(--muted-foreground)"
-              strokeDasharray="2 3"
-              strokeOpacity={0.6}
-            />
-            <Tooltip
-              cursor={{ stroke: 'var(--muted-foreground)', strokeOpacity: 0.3 }}
-              content={<SparkTooltip />}
-            />
-            <Area
-              type="monotone"
-              dataKey="hit_rate"
-              stroke="var(--color-status-green)"
-              strokeWidth={1.75}
-              fill="url(#cache-fill)"
-              isAnimationActive={false}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
+      <CacheSparkline
+        data={data.daily}
+        tooltip={
+          <CacheSparkTooltip
+            secondary={(row: CacheDailyRow) => ({
+              value: row.billable_tokens,
+              label: 'tokens',
+            })}
+          />
+        }
+      />
 
       <div className="mt-3 grid @sm/card:grid-cols-2 grid-cols-1 gap-x-3 gap-y-1 font-mono text-xs">
         <CacheBestWorstRows best={best} worst={worst} />

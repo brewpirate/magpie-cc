@@ -1,22 +1,18 @@
 import type React from 'react'
-import {
-  Area,
-  AreaChart,
-  ReferenceLine,
-  ResponsiveContainer,
-  Tooltip,
-} from 'recharts'
 import { CacheBestWorstRows } from '@/components/cards/CacheBestWorstRows'
+import {
+  CacheSparkline,
+  CacheSparkTooltip,
+} from '@/components/charts/CacheSparkline'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useProjectCache } from '@/hooks/useQueries'
-import { fmtBigInt, formatShortDate } from '@/lib/format'
+import { fmtBigInt } from '@/lib/format'
 import type { ProjectCacheResponse } from '@/lib/schemas'
 import { ratioTone } from '@/lib/tone'
 
@@ -26,41 +22,6 @@ interface CacheDailyRow {
   hit_rate: number
   cache_read: number
   total_input: number
-}
-
-/** The cache hit-rate we consider healthy; drawn as a reference line so a reader can see at a glance whether the project is above or below target. */
-const TARGET_HIT_RATE = 0.7
-
-/**
- * Custom Recharts hover tooltip for the cache sparkline: shows the
- * hovered day's date and hit-rate (toned by {@link ratioTone}) plus the
- * raw read/input counts. Returns null when Recharts has no active point.
- */
-function SparkTooltip({
-  active,
-  payload,
-}: {
-  active?: boolean
-  payload?: Array<{ payload?: CacheDailyRow }>
-}): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const row = payload[0]?.payload
-  if (!row) return null
-  return (
-    <ChartTooltip>
-      <p className="font-mono text-[10px] text-muted-foreground">
-        {formatShortDate(row.date)}
-      </p>
-      <div className="mt-1 flex items-baseline gap-2 font-mono">
-        <span className={ratioTone(row.hit_rate)}>
-          {(row.hit_rate * 100).toFixed(1)}%
-        </span>
-        <span className="text-[10px] text-muted-foreground">
-          {fmtBigInt(row.cache_read)} cached
-        </span>
-      </div>
-    </ChartTooltip>
-  )
 }
 
 /**
@@ -105,56 +66,18 @@ function ProjectCacheBody({
   )
   return (
     <>
-      <div className="min-h-[100px] flex-1">
-        <ResponsiveContainer width="100%" height="100%">
-          <AreaChart
-            data={daily}
-            margin={{ top: 4, right: 4, bottom: 0, left: 0 }}
-          >
-            <defs>
-              <linearGradient
-                id="project-cache-fill"
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="1"
-              >
-                <stop
-                  offset="0%"
-                  stopColor="var(--color-status-green)"
-                  stopOpacity={0.4}
-                />
-                <stop
-                  offset="100%"
-                  stopColor="var(--color-status-green)"
-                  stopOpacity={0}
-                />
-              </linearGradient>
-            </defs>
-            <ReferenceLine
-              y={TARGET_HIT_RATE}
-              stroke="var(--muted-foreground)"
-              strokeDasharray="2 3"
-              strokeOpacity={0.6}
-            />
-            <Tooltip
-              cursor={{
-                stroke: 'var(--muted-foreground)',
-                strokeOpacity: 0.3,
-              }}
-              content={<SparkTooltip />}
-            />
-            <Area
-              type="monotone"
-              dataKey="hit_rate"
-              stroke="var(--color-status-green)"
-              strokeWidth={1.75}
-              fill="url(#project-cache-fill)"
-              isAnimationActive={false}
-            />
-          </AreaChart>
-        </ResponsiveContainer>
-      </div>
+      <CacheSparkline
+        data={daily}
+        className="min-h-[100px]"
+        tooltip={
+          <CacheSparkTooltip
+            secondary={(row: CacheDailyRow) => ({
+              value: row.cache_read,
+              label: 'cached',
+            })}
+          />
+        }
+      />
       <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px]">
         <CacheBestWorstRows best={best} worst={worst} />
       </div>
