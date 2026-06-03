@@ -1,11 +1,13 @@
 import type React from 'react'
-import { OutcomesBarChart } from '@/components/charts/OutcomesBarChart'
+import {
+  OutcomeChartTooltip,
+  OutcomesBarChart,
+} from '@/components/charts/OutcomesBarChart'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useProjectTimeline } from '@/hooks/useQueries'
@@ -77,65 +79,6 @@ function foldTimeline(data: ProjectTimelineResponse): TimelineTotals {
 }
 
 /**
- * Custom Recharts hover tooltip for the outcome timeline: shows the
- * hovered day's date and the count for each outcome category that has a
- * value. Returns null when Recharts has no active bar.
- */
-function ChartTooltipContent({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean
-  payload?: Array<{ value?: number; dataKey?: string }>
-  label?: string
-}): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const total = payload.reduce(
-    (sum, payloadEntry) => sum + (payloadEntry.value ?? 0),
-    0,
-  )
-  return (
-    <ChartTooltip>
-      <p className="mb-1 font-mono text-[10px] text-muted-foreground">
-        {label ? formatShortDate(label) : ''}
-      </p>
-      <div className="space-y-0.5">
-        {payload
-          .filter((payloadEntry) => (payloadEntry.value ?? 0) > 0)
-          .map((payloadEntry) => (
-            <div
-              key={payloadEntry.dataKey}
-              className="flex items-center gap-2 font-mono text-[10px]"
-            >
-              <span
-                className="size-1.5 rounded-sm"
-                style={{
-                  background:
-                    OUTCOME_LEGEND_COLORS[payloadEntry.dataKey ?? ''] ??
-                    'var(--muted-foreground)',
-                }}
-              />
-              <span className="text-muted-foreground">
-                {payloadEntry.dataKey}
-              </span>
-              <span className="ml-auto text-foreground">
-                {payloadEntry.value}
-              </span>
-            </div>
-          ))}
-        {total > 0 && (
-          <div className="mt-1 flex border-border border-t pt-1 font-mono text-[10px] text-muted-foreground">
-            <span>total</span>
-            <span className="ml-auto text-foreground">{total}</span>
-          </div>
-        )}
-      </div>
-    </ChartTooltip>
-  )
-}
-
-/**
  * Headline success-rate block rendered in MagpieCard's actions slot,
  * tone-coded by {@link ratioTone} so the chrome carries the health
  * signal even before the stacked bars below render.
@@ -187,7 +130,12 @@ function ProjectTimelineBody({
     <>
       <OutcomesBarChart
         daily={daily}
-        tooltip={<ChartTooltipContent />}
+        tooltip={
+          <OutcomeChartTooltip
+            formatValue={(value: number) => value}
+            formatLabel={formatShortDate}
+          />
+        }
         className="min-h-35"
       />
       <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">

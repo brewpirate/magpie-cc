@@ -1,13 +1,15 @@
 import type React from 'react'
 import { BarChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
-import { outcomeStackBars } from '@/components/charts/OutcomesBarChart'
+import {
+  OutcomeChartTooltip,
+  outcomeStackBars,
+} from '@/components/charts/OutcomesBarChart'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { usePageContext } from '@/components/pages/PageContext'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
 import { OUTCOME_LEGEND_COLORS, type OUTCOME_ORDER } from '@/lib/chartConfigs'
@@ -39,61 +41,6 @@ function formatCost(value: number, precision = 3): string {
   if (value < 1) return `$${value.toFixed(precision)}`
   if (value < 100) return `$${value.toFixed(2)}`
   return `$${value.toFixed(0)}`
-}
-
-/** Custom Recharts tooltip for the stacked cost-by-outcome bars. */
-function ChartTooltipContent({
-  active,
-  payload,
-  label,
-}: {
-  active?: boolean
-  payload?: Array<{ name?: string; value?: number; dataKey?: string }>
-  label?: string
-}): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const total = payload.reduce(
-    (sum, payloadEntry) => sum + (payloadEntry.value ?? 0),
-    0,
-  )
-  return (
-    <ChartTooltip>
-      <p className="mb-1 font-mono text-muted-foreground text-xs">{label}</p>
-      <div className="space-y-0.5">
-        {payload
-          .filter((payloadEntry) => (payloadEntry.value ?? 0) > 0)
-          .map((payloadEntry) => (
-            <div
-              key={payloadEntry.dataKey ?? payloadEntry.name}
-              className="flex items-center gap-2 font-mono"
-            >
-              <span
-                className="size-1.5 rounded-sm"
-                style={{
-                  background:
-                    OUTCOME_LEGEND_COLORS[payloadEntry.dataKey ?? ''] ??
-                    'var(--muted-foreground)',
-                }}
-              />
-              <span className="text-muted-foreground">
-                {payloadEntry.dataKey}
-              </span>
-              <span className="ml-auto text-foreground">
-                {formatCost(payloadEntry.value ?? 0, 4)}
-              </span>
-            </div>
-          ))}
-        {total > 0 && (
-          <div className="mt-1 flex border-border border-t pt-1 font-mono text-muted-foreground">
-            <span>total</span>
-            <span className="ml-auto text-foreground">
-              {formatCost(total, 4)}
-            </span>
-          </div>
-        )}
-      </div>
-    </ChartTooltip>
-  )
 }
 
 /**
@@ -184,7 +131,11 @@ function CostByOutcomeBody({
             />
             <Tooltip
               cursor={{ fill: 'var(--muted)', opacity: 0.3 }}
-              content={<ChartTooltipContent />}
+              content={
+                <OutcomeChartTooltip
+                  formatValue={(value: number) => formatCost(value, 4)}
+                />
+              }
             />
             {outcomeStackBars()}
           </BarChart>
