@@ -33,7 +33,7 @@ export const RANGE_DAYS: Record<StandardRange, number> = {
  * @param days - How many days back from today to emit, inclusive of today.
  */
 export function densifyDailySeries(
-  valueByDate: Map<string, number>,
+  valueByDate: ReadonlyMap<string, number>,
   days: number,
 ): Array<{ date: string; value: number }> {
   const series: Array<{ date: string; value: number }> = []
