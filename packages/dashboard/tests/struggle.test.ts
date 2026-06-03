@@ -5,16 +5,53 @@ import {
   RARE_COMMAND_MIN_MATCHES,
   STDERR_RETRY_WINDOW_EVENTS,
   STRUGGLE_WEIGHTS,
+  type StruggleEvidence,
+  type StruggleScore,
+  type StruggleSignalKind,
+  type StruggleSourceEvent,
   TASK_REMINDER_MIN_FIRES,
   THINKING_SPIKE_LOOKAHEAD_EVENTS,
   TIME_GAP_THRESHOLD_SECONDS,
-  type StruggleSourceEvent,
 } from '@magpie/core'
 
 type SessionEvent = StruggleSourceEvent & {
   type: string
   event_index: number
   byte_offset: number
+}
+
+/**
+ * Asserts that exactly one signal of the given kind fired, then returns
+ * that signal's evidence narrowed to the kind's branch of the
+ * {@link StruggleEvidence} discriminated union. Throws when no signal of
+ * that kind is present — which the `byKind === 1` assertion already rules
+ * out, so reaching the throw means a genuine detector regression rather
+ * than an expected-empty case.
+ *
+ * This collapses the three-line "fire" idiom every positive case in this
+ * file repeats — `expect(score.byKind[kind]).toBe(1)` → `find` the signal
+ * → `if (!signal || signal.evidence.kind !== K) throw` → read
+ * `signal.evidence`. Folding the count assertion in keeps the
+ * "one signal of this kind fired, here is its evidence" knowledge in one
+ * place, and the union narrowing is type-checked at a single call.
+ *
+ * @param options.score - The computed struggle score to search.
+ * @param options.kind - The signal kind the case expects to have fired once.
+ * @returns The matching signal's evidence, narrowed to `kind`'s branch.
+ */
+function expectSingleSignalEvidence<SignalKind extends StruggleSignalKind>(options: {
+  score: StruggleScore
+  kind: SignalKind
+}): Extract<StruggleEvidence, { kind: SignalKind }> {
+  const { score, kind } = options
+  expect(score.byKind[kind]).toBe(1)
+  const signal = score.events.find((event) => event.kind === kind)
+  if (!signal || signal.evidence.kind !== kind) {
+    throw new Error(`expected ${kind} signal`)
+  }
+  // The discriminant check above guarantees the narrowing; TypeScript
+  // can't follow the dynamic `kind` comparison, so assert the branch.
+  return signal.evidence as Extract<StruggleEvidence, { kind: SignalKind }>
 }
 
 /**
@@ -191,13 +228,12 @@ describe('computeStruggleScore — S5 output-collapse', () => {
       assistantTurnEvent(400),
     ]
     const score = computeStruggleScore(events)
-    expect(score.byKind['output-collapse']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'output-collapse')
-    if (!signal || signal.evidence.kind !== 'output-collapse') {
-      throw new Error('expected output-collapse signal')
-    }
-    expect(signal.evidence.consecutiveTurns).toBe(3)
-    expect(signal.evidence.lastOutputTokens).toBe(30)
+    const evidence = expectSingleSignalEvidence({
+      score,
+      kind: 'output-collapse',
+    })
+    expect(evidence.consecutiveTurns).toBe(3)
+    expect(evidence.lastOutputTokens).toBe(30)
   })
 
   test('does not fire when a low run is shorter than 3', () => {
@@ -282,13 +318,12 @@ describe('computeStruggleScore — S3 stderr-retry', () => {
       toolUseEvent({ toolName: 'Bash', input: { command: 'npm test --watch' } }),
     ]
     const score = computeStruggleScore(events)
-    expect(score.byKind['stderr-retry']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'stderr-retry')
-    if (!signal || signal.evidence.kind !== 'stderr-retry') {
-      throw new Error('expected stderr-retry signal')
-    }
-    expect(signal.evidence.toolName).toBe('Bash')
-    expect(signal.evidence.retriesWithinWindow).toBe(1)
+    const evidence = expectSingleSignalEvidence({
+      score,
+      kind: 'stderr-retry',
+    })
+    expect(evidence.toolName).toBe('Bash')
+    expect(evidence.retriesWithinWindow).toBe(1)
   })
 
   test('does not fire when the retry tool name differs', () => {
@@ -323,12 +358,11 @@ describe('computeStruggleScore — S3 stderr-retry', () => {
       toolUseEvent({ toolName: 'Bash', input: { command: 'd' } }),
     ]
     const score = computeStruggleScore(events)
-    expect(score.byKind['stderr-retry']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'stderr-retry')
-    if (!signal || signal.evidence.kind !== 'stderr-retry') {
-      throw new Error('expected stderr-retry signal')
-    }
-    expect(signal.evidence.retriesWithinWindow).toBe(3)
+    const evidence = expectSingleSignalEvidence({
+      score,
+      kind: 'stderr-retry',
+    })
+    expect(evidence.retriesWithinWindow).toBe(3)
   })
 })
 
@@ -363,12 +397,11 @@ describe('computeStruggleScore — S4 thinking-spike', () => {
       thinkingEvent(500),
     ]
     const score = computeStruggleScore(events)
-    expect(score.byKind['thinking-spike']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'thinking-spike')
-    if (!signal || signal.evidence.kind !== 'thinking-spike') {
-      throw new Error('expected thinking-spike signal')
-    }
-    expect(signal.evidence.spikeBytes).toBe(500)
+    const evidence = expectSingleSignalEvidence({
+      score,
+      kind: 'thinking-spike',
+    })
+    expect(evidence.spikeBytes).toBe(500)
   })
 
   test('does not fire when post-error thinking is similar to the baseline', () => {
@@ -433,13 +466,9 @@ describe('computeStruggleScore — S19 time-gap', () => {
       }),
     ]
     const score = computeStruggleScore(events)
-    expect(score.byKind['time-gap']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'time-gap')
-    if (!signal || signal.evidence.kind !== 'time-gap') {
-      throw new Error('expected time-gap signal')
-    }
-    expect(signal.evidence.toolName).toBe('Bash')
-    expect(signal.evidence.gapSeconds).toBe(TIME_GAP_THRESHOLD_SECONDS + 5)
+    const evidence = expectSingleSignalEvidence({ score, kind: 'time-gap' })
+    expect(evidence.toolName).toBe('Bash')
+    expect(evidence.gapSeconds).toBe(TIME_GAP_THRESHOLD_SECONDS + 5)
   })
 
   test('does not fire on a short gap', () => {
@@ -499,12 +528,11 @@ describe('computeStruggleScore — S6 plan-mode-no-exit', () => {
       attachmentEvent('plan_mode_exit'),
     ]
     const score = computeStruggleScore(events)
-    expect(score.byKind['plan-mode-no-exit']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'plan-mode-no-exit')
-    if (!signal || signal.evidence.kind !== 'plan-mode-no-exit') {
-      throw new Error('expected plan-mode-no-exit signal')
-    }
-    expect(signal.evidence.unresolvedEntries).toBe(1)
+    const evidence = expectSingleSignalEvidence({
+      score,
+      kind: 'plan-mode-no-exit',
+    })
+    expect(evidence.unresolvedEntries).toBe(1)
   })
 
   test('does not fire when every entry has an exit', () => {
@@ -534,12 +562,11 @@ describe('computeStruggleScore — S7 task-reminder', () => {
       () => attachmentEvent('task_reminder'),
     )
     const score = computeStruggleScore(events)
-    expect(score.byKind['task-reminder']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'task-reminder')
-    if (!signal || signal.evidence.kind !== 'task-reminder') {
-      throw new Error('expected task-reminder signal')
-    }
-    expect(signal.evidence.fires).toBe(TASK_REMINDER_MIN_FIRES)
+    const evidence = expectSingleSignalEvidence({
+      score,
+      kind: 'task-reminder',
+    })
+    expect(evidence.fires).toBe(TASK_REMINDER_MIN_FIRES)
   })
 
   test('does not fire below the threshold', () => {
@@ -576,13 +603,12 @@ describe('computeStruggleScore — S20 rare-command', () => {
       bashEvent('git stash'),
     ]
     const score = computeStruggleScore(events)
-    expect(score.byKind['rare-command']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'rare-command')
-    if (!signal || signal.evidence.kind !== 'rare-command') {
-      throw new Error('expected rare-command signal')
-    }
-    expect(signal.evidence.matches).toBe(2)
-    expect(signal.evidence.families).toEqual(['git-recovery', 'git-state'])
+    const evidence = expectSingleSignalEvidence({
+      score,
+      kind: 'rare-command',
+    })
+    expect(evidence.matches).toBe(2)
+    expect(evidence.families).toEqual(['git-recovery', 'git-state'])
   })
 
   test('does not fire below the minimum-matches threshold', () => {
@@ -621,18 +647,17 @@ describe('computeStruggleScore — S20 rare-command', () => {
       bashEvent('strace -p 5678'),
     ]
     const score = computeStruggleScore(events)
-    expect(score.byKind['rare-command']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'rare-command')
-    if (!signal || signal.evidence.kind !== 'rare-command') {
-      throw new Error('expected rare-command signal')
-    }
-    expect(signal.evidence.families).toEqual([
+    const evidence = expectSingleSignalEvidence({
+      score,
+      kind: 'rare-command',
+    })
+    expect(evidence.families).toEqual([
       'dep-desperation',
       'investigation',
       'process-recovery',
     ])
-    expect(signal.evidence.examples.length).toBeGreaterThan(0)
-    expect(signal.evidence.matches).toBe(3)
+    expect(evidence.examples.length).toBeGreaterThan(0)
+    expect(evidence.matches).toBe(3)
   })
 
   test('does not double-count when one command matches multiple patterns', () => {
@@ -643,12 +668,11 @@ describe('computeStruggleScore — S20 rare-command', () => {
       () => bashEvent('git stash && rm -rf node_modules'),
     )
     const score = computeStruggleScore(events)
-    expect(score.byKind['rare-command']).toBe(1)
-    const signal = score.events.find((e) => e.kind === 'rare-command')
-    if (!signal || signal.evidence.kind !== 'rare-command') {
-      throw new Error('expected rare-command signal')
-    }
-    expect(signal.evidence.matches).toBe(RARE_COMMAND_MIN_MATCHES + 1)
-    expect(signal.evidence.families).toEqual(['dep-desperation', 'git-state'])
+    const evidence = expectSingleSignalEvidence({
+      score,
+      kind: 'rare-command',
+    })
+    expect(evidence.matches).toBe(RARE_COMMAND_MIN_MATCHES + 1)
+    expect(evidence.families).toEqual(['dep-desperation', 'git-state'])
   })
 })

@@ -5,6 +5,14 @@ import { join } from "node:path";
 import { execWrite } from "zqlite";
 import { newMemoryDb } from "../db";
 import { accumulateLines, syncSessions } from "../lib/sync_sessions";
+import {
+  assistantUsageLine,
+  sessionStartHookLine,
+  seedStaleSyncedSession,
+  readLifecycleCounts,
+  readGitBranchActivity,
+  writeJsonlAndSync,
+} from "./seed";
 import type { Database } from "bun:sqlite";
 
 let db: Database;
@@ -252,24 +260,9 @@ describe("accumulateLines (pure)", () => {
     // showed at session end), not the first.
     const accumulator = emptyAccumForTest("s-multi-branch");
     const lines = [
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:00:00.000Z",
-        gitBranch: "feat/foo",
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:00:01.000Z",
-        gitBranch: "feat/bar",
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:00:02.000Z",
-        gitBranch: "feat/foo",
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
+      assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z", gitBranch: "feat/foo" }),
+      assistantUsageLine({ timestamp: "2024-01-01T10:00:01.000Z", gitBranch: "feat/bar" }),
+      assistantUsageLine({ timestamp: "2024-01-01T10:00:02.000Z", gitBranch: "feat/foo" }),
     ];
 
     accumulateLines({ sessionId: "s-multi-branch", lines, accumulator });
@@ -294,36 +287,12 @@ describe("accumulateLines (pure)", () => {
     // on every session start and carries no signal.
     const accumulator = emptyAccumForTest("s-lifecycle");
     const lines = [
-      JSON.stringify({
-        type: "attachment",
-        timestamp: "2024-01-01T10:00:00.000Z",
-        attachment: { hookEvent: "SessionStart", hookName: "SessionStart:startup" },
-      }),
-      JSON.stringify({
-        type: "attachment",
-        timestamp: "2024-01-01T10:01:00.000Z",
-        attachment: { hookEvent: "SessionStart", hookName: "SessionStart" },
-      }),
-      JSON.stringify({
-        type: "attachment",
-        timestamp: "2024-01-01T10:02:00.000Z",
-        attachment: { hookEvent: "SessionStart", hookName: "SessionStart:resume" },
-      }),
-      JSON.stringify({
-        type: "attachment",
-        timestamp: "2024-01-01T10:03:00.000Z",
-        attachment: { hookEvent: "SessionStart", hookName: "SessionStart:compact" },
-      }),
-      JSON.stringify({
-        type: "attachment",
-        timestamp: "2024-01-01T10:04:00.000Z",
-        attachment: { hookEvent: "SessionStart", hookName: "SessionStart:resume" },
-      }),
-      JSON.stringify({
-        type: "attachment",
-        timestamp: "2024-01-01T10:05:00.000Z",
-        attachment: { hookEvent: "SessionStart", hookName: "SessionStart:clear" },
-      }),
+      sessionStartHookLine({ timestamp: "2024-01-01T10:00:00.000Z", hookName: "SessionStart:startup" }),
+      sessionStartHookLine({ timestamp: "2024-01-01T10:01:00.000Z", hookName: "SessionStart" }),
+      sessionStartHookLine({ timestamp: "2024-01-01T10:02:00.000Z", hookName: "SessionStart:resume" }),
+      sessionStartHookLine({ timestamp: "2024-01-01T10:03:00.000Z", hookName: "SessionStart:compact" }),
+      sessionStartHookLine({ timestamp: "2024-01-01T10:04:00.000Z", hookName: "SessionStart:resume" }),
+      sessionStartHookLine({ timestamp: "2024-01-01T10:05:00.000Z", hookName: "SessionStart:clear" }),
     ];
 
     accumulateLines({ sessionId: "s-lifecycle", lines, accumulator });
@@ -521,20 +490,10 @@ describe("syncSessions end-to-end", () => {
   test("interactive stream: last_event_ts advances, ended_at stays NULL", async () => {
     const sessionId = "live-001";
     const lines = [
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:00:00.000Z",
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:05:00.000Z",
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 2, output_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
+      assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z", inputTokens: 1, outputTokens: 1 }),
+      assistantUsageLine({ timestamp: "2024-01-01T10:05:00.000Z", inputTokens: 2, outputTokens: 2 }),
     ];
-    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
-
-    await syncSessions(db);
+    await writeJsonlAndSync({ db, projDir, sessionId, lines });
 
     const row = db.prepare("SELECT ended_at, last_event_ts FROM sessions WHERE session_id=?").get(sessionId) as { ended_at: string | null; last_event_ts: string | null };
     expect(row.ended_at).toBeNull();
@@ -544,11 +503,7 @@ describe("syncSessions end-to-end", () => {
   test("type:result event populates ended_at while last_event_ts tracks MAX(ts)", async () => {
     const sessionId = "ended-002";
     const lines = [
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:00:00.000Z",
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
+      assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z", inputTokens: 1, outputTokens: 1 }),
       JSON.stringify({
         type: "result",
         timestamp: "2024-01-01T10:00:05.000Z",
@@ -558,9 +513,7 @@ describe("syncSessions end-to-end", () => {
         duration_ms: 5000,
       }),
     ];
-    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
-
-    await syncSessions(db);
+    await writeJsonlAndSync({ db, projDir, sessionId, lines });
 
     const row = db.prepare("SELECT ended_at, last_event_ts FROM sessions WHERE session_id=?").get(sessionId) as { ended_at: string; last_event_ts: string };
     expect(row.ended_at).toBe("2024-01-01T10:00:05.500Z");
@@ -678,16 +631,10 @@ describe("syncSessions end-to-end", () => {
     seedPlaceholder(sessionId, placeholderCwd);
 
     const lines = [
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:00:00.000Z",
-        // intentionally no cwd field
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 3, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
+      // intentionally no cwd field — exercises the cwd-preservation CASE WHEN
+      assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z", inputTokens: 3, outputTokens: 1 }),
     ];
-    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
-
-    await syncSessions(db);
+    await writeJsonlAndSync({ db, projDir, sessionId, lines });
 
     const row = db.prepare("SELECT cwd FROM sessions WHERE session_id=?").get(sessionId) as { cwd: string | null };
     expect(row.cwd).toBe(placeholderCwd);
@@ -705,16 +652,9 @@ describe("syncSessions end-to-end", () => {
     seedPlaceholder(sessionId, placeholderCwd);
 
     const lines = [
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:00:00.000Z",
-        cwd: jsonlCwd,
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
+      assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z", inputTokens: 1, outputTokens: 1, cwd: jsonlCwd }),
     ];
-    writeFileSync(join(projDir, `${sessionId}.jsonl`), lines.join("\n"));
-
-    await syncSessions(db);
+    await writeJsonlAndSync({ db, projDir, sessionId, lines });
 
     const row = db.prepare("SELECT cwd FROM sessions WHERE session_id=?").get(sessionId) as { cwd: string };
     expect(row.cwd).toBe(jsonlCwd);
@@ -745,17 +685,11 @@ describe("syncSessions end-to-end", () => {
 
     // Pre-state: row already exists with NULL fork columns and offset = EOF
     // — exactly what an upgrade from a pre-migration-006 DB looks like.
-    const stat = (await import("node:fs")).statSync(jsonlPath);
-    const fileSize = stat.size;
-    const mtime = stat.mtimeMs;
-    execWrite(db, () => {
-      db.prepare(
-        `INSERT INTO sessions (session_id, source, cwd, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
-         VALUES (?, 'ide', '/tmp/x', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
-      ).run(sessionId);
-      db.prepare(
-        'INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)',
-      ).run(jsonlPath, fileSize, mtime, sessionId);
+    seedStaleSyncedSession({
+      db,
+      sessionId,
+      jsonlPath,
+      extraColumns: { cwd: "/tmp/x" },
     });
 
     await syncSessions(db);
@@ -789,15 +723,15 @@ describe("syncSessions end-to-end", () => {
         forkedFrom: { sessionId: "different-root", messageUuid: "different-msg" },
       }),
     );
-    const stat = (await import("node:fs")).statSync(jsonlPath);
-    execWrite(db, () => {
-      db.prepare(
-        `INSERT INTO sessions (session_id, source, cwd, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit, forked_from_session_id, forked_from_message_uuid)
-         VALUES (?, 'ide', '/tmp/x', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0, 'original-root', 'original-msg')`,
-      ).run(sessionId);
-      db.prepare(
-        'INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)',
-      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
+    seedStaleSyncedSession({
+      db,
+      sessionId,
+      jsonlPath,
+      extraColumns: {
+        cwd: "/tmp/x",
+        forked_from_session_id: "original-root",
+        forked_from_message_uuid: "original-msg",
+      },
     });
 
     await syncSessions(db);
@@ -823,29 +757,14 @@ describe("syncSessions end-to-end", () => {
     writeFileSync(
       jsonlPath,
       [
-        JSON.stringify({
-          type: "assistant",
-          timestamp: "2024-01-01T10:00:00.000Z",
-          gitBranch: "feat/foo",
-          cwd: "/tmp/x",
-          message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-        }),
-        JSON.stringify({
-          type: "assistant",
-          timestamp: "2024-01-01T10:00:01.000Z",
-          gitBranch: "feat/bar",
-          message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-        }),
+        assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z", gitBranch: "feat/foo", cwd: "/tmp/x" }),
+        assistantUsageLine({ timestamp: "2024-01-01T10:00:01.000Z", gitBranch: "feat/bar" }),
       ].join("\n"),
     );
 
     await syncSessions(db);
 
-    const rows = db
-      .prepare(
-        "SELECT git_branch, is_last_active FROM session_git_branches WHERE session_id = ? ORDER BY git_branch",
-      )
-      .all(sessionId) as Array<{ git_branch: string; is_last_active: number }>;
+    const rows = readGitBranchActivity({ db, sessionId });
     expect(rows).toEqual([
       { git_branch: "feat/bar", is_last_active: 1 },
       { git_branch: "feat/foo", is_last_active: 0 },
@@ -863,18 +782,8 @@ describe("syncSessions end-to-end", () => {
     writeFileSync(
       jsonlPath,
       [
-        JSON.stringify({
-          type: "assistant",
-          timestamp: "2024-01-01T10:00:00.000Z",
-          gitBranch: "feat/foo",
-          message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-        }),
-        JSON.stringify({
-          type: "assistant",
-          timestamp: "2024-01-01T10:00:01.000Z",
-          gitBranch: "feat/bar",
-          message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-        }),
+        assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z", gitBranch: "feat/foo" }),
+        assistantUsageLine({ timestamp: "2024-01-01T10:00:01.000Z", gitBranch: "feat/bar" }),
       ].join("\n"),
     );
     const stat = (await import("node:fs")).statSync(jsonlPath);
@@ -891,11 +800,7 @@ describe("syncSessions end-to-end", () => {
 
     await syncSessions(db);
 
-    const rows = db
-      .prepare(
-        "SELECT git_branch, is_last_active FROM session_git_branches WHERE session_id = ? ORDER BY git_branch",
-      )
-      .all(sessionId) as Array<{ git_branch: string; is_last_active: number }>;
+    const rows = readGitBranchActivity({ db, sessionId });
     expect(rows).toEqual([
       { git_branch: "feat/bar", is_last_active: 1 },
       { git_branch: "feat/foo", is_last_active: 0 },
@@ -918,23 +823,15 @@ describe("syncSessions end-to-end", () => {
     const jsonlPath = join(projDir, `${sessionId}.jsonl`);
     writeFileSync(
       jsonlPath,
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:00:00.000Z",
-        gitBranch: "feat/should-not-appear",
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
+      assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z", gitBranch: "feat/should-not-appear" }),
     );
-    const stat = (await import("node:fs")).statSync(jsonlPath);
-
+    seedStaleSyncedSession({
+      db,
+      sessionId,
+      jsonlPath,
+      extraColumns: { git_branch: "pre-existing" },
+    });
     execWrite(db, () => {
-      db.prepare(
-        `INSERT INTO sessions (session_id, source, git_branch, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
-         VALUES (?, 'ide', 'pre-existing', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
-      ).run(sessionId);
-      db.prepare(
-        'INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)',
-      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
       db.prepare(`
         INSERT INTO session_git_branches (session_id, git_branch, first_seen_at, last_seen_at, is_last_active)
         VALUES (?, 'pre-existing', ?, ?, 1)
@@ -957,12 +854,7 @@ describe("syncSessions end-to-end", () => {
     writeFileSync(
       jsonlPath,
       [
-        JSON.stringify({
-          type: "assistant",
-          timestamp: "2024-01-01T10:00:00.000Z",
-          cwd: "/tmp/x",
-          message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-        }),
+        assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z", cwd: "/tmp/x" }),
         JSON.stringify({
           type: "pr-link",
           timestamp: "2024-01-01T10:00:01.000Z",
@@ -1002,17 +894,7 @@ describe("syncSessions end-to-end", () => {
         prUrl: "https://github.com/Owner/repo/pull/99",
       }),
     );
-    const stat = (await import("node:fs")).statSync(jsonlPath);
-
-    execWrite(db, () => {
-      db.prepare(
-        `INSERT INTO sessions (session_id, source, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
-         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
-      ).run(sessionId);
-      db.prepare(
-        "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
-      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
-    });
+    seedStaleSyncedSession({ db, sessionId, jsonlPath });
 
     await syncSessions(db);
 
@@ -1032,24 +914,11 @@ describe("syncSessions end-to-end", () => {
     const jsonlPath = join(projDir, `${sessionId}.jsonl`);
     writeFileSync(
       jsonlPath,
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:00:00.000Z",
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
+      assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z" }),
     );
-    const stat = (await import("node:fs")).statSync(jsonlPath);
 
     // Pre-008-style row: prs_scanned defaults to 0, offset at EOF.
-    execWrite(db, () => {
-      db.prepare(
-        `INSERT INTO sessions (session_id, source, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
-         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
-      ).run(sessionId);
-      db.prepare(
-        "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
-      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
-    });
+    seedStaleSyncedSession({ db, sessionId, jsonlPath });
 
     await syncSessions(db);
 
@@ -1076,18 +945,15 @@ describe("syncSessions end-to-end", () => {
         prUrl: "https://github.com/Owner/repo/pull/111",
       }),
     );
-    const stat = (await import("node:fs")).statSync(jsonlPath);
-
     // `prs_scanned = 1` marks the session already examined — the backfill
     // gate goes false, so #111 in the file is never read.
+    seedStaleSyncedSession({
+      db,
+      sessionId,
+      jsonlPath,
+      extraColumns: { prs_scanned: 1 },
+    });
     execWrite(db, () => {
-      db.prepare(
-        `INSERT INTO sessions (session_id, source, synced_at, prs_scanned, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
-         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 1, 0, 0, 0, 0, 0, 0, 0, 0)`,
-      ).run(sessionId);
-      db.prepare(
-        "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
-      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
       db.prepare(`
         INSERT INTO session_prs (session_id, pr_repository, pr_number, pr_url, first_seen_at)
         VALUES (?, 'Owner/repo', 222, 'https://github.com/Owner/repo/pull/222', '2024-01-01T10:00:00.000Z')
@@ -1110,34 +976,15 @@ describe("syncSessions end-to-end", () => {
     writeFileSync(
       jsonlPath,
       [
-        JSON.stringify({
-          type: "attachment",
-          timestamp: "2024-01-01T10:00:00.000Z",
-          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:startup" },
-        }),
-        JSON.stringify({
-          type: "attachment",
-          timestamp: "2024-01-01T10:01:00.000Z",
-          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:resume" },
-        }),
-        JSON.stringify({
-          type: "attachment",
-          timestamp: "2024-01-01T10:02:00.000Z",
-          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:compact" },
-        }),
+        sessionStartHookLine({ timestamp: "2024-01-01T10:00:00.000Z", hookName: "SessionStart:startup" }),
+        sessionStartHookLine({ timestamp: "2024-01-01T10:01:00.000Z", hookName: "SessionStart:resume" }),
+        sessionStartHookLine({ timestamp: "2024-01-01T10:02:00.000Z", hookName: "SessionStart:compact" }),
       ].join("\n"),
     );
 
     await syncSessions(db);
 
-    const row = db
-      .prepare("SELECT resume_count, compact_count, clear_count, lifecycle_scanned FROM sessions WHERE session_id = ?")
-      .get(sessionId) as {
-      resume_count: number;
-      compact_count: number;
-      clear_count: number;
-      lifecycle_scanned: number;
-    };
+    const row = readLifecycleCounts({ db, sessionId });
     expect(row).toEqual({
       resume_count: 1,
       compact_count: 1,
@@ -1152,45 +999,17 @@ describe("syncSessions end-to-end", () => {
     writeFileSync(
       jsonlPath,
       [
-        JSON.stringify({
-          type: "attachment",
-          timestamp: "2024-01-01T10:00:00.000Z",
-          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:resume" },
-        }),
-        JSON.stringify({
-          type: "attachment",
-          timestamp: "2024-01-01T10:01:00.000Z",
-          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:resume" },
-        }),
-        JSON.stringify({
-          type: "attachment",
-          timestamp: "2024-01-01T10:02:00.000Z",
-          attachment: { hookEvent: "SessionStart", hookName: "SessionStart:clear" },
-        }),
+        sessionStartHookLine({ timestamp: "2024-01-01T10:00:00.000Z", hookName: "SessionStart:resume" }),
+        sessionStartHookLine({ timestamp: "2024-01-01T10:01:00.000Z", hookName: "SessionStart:resume" }),
+        sessionStartHookLine({ timestamp: "2024-01-01T10:02:00.000Z", hookName: "SessionStart:clear" }),
       ].join("\n"),
     );
-    const stat = (await import("node:fs")).statSync(jsonlPath);
 
-    execWrite(db, () => {
-      db.prepare(
-        `INSERT INTO sessions (session_id, source, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
-         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
-      ).run(sessionId);
-      db.prepare(
-        "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
-      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
-    });
+    seedStaleSyncedSession({ db, sessionId, jsonlPath });
 
     await syncSessions(db);
 
-    const row = db
-      .prepare("SELECT resume_count, compact_count, clear_count, lifecycle_scanned FROM sessions WHERE session_id = ?")
-      .get(sessionId) as {
-      resume_count: number;
-      compact_count: number;
-      clear_count: number;
-      lifecycle_scanned: number;
-    };
+    const row = readLifecycleCounts({ db, sessionId });
     expect(row).toEqual({
       resume_count: 2,
       compact_count: 0,
@@ -1209,23 +1028,10 @@ describe("syncSessions end-to-end", () => {
     const jsonlPath = join(projDir, `${sessionId}.jsonl`);
     writeFileSync(
       jsonlPath,
-      JSON.stringify({
-        type: "assistant",
-        timestamp: "2024-01-01T10:00:00.000Z",
-        message: { model: "claude-opus-4-7", usage: { input_tokens: 1, output_tokens: 0, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 } },
-      }),
+      assistantUsageLine({ timestamp: "2024-01-01T10:00:00.000Z" }),
     );
-    const stat = (await import("node:fs")).statSync(jsonlPath);
 
-    execWrite(db, () => {
-      db.prepare(
-        `INSERT INTO sessions (session_id, source, synced_at, total_tokens, effective_tokens, input_tokens, output_tokens, cache_read_tokens, cache_create_tokens, error_count, rate_limit_hit)
-         VALUES (?, 'ide', '2024-01-01T10:00:02.000Z', 0, 0, 0, 0, 0, 0, 0, 0)`,
-      ).run(sessionId);
-      db.prepare(
-        "INSERT INTO jsonl_offsets (path, offset, mtime, session_id) VALUES (?, ?, ?, ?)",
-      ).run(jsonlPath, stat.size, stat.mtimeMs, sessionId);
-    });
+    seedStaleSyncedSession({ db, sessionId, jsonlPath });
 
     await syncSessions(db);
 

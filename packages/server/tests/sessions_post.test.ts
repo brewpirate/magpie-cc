@@ -1,20 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import type { Database } from 'bun:sqlite'
 import { newMemoryDb } from '../db'
-import type { Dispatcher } from '../lib/dispatcher'
 import { sessionsRouter } from '../routes/sessions'
-
-function noopDispatcher(): Dispatcher {
-  return {
-    enqueue: () => {},
-    emergencyStop: () => {},
-    emergencyStopAll: () => {},
-    injectMessage: () => true,
-    runningCount: () => 0,
-    queueDepth: () => 0,
-    runningTaskIds: () => [],
-  }
-}
+import { noopDispatcher } from './helpers'
 
 const SID = '11111111-2222-3333-4444-555555555555'
 

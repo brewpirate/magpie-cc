@@ -1,9 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import { newMemoryDb } from '../db'
-import type { Dispatcher } from '../lib/dispatcher'
 import { sessionsRouter } from '../routes/sessions'
 import { tagsRouter } from '../routes/tags'
-import { makeRequest } from './helpers'
+import { makeRequest, noopDispatcher } from './helpers'
 
 /**
  * End-to-end-ish tests for the session rename overlay + tag bridge added in
@@ -16,17 +15,6 @@ import { makeRequest } from './helpers'
 const SESSION_UUID = '11111111-2222-3333-4444-555555555555'
 const SESSION_UUID_2 = '11111111-2222-3333-4444-666666666666'
 
-function noopDispatcher(): Dispatcher {
-  return {
-    enqueue: () => {},
-    emergencyStop: () => {},
-    emergencyStopAll: () => {},
-    injectMessage: () => true,
-    runningCount: () => 0,
-    queueDepth: () => 0,
-    runningTaskIds: () => [],
-  }
-}
 
 interface Tag {
   tag_id: string

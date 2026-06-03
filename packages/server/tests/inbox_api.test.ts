@@ -1,21 +1,8 @@
 import { describe, test, expect } from 'bun:test'
 import { newMemoryDb } from '../db'
-import type { Dispatcher } from '../lib/dispatcher'
 import { inboxRouter } from '../routes/inbox'
-import { makeRequest } from './helpers'
+import { makeRequest, noopDispatcher, expectRowValidationError } from './helpers'
 import { randomUUID } from 'crypto'
-
-function noopDispatcher(): Dispatcher {
-  return {
-    enqueue: () => {},
-    emergencyStop: () => {},
-    emergencyStopAll: () => {},
-    injectMessage: () => true,
-    runningCount: () => 0,
-    queueDepth: () => 0,
-    runningTaskIds: () => [],
-  }
-}
 
 describe('inbox API — DB row validation', () => {
   test('GET / returns 500 when ops_inbox.read is non-numeric text', async () => {
@@ -40,8 +27,6 @@ describe('inbox API — DB row validation', () => {
 
     const app = inboxRouter(db, noopDispatcher())
     const res = await app.fetch(makeRequest('GET', '/'))
-    expect(res.status).toBe(500)
-    const body = (await res.json()) as { error: string }
-    expect(body.error).toMatch(/ops_inbox row validation failed/i)
+    await expectRowValidationError({ response: res, table: 'ops_inbox' })
   })
 })

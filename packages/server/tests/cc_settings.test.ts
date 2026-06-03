@@ -61,6 +61,63 @@ async function restore(filename: string) {
   );
 }
 
+// The fixed backup filename the restore tests operate on (a single dated
+// snapshot). Extracted so the timestamp format lives in one place.
+const BACKUP_FNAME = "settings.2026-01-01T10-00-00-000Z.json";
+
+// Write a current settings file plus one backup file (each with the given
+// `model` value) into the temp settings_backups dir, returning the backup
+// filename. Replaces the writeFileSync(settings) + mkdirSync(backupDir) +
+// writeFileSync(backup) block the restore tests open with.
+function seedSettingsAndBackup(args: {
+  settingsModel: string;
+  backupModel: string;
+}): string {
+  writeFileSync(settingsFile, JSON.stringify({ model: args.settingsModel }), "utf-8");
+  const backupDir = join(tmpDir, "settings_backups");
+  mkdirSync(backupDir, { recursive: true });
+  writeFileSync(join(backupDir, BACKUP_FNAME), JSON.stringify({ model: args.backupModel }), "utf-8");
+  return BACKUP_FNAME;
+}
+
+// Create `count` dated backup files (one per day) in the settings_backups dir,
+// returning the dir path and the created filenames (oldest first). Replaces the
+// `for (…) writeFileSync(`settings.2026-01-DD…json`)` loop the prune tests
+// repeat. When `stagger` is set, each file's mtime is bumped a second later
+// than the previous so the prune logic's mtime ordering is deterministic.
+function seedDatedBackups(args: {
+  count: number;
+  stagger?: boolean;
+}): { backupDir: string; files: string[] } {
+  const backupDir = join(tmpDir, "settings_backups");
+  mkdirSync(backupDir, { recursive: true });
+  const files: string[] = [];
+  for (let dayIndex = 0; dayIndex < args.count; dayIndex++) {
+    const name = `settings.2026-01-${String(dayIndex + 1).padStart(2, "0")}T00-00-00-000Z.json`;
+    const path = join(backupDir, name);
+    writeFileSync(path, "{}", "utf-8");
+    if (args.stagger === true) {
+      // mtime increases with dayIndex — the last file is the newest.
+      const ts = Date.now() / 1000 + dayIndex;
+      utimesSync(path, ts, ts);
+    }
+    files.push(name);
+  }
+  return { backupDir, files };
+}
+
+// Run pruneBackups over the dir and assert how many .json backups survive.
+// Replaces the `pruneBackups + readdirSync(...).filter(.json) + expect(length)`
+// tail the two prune tests share.
+async function pruneAndExpectRemaining(
+  backupDir: string,
+  expectedRemaining: number,
+): Promise<void> {
+  await _internals.pruneBackups(backupDir);
+  const remaining = readdirSync(backupDir).filter((f) => f.endsWith(".json"));
+  expect(remaining.length).toBe(expectedRemaining);
+}
+
 // ---- GET / ----
 
 describe("GET /", () => {
@@ -221,11 +278,7 @@ describe("GET /backups", () => {
 
 describe("POST /backups/:filename/restore", () => {
   test("copies backup over settings file and returns { ok: true }", async () => {
-    writeFileSync(settingsFile, JSON.stringify({ model: "current" }), "utf-8");
-    const backupDir = join(tmpDir, "settings_backups");
-    mkdirSync(backupDir, { recursive: true });
-    const fname = "settings.2026-01-01T10-00-00-000Z.json";
-    writeFileSync(join(backupDir, fname), JSON.stringify({ model: "restored" }), "utf-8");
+    const fname = seedSettingsAndBackup({ settingsModel: "current", backupModel: "restored" });
 
     const res = await restore(fname);
     expect(res.status).toBe(200);
@@ -237,11 +290,8 @@ describe("POST /backups/:filename/restore", () => {
   });
 
   test("creates a backup of the current settings before restoring", async () => {
-    writeFileSync(settingsFile, JSON.stringify({ model: "pre-restore" }), "utf-8");
+    const fname = seedSettingsAndBackup({ settingsModel: "pre-restore", backupModel: "from-backup" });
     const backupDir = join(tmpDir, "settings_backups");
-    mkdirSync(backupDir, { recursive: true });
-    const fname = "settings.2026-01-01T10-00-00-000Z.json";
-    writeFileSync(join(backupDir, fname), JSON.stringify({ model: "from-backup" }), "utf-8");
 
     const backupsBefore = readdirSync(backupDir).filter((f) => f.endsWith(".json")).length;
     await restore(fname);
@@ -325,25 +375,10 @@ describe("DELETE /backups/:filename", () => {
 
 describe("backup pruning", () => {
   test("removes oldest backups when count exceeds 10", async () => {
-    const backupDir = join(tmpDir, "settings_backups");
-    mkdirSync(backupDir, { recursive: true });
+    // Create 11 backup files with staggered mtimes (1 second apart).
+    const { backupDir, files } = seedDatedBackups({ count: 11, stagger: true });
 
-    // Create 11 backup files with staggered mtimes (1 second apart)
-    const files: string[] = [];
-    for (let i = 0; i < 11; i++) {
-      const name = `settings.2026-01-${String(i + 1).padStart(2, "0")}T00-00-00-000Z.json`;
-      const path = join(backupDir, name);
-      writeFileSync(path, "{}", "utf-8");
-      // mtime increases with i — file[10] is the newest
-      const ts = (Date.now() / 1000) + i;
-      utimesSync(path, ts, ts);
-      files.push(name);
-    }
-
-    await _internals.pruneBackups(backupDir);
-
-    const remaining = readdirSync(backupDir).filter((f) => f.endsWith(".json"));
-    expect(remaining.length).toBe(10);
+    await pruneAndExpectRemaining(backupDir, 10);
 
     // The oldest file (index 0, lowest mtime) must have been deleted
     expect(existsSync(join(backupDir, files[0]!))).toBe(false);
@@ -352,17 +387,8 @@ describe("backup pruning", () => {
   });
 
   test("does nothing when count is exactly 10", async () => {
-    const backupDir = join(tmpDir, "settings_backups");
-    mkdirSync(backupDir, { recursive: true });
+    const { backupDir } = seedDatedBackups({ count: 10 });
 
-    for (let i = 0; i < 10; i++) {
-      const name = `settings.2026-01-${String(i + 1).padStart(2, "0")}T00-00-00-000Z.json`;
-      writeFileSync(join(backupDir, name), "{}", "utf-8");
-    }
-
-    await _internals.pruneBackups(backupDir);
-
-    const remaining = readdirSync(backupDir).filter((f) => f.endsWith(".json"));
-    expect(remaining.length).toBe(10);
+    await pruneAndExpectRemaining(backupDir, 10);
   });
 });

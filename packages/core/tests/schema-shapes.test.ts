@@ -87,32 +87,28 @@ type ExpectedSession = {
   account_id: string | null
 }
 
+// The live session shape is the session shape plus two live-only fields.
+// This mirrors the production derivation exactly — `LiveSessionSchema` is
+// `SessionSchema.extend({ state, current_tool })` — so the expected type is
+// derived the same way rather than re-listing every session field by hand.
+// Re-listing them was the grandfathered structural clone (#380 Phase 5): the
+// two field lists drift silently if a session field changes and only one copy
+// is updated. Deriving keeps them coupled, matching the schema's `.extend()`.
+//
+// The outer mapped type `{ [Field in keyof ...]: ... }` flattens the
+// intersection into a single object type. Without it the intersection
+// `ExpectedSession & {...}` is NOT structurally identical to the flat object
+// that `z.infer<typeof LiveSessionSchema>` produces, so the `Equal<>` check
+// below would resolve to `false` and stop catching drift. The flatten keeps
+// the assertion exactly as strict as the hand-written version it replaces.
 type ExpectedLiveSession = {
-  session_id: string
-  source: string | null
-  cwd: string | null
-  git_branch: string | null
-  model: string | null
-  started_at: string | null
-  ended_at: string | null
-  last_event_ts: string | null
-  total_tokens: number
-  effective_tokens: number
-  cost_usd: number | null
-  error_count: number
-  stop_reason: string | null
-  title: string | null
-  user_title: string | null
-  tags: ExpectedTag[]
-  forked_from_session_id: string | null
-  forked_from_message_uuid: string | null
-  has_branches: boolean
-  resume_count: number
-  compact_count: number
-  clear_count: number
-  account_id: string | null
-  state: string | null
-  current_tool: string | null
+  [Field in keyof (ExpectedSession & {
+    state: string | null
+    current_tool: string | null
+  })]: (ExpectedSession & {
+    state: string | null
+    current_tool: string | null
+  })[Field]
 }
 
 type ExpectedSubagent = {

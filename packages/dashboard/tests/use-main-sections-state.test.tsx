@@ -49,6 +49,30 @@ function occurrencesOf(sections: readonly MainSection[], cardId: string): number
   return count
 }
 
+/**
+ * Seeds localStorage with a stored section layout, then renders
+ * {@link useMainSectionsState} over the shared {@link DEFAULTS} and
+ * returns the merged sections (the first tuple element). Every
+ * membership-preserving-merge case follows this exact shape — write a
+ * `stored` layout, mount the hook against the same defaults, read the
+ * merged result — differing only in the stored layout and which
+ * invariant it then asserts.
+ *
+ * @param stored - The persisted section layout to seed before mounting.
+ * @returns The merged sections the hook resolves on first render.
+ */
+function seedAndRenderMainSections(
+  stored: readonly MainSection[],
+): readonly MainSection[] {
+  window.localStorage.setItem(
+    MAIN_SECTIONS_STORAGE_KEY,
+    JSON.stringify(stored),
+  )
+  const { result } = renderHook(() => useMainSectionsState(DEFAULTS))
+  const [sections] = result.current
+  return sections
+}
+
 describe('useMainSectionsState — membership-preserving merge (#354)', () => {
   test('a relocated card is NOT duplicated back into its default section on reload', () => {
     // Stored state simulates the user having moved c1 from alpha -> beta.
@@ -62,12 +86,7 @@ describe('useMainSectionsState — membership-preserving merge (#354)', () => {
         ],
       },
     ]
-    window.localStorage.setItem(
-      MAIN_SECTIONS_STORAGE_KEY,
-      JSON.stringify(stored),
-    )
-    const { result } = renderHook(() => useMainSectionsState(DEFAULTS))
-    const [sections] = result.current
+    const sections = seedAndRenderMainSections(stored)
     // The whole-layout fix: c1 stays only in beta — the default back-fill
     // must NOT re-add it to alpha just because alpha "is missing a default
     // card". Pre-fix this returned 2.
@@ -83,12 +102,7 @@ describe('useMainSectionsState — membership-preserving merge (#354)', () => {
       { ...DEFAULTS[0], cards: [{ id: 'c1', colSpan: 3 }] },
       { ...DEFAULTS[1] },
     ]
-    window.localStorage.setItem(
-      MAIN_SECTIONS_STORAGE_KEY,
-      JSON.stringify(stored),
-    )
-    const { result } = renderHook(() => useMainSectionsState(DEFAULTS))
-    const [sections] = result.current
+    const sections = seedAndRenderMainSections(stored)
     // c2 is unknown to the store → back-filled into its default section once.
     expect(occurrencesOf(sections, 'c2')).toBe(1)
     expect(
@@ -108,12 +122,7 @@ describe('useMainSectionsState — membership-preserving merge (#354)', () => {
         cards: [{ id: 'c3', colSpan: 6 }],
       },
     ]
-    window.localStorage.setItem(
-      MAIN_SECTIONS_STORAGE_KEY,
-      JSON.stringify(stored),
-    )
-    const { result } = renderHook(() => useMainSectionsState(DEFAULTS))
-    const [sections] = result.current
+    const sections = seedAndRenderMainSections(stored)
     // beta contributes no NEW cards (c3 is already placed in Unplaced) → it
     // must not be re-appended as an empty zombie section.
     expect(sections.find((section) => section.id === 'beta')).toBeUndefined()

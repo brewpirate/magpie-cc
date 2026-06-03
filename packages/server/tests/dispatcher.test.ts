@@ -77,16 +77,51 @@ function seedTask(db: Database, prompt = 'p'): string {
 const tick = (): Promise<void> =>
   new Promise((resolve) => setTimeout(resolve, 0))
 
+// Build the standard dispatcher test rig: a fresh in-memory db, a fake spawn,
+// a throwaway tmp dir, and a dispatcher wired to all three. Replaces the
+// `newMemoryDb() + makeFakeSpawn() + mkdtempSync(...) + createDispatcher({...})`
+// block every dispatcher test opens with — the createDispatcher wiring is the
+// shared knowledge, so a constructor-arg change lands in one place.
+function makeDispatcherSetup(opts: { maxConcurrent?: number } = {}): {
+  db: Database
+  fake: FakeSpawn
+  tmp: string
+  dispatcher: ReturnType<typeof createDispatcher>
+} {
+  const db = newMemoryDb()
+  const fake = makeFakeSpawn()
+  const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
+  const dispatcher = createDispatcher({
+    db,
+    spawnProcess: fake.spawn,
+    tmpDir: tmp,
+    ...(opts.maxConcurrent === undefined ? {} : { maxConcurrent: opts.maxConcurrent }),
+  })
+  return { db, fake, tmp, dispatcher }
+}
+
+// Build a dispatcher rig, seed one task, enqueue it, let the microtask queue
+// flush, and assert it is the single running task. Returns the rig plus the
+// seeded task id. Replaces the setup + seedTask + enqueue + tick + `expect(
+// runningCount).toBe(1)` preamble the emergencyStop / idempotent-running tests
+// share before they diverge.
+async function runSingleTask(): Promise<{
+  db: Database
+  fake: FakeSpawn
+  dispatcher: ReturnType<typeof createDispatcher>
+  taskId: string
+}> {
+  const { db, fake, dispatcher } = makeDispatcherSetup()
+  const taskId = seedTask(db)
+  dispatcher.enqueue(taskId)
+  await tick()
+  expect(dispatcher.runningCount()).toBe(1)
+  return { db, fake, dispatcher, taskId }
+}
+
 describe('createDispatcher', () => {
   test('dispatch invokes injected spawner with claude args and marks task running', async () => {
-    const db = newMemoryDb()
-    const fake = makeFakeSpawn()
-    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
-    const dispatcher = createDispatcher({
-      db,
-      spawnProcess: fake.spawn,
-      tmpDir: tmp,
-    })
+    const { db, fake, dispatcher } = makeDispatcherSetup()
 
     const taskId = seedTask(db, 'hello world')
     dispatcher.enqueue(taskId)
@@ -113,15 +148,7 @@ describe('createDispatcher', () => {
   })
 
   test('queue drains in FIFO order when concurrency cap is reached', async () => {
-    const db = newMemoryDb()
-    const fake = makeFakeSpawn()
-    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
-    const dispatcher = createDispatcher({
-      db,
-      spawnProcess: fake.spawn,
-      tmpDir: tmp,
-      maxConcurrent: 1,
-    })
+    const { db, fake, dispatcher } = makeDispatcherSetup({ maxConcurrent: 1 })
 
     const ids = [seedTask(db), seedTask(db), seedTask(db)]
     for (const id of ids) dispatcher.enqueue(id)
@@ -197,14 +224,7 @@ describe('createDispatcher', () => {
   })
 
   test('injectMessage atomically appends to the queue file and writes to stdin', async () => {
-    const db = newMemoryDb()
-    const fake = makeFakeSpawn()
-    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
-    const dispatcher = createDispatcher({
-      db,
-      spawnProcess: fake.spawn,
-      tmpDir: tmp,
-    })
+    const { db, fake, tmp, dispatcher } = makeDispatcherSetup()
 
     const taskId = seedTask(db, 'do work')
     dispatcher.enqueue(taskId)
@@ -234,19 +254,7 @@ describe('createDispatcher', () => {
   })
 
   test('emergencyStop status is not overwritten by the killed process exit', async () => {
-    const db = newMemoryDb()
-    const fake = makeFakeSpawn()
-    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
-    const dispatcher = createDispatcher({
-      db,
-      spawnProcess: fake.spawn,
-      tmpDir: tmp,
-    })
-
-    const taskId = seedTask(db)
-    dispatcher.enqueue(taskId)
-    await tick()
-    expect(dispatcher.runningCount()).toBe(1)
+    const { db, fake, dispatcher, taskId } = await runSingleTask()
 
     dispatcher.emergencyStop(taskId)
     expect(dispatcher.runningCount()).toBe(0)
@@ -267,19 +275,7 @@ describe('createDispatcher', () => {
   })
 
   test('enqueue is idempotent for a task already running', async () => {
-    const db = newMemoryDb()
-    const fake = makeFakeSpawn()
-    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
-    const dispatcher = createDispatcher({
-      db,
-      spawnProcess: fake.spawn,
-      tmpDir: tmp,
-    })
-
-    const taskId = seedTask(db)
-    dispatcher.enqueue(taskId)
-    await tick()
-    expect(dispatcher.runningCount()).toBe(1)
+    const { fake, dispatcher, taskId } = await runSingleTask()
 
     // Re-enqueue the same task — the dispatcher must not spawn it a second time.
     dispatcher.enqueue(taskId)
@@ -292,15 +288,7 @@ describe('createDispatcher', () => {
   })
 
   test('enqueue is idempotent for a task already queued', async () => {
-    const db = newMemoryDb()
-    const fake = makeFakeSpawn()
-    const tmp = mkdtempSync(join(tmpdir(), 'disp-'))
-    const dispatcher = createDispatcher({
-      db,
-      spawnProcess: fake.spawn,
-      tmpDir: tmp,
-      maxConcurrent: 1,
-    })
+    const { db, fake, dispatcher } = makeDispatcherSetup({ maxConcurrent: 1 })
 
     const running = seedTask(db)
     const queued = seedTask(db)

@@ -2,7 +2,7 @@ import { describe, test, expect } from 'bun:test'
 import { newMemoryDb } from '../db'
 import { createAnthropicClient } from '../lib/anthropic/client'
 import { schedulesRouter } from '../routes/schedules'
-import { makeRequest } from './helpers'
+import { makeRequest, expectRowValidationError } from './helpers'
 import { randomUUID } from 'crypto'
 
 // These tests cover DB-row validation, not the NL parser, so the seam is never
@@ -37,9 +37,7 @@ describe('schedules API — DB row validation', () => {
 
     const app = schedulesRouter(db, anthropic)
     const res = await app.fetch(makeRequest('GET', '/'))
-    expect(res.status).toBe(500)
-    const body = (await res.json()) as { error: string }
-    expect(body.error).toMatch(/ops_schedules row validation failed/i)
+    await expectRowValidationError({ response: res, table: 'ops_schedules' })
   })
 
   test('GET /:id/runs returns 500 when an ops_tasks row violates the schema', async () => {
@@ -62,8 +60,6 @@ describe('schedules API — DB row validation', () => {
 
     const app = schedulesRouter(db, anthropic)
     const res = await app.fetch(makeRequest('GET', `/${scheduleId}/runs`))
-    expect(res.status).toBe(500)
-    const body = (await res.json()) as { error: string }
-    expect(body.error).toMatch(/ops_tasks row validation failed/i)
+    await expectRowValidationError({ response: res, table: 'ops_tasks' })
   })
 })

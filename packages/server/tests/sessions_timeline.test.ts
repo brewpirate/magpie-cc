@@ -1,20 +1,8 @@
 import { describe, test, expect } from "bun:test";
 import { newMemoryDb } from "../db";
-import type { Dispatcher } from "../lib/dispatcher";
 import { sessionsRouter } from "../routes/sessions";
 import type { Database } from "bun:sqlite";
-
-function noopDispatcher(): Dispatcher {
-  return {
-    enqueue: () => {},
-    emergencyStop: () => {},
-    emergencyStopAll: () => {},
-    injectMessage: () => true,
-    runningCount: () => 0,
-    queueDepth: () => 0,
-    runningTaskIds: () => [],
-  };
-}
+import { noopDispatcher, expectRowValidationError } from "./helpers";
 
 const SID = "11111111-2222-3333-4444-555555555555";
 const NOW = "2026-04-30T10:00:00.000Z";
@@ -47,6 +35,84 @@ function insertSubagent(db: Database, args: { agent_id: string; parent_tool_use_
 
 async function get(app: ReturnType<typeof sessionsRouter>, path: string): Promise<Response> {
   return app.fetch(new Request(`http://localhost${path}`));
+}
+
+// The GET /:id/timeline response. Lanes/markers are optional because each test
+// asserts on the subset it cares about; declared once so the per-test
+// `(await res.json()) as { … }` casts collapse to one shape and a lane rename
+// surfaces in a single place.
+type TimelineResponse = {
+  main_lane?: Array<{ tool_use_id: string }>;
+  agent_lanes?: Array<{
+    tool_use_id?: string;
+    label?: string;
+    agent_type?: string | null;
+    agent_id?: string | null;
+    token_cost?: number | null;
+  }>;
+  skill_markers?: Array<{ tool_use_id: string; skill_name: string | null }>;
+  error_markers?: Array<{ tool_use_id: string; message: string }>;
+  ended_ms?: number | null;
+  duration_ms?: number;
+};
+
+// The GET /:id session-detail response (fork lineage + lineage summary). Fields
+// optional for the same reason as {@link TimelineResponse}.
+type SessionDetailResponse = {
+  forked_from?: {
+    session_id: string;
+    message_uuid: string;
+    root_exists: boolean;
+  } | null;
+  lineage_summary?: {
+    ancestor_count: number;
+    descendant_count: number;
+    max_depth: number;
+  };
+  branches?: Array<{ session_id: string; nested_count: number }>;
+};
+
+// Fetch a GET /:id/timeline response, assert the 200, and return the parsed
+// body. Replaces the `get(app, …) + expect(200) + (await res.json()) as { … }`
+// block the timeline tests repeat.
+async function fetchTimeline(
+  app: ReturnType<typeof sessionsRouter>,
+  sessionId: string,
+): Promise<TimelineResponse> {
+  const res = await get(app, `/${sessionId}/timeline`);
+  expect(res.status).toBe(200);
+  return (await res.json()) as TimelineResponse;
+}
+
+// Extract the tool_use_id of each entry in a timeline lane. Replaces the
+// repeated `lane.map((e) => e.tool_use_id)` projection the lane-dispatch and
+// error-marker tests use when comparing lane membership.
+function toolIds(lane: Array<{ tool_use_id?: string }> | undefined): string[] {
+  return (lane ?? []).map((entry) => entry.tool_use_id!)
+}
+
+// Fetch a session timeline, assert it has exactly one agent lane, and return
+// that lane. Replaces the `fetchTimeline + expect(agent_lanes).toHaveLength(1)
+// + agent_lanes[0]` preamble the matched / unmatched subagent-join tests share.
+async function fetchSingleAgentLane(
+  app: ReturnType<typeof sessionsRouter>,
+  sessionId: string,
+): Promise<NonNullable<TimelineResponse["agent_lanes"]>[number]> {
+  const body = await fetchTimeline(app, sessionId);
+  expect(body.agent_lanes).toHaveLength(1);
+  return body.agent_lanes![0]!;
+}
+
+// Fetch a GET /:id session-detail response, assert the 200, and return the
+// parsed body. Replaces the `get(app, /:id) + expect(200) + (await res.json())
+// as { forked_from | lineage_summary … }` block the lineage tests repeat.
+async function fetchSessionDetail(
+  app: ReturnType<typeof sessionsRouter>,
+  sessionId: string,
+): Promise<SessionDetailResponse> {
+  const res = await get(app, `/${sessionId}`);
+  expect(res.status).toBe(200);
+  return (await res.json()) as SessionDetailResponse;
 }
 
 describe("GET /:id/timeline", () => {
@@ -99,9 +165,7 @@ describe("GET /:id/timeline", () => {
     insertTool(db, { tool_use_id: "tu_bad", tool_name: "Bash", timestamp: "not-a-date", duration_ms: 100 });
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
-    expect(res.status).toBe(500);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/tool_calls row validation failed/i);
+    await expectRowValidationError({ response: res, table: "tool_calls" });
   });
 
   test("lane dispatch: Agent/Task → agent_lanes, Skill → skill_markers, others → main_lane", async () => {
@@ -113,18 +177,12 @@ describe("GET /:id/timeline", () => {
     insertTool(db, { tool_use_id: "tu_skill", tool_name: "Skill", timestamp: "2026-04-30T10:00:20Z" });
 
     const app = sessionsRouter(db, noopDispatcher());
-    const res = await get(app, `/${SID}/timeline`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as {
-      main_lane: Array<{ tool_use_id: string }>;
-      agent_lanes: Array<{ tool_use_id: string }>;
-      skill_markers: Array<{ tool_use_id: string; skill_name: string | null }>;
-    };
-    expect(body.main_lane.map((e) => e.tool_use_id)).toEqual(["tu_bash"]);
-    expect(body.agent_lanes.map((e) => e.tool_use_id).sort()).toEqual(["tu_agent", "tu_task"]);
-    expect(body.skill_markers.map((e) => e.tool_use_id)).toEqual(["tu_skill"]);
+    const body = await fetchTimeline(app, SID);
+    expect(toolIds(body.main_lane)).toEqual(["tu_bash"]);
+    expect(toolIds(body.agent_lanes).sort()).toEqual(["tu_agent", "tu_task"]);
+    expect(toolIds(body.skill_markers)).toEqual(["tu_skill"]);
     // skill_name nullable contract: tool_calls doesn't store input, so null is honest
-    expect(body.skill_markers[0]!.skill_name).toBeNull();
+    expect(body.skill_markers![0]!.skill_name).toBeNull();
   });
 
   test("error rows duplicate into error_markers AND remain in their primary lane", async () => {
@@ -134,16 +192,11 @@ describe("GET /:id/timeline", () => {
     insertTool(db, { tool_use_id: "tu_agent_err", tool_name: "Agent", timestamp: "2026-04-30T10:00:10Z", duration_ms: 1000, error: "agent boom" });
 
     const app = sessionsRouter(db, noopDispatcher());
-    const res = await get(app, `/${SID}/timeline`);
-    const body = await res.json() as {
-      main_lane: Array<{ tool_use_id: string }>;
-      agent_lanes: Array<{ tool_use_id: string }>;
-      error_markers: Array<{ tool_use_id: string; message: string }>;
-    };
-    expect(body.main_lane.map((e) => e.tool_use_id)).toEqual(["tu_main_err"]);
-    expect(body.agent_lanes.map((e) => e.tool_use_id)).toEqual(["tu_agent_err"]);
-    expect(body.error_markers.map((e) => e.tool_use_id).sort()).toEqual(["tu_agent_err", "tu_main_err"]);
-    expect(body.error_markers.find((e) => e.tool_use_id === "tu_main_err")!.message).toBe("boom");
+    const body = await fetchTimeline(app, SID);
+    expect(toolIds(body.main_lane)).toEqual(["tu_main_err"]);
+    expect(toolIds(body.agent_lanes)).toEqual(["tu_agent_err"]);
+    expect(toolIds(body.error_markers).sort()).toEqual(["tu_agent_err", "tu_main_err"]);
+    expect(body.error_markers!.find((e) => e.tool_use_id === "tu_main_err")!.message).toBe("boom");
   });
 
   test("subagent join: matched parent_tool_use_id populates label/agent_type/agent_id/token_cost", async () => {
@@ -158,10 +211,7 @@ describe("GET /:id/timeline", () => {
       total_tokens: 4321,
     });
     const app = sessionsRouter(db, noopDispatcher());
-    const res = await get(app, `/${SID}/timeline`);
-    const body = await res.json() as { agent_lanes: Array<{ label: string; agent_type: string | null; agent_id: string | null; token_cost: number | null }> };
-    expect(body.agent_lanes).toHaveLength(1);
-    const lane = body.agent_lanes[0]!;
+    const lane = await fetchSingleAgentLane(app, SID);
     expect(lane.label).toBe("investigate auth flow");
     expect(lane.agent_type).toBe("Explore");
     expect(lane.agent_id).toBe("abc1234567890abcd");
@@ -173,10 +223,7 @@ describe("GET /:id/timeline", () => {
     seedSession(db, { ended_at: "2026-04-30T10:01:00.000Z" });
     insertTool(db, { tool_use_id: "tu_orphan", tool_name: "Agent", timestamp: "2026-04-30T10:00:10Z", duration_ms: 5000 });
     const app = sessionsRouter(db, noopDispatcher());
-    const res = await get(app, `/${SID}/timeline`);
-    const body = await res.json() as { agent_lanes: Array<{ label: string; agent_type: string | null; agent_id: string | null; token_cost: number | null }> };
-    expect(body.agent_lanes).toHaveLength(1);
-    const lane = body.agent_lanes[0]!;
+    const lane = await fetchSingleAgentLane(app, SID);
     expect(lane.label).toBe("agent (unsynced)");
     expect(lane.agent_type).toBeNull();
     expect(lane.agent_id).toBeNull();
@@ -187,11 +234,9 @@ describe("GET /:id/timeline", () => {
     const db = newMemoryDb();
     seedSession(db, { started_at: new Date(Date.now() - 60_000).toISOString(), ended_at: null });
     const app = sessionsRouter(db, noopDispatcher());
-    const res = await get(app, `/${SID}/timeline`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as { ended_ms: number | null; duration_ms: number };
+    const body = await fetchTimeline(app, SID);
     expect(body.ended_ms).toBeNull();
-    expect(body.duration_ms).toBeGreaterThan(0);
+    expect(body.duration_ms!).toBeGreaterThan(0);
   });
 
   test("500 when a tool_calls row has duration_ms as non-numeric text", async () => {
@@ -206,9 +251,7 @@ describe("GET /:id/timeline", () => {
 
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/timeline`);
-    expect(res.status).toBe(500);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/tool_calls row validation failed/i);
+    await expectRowValidationError({ response: res, table: "tool_calls" });
   });
 });
 
@@ -226,9 +269,7 @@ describe("GET / (sessions list)", () => {
 
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, "/");
-    expect(res.status).toBe(500);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/sessions row validation failed/i);
+    await expectRowValidationError({ response: res, table: "sessions" });
   });
 });
 
@@ -254,9 +295,7 @@ describe("GET /:id/subagents", () => {
 
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, `/${SID}/subagents`);
-    expect(res.status).toBe(500);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/subagent_sessions row validation failed/i);
+    await expectRowValidationError({ response: res, table: "subagent_sessions" });
   });
 });
 
@@ -284,6 +323,24 @@ describe("GET /:id — fork lineage (#175)", () => {
     );
   }
 
+  // Seed BRANCH_ID as a fork of ROOT_ID, fetch its detail, and assert the
+  // forked_from provenance block. Replaces the seed-branch + fetch + toEqual
+  // block shared by the root_exists true/false tests — they encode the same
+  // knowledge (branch provenance points back to ROOT_ID/MSG_UUID) and differ
+  // only in whether the root row still exists.
+  async function expectBranchForkedFromRoot(
+    db: Database,
+    args: { rootExists: boolean },
+  ): Promise<void> {
+    const app = sessionsRouter(db, noopDispatcher());
+    const body = await fetchSessionDetail(app, BRANCH_ID);
+    expect(body.forked_from).toEqual({
+      session_id: ROOT_ID,
+      message_uuid: MSG_UUID,
+      root_exists: args.rootExists,
+    });
+  }
+
   test("forked_from.root_exists is true when the parent row exists", async () => {
     const db = newMemoryDb();
     seedRow(db, { sid: ROOT_ID });
@@ -292,17 +349,7 @@ describe("GET /:id — fork lineage (#175)", () => {
       forkedFromSessionId: ROOT_ID,
       forkedFromMessageUuid: MSG_UUID,
     });
-    const app = sessionsRouter(db, noopDispatcher());
-    const res = await get(app, `/${BRANCH_ID}`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as {
-      forked_from: { session_id: string; message_uuid: string; root_exists: boolean } | null;
-    };
-    expect(body.forked_from).toEqual({
-      session_id: ROOT_ID,
-      message_uuid: MSG_UUID,
-      root_exists: true,
-    });
+    await expectBranchForkedFromRoot(db, { rootExists: true });
   });
 
   test("forked_from.root_exists is false when the parent row was cleaned up", async () => {
@@ -316,26 +363,22 @@ describe("GET /:id — fork lineage (#175)", () => {
       forkedFromSessionId: ROOT_ID,
       forkedFromMessageUuid: MSG_UUID,
     });
-    const app = sessionsRouter(db, noopDispatcher());
-    const res = await get(app, `/${BRANCH_ID}`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as {
-      forked_from: { session_id: string; message_uuid: string; root_exists: boolean } | null;
-    };
-    expect(body.forked_from).toEqual({
-      session_id: ROOT_ID,
-      message_uuid: MSG_UUID,
-      root_exists: false,
-    });
+    await expectBranchForkedFromRoot(db, { rootExists: false });
   });
 
-  test("forked_from is null for a root session (no provenance)", async () => {
+  // Seed a single root session row and fetch its detail. Replaces the
+  // newMemoryDb + seedRow(ROOT_ID) + fetchSessionDetail(ROOT_ID) setup shared
+  // by the "no provenance" and "no lineage" tests — both exercise a lone root
+  // with no fork relationships.
+  async function seedRootAndFetchDetail(): Promise<SessionDetailResponse> {
     const db = newMemoryDb();
     seedRow(db, { sid: ROOT_ID });
     const app = sessionsRouter(db, noopDispatcher());
-    const res = await get(app, `/${ROOT_ID}`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as { forked_from: unknown };
+    return fetchSessionDetail(app, ROOT_ID);
+  }
+
+  test("forked_from is null for a root session (no provenance)", async () => {
+    const body = await seedRootAndFetchDetail();
     expect(body.forked_from).toBeNull();
   });
 
@@ -375,33 +418,21 @@ describe("GET /:id — fork lineage (#175)", () => {
     });
 
     const app = sessionsRouter(db, noopDispatcher());
-    const res = await get(app, `/${MID}`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as {
-      lineage_summary: { ancestor_count: number; descendant_count: number; max_depth: number };
-      branches: Array<{ session_id: string; nested_count: number }>;
-    };
+    const body = await fetchSessionDetail(app, MID);
 
     expect(body.lineage_summary).toEqual({
       ancestor_count: 1,
       descendant_count: 3,
       max_depth: 2,
     });
-    const leafA = body.branches.find((b) => b.session_id === LEAF_A);
-    const leafB = body.branches.find((b) => b.session_id === LEAF_B);
+    const leafA = body.branches!.find((b) => b.session_id === LEAF_A);
+    const leafB = body.branches!.find((b) => b.session_id === LEAF_B);
     expect(leafA?.nested_count).toBe(1);
     expect(leafB?.nested_count).toBe(0);
   });
 
   test("lineage_summary is all zeros for a session with no lineage (#180)", async () => {
-    const db = newMemoryDb();
-    seedRow(db, { sid: ROOT_ID });
-    const app = sessionsRouter(db, noopDispatcher());
-    const res = await get(app, `/${ROOT_ID}`);
-    expect(res.status).toBe(200);
-    const body = await res.json() as {
-      lineage_summary: { ancestor_count: number; descendant_count: number; max_depth: number };
-    };
+    const body = await seedRootAndFetchDetail();
     expect(body.lineage_summary).toEqual({
       ancestor_count: 0,
       descendant_count: 0,
@@ -426,8 +457,6 @@ describe("GET /live", () => {
     );
     const app = sessionsRouter(db, noopDispatcher());
     const res = await get(app, "/live");
-    expect(res.status).toBe(500);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/live sessions row validation failed/i);
+    await expectRowValidationError({ response: res, table: "live sessions" });
   });
 });

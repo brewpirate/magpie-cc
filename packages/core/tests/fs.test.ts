@@ -31,6 +31,7 @@ import {
   renameFile,
   renameFileSync,
   stat,
+  type StatResult,
   statSync,
   unlink,
   writeBytes,
@@ -49,6 +50,34 @@ import {
 // context where the permission semantics they pin can actually occur.
 const isRunningAsRoot: boolean =
   typeof process.getuid === 'function' && process.getuid() === 0
+
+/**
+ * Asserts that a stat result describes a regular file of the given byte size.
+ *
+ * Replaces the identical six-line assertion block that the async `stat` and
+ * sync `statSync` "regular file" tests each carried (the grandfathered
+ * structural clone removed in #380 Phase 5). Both tests pin the same
+ * {@link StatResult} contract — non-null, exact size, not a directory, a
+ * positive mtime — so the contract lives in one place and a future field
+ * change updates both call sites together. The `null` narrowing stays inside
+ * the helper so each caller keeps a clean `StatResult | null` at its boundary.
+ *
+ * @param result - The value returned by `stat` / `statSync` (may be null).
+ * @param expectedSizeInBytes - The exact file size the caller wrote.
+ */
+function assertRegularFileStat(
+  result: StatResult | null,
+  expectedSizeInBytes: number,
+): void {
+  expect(result).not.toBeNull()
+  // Narrow for the field assertions below; the not-null expect above already
+  // failed the test if this is hit, so the early return only satisfies the
+  // type-checker.
+  if (result === null) return
+  expect(result.size).toBe(expectedSizeInBytes)
+  expect(result.isDirectory).toBe(false)
+  expect(result.mtimeMs).toBeGreaterThan(0)
+}
 
 /**
  * The facade is an integration boundary — it has no logic of its own
@@ -217,11 +246,7 @@ describe('@magpie/core/fs', () => {
     const path = join(tmpRoot, 'sized.txt')
     await writeFile(path, 'abcde')
     const result = await stat(path)
-    expect(result).not.toBeNull()
-    if (result === null) return
-    expect(result.size).toBe(5)
-    expect(result.isDirectory).toBe(false)
-    expect(result.mtimeMs).toBeGreaterThan(0)
+    assertRegularFileStat(result, 5)
   })
 
   test('stat returns isDirectory=true for a directory', async () => {
@@ -489,11 +514,7 @@ describe('@magpie/core/fs', () => {
     const path = join(tmpRoot, 'sized-sync.txt')
     writeFileSync(path, 'abcde')
     const result = statSync(path)
-    expect(result).not.toBeNull()
-    if (result === null) return
-    expect(result.size).toBe(5)
-    expect(result.isDirectory).toBe(false)
-    expect(result.mtimeMs).toBeGreaterThan(0)
+    assertRegularFileStat(result, 5)
   })
 
   test('ensureDirSync is idempotent and creates missing parents', () => {

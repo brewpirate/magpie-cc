@@ -6,6 +6,11 @@ import {
   MagpieCardGrid,
   type MagpieCardManifestEntry,
 } from '../src/components/magpie/MagpieCardGrid'
+import {
+  clickButtonAndExpectSingleManifest,
+  expectResizeButtonDisabled,
+  renderSingleCardGrid,
+} from './render-helpers'
 
 afterEach((): void => {
   cleanup()
@@ -218,22 +223,12 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 3, minColSpan: 3 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={onManifestChange}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Make card wider' }))
-    expect(onManifestChange).toHaveBeenCalledTimes(1)
-    expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
-      { id: 'card', colSpan: 4, minColSpan: 3, pinned: true },
-    ])
+    renderSingleCardGrid({ manifest, onManifestChange, isEditMode: true })
+    clickButtonAndExpectSingleManifest({
+      accessibleName: 'Make card wider',
+      onManifestChange,
+      expectedManifest: [{ id: 'card', colSpan: 4, minColSpan: 3, pinned: true }],
+    })
   })
 
   test('move menu emits onMoveCard(cardId, targetId) when a target is picked', () => {
@@ -284,21 +279,8 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 3, minColSpan: 3 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={(): void => {}}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
-    const shrink = screen.getByRole('button', {
-      name: 'Make card narrower',
-    }) as HTMLButtonElement
-    expect(shrink.disabled).toBe(true)
+    renderSingleCardGrid({ manifest, isEditMode: true })
+    expectResizeButtonDisabled('Make card narrower')
   })
 
   // Regression (#353 review): under stretch, a tile at its floor must still
@@ -345,21 +327,8 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 12, minColSpan: 6 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={(): void => {}}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
-    const grow = screen.getByRole('button', {
-      name: 'Make card wider',
-    }) as HTMLButtonElement
-    expect(grow.disabled).toBe(true)
+    renderSingleCardGrid({ manifest, isEditMode: true })
+    expectResizeButtonDisabled('Make card wider')
   })
 
   // Height resize (#371) — symmetric with width but on the row axis. The card
@@ -374,64 +343,28 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 6, rowSpan: 1 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={onManifestChange}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Make card taller' }))
-    expect(onManifestChange).toHaveBeenCalledTimes(1)
-    expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
-      { id: 'card', colSpan: 6, rowSpan: 2 },
-    ])
+    renderSingleCardGrid({ manifest, onManifestChange, isEditMode: true })
+    clickButtonAndExpectSingleManifest({
+      accessibleName: 'Make card taller',
+      onManifestChange,
+      expectedManifest: [{ id: 'card', colSpan: 6, rowSpan: 2 }],
+    })
   })
 
   test('height "-" is disabled at the minRowSpan floor', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 6, rowSpan: 2, minRowSpan: 2 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={(): void => {}}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
-    const shorter = screen.getByRole('button', {
-      name: 'Make card shorter',
-    }) as HTMLButtonElement
-    expect(shorter.disabled).toBe(true)
+    renderSingleCardGrid({ manifest, isEditMode: true })
+    expectResizeButtonDisabled('Make card shorter')
   })
 
   test('height "+" is disabled at the 4-row ceiling', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 6, rowSpan: 4 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={(): void => {}}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
-    const taller = screen.getByRole('button', {
-      name: 'Make card taller',
-    }) as HTMLButtonElement
-    expect(taller.disabled).toBe(true)
+    renderSingleCardGrid({ manifest, isEditMode: true })
+    expectResizeButtonDisabled('Make card taller')
   })
 
   test('height controls are NOT rendered for a non-draggable section', () => {
@@ -440,18 +373,7 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 3, rowSpan: 1, rowStart: 1 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={(): void => {}}
-        isEditMode={true}
-        draggable={false}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
+    renderSingleCardGrid({ manifest, isEditMode: true, draggable: false })
     expect(
       screen.queryByRole('button', { name: 'Make card taller' }),
     ).toBeNull()
@@ -461,13 +383,7 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 3, minColSpan: 3 },
     ]
-    render(
-      <MagpieCardGrid manifest={manifest} onManifestChange={(): void => {}}>
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
+    renderSingleCardGrid({ manifest })
     expect(
       screen.queryByRole('button', { name: 'Make card wider' }),
     ).toBeNull()
@@ -480,18 +396,7 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', colSpan: 3, minColSpan: 3, colStart: 1 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={(): void => {}}
-        isEditMode={true}
-        draggable={false}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
+    renderSingleCardGrid({ manifest, isEditMode: true, draggable: false })
     expect(
       screen.queryByRole('button', { name: 'Make card wider' }),
     ).toBeNull()
@@ -510,22 +415,12 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', rowSpan: 1, minRowSpan: 1 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={onManifestChange}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Make card taller' }))
-    expect(onManifestChange).toHaveBeenCalledTimes(1)
-    expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
-      { id: 'card', rowSpan: 2, minRowSpan: 1 },
-    ])
+    renderSingleCardGrid({ manifest, onManifestChange, isEditMode: true })
+    clickButtonAndExpectSingleManifest({
+      accessibleName: 'Make card taller',
+      onManifestChange,
+      expectedManifest: [{ id: 'card', rowSpan: 2, minRowSpan: 1 }],
+    })
   })
 
   test('row resize "-" click emits a manifest with shrunk rowSpan', () => {
@@ -535,64 +430,28 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', rowSpan: 3, minRowSpan: 1 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={onManifestChange}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Make card shorter' }))
-    expect(onManifestChange).toHaveBeenCalledTimes(1)
-    expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
-      { id: 'card', rowSpan: 2, minRowSpan: 1 },
-    ])
+    renderSingleCardGrid({ manifest, onManifestChange, isEditMode: true })
+    clickButtonAndExpectSingleManifest({
+      accessibleName: 'Make card shorter',
+      onManifestChange,
+      expectedManifest: [{ id: 'card', rowSpan: 2, minRowSpan: 1 }],
+    })
   })
 
   test('row resize "-" is disabled at the minRowSpan floor', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', rowSpan: 2, minRowSpan: 2 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={(): void => {}}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
-    const shorter = screen.getByRole('button', {
-      name: 'Make card shorter',
-    }) as HTMLButtonElement
-    expect(shorter.disabled).toBe(true)
+    renderSingleCardGrid({ manifest, isEditMode: true })
+    expectResizeButtonDisabled('Make card shorter')
   })
 
   test('row resize "+" is disabled at the 4-row ceiling', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', rowSpan: 4, minRowSpan: 1 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={(): void => {}}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
-    const taller = screen.getByRole('button', {
-      name: 'Make card taller',
-    }) as HTMLButtonElement
-    expect(taller.disabled).toBe(true)
+    renderSingleCardGrid({ manifest, isEditMode: true })
+    expectResizeButtonDisabled('Make card taller')
   })
 
   test('row resize "+" at the ceiling does not emit (clamp no-ops)', () => {
@@ -602,17 +461,7 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', rowSpan: 4, minRowSpan: 1 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={onManifestChange}
-        isEditMode={true}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
+    renderSingleCardGrid({ manifest, onManifestChange, isEditMode: true })
     // The button is disabled, but fire the click anyway to assert the
     // clamp guard short-circuits even if a click somehow lands.
     fireEvent.click(screen.getByRole('button', { name: 'Make card taller' }))
@@ -623,13 +472,7 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', rowSpan: 1, minRowSpan: 1 },
     ]
-    render(
-      <MagpieCardGrid manifest={manifest} onManifestChange={(): void => {}}>
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
+    renderSingleCardGrid({ manifest })
     expect(
       screen.queryByRole('button', { name: 'Make card taller' }),
     ).toBeNull()
@@ -641,18 +484,7 @@ describe('MagpieCardGrid', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
       { id: 'card', rowSpan: 1, minRowSpan: 1, rowStart: 1 },
     ]
-    render(
-      <MagpieCardGrid
-        manifest={manifest}
-        onManifestChange={(): void => {}}
-        isEditMode={true}
-        draggable={false}
-      >
-        <MagpieCard id="card" title="Title">
-          <div>body</div>
-        </MagpieCard>
-      </MagpieCardGrid>,
-    )
+    renderSingleCardGrid({ manifest, isEditMode: true, draggable: false })
     expect(
       screen.queryByRole('button', { name: 'Make card taller' }),
     ).toBeNull()

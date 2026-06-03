@@ -11,18 +11,25 @@ import { durationHours, triageRouter } from '../routes/triage'
  * scoring tests then.
  */
 
+// Fetch GET /triage/sessions for the given range off a fresh router over `db`,
+// assert the 200, and return the parsed { sessions, scanned } body. Replaces
+// the router + fetch + status + cast block the triage tests repeat.
+async function fetchTriageSessions(
+  db: ReturnType<typeof newMemoryDb>,
+  range = '7d',
+): Promise<{ sessions: unknown[]; scanned: number }> {
+  const app = triageRouter(db)
+  const response = await app.fetch(
+    new Request(`http://localhost/sessions?range=${range}`),
+  )
+  expect(response.status).toBe(200)
+  return (await response.json()) as { sessions: unknown[]; scanned: number }
+}
+
 describe('GET /triage/sessions', () => {
   test('returns an empty list when no sessions exist', async () => {
     const db = newMemoryDb()
-    const app = triageRouter(db)
-    const response = await app.fetch(
-      new Request('http://localhost/sessions?range=7d'),
-    )
-    expect(response.status).toBe(200)
-    const body = (await response.json()) as {
-      sessions: unknown[]
-      scanned: number
-    }
+    const body = await fetchTriageSessions(db)
     expect(body.sessions).toEqual([])
     expect(body.scanned).toBe(0)
   })
@@ -57,15 +64,7 @@ describe('GET /triage/sessions', () => {
       INSERT INTO sessions (session_id, source, started_at, synced_at)
       VALUES (?, 'ide', ?, ?)
     `).run('11111111-2222-3333-4444-555555555555', oneDayAgo, oneDayAgo)
-    const app = triageRouter(db)
-    const response = await app.fetch(
-      new Request('http://localhost/sessions?range=7d'),
-    )
-    expect(response.status).toBe(200)
-    const body = (await response.json()) as {
-      sessions: unknown[]
-      scanned: number
-    }
+    const body = await fetchTriageSessions(db)
     // The session exists in the table but has no jsonl_offsets row, so
     // readSession returns null and the route silently drops it.
     expect(body.scanned).toBe(1)

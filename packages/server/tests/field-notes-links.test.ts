@@ -42,6 +42,24 @@ function seedToolCall(sessionId: string, timestamp: string) {
   `).run(sessionId, `tu-${Math.random()}`, "Read", timestamp);
 }
 
+// The wall-clock anchor (date + time) every findSessionsForTime test probes.
+// Tests express their fixtures as minute offsets from this instant.
+const ANCHOR_DATE = "2026-04-30";
+const ANCHOR_TIME = "14:30";
+
+// Epoch-ms of the anchor instant. Replaces the
+// `Date.parse(localToUtcIso("2026-04-30", "14:30"))` the offset tests repeat.
+function anchorMs(): number {
+  return Date.parse(localToUtcIso(ANCHOR_DATE, ANCHOR_TIME));
+}
+
+// An ISO timestamp `minutes` away from the anchor (negative = before). Replaces
+// the `new Date(tMs ± N * 60_000).toISOString()` offset math repeated across
+// the active-during / adjacent boundary tests.
+function isoFromAnchor(minutes: number): string {
+  return new Date(anchorMs() + minutes * 60_000).toISOString();
+}
+
 describe("parseBlocks", () => {
   test("splits preamble + blocks", () => {
     const { preamble, blocks } = parseBlocks(
@@ -94,9 +112,8 @@ describe("localToUtcIso", () => {
 
 describe("findSessionsForTime — active-during", () => {
   test("ended session containing T", () => {
-    const t = localToUtcIso("2026-04-30", "14:30");
-    const before = new Date(Date.parse(t) - 10 * 60_000).toISOString();
-    const after = new Date(Date.parse(t) + 10 * 60_000).toISOString();
+    const before = isoFromAnchor(-10);
+    const after = isoFromAnchor(10);
     seedSession({ id: "s-active", started: before, ended: after });
 
     const out = findSessionsForTime(db, "2026-04-30", "14:30");
@@ -106,9 +123,8 @@ describe("findSessionsForTime — active-during", () => {
   });
 
   test("still-running session: uses last tool_call.ts as effective end", () => {
-    const t = localToUtcIso("2026-04-30", "14:30");
-    const before = new Date(Date.parse(t) - 10 * 60_000).toISOString();
-    const after = new Date(Date.parse(t) + 10 * 60_000).toISOString();
+    const before = isoFromAnchor(-10);
+    const after = isoFromAnchor(10);
     seedSession({ id: "s-running", started: before });
     seedToolCall("s-running", after);
 
@@ -117,8 +133,7 @@ describe("findSessionsForTime — active-during", () => {
   });
 
   test("brand-new session with no tool calls: 24h grace", () => {
-    const t = localToUtcIso("2026-04-30", "14:30");
-    const before = new Date(Date.parse(t) - 5 * 60_000).toISOString();
+    const before = isoFromAnchor(-5);
     seedSession({ id: "s-fresh", started: before }); // no tool calls
 
     const out = findSessionsForTime(db, "2026-04-30", "14:30");
@@ -126,9 +141,8 @@ describe("findSessionsForTime — active-during", () => {
   });
 
   test("session ended before T: NOT active-during", () => {
-    const t = localToUtcIso("2026-04-30", "14:30");
-    const before = new Date(Date.parse(t) - 10 * 60_000).toISOString();
-    const ended = new Date(Date.parse(t) - 1 * 60_000).toISOString(); // 1m before T
+    const before = isoFromAnchor(-10);
+    const ended = isoFromAnchor(-1); // 1m before T
     seedSession({ id: "s-ended", started: before, ended });
 
     const out = findSessionsForTime(db, "2026-04-30", "14:30");
@@ -138,10 +152,8 @@ describe("findSessionsForTime — active-during", () => {
   test("stalled running session: last tool_call is before T → NOT active-during", () => {
     // The session is still open (no ended_at) but tools went silent 30m before T.
     // effective_end = last tool_call.ts < T, so COALESCE resolves before T.
-    const t = localToUtcIso("2026-04-30", "14:30");
-    const tMs = Date.parse(t);
-    const started = new Date(tMs - 60 * 60_000).toISOString();
-    const lastTool = new Date(tMs - 30 * 60_000).toISOString(); // 30m before T
+    const started = isoFromAnchor(-60);
+    const lastTool = isoFromAnchor(-30); // 30m before T
     seedSession({ id: "s-stalled", started });
     seedToolCall("s-stalled", lastTool);
 
@@ -153,10 +165,8 @@ describe("findSessionsForTime — active-during", () => {
 
 describe("findSessionsForTime — adjacent (±5min)", () => {
   test("session ending 3 minutes before T qualifies as adjacent", () => {
-    const t = localToUtcIso("2026-04-30", "14:30");
-    const tMs = Date.parse(t);
-    const start = new Date(tMs - 30 * 60_000).toISOString();
-    const ended = new Date(tMs - 3 * 60_000).toISOString();
+    const start = isoFromAnchor(-30);
+    const ended = isoFromAnchor(-3);
     seedSession({ id: "s-adj", started: start, ended });
 
     const out = findSessionsForTime(db, "2026-04-30", "14:30");
@@ -177,17 +187,15 @@ describe("findSessionsForTime — adjacent (±5min)", () => {
   });
 
   test("session ending exactly 5min before T: NOT adjacent (boundary is strict <)", () => {
-    const t = localToUtcIso("2026-04-30", "14:30");
-    const tMs = Date.parse(t);
-    const start = new Date(tMs - 30 * 60_000).toISOString();
-    const ended = new Date(tMs - 5 * 60_000).toISOString();
+    const start = isoFromAnchor(-30);
+    const ended = isoFromAnchor(-5);
     seedSession({ id: "s-boundary", started: start, ended });
     // Add an active-during session so the same-day fallback doesn't fire
     // and absorb our boundary session into a less-specific tier.
     seedSession({
       id: "s-noise-active",
-      started: new Date(tMs - 60_000).toISOString(),
-      ended: new Date(tMs + 60_000).toISOString(),
+      started: isoFromAnchor(-1),
+      ended: isoFromAnchor(1),
     });
 
     const out = findSessionsForTime(db, "2026-04-30", "14:30");

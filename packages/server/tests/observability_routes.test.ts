@@ -3,19 +3,9 @@ import type { Database } from 'bun:sqlite'
 import type { OpenAPIHono } from '@hono/zod-openapi'
 import { execWrite } from 'zqlite'
 import { newMemoryDb } from '../db'
-import type { Dispatcher } from '../lib/dispatcher'
 import { observabilityRouter } from '../routes/observability'
 import { sessionsRouter } from '../routes/sessions'
-
-const noopDispatcher: Dispatcher = {
-  enqueue: () => {},
-  emergencyStop: () => {},
-  emergencyStopAll: () => {},
-  injectMessage: () => true,
-  runningCount: () => 0,
-  queueDepth: () => 0,
-  runningTaskIds: () => [],
-}
+import { noopDispatcher } from './helpers'
 
 let db: Database
 let observabilityApp: OpenAPIHono
@@ -24,7 +14,7 @@ let sessionsApp: OpenAPIHono
 beforeEach(() => {
   db = newMemoryDb()
   observabilityApp = observabilityRouter(db)
-  sessionsApp = sessionsRouter(db, noopDispatcher)
+  sessionsApp = sessionsRouter(db, noopDispatcher())
 })
 
 function seedTokenUsage(date: string, cacheRead: number, input: number): void {

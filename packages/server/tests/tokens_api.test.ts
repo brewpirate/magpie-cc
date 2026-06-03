@@ -88,6 +88,115 @@ const isoMinutesAgo = (m: number) =>
 const isoDaysAgo = (d: number) =>
   new Date(Date.now() - d * 86_400_000).toISOString();
 
+// Seed the canonical two-project pair used by every cwd-filter test: session
+// "a" under /proj/a with 100 input tokens and session "b" under /proj/b with
+// 999, both started at the same instant. Replaces the verbatim pair of
+// seedSession calls those tests open with — the fixture values (100 vs 999,
+// /proj/a vs /proj/b) are the shared knowledge the cwd assertions depend on.
+function seedProjectPair(
+  db: Database,
+  args: { started_at: string },
+): void {
+  seedSession(db, {
+    session_id: "a",
+    cwd: "/proj/a",
+    started_at: args.started_at,
+    input: 100,
+  });
+  seedSession(db, {
+    session_id: "b",
+    cwd: "/proj/b",
+    started_at: args.started_at,
+    input: 999,
+  });
+}
+
+// Seed one cache_create otel_event per entry in `hoursAgo`, each carrying the
+// same `tokens` value. Replaces the `for (…) seedEvent(db, { timestamp:
+// isoMinutesAgo(h * 60), cache_create: 100 })` loop the /cache-leverage spike
+// tests use to establish a trailing median — the hourly-bucket cache_create
+// fixture is the shared knowledge. Callers pass the explicit hour offsets so
+// each test keeps control of its own bucket placement.
+function seedHourlyCacheCreateEvents(
+  db: Database,
+  args: { hoursAgo: number[]; tokens: number },
+): void {
+  const { hoursAgo, tokens } = args;
+  for (const hourOffset of hoursAgo) {
+    seedEvent(db, {
+      timestamp: isoMinutesAgo(hourOffset * 60),
+      cache_create: tokens,
+    });
+  }
+}
+
+// Insert `count` api_request otel_events carrying a prompt_length, one per
+// minute going back from now. Replaces the `for (…) db.prepare("INSERT INTO
+// otel_events (… prompt_length …)")` loop duplicated across the
+// /prompt-distribution tests — the otel_events column set the route reads is
+// the shared knowledge. `promptLength` may be a fixed number (every row) or a
+// per-index function (e.g. ascending sizes).
+function seedPromptLengthEvents(
+  db: Database,
+  args: { count: number; promptLength: number | ((index: number) => number) },
+): void {
+  const { count, promptLength } = args;
+  for (let eventIndex = 0; eventIndex < count; eventIndex++) {
+    const length =
+      typeof promptLength === "function" ? promptLength(eventIndex) : promptLength;
+    db.prepare(
+      `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
+       VALUES ('api_request', ?, ?, ?)`,
+    ).run(isoMinutesAgo(eventIndex + 1), length, new Date().toISOString());
+  }
+}
+
+// The /summary response shape, asserted on by several /summary tests. Declared
+// once so a field rename on the route surfaces in one place rather than every
+// `(await res.json()) as { … }` cast that mirrored it.
+type SummaryResponse = {
+  total_tokens: number;
+  effective_tokens: number;
+  cost_usd: number;
+  cache_read_share: number | null;
+  peak_burn_rate: {
+    tok_per_min: number;
+    window_minutes: number;
+    timestamp: string;
+  } | null;
+};
+
+// Build a /tokens/timeline query string with URL-encoded `from`/`to` bounds.
+// Replaces the `\`/tokens/timeline?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}\``
+// template repeated across the custom-range timeline tests.
+function timelineRangePath(args: { from: string; to: string }): string {
+  return `/tokens/timeline?from=${encodeURIComponent(args.from)}&to=${encodeURIComponent(args.to)}`;
+}
+
+// Fetch a /tokens/timeline response for a from/to window and return its
+// resolved `bucket`. Replaces the fetch-then-`(await x.json() as { bucket })`
+// block the bucket-boundary test repeats for its within / beyond probes.
+async function fetchTimelineBucket(
+  app: OpenAPIHono,
+  args: { from: string; to: string },
+): Promise<string> {
+  const res = await app.fetch(makeRequest(timelineRangePath(args)));
+  return ((await res.json()) as { bucket: string }).bucket;
+}
+
+// Fetch a /tokens/timeline response and return the summed `input` across all
+// points. Replaces the `(await res.json()) as { points: … }; points.reduce(…)`
+// parse-and-sum block the cwd-filter timeline tests repeat — the timeline
+// points response shape is the shared knowledge.
+async function fetchTimelineInputTotal(
+  app: OpenAPIHono,
+  path: string,
+): Promise<number> {
+  const res = await app.fetch(makeRequest(path));
+  const data = (await res.json()) as { points: Array<{ input: number }> };
+  return data.points.reduce((runningTotal, point) => runningTotal + point.input, 0);
+}
+
 describe("tokens API — account_id facet (issue #306, Phase 4)", () => {
   test("daily timeline restricts to the picked account's sessions", async () => {
     const db = newMemoryDb();
@@ -210,34 +319,21 @@ describe("tokens API — /timeline", () => {
     seedEvent(db, { session_id: "a", timestamp: isoMinutesAgo(10), input: 100 });
     seedEvent(db, { session_id: "b", timestamp: isoMinutesAgo(10), input: 999 });
     const app = tokensRouter(db);
-    const res = await app.fetch(
-      makeRequest("/tokens/timeline?range=24h&cwd=" + encodeURIComponent("/proj/a")),
+    const total = await fetchTimelineInputTotal(
+      app,
+      "/tokens/timeline?range=24h&cwd=" + encodeURIComponent("/proj/a"),
     );
-    const data = (await res.json()) as { points: Array<{ input: number }> };
-    const total = data.points.reduce((a, p) => a + p.input, 0);
     expect(total).toBe(100);
   });
 
   test("cwd filter: day branch via direct WHERE", async () => {
     const db = newMemoryDb();
-    seedSession(db, {
-      session_id: "a",
-      cwd: "/proj/a",
-      started_at: isoDaysAgo(10),
-      input: 100,
-    });
-    seedSession(db, {
-      session_id: "b",
-      cwd: "/proj/b",
-      started_at: isoDaysAgo(10),
-      input: 999,
-    });
+    seedProjectPair(db, { started_at: isoDaysAgo(10) });
     const app = tokensRouter(db);
-    const res = await app.fetch(
-      makeRequest("/tokens/timeline?range=30d&cwd=" + encodeURIComponent("/proj/a")),
+    const total = await fetchTimelineInputTotal(
+      app,
+      "/tokens/timeline?range=30d&cwd=" + encodeURIComponent("/proj/a"),
     );
-    const data = (await res.json()) as { points: Array<{ input: number }> };
-    const total = data.points.reduce((a, p) => a + p.input, 0);
     expect(total).toBe(100);
   });
 });
@@ -255,17 +351,7 @@ describe("tokens API — /summary", () => {
     });
     const app = tokensRouter(db);
     const res = await app.fetch(makeRequest("/tokens/summary?range=24h"));
-    const data = (await res.json()) as {
-      total_tokens: number;
-      effective_tokens: number;
-      cost_usd: number;
-      cache_read_share: number | null;
-      peak_burn_rate: {
-        tok_per_min: number;
-        window_minutes: number;
-        timestamp: string;
-      } | null;
-    };
+    const data = (await res.json()) as SummaryResponse;
     const total = 100 + 200 + 5000 + 50;
     expect(data.total_tokens).toBe(total);
     expect(data.effective_tokens).toBe(100 + 200 + 50); // no cache_read
@@ -282,13 +368,7 @@ describe("tokens API — /summary", () => {
     const db = newMemoryDb();
     const app = tokensRouter(db);
     const res = await app.fetch(makeRequest("/tokens/summary?range=24h"));
-    const data = (await res.json()) as {
-      total_tokens: number;
-      effective_tokens: number;
-      cost_usd: number;
-      cache_read_share: number | null;
-      peak_burn_rate: unknown;
-    };
+    const data = (await res.json()) as SummaryResponse;
     expect(data.total_tokens).toBe(0);
     expect(data.effective_tokens).toBe(0);
     expect(data.cost_usd).toBe(0);
@@ -368,18 +448,7 @@ describe("tokens API — /sessions", () => {
 
   test("cwd filter", async () => {
     const db = newMemoryDb();
-    seedSession(db, {
-      session_id: "a",
-      cwd: "/proj/a",
-      started_at: isoMinutesAgo(60),
-      input: 100,
-    });
-    seedSession(db, {
-      session_id: "b",
-      cwd: "/proj/b",
-      started_at: isoMinutesAgo(60),
-      input: 999,
-    });
+    seedProjectPair(db, { started_at: isoMinutesAgo(60) });
     const app = tokensRouter(db);
     const res = await app.fetch(
       makeRequest(
@@ -398,21 +467,12 @@ describe("tokens API — /sessions", () => {
 describe("tokens API — /prompt-distribution", () => {
   test("low_sample true under N=50, percentiles computed", async () => {
     const db = newMemoryDb();
-    for (let i = 0; i < 10; i++) {
-      db.prepare(
-        `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
-         VALUES ('api_request', ?, ?, ?)`,
-      ).run(isoMinutesAgo((i + 1) * 5), 100 * (i + 1), new Date().toISOString());
-    }
+    seedPromptLengthEvents(db, {
+      count: 10,
+      promptLength: (index) => 100 * (index + 1),
+    });
     const app = tokensRouter(db);
-    const res = await app.fetch(
-      makeRequest("/tokens/prompt-distribution?range=24h"),
-    );
-    const data = (await res.json()) as {
-      count: number; low_sample: boolean;
-      p50: number | null; p95: number | null; max: number | null;
-      histogram: Array<{ bucket_lo: number; count: number }>;
-    };
+    const data = await fetchPromptDistribution(app);
     expect(data.count).toBe(10);
     expect(data.low_sample).toBe(true);
     // Nearest-rank p50 for n=10: ceil(5)-1=4 → 5th element (sorted ascending,
@@ -422,22 +482,14 @@ describe("tokens API — /prompt-distribution", () => {
     expect(data.p95).toBe(1000);
     expect(data.max).toBe(1000);
     // All 10 prompts (100..1000) fit in the [0,500) and [500,1000) bins
-    expect(data.histogram.reduce((a, b) => a + b.count, 0)).toBe(10);
+    expect(data.histogram!.reduce((a, b) => a + b.count, 0)).toBe(10);
   });
 
   test("low_sample false at N=50+", async () => {
     const db = newMemoryDb();
-    for (let i = 0; i < 60; i++) {
-      db.prepare(
-        `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
-         VALUES ('api_request', ?, ?, ?)`,
-      ).run(isoMinutesAgo(i + 1), 100, new Date().toISOString());
-    }
+    seedPromptLengthEvents(db, { count: 60, promptLength: 100 });
     const app = tokensRouter(db);
-    const res = await app.fetch(
-      makeRequest("/tokens/prompt-distribution?range=24h"),
-    );
-    const data = (await res.json()) as { count: number; low_sample: boolean };
+    const data = await fetchPromptDistribution(app);
     expect(data.count).toBe(60);
     expect(data.low_sample).toBe(false);
   });
@@ -445,12 +497,7 @@ describe("tokens API — /prompt-distribution", () => {
   test("empty otel_events → nulls", async () => {
     const db = newMemoryDb();
     const app = tokensRouter(db);
-    const res = await app.fetch(
-      makeRequest("/tokens/prompt-distribution?range=24h"),
-    );
-    const data = (await res.json()) as {
-      count: number; p50: number | null; max: number | null; low_sample: boolean;
-    };
+    const data = await fetchPromptDistribution(app);
     expect(data.count).toBe(0);
     expect(data.p50).toBeNull();
     expect(data.max).toBeNull();
@@ -557,25 +604,15 @@ describe("tokens API — /cache-leverage", () => {
   test("create_spikes flags 3x median buckets", async () => {
     const db = newMemoryDb();
     // 6 buckets of cache_create around 100 to establish median, plus one spike
-    for (let i = 0; i < 6; i++) {
-      seedEvent(db, {
-        timestamp: isoMinutesAgo((i + 1) * 60),
-        cache_create: 100,
-      });
-    }
+    seedHourlyCacheCreateEvents(db, { hoursAgo: [1, 2, 3, 4, 5, 6], tokens: 100 });
     seedEvent(db, {
       timestamp: isoMinutesAgo(15),
       cache_create: 5000,
     });
     const app = tokensRouter(db);
-    const res = await app.fetch(
-      makeRequest("/tokens/cache-leverage?range=24h"),
-    );
-    const data = (await res.json()) as {
-      create_spikes: Array<{ cache_create_tokens: number }>;
-    };
-    expect(data.create_spikes.length).toBe(1);
-    expect(data.create_spikes[0]!.cache_create_tokens).toBeGreaterThanOrEqual(5000);
+    const createSpikes = await fetchCacheLeverageSpikes(app);
+    expect(createSpikes.length).toBe(1);
+    expect(createSpikes[0]!.cache_create_tokens).toBeGreaterThanOrEqual(5000);
   });
 
   test("low-sample: spikes empty when <5 positive buckets", async () => {
@@ -693,12 +730,7 @@ describe("tokens API — review followup", () => {
     const db = newMemoryDb();
     // 6 prior buckets at 100 → trailing median = 100. Threshold = 300.
     // Test the boundary: a bucket exactly at 300 must NOT spike, 301 must spike.
-    for (let h = 12; h >= 7; h--) {
-      seedEvent(db, {
-        timestamp: isoMinutesAgo(h * 60),
-        cache_create: 100,
-      });
-    }
+    seedHourlyCacheCreateEvents(db, { hoursAgo: [12, 11, 10, 9, 8, 7], tokens: 100 });
     // At-threshold: 300 — must NOT fire.
     seedEvent(db, {
       timestamp: isoMinutesAgo(2 * 60),
@@ -710,48 +742,29 @@ describe("tokens API — review followup", () => {
       cache_create: 301,
     });
     const app = tokensRouter(db);
-    const res = await app.fetch(
-      makeRequest("/tokens/cache-leverage?range=24h"),
-    );
-    const data = (await res.json()) as {
-      create_spikes: Array<{ cache_create_tokens: number }>;
-    };
-    expect(data.create_spikes.length).toBe(1);
-    expect(data.create_spikes[0]!.cache_create_tokens).toBe(301);
+    const createSpikes = await fetchCacheLeverageSpikes(app);
+    expect(createSpikes.length).toBe(1);
+    expect(createSpikes[0]!.cache_create_tokens).toBe(301);
   });
 
   test("/prompt-distribution low_sample boundary: false at exactly N=50", async () => {
     const db = newMemoryDb();
-    for (let i = 0; i < 50; i++) {
-      db.prepare(
-        `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
-         VALUES ('api_request', ?, ?, ?)`,
-      ).run(isoMinutesAgo(i + 1), 100, new Date().toISOString());
-    }
+    seedPromptLengthEvents(db, { count: 50, promptLength: 100 });
     const app = tokensRouter(db);
-    const res = await app.fetch(
-      makeRequest("/tokens/prompt-distribution?range=24h"),
-    );
-    const data = (await res.json()) as { count: number; low_sample: boolean };
+    const data = await fetchPromptDistribution(app);
     expect(data.count).toBe(50);
     expect(data.low_sample).toBe(false);
   });
 
   test("/prompt-distribution percentile picker: p=1.0 returns max", async () => {
     const db = newMemoryDb();
-    for (const len of [10, 20, 30]) {
-      db.prepare(
-        `INSERT INTO otel_events (event_name, timestamp, prompt_length, received_at)
-         VALUES ('api_request', ?, ?, ?)`,
-      ).run(isoMinutesAgo(10), len, new Date().toISOString());
-    }
+    const promptLengths = [10, 20, 30];
+    seedPromptLengthEvents(db, {
+      count: promptLengths.length,
+      promptLength: (index) => promptLengths[index]!,
+    });
     const app = tokensRouter(db);
-    const res = await app.fetch(
-      makeRequest("/tokens/prompt-distribution?range=24h"),
-    );
-    const data = (await res.json()) as {
-      p50: number; p95: number; max: number;
-    };
+    const data = await fetchPromptDistribution(app);
     // n=3, sorted [10,20,30].
     // p50: ceil(1.5)-1=1 → 20.
     // p95: ceil(2.85)-1=2 → 30.
@@ -769,30 +782,24 @@ describe("tokens API — review followup", () => {
       to.getTime() - (7 * 86400 + 60) * 1000 - 1000,
     );
 
-    const within = await app.fetch(
-      makeRequest(
-        `/tokens/timeline?from=${encodeURIComponent(sevenDays.toISOString())}&to=${encodeURIComponent(to.toISOString())}`,
-      ),
-    );
-    expect(((await within.json()) as { bucket: string }).bucket).toBe("hour");
+    const withinBucket = await fetchTimelineBucket(app, {
+      from: sevenDays.toISOString(),
+      to: to.toISOString(),
+    });
+    expect(withinBucket).toBe("hour");
 
-    const beyond = await app.fetch(
-      makeRequest(
-        `/tokens/timeline?from=${encodeURIComponent(sevenDaysOneMin.toISOString())}&to=${encodeURIComponent(to.toISOString())}`,
-      ),
-    );
-    expect(((await beyond.json()) as { bucket: string }).bucket).toBe("day");
+    const beyondBucket = await fetchTimelineBucket(app, {
+      from: sevenDaysOneMin.toISOString(),
+      to: to.toISOString(),
+    });
+    expect(beyondBucket).toBe("day");
   });
 
   test("from > to is rejected", async () => {
     const app = tokensRouter(newMemoryDb());
     const to = new Date(Date.now() - 3600_000).toISOString();
     const from = new Date().toISOString();
-    const res = await app.fetch(
-      makeRequest(
-        `/tokens/timeline?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`,
-      ),
-    );
+    const res = await app.fetch(makeRequest(timelineRangePath({ from, to })));
     expect(res.status).toBe(400);
   });
 
@@ -813,18 +820,7 @@ describe("tokens API — review followup", () => {
     // The contract is that /by-project's response must be identical with and
     // without cwd= in the query string.
     const db = newMemoryDb();
-    seedSession(db, {
-      session_id: "a",
-      cwd: "/proj/a",
-      started_at: isoMinutesAgo(60),
-      input: 100,
-    });
-    seedSession(db, {
-      session_id: "b",
-      cwd: "/proj/b",
-      started_at: isoMinutesAgo(60),
-      input: 999,
-    });
+    seedProjectPair(db, { started_at: isoMinutesAgo(60) });
     const app = tokensRouter(db);
     const without = (await (
       await app.fetch(makeRequest("/tokens/by-project?range=24h"))
@@ -864,6 +860,68 @@ function seedToolEvent(
   );
 }
 
+// A /prompt-distribution response. Fields are optional since each test reads
+// only the subset it asserts on; declared once so a field rename surfaces in
+// one place rather than every `(await res.json()) as { … }` cast.
+type PromptDistributionResponse = {
+  count?: number;
+  low_sample?: boolean;
+  p50?: number | null;
+  p95?: number | null;
+  max?: number | null;
+  histogram?: Array<{ bucket_lo: number; count: number }>;
+};
+
+// Fetch a /tokens/prompt-distribution response and return it parsed. Replaces
+// the fetch + `(await res.json()) as { count; low_sample; … }` block the
+// distribution tests repeat.
+async function fetchPromptDistribution(
+  app: OpenAPIHono,
+): Promise<PromptDistributionResponse> {
+  const res = await app.fetch(
+    makeRequest("/tokens/prompt-distribution?range=24h"),
+  );
+  return (await res.json()) as PromptDistributionResponse;
+}
+
+// Fetch a /tokens/cache-leverage response and return its create_spikes array.
+// Replaces the fetch + `(await res.json()) as { create_spikes: … }` block the
+// spike-detection tests repeat.
+async function fetchCacheLeverageSpikes(
+  app: OpenAPIHono,
+): Promise<Array<{ cache_create_tokens: number }>> {
+  const res = await app.fetch(makeRequest("/tokens/cache-leverage?range=24h"));
+  const data = (await res.json()) as {
+    create_spikes: Array<{ cache_create_tokens: number }>;
+  };
+  return data.create_spikes;
+}
+
+// A /by-tool response row. Every field the route can return is declared here
+// (optional, since each test reads only the subset it asserts on) so the
+// per-test `(await res.json()) as { tools: Array<{ … }> }` casts collapse to
+// one shape — a field rename on the route surfaces in one place.
+type ByToolRow = {
+  tool_name?: string;
+  call_count?: number;
+  total_input_tokens?: number;
+  p50_input_tokens?: number | null;
+  p95_input_tokens?: number | null;
+};
+
+// Fetch a /tokens/by-tool response, assert the 200, and return the parsed
+// tools array. Replaces the fetch + `expect(res.status).toBe(200)` +
+// `(await res.json()) as { tools: … }` block every /by-tool test repeats.
+async function fetchByTool(
+  app: OpenAPIHono,
+  path = "/tokens/by-tool?range=24h",
+): Promise<ByToolRow[]> {
+  const res = await app.fetch(makeRequest(path));
+  expect(res.status).toBe(200);
+  const data = (await res.json()) as { tools: ByToolRow[] };
+  return data.tools;
+}
+
 describe("tokens API — /by-tool", () => {
   test("returns tools ranked by total input tokens", async () => {
     const db = newMemoryDb();
@@ -874,17 +932,13 @@ describe("tokens API — /by-tool", () => {
     // Read: 1 call with 50 input tokens
     seedToolEvent(db, { timestamp: isoMinutesAgo(2), tool_name: "Read", input_tokens: 50 });
     const app = tokensRouter(db);
-    const res = await app.fetch(makeRequest("/tokens/by-tool?range=24h"));
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as {
-      tools: Array<{ tool_name: string; call_count: number; total_input_tokens: number }>;
-    };
-    expect(data.tools.length).toBe(2);
-    expect(data.tools[0]?.tool_name).toBe("Bash");
-    expect(data.tools[0]?.call_count).toBe(3);
-    expect(data.tools[0]?.total_input_tokens).toBe(600);
-    expect(data.tools[1]?.tool_name).toBe("Read");
-    expect(data.tools[1]?.total_input_tokens).toBe(50);
+    const tools = await fetchByTool(app);
+    expect(tools.length).toBe(2);
+    expect(tools[0]?.tool_name).toBe("Bash");
+    expect(tools[0]?.call_count).toBe(3);
+    expect(tools[0]?.total_input_tokens).toBe(600);
+    expect(tools[1]?.tool_name).toBe("Read");
+    expect(tools[1]?.total_input_tokens).toBe(50);
   });
 
   test("computes p50 and p95 correctly", async () => {
@@ -900,12 +954,8 @@ describe("tokens API — /by-tool", () => {
       });
     }
     const app = tokensRouter(db);
-    const res = await app.fetch(makeRequest("/tokens/by-tool?range=24h"));
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as {
-      tools: Array<{ tool_name: string; p50_input_tokens: number; p95_input_tokens: number }>;
-    };
-    const tool = data.tools[0];
+    const tools = await fetchByTool(app);
+    const tool = tools[0];
     expect(tool?.tool_name).toBe("WebFetch");
     expect(tool?.p50_input_tokens).toBe(50);
     expect(tool?.p95_input_tokens).toBe(100);
@@ -916,10 +966,8 @@ describe("tokens API — /by-tool", () => {
     // Only non-tool events
     seedEvent(db, { timestamp: isoMinutesAgo(1), input: 100 });
     const app = tokensRouter(db);
-    const res = await app.fetch(makeRequest("/tokens/by-tool?range=24h"));
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as { tools: unknown[] };
-    expect(data.tools).toEqual([]);
+    const tools = await fetchByTool(app);
+    expect(tools).toEqual([]);
   });
 
   test("excludes events without input_tokens from p50/p95 but includes in call_count", async () => {
@@ -927,16 +975,8 @@ describe("tokens API — /by-tool", () => {
     seedToolEvent(db, { timestamp: isoMinutesAgo(3), tool_name: "Edit", input_tokens: 100 });
     seedToolEvent(db, { timestamp: isoMinutesAgo(2), tool_name: "Edit", input_tokens: null });
     const app = tokensRouter(db);
-    const res = await app.fetch(makeRequest("/tokens/by-tool?range=24h"));
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as {
-      tools: Array<{
-        tool_name: string;
-        call_count: number;
-        p50_input_tokens: number | null;
-      }>;
-    };
-    const tool = data.tools[0];
+    const tools = await fetchByTool(app);
+    const tool = tools[0];
     expect(tool?.call_count).toBe(2);
     expect(tool?.p50_input_tokens).toBe(100);
   });
@@ -948,15 +988,9 @@ describe("tokens API — /by-tool", () => {
     seedToolEvent(db, { timestamp: isoMinutesAgo(5), tool_name: "Bash", input_tokens: 500, session_id: "s-target" });
     seedToolEvent(db, { timestamp: isoMinutesAgo(4), tool_name: "Bash", input_tokens: 999, session_id: "s-other" });
     const app = tokensRouter(db);
-    const res = await app.fetch(
-      makeRequest("/tokens/by-tool?range=24h&cwd=/home/user/proj-a"),
-    );
-    expect(res.status).toBe(200);
-    const data = (await res.json()) as {
-      tools: Array<{ tool_name: string; total_input_tokens: number }>;
-    };
-    expect(data.tools.length).toBe(1);
-    expect(data.tools[0]?.total_input_tokens).toBe(500);
+    const tools = await fetchByTool(app, "/tokens/by-tool?range=24h&cwd=/home/user/proj-a");
+    expect(tools.length).toBe(1);
+    expect(tools[0]?.total_input_tokens).toBe(500);
   });
 
   test("rejects from-without-to with 400", async () => {
