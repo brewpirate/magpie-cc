@@ -1,13 +1,6 @@
 import type React from 'react'
-import {
-  Area,
-  AreaChart,
-  CartesianGrid,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts'
+import { Area, AreaChart, ResponsiveContainer } from 'recharts'
+import { tokenTimelineAxes } from '@/components/charts/TokenTimelineAxes'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
@@ -243,33 +236,7 @@ function EffectiveVsRawBody({
                 <stop offset="100%" stopColor="var(--accent)" stopOpacity={0} />
               </linearGradient>
             </defs>
-            <CartesianGrid
-              strokeDasharray="3 3"
-              vertical={false}
-              stroke="var(--border)"
-              strokeOpacity={0.5}
-            />
-            <XAxis
-              dataKey="timestamp"
-              tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-              axisLine={false}
-              tickLine={false}
-              minTickGap={24}
-            />
-            <YAxis
-              tickFormatter={fmtTokens}
-              tick={{ fontSize: 10, fill: 'var(--muted-foreground)' }}
-              axisLine={false}
-              tickLine={false}
-              width={50}
-            />
-            <Tooltip
-              cursor={{
-                stroke: 'var(--muted-foreground)',
-                strokeOpacity: 0.3,
-              }}
-              content={<CustomTooltip />}
-            />
+            {tokenTimelineAxes(<CustomTooltip />)}
             <Area
               type="monotone"
               dataKey="effective"
