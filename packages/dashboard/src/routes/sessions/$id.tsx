@@ -5,6 +5,7 @@ import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
 import { ContextWindowCard } from '@/components/panels/sessions/ContextWindowCard'
+import { ConversationLoadStates } from '@/components/panels/sessions/ConversationLoadStates'
 import {
   computeTokenTiers,
   EventCard,
@@ -222,21 +223,12 @@ function SessionDetailPage(): React.ReactElement {
           />
         )}
 
-        {isLoading && (
-          <div className="font-mono text-muted-foreground text-sm">
-            Loading conversation…
-          </div>
-        )}
-        {error && (
-          <div className="font-mono text-sm text-status-red">
-            Failed to load: {errorMessage(error)}
-          </div>
-        )}
-        {data && data.events.length === 0 && (
-          <div className="font-mono text-muted-foreground text-sm">
-            No events in this session — JSONL exists but has no parseable lines.
-          </div>
-        )}
+        <ConversationLoadStates
+          isLoading={isLoading}
+          error={error}
+          isEmpty={data !== undefined && data.events.length === 0}
+          emptyMessage="No events in this session — JSONL exists but has no parseable lines."
+        />
         {data && data.events.length > 0 && (
           <>
             {/* Diagnostics strip is self-fetching; no props needed
