@@ -26,10 +26,7 @@
  *   1 — at least one match (each match is printed with file:line)
  */
 
-import { Glob } from 'bun'
-
-const TARGET_DIR = 'packages'
-const FILE_GLOB = `${TARGET_DIR}/**/*.{ts,tsx}`
+import { scanPackageSourceLines } from './lib/package-source-scan'
 
 interface Pattern {
   label: string
@@ -88,37 +85,25 @@ interface Match {
 
 async function scan(): Promise<Match[]> {
   const matches: Match[] = []
-  const glob = new Glob(FILE_GLOB)
-  for await (const filePath of glob.scan('.')) {
-    if (
-      filePath.includes('node_modules') ||
-      filePath.includes('.test.') ||
-      // Scripts dir is tooling — same exemption as detect-duplication.ts.
-      filePath.includes('/scripts/') ||
-      // Generated files are rewritten by tooling each build.
-      filePath.endsWith('.gen.ts') ||
-      filePath.endsWith('.gen.tsx')
-    )
-      continue
-
-    const content = await Bun.file(filePath).text()
-    const lines = content.split('\n')
-    for (let index = 0; index < lines.length; index++) {
-      const line = lines[index]
-      for (const pattern of PATTERNS) {
-        if (pattern.appliesTo && !pattern.appliesTo.test(filePath)) continue
-        if (pattern.regex.test(line)) {
-          matches.push({
-            file: filePath,
-            line: index + 1,
-            text: line.trim(),
-            pattern,
-          })
-          break
-        }
+  // The file walk and skip filter live in the shared helper (see
+  // package-source-scan.ts); this scanner supplies only the per-line check:
+  // try each forbidden-token pattern, recording the first one that fires on
+  // a line (`break` — one breadcrumb per line is enough to flag it).
+  await scanPackageSourceLines((sourceLine) => {
+    for (const pattern of PATTERNS) {
+      if (pattern.appliesTo && !pattern.appliesTo.test(sourceLine.filePath))
+        continue
+      if (pattern.regex.test(sourceLine.text)) {
+        matches.push({
+          file: sourceLine.filePath,
+          line: sourceLine.lineNumber,
+          text: sourceLine.text.trim(),
+          pattern,
+        })
+        break
       }
     }
-  }
+  })
   return matches
 }
 
