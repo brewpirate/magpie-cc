@@ -9,6 +9,7 @@ import {
 import { Badge } from '@/components/ui/Badge'
 import { Sheet } from '@/components/ui/Sheet'
 import { Skeleton } from '@/components/ui/Skeleton'
+import { ToolCallRow } from '@/components/ui/ToolCallRow'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useSessionDetails, useTokensSessions } from '@/hooks/useQueries'
 import type { TokensQuery, TokensSessionRow, TokensSort } from '@/lib/api'
@@ -169,31 +170,14 @@ function SessionDrawer({
           {!(isLoading || isError) && (
             <div className="max-h-64 space-y-1 overflow-y-auto">
               {tools.map((tool) => (
-                <div
+                <ToolCallRow
                   key={tool.tool_use_id}
-                  className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
-                >
-                  <span className="shrink-0 font-mono text-muted-foreground">
-                    {new Date(tool.timestamp).toLocaleTimeString()}
-                  </span>
-                  <span
-                    className={`font-medium font-mono ${
-                      tool.error ? 'text-status-red' : 'text-primary'
-                    }`}
-                  >
-                    {tool.tool_name}
-                  </span>
-                  {tool.duration_ms != null && (
-                    <span className="ml-auto text-muted-foreground">
-                      {tool.duration_ms}ms
-                    </span>
-                  )}
-                  {tool.error && (
-                    <Badge color="red" className="ml-auto">
-                      err
-                    </Badge>
-                  )}
-                </div>
+                  toolName={tool.tool_name}
+                  timestamp={tool.timestamp}
+                  durationMs={tool.duration_ms}
+                  error={tool.error}
+                  showErrorBadge
+                />
               ))}
               {tools.length === 0 && (
                 <p className="py-2 text-muted-foreground text-xs">

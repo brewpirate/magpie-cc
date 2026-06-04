@@ -1,4 +1,4 @@
-import { useQueryClient } from '@tanstack/react-query'
+import { type QueryClient, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { QRCodeSVG } from 'qrcode.react'
 import type React from 'react'
@@ -47,6 +47,55 @@ import { TOTP_CODE_PATTERN } from '@/lib/totp'
 export const Route = createFileRoute('/config')({
   component: ConfigPage,
 })
+
+/** How long the "saved" confirmation flashes before clearing, in milliseconds. */
+const SAVE_FLASH_MS = 2000
+
+/**
+ * Runs a config-save form's full lifecycle: flip into the saving state,
+ * clear any prior error/success, run the `save` work, invalidate the cache
+ * `queryKey` so the UI re-reads the persisted value, flash the success flag,
+ * and on any failure surface a message — always clearing the saving flag.
+ *
+ * Both the terminal-settings and logging-settings `saveSettings` handlers ran
+ * this identical try/catch/finally around their one differing API call. The
+ * lifecycle is shared knowledge (how a save reports progress/success/failure
+ * to the form), so it lives here once; each caller passes only the `save`
+ * work, the `queryKey` to invalidate, and its own state setters.
+ *
+ * @param opts.queryClient - The query client whose cache entry to invalidate
+ * @param opts.queryKey - Cache key to invalidate after a successful save
+ * @param opts.save - The actual persistence call to await
+ * @param opts.setIsSaving - Setter for the in-flight flag
+ * @param opts.setSaveError - Setter for the error message (null clears it)
+ * @param opts.setSavedOk - Setter for the success flag
+ */
+async function runSaveLifecycle(opts: {
+  queryClient: QueryClient
+  queryKey: readonly unknown[]
+  // Returns the API call's promise; the resolved value is ignored, so any
+  // shape is accepted (the save endpoints return `{ ok: boolean }`).
+  save: () => Promise<unknown>
+  setIsSaving: (saving: boolean) => void
+  setSaveError: (message: string | null) => void
+  setSavedOk: (ok: boolean) => void
+}): Promise<void> {
+  const { queryClient, queryKey, save, setIsSaving, setSaveError, setSavedOk } =
+    opts
+  setIsSaving(true)
+  setSaveError(null)
+  setSavedOk(false)
+  try {
+    await save()
+    await queryClient.invalidateQueries({ queryKey })
+    setSavedOk(true)
+    setTimeout(() => setSavedOk(false), SAVE_FLASH_MS)
+  } catch (err) {
+    setSaveError(err instanceof Error ? err.message : 'Save failed')
+  } finally {
+    setIsSaving(false)
+  }
+}
 
 // ─── Terminal Settings ────────────────────────────────────────────────────────
 
@@ -278,19 +327,15 @@ function TerminalSettingsSection(): React.ReactElement {
   }
 
   async function saveSettings(): Promise<void> {
-    setIsSaving(true)
-    setSaveError(null)
-    setSavedOk(false)
-    try {
-      await api.saveTerminalConfig({ sessionDurationMinutes, corsOrigins })
-      await queryClient.invalidateQueries({ queryKey: ['terminalConfig'] })
-      setSavedOk(true)
-      setTimeout(() => setSavedOk(false), 2000)
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Save failed')
-    } finally {
-      setIsSaving(false)
-    }
+    await runSaveLifecycle({
+      queryClient,
+      queryKey: ['terminalConfig'],
+      save: () =>
+        api.saveTerminalConfig({ sessionDurationMinutes, corsOrigins }),
+      setIsSaving,
+      setSaveError,
+      setSavedOk,
+    })
   }
 
   const handleTotpToggle = useCallback(() => {
@@ -923,22 +968,18 @@ function LoggingSettingsSection(): React.ReactElement {
   }, [loggingConfig])
 
   async function saveSettings(): Promise<void> {
-    setIsSaving(true)
-    setSaveError(null)
-    setSavedOk(false)
-    try {
-      await api.saveLoggingConfig({
-        debugEnabled,
-        filePath: filePath.trim() === '' ? null : filePath.trim(),
-      })
-      await queryClient.invalidateQueries({ queryKey: ['loggingConfig'] })
-      setSavedOk(true)
-      setTimeout(() => setSavedOk(false), 2000)
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : 'Save failed')
-    } finally {
-      setIsSaving(false)
-    }
+    await runSaveLifecycle({
+      queryClient,
+      queryKey: ['loggingConfig'],
+      save: () =>
+        api.saveLoggingConfig({
+          debugEnabled,
+          filePath: filePath.trim() === '' ? null : filePath.trim(),
+        }),
+      setIsSaving,
+      setSaveError,
+      setSavedOk,
+    })
   }
 
   if (isLoading) {

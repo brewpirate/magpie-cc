@@ -11,16 +11,12 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
+import { ChartStatRow } from '@/components/ui/ChartStatRow'
 import { EmptyState } from '@/components/ui/Skeleton'
-import {
-  SESSION_CONVERSATION_LIMIT,
-  useSessionConversation,
-  useSessionDetails,
-} from '@/hooks/useQueries'
+import { SlicePieTooltip } from '@/components/ui/SlicePieTooltip'
+import { useSessionCardData } from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
-import { SessionDetailResponseSchema } from '@/lib/schemas'
 
 /** One donut slice — a single spend category (input/output/cache-write/cache-read) with its cost, token count, and chart colour. */
 interface CategorySlice {
@@ -41,35 +37,26 @@ function CostPieTooltip({
   payload?: Array<{ payload?: CategorySlice }>
   totalCost: number
 }): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const slice = payload[0]?.payload
-  if (!slice) return null
-  const share = totalCost > 0 ? (slice.cost / totalCost) * 100 : 0
   return (
-    <ChartTooltip>
-      <div className="mb-1 flex items-center gap-2">
-        <span
-          className="size-2 rounded-sm"
-          style={{ background: slice.color }}
-          aria-hidden
-        />
-        <span className="font-mono text-foreground">{slice.label}</span>
-      </div>
-      <div className="space-y-0.5 font-mono">
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Cost</span>
-          <span className="text-foreground">{fmtCost(slice.cost)}</span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Share</span>
-          <span className="text-foreground">{share.toFixed(1)}%</span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Tokens</span>
-          <span className="text-foreground">{fmtTokens(slice.tokens)}</span>
-        </div>
-      </div>
-    </ChartTooltip>
+    <SlicePieTooltip
+      active={active}
+      payload={payload}
+      colorOf={(slice: CategorySlice): string => slice.color}
+      headerOf={(slice: CategorySlice): React.ReactNode => slice.label}
+    >
+      {(slice: CategorySlice): React.ReactNode => {
+        const share = totalCost > 0 ? (slice.cost / totalCost) * 100 : 0
+        return (
+          <>
+            <ChartStatRow label="Cost">{fmtCost(slice.cost)}</ChartStatRow>
+            <ChartStatRow label="Share">{share.toFixed(1)}%</ChartStatRow>
+            <ChartStatRow label="Tokens">
+              {fmtTokens(slice.tokens)}
+            </ChartStatRow>
+          </>
+        )
+      }}
+    </SlicePieTooltip>
   )
 }
 
@@ -425,13 +412,7 @@ export function TokenBreakdownCard(
   props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   const { id, sessionId, ...gridProps } = props
-  const conversationQuery = useSessionConversation(
-    sessionId,
-    SESSION_CONVERSATION_LIMIT,
-  )
-  const { data: detailEnvelope } = useSessionDetails(sessionId)
-  const detailParsed = SessionDetailResponseSchema.safeParse(detailEnvelope)
-  const session = detailParsed.success ? detailParsed.data.session : undefined
+  const { conversationQuery, session } = useSessionCardData(sessionId)
 
   const subtitle =
     session?.cost_usd == null ? 'estimated from usage' : 'recorded by API'

@@ -15,16 +15,12 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
+import { ChartStatRow } from '@/components/ui/ChartStatRow'
 import { EmptyState } from '@/components/ui/Skeleton'
-import {
-  SESSION_CONVERSATION_LIMIT,
-  useSessionConversation,
-  useSessionDetails,
-} from '@/hooks/useQueries'
+import { SlicePieTooltip } from '@/components/ui/SlicePieTooltip'
+import { useSessionCardData } from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
-import { SessionDetailResponseSchema } from '@/lib/schemas'
 import {
   COMPACTION_MIN_DROP_FRACTION,
   COMPACTION_MIN_DROP_TOKENS,
@@ -56,31 +52,25 @@ function ContextPieTooltip({
   payload?: Array<{ payload?: ContextSlice }>
   windowTokens: number
 }): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const slice = payload[0]?.payload
-  if (!slice) return null
-  const share = windowTokens > 0 ? (slice.tokens / windowTokens) * 100 : 0
   return (
-    <ChartTooltip>
-      <div className="mb-1 flex items-center gap-2">
-        <span
-          className="size-2 rounded-sm"
-          style={{ background: slice.color }}
-          aria-hidden
-        />
-        <span className="font-mono text-foreground">{slice.label}</span>
-      </div>
-      <div className="space-y-0.5 font-mono">
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Tokens</span>
-          <span className="text-foreground">{fmtTokens(slice.tokens)}</span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Of window</span>
-          <span className="text-foreground">{share.toFixed(1)}%</span>
-        </div>
-      </div>
-    </ChartTooltip>
+    <SlicePieTooltip
+      active={active}
+      payload={payload}
+      colorOf={(slice: ContextSlice): string => slice.color}
+      headerOf={(slice: ContextSlice): React.ReactNode => slice.label}
+    >
+      {(slice: ContextSlice): React.ReactNode => {
+        const share = windowTokens > 0 ? (slice.tokens / windowTokens) * 100 : 0
+        return (
+          <>
+            <ChartStatRow label="Tokens">
+              {fmtTokens(slice.tokens)}
+            </ChartStatRow>
+            <ChartStatRow label="Of window">{share.toFixed(1)}%</ChartStatRow>
+          </>
+        )
+      }}
+    </SlicePieTooltip>
   )
 }
 
@@ -548,15 +538,8 @@ export function ContextWindowCard(
   props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   const { id, sessionId, ...gridProps } = props
-  const conversationQuery = useSessionConversation(
-    sessionId,
-    SESSION_CONVERSATION_LIMIT,
-  )
-  const { data: detailEnvelope } = useSessionDetails(sessionId)
-  const detailParsed = SessionDetailResponseSchema.safeParse(detailEnvelope)
-  const modelId = detailParsed.success
-    ? (detailParsed.data.session.model ?? null)
-    : null
+  const { conversationQuery, session } = useSessionCardData(sessionId)
+  const modelId = session?.model ?? null
 
   // Subtitle exists in two states: while loading, show nothing; once
   // data lands, the body branch computes stats and ContextWindowBody

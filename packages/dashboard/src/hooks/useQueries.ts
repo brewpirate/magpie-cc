@@ -11,11 +11,13 @@ import {
   type TokensQuery,
   type TokensSort,
 } from '@/lib/api'
+import type { Session } from '@magpie/core'
 import type {
   ImportAccountBody,
   PageDefaults,
   PageManifestEntry,
 } from '@/lib/schemas'
+import { SessionDetailResponseSchema } from '@/lib/schemas'
 import { useRefreshIntervals } from './refresh-intervals-context'
 import { hookFor } from './use-query-factory'
 
@@ -915,6 +917,46 @@ export const useSessionConversation = (
     queryFn: () => api.sessionConversation(id, { limit }),
     staleTime: 30_000,
   })
+
+/**
+ * What {@link useSessionCardData} hands back: the conversation query (whose
+ * lifecycle the card's {@link MagpieQueryCard} drives) plus the parsed session
+ * metadata (or `undefined` while the detail envelope is loading or fails to
+ * parse). Each card then reads the one session field it needs (model id, git
+ * branch, timestamps, cost) off `session`.
+ */
+export interface SessionCardData {
+  conversationQuery: ReturnType<typeof useSessionConversation>
+  session: Session | undefined
+}
+
+/**
+ * Composes the two queries every session-detail card was wiring up by hand:
+ * the conversation event stream (at {@link SESSION_CONVERSATION_LIMIT}) and the
+ * session detail envelope, the latter validated through
+ * {@link SessionDetailResponseSchema} so the returned `session` is the typed
+ * {@link Session} (or `undefined` when the envelope is absent or invalid).
+ *
+ * ContextWindowCard, GitStatsCard, SessionVerticalTimeline, and
+ * TokenBreakdownCard each inlined a byte-for-byte copy of this fetch-and-parse
+ * preamble — same limit, same `safeParse`, differing only in which session
+ * field they then plucked. That preamble is shared knowledge: if the limit, the
+ * schema, or the parse handling changes, it must change for every session card
+ * at once, so it lives here in one hook.
+ *
+ * @param sessionId - The session whose conversation + detail to fetch
+ * @returns The conversation query and the parsed session metadata
+ */
+export const useSessionCardData = (sessionId: string): SessionCardData => {
+  const conversationQuery = useSessionConversation(
+    sessionId,
+    SESSION_CONVERSATION_LIMIT,
+  )
+  const { data: detailEnvelope } = useSessionDetails(sessionId)
+  const detailParsed = SessionDetailResponseSchema.safeParse(detailEnvelope)
+  const session = detailParsed.success ? detailParsed.data.session : undefined
+  return { conversationQuery, session }
+}
 
 export const useSessionSubagents = hookFor({
   queryKey: 'session-subagents',

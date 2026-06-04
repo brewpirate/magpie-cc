@@ -9,12 +9,16 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { mergeClassNames } from '@/components/ui/utils'
+import { SuccessRatePercent } from '@/components/ui/SuccessRatePercent'
 import { useProjectTimeline } from '@/hooks/useQueries'
-import { OUTCOME_LEGEND_COLORS, OUTCOME_ORDER } from '@/lib/chartConfigs'
+import {
+  foldOutcomeTotals,
+  OUTCOME_LABEL,
+  OUTCOME_LEGEND_COLORS,
+  OUTCOME_ORDER,
+} from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
 import type { ProjectTimelineResponse } from '@/lib/schemas'
-import { ratioTone } from '@/lib/tone'
 
 /** One day's outcome breakdown in the timeline: per-outcome session counts plus the day total, one stacked bar in the chart. */
 interface OutcomeDay {
@@ -25,15 +29,6 @@ interface OutcomeDay {
   rate_limited: number
   errored: number
   total: number
-}
-
-/** Human-facing label for each outcome category in {@link OUTCOME_ORDER}, used in the tooltip and legend. */
-const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
-  ok: 'OK',
-  unfinished: 'Unfinished',
-  truncated: 'Truncated',
-  rate_limited: 'Rate limited',
-  errored: 'Errored',
 }
 
 /**
@@ -62,48 +57,15 @@ interface TimelineTotals {
 /**
  * Folds the per-day timeline into the totals + success-rate the chrome
  * needs, so chrome and body share one computation rather than running
- * the same reduce twice.
+ * the same reduce twice. Delegates the column-summing to the shared
+ * {@link foldOutcomeTotals} and adds the success-rate ratio the chrome
+ * tone-codes.
  */
 function foldTimeline(data: ProjectTimelineResponse): TimelineTotals {
   const daily = (data.daily ?? []) as OutcomeDay[]
-  const totals = OUTCOME_ORDER.reduce(
-    (accumulator, key) => {
-      accumulator[key] = daily.reduce((sum, row) => sum + (row[key] ?? 0), 0)
-      return accumulator
-    },
-    {} as Record<(typeof OUTCOME_ORDER)[number], number>,
-  )
-  const totalSessions = OUTCOME_ORDER.reduce((sum, key) => sum + totals[key], 0)
+  const { totals, totalSessions } = foldOutcomeTotals(daily)
   const successRate = totalSessions > 0 ? totals.ok / totalSessions : 0
   return { totals, totalSessions, successRate }
-}
-
-/**
- * Headline success-rate block rendered in MagpieCard's actions slot,
- * tone-coded by {@link ratioTone} so the chrome carries the health
- * signal even before the stacked bars below render.
- */
-function SuccessRateActions({
-  successRate,
-}: {
-  successRate: number
-}): React.ReactElement {
-  return (
-    <div className="text-right">
-      <p
-        className={mergeClassNames(
-          'font-bold font-mono text-3xl tabular-nums leading-none',
-          ratioTone(successRate),
-        )}
-      >
-        {Math.round(successRate * 100)}
-        <span className="text-muted-foreground text-xl">%</span>
-      </p>
-      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-        success rate
-      </p>
-    </div>
-  )
 }
 
 /**
@@ -192,7 +154,10 @@ export function ProjectTimeline(
   }
   const actions =
     folded && folded.totalSessions > 0 ? (
-      <SuccessRateActions successRate={folded.successRate} />
+      <SuccessRatePercent
+        successRate={folded.successRate}
+        caption="success rate"
+      />
     ) : null
 
   return (

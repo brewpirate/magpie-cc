@@ -1,12 +1,13 @@
 import type React from 'react'
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
+import { ChartStatRow } from '@/components/ui/ChartStatRow'
+import { DonutChart } from '@/components/ui/DonutChart'
 import { EmptyState } from '@/components/ui/Skeleton'
+import { SlicePieTooltip } from '@/components/ui/SlicePieTooltip'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useTokensByProject } from '@/hooks/useQueries'
 import type {
@@ -54,6 +55,16 @@ function colorSeed(cwd: string): string {
   return lastSlash === -1 ? cwd : cwd.slice(lastSlash + 1)
 }
 
+/**
+ * Resolves a project's slice/legend colour: the muted catch-all for the
+ * synthetic `'other'` bucket, otherwise a stable hashed palette slot. Shared by
+ * the donut and the legend so a project's slice and its legend swatch always
+ * match.
+ */
+function projectColor(cwd: string): string {
+  return cwd === 'other' ? 'var(--muted-foreground)' : hashColor(colorSeed(cwd))
+}
+
 /** How many raw tokens each effective token represents. */
 function cacheLeverage(raw: number, effective: number): number | null {
   if (effective === 0) return null
@@ -68,51 +79,48 @@ function ProjectPieTooltip({
   active?: boolean
   payload?: Array<{ payload?: TokensByProjectRow & { color: string } }>
 }): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const row = payload[0]?.payload
-  if (!row) return null
-  const { parent, name } = splitCwd(row.cwd)
-  const leverage = cacheLeverage(row.tokens, row.effective_tokens)
   return (
-    <ChartTooltip>
-      <div className="mb-1 flex items-center gap-2">
-        <span className="size-2 rounded-sm" style={{ background: row.color }} />
-        <span className="font-mono text-foreground">
-          <span className="text-muted-foreground">{parent}</span>
-          {name}
-        </span>
-      </div>
-      <div className="space-y-0.5 font-mono text-xs">
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Share</span>
-          <span className="text-foreground">
-            {(row.share * 100).toFixed(1)}%
-          </span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Effective</span>
-          <span className="text-foreground">
-            {fmtTokens(row.effective_tokens)}
-          </span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Raw</span>
-          <span className="text-foreground">{fmtTokens(row.tokens)}</span>
-        </div>
-        {leverage != null && leverage > 1 && (
-          <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">Cache leverage</span>
-            <span className="text-foreground">×{leverage.toFixed(1)}</span>
-          </div>
-        )}
-        {row.cost_usd != null && row.cost_usd > 0 && (
-          <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">Cost</span>
-            <span className="text-foreground">{fmtCost(row.cost_usd)}</span>
-          </div>
-        )}
-      </div>
-    </ChartTooltip>
+    <SlicePieTooltip
+      active={active}
+      payload={payload}
+      colorOf={(row: TokensByProjectRow & { color: string }): string =>
+        row.color
+      }
+      headerOf={(
+        row: TokensByProjectRow & { color: string },
+      ): React.ReactNode => {
+        const { parent, name } = splitCwd(row.cwd)
+        return (
+          <>
+            <span className="text-muted-foreground">{parent}</span>
+            {name}
+          </>
+        )
+      }}
+    >
+      {(row: TokensByProjectRow & { color: string }): React.ReactNode => {
+        const leverage = cacheLeverage(row.tokens, row.effective_tokens)
+        return (
+          <>
+            <ChartStatRow label="Share">
+              {(row.share * 100).toFixed(1)}%
+            </ChartStatRow>
+            <ChartStatRow label="Effective">
+              {fmtTokens(row.effective_tokens)}
+            </ChartStatRow>
+            <ChartStatRow label="Raw">{fmtTokens(row.tokens)}</ChartStatRow>
+            {leverage != null && leverage > 1 && (
+              <ChartStatRow label="Cache leverage">
+                ×{leverage.toFixed(1)}
+              </ChartStatRow>
+            )}
+            {row.cost_usd != null && row.cost_usd > 0 && (
+              <ChartStatRow label="Cost">{fmtCost(row.cost_usd)}</ChartStatRow>
+            )}
+          </>
+        )
+      }}
+    </SlicePieTooltip>
   )
 }
 
@@ -159,55 +167,30 @@ function TokensByProjectBody({
   return (
     <>
       <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
-        <div className="relative h-[180px] w-full">
-          <ResponsiveContainer width="100%" height="100%" minWidth={0}>
-            <PieChart>
-              <Pie
-                data={projects.map((project) => ({
-                  ...project,
-                  color:
-                    project.cwd === 'other'
-                      ? 'var(--muted-foreground)'
-                      : hashColor(colorSeed(project.cwd)),
-                }))}
-                dataKey="effective_tokens"
-                nameKey="cwd"
-                innerRadius={55}
-                outerRadius={80}
-                paddingAngle={2}
-                stroke="var(--card)"
-                strokeWidth={2}
-                isAnimationActive={false}
-              >
-                {projects.map((project) => (
-                  <Cell
-                    key={project.cwd}
-                    fill={
-                      project.cwd === 'other'
-                        ? 'var(--muted-foreground)'
-                        : hashColor(colorSeed(project.cwd))
-                    }
-                  />
-                ))}
-              </Pie>
-              <Tooltip content={<ProjectPieTooltip />} />
-            </PieChart>
-          </ResponsiveContainer>
-          <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-            <span className="font-bold font-mono text-foreground text-lg tabular-nums leading-none">
-              {projects.length}
-            </span>
-            <span className="font-mono text-muted-foreground text-xs uppercase tracking-wider">
-              projects
-            </span>
-          </div>
-        </div>
+        <DonutChart
+          className="relative h-[180px] w-full"
+          data={projects.map((project) => ({
+            ...project,
+            color: projectColor(project.cwd),
+          }))}
+          dataKey="effective_tokens"
+          nameKey="cwd"
+          keyOf={(project: TokensByProjectRow & { color: string }): string =>
+            project.cwd
+          }
+          colorOf={(project: TokensByProjectRow & { color: string }): string =>
+            project.color
+          }
+          innerRadius={55}
+          outerRadius={80}
+          tooltip={<ProjectPieTooltip />}
+          centerValue={projects.length}
+          centerLabel="projects"
+        />
         <div className="space-y-2">
           {projects.map((project) => {
             const isOther = project.cwd === 'other'
-            const color = isOther
-              ? 'var(--muted-foreground)'
-              : hashColor(colorSeed(project.cwd))
+            const color = projectColor(project.cwd)
             const folder = projectFolder(project.cwd)
             const leverage = cacheLeverage(
               project.tokens,

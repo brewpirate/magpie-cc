@@ -20,17 +20,8 @@ import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useTokensCacheLeverage } from '@/hooks/useQueries'
 import type { TokensCacheLeverageResponse, TokensQuery } from '@/lib/api'
-import { fmtTokens } from '@/lib/format'
+import { fmtTokens, formatBucketTimestamp } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
-
-/**
- * Trims an ISO timestamp into a compact axis label, dropping the year
- * always and the time when the data is day-bucketed, so the x-axis
- * stays readable at either resolution.
- */
-function fmtTs(timestamp: string, bucket: 'hour' | 'day'): string {
-  return bucket === 'hour' ? timestamp.slice(5, 16) : timestamp.slice(5)
-}
 
 /** The cache hit-rate (percent) we aim for; drawn as a reference line on the chart so buckets falling below it are visible at a glance. */
 const TARGET_HIT_RATE = 70
@@ -125,7 +116,7 @@ function foldCacheLeverage(data: TokensCacheLeverageResponse): {
   const chartData: ChartPoint[] = data.points
     .filter((point) => point.hit_rate != null)
     .map((point) => ({
-      timestamp: fmtTs(point.bucketStart, data.bucket),
+      timestamp: formatBucketTimestamp(point.bucketStart, data.bucket),
       rate: (point.hit_rate as number) * 100,
       billable: point.billable,
       is_spike: spikeSet.has(point.bucketStart),
@@ -149,7 +140,7 @@ function foldCacheLeverage(data: TokensCacheLeverageResponse): {
       ? chartData.reduce((min, point) => (point.rate < min.rate ? point : min))
       : null
   const spikeTimestamps = data.create_spikes.map((spike) =>
-    fmtTs(spike.bucketStart, data.bucket),
+    formatBucketTimestamp(spike.bucketStart, data.bucket),
   )
   return { chartData, avgHitRate, totalBillable, peak, worst, spikeTimestamps }
 }

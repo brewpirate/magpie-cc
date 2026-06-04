@@ -47,3 +47,63 @@ export const OUTCOME_LEGEND_COLORS: Record<string, string> = {
   rate_limited: 'var(--color-status-amber)',
   errored: 'var(--color-status-red)',
 }
+
+/**
+ * Human-facing label per outcome code, keyed by the snake_case wire value in
+ * {@link OUTCOME_ORDER}. Shared so the legend rows and tooltips in
+ * SessionOutcomesCard, ProjectTimeline, and CostByOutcomeCard render identical
+ * display text — all three previously declared a byte-for-byte copy of this
+ * map. The knowledge ("how each outcome code reads to a human") must change
+ * together across every outcome chart, so it lives here exactly once.
+ */
+export const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
+  ok: 'OK',
+  unfinished: 'Unfinished',
+  truncated: 'Truncated',
+  rate_limited: 'Rate limited',
+  errored: 'Errored',
+}
+
+/** Per-outcome session totals plus the grand total across all outcomes. */
+export interface OutcomeTotals {
+  /** Sum of sessions per outcome code, keyed by {@link OUTCOME_ORDER}. */
+  totals: Record<(typeof OUTCOME_ORDER)[number], number>
+  /** Sum across every outcome — the total session count in the range. */
+  totalSessions: number
+}
+
+/**
+ * One day's outcome row: at minimum the per-outcome session counts. Both the
+ * core `OutcomeDay` schema and the projects-page timeline rows satisfy this
+ * shape, so {@link foldOutcomeTotals} accepts either without importing a
+ * concrete response type.
+ */
+type OutcomeCountsRow = Partial<Record<(typeof OUTCOME_ORDER)[number], number>>
+
+/**
+ * Folds a list of per-day outcome rows into per-outcome totals plus the grand
+ * total. This is the data-shaping knowledge ("sum each outcome column across
+ * the days, then sum those") that SessionOutcomesCard ran twice (body +
+ * chrome) and ProjectTimeline ran once — three copies of the same reduce. The
+ * derived totals drive the legend, the subtitle, and the success-rate
+ * headline, so they must stay identical across every outcome surface.
+ *
+ * @param daily - Per-day rows; missing outcome keys count as zero
+ * @returns Per-outcome totals and the summed session count
+ */
+export function foldOutcomeTotals(
+  daily: readonly OutcomeCountsRow[],
+): OutcomeTotals {
+  const totals = OUTCOME_ORDER.reduce(
+    (accumulator, key) => {
+      accumulator[key] = daily.reduce(
+        (sum, dailyRow) => sum + (dailyRow[key] ?? 0),
+        0,
+      )
+      return accumulator
+    },
+    {} as Record<(typeof OUTCOME_ORDER)[number], number>,
+  )
+  const totalSessions = OUTCOME_ORDER.reduce((sum, key) => sum + totals[key], 0)
+  return { totals, totalSessions }
+}

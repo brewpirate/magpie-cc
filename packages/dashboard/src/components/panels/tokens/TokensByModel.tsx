@@ -1,12 +1,14 @@
 import type React from 'react'
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
+import { ChartStatRow } from '@/components/ui/ChartStatRow'
+import { DonutChart } from '@/components/ui/DonutChart'
+import { ModelShareRow } from '@/components/ui/ModelShareRow'
 import { EmptyState } from '@/components/ui/Skeleton'
+import { SlicePieTooltip } from '@/components/ui/SlicePieTooltip'
 import { useTokensByModel } from '@/hooks/useQueries'
 import type {
   TokensByModelResponse,
@@ -54,50 +56,35 @@ function PieTooltip({
   active?: boolean
   payload?: Array<{ payload?: TokensByModelRow & { color: string } }>
 }): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const row = payload[0]?.payload
-  if (!row) return null
   return (
-    <ChartTooltip>
-      <div className="mb-1 flex items-center gap-2">
-        <span className="size-2 rounded-sm" style={{ background: row.color }} />
-        <span className="font-mono text-foreground">
-          {shortModel(row.model)}
-        </span>
-      </div>
-      <div className="space-y-0.5 font-mono text-xs">
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Effective</span>
-          <span className="text-foreground">
+    <SlicePieTooltip
+      active={active}
+      payload={payload}
+      colorOf={(row: TokensByModelRow & { color: string }): string => row.color}
+      headerOf={(row: TokensByModelRow & { color: string }): string =>
+        shortModel(row.model)
+      }
+    >
+      {(row: TokensByModelRow & { color: string }): React.ReactNode => (
+        <>
+          <ChartStatRow label="Effective">
             {fmtTokens(row.effective_tokens)}
-          </span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Raw</span>
-          <span className="text-foreground">{fmtTokens(row.tokens)}</span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Share</span>
-          <span className="text-foreground">
+          </ChartStatRow>
+          <ChartStatRow label="Raw">{fmtTokens(row.tokens)}</ChartStatRow>
+          <ChartStatRow label="Share">
             {(row.share * 100).toFixed(1)}%
-          </span>
-        </div>
-        {row.cost_usd != null && (
-          <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">Cost</span>
-            <span className="text-foreground">{fmtCost(row.cost_usd)}</span>
-          </div>
-        )}
-        {row.avg_output_density != null && (
-          <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">Output density</span>
-            <span className="text-foreground">
+          </ChartStatRow>
+          {row.cost_usd != null && (
+            <ChartStatRow label="Cost">{fmtCost(row.cost_usd)}</ChartStatRow>
+          )}
+          {row.avg_output_density != null && (
+            <ChartStatRow label="Output density">
               {fmtOutputDensity(row.avg_output_density)}
-            </span>
-          </div>
-        )}
-      </div>
-    </ChartTooltip>
+            </ChartStatRow>
+          )}
+        </>
+      )}
+    </SlicePieTooltip>
   )
 }
 
@@ -155,77 +142,45 @@ function TokensByModelBody({
   }
   return (
     <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
-      <div className="relative h-[180px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={visible}
-              dataKey="effective_tokens"
-              nameKey="model"
-              innerRadius={55}
-              outerRadius={80}
-              paddingAngle={2}
-              stroke="var(--card)"
-              strokeWidth={2}
-              isAnimationActive={false}
-            >
-              {visible.map((row) => (
-                <Cell key={row.model} fill={row.color} />
-              ))}
-            </Pie>
-            <Tooltip content={<PieTooltip />} />
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="font-bold font-mono text-foreground text-lg tabular-nums leading-none">
-            {visible.length}
-          </span>
-          <span className="font-mono text-muted-foreground text-xs uppercase tracking-wider">
-            models
-          </span>
-        </div>
-      </div>
+      <DonutChart
+        className="relative h-[180px] w-full"
+        data={visible}
+        dataKey="effective_tokens"
+        nameKey="model"
+        keyOf={(row: TokensByModelRow & { color: string }): string => row.model}
+        colorOf={(row: TokensByModelRow & { color: string }): string =>
+          row.color
+        }
+        innerRadius={55}
+        outerRadius={80}
+        tooltip={<PieTooltip />}
+        centerValue={visible.length}
+        centerLabel="models"
+      />
       <div className="space-y-2">
         {visible.map((row) => (
-          <div key={row.model} className="space-y-1">
-            <div className="flex items-baseline justify-between gap-2 font-mono text-xs">
-              <div className="flex min-w-0 items-center gap-2">
-                <span
-                  aria-hidden
-                  className="size-2 shrink-0 rounded-sm"
-                  style={{ background: row.color }}
-                />
-                <span className="truncate text-foreground" title={row.model}>
-                  {shortModel(row.model)}
-                </span>
-              </div>
-              <span className="shrink-0 text-foreground tabular-nums">
-                {(row.share * 100).toFixed(1)}%
-              </span>
-            </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full"
-                style={{
-                  width: `${(row.share * 100).toFixed(1)}%`,
-                  background: row.color,
-                }}
-              />
-            </div>
-            <div className="flex flex-wrap gap-x-3 gap-y-0 font-mono text-muted-foreground text-xs">
-              <span>{fmtTokens(row.effective_tokens)} eff</span>
-              <span>{fmtTokens(row.tokens)} raw</span>
-              {row.cost_usd != null && <span>{fmtCost(row.cost_usd)}</span>}
-              {row.cost_usd != null && row.effective_tokens > 0 && (
-                <span>
-                  {fmtCostPerMtok(row.cost_usd, row.effective_tokens)}
-                </span>
-              )}
-              {row.avg_output_density != null && (
-                <span>{fmtOutputDensity(row.avg_output_density)}</span>
-              )}
-            </div>
-          </div>
+          <ModelShareRow
+            key={row.model}
+            color={row.color}
+            label={shortModel(row.model)}
+            title={row.model}
+            share={row.share}
+            meta={
+              <>
+                <span>{fmtTokens(row.effective_tokens)} eff</span>
+                <span>{fmtTokens(row.tokens)} raw</span>
+                {row.cost_usd != null && <span>{fmtCost(row.cost_usd)}</span>}
+                {row.cost_usd != null && row.effective_tokens > 0 && (
+                  <span>
+                    {fmtCostPerMtok(row.cost_usd, row.effective_tokens)}
+                  </span>
+                )}
+                {row.avg_output_density != null && (
+                  <span>{fmtOutputDensity(row.avg_output_density)}</span>
+                )}
+              </>
+            }
+          />
         ))}
         {totalCost > 0 && (
           <div className="mt-2 flex items-baseline justify-between border-border border-t pt-2 font-mono text-xs">

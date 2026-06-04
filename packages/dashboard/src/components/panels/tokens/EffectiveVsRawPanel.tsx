@@ -10,13 +10,8 @@ import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useTokensTimeline } from '@/hooks/useQueries'
 import type { TokensQuery, TokensTimelineResponse } from '@/lib/api'
-import { fmtTokens } from '@/lib/format'
+import { fmtTokens, formatBucketTimestamp } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
-
-/** Trims an ISO timestamp into a compact axis label. */
-function fmtTs(timestamp: string, bucket: 'hour' | 'day'): string {
-  return bucket === 'hour' ? timestamp.slice(5, 16) : timestamp.slice(5)
-}
 
 /**
  * One plotted point in the effective-vs-raw timeline — the per-bucket
@@ -113,7 +108,7 @@ function foldTimeline(data: TokensTimelineResponse): {
     const total = effective + cacheRead
     const savingsPct = total > 0 ? (cacheRead / total) * 100 : 0
     return {
-      timestamp: fmtTs(point.bucketStart, data.bucket),
+      timestamp: formatBucketTimestamp(point.bucketStart, data.bucket),
       effective,
       cache_read: cacheRead,
       total,

@@ -344,6 +344,33 @@ function tokensQs(
 }
 
 /**
+ * Builds the `?key=value&…` query-string suffix for an endpoint from a bag of
+ * optional params, returning `''` when nothing is set (so callers can append
+ * it unconditionally without producing a dangling `?`). `undefined`, `null`,
+ * and empty-string values are skipped; numbers are stringified.
+ *
+ * Replaces the hand-rolled `new URLSearchParams()` + per-key `if (…) set(…)`
+ * + `query ? '?'+query : ''` block that `sessionConversation`,
+ * `subagentConversation`, `usageHistory`, and `accountTimeline` each repeated.
+ * The "skip empties, stringify, prefix with `?` only when non-empty" knowledge
+ * lives here once.
+ *
+ * @param params - Query keys mapped to their optional values
+ * @returns A `?…` suffix, or an empty string when no params are set
+ */
+function buildQuerySuffix(
+  params: Record<string, string | number | undefined | null>,
+): string {
+  const searchParams = new URLSearchParams()
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue
+    searchParams.set(key, String(value))
+  }
+  const queryString = searchParams.toString()
+  return queryString ? `?${queryString}` : ''
+}
+
+/**
  * The dashboard's full API client — one method per server endpoint,
  * each returning a Zod-parsed response. `useQueries.ts` hooks reference
  * methods here; routes / components never call `fetch` directly.
@@ -477,21 +504,18 @@ export const api = {
     total: number
     events: SessionEvent[]
   }> => {
-    const searchParams = new URLSearchParams()
-    if (params?.from) searchParams.set('from', params.from)
-    if (params?.to) searchParams.set('to', params.to)
-    if (params?.limit != null) searchParams.set('limit', String(params.limit))
-    if (params?.offset != null)
-      searchParams.set('offset', String(params.offset))
-    const queryString = searchParams.toString()
+    const suffix = buildQuerySuffix({
+      from: params?.from,
+      to: params?.to,
+      limit: params?.limit,
+      offset: params?.offset,
+    })
     return apiFetch<{
       session_id: string
       cwd: string | null
       total: number
       events: SessionEvent[]
-    }>(
-      `/api/sessions/${id}/conversation${queryString ? `?${queryString}` : ''}`,
-    )
+    }>(`/api/sessions/${id}/conversation${suffix}`)
   },
   sessionTimeline: (id: string): Promise<SessionTimeline> =>
     apiFetch<SessionTimeline>(`/api/sessions/${id}/timeline`),
@@ -512,22 +536,19 @@ export const api = {
     total: number
     events: SessionEvent[]
   }> => {
-    const searchParams = new URLSearchParams()
-    if (params?.from) searchParams.set('from', params.from)
-    if (params?.to) searchParams.set('to', params.to)
-    if (params?.limit != null) searchParams.set('limit', String(params.limit))
-    if (params?.offset != null)
-      searchParams.set('offset', String(params.offset))
-    const queryString = searchParams.toString()
+    const suffix = buildQuerySuffix({
+      from: params?.from,
+      to: params?.to,
+      limit: params?.limit,
+      offset: params?.offset,
+    })
     return apiFetch<{
       agent_id: string
       parent_session_id: string
       cwd: string | null
       total: number
       events: SessionEvent[]
-    }>(
-      `/api/sessions/${parentId}/subagents/${agentId}/conversation${queryString ? `?${queryString}` : ''}`,
-    )
+    }>(`/api/sessions/${parentId}/subagents/${agentId}/conversation${suffix}`)
   },
   liveSessions: (): Promise<LiveSessionsResponse> =>
     apiFetch<LiveSessionsResponse>('/api/sessions/live', {
@@ -705,13 +726,13 @@ export const api = {
     from?: string
     to?: string
   }): Promise<UsageHistoryResponse> => {
-    const params = new URLSearchParams()
-    if (opts.accountId) params.set('account_id', opts.accountId)
-    if (opts.from) params.set('from', opts.from)
-    if (opts.to) params.set('to', opts.to)
-    const query = params.toString()
+    const suffix = buildQuerySuffix({
+      account_id: opts.accountId,
+      from: opts.from,
+      to: opts.to,
+    })
     return apiFetch<UsageHistoryResponse>(
-      `/api/accounts/usage-history${query ? `?${query}` : ''}`,
+      `/api/accounts/usage-history${suffix}`,
       { schema: UsageHistoryResponseSchema },
     )
   },
@@ -719,12 +740,9 @@ export const api = {
     from?: string
     to?: string
   }): Promise<AccountTimelineResponse> => {
-    const params = new URLSearchParams()
-    if (opts.from) params.set('from', opts.from)
-    if (opts.to) params.set('to', opts.to)
-    const query = params.toString()
+    const suffix = buildQuerySuffix({ from: opts.from, to: opts.to })
     return apiFetch<AccountTimelineResponse>(
-      `/api/accounts/timeline${query ? `?${query}` : ''}`,
+      `/api/accounts/timeline${suffix}`,
       { schema: AccountTimelineResponseSchema },
     )
   },

@@ -15,7 +15,7 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
+import { PointTooltipShell } from '@/components/ui/PointTooltipShell'
 import { useAccounts, useUsageHistory } from '@/hooks/useQueries'
 
 /**
@@ -85,14 +85,10 @@ function ChartHoverCard({
   colorByKey: Record<string, string>
   labelByKey: Record<string, string>
 }): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const point = payload[0]?.payload
-  if (!point) return null
   return (
-    <ChartTooltip>
-      <p className="mb-1.5 font-mono text-muted-foreground text-xs">{label}</p>
-      <div className="space-y-0.5">
-        {seriesOrder.map((seriesKey) => {
+    <PointTooltipShell active={active} payload={payload} label={label}>
+      {(point: ChartPoint): React.ReactNode =>
+        seriesOrder.map((seriesKey) => {
           const rawValue = point[seriesKey]
           if (typeof rawValue !== 'number') return null
           return (
@@ -113,9 +109,9 @@ function ChartHoverCard({
               </span>
             </div>
           )
-        })}
-      </div>
-    </ChartTooltip>
+        })
+      }
+    </PointTooltipShell>
   )
 }
 

@@ -62,6 +62,52 @@ export const Route = createFileRoute('/cc-settings')({
 // ── Primitive components ──────────────────────────────────────────────────────
 
 /**
+ * Bordered, collapsible entry card used by every list-row editor on this page
+ * (MCP servers, SSH configs, marketplace entries, hook sub-sections). They
+ * each open-coded an identical frame: the rounded-border card, the
+ * full-width toggle button with its hover styling, and the
+ * ChevronDown/ChevronRight swap. That frame is shared chrome — a restyle must
+ * land on every entry card at once — so it lives here once.
+ *
+ * The content that legitimately differs is slotted: `header` is the left-hand
+ * label group rendered next to the chevron; `headerRight` is the optional
+ * right-aligned element on the toggle row (a remove button on the editable
+ * rows, a description on the read-only hook rows); `children` is the body
+ * revealed when open, supplying its own padding/borders.
+ */
+function CollapsibleEntryCard({
+  header,
+  headerRight,
+  children,
+}: {
+  header: React.ReactNode
+  headerRight?: React.ReactNode
+  children: React.ReactNode
+}): React.ReactElement {
+  const [open, setOpen] = useState(false)
+  return (
+    <div className="mb-2 overflow-hidden rounded-lg border border-border">
+      <button
+        type="button"
+        onClick={(): void => setOpen((wasOpen) => !wasOpen)}
+        className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
+      >
+        <div className="flex items-center gap-3">
+          {open ? (
+            <ChevronDown size={13} className="text-muted-foreground" />
+          ) : (
+            <ChevronRight size={13} className="text-muted-foreground" />
+          )}
+          {header}
+        </div>
+        {headerRight}
+      </button>
+      {open && children}
+    </div>
+  )
+}
+
+/**
  * Layout primitive for one labelled setting row: a label with a help tooltip
  * in the left column and the control plus optional help text on the right.
  * Gives every field on the Claude-settings page a consistent two-column shape.
@@ -508,20 +554,10 @@ function McpServerEntry({
   onChangeServer: (server: ClaudeSettingsMcpServer) => void
   onRemove: () => void
 }): React.ReactElement {
-  const [open, setOpen] = useState(false)
   return (
-    <div className="mb-2 overflow-hidden rounded-lg border border-border">
-      <button
-        type="button"
-        onClick={(): void => setOpen((open) => !open)}
-        className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
-      >
-        <div className="flex items-center gap-3">
-          {open ? (
-            <ChevronDown size={13} className="text-muted-foreground" />
-          ) : (
-            <ChevronRight size={13} className="text-muted-foreground" />
-          )}
+    <CollapsibleEntryCard
+      header={
+        <>
           <span className="font-medium font-mono text-foreground text-sm">
             {name || '(unnamed)'}
           </span>
@@ -533,7 +569,9 @@ function McpServerEntry({
               {server.command}
             </span>
           )}
-        </div>
+        </>
+      }
+      headerRight={
         <button
           type="button"
           onClick={(event: React.MouseEvent): void => {
@@ -545,94 +583,93 @@ function McpServerEntry({
         >
           <Trash2 size={14} />
         </button>
-      </button>
-      {open && (
-        <div className="space-y-3 border-border border-t bg-card p-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <p className="mb-1 text-muted-foreground text-xs">Server name</p>
-              <Input
-                value={name}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                  onChangeName(event.target.value)
-                }
-                placeholder="my-server"
-                className="font-mono"
-              />
-            </div>
-            <div>
-              <p className="mb-1 text-muted-foreground text-xs">Type</p>
-              <Select
-                value={server.type}
-                onValueChange={(nextValue: string) =>
-                  onChangeServer({
-                    ...server,
-                    type: nextValue as 'stdio' | 'sse',
-                  })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="stdio">stdio — subprocess</SelectItem>
-                  <SelectItem value="sse">sse — HTTP stream</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
+      }
+    >
+      <div className="space-y-3 border-border border-t bg-card p-4">
+        <div className="grid grid-cols-2 gap-3">
           <div>
-            <p className="mb-1 text-muted-foreground text-xs">
-              {server.type === 'sse' ? 'URL' : 'Command'}
-            </p>
+            <p className="mb-1 text-muted-foreground text-xs">Server name</p>
             <Input
-              value={server.command ?? ''}
+              value={name}
               onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                onChangeServer({
-                  ...server,
-                  command: event.target.value || undefined,
-                })
+                onChangeName(event.target.value)
               }
-              placeholder={
-                server.type === 'sse' ? 'https://localhost:3000/sse' : 'npx'
-              }
+              placeholder="my-server"
               className="font-mono"
             />
           </div>
-          {server.type === 'stdio' && (
-            <>
-              <div>
-                <p className="mb-1 text-muted-foreground text-xs">Arguments</p>
-                <StringListEditor
-                  value={server.args ?? []}
-                  onChange={(args: string[]): void =>
-                    onChangeServer({
-                      ...server,
-                      args: args.length > 0 ? args : undefined,
-                    })
-                  }
-                  placeholder="-y @modelcontextprotocol/server-filesystem"
-                />
-              </div>
-              <div>
-                <p className="mb-1 text-muted-foreground text-xs">
-                  Environment variables
-                </p>
-                <KeyValueEditor
-                  value={server.env ?? {}}
-                  onChange={(env: Record<string, string>) =>
-                    onChangeServer({
-                      ...server,
-                      env: Object.keys(env).length > 0 ? env : undefined,
-                    })
-                  }
-                />
-              </div>
-            </>
-          )}
+          <div>
+            <p className="mb-1 text-muted-foreground text-xs">Type</p>
+            <Select
+              value={server.type}
+              onValueChange={(nextValue: string) =>
+                onChangeServer({
+                  ...server,
+                  type: nextValue as 'stdio' | 'sse',
+                })
+              }
+            >
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="stdio">stdio — subprocess</SelectItem>
+                <SelectItem value="sse">sse — HTTP stream</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
-      )}
-    </div>
+        <div>
+          <p className="mb-1 text-muted-foreground text-xs">
+            {server.type === 'sse' ? 'URL' : 'Command'}
+          </p>
+          <Input
+            value={server.command ?? ''}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+              onChangeServer({
+                ...server,
+                command: event.target.value || undefined,
+              })
+            }
+            placeholder={
+              server.type === 'sse' ? 'https://localhost:3000/sse' : 'npx'
+            }
+            className="font-mono"
+          />
+        </div>
+        {server.type === 'stdio' && (
+          <>
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">Arguments</p>
+              <StringListEditor
+                value={server.args ?? []}
+                onChange={(args: string[]): void =>
+                  onChangeServer({
+                    ...server,
+                    args: args.length > 0 ? args : undefined,
+                  })
+                }
+                placeholder="-y @modelcontextprotocol/server-filesystem"
+              />
+            </div>
+            <div>
+              <p className="mb-1 text-muted-foreground text-xs">
+                Environment variables
+              </p>
+              <KeyValueEditor
+                value={server.env ?? {}}
+                onChange={(env: Record<string, string>) =>
+                  onChangeServer({
+                    ...server,
+                    env: Object.keys(env).length > 0 ? env : undefined,
+                  })
+                }
+              />
+            </div>
+          </>
+        )}
+      </div>
+    </CollapsibleEntryCard>
   )
 }
 
@@ -727,20 +764,10 @@ function SshConfigEntry({
   onChange: (config: ClaudeSettingsSshConfig) => void
   onRemove: () => void
 }): React.ReactElement {
-  const [open, setOpen] = useState(false)
   return (
-    <div className="mb-2 overflow-hidden rounded-lg border border-border">
-      <button
-        type="button"
-        onClick={(): void => setOpen((open) => !open)}
-        className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
-      >
-        <div className="flex items-center gap-3">
-          {open ? (
-            <ChevronDown size={13} className="text-muted-foreground" />
-          ) : (
-            <ChevronRight size={13} className="text-muted-foreground" />
-          )}
+    <CollapsibleEntryCard
+      header={
+        <>
           <span className="font-medium text-foreground text-sm">
             {config.name || '(unnamed)'}
           </span>
@@ -749,7 +776,9 @@ function SshConfigEntry({
               {config.sshHost}
             </span>
           )}
-        </div>
+        </>
+      }
+      headerRight={
         <button
           type="button"
           onClick={(event: React.MouseEvent): void => {
@@ -761,88 +790,87 @@ function SshConfigEntry({
         >
           <Trash2 size={14} />
         </button>
-      </button>
-      {open && (
-        <div className="space-y-3 border-border border-t bg-card p-4">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <p className="mb-1 text-muted-foreground text-xs">Display name</p>
-              <Input
-                value={config.name}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                  onChange({ ...config, name: event.target.value })
-                }
-                placeholder="My Server"
-              />
-            </div>
-            <div>
-              <p className="mb-1 text-muted-foreground text-xs">Host</p>
-              <Input
-                value={config.sshHost}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                  onChange({ ...config, sshHost: event.target.value })
-                }
-                placeholder="user@hostname"
-                className="font-mono"
-              />
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <p className="mb-1 text-muted-foreground text-xs">
-                Port (default: 22)
-              </p>
-              <Input
-                type="number"
-                value={config.sshPort ?? ''}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                  onChange({
-                    ...config,
-                    sshPort: event.target.value
-                      ? Number(event.target.value)
-                      : undefined,
-                  })
-                }
-                placeholder="22"
-                className="font-mono"
-              />
-            </div>
-            <div>
-              <p className="mb-1 text-muted-foreground text-xs">
-                Start directory (optional)
-              </p>
-              <Input
-                value={config.startDirectory ?? ''}
-                onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                  onChange({
-                    ...config,
-                    startDirectory: event.target.value || undefined,
-                  })
-                }
-                placeholder="~/projects"
-                className="font-mono"
-              />
-            </div>
+      }
+    >
+      <div className="space-y-3 border-border border-t bg-card p-4">
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <p className="mb-1 text-muted-foreground text-xs">Display name</p>
+            <Input
+              value={config.name}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                onChange({ ...config, name: event.target.value })
+              }
+              placeholder="My Server"
+            />
           </div>
           <div>
-            <p className="mb-1 text-muted-foreground text-xs">
-              Identity file (optional)
-            </p>
+            <p className="mb-1 text-muted-foreground text-xs">Host</p>
             <Input
-              value={config.sshIdentityFile ?? ''}
+              value={config.sshHost}
               onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
-                onChange({
-                  ...config,
-                  sshIdentityFile: event.target.value || undefined,
-                })
+                onChange({ ...config, sshHost: event.target.value })
               }
-              placeholder="~/.ssh/id_ed25519"
+              placeholder="user@hostname"
               className="font-mono"
             />
           </div>
         </div>
-      )}
-    </div>
+        <div className="grid grid-cols-2 gap-3">
+          <div>
+            <p className="mb-1 text-muted-foreground text-xs">
+              Port (default: 22)
+            </p>
+            <Input
+              type="number"
+              value={config.sshPort ?? ''}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                onChange({
+                  ...config,
+                  sshPort: event.target.value
+                    ? Number(event.target.value)
+                    : undefined,
+                })
+              }
+              placeholder="22"
+              className="font-mono"
+            />
+          </div>
+          <div>
+            <p className="mb-1 text-muted-foreground text-xs">
+              Start directory (optional)
+            </p>
+            <Input
+              value={config.startDirectory ?? ''}
+              onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+                onChange({
+                  ...config,
+                  startDirectory: event.target.value || undefined,
+                })
+              }
+              placeholder="~/projects"
+              className="font-mono"
+            />
+          </div>
+        </div>
+        <div>
+          <p className="mb-1 text-muted-foreground text-xs">
+            Identity file (optional)
+          </p>
+          <Input
+            value={config.sshIdentityFile ?? ''}
+            onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+              onChange({
+                ...config,
+                sshIdentityFile: event.target.value || undefined,
+              })
+            }
+            placeholder="~/.ssh/id_ed25519"
+            className="font-mono"
+          />
+        </div>
+      </div>
+    </CollapsibleEntryCard>
   )
 }
 
@@ -881,7 +909,7 @@ function MarketplaceEntry({
       <div className="flex items-center justify-between bg-muted/50 transition-colors hover:bg-muted">
         <button
           type="button"
-          onClick={(): void => setOpen((open) => !open)}
+          onClick={(): void => setOpen((wasOpen) => !wasOpen)}
           className="flex flex-1 items-center gap-3 px-4 py-3 text-left"
         >
           {open ? (
@@ -1098,20 +1126,10 @@ function HookSubSection({
   rules: ClaudeSettingsHookRule[]
   onChange: (next: ClaudeSettingsHookRule[]) => void
 }): React.ReactElement {
-  const [open, setOpen] = useState(false)
   return (
-    <div className="mb-2 overflow-hidden rounded-lg border border-border">
-      <button
-        type="button"
-        onClick={(): void => setOpen((open) => !open)}
-        className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
-      >
-        <div className="flex items-center gap-3">
-          {open ? (
-            <ChevronDown size={13} className="text-muted-foreground" />
-          ) : (
-            <ChevronRight size={13} className="text-muted-foreground" />
-          )}
+    <CollapsibleEntryCard
+      header={
+        <>
           <span className="font-medium text-foreground text-sm">{type}</span>
           {rules.length > 0 ? (
             <span className="rounded-full bg-primary/15 px-2 py-0.5 font-mono text-primary text-xs">
@@ -1120,17 +1138,18 @@ function HookSubSection({
           ) : (
             <span className="text-muted-foreground/50 text-xs">no rules</span>
           )}
-        </div>
+        </>
+      }
+      headerRight={
         <span className="hidden text-muted-foreground text-xs sm:block">
           {HOOK_DESCRIPTIONS[type]}
         </span>
-      </button>
-      {open && (
-        <div className="border-border border-t bg-card p-4">
-          <HookRulesEditor rules={rules} onChange={onChange} />
-        </div>
-      )}
-    </div>
+      }
+    >
+      <div className="border-border border-t bg-card p-4">
+        <HookRulesEditor rules={rules} onChange={onChange} />
+      </div>
+    </CollapsibleEntryCard>
   )
 }
 
