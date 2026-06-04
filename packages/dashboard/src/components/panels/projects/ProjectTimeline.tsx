@@ -102,10 +102,7 @@ function ProjectTimelineBody({
       />
       <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
         {OUTCOME_ORDER.filter((key) => totals[key] > 0).map((key) => (
-          <div
-            key={key}
-            className="flex items-center gap-2 font-mono text-[10px]"
-          >
+          <div key={key} className="flex items-center gap-2 font-mono text-xs">
             <span
               aria-hidden
               className="size-1.5 shrink-0 rounded-sm"

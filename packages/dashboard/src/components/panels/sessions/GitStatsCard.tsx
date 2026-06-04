@@ -250,17 +250,17 @@ function GitStatsBody({
       )}
 
       {repoActions === 0 && fileActivity > 0 && (
-        <p className="mt-3 font-mono text-[11px] text-muted-foreground/70 italic">
+        <p className="mt-3 font-mono text-muted-foreground/70 text-xs italic">
           no commits yet
         </p>
       )}
 
       {visibleFiles.length > 0 && (
         <div className="mt-4 border-border border-t pt-3">
-          <p className="mb-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+          <p className="mb-2 font-mono text-muted-foreground text-xs uppercase tracking-widest">
             Top files
           </p>
-          <ul className="space-y-1.5 font-mono text-[11px]">
+          <ul className="space-y-1.5 font-mono text-xs">
             {visibleFiles.map((row) => (
               <li
                 key={row.path}
@@ -272,7 +272,7 @@ function GitStatsBody({
                     {basename(row.path)}
                   </span>
                   {row.isNew && (
-                    <span className="shrink-0 rounded-full bg-status-cyan/10 px-1.5 py-0 text-[9px] text-status-cyan uppercase tracking-wider">
+                    <span className="shrink-0 rounded-full bg-status-cyan/10 px-1.5 py-0 text-status-cyan text-xs uppercase tracking-wider">
                       new
                     </span>
                   )}

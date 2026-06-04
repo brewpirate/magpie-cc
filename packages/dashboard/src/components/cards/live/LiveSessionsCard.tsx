@@ -62,7 +62,7 @@ function LiveSessionsBody({
                   Active
                 </Badge>
               </div>
-              <span className="shrink-0 font-mono text-[11px] text-muted-foreground">
+              <span className="shrink-0 font-mono text-muted-foreground text-xs">
                 <span className="text-muted-foreground/60">started </span>
                 {relTime(session.started_at)}
               </span>
@@ -101,7 +101,7 @@ function LiveSessionsBody({
               )}
             </div>
 
-            <div className="mt-1.5 truncate font-mono text-[11px] text-muted-foreground/70">
+            <div className="mt-1.5 truncate font-mono text-muted-foreground/70 text-xs">
               {shortCwd(session.cwd)}
             </div>
           </Link>

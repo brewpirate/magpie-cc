@@ -30,7 +30,7 @@ function SubagentTotalsActions({
       <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
         {totalCount}
       </p>
-      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
         invocations · {fmtTokens(totalTokens)}
       </p>
     </div>
@@ -77,7 +77,7 @@ function ProjectSubagentsBody({
               }}
             />
           </div>
-          <div className="mt-1 flex gap-x-3 font-mono text-[10px] text-muted-foreground">
+          <div className="mt-1 flex gap-x-3 font-mono text-muted-foreground text-xs">
             <span>{fmtTokens(row.avg_tokens)} avg</span>
             <span>{fmtTokens(row.total_tokens)} total</span>
           </div>

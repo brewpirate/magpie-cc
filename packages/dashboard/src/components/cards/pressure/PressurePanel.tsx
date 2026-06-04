@@ -130,7 +130,7 @@ function ApiErrorRowView({
   ].filter(Boolean)
   return (
     <div
-      className={`grid grid-cols-[auto_minmax(0,11rem)_minmax(0,1fr)_auto] items-start gap-x-3 gap-y-0.5 rounded-md px-2 py-1.5 ${
+      className={`grid-pressure-row grid items-start gap-x-3 gap-y-0.5 rounded-md px-2 py-1.5 ${
         zebra ? 'bg-background/60' : 'bg-transparent'
       }`}
       title={titleParts.join('\n')}

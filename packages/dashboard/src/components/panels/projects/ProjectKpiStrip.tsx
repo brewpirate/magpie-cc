@@ -69,7 +69,7 @@ function EffectiveTokensActions({
       >
         {fmtTokens(effectiveTokens)}
       </p>
-      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
         effective tokens
       </p>
     </div>

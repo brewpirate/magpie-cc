@@ -27,7 +27,7 @@ export interface DonutChartProps<Row> {
   centerValue: React.ReactNode
   /** Small uppercase caption under the center value (e.g. `models`). */
   centerLabel: React.ReactNode
-  /** Extra classes for the sizing wrapper (callers set the height, e.g. `h-[180px]`). */
+  /** Extra classes for the sizing wrapper (callers set the height, e.g. `h-chart-md`). */
   className?: string
 }
 

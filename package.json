@@ -40,6 +40,7 @@
     "knip:prod": "knip --cache --production",
     "knip:strict": "knip --cache --strict",
     "audit:knip-preserves": "bun scripts/audit-knip-preserves.ts",
+    "react-doctor": "bun scripts/detect-react-doctor.ts",
     "dupes": "fallow dupes",
     "dupes:baseline": "bun scripts/detect-fallow.ts --update-baseline"
   },

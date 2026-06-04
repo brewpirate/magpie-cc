@@ -150,7 +150,7 @@ export function QuickCaptureModal({
             placeholder={
               "What's on your mind?\n\nTip: mention @session:abcd123 or @project:command-center to cross-link."
             }
-            className="max-h-[60vh] min-h-32 bg-card font-mono placeholder:text-muted-foreground/60"
+            className="max-h-half-viewport min-h-32 bg-card font-mono placeholder:text-muted-foreground/60"
             disabled={saving}
           />
 

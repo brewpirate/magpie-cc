@@ -514,7 +514,7 @@ export function Timeline({
             <button
               type="button"
               onClick={(): void => onBrushChange(null)}
-              className="inline-flex items-center gap-1 rounded border border-border bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:bg-border hover:text-foreground"
+              className="inline-flex items-center gap-1 rounded border border-border bg-muted px-2 py-0.5 font-mono text-muted-foreground text-xs transition-colors hover:bg-border hover:text-foreground"
               title="Clear brush selection"
             >
               <RotateCcw size={10} aria-hidden />
@@ -530,10 +530,7 @@ export function Timeline({
           onSelectAgent={(agentId: string | null): void => onOpenAgent(agentId)}
         />
       ) : (
-        <div
-          className="relative [&_.recharts-brush-traveller]:cursor-ew-resize"
-          style={{ width: '100%', height: 200 }}
-        >
+        <div className="relative h-50 w-full [&_.recharts-brush-traveller]:cursor-ew-resize">
           <ChartContainer
             config={SESSION_TIMELINE_CHART_CONFIG}
             className="h-full w-full"

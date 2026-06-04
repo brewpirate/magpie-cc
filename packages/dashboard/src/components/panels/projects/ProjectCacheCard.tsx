@@ -41,9 +41,7 @@ function HitRateActions({ overall }: { overall: number }): React.ReactElement {
         {Math.round(overall * 100)}
         <span className="text-muted-foreground text-xl">%</span>
       </p>
-      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-        hit rate
-      </p>
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">hit rate</p>
     </div>
   )
 }
@@ -68,7 +66,7 @@ function ProjectCacheBody({
     <>
       <CacheSparkline
         data={daily}
-        className="min-h-[100px]"
+        className="min-h-panel"
         tooltip={
           <CacheSparkTooltip
             secondary={(row: CacheDailyRow) => ({
@@ -78,7 +76,7 @@ function ProjectCacheBody({
           />
         }
       />
-      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px]">
+      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-xs">
         <CacheBestWorstRows best={best} worst={worst} />
       </div>
     </>

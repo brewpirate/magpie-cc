@@ -90,7 +90,7 @@ function ToolsCardBody({
         }))}
       />
       {overflow > 0 && (
-        <p className="mt-3 font-mono text-[11px] text-muted-foreground/70 italic">
+        <p className="mt-3 font-mono text-muted-foreground/70 text-xs italic">
           +{overflow} more tool{overflow === 1 ? '' : 's'} (less frequent)
         </p>
       )}

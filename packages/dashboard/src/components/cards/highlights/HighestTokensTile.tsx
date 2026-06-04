@@ -51,7 +51,7 @@ function HighestTokensBody({
           {session.git_branch ?? 'HEAD'}
         </span>
       </div>
-      <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+      <div className="mt-0.5 font-mono text-muted-foreground text-xs">
         {fmtCost(session.cost_usd)}
         {session.error_count > 0 && (
           <>

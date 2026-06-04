@@ -90,7 +90,7 @@ function CleanRunBody({
       <div className="mt-2 truncate font-mono text-foreground text-xs">
         {projectName === '—' ? 'unknown' : projectName}
       </div>
-      <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+      <div className="mt-0.5 font-mono text-muted-foreground text-xs">
         <span
           className={
             compactions === 0 ? 'text-status-green' : 'text-status-amber'

@@ -86,7 +86,7 @@ interface OutcomeChartTooltipProps {
  * and {@link OutcomeChartTooltipProps.formatLabel}; everything else lives here
  * once. (Font sizing is no longer an axis: the surrounding {@link ChartTooltip}
  * already supplies `text-xs`, so the rows simply inherit it — which also
- * retired the project timeline's old `text-[10px]` arbitrary-value override.)
+ * retired the project timeline's old `text-xs` arbitrary-value override.)
  */
 export function OutcomeChartTooltip({
   active,

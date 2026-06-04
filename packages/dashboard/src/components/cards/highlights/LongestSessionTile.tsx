@@ -75,7 +75,7 @@ function LongestSessionBody({
           {session.git_branch ?? 'HEAD'}
         </span>
       </div>
-      <div className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+      <div className="mt-0.5 font-mono text-muted-foreground text-xs">
         {fmtTokens(session.total_tokens)} tokens
         {session.error_count > 0 && (
           <>

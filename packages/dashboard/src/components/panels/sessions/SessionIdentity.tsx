@@ -197,7 +197,7 @@ export function SessionIdentity({
   return (
     <div className="overflow-hidden rounded-xl border border-border bg-card">
       {/* Zone 1 — Identity */}
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-6 gap-y-4 px-6 pt-5 pb-5">
+      <div className="grid-label-value grid items-start gap-x-6 gap-y-4 px-6 pt-5 pb-5">
         <div className="min-w-0 space-y-3">
           <StatusPill
             liveState={liveState}
@@ -310,7 +310,7 @@ function StatusPill({
   const animate = status === 'live' || liveState === 'connecting'
 
   return (
-    <div className="inline-flex items-center gap-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+    <div className="inline-flex items-center gap-2 font-mono text-muted-foreground text-xs uppercase tracking-widest">
       <span
         className={mergeClassNames(
           'size-1.5 rounded-full',
@@ -365,10 +365,10 @@ function FactsGrid({
   const hasLineage = forkedFrom !== null || branches.length > 0
 
   return (
-    <dl className="grid grid-cols-[72px_minmax(0,1fr)] items-baseline gap-x-3.5 gap-y-1.5">
+    <dl className="grid-term-def grid items-baseline gap-x-3.5 gap-y-1.5">
       <FactLabel>Project</FactLabel>
       <FactValue>
-        <span className="font-medium text-[13px] text-foreground">
+        <span className="font-medium text-foreground text-sm">
           {projectLeaf === '—' ? 'unknown' : projectLeaf}
         </span>
         {scope !== null && (
@@ -392,7 +392,7 @@ function FactsGrid({
           fallbackBranch={session.git_branch}
         />
         {session.model !== null && (
-          <span className="inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground">
+          <span className="inline-flex items-center gap-1 font-mono text-muted-foreground text-xs">
             <Sparkles size={10} aria-hidden />
             {shortModel(session.model)}
           </span>
@@ -421,7 +421,7 @@ function FactsGrid({
             <button
               type="button"
               onClick={onToggleTree}
-              className="inline-flex items-center gap-1 rounded border border-transparent px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+              className="inline-flex items-center gap-1 rounded border border-transparent px-1.5 py-0.5 font-mono text-muted-foreground text-xs transition-colors hover:border-border hover:text-foreground"
               title={isTreeExpanded ? 'Collapse tree' : 'Expand tree'}
             >
               {isTreeExpanded ? (
@@ -476,7 +476,7 @@ function LifecycleCounts({
   clear: number
 }): React.ReactElement {
   return (
-    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px] text-muted-foreground">
+    <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-muted-foreground text-xs">
       {resume > 0 && (
         <span title="Times this session was reopened via /resume">
           <span className="font-semibold text-foreground">{resume}×</span>{' '}
@@ -510,7 +510,7 @@ function FactLabel({
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <dt className="select-none pt-1 font-mono font-semibold text-[10px] text-muted-foreground uppercase tracking-widest">
+    <dt className="select-none pt-1 font-mono font-semibold text-muted-foreground text-xs uppercase tracking-widest">
       {children}
     </dt>
   )
@@ -527,7 +527,7 @@ function FactValue({
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-[12px] text-muted-foreground/90">
+    <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 font-mono text-muted-foreground/90 text-xs">
       {children}
     </dd>
   )
@@ -582,7 +582,7 @@ function GitBranchChips({
         <button
           type="button"
           onClick={(): void => setExpanded(true)}
-          className="inline-flex items-center rounded border border-transparent px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+          className="inline-flex items-center rounded border border-transparent px-1.5 py-0.5 font-mono text-muted-foreground text-xs transition-colors hover:border-border hover:text-foreground"
           title={`Show ${hidden} more branch${hidden === 1 ? '' : 'es'}`}
         >
           +{hidden} more
@@ -592,7 +592,7 @@ function GitBranchChips({
         <button
           type="button"
           onClick={(): void => setExpanded(false)}
-          className="inline-flex items-center rounded border border-transparent px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground transition-colors hover:border-border hover:text-foreground"
+          className="inline-flex items-center rounded border border-transparent px-1.5 py-0.5 font-mono text-muted-foreground text-xs transition-colors hover:border-border hover:text-foreground"
         >
           collapse
         </button>
@@ -621,7 +621,7 @@ function GitBranchChip({
   return (
     <span
       className={mergeClassNames(
-        'inline-flex max-w-[260px] items-center gap-1.5 truncate rounded-md border px-2 py-0.5 font-mono text-[11px]',
+        'inline-flex max-w-64 items-center gap-1.5 truncate rounded-md border px-2 py-0.5 font-mono text-xs',
         className,
       )}
       title={title}
@@ -652,7 +652,7 @@ function PrChips({
           target="_blank"
           rel="noopener noreferrer"
           onClick={(event: React.MouseEvent): void => event.stopPropagation()}
-          className="inline-flex items-center gap-1 rounded-full border border-border bg-background/30 px-2 py-0.5 font-mono text-[11px] text-muted-foreground transition-colors hover:border-primary/40 hover:text-primary"
+          className="inline-flex items-center gap-1 rounded-full border border-border bg-background/30 px-2 py-0.5 font-mono text-muted-foreground text-xs transition-colors hover:border-primary/40 hover:text-primary"
           title={`${pr.pr_repository}#${pr.pr_number}`}
         >
           <GitPullRequest size={10} aria-hidden />#{pr.pr_number}
@@ -687,10 +687,10 @@ function CopyIcon({
       title={title}
     >
       {state === 'copied' && (
-        <span className="font-mono text-[10px] text-status-green">copied</span>
+        <span className="font-mono text-status-green text-xs">copied</span>
       )}
       {state === 'failed' && (
-        <span className="font-mono text-[10px] text-status-red">failed</span>
+        <span className="font-mono text-status-red text-xs">failed</span>
       )}
       {state === 'idle' && <Copy size={11} aria-hidden />}
     </button>
@@ -745,7 +745,7 @@ function LineageSummary({
               title={`Branch cut at message ${forkedFrom.message_uuid}`}
             >
               {shortId(forkedFrom.session_id)}
-              <span className="text-[10px]"> (no longer available)</span>
+              <span className="text-xs"> (no longer available)</span>
             </span>
           )}
         </SummaryChip>
@@ -796,7 +796,7 @@ function SummaryChip({
   return (
     <span
       className={mergeClassNames(
-        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px]',
+        'inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-xs',
         variant === 'live'
           ? 'border-status-green/40 bg-status-green/5 text-status-green'
           : 'border-border bg-background/30 text-muted-foreground',
@@ -856,7 +856,7 @@ function CopyCommandButton({
 }): React.ReactElement {
   const { state, copy } = useClipboardCopy()
   const baseClass =
-    'inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 font-sans text-[12px] font-medium transition-colors'
+    'inline-flex items-center justify-center gap-2 rounded-md px-3 py-1.5 font-sans text-xs font-medium transition-colors'
   const variantClass =
     variant === 'primary'
       ? 'bg-primary text-primary-foreground hover:bg-primary/90'
@@ -911,7 +911,7 @@ function LineageTreeBlock({
       <Legend />
 
       <div className="rounded-md border border-border/40 bg-card/30">
-        <div className="grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 border-border/40 border-b px-3 py-1.5 font-bold font-mono text-[9px] text-muted-foreground/70 uppercase tracking-widest">
+        <div className="grid-lineage-row grid items-center gap-2.5 border-border/40 border-b px-3 py-1.5 font-bold font-mono text-muted-foreground/70 text-xs uppercase tracking-widest">
           <span />
           <span className="flex items-center gap-3">
             <span>id</span>
@@ -953,7 +953,7 @@ function LineageTreeBlock({
  */
 function Legend(): React.ReactElement {
   return (
-    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border/50 border-dashed bg-background/30 px-2.5 py-1 font-mono text-[10px] text-muted-foreground">
+    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border border-border/50 border-dashed bg-background/30 px-2.5 py-1 font-mono text-muted-foreground text-xs">
       <span className="font-semibold text-muted-foreground/80 uppercase tracking-widest">
         Legend
       </span>
@@ -1000,7 +1000,7 @@ function SectionLabel({
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <li className="flex items-center gap-2 px-1 pt-2 pb-1 font-mono text-[9px] text-muted-foreground/60 uppercase tracking-widest">
+    <li className="flex items-center gap-2 px-1 pt-2 pb-1 font-mono text-muted-foreground/60 text-xs uppercase tracking-widest">
       <span>{children}</span>
       <span aria-hidden className="h-px flex-1 bg-border/40" />
     </li>
@@ -1020,7 +1020,7 @@ function ParentRow({
 }): React.ReactElement {
   return (
     <>
-      <li className="flex items-center gap-1 px-1 pt-1 pb-0.5 font-mono text-[9px] text-muted-foreground/60 uppercase tracking-widest">
+      <li className="flex items-center gap-1 px-1 pt-1 pb-0.5 font-mono text-muted-foreground/60 text-xs uppercase tracking-widest">
         <span>↑ Ancestors (1)</span>
         <span aria-hidden className="ml-2 h-px flex-1 bg-border/40" />
       </li>
@@ -1060,9 +1060,9 @@ function SelfRow({
   sinceTs: string | null
 }): React.ReactElement {
   return (
-    <li className="my-1 grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md border border-primary/30 border-dashed bg-primary/5 px-3 py-1">
+    <li className="grid-lineage-row my-1 grid items-center gap-2.5 rounded-md border border-primary/30 border-dashed bg-primary/5 px-3 py-1">
       <span />
-      <span className="flex min-w-0 items-baseline gap-2 truncate font-mono text-[11px]">
+      <span className="flex min-w-0 items-baseline gap-2 truncate font-mono text-xs">
         <TreeDot status="self" />
         <span className="font-semibold text-primary">{shortId(sessionId)}</span>
         {title !== null && (
@@ -1171,7 +1171,7 @@ function TreeRow({
 }): React.ReactElement {
   const body = (
     <>
-      <span className="text-center text-[10px] text-muted-foreground/50">
+      <span className="text-center text-muted-foreground/50 text-xs">
         {indentGlyph ?? ''}
       </span>
       <span className="flex min-w-0 items-baseline gap-2 truncate">
@@ -1188,7 +1188,7 @@ function TreeRow({
         )}
         {positionTag !== null && <PositionTag>{positionTag}</PositionTag>}
         {trailingNote !== undefined && (
-          <span className="text-[10px] text-muted-foreground/60">
+          <span className="text-muted-foreground/60 text-xs">
             {trailingNote}
           </span>
         )}
@@ -1202,7 +1202,7 @@ function TreeRow({
    * variants below so a parent with a missing root lines up with its siblings.
    */
   const rowClass =
-    'grid grid-cols-[14px_minmax(0,1fr)_auto_auto] items-center gap-2.5 rounded-md px-3 py-1 font-mono text-[11px]'
+    'grid grid-lineage-row items-center gap-2.5 rounded-md px-3 py-1 font-mono text-xs'
   return (
     <li>
       {href !== null ? (
@@ -1282,7 +1282,7 @@ function StatusPillSmall({
   return (
     <span
       className={mergeClassNames(
-        'rounded px-1.5 py-px font-bold font-mono text-[9px] uppercase tracking-widest',
+        'rounded px-1.5 py-px font-bold font-mono text-xs uppercase tracking-widest',
         STATUS_PILL_SMALL_CLASS[status],
       )}
     >
@@ -1302,7 +1302,7 @@ function PositionTag({
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <span className="rounded border border-border/60 px-1 py-px font-mono text-[9px] text-muted-foreground uppercase tracking-widest">
+    <span className="rounded border border-border/60 px-1 py-px font-mono text-muted-foreground text-xs uppercase tracking-widest">
       {children}
     </span>
   )
@@ -1316,7 +1316,7 @@ function PositionTag({
 function When({ timestamp }: { timestamp: string | null }): React.ReactElement {
   if (timestamp === null) return <span />
   return (
-    <span className="text-right font-mono text-[10px] text-muted-foreground/70">
+    <span className="text-right font-mono text-muted-foreground/70 text-xs">
       {relTime(timestamp)}
     </span>
   )
@@ -1329,19 +1329,19 @@ function When({ timestamp }: { timestamp: string | null }): React.ReactElement {
  */
 function FooterBand({ session }: { session: Session }): React.ReactElement {
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 border-border/60 border-t bg-background/40 px-6 py-2.5 font-mono text-[10.5px] text-muted-foreground">
+    <div className="flex flex-wrap items-center justify-between gap-3 border-border/60 border-t bg-background/40 px-6 py-2.5 font-mono text-muted-foreground text-xs">
       <CopyableUuid uuid={session.session_id} />
       <div className="flex items-center gap-3">
         {session.model !== null && (
           <>
-            <span className="font-semibold text-[9px] text-muted-foreground/60 uppercase tracking-widest">
+            <span className="font-semibold text-muted-foreground/60 text-xs uppercase tracking-widest">
               model
             </span>
             <span>{shortModel(session.model)}</span>
             <span className="text-border">|</span>
           </>
         )}
-        <span className="font-semibold text-[9px] text-muted-foreground/60 uppercase tracking-widest">
+        <span className="font-semibold text-muted-foreground/60 text-xs uppercase tracking-widest">
           started
         </span>
         <span>{formatStartedAt(session.started_at)}</span>
@@ -1364,7 +1364,7 @@ function CopyableUuid({ uuid }: { uuid: string }): React.ReactElement {
       className="inline-flex items-center gap-2 text-muted-foreground/70 transition-colors hover:text-foreground"
       title="Copy session id"
     >
-      <span className="font-semibold text-[9px] text-muted-foreground/60 uppercase tracking-widest">
+      <span className="font-semibold text-muted-foreground/60 text-xs uppercase tracking-widest">
         session id
       </span>
       <span className="truncate">{uuid}</span>

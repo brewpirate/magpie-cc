@@ -164,7 +164,7 @@ export function SessionDiagnostics({
     <section aria-labelledby="session-overview-kicker">
       <h2
         id="session-overview-kicker"
-        className="mb-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest"
+        className="mb-2 font-mono text-muted-foreground text-xs uppercase tracking-widest"
       >
         At a glance
       </h2>
@@ -256,7 +256,7 @@ function Tile({
           : 'border-border hover:border-primary/40',
       )}
     >
-      <div className="flex items-center gap-1.5 font-mono text-[10px] uppercase tracking-widest">
+      <div className="flex items-center gap-1.5 font-mono text-xs uppercase tracking-widest">
         {Icon && isAlarming && (
           <Icon
             size={11}
@@ -289,7 +289,7 @@ function Tile({
         {value}
       </div>
       {alarmHint && (
-        <p className="mt-1 font-mono text-[10px] text-muted-foreground/70">
+        <p className="mt-1 font-mono text-muted-foreground/70 text-xs">
           {alarmHint}
         </p>
       )}

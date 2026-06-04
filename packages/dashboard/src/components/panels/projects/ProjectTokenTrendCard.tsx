@@ -48,10 +48,10 @@ function CustomTooltip({
   if (!row) return null
   return (
     <ChartTooltip>
-      <p className="mb-1 font-mono text-[10px] text-muted-foreground">
+      <p className="mb-1 font-mono text-muted-foreground text-xs">
         {label ? formatShortDate(label) : ''}
       </p>
-      <div className="space-y-0.5 font-mono text-[10px]">
+      <div className="space-y-0.5 font-mono text-xs">
         <div className="flex justify-between gap-3">
           <span className="text-muted-foreground">avg</span>
           <span className="text-foreground">{fmtTokens(row.avg_tokens)}</span>
@@ -89,7 +89,7 @@ function AvgTokensActions({
       >
         {fmtTokens(avgTokens)}
       </p>
-      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
         avg / session
       </p>
     </div>
@@ -107,7 +107,7 @@ function ProjectTokenTrendBody({
     return <EmptyState message="No session token data in this range" />
   }
   return (
-    <div className="min-h-[100px] flex-1">
+    <div className="min-h-panel flex-1">
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart
           data={daily}

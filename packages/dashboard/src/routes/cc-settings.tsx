@@ -124,7 +124,7 @@ function FieldRow({
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <div className="grid grid-cols-[13rem_1fr] items-start gap-6 border-border border-b py-4 last:border-0">
+    <div className="grid-settings-row grid items-start gap-6 border-border border-b py-4 last:border-0">
       <div className="flex items-center gap-1.5 pt-1.5">
         <span className="font-medium text-foreground text-sm">{label}</span>
         <Tooltip content={tooltip}>

@@ -141,9 +141,9 @@ function TokensByModelBody({
     return <EmptyState message="No tokens recorded by model" />
   }
   return (
-    <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
+    <div className="md:grid-chart-legend grid grid-cols-1 gap-4">
       <DonutChart
-        className="relative h-[180px] w-full"
+        className="relative h-chart-md w-full"
         data={visible}
         dataKey="effective_tokens"
         nameKey="model"

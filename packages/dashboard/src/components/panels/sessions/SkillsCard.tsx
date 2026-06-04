@@ -127,7 +127,7 @@ function SkillsCardBody({ rows }: { rows: SkillRow[] }): React.ReactElement {
         // differently from a built-in `/compact`.
         prefix: (
           <span
-            className={`shrink-0 font-mono text-[10px] uppercase ${
+            className={`shrink-0 font-mono text-xs uppercase ${
               row.source === 'command'
                 ? 'text-status-amber/80'
                 : 'text-status-cyan/80'

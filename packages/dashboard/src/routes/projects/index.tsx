@@ -48,7 +48,7 @@ function ProjectsIndex(): React.ReactElement {
     <div className="flex flex-col items-center justify-center gap-3 py-16 text-center">
       <FolderOpen size={32} className="text-muted-foreground" />
       <p className="text-muted-foreground text-sm">No projects yet</p>
-      <p className="max-w-xs font-mono text-[10px] text-muted-foreground">
+      <p className="max-w-xs font-mono text-muted-foreground text-xs">
         Projects are grouped by working directory from your session history —
         run a Claude Code session to populate.
       </p>

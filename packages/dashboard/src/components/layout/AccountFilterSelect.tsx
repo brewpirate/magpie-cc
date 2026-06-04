@@ -51,7 +51,7 @@ export function AccountFilterSelect({
         onChange(nextValue === ALL_ACCOUNTS_VALUE ? undefined : nextValue)
       }}
     >
-      <SelectTrigger className="h-8 w-[180px] font-mono text-xs">
+      <SelectTrigger className="h-8 w-45 font-mono text-xs">
         <SelectValue placeholder="All accounts" />
       </SelectTrigger>
       <SelectContent>

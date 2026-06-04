@@ -145,10 +145,12 @@ function TotpModal(props: {
       />
       <form
         onSubmit={submit}
-        className="flex w-[360px] flex-col gap-3 rounded-xl border border-[#2a2a3d] bg-[#12121a] p-6 shadow-2xl"
+        className="flex w-90 flex-col gap-3 rounded-xl border border-border bg-card p-6 shadow-2xl"
       >
-        <h2 className="font-mono text-[#e8e8f0] text-sm">Authenticator code</h2>
-        <p className="text-[#8888a0] text-xs">
+        <h2 className="font-mono text-foreground text-sm">
+          Authenticator code
+        </h2>
+        <p className="text-muted-foreground text-xs">
           Open your authenticator app and enter the current 6-digit code.
         </p>
         <input
@@ -163,21 +165,21 @@ function TotpModal(props: {
             setCode(event.target.value.replace(/\D/g, ''))
           }
           placeholder="123456"
-          className="rounded border border-[#2a2a3d] bg-[#0a0a0f] px-3 py-2 text-center font-mono text-[#e8e8f0] text-sm tracking-widest focus:border-[#4d7cff] focus:outline-none"
+          className="rounded border border-border bg-background px-3 py-2 text-center font-mono text-foreground text-sm tracking-widest focus:border-primary focus:outline-none"
         />
-        {error && <p className="font-mono text-[#ef4444] text-xs">{error}</p>}
+        {error && <p className="font-mono text-destructive text-xs">{error}</p>}
         <div className="mt-1 flex gap-2">
           <button
             type="submit"
             disabled={!TOTP_CODE_PATTERN.test(code)}
-            className="flex-1 rounded bg-[#4d7cff] px-3 py-2 font-mono text-sm text-white transition-colors hover:bg-[#3d6cee] disabled:cursor-not-allowed disabled:opacity-40"
+            className="flex-1 rounded bg-primary px-3 py-2 font-mono text-sm text-white transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-40"
           >
             Connect
           </button>
           <button
             type="button"
             onClick={onCancel}
-            className="rounded px-3 py-2 font-mono text-[#8888a0] text-sm transition-colors hover:text-[#e8e8f0]"
+            className="rounded px-3 py-2 font-mono text-muted-foreground text-sm transition-colors hover:text-foreground"
           >
             Cancel
           </button>
@@ -201,7 +203,7 @@ function ConnButton(props: {
   const { state, onConnect, onDisconnect } = props
   if (state === 'connecting') {
     return (
-      <span className="rounded border border-[#f59e0b]/30 bg-[#f59e0b]/10 px-2 py-0.5 font-mono text-[#f59e0b] text-xs">
+      <span className="rounded border border-status-amber/30 bg-status-amber/10 px-2 py-0.5 font-mono text-status-amber text-xs">
         connecting…
       </span>
     )
@@ -211,7 +213,7 @@ function ConnButton(props: {
       <button
         type="button"
         onClick={onDisconnect}
-        className="rounded border border-[#10b981]/30 bg-[#10b981]/10 px-2 py-0.5 font-mono text-[#10b981] text-xs transition-colors hover:border-[#ef4444]/40 hover:bg-[#ef4444]/10 hover:text-[#ef4444]"
+        className="rounded border border-status-green/30 bg-status-green/10 px-2 py-0.5 font-mono text-status-green text-xs transition-colors hover:border-status-red/40 hover:bg-status-red/10 hover:text-destructive"
         title="Click to disconnect (PTY stays alive 10 min for reconnect)"
       >
         ● connected — disconnect
@@ -222,7 +224,7 @@ function ConnButton(props: {
     <button
       type="button"
       onClick={onConnect}
-      className="rounded border border-[#4d7cff]/30 bg-[#4d7cff]/10 px-2 py-0.5 font-mono text-[#4d7cff] text-xs transition-colors hover:bg-[#4d7cff]/20"
+      className="rounded border border-primary/30 bg-primary/10 px-2 py-0.5 font-mono text-primary text-xs transition-colors hover:bg-primary/20"
     >
       ○ {state === 'disconnected' ? 'reconnect' : 'connect'}
     </button>
@@ -243,7 +245,7 @@ function TabStrip(props: {
 }): React.ReactElement {
   const { tabs, activeTabId, onSelect, onCreate, onClose } = props
   return (
-    <div className="flex items-center gap-1 overflow-x-auto border-[#2a2a3d] border-b bg-[#0a0a0f] px-3 py-1 font-mono text-xs">
+    <div className="flex items-center gap-1 overflow-x-auto border-border border-b bg-background px-3 py-1 font-mono text-xs">
       {tabs.map((tab, index) => {
         const isActive = tab.id === activeTabId
         const tabLabel =
@@ -254,8 +256,8 @@ function TabStrip(props: {
             className={mergeClassNames(
               'flex shrink-0 items-center gap-2 rounded px-2 py-1',
               isActive
-                ? 'bg-[#12121a] text-[#e8e8f0]'
-                : 'text-[#8888a0] hover:text-[#e8e8f0]',
+                ? 'bg-card text-foreground'
+                : 'text-muted-foreground hover:text-foreground',
             )}
           >
             <button
@@ -273,7 +275,7 @@ function TabStrip(props: {
                   event.stopPropagation()
                   onClose(tab.id)
                 }}
-                className="text-[#5a5a70] transition-colors hover:text-[#ef4444]"
+                className="text-muted-foreground transition-colors hover:text-destructive"
                 title="Close tab"
               >
                 ×
@@ -286,7 +288,7 @@ function TabStrip(props: {
         <button
           type="button"
           onClick={onCreate}
-          className="shrink-0 rounded px-2 py-1 text-[#5a5a70] transition-colors hover:bg-[#12121a] hover:text-[#e8e8f0]"
+          className="shrink-0 rounded px-2 py-1 text-muted-foreground transition-colors hover:bg-card hover:text-foreground"
           title="New terminal"
         >
           +
@@ -622,9 +624,9 @@ function TerminalPage(): React.ReactElement {
   return (
     <div
       // AppShell's <main> uses min-h-screen + py-6 (3rem); h-full creates a
-      // circular height resolution. Pin an explicit viewport-derived height.
-      className="flex flex-col overflow-hidden bg-[#0a0a0f]"
-      style={{ height: 'calc(100dvh - 3rem)' }}
+      // circular height resolution. Pin an explicit viewport-derived height
+      // via the `h-terminal-pane` utility (defined in app.css).
+      className="flex h-terminal-pane flex-col overflow-hidden bg-background"
     >
       {totpModal.open && (
         <TotpModal
@@ -633,7 +635,7 @@ function TerminalPage(): React.ReactElement {
           onCancel={(): void => setTotpModal({ open: false })}
         />
       )}
-      <div className="flex items-center justify-between gap-3 border-[#2a2a3d] border-b px-4 py-2 font-mono text-[#8888a0] text-xs">
+      <div className="flex items-center justify-between gap-3 border-border border-b px-4 py-2 font-mono text-muted-foreground text-xs">
         <div className="flex items-center gap-3">
           <span>Terminal</span>
           <ConnButton
@@ -642,19 +644,22 @@ function TerminalPage(): React.ReactElement {
             onDisconnect={disconnect}
           />
           {authRequired && (
-            <span className="text-[#5a5a70]" title="TOTP required to connect">
+            <span
+              className="text-muted-foreground"
+              title="TOTP required to connect"
+            >
               🔒
             </span>
           )}
-          <span className="text-[#5a5a70]">·</span>
+          <span className="text-muted-foreground">·</span>
           <label className="flex items-center gap-2">
-            <span className="text-[#5a5a70]">start claude in:</span>
+            <span className="text-muted-foreground">start claude in:</span>
             <select
               value={activeTab.cwd}
               onChange={(event: React.ChangeEvent<HTMLSelectElement>): void =>
                 sendCdToProject(event.target.value)
               }
-              className="min-w-[260px] cursor-pointer rounded border border-[#2a2a3d] bg-[#12121a] px-2 py-1 font-mono text-[#e8e8f0] text-xs hover:border-[#3d3d5c] focus:border-[#4d7cff] focus:outline-none disabled:opacity-50"
+              className="min-w-64 cursor-pointer rounded border border-border bg-card px-2 py-1 font-mono text-foreground text-xs hover:border-border focus:border-primary focus:outline-none disabled:opacity-50"
               disabled={projects.length === 0}
               title={connState !== 'connected' ? '(picking will connect)' : ''}
             >
@@ -673,13 +678,13 @@ function TerminalPage(): React.ReactElement {
         </div>
         <div className="flex items-center gap-3">
           <label className="flex items-center gap-2">
-            <span className="text-[#5a5a70]">theme:</span>
+            <span className="text-muted-foreground">theme:</span>
             <select
               value={themeName}
               onChange={(event: React.ChangeEvent<HTMLSelectElement>): void =>
                 setThemeName(event.target.value)
               }
-              className="cursor-pointer rounded border border-[#2a2a3d] bg-[#12121a] px-2 py-1 font-mono text-[#e8e8f0] text-xs hover:border-[#3d3d5c] focus:border-[#4d7cff] focus:outline-none"
+              className="cursor-pointer rounded border border-border bg-card px-2 py-1 font-mono text-foreground text-xs hover:border-border focus:border-primary focus:outline-none"
             >
               {Object.keys(TERMINAL_THEMES).map((themeName) => (
                 <option key={themeName} value={themeName}>
@@ -688,20 +693,22 @@ function TerminalPage(): React.ReactElement {
               ))}
             </select>
           </label>
-          <span className="text-[#5a5a70]">·</span>
-          <span className="text-[#5a5a70]">
+          <span className="text-muted-foreground">·</span>
+          <span className="text-muted-foreground">
             session:{' '}
-            <code className="text-[#8888a0]">{shortId(activeTab.sid)}</code>
+            <code className="text-muted-foreground">
+              {shortId(activeTab.sid)}
+            </code>
           </span>
           <button
             type="button"
             onClick={resetTerminal}
-            className="text-[#8888a0] transition-colors hover:text-[#ef4444]"
+            className="text-muted-foreground transition-colors hover:text-destructive"
             title="Kill this tab's PTY and start fresh"
           >
             reset
           </button>
-          <span className="text-[#5a5a70]">⌘C / ⌘V · OSC 52</span>
+          <span className="text-muted-foreground">⌘C / ⌘V · OSC 52</span>
         </div>
       </div>
       <TabStrip

@@ -292,7 +292,7 @@ function TokenBreakdownBody({
 
   return (
     <>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
+      <div className="md:grid-chart-legend grid grid-cols-1 gap-4">
         <div className="relative mx-auto h-45 w-45 md:mx-0">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
@@ -321,7 +321,7 @@ function TokenBreakdownBody({
             <span className="font-bold font-mono text-2xl text-foreground tabular-nums leading-none">
               {fmtCost(headlineCost)}
             </span>
-            <span className="mt-0.5 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+            <span className="mt-0.5 font-mono text-muted-foreground text-xs uppercase tracking-widest">
               total
             </span>
           </div>
@@ -355,7 +355,7 @@ function TokenBreakdownBody({
       </div>
       {breakdown.byModel.length > 0 && (
         <div className="mt-5 border-border border-t pt-4">
-          <p className="mb-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+          <p className="mb-2 font-mono text-muted-foreground text-xs uppercase tracking-widest">
             By model
           </p>
           <dl className="space-y-1.5 font-mono text-xs">

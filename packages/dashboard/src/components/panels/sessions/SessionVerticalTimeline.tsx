@@ -384,7 +384,7 @@ function SessionVerticalTimelineBody({
               key={lane}
               onClick={(): void => toggleLane(lane)}
               className={mergeClassNames(
-                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-[11px] transition-colors',
+                'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs transition-colors',
                 isOn
                   ? LANE_ACCENT[lane]
                   : 'border-border bg-transparent text-muted-foreground hover:text-foreground',
@@ -404,7 +404,7 @@ function SessionVerticalTimelineBody({
       <div className="relative mt-5 pl-5">
         {/* Vertical rail */}
         <div
-          className="absolute top-1.5 bottom-1.5 left-[7px] w-px bg-border"
+          className="absolute top-1.5 bottom-1.5 left-timeline-rail w-px bg-border"
           aria-hidden
         />
         {visible.length === 0 ? (
@@ -499,7 +499,7 @@ function TimelineRow({
     <li className="relative">
       <span
         className={mergeClassNames(
-          'absolute top-1.5 size-2.5 -translate-x-[14px] rounded-full border border-border',
+          'absolute top-1.5 size-2.5 -translate-x-3.5 rounded-full border border-border',
           completedLook != null ? 'bg-status-green' : LANE_DOT[item.lane],
         )}
         aria-hidden
@@ -520,12 +520,12 @@ function TimelineRow({
           <span className="truncate font-mono text-foreground text-xs">
             {item.title}
           </span>
-          <span className="ml-auto shrink-0 font-mono text-[11px] text-muted-foreground/70">
+          <span className="ml-auto shrink-0 font-mono text-muted-foreground/70 text-xs">
             {formatItemTime(item.tsMs)}
           </span>
         </div>
         {item.detail && (
-          <p className="mt-0.5 truncate pl-5 font-mono text-[11px] text-muted-foreground/80">
+          <p className="mt-0.5 truncate pl-5 font-mono text-muted-foreground/80 text-xs">
             {item.detail}
           </p>
         )}

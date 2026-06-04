@@ -37,7 +37,7 @@ function ErrorTotalsActions({
       >
         {totalErrors}
       </p>
-      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
         errors · {(overallRate * 100).toFixed(1)}%
       </p>
     </div>
@@ -89,7 +89,7 @@ function ProjectToolErrorsBody({
               }}
             />
           </div>
-          <div className="font-mono text-[10px] text-muted-foreground">
+          <div className="font-mono text-muted-foreground text-xs">
             {tool.total_calls.toLocaleString()} calls
           </div>
         </div>
