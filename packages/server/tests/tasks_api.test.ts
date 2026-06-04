@@ -1,20 +1,25 @@
 import { describe, test, expect } from "bun:test";
 import { newMemoryDb } from "../db";
-import type { Dispatcher } from "../lib/dispatcher";
 import { tasksRouter } from "../routes/tasks";
-import { makeRequest } from "./helpers";
-import { randomUUID } from "crypto";
+import { makeRequest, noopDispatcher, expectRowValidationError } from "./helpers";
+import { seedTask, seedInvalidTaskRow } from "./seed";
 
-function noopDispatcher(): Dispatcher {
-  return {
-    enqueue: () => {},
-    emergencyStop: () => {},
-    emergencyStopAll: () => {},
-    injectMessage: () => true,
-    runningCount: () => 0,
-    queueDepth: () => 0,
-    runningTaskIds: () => [],
-  };
+// Build a tasks router over a fresh db pre-seeded with one task of the given
+// status, returning the rig plus the seeded task id. Replaces the
+// `newMemoryDb() + tasksRouter(...) + seedTask({...})` block the
+// cancel/delete state tests open with.
+function makeTasksAppWithTask(args: {
+  status: string;
+  title?: string;
+}): {
+  db: ReturnType<typeof newMemoryDb>;
+  app: ReturnType<typeof tasksRouter>;
+  id: string;
+} {
+  const db = newMemoryDb();
+  const app = tasksRouter(db, noopDispatcher());
+  const id = seedTask({ db, status: args.status, title: args.title });
+  return { db, app, id };
 }
 
 describe("tasks API", () => {
@@ -60,26 +65,14 @@ describe("tasks API", () => {
   });
 
   test("PATCH /:id/cancel returns 400 for completed task", async () => {
-    const db = newMemoryDb();
-    const app = tasksRouter(db, noopDispatcher());
-    const id = randomUUID();
-    db.prepare(`
-      INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
-      VALUES (?, 'Done', 'x', 'completed', ?)
-    `).run(id, new Date().toISOString());
+    const { app, id } = makeTasksAppWithTask({ status: "completed", title: "Done" });
 
     const res = await app.fetch(makeRequest("PATCH", `/${id}/cancel`));
     expect(res.status).toBe(400);
   });
 
   test("DELETE /:id removes completed task", async () => {
-    const db = newMemoryDb();
-    const app = tasksRouter(db, noopDispatcher());
-    const id = randomUUID();
-    db.prepare(`
-      INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
-      VALUES (?, 'Done', 'x', 'completed', ?)
-    `).run(id, new Date().toISOString());
+    const { db, app, id } = makeTasksAppWithTask({ status: "completed", title: "Done" });
 
     const res = await app.fetch(makeRequest("DELETE", `/${id}`));
     expect(res.status).toBe(200);
@@ -87,13 +80,7 @@ describe("tasks API", () => {
   });
 
   test("DELETE /:id returns 400 for running task", async () => {
-    const db = newMemoryDb();
-    const app = tasksRouter(db, noopDispatcher());
-    const id = randomUUID();
-    db.prepare(`
-      INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
-      VALUES (?, 'Running', 'x', 'running', ?)
-    `).run(id, new Date().toISOString());
+    const { app, id } = makeTasksAppWithTask({ status: "running", title: "Running" });
 
     const res = await app.fetch(makeRequest("DELETE", `/${id}`));
     expect(res.status).toBe(400);
@@ -102,38 +89,18 @@ describe("tasks API", () => {
   test("GET /tasks returns 500 when a row violates the schema", async () => {
     const db = newMemoryDb();
     const app = tasksRouter(db, noopDispatcher());
-    const id = randomUUID();
-    // Seed a row whose status is not in the TaskSchema enum. Mirrors a stale
-    // row left over from a renamed enum — would normally hit the new CHECK
-    // constraint at the SQL layer, so we suspend CHECK enforcement for this
-    // single insert to simulate an existing pre-constraint deployment.
-    db.prepare("PRAGMA ignore_check_constraints = 1").run();
-    db.prepare(`
-      INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
-      VALUES (?, 'Bad', 'x', 'totally_not_a_real_status', ?)
-    `).run(id, new Date().toISOString());
-    db.prepare("PRAGMA ignore_check_constraints = 0").run();
+    seedInvalidTaskRow({ db });
 
     const res = await app.fetch(makeRequest("GET", "/"));
-    expect(res.status).toBe(500);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/ops_tasks row validation failed/i);
+    await expectRowValidationError({ response: res, table: "ops_tasks" });
   });
 
   test("GET /:id returns 500 when the row violates the schema", async () => {
     const db = newMemoryDb();
     const app = tasksRouter(db, noopDispatcher());
-    const id = randomUUID();
-    db.prepare("PRAGMA ignore_check_constraints = 1").run();
-    db.prepare(`
-      INSERT INTO ops_tasks (task_id, title, prompt, status, created_at)
-      VALUES (?, 'Bad', 'x', 'totally_not_a_real_status', ?)
-    `).run(id, new Date().toISOString());
-    db.prepare("PRAGMA ignore_check_constraints = 0").run();
+    const id = seedInvalidTaskRow({ db });
 
     const res = await app.fetch(makeRequest("GET", `/${id}`));
-    expect(res.status).toBe(500);
-    const body = await res.json() as { error: string };
-    expect(body.error).toMatch(/ops_tasks row validation failed/i);
+    await expectRowValidationError({ response: res, table: "ops_tasks" });
   });
 });

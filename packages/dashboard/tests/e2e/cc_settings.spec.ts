@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test'
+import { collectPageErrors } from './helpers'
 
 test('settings page loads via nav link without JS errors', async ({ page }) => {
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  const errors = collectPageErrors(page)
   await page.goto('/')
   await page.getByRole('link', { name: /settings/i }).click()
   await expect(page).toHaveURL(/\/settings/)
@@ -11,8 +11,7 @@ test('settings page loads via nav link without JS errors', async ({ page }) => {
 })
 
 test('settings page loads directly without JS errors', async ({ page }) => {
-  const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
+  const errors = collectPageErrors(page)
   await page.goto('/settings')
   await expect(page.locator('body')).toBeVisible()
   expect(errors).toHaveLength(0)

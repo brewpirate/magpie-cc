@@ -59,6 +59,21 @@ const makeLogPayload = (attrs: Array<{ key: string; value: unknown }>) => ({
   ],
 })
 
+// Ingest a log payload, assert exactly one row was inserted, and read back the
+// resulting otel_events row's mcp_server_name / mcp_tool_name columns. Replaces
+// the `insertLogBatch + expect(inserted).toBe(1) + SELECT mcp_* row` block the
+// MCP-name extraction tests repeat.
+function insertAndReadMcpRow(
+  db: Database,
+  payload: unknown,
+): Record<string, string> {
+  const result = insertLogBatch(db, payload)
+  expect(result.inserted).toBe(1)
+  return db
+    .prepare('SELECT mcp_server_name, mcp_tool_name FROM otel_events')
+    .get() as Record<string, string>
+}
+
 describe('flattenAttributes', () => {
   test('extracts stringValue', () => {
     const flat = flattenAttributes([stringAttr('event.name', 'tool_result')])
@@ -231,11 +246,7 @@ describe('insertLogBatch', () => {
       makeAttr('tool.name', 'mcp_tool'),
       makeAttr('tool_parameters', params),
     ])
-    const result = insertLogBatch(db, payload)
-    expect(result.inserted).toBe(1)
-    const row = db
-      .prepare('SELECT mcp_server_name, mcp_tool_name FROM otel_events')
-      .get() as Record<string, string>
+    const row = insertAndReadMcpRow(db, payload)
     expect(row.mcp_server_name).toBe('notion')
     expect(row.mcp_tool_name).toBe('search')
   })
@@ -245,11 +256,7 @@ describe('insertLogBatch', () => {
       makeAttr('event.name', 'tool_result'),
       makeAttr('tool.name', 'mcp__github__list_repos'),
     ])
-    const result = insertLogBatch(db, payload)
-    expect(result.inserted).toBe(1)
-    const row = db
-      .prepare('SELECT mcp_server_name, mcp_tool_name FROM otel_events')
-      .get() as Record<string, string>
+    const row = insertAndReadMcpRow(db, payload)
     expect(row.mcp_server_name).toBe('github')
     expect(row.mcp_tool_name).toBe('list_repos')
   })

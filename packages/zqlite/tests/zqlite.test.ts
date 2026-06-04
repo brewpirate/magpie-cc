@@ -55,6 +55,22 @@ function _typeBoundChecksNeverCalled(): void {
   })
 }
 
+/**
+ * Reads back the column names of a table via `PRAGMA table_info`. Replaces the
+ * repeated `db.query('PRAGMA table_info(...)').all().map((column) => column.name)`
+ * projection used across the migrateAddColumn / migrateDropColumn /
+ * migrateRenameColumn assertions. Couples those copies on the single way this
+ * suite introspects a table's columns.
+ *
+ * @param table - The table whose column names to read.
+ */
+function listColumnNames(table: string): string[] {
+  return db
+    .query<{ name: string }, []>(`PRAGMA table_info(${table})`)
+    .all()
+    .map((columnInfo) => columnInfo.name)
+}
+
 // ---------------------------------------------------------------------------
 // VALID_IDENTIFIER
 // ---------------------------------------------------------------------------
@@ -151,6 +167,29 @@ describe('serializeRow', () => {
 // ---------------------------------------------------------------------------
 // zodToSqliteDDL
 // ---------------------------------------------------------------------------
+
+/**
+ * Generates DDL for a schema and asserts the column emits its DEFAULT clause
+ * without a NOT NULL constraint — the shared shape of the
+ * `.default().nullable()` / `.nullable().default()` / `.optional().default()`
+ * wrapper-chain tests. Replaces the repeated `zodToSqliteDDL` + `toContain` +
+ * `not.toMatch(/… NOT NULL/)` block. The schema, the expected DEFAULT fragment,
+ * and the forbidden NOT NULL fragment vary per test, so they are passed in.
+ *
+ * @param opts.schema - The Zod object schema to generate DDL for.
+ * @param opts.defaultClause - The exact DEFAULT fragment the DDL must contain (e.g. 'count INTEGER DEFAULT 0').
+ * @param opts.notNullClause - The 'col TYPE NOT NULL' fragment the DDL must NOT contain.
+ */
+function expectDefaultWithoutNotNull(opts: {
+  schema: z.ZodObject
+  defaultClause: string
+  notNullClause: string
+}): void {
+  const { schema, defaultClause, notNullClause } = opts
+  const ddl = zodToSqliteDDL({ table: 'items', schema })
+  expect(ddl).toContain(defaultClause)
+  expect(ddl).not.toMatch(new RegExp(notNullClause))
+}
 
 describe('zodToSqliteDDL', () => {
   test('emits TEXT NOT NULL for z.string()', () => {
@@ -322,28 +361,31 @@ describe('zodToSqliteDDL', () => {
   })
 
   test('emits DEFAULT without NOT NULL for .default(x).nullable() (ZodNullable outermost)', () => {
-    const schema = z.object({ count: z.number().int().default(0).nullable() })
-    const ddl = zodToSqliteDDL({ table: 'items', schema })
-    expect(ddl).toContain('count INTEGER DEFAULT 0')
-    expect(ddl).not.toMatch(/count INTEGER NOT NULL/)
+    expectDefaultWithoutNotNull({
+      schema: z.object({ count: z.number().int().default(0).nullable() }),
+      defaultClause: 'count INTEGER DEFAULT 0',
+      notNullClause: 'count INTEGER NOT NULL',
+    })
   })
 
   test('emits DEFAULT without NOT NULL for .nullable().default(x) (ZodDefault outermost)', () => {
     // Regression: isNullable previously only inspected the outermost wrapper,
     // missing the ZodNullable buried under ZodDefault → wrong NOT NULL DEFAULT x.
-    const schema = z.object({ count: z.number().int().nullable().default(0) })
-    const ddl = zodToSqliteDDL({ table: 'items', schema })
-    expect(ddl).toContain('count INTEGER DEFAULT 0')
-    expect(ddl).not.toMatch(/count INTEGER NOT NULL/)
+    expectDefaultWithoutNotNull({
+      schema: z.object({ count: z.number().int().nullable().default(0) }),
+      defaultClause: 'count INTEGER DEFAULT 0',
+      notNullClause: 'count INTEGER NOT NULL',
+    })
   })
 
   test('emits DEFAULT for .optional().default(x) wrapper chain', () => {
     // Exercises the while-loop in resolveDefaultClause that peels Optional
     // before locating ZodDefault.
-    const schema = z.object({ name: z.string().optional().default('anon') })
-    const ddl = zodToSqliteDDL({ table: 'items', schema })
-    expect(ddl).toContain("name TEXT DEFAULT 'anon'")
-    expect(ddl).not.toMatch(/name TEXT NOT NULL/)
+    expectDefaultWithoutNotNull({
+      schema: z.object({ name: z.string().optional().default('anon') }),
+      defaultClause: "name TEXT DEFAULT 'anon'",
+      notNullClause: 'name TEXT NOT NULL',
+    })
   })
 
   test("escapes embedded single quotes in z.enum() values per SQLite's doubled-quote rule", () => {
@@ -443,50 +485,72 @@ function seedNotes() {
   db.run(`INSERT INTO notes VALUES (2, 'Write tests', 1, '2026-01-02T00:00:00.000Z')`)
 }
 
+/**
+ * Builds the canonical "find a note by id" query handle used across the
+ * `defineQuery — .one()` and validation tests. Replaces five identical inline
+ * `defineQuery({ db, params: { id }, result: NoteSchema, sql })` blocks. The
+ * coupling is correct: every caller queries the same `notes` table shape via
+ * {@link NoteSchema}, so a change to that table or its lookup SQL must change
+ * all of them together. Closes over the module-level `db`, which `beforeEach`
+ * reassigns before each test.
+ */
+function defineFindNoteById(): QueryHandle<{ id: number }, z.infer<typeof NoteSchema>> {
+  return defineQuery({
+    db,
+    params: z.object({ id: z.number().int() }),
+    result: NoteSchema,
+    sql: 'SELECT * FROM notes WHERE id = $id',
+  })
+}
+
+/**
+ * Builds the full-row insert query handle the `defineQuery — .run()` tests use
+ * to exercise param serialization (boolean → 0/1, Date → ISO). Replaces two
+ * identical inline `defineQuery` insert blocks. The params shape mirrors every
+ * column of the `notes` table {@link seedNotes} creates, so a column change
+ * must update this factory and the seed together.
+ */
+function defineInsertNote(): QueryHandle<
+  { id: number; title: string; done: boolean; created_at: Date },
+  Record<string, never>
+> {
+  return defineQuery({
+    db,
+    params: z.object({
+      id: z.number().int(),
+      title: z.string(),
+      done: z.boolean(),
+      created_at: z.date(),
+    }),
+    result: z.object({}),
+    sql: 'INSERT INTO notes VALUES ($id, $title, $done, $created_at)',
+  })
+}
+
 describe('defineQuery — .one()', () => {
   test('returns the matching row', () => {
     seedNotes()
-    const findNote = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: NoteSchema,
-      sql: 'SELECT * FROM notes WHERE id = $id',
-    })
+    const findNote = defineFindNoteById()
     const note = findNote.one({ id: 1 })
     expect(note?.title).toBe('Buy milk')
   })
 
   test('returns null when no row matches', () => {
     seedNotes()
-    const findNote = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: NoteSchema,
-      sql: 'SELECT * FROM notes WHERE id = $id',
-    })
+    const findNote = defineFindNoteById()
     expect(findNote.one({ id: 99 })).toBeNull()
   })
 
   test('coerces 0/1 INTEGER to boolean', () => {
     seedNotes()
-    const findNote = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: NoteSchema,
-      sql: 'SELECT * FROM notes WHERE id = $id',
-    })
+    const findNote = defineFindNoteById()
     expect(findNote.one({ id: 1 })?.done).toBe(false)
     expect(findNote.one({ id: 2 })?.done).toBe(true)
   })
 
   test('coerces ISO string to Date', () => {
     seedNotes()
-    const findNote = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: NoteSchema,
-      sql: 'SELECT * FROM notes WHERE id = $id',
-    })
+    const findNote = defineFindNoteById()
     const note = findNote.one({ id: 1 })
     expect(note?.created_at).toBeInstanceOf(Date)
     expect(note?.created_at.toISOString()).toBe('2026-01-01T00:00:00.000Z')
@@ -520,33 +584,56 @@ describe('defineQuery — .all()', () => {
   })
 })
 
+/**
+ * Result schema for the `things` table used by the validation tests. The
+ * `status` column is a two-value enum so a stored `'deleted'` row fails
+ * validation on read — that is what drives the {@link QueryValidationError}
+ * assertions. Hoisted from three identical inline copies; if the enum or the
+ * table shape changes, all the validation tests must change together.
+ */
+const StatusSchema = z.object({
+  id: z.number().int(),
+  status: z.enum(['active', 'inactive']),
+})
+
+/**
+ * Creates the empty `things` table that the validation tests seed differently
+ * (one bad row, or two good rows plus a bad one). Replaces the repeated
+ * `CREATE TABLE things (...)` statement; the row shape it declares is the SQL
+ * mirror of {@link StatusSchema}.
+ */
+function createThingsTable(): void {
+  db.run('CREATE TABLE things (id INTEGER PRIMARY KEY, status TEXT NOT NULL)')
+}
+
+/**
+ * Builds the "find a thing by id" query handle the validation tests use to
+ * trigger a single-row {@link QueryValidationError}. Replaces two identical
+ * inline `defineQuery` blocks; couples on the shared `things` table shape via
+ * {@link StatusSchema}.
+ */
+function defineFindThingById(): QueryHandle<{ id: number }, z.infer<typeof StatusSchema>> {
+  return defineQuery({
+    db,
+    params: z.object({ id: z.number().int() }),
+    result: StatusSchema,
+    sql: 'SELECT * FROM things WHERE id = $id',
+  })
+}
+
 describe('defineQuery — validation', () => {
   test('throws when params fail schema validation', () => {
     seedNotes()
-    const findNote = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: NoteSchema,
-      sql: 'SELECT * FROM notes WHERE id = $id',
-    })
+    const findNote = defineFindNoteById()
     // @ts-expect-error — intentionally testing invalid input
     expect(() => findNote.one({ id: 'not-a-number' })).toThrow()
   })
 
   test('throws when result row fails schema validation', () => {
-    const StatusSchema = z.object({
-      id: z.number().int(),
-      status: z.enum(['active', 'inactive']),
-    })
-    db.run('CREATE TABLE things (id INTEGER PRIMARY KEY, status TEXT NOT NULL)')
+    createThingsTable()
     db.run("INSERT INTO things VALUES (1, 'deleted')")
 
-    const findThing = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: StatusSchema,
-      sql: 'SELECT * FROM things WHERE id = $id',
-    })
+    const findThing = defineFindThingById()
     expect(() => findThing.one({ id: 1 })).toThrow(QueryValidationError)
   })
 
@@ -554,11 +641,7 @@ describe('defineQuery — validation', () => {
     // Two rows are valid; the third has a status the schema rejects. The
     // thrown QueryValidationError should carry rowIndex=2 so a user
     // debugging the failure can locate the bad row immediately.
-    const StatusSchema = z.object({
-      id: z.number().int(),
-      status: z.enum(['active', 'inactive']),
-    })
-    db.run('CREATE TABLE things (id INTEGER PRIMARY KEY, status TEXT NOT NULL)')
+    createThingsTable()
     db.run("INSERT INTO things VALUES (1, 'active')")
     db.run("INSERT INTO things VALUES (2, 'inactive')")
     db.run("INSERT INTO things VALUES (3, 'deleted')")
@@ -581,19 +664,10 @@ describe('defineQuery — validation', () => {
   })
 
   test('.one() validation error has no rowIndex', () => {
-    const StatusSchema = z.object({
-      id: z.number().int(),
-      status: z.enum(['active', 'inactive']),
-    })
-    db.run('CREATE TABLE things (id INTEGER PRIMARY KEY, status TEXT NOT NULL)')
+    createThingsTable()
     db.run("INSERT INTO things VALUES (1, 'deleted')")
 
-    const findThing = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: StatusSchema,
-      sql: 'SELECT * FROM things WHERE id = $id',
-    })
+    const findThing = defineFindThingById()
     let caught: unknown
     try {
       findThing.one({ id: 1 })
@@ -608,12 +682,7 @@ describe('defineQuery — validation', () => {
 describe('defineQuery — .run()', () => {
   test('inserts a row and it is retrievable', () => {
     seedNotes()
-    const insertNote = defineQuery({
-      db,
-      params: z.object({ id: z.number().int(), title: z.string(), done: z.boolean(), created_at: z.date() }),
-      result: z.object({}),
-      sql: 'INSERT INTO notes VALUES ($id, $title, $done, $created_at)',
-    })
+    const insertNote = defineInsertNote()
     insertNote.run({ id: 3, title: 'Third note', done: false, created_at: new Date('2026-01-03T00:00:00.000Z') })
     const row = db.query('SELECT * FROM notes WHERE id = 3').get() as { title: string }
     expect(row.title).toBe('Third note')
@@ -621,12 +690,7 @@ describe('defineQuery — .run()', () => {
 
   test('serializes boolean param to 0/1', () => {
     seedNotes()
-    const insertNote = defineQuery({
-      db,
-      params: z.object({ id: z.number().int(), title: z.string(), done: z.boolean(), created_at: z.date() }),
-      result: z.object({}),
-      sql: 'INSERT INTO notes VALUES ($id, $title, $done, $created_at)',
-    })
+    const insertNote = defineInsertNote()
     insertNote.run({ id: 4, title: 'Done note', done: true, created_at: new Date() })
     const row = db.query('SELECT done FROM notes WHERE id = 4').get() as { done: number }
     expect(row.done).toBe(1)
@@ -636,6 +700,26 @@ describe('defineQuery — .run()', () => {
 // ---------------------------------------------------------------------------
 // zJsonSchema / zJsonArray
 // ---------------------------------------------------------------------------
+
+/**
+ * Builds the "select an item by id" query handle the JSON-column tests share.
+ * Each test declares its own `items` row schema (object meta, defaulted meta,
+ * string-array tags), so the result schema is the one part that varies and is
+ * passed in; the params shape and SQL are identical across all five inline
+ * copies this replaces. Couples those copies on the single `items` lookup SQL.
+ *
+ * @param resultRowSchema - The per-test row schema validated for each result row.
+ */
+function defineSelectItemById<RowSchema extends z.ZodObject>(
+  resultRowSchema: RowSchema,
+): QueryHandle<{ id: number }, z.infer<RowSchema>> {
+  return defineQuery({
+    db,
+    params: z.object({ id: z.number().int() }),
+    result: resultRowSchema,
+    sql: 'SELECT * FROM items WHERE id = $id',
+  })
+}
 
 describe('zJsonSchema', () => {
   test('round-trips a JSON object column through defineQuery', () => {
@@ -652,12 +736,7 @@ describe('zJsonSchema', () => {
       result: RowSchema,
       sql: 'INSERT INTO items VALUES ($id, $meta)',
     })
-    const select = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: RowSchema,
-      sql: 'SELECT * FROM items WHERE id = $id',
-    })
+    const select = defineSelectItemById(RowSchema)
 
     insert.run({ id: 1, meta: { version: 2, tags: ['a', 'b'] } })
     const row = select.one({ id: 1 })
@@ -672,12 +751,7 @@ describe('zJsonSchema', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, meta TEXT NOT NULL)')
     db.run(`INSERT INTO items VALUES (1, '{"version":"not-a-number"}')`)
 
-    const select = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: RowSchema,
-      sql: 'SELECT * FROM items WHERE id = $id',
-    })
+    const select = defineSelectItemById(RowSchema)
     expect(() => select.one({ id: 1 })).toThrow('Query result validation failed')
   })
 
@@ -690,12 +764,7 @@ describe('zJsonSchema', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, meta TEXT NOT NULL)')
     db.run(`INSERT INTO items VALUES (1, '')`)
 
-    const select = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: RowSchema,
-      sql: 'SELECT * FROM items WHERE id = $id',
-    })
+    const select = defineSelectItemById(RowSchema)
     expect(select.one({ id: 1 })?.meta).toEqual(defaultMeta)
   })
 })
@@ -714,12 +783,7 @@ describe('zJsonArray', () => {
       result: RowSchema,
       sql: 'INSERT INTO items VALUES ($id, $tags)',
     })
-    const select = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: RowSchema,
-      sql: 'SELECT * FROM items WHERE id = $id',
-    })
+    const select = defineSelectItemById(RowSchema)
 
     insert.run({ id: 1, tags: ['x', 'y', 'z'] })
     const row = select.one({ id: 1 })
@@ -731,12 +795,7 @@ describe('zJsonArray', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, tags TEXT NOT NULL)')
     db.run(`INSERT INTO items VALUES (1, '')`)
 
-    const select = defineQuery({
-      db,
-      params: z.object({ id: z.number().int() }),
-      result: RowSchema,
-      sql: 'SELECT * FROM items WHERE id = $id',
-    })
+    const select = defineSelectItemById(RowSchema)
     expect(select.one({ id: 1 })?.tags).toEqual([])
   })
 })
@@ -922,6 +981,22 @@ describe('createUpdateSchema', () => {
 // migrate
 // ---------------------------------------------------------------------------
 
+/**
+ * Reads back the names of the `a` / `b` tables the migrate tests create (or
+ * expect to have been rolled back). Replaces the repeated
+ * `SELECT name FROM sqlite_master WHERE type='table' AND name IN ('a','b')`
+ * query plus its `.map((row) => row.name)` projection. Couples those copies on
+ * the fixed set of table names the migrate suite uses.
+ */
+function listTableNamesAOrB(): string[] {
+  return db
+    .query<{ name: string }, []>(
+      "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('a','b')",
+    )
+    .all()
+    .map((tableRow) => tableRow.name)
+}
+
 describe('migrate', () => {
   test('creates schema_version table on first run', () => {
     migrate(db, [])
@@ -937,10 +1012,7 @@ describe('migrate', () => {
       { version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' },
       { version: 2, up: 'CREATE TABLE b (id INTEGER PRIMARY KEY)' },
     ])
-    const tables = db
-      .query<{ name: string }, []>(`SELECT name FROM sqlite_master WHERE type='table' AND name IN ('a','b')`)
-      .all()
-      .map((row) => row.name)
+    const tables = listTableNamesAOrB()
     expect(tables).toContain('a')
     expect(tables).toContain('b')
   })
@@ -962,10 +1034,7 @@ describe('migrate', () => {
       { version: 2, up: 'CREATE TABLE b (id INTEGER PRIMARY KEY)' },
       { version: 1, up: 'CREATE TABLE a (id INTEGER PRIMARY KEY)' },
     ])
-    const tables = db
-      .query<{ name: string }, []>(`SELECT name FROM sqlite_master WHERE type='table' AND name IN ('a','b')`)
-      .all()
-      .map((row) => row.name)
+    const tables = listTableNamesAOrB()
     expect(tables).toContain('a')
     expect(tables).toContain('b')
   })
@@ -1004,12 +1073,7 @@ describe('migrate', () => {
         ],
       },
     ])
-    const tables = db
-      .query<{ name: string }, []>(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('a','b')",
-      )
-      .all()
-      .map((row) => row.name)
+    const tables = listTableNamesAOrB()
     expect(tables).toContain('a')
     expect(tables).toContain('b')
     const indexes = db
@@ -1034,11 +1098,7 @@ describe('migrate', () => {
         },
       ]),
     ).toThrow()
-    const tables = db
-      .query<{ name: string }, []>(
-        "SELECT name FROM sqlite_master WHERE type='table' AND name IN ('a','b')",
-      )
-      .all()
+    const tables = listTableNamesAOrB()
     expect(tables).toHaveLength(0)
     const row = db
       .query<{ version: number | null }, []>(
@@ -1103,11 +1163,77 @@ describe('migrate', () => {
 // migrateAddColumn
 // ---------------------------------------------------------------------------
 
+/**
+ * Runs a migration thunk expected to throw {@link MissingTableError} and asserts
+ * the error's instance, `table`, and `operation` fields. Replaces the identical
+ * try/catch + instanceof + field-assertion block repeated across the add-, drop-,
+ * and rename-column "missing table" tests. The operation label varies per
+ * migration kind, so it is passed in; everything else is the shared knowledge
+ * (the error must carry which table and which operation failed).
+ *
+ * Returns the caught error so a caller that also checks the message (the
+ * add/drop tests) can assert on it without re-running the migration.
+ *
+ * @param opts.run - The migration call expected to throw.
+ * @param opts.table - The table name the error must report.
+ * @param opts.operation - The operation label the error must report (e.g. 'add column').
+ */
+function expectMissingTableError(opts: {
+  run: () => void
+  table: string
+  operation: string
+}): MissingTableError {
+  const { run, table, operation } = opts
+  let caught: unknown
+  try {
+    run()
+  } catch (error) {
+    caught = error
+  }
+  expect(caught).toBeInstanceOf(MissingTableError)
+  const wrapped = caught as MissingTableError
+  expect(wrapped.table).toBe(table)
+  expect(wrapped.operation).toBe(operation)
+  return wrapped
+}
+
+/**
+ * Runs a migration thunk expected to throw {@link InvalidIdentifierError} and
+ * asserts the error's instance and `kind`, plus `value` when the caller knows
+ * the offending identifier. Replaces the identical try/catch + instanceof +
+ * field-assertion block repeated across the add-, drop-, and rename-column
+ * invalid-name tests. The rename tests assert only `kind`, so `value` is
+ * optional; the add/drop tests pass it to keep their `value` assertion.
+ *
+ * @param opts.run - The migration call expected to throw.
+ * @param opts.kind - The identifier kind the error must report ('table' or 'column').
+ * @param opts.value - The offending identifier the error must report, when asserted.
+ */
+function expectInvalidIdentifierError(opts: {
+  run: () => void
+  kind: 'table' | 'column'
+  value?: string
+}): void {
+  const { run, kind, value } = opts
+  let caught: unknown
+  try {
+    run()
+  } catch (error) {
+    caught = error
+  }
+  expect(caught).toBeInstanceOf(InvalidIdentifierError)
+  const wrapped = caught as InvalidIdentifierError
+  expect(wrapped.kind).toBe(kind)
+  if (value !== undefined) {
+    expect(wrapped.value).toBe(value)
+  }
+}
+
 describe('migrateAddColumn', () => {
   test('adds a column that does not exist', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
     migrateAddColumn({ db, table: 'items', column: 'label', definition: 'TEXT' })
-    const columns = db.query<{ name: string }, []>('PRAGMA table_info(items)').all().map((columnInfo) => columnInfo.name)
+    const columns = listColumnNames('items')
     expect(columns).toContain('label')
   })
 
@@ -1119,16 +1245,11 @@ describe('migrateAddColumn', () => {
   })
 
   test('throws MissingTableError when the target table does not exist', () => {
-    let caught: unknown
-    try {
-      migrateAddColumn({ db, table: 'nonexistent', column: 'label', definition: 'TEXT' })
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBeInstanceOf(MissingTableError)
-    const wrapped = caught as MissingTableError
-    expect(wrapped.table).toBe('nonexistent')
-    expect(wrapped.operation).toBe('add column')
+    const wrapped = expectMissingTableError({
+      run: () => migrateAddColumn({ db, table: 'nonexistent', column: 'label', definition: 'TEXT' }),
+      table: 'nonexistent',
+      operation: 'add column',
+    })
     expect(wrapped.message).toContain('table "nonexistent" does not exist')
   })
 
@@ -1176,30 +1297,20 @@ describe('migrateAddColumn', () => {
   })
 
   test('throws InvalidIdentifierError with kind=table on invalid table name', () => {
-    let caught: unknown
-    try {
-      migrateAddColumn({ db, table: 'bad-name', column: 'label', definition: 'TEXT' })
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBeInstanceOf(InvalidIdentifierError)
-    const wrapped = caught as InvalidIdentifierError
-    expect(wrapped.kind).toBe('table')
-    expect(wrapped.value).toBe('bad-name')
+    expectInvalidIdentifierError({
+      run: () => migrateAddColumn({ db, table: 'bad-name', column: 'label', definition: 'TEXT' }),
+      kind: 'table',
+      value: 'bad-name',
+    })
   })
 
   test('throws InvalidIdentifierError with kind=column on invalid column name', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
-    let caught: unknown
-    try {
-      migrateAddColumn({ db, table: 'items', column: 'bad-col!', definition: 'TEXT' })
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBeInstanceOf(InvalidIdentifierError)
-    const wrapped = caught as InvalidIdentifierError
-    expect(wrapped.kind).toBe('column')
-    expect(wrapped.value).toBe('bad-col!')
+    expectInvalidIdentifierError({
+      run: () => migrateAddColumn({ db, table: 'items', column: 'bad-col!', definition: 'TEXT' }),
+      kind: 'column',
+      value: 'bad-col!',
+    })
   })
 
   test('throws InvalidColumnDefinitionError when definition contains a semicolon', () => {
@@ -1235,10 +1346,7 @@ describe('migrateDropColumn', () => {
   test('drops a column that exists', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, label TEXT)')
     migrateDropColumn({ db, table: 'items', column: 'label' })
-    const columns = db
-      .query<{ name: string }, []>('PRAGMA table_info(items)')
-      .all()
-      .map((columnInfo) => columnInfo.name)
+    const columns = listColumnNames('items')
     expect(columns).not.toContain('label')
     expect(columns).toContain('id')
   })
@@ -1251,16 +1359,11 @@ describe('migrateDropColumn', () => {
   })
 
   test('throws MissingTableError when the target table does not exist', () => {
-    let caught: unknown
-    try {
-      migrateDropColumn({ db, table: 'nonexistent', column: 'label' })
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBeInstanceOf(MissingTableError)
-    const wrapped = caught as MissingTableError
-    expect(wrapped.table).toBe('nonexistent')
-    expect(wrapped.operation).toBe('drop column')
+    const wrapped = expectMissingTableError({
+      run: () => migrateDropColumn({ db, table: 'nonexistent', column: 'label' }),
+      table: 'nonexistent',
+      operation: 'drop column',
+    })
     expect(wrapped.message).toContain('table "nonexistent" does not exist')
   })
 
@@ -1269,10 +1372,7 @@ describe('migrateDropColumn', () => {
     // Caller passes `Label`; column was declared `label`. SQLite would treat
     // these as the same identifier in any query; this helper must too.
     migrateDropColumn({ db, table: 'items', column: 'Label' })
-    const columns = db
-      .query<{ name: string }, []>('PRAGMA table_info(items)')
-      .all()
-      .map((column) => column.name)
+    const columns = listColumnNames('items')
     expect(columns).not.toContain('label')
   })
 
@@ -1285,38 +1385,25 @@ describe('migrateDropColumn', () => {
     expect(() =>
       migrateDropColumn({ db, table: 'items', column: 'label' }),
     ).toThrow()
-    const columns = db
-      .query<{ name: string }, []>('PRAGMA table_info(items)')
-      .all()
-      .map((column) => column.name)
+    const columns = listColumnNames('items')
     expect(columns).toContain('label')
   })
 
   test('throws InvalidIdentifierError with kind=table on invalid table name', () => {
-    let caught: unknown
-    try {
-      migrateDropColumn({ db, table: 'bad-name', column: 'label' })
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBeInstanceOf(InvalidIdentifierError)
-    const wrapped = caught as InvalidIdentifierError
-    expect(wrapped.kind).toBe('table')
-    expect(wrapped.value).toBe('bad-name')
+    expectInvalidIdentifierError({
+      run: () => migrateDropColumn({ db, table: 'bad-name', column: 'label' }),
+      kind: 'table',
+      value: 'bad-name',
+    })
   })
 
   test('throws InvalidIdentifierError with kind=column on invalid column name', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
-    let caught: unknown
-    try {
-      migrateDropColumn({ db, table: 'items', column: 'bad-col!' })
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBeInstanceOf(InvalidIdentifierError)
-    const wrapped = caught as InvalidIdentifierError
-    expect(wrapped.kind).toBe('column')
-    expect(wrapped.value).toBe('bad-col!')
+    expectInvalidIdentifierError({
+      run: () => migrateDropColumn({ db, table: 'items', column: 'bad-col!' }),
+      kind: 'column',
+      value: 'bad-col!',
+    })
   })
 
   test('runs the backfill SQL before the drop', () => {
@@ -1343,10 +1430,7 @@ describe('migrateDropColumn', () => {
       { id: 1, new_name: 'alpha' },
       { id: 2, new_name: 'already-set' },
     ])
-    const columns = db
-      .query<{ name: string }, []>('PRAGMA table_info(items)')
-      .all()
-      .map((columnInfo) => columnInfo.name)
+    const columns = listColumnNames('items')
     expect(columns).not.toContain('old_name')
   })
 
@@ -1382,10 +1466,7 @@ describe('migrateDropColumn', () => {
       }),
     ).toThrow()
     // Drop must not have happened — the column is still there for retry.
-    const columns = db
-      .query<{ name: string }, []>('PRAGMA table_info(items)')
-      .all()
-      .map((columnInfo) => columnInfo.name)
+    const columns = listColumnNames('items')
     expect(columns).toContain('old_name')
   })
 })
@@ -1398,10 +1479,7 @@ describe('migrateRenameColumn', () => {
   test('renames the legacy column when only it is present', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
     migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' })
-    const columns = db
-      .query<{ name: string }, []>('PRAGMA table_info(items)')
-      .all()
-      .map((columnInfo) => columnInfo.name)
+    const columns = listColumnNames('items')
     expect(columns).toContain('timestamp')
     expect(columns).not.toContain('ts')
   })
@@ -1423,10 +1501,7 @@ describe('migrateRenameColumn', () => {
     expect(() =>
       migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'timestamp' }),
     ).not.toThrow()
-    const columns = db
-      .query<{ name: string }, []>('PRAGMA table_info(items)')
-      .all()
-      .map((columnInfo) => columnInfo.name)
+    const columns = listColumnNames('items')
     expect(columns).toContain('timestamp')
     expect(columns).not.toContain('ts')
   })
@@ -1442,47 +1517,31 @@ describe('migrateRenameColumn', () => {
   test('matches the legacy column name case-insensitively', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
     migrateRenameColumn({ db, table: 'items', from: 'TS', to: 'timestamp' })
-    const columns = db
-      .query<{ name: string }, []>('PRAGMA table_info(items)')
-      .all()
-      .map((columnInfo) => columnInfo.name)
+    const columns = listColumnNames('items')
     expect(columns).toContain('timestamp')
   })
 
   test('throws MissingTableError when the target table does not exist', () => {
-    let caught: unknown
-    try {
-      migrateRenameColumn({ db, table: 'nonexistent', from: 'ts', to: 'timestamp' })
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBeInstanceOf(MissingTableError)
-    const wrapped = caught as MissingTableError
-    expect(wrapped.table).toBe('nonexistent')
-    expect(wrapped.operation).toBe('rename column')
+    expectMissingTableError({
+      run: () => migrateRenameColumn({ db, table: 'nonexistent', from: 'ts', to: 'timestamp' }),
+      table: 'nonexistent',
+      operation: 'rename column',
+    })
   })
 
   test('throws InvalidIdentifierError with kind=table on invalid table name', () => {
-    let caught: unknown
-    try {
-      migrateRenameColumn({ db, table: 'bad-name', from: 'ts', to: 'timestamp' })
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBeInstanceOf(InvalidIdentifierError)
-    expect((caught as InvalidIdentifierError).kind).toBe('table')
+    expectInvalidIdentifierError({
+      run: () => migrateRenameColumn({ db, table: 'bad-name', from: 'ts', to: 'timestamp' }),
+      kind: 'table',
+    })
   })
 
   test('throws InvalidIdentifierError with kind=column on an invalid target name', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY, ts TEXT)')
-    let caught: unknown
-    try {
-      migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'bad-col!' })
-    } catch (error) {
-      caught = error
-    }
-    expect(caught).toBeInstanceOf(InvalidIdentifierError)
-    expect((caught as InvalidIdentifierError).kind).toBe('column')
+    expectInvalidIdentifierError({
+      run: () => migrateRenameColumn({ db, table: 'items', from: 'ts', to: 'bad-col!' }),
+      kind: 'column',
+    })
   })
 })
 
@@ -1576,6 +1635,27 @@ describe('execWrite', () => {
 // defineWrite
 // ---------------------------------------------------------------------------
 
+/**
+ * Params schema for the single-column `items(id)` insert the defineWrite tests
+ * share. Named so {@link defineInsertItem} can declare an explicit return type
+ * without restating the shape.
+ */
+const InsertItemParamsSchema = z.object({ id: z.number().int() })
+
+/**
+ * Builds the `INSERT INTO items VALUES ($id)` write handle the defineWrite
+ * `.run()` and `.runInTransaction()` tests share. Replaces three identical
+ * inline `defineWrite` blocks; couples them on the single `items(id)` insert
+ * shape. Closes over the module-level `db` reassigned in `beforeEach`.
+ */
+function defineInsertItem(): WriteHandle<typeof InsertItemParamsSchema> {
+  return defineWrite({
+    db,
+    params: InsertItemParamsSchema,
+    sql: 'INSERT INTO items VALUES ($id)',
+  })
+}
+
 describe('defineWrite — .run()', () => {
   test('inserts a row and returns { changes, lastInsertRowid }', () => {
     db.run(`CREATE TABLE notes (
@@ -1621,11 +1701,7 @@ describe('defineWrite — .run()', () => {
 
   test('validates params via Zod before binding (rejects bad shape)', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
-    const insertItem = defineWrite({
-      db,
-      params: z.object({ id: z.number().int() }),
-      sql: 'INSERT INTO items VALUES ($id)',
-    })
+    const insertItem = defineInsertItem()
     // @ts-expect-error — intentionally passing wrong type to confirm Zod rejects
     expect(() => insertItem.run({ id: 'not-a-number' })).toThrow()
   })
@@ -1647,11 +1723,7 @@ describe('defineWrite — .run()', () => {
 describe('defineWrite — .runInTransaction()', () => {
   test('commits the statement on success and returns the result', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
-    const insertItem = defineWrite({
-      db,
-      params: z.object({ id: z.number().int() }),
-      sql: 'INSERT INTO items VALUES ($id)',
-    })
+    const insertItem = defineInsertItem()
     const result = insertItem.runInTransaction({ id: 1 })
     expect(result.changes).toBe(1)
     const row = db.query<{ id: number }, []>('SELECT id FROM items').get()
@@ -1673,11 +1745,7 @@ describe('defineWrite — .runInTransaction()', () => {
 
   test('rolls back and rethrows when Zod validation fails', () => {
     db.run('CREATE TABLE items (id INTEGER PRIMARY KEY)')
-    const insertItem = defineWrite({
-      db,
-      params: z.object({ id: z.number().int() }),
-      sql: 'INSERT INTO items VALUES ($id)',
-    })
+    const insertItem = defineInsertItem()
     // @ts-expect-error — bad shape, BEGIN IMMEDIATE fires before parse so ROLLBACK runs
     expect(() => insertItem.runInTransaction({ id: 'not-a-number' })).toThrow()
     const countRow = db.query<{ count: number }, []>('SELECT COUNT(*) as count FROM items').get()
@@ -1709,6 +1777,29 @@ describe('defineDynamicQuery', () => {
     total_tokens: z.number().int(),
     started_at: z.iso.datetime(),
   })
+
+  /**
+   * Builds a {@link SqliteAdapter} that delegates to the real `db` but counts
+   * how many times `prepare` is called, so the statement-caching tests can
+   * assert reuse. Replaces two identical inline `let prepareCount = 0; const
+   * adapter = {...}` blocks; the returned getter exposes the live count, which
+   * the tests read after each `.all()` call. Couples those copies on the one
+   * way this suite instruments prepare().
+   */
+  function makeCountingAdapter(): {
+    adapter: SqliteAdapter
+    getPrepareCount: () => number
+  } {
+    let prepareCount = 0
+    const adapter: SqliteAdapter = {
+      prepare: (sql: string) => {
+        prepareCount += 1
+        return db.prepare(sql)
+      },
+      transaction: <CallbackResult>(fn: () => CallbackResult) => db.transaction(fn),
+    }
+    return { adapter, getPrepareCount: () => prepareCount }
+  }
 
   test('composes no WHERE / no ORDER BY → base SELECT', () => {
     seedSessions()
@@ -1788,14 +1879,7 @@ describe('defineDynamicQuery', () => {
 
   test('caches the prepared statement per (where, orderBy) signature', () => {
     seedSessions()
-    let prepareCount = 0
-    const adapter = {
-      prepare: (sql: string) => {
-        prepareCount += 1
-        return db.prepare(sql)
-      },
-      transaction: <T>(fn: () => T) => db.transaction(fn),
-    }
+    const { adapter, getPrepareCount } = makeCountingAdapter()
     const list = defineDynamicQuery({
       db: adapter,
       params: z.object({ cwd: z.string() }),
@@ -1806,9 +1890,9 @@ describe('defineDynamicQuery', () => {
     })
     list.all({ params: { cwd: '/a' }, where: ['cwd'] })
     list.all({ params: { cwd: '/b' }, where: ['cwd'] })
-    expect(prepareCount).toBe(1)
+    expect(getPrepareCount()).toBe(1)
     list.all({ params: { cwd: '/a' }, where: ['cwd'], orderBy: 'tokens' })
-    expect(prepareCount).toBe(2)
+    expect(getPrepareCount()).toBe(2)
   })
 
   test('one() returns null on no match, parsed row on match', () => {
@@ -1827,14 +1911,7 @@ describe('defineDynamicQuery', () => {
 
   test('order of activeWhere does not change the cached statement', () => {
     seedSessions()
-    let prepareCount = 0
-    const adapter = {
-      prepare: (sql: string) => {
-        prepareCount += 1
-        return db.prepare(sql)
-      },
-      transaction: <T>(fn: () => T) => db.transaction(fn),
-    }
+    const { adapter, getPrepareCount } = makeCountingAdapter()
     const list = defineDynamicQuery({
       db: adapter,
       params: z.object({ cwd: z.string(), min_tokens: z.number().int() }),
@@ -1847,6 +1924,6 @@ describe('defineDynamicQuery', () => {
     })
     list.all({ params: { cwd: '/a', min_tokens: 0 }, where: ['cwd', 'minTokens'] })
     list.all({ params: { cwd: '/a', min_tokens: 0 }, where: ['minTokens', 'cwd'] })
-    expect(prepareCount).toBe(1)
+    expect(getPrepareCount()).toBe(1)
   })
 })

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, mock, test } from 'bun:test'
+import type { ReactNode } from 'react'
 import type { UseQueryResult } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MagpieQueryCard } from '../src/components/magpie/MagpieQueryCard'
@@ -43,6 +44,35 @@ function makeQuery<T>(patch: QueryPatch<T>): UseQueryResult<T, Error> {
     refetch: (): Promise<unknown> => Promise.resolve(),
   }
   return { ...base, ...patch } as unknown as UseQueryResult<T, Error>
+}
+
+/**
+ * Renders a {@link MagpieQueryCard} wired with the standard
+ * "list is empty when it has no items" predicate plus an
+ * `emptyFallback`. This is the shared harness for the two `isEmpty`
+ * cases below: both assert that the predicate routes between the empty
+ * banner and the children, differing only in the seeded query data, the
+ * fallback's label, and how the body renders its first item.
+ *
+ * @param options.query - The query result the card consumes.
+ * @param options.emptyFallback - The node shown when the list is empty.
+ * @param options.renderBody - The success-path child render function.
+ */
+function renderQueryCardWithEmptyCheck(options: {
+  query: UseQueryResult<TestData, Error>
+  emptyFallback: ReactNode
+  renderBody: (data: TestData) => ReactNode
+}): void {
+  const { query, emptyFallback, renderBody } = options
+  render(
+    <MagpieQueryCard
+      query={query}
+      isEmpty={(data) => data.items.length === 0}
+      emptyFallback={emptyFallback}
+    >
+      {renderBody}
+    </MagpieQueryCard>,
+  )
 }
 
 describe('MagpieQueryCard', () => {
@@ -149,15 +179,11 @@ describe('MagpieQueryCard', () => {
       data: { items: [] },
       isSuccess: true,
     })
-    render(
-      <MagpieQueryCard
-        query={query}
-        isEmpty={(data) => data.items.length === 0}
-        emptyFallback={<div data-testid="empty">nothing here</div>}
-      >
-        {(data) => <div data-testid="body">{data.items.join(',')}</div>}
-      </MagpieQueryCard>,
-    )
+    renderQueryCardWithEmptyCheck({
+      query,
+      emptyFallback: <div data-testid="empty">nothing here</div>,
+      renderBody: (data) => <div data-testid="body">{data.items.join(',')}</div>,
+    })
     expect(screen.getByTestId('empty')).toBeTruthy()
     expect(screen.queryByTestId('body')).toBeNull()
   })
@@ -167,15 +193,11 @@ describe('MagpieQueryCard', () => {
       data: { items: ['one'] },
       isSuccess: true,
     })
-    render(
-      <MagpieQueryCard
-        query={query}
-        isEmpty={(data) => data.items.length === 0}
-        emptyFallback={<div data-testid="empty">nothing</div>}
-      >
-        {(data) => <div data-testid="body">{data.items[0]}</div>}
-      </MagpieQueryCard>,
-    )
+    renderQueryCardWithEmptyCheck({
+      query,
+      emptyFallback: <div data-testid="empty">nothing</div>,
+      renderBody: (data) => <div data-testid="body">{data.items[0]}</div>,
+    })
     expect(screen.getByTestId('body').textContent).toBe('one')
     expect(screen.queryByTestId('empty')).toBeNull()
   })

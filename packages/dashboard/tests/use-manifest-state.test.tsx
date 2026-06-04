@@ -17,29 +17,43 @@ afterEach((): void => {
   window.localStorage.clear()
 })
 
+/**
+ * Renders {@link useManifestState} under the shared `TEST_SUFFIX` storage
+ * key and returns the resolved manifest (the first tuple element). This
+ * is the read-path harness every "returns/merges/falls-back-to the
+ * manifest" case repeats: each seeds localStorage differently, then
+ * asserts on the manifest the hook resolves on first render.
+ *
+ * Cases that exercise the *write* path (`setManifest`) keep their own
+ * `renderHook` so they can reach `result.current[1]` and `act`.
+ *
+ * @param defaultManifest - The seeded defaults passed to the hook.
+ * @returns The manifest the hook resolves on first render.
+ */
+function renderManifestStateHook(
+  defaultManifest: Parameters<typeof useManifestState>[0]['defaultManifest'],
+): ReturnType<typeof useManifestState>[0] {
+  const { result } = renderHook(() =>
+    useManifestState({
+      storageKey: TEST_SUFFIX,
+      defaultManifest,
+    }),
+  )
+  const [manifest] = result.current
+  return manifest
+}
+
 describe('useManifestState', () => {
   test('returns the defaultManifest when localStorage is empty', () => {
     const defaultManifest = [{ id: 'a', colSpan: 2 as const }]
-    const { result } = renderHook(() =>
-      useManifestState({
-        storageKey: TEST_SUFFIX,
-        defaultManifest,
-      }),
-    )
-    const [manifest] = result.current
+    const manifest = renderManifestStateHook(defaultManifest)
     expect(manifest).toEqual(defaultManifest)
   })
 
   test('returns the stored manifest when localStorage has a valid entry', () => {
     const stored = [{ id: 'persisted', hidden: true }]
     window.localStorage.setItem(fullKey, JSON.stringify(stored))
-    const { result } = renderHook(() =>
-      useManifestState({
-        storageKey: TEST_SUFFIX,
-        defaultManifest: [],
-      }),
-    )
-    const [manifest] = result.current
+    const manifest = renderManifestStateHook([])
     expect(manifest).toEqual(stored)
   })
 
@@ -69,13 +83,7 @@ describe('useManifestState', () => {
       { id: 'old', colSpan: 1 as const }, // overridden by stored
       { id: 'new', colSpan: 2 as const }, // appended from defaults
     ]
-    const { result } = renderHook(() =>
-      useManifestState({
-        storageKey: TEST_SUFFIX,
-        defaultManifest,
-      }),
-    )
-    const [manifest] = result.current
+    const manifest = renderManifestStateHook(defaultManifest)
     expect(manifest).toEqual([
       { id: 'old', colSpan: 4 },
       { id: 'new', colSpan: 2 },
@@ -85,26 +93,14 @@ describe('useManifestState', () => {
   test('falls back to defaultManifest when stored JSON is corrupt', () => {
     window.localStorage.setItem(fullKey, '{ not valid json')
     const defaultManifest = [{ id: 'fallback' }]
-    const { result } = renderHook(() =>
-      useManifestState({
-        storageKey: TEST_SUFFIX,
-        defaultManifest,
-      }),
-    )
-    const [manifest] = result.current
+    const manifest = renderManifestStateHook(defaultManifest)
     expect(manifest).toEqual(defaultManifest)
   })
 
   test('falls back to defaultManifest when stored value is not an array', () => {
     window.localStorage.setItem(fullKey, '{"id":"single-object"}')
     const defaultManifest = [{ id: 'array-fallback' }]
-    const { result } = renderHook(() =>
-      useManifestState({
-        storageKey: TEST_SUFFIX,
-        defaultManifest,
-      }),
-    )
-    const [manifest] = result.current
+    const manifest = renderManifestStateHook(defaultManifest)
     expect(manifest).toEqual(defaultManifest)
   })
 
@@ -113,13 +109,7 @@ describe('useManifestState', () => {
     // structural check and the whole stored array is rejected.
     window.localStorage.setItem(fullKey, '[{"id":123}]')
     const defaultManifest = [{ id: 'real' }]
-    const { result } = renderHook(() =>
-      useManifestState({
-        storageKey: TEST_SUFFIX,
-        defaultManifest,
-      }),
-    )
-    const [manifest] = result.current
+    const manifest = renderManifestStateHook(defaultManifest)
     expect(manifest).toEqual(defaultManifest)
   })
 

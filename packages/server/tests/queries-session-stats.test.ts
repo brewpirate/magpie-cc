@@ -57,6 +57,24 @@ function seedSession(opts: SeedSession): void {
   })
 }
 
+// Seed the Phase-4 account-attribution fixture: two account switches
+// (acct-a then acct-b) plus three sessions straddling them — `pre` before any
+// switch (unattributed), `mid` under acct-a, `late` under acct-b. Replaces the
+// account_switches INSERT + three seedSession calls the account-filter and
+// account-projection tests both open with.
+function seedTwoAccountsThreeSessions(db: Database): void {
+  execWrite(db, () => {
+    db.prepare(
+      "INSERT INTO account_switches (switched_at, account_id, previous_account_id) VALUES " +
+        "('2026-05-21T00:00:00.000Z', 'acct-a', NULL)," +
+        "('2026-05-25T00:00:00.000Z', 'acct-b', 'acct-a')",
+    ).run()
+  })
+  seedSession({ sessionId: 'pre', startedAt: '2026-05-20T12:00:00.000Z' })
+  seedSession({ sessionId: 'mid', startedAt: '2026-05-23T12:00:00.000Z' })
+  seedSession({ sessionId: 'late', startedAt: '2026-05-26T12:00:00.000Z' })
+}
+
 describe('listSessions', () => {
   test('returns total + paginated slice', () => {
     for (let i = 0; i < 5; i++) {
@@ -102,16 +120,7 @@ describe('listSessions', () => {
   })
 
   test('accountId filter restricts result to sessions attributed to that account (Phase 4)', () => {
-    execWrite(db, () => {
-      db.prepare(
-        "INSERT INTO account_switches (switched_at, account_id, previous_account_id) VALUES " +
-          "('2026-05-21T00:00:00.000Z', 'acct-a', NULL)," +
-          "('2026-05-25T00:00:00.000Z', 'acct-b', 'acct-a')",
-      ).run()
-    })
-    seedSession({ sessionId: 'pre', startedAt: '2026-05-20T12:00:00.000Z' })
-    seedSession({ sessionId: 'mid', startedAt: '2026-05-23T12:00:00.000Z' })
-    seedSession({ sessionId: 'late', startedAt: '2026-05-26T12:00:00.000Z' })
+    seedTwoAccountsThreeSessions(db)
 
     const onlyA = listSessions({
       db,
@@ -147,16 +156,7 @@ describe('listSessions', () => {
     // Pick timestamps inside the default `range: '30d'` window so the test
     // exercises the projection rather than the range filter (today is
     // 2026-05-28; reach back ~10 days).
-    execWrite(db, () => {
-      db.prepare(
-        "INSERT INTO account_switches (switched_at, account_id, previous_account_id) VALUES " +
-          "('2026-05-21T00:00:00.000Z', 'acct-a', NULL)," +
-          "('2026-05-25T00:00:00.000Z', 'acct-b', 'acct-a')",
-      ).run()
-    })
-    seedSession({ sessionId: 'pre', startedAt: '2026-05-20T12:00:00.000Z' })
-    seedSession({ sessionId: 'mid', startedAt: '2026-05-23T12:00:00.000Z' })
-    seedSession({ sessionId: 'late', startedAt: '2026-05-26T12:00:00.000Z' })
+    seedTwoAccountsThreeSessions(db)
 
     const result = listSessions({ db, range: '30d', page: 1, limit: 10 })
     const byId = new Map(

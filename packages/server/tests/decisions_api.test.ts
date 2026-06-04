@@ -1,50 +1,49 @@
 import { describe, test, expect } from 'bun:test'
 import { newMemoryDb } from '../db'
-import type { Dispatcher } from '../lib/dispatcher'
 import { decisionsRouter } from '../routes/decisions'
-import { makeRequest } from './helpers'
+import { makeRequest, noopDispatcher, expectRowValidationError } from './helpers'
 import { randomUUID } from 'crypto'
 
-function noopDispatcher(): Dispatcher {
-  return {
-    enqueue: () => {},
-    emergencyStop: () => {},
-    emergencyStopAll: () => {},
-    injectMessage: () => true,
-    runningCount: () => 0,
-    queueDepth: () => 0,
-    runningTaskIds: () => [],
-  }
+// The decision-create response shape, asserted on by the idempotency tests.
+type DecisionResponse = { decision_id: string; created: boolean }
+
+// Build a decisions router and a `makePost` that POSTs an identical
+// create-decision body (same session_id + prompt) each call — the idempotency
+// tests fire it twice and compare the returned decision_id. Replaces the
+// db + router + sessionId + makePost setup both tests open with.
+function makeDecisionPoster(prompt: string): () => Promise<Response> {
+  const db = newMemoryDb()
+  const app = decisionsRouter(db, noopDispatcher())
+  const sessionId = randomUUID()
+  return async () => app.fetch(makeRequest('POST', '/', { session_id: sessionId, prompt }))
+}
+
+// Parse a create-decision response body. Replaces the
+// `(await res.json()) as { decision_id; created }` cast both tests repeat.
+async function parseDecision(response: Response): Promise<DecisionResponse> {
+  return (await response.json()) as DecisionResponse
 }
 
 describe('decisions API — idempotent create', () => {
   test('concurrent identical POSTs both return the same decision_id', async () => {
-    const db = newMemoryDb()
-    const app = decisionsRouter(db, noopDispatcher())
-    const sessionId = randomUUID()
-    const makePost = () =>
-      app.fetch(makeRequest('POST', '/', { session_id: sessionId, prompt: 'Is this safe?' }))
+    const makePost = makeDecisionPoster('Is this safe?')
 
     const [res1, res2] = await Promise.all([makePost(), makePost()])
     expect(res1.status).toBe(200)
     expect(res2.status).toBe(200)
-    const json1 = (await res1.json()) as { decision_id: string; created: boolean }
-    const json2 = (await res2.json()) as { decision_id: string; created: boolean }
+    const json1 = await parseDecision(res1)
+    const json2 = await parseDecision(res2)
     expect(json1.decision_id).toBe(json2.decision_id)
     expect(typeof json1.decision_id).toBe('string')
   })
 
   test('sequential identical POSTs return the same decision_id with created=false on second', async () => {
-    const db = newMemoryDb()
-    const app = decisionsRouter(db, noopDispatcher())
-    const sessionId = randomUUID()
-    const makePost = () =>
-      app.fetch(makeRequest('POST', '/', { session_id: sessionId, prompt: 'Continue?' }))
+    const makePost = makeDecisionPoster('Continue?')
 
     const res1 = await makePost()
     const res2 = await makePost()
-    const json1 = (await res1.json()) as { decision_id: string; created: boolean }
-    const json2 = (await res2.json()) as { decision_id: string; created: boolean }
+    const json1 = await parseDecision(res1)
+    const json2 = await parseDecision(res2)
     expect(json1.decision_id).toBe(json2.decision_id)
     expect(json1.created).toBe(true)
     expect(json2.created).toBe(false)
@@ -70,8 +69,6 @@ describe('decisions API — DB row validation', () => {
 
     const app = decisionsRouter(db, noopDispatcher())
     const res = await app.fetch(makeRequest('GET', '/'))
-    expect(res.status).toBe(500)
-    const body = (await res.json()) as { error: string }
-    expect(body.error).toMatch(/ops_decisions row validation failed/i)
+    await expectRowValidationError({ response: res, table: 'ops_decisions' })
   })
 })

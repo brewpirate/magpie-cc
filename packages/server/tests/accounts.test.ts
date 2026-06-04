@@ -108,13 +108,20 @@ async function post(path: string) {
 
 // ---- GET / ----
 
+// Fetch GET /, assert the 200, and assert the catalog reports unavailable with
+// no accounts. Replaces the get + cast + `available false` + `accounts []`
+// block the empty-catalog and soft-deleted tests share.
+async function expectEmptyCatalog(): Promise<void> {
+  const res = await get("/");
+  expect(res.status).toBe(200);
+  const body = await res.json() as { available: boolean; accounts: unknown[] };
+  expect(body.available).toBe(false);
+  expect(body.accounts).toEqual([]);
+}
+
 describe("GET /", () => {
   test("returns available:false when the catalog is empty", async () => {
-    const res = await get("/");
-    expect(res.status).toBe(200);
-    const body = await res.json() as { available: boolean; accounts: unknown[] };
-    expect(body.available).toBe(false);
-    expect(body.accounts).toEqual([]);
+    await expectEmptyCatalog();
   });
 
   test("returns accounts from the catalog with isActive flag correctly set", async () => {
@@ -142,10 +149,7 @@ describe("GET /", () => {
   test("omits soft-deleted accounts", async () => {
     seedAccounts({ "1": { identifier: "work", username: "w@example.com", description: "", lastUsed: null } });
     createAccountCatalog(db).softDelete("1");
-    const res = await get("/");
-    const body = await res.json() as { available: boolean; accounts: unknown[] };
-    expect(body.available).toBe(false);
-    expect(body.accounts).toEqual([]);
+    await expectEmptyCatalog();
   });
 });
 
