@@ -82,13 +82,18 @@
  * reading as "everything is code".
  *
  *   - text-display : large metric / KPI numbers. MONO, tabular-nums so digit
- *     columns align. Sized to match the existing `font-bold font-mono text-3xl
- *     tabular-nums leading-none` headline so rollout is visually faithful.
+ *     columns align. Matches the existing `font-bold font-mono text-3xl
+ *     tabular-nums leading-none` headline exactly (no added tracking) so the
+ *     rollout to those ~12 sites is a zero-diff find/replace.
  *   - text-heading : card / section titles. SANS, semibold, one tier above body.
  *   - text-body    : prose, descriptions. SANS, regular.
  *   - text-label   : field / metadata / section labels. SANS, medium, slightly
  *     tracked. 0.75rem (12px) — the codebase floor (react-patterns.md); no
  *     smaller type is minted here.
+ *
+ * Line-heights are unitless on purpose — they resolve against the element's own
+ * font-size, so a role still composes correctly under a responsive font-size
+ * override or zoom (a `rem` line-height would anchor to the root instead).
  *
  * Color is intentionally NOT set — callers compose `text-foreground` /
  * `text-muted-foreground` so a label can be muted and a heading prominent
@@ -101,26 +106,25 @@
   font-size: 1.875rem; /* 30px — matches text-3xl */
   line-height: 1;
   font-weight: 700;
-  letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 @utility text-heading {
   font-family: var(--font-sans);
   font-size: 1rem; /* 16px */
-  line-height: 1.4rem;
+  line-height: 1.4;
   font-weight: 600;
   letter-spacing: -0.006em;
 }
 @utility text-body {
   font-family: var(--font-sans);
   font-size: 0.875rem; /* 14px */
-  line-height: 1.375rem;
+  line-height: 1.5;
   font-weight: 400;
 }
 @utility text-label {
   font-family: var(--font-sans);
   font-size: 0.75rem; /* 12px — codebase floor */
-  line-height: 1rem;
+  line-height: 1.33;
   font-weight: 500;
   letter-spacing: 0.01em;
 }
