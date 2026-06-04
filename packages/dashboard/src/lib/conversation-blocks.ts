@@ -42,6 +42,74 @@ export function isToolUseBlock(block: unknown): block is ToolUseBlock {
 }
 
 /**
+ * The minimal session-event shape this module walks: a `message.content` that
+ * may be a string, an array of blocks, or absent. Typed structurally (not
+ * imported from `@/lib/api`) so this leaf module stays free of a cross-module
+ * dependency — every concrete `SessionEvent` already satisfies it.
+ */
+interface SessionEventLike {
+  message?: { content?: unknown } | null
+}
+
+/**
+ * Yields every `tool_use` content block across a list of session events,
+ * already narrowed to {@link ToolUseBlock}. Encapsulates the
+ * event → `message.content` → array-guard → block → {@link isToolUseBlock}
+ * traversal that ToolsCard and GitStatsCard (and the timeline/diagnostics
+ * panels) each open-coded identically. The "how you reach a tool_use block
+ * from a session event" knowledge belongs in one place so a change to the
+ * event shape updates every tally at once; callers keep only their own
+ * per-block logic (`block.name` tally, `git commit` regex, etc.).
+ *
+ * A generator rather than an array so large sessions don't allocate an
+ * intermediate list just to be iterated once.
+ *
+ * @param events - Session events whose content may carry tool_use blocks
+ * @yields Each `tool_use` block in document order
+ */
+export function* toolUseBlocksOf(
+  events: readonly SessionEventLike[],
+): Generator<ToolUseBlock> {
+  for (const event of events) {
+    const content = event.message?.content
+    if (!Array.isArray(content)) continue
+    for (const block of content) {
+      if (!isToolUseBlock(block)) continue
+      yield block
+    }
+  }
+}
+
+/**
+ * Whether a message's `content` array carries a `tool_result` block flagged
+ * `is_error: true`. Reads the loosely-typed JSON defensively so a malformed
+ * block is skipped rather than throwing mid-scan.
+ *
+ * Both timeline builders (the horizontal `Timeline` and the
+ * `SessionVerticalTimeline`) inlined a byte-for-byte copy of this scan to
+ * decide whether a turn gets an error marker. The "what counts as an errored
+ * tool result" knowledge belongs with the rest of the block vocabulary here,
+ * so it changes in one place if the error-flag shape shifts.
+ *
+ * @param content - A message's `content`, of any shape
+ * @returns True when any block is an errored `tool_result`
+ */
+export function contentHasToolError(content: unknown): boolean {
+  if (!Array.isArray(content)) return false
+  for (const block of content) {
+    if (
+      typeof block === 'object' &&
+      block !== null &&
+      (block as { type?: unknown }).type === 'tool_result' &&
+      (block as { is_error?: unknown }).is_error === true
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
  * Matches each `<command-name>…</command-name>` chunk Claude Code emits for a
  * slash-command invocation. The `u` flag keeps it Unicode-correct; the `g`
  * flag is required by the {@link String.matchAll} call in

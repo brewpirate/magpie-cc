@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/Chart'
 import type { SessionEvent } from '@/lib/api'
 import { SESSION_TIMELINE_CHART_CONFIG } from '@/lib/chartConfigs'
-import { textBlocksOf } from '@/lib/conversation-blocks'
+import { contentHasToolError, textBlocksOf } from '@/lib/conversation-blocks'
 import {
   COMPACTION_MIN_DROP_FRACTION,
   COMPACTION_MIN_DROP_TOKENS,
@@ -223,26 +223,6 @@ interface BrushMarker {
 const COMMAND_NAME_TEST = /<command-name>[^<]+<\/command-name>/u
 
 /**
- * Whether an event's content array contains a tool_result flagged
- * `is_error: true`. Reads the loosely-typed JSON defensively so a malformed
- * block doesn't throw while scanning for the error markers.
- */
-function eventHasError(content: unknown): boolean {
-  if (!Array.isArray(content)) return false
-  for (const block of content) {
-    if (
-      typeof block === 'object' &&
-      block !== null &&
-      (block as { type?: unknown }).type === 'tool_result' &&
-      (block as { is_error?: unknown }).is_error === true
-    ) {
-      return true
-    }
-  }
-  return false
-}
-
-/**
  * Whether an event's content carries a slash-command invocation (a
  * `<command-name>…</command-name>` marker), checking both the string and
  * text-block content shapes. Used to drop a skill-lane marker so the brush
@@ -291,7 +271,8 @@ function collectMarkers(events: readonly SessionEvent[]): {
     const fraction = (timestamp - firstTs) / span
     const content = event.message?.content
 
-    if (eventHasError(content)) markers.push({ category: 'error', fraction })
+    if (contentHasToolError(content))
+      markers.push({ category: 'error', fraction })
 
     // Subagent dispatches show up as `Task` tool_use blocks. Walk the
     // content array once to find Task / Skill tool_use names without

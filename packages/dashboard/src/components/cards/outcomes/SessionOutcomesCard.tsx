@@ -10,9 +10,14 @@ import {
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState } from '@/components/ui/Skeleton'
-import { mergeClassNames } from '@/components/ui/utils'
+import { SuccessRatePercent } from '@/components/ui/SuccessRatePercent'
 import { useSessionOutcomes } from '@/hooks/useQueries'
-import { OUTCOME_LEGEND_COLORS, OUTCOME_ORDER } from '@/lib/chartConfigs'
+import {
+  foldOutcomeTotals,
+  OUTCOME_LABEL,
+  OUTCOME_LEGEND_COLORS,
+  OUTCOME_ORDER,
+} from '@/lib/chartConfigs'
 import type { OutcomeDay } from '@/lib/schemas'
 
 /**
@@ -22,52 +27,6 @@ import type { OutcomeDay } from '@/lib/schemas'
  */
 interface SessionOutcomesResponse {
   daily: OutcomeDay[]
-}
-
-import { ratioTone } from '@/lib/tone'
-
-/**
- * Human label per outcome shown in the legend and tooltip,
- * translating the raw API outcome values into readable words.
- */
-const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
-  ok: 'OK',
-  unfinished: 'Unfinished',
-  truncated: 'Truncated',
-  rate_limited: 'Rate limited',
-  errored: 'Errored',
-}
-
-/**
- * Headline success-rate block rendered in {@link MagpieCard}'s
- * actions slot. Lives at the right of the card header so the
- * operator's eye lands on the success rate first.
- */
-function SuccessRateActions({
-  successRate,
-  okCount,
-  totalSessions,
-}: {
-  successRate: number
-  okCount: number
-  totalSessions: number
-}): React.ReactElement {
-  return (
-    <div className="text-right">
-      <p
-        className={mergeClassNames(
-          'font-bold font-mono text-3xl tabular-nums leading-none',
-          ratioTone(successRate),
-        )}
-      >
-        {Math.round(successRate * 100)}
-        <span className="text-muted-foreground text-xl">%</span>
-      </p>
-      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
-        {okCount} ok / {totalSessions}
-      </p>
-    </div>
-  )
 }
 
 /**
@@ -82,17 +41,7 @@ function SessionOutcomesBody({
   data: SessionOutcomesResponse
 }): React.ReactElement {
   const daily = data.daily ?? []
-  const totals = OUTCOME_ORDER.reduce(
-    (accumulator, key) => {
-      accumulator[key] = daily.reduce(
-        (sum, dailyRow) => sum + (dailyRow[key] ?? 0),
-        0,
-      )
-      return accumulator
-    },
-    {} as Record<(typeof OUTCOME_ORDER)[number], number>,
-  )
-  const totalSessions = OUTCOME_ORDER.reduce((sum, key) => sum + totals[key], 0)
+  const { totals, totalSessions } = foldOutcomeTotals(daily)
 
   if (totalSessions === 0) {
     return (
@@ -161,17 +110,7 @@ export function SessionOutcomesCard(
   // share the same source of truth. `null` when there are no
   // sessions in the range — the body's EmptyState carries the
   // explanation without competing chrome.
-  const totals = OUTCOME_ORDER.reduce(
-    (accumulator, key) => {
-      accumulator[key] = (data?.daily ?? []).reduce(
-        (sum, dailyRow) => sum + (dailyRow[key] ?? 0),
-        0,
-      )
-      return accumulator
-    },
-    {} as Record<(typeof OUTCOME_ORDER)[number], number>,
-  )
-  const totalSessions = OUTCOME_ORDER.reduce((sum, key) => sum + totals[key], 0)
+  const { totals, totalSessions } = foldOutcomeTotals(data?.daily ?? [])
   const successRate = totalSessions > 0 ? totals.ok / totalSessions : 0
   const hasMeaningfulData = data !== undefined && totalSessions > 0
 
@@ -189,10 +128,9 @@ export function SessionOutcomesCard(
   }
 
   const actions = hasMeaningfulData ? (
-    <SuccessRateActions
+    <SuccessRatePercent
       successRate={successRate}
-      okCount={totals.ok}
-      totalSessions={totalSessions}
+      caption={`${totals.ok} ok / ${totalSessions}`}
     />
   ) : null
 

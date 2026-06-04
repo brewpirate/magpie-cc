@@ -17,19 +17,14 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { mergeClassNames } from '@/components/ui/utils'
-import {
-  SESSION_CONVERSATION_LIMIT,
-  useSessionConversation,
-  useSessionDetails,
-  useSessionTimeline,
-} from '@/hooks/useQueries'
+import { useSessionCardData, useSessionTimeline } from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
 import {
+  contentHasToolError,
   extractCommandsFromContent,
   isToolUseBlock,
 } from '@/lib/conversation-blocks'
 import { fmtTokens, shortenToolName } from '@/lib/format'
-import { SessionDetailResponseSchema } from '@/lib/schemas'
 import {
   COMPACTION_MIN_DROP_FRACTION,
   COMPACTION_MIN_DROP_TOKENS,
@@ -76,22 +71,6 @@ interface TimelineItem {
   lane: LaneKey
   title: string
   detail?: string
-}
-
-/** Reports whether a message's content carries a failed tool_result, so the builder can surface an `error`-lane marker for that turn. */
-function hasErrorResult(content: unknown): boolean {
-  if (!Array.isArray(content)) return false
-  for (const block of content) {
-    if (
-      typeof block === 'object' &&
-      block !== null &&
-      (block as { type?: unknown }).type === 'tool_result' &&
-      (block as { is_error?: unknown }).is_error === true
-    ) {
-      return true
-    }
-  }
-  return false
 }
 
 /** Inputs to {@link buildItems} — the event stream plus the server's pre-computed skill and subagent markers and the session's start/end bounds. */
@@ -202,7 +181,7 @@ function buildItems(opts: BuildItemsOpts): TimelineItem[] {
       event.ts_ms ?? (event.timestamp ? new Date(event.timestamp).getTime() : 0)
     if (tsMs === 0) continue
 
-    if (hasErrorResult(content)) {
+    if (contentHasToolError(content)) {
       items.push({
         key: `error-${event.event_index}`,
         tsMs,
@@ -469,15 +448,8 @@ export function SessionVerticalTimeline(
   props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   const { id, sessionId, ...gridProps } = props
-  const conversationQuery = useSessionConversation(
-    sessionId,
-    SESSION_CONVERSATION_LIMIT,
-  )
-  const { data: detailEnvelope } = useSessionDetails(sessionId)
-  const detailParsed = SessionDetailResponseSchema.safeParse(detailEnvelope)
-  const sessionMeta = detailParsed.success
-    ? detailParsed.data.session
-    : undefined
+  const { conversationQuery, session: sessionMeta } =
+    useSessionCardData(sessionId)
   // Use ended_at when set; fall back to last_event_ts so a running
   // interactive session (which keeps ended_at null until it formally
   // ends — see #154) still shows its rendered active region against

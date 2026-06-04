@@ -346,6 +346,25 @@ export function shortenToolName(name: string): string {
 }
 
 /**
+ * Trims an ISO timestamp into a compact time-series axis label, dropping the
+ * leading year always and the time-of-day when the data is day-bucketed, so the
+ * x-axis stays readable at either resolution. Shared by the token-timeline
+ * charts (TokensTimeline, CacheLeveragePanel, EffectiveVsRawPanel), which each
+ * inlined an identical `fmtTs` — the bucket-aware slicing is shared knowledge,
+ * so it lives here once.
+ *
+ * @param timestamp - ISO timestamp string
+ * @param bucket - The data's bucket granularity; `'hour'` keeps the time
+ * @returns A compact label like `05-13 14:30` (hour) or `05-13` (day)
+ */
+export function formatBucketTimestamp(
+  timestamp: string,
+  bucket: 'hour' | 'day',
+): string {
+  return bucket === 'hour' ? timestamp.slice(5, 16) : timestamp.slice(5)
+}
+
+/**
  * Render an ISO date (YYYY-MM-DD) as "Mon 12" using the user's locale. Appends
  * a midnight time so the `Date` parses in local time rather than UTC — avoids
  * the off-by-one that bites when the user's offset is west of UTC and

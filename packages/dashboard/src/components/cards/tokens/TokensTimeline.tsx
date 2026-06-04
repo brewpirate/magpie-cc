@@ -6,21 +6,11 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
+import { PointTooltipShell } from '@/components/ui/PointTooltipShell'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useTokensTimeline } from '@/hooks/useQueries'
 import type { TokensQuery, TokensTimelineResponse } from '@/lib/api'
-import { fmtTokens } from '@/lib/format'
-
-/**
- * Trims an ISO timestamp to the X-axis tick label. Drops the year
- * always, and keeps the time-of-day only for hour buckets — day
- * buckets need just the date.
- */
-function fmtTs(timestamp: string, bucket: 'hour' | 'day'): string {
-  if (bucket === 'hour') return timestamp.slice(5, 16)
-  return timestamp.slice(5)
-}
+import { fmtTokens, formatBucketTimestamp } from '@/lib/format'
 
 /**
  * The four stacked token series in render (and legend) order, each
@@ -91,49 +81,50 @@ function CustomTooltip({
   payload?: Array<{ payload?: ChartPoint; dataKey?: string; value?: number }>
   label?: string
 }): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const point = payload[0]?.payload
-  if (!point) return null
   return (
-    <ChartTooltip>
-      <p className="mb-1.5 font-mono text-muted-foreground text-xs">{label}</p>
-      <div className="space-y-0.5">
-        {SERIES.map((series) => {
-          const value = point[series.key]
-          if (value === 0) return null
-          return (
-            <div key={series.key} className="flex items-center gap-2 font-mono">
-              <span
-                className="size-1.5 rounded-sm"
-                style={{ background: series.color }}
-              />
-              <span className="text-muted-foreground">{series.label}</span>
-              <span className="ml-auto text-foreground">
-                {fmtTokens(value)}
-              </span>
-            </div>
-          )
-        })}
-        <div className="mt-1 flex items-baseline border-border border-t pt-1 font-mono text-xs">
-          <span className="text-muted-foreground uppercase tracking-wider">
-            Total
-          </span>
-          <span className="ml-auto text-foreground text-xs">
-            {fmtTokens(point.total)}
-          </span>
-        </div>
-        {point.cost_usd > 0 && (
-          <div className="flex items-baseline font-mono text-xs">
+    <PointTooltipShell active={active} payload={payload} label={label}>
+      {(point: ChartPoint): React.ReactNode => (
+        <>
+          {SERIES.map((series) => {
+            const value = point[series.key]
+            if (value === 0) return null
+            return (
+              <div
+                key={series.key}
+                className="flex items-center gap-2 font-mono"
+              >
+                <span
+                  className="size-1.5 rounded-sm"
+                  style={{ background: series.color }}
+                />
+                <span className="text-muted-foreground">{series.label}</span>
+                <span className="ml-auto text-foreground">
+                  {fmtTokens(value)}
+                </span>
+              </div>
+            )
+          })}
+          <div className="mt-1 flex items-baseline border-border border-t pt-1 font-mono text-xs">
             <span className="text-muted-foreground uppercase tracking-wider">
-              Cost
+              Total
             </span>
-            <span className="ml-auto text-foreground">
-              ${point.cost_usd.toFixed(4)}
+            <span className="ml-auto text-foreground text-xs">
+              {fmtTokens(point.total)}
             </span>
           </div>
-        )}
-      </div>
-    </ChartTooltip>
+          {point.cost_usd > 0 && (
+            <div className="flex items-baseline font-mono text-xs">
+              <span className="text-muted-foreground uppercase tracking-wider">
+                Cost
+              </span>
+              <span className="ml-auto text-foreground">
+                ${point.cost_usd.toFixed(4)}
+              </span>
+            </div>
+          )}
+        </>
+      )}
+    </PointTooltipShell>
   )
 }
 
@@ -180,7 +171,7 @@ function TokensTimelineBody({
     const cacheRead = point.cache_read ?? 0
     const cacheCreate = point.cache_create ?? 0
     return {
-      timestamp: fmtTs(point.bucketStart, data.bucket),
+      timestamp: formatBucketTimestamp(point.bucketStart, data.bucket),
       input,
       output,
       cache_read: cacheRead,

@@ -12,21 +12,44 @@ import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
-import { OUTCOME_LEGEND_COLORS, type OUTCOME_ORDER } from '@/lib/chartConfigs'
+import {
+  OUTCOME_LABEL,
+  OUTCOME_LEGEND_COLORS,
+  type OUTCOME_ORDER,
+} from '@/lib/chartConfigs'
 import { formatShortDate } from '@/lib/format'
 import type { CostByOutcomeResponse } from '@/lib/schemas'
 
 /**
- * Human-readable labels for each session outcome, keyed by the raw
- * outcome code, so the chart legend and tooltip render display text
- * rather than the snake_case wire values.
+ * One outcome bucket as returned by `api.costByOutcome`: an outcome code with
+ * its summed cost and session count. Used by {@link foldCostBuckets} so the
+ * body and chrome share one summing pass.
  */
-const OUTCOME_LABEL: Record<(typeof OUTCOME_ORDER)[number], string> = {
-  ok: 'OK',
-  unfinished: 'Unfinished',
-  truncated: 'Truncated',
-  rate_limited: 'Rate limited',
-  errored: 'Errored',
+interface CostOutcomeBucket {
+  outcome: string
+  total_cost: number
+  session_count: number
+}
+
+/**
+ * Sums the per-outcome cost buckets into the grand totals the body and chrome
+ * both need. Extracted because the body and the wrapper ran the same two
+ * reduces over `by_outcome` — a single source keeps the chrome subtitle and
+ * the body's share math consistent.
+ *
+ * @param buckets - Per-outcome cost buckets, or an empty list
+ * @returns The summed cost and session count across all buckets
+ */
+function foldCostBuckets(buckets: readonly CostOutcomeBucket[]): {
+  totalCost: number
+  totalSessions: number
+} {
+  const totalCost = buckets.reduce((sum, bucket) => sum + bucket.total_cost, 0)
+  const totalSessions = buckets.reduce(
+    (sum, bucket) => sum + bucket.session_count,
+    0,
+  )
+  return { totalCost, totalSessions }
 }
 
 /**
@@ -76,11 +99,7 @@ function CostByOutcomeBody({
 }): React.ReactElement {
   const daily = data.daily ?? []
   const buckets = data.by_outcome ?? []
-  const totalCost = buckets.reduce((sum, bucket) => sum + bucket.total_cost, 0)
-  const totalSessions = buckets.reduce(
-    (sum, bucket) => sum + bucket.session_count,
-    0,
-  )
+  const { totalCost, totalSessions } = foldCostBuckets(buckets)
   const hasCost = totalCost > 0
   const hasSessions = totalSessions > 0
   const sortedBuckets = [...buckets].sort(
@@ -212,11 +231,7 @@ export function CostByOutcomeCard(
   // "sessions exist but no cost", because operators dig deeper when
   // they see the latter — the empty-state body explains.
   const buckets = data?.by_outcome ?? []
-  const totalCost = buckets.reduce((sum, bucket) => sum + bucket.total_cost, 0)
-  const totalSessions = buckets.reduce(
-    (sum, bucket) => sum + bucket.session_count,
-    0,
-  )
+  const { totalCost, totalSessions } = foldCostBuckets(buckets)
   const hasCost = totalCost > 0
   const hasSessions = totalSessions > 0
 

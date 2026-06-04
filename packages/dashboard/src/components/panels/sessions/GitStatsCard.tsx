@@ -6,15 +6,10 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
-import {
-  SESSION_CONVERSATION_LIMIT,
-  useSessionConversation,
-  useSessionDetails,
-} from '@/hooks/useQueries'
+import { useSessionCardData } from '@/hooks/useQueries'
 import type { SessionEvent } from '@/lib/api'
-import { isToolUseBlock } from '@/lib/conversation-blocks'
+import { toolUseBlocksOf } from '@/lib/conversation-blocks'
 import { shortCwd } from '@/lib/format'
-import { SessionDetailResponseSchema } from '@/lib/schemas'
 
 /**
  * Tally of git and file-system activity for one session, accumulated from the
@@ -58,43 +53,36 @@ function aggregateGit(events: readonly SessionEvent[]): GitStats {
   const pullPattern = /^\s*git\s+pull\b/u
   const mergePattern = /^\s*git\s+merge\b/u
 
-  for (const event of events) {
-    const content = event.message?.content
-    if (!Array.isArray(content)) continue
-    for (const block of content) {
-      if (!isToolUseBlock(block)) continue
-      const name = block.name
-      const input = block.input ?? {}
+  for (const block of toolUseBlocksOf(events)) {
+    const name = block.name
+    const input = block.input ?? {}
 
-      if (name === 'Bash') {
-        const command = typeof input.command === 'string' ? input.command : ''
-        // A single Bash invocation can chain commits with &&; count each
-        // leading-position match so a HEREDOC chain like
-        // `git add … && git commit -m …` still scores one commit.
-        for (const segment of command.split(/&&|;|\n/u)) {
-          if (commitPattern.test(segment)) stats.commits++
-          if (pushPattern.test(segment)) stats.pushes++
-          if (pullPattern.test(segment)) stats.pulls++
-          if (mergePattern.test(segment)) stats.merges++
-        }
-      } else if (name === 'Edit' || name === 'MultiEdit') {
-        stats.editOps++
-        const path =
-          typeof input.file_path === 'string' ? input.file_path : null
-        if (path != null) {
-          stats.filesEdited.set(path, (stats.filesEdited.get(path) ?? 0) + 1)
-        }
-      } else if (name === 'Write') {
-        stats.writeOps++
-        const path =
-          typeof input.file_path === 'string' ? input.file_path : null
-        if (path != null) {
-          stats.filesWritten.add(path)
-          // Count a Write as an "edit op" against the file too, so the
-          // top-files list reflects total touches — a new file edited 3
-          // times after creation ranks above one edited once.
-          stats.filesEdited.set(path, (stats.filesEdited.get(path) ?? 0) + 1)
-        }
+    if (name === 'Bash') {
+      const command = typeof input.command === 'string' ? input.command : ''
+      // A single Bash invocation can chain commits with &&; count each
+      // leading-position match so a HEREDOC chain like
+      // `git add … && git commit -m …` still scores one commit.
+      for (const segment of command.split(/&&|;|\n/u)) {
+        if (commitPattern.test(segment)) stats.commits++
+        if (pushPattern.test(segment)) stats.pushes++
+        if (pullPattern.test(segment)) stats.pulls++
+        if (mergePattern.test(segment)) stats.merges++
+      }
+    } else if (name === 'Edit' || name === 'MultiEdit') {
+      stats.editOps++
+      const path = typeof input.file_path === 'string' ? input.file_path : null
+      if (path != null) {
+        stats.filesEdited.set(path, (stats.filesEdited.get(path) ?? 0) + 1)
+      }
+    } else if (name === 'Write') {
+      stats.writeOps++
+      const path = typeof input.file_path === 'string' ? input.file_path : null
+      if (path != null) {
+        stats.filesWritten.add(path)
+        // Count a Write as an "edit op" against the file too, so the
+        // top-files list reflects total touches — a new file edited 3
+        // times after creation ranks above one edited once.
+        stats.filesEdited.set(path, (stats.filesEdited.get(path) ?? 0) + 1)
       }
     }
   }
@@ -330,15 +318,8 @@ export function GitStatsCard(
   props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   const { id, sessionId, ...gridProps } = props
-  const conversationQuery = useSessionConversation(
-    sessionId,
-    SESSION_CONVERSATION_LIMIT,
-  )
-  const { data: detailEnvelope } = useSessionDetails(sessionId)
-  const detailParsed = SessionDetailResponseSchema.safeParse(detailEnvelope)
-  const branch = detailParsed.success
-    ? (detailParsed.data.session.git_branch ?? null)
-    : null
+  const { conversationQuery, session } = useSessionCardData(sessionId)
+  const branch = session?.git_branch ?? null
 
   const actions =
     branch != null ? (

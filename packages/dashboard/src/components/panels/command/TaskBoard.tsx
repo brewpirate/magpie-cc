@@ -8,6 +8,7 @@ import {
 } from '@/components/magpie/MagpieCard'
 import { Badge } from '@/components/ui/Badge'
 import { Input } from '@/components/ui/Input'
+import { ToolCallRow } from '@/components/ui/ToolCallRow'
 import {
   Select,
   SelectContent,
@@ -167,24 +168,13 @@ function TaskDetailDrawer({
               <p className="kicker mb-2">Recent Tool Calls</p>
               <div className="max-h-48 space-y-1 overflow-y-auto">
                 {tools?.map((tool) => (
-                  <div
+                  <ToolCallRow
                     key={`${tool.tool_name}-${tool.timestamp}`}
-                    className="flex items-center gap-2 border-border/40 border-b py-1 text-xs"
-                  >
-                    <span className="shrink-0 font-mono text-muted-foreground">
-                      {new Date(tool.timestamp).toLocaleTimeString()}
-                    </span>
-                    <span
-                      className={`font-mono ${tool.error ? 'text-status-red' : 'text-primary'}`}
-                    >
-                      {tool.tool_name}
-                    </span>
-                    {tool.duration_ms != null && (
-                      <span className="ml-auto text-muted-foreground">
-                        {tool.duration_ms}ms
-                      </span>
-                    )}
-                  </div>
+                    toolName={tool.tool_name}
+                    timestamp={tool.timestamp}
+                    durationMs={tool.duration_ms}
+                    error={tool.error}
+                  />
                 ))}
               </div>
             </div>

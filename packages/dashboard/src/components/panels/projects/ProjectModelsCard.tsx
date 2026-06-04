@@ -1,12 +1,14 @@
 import type React from 'react'
-import { Cell, Pie, PieChart, ResponsiveContainer, Tooltip } from 'recharts'
 import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
-import { ChartTooltip } from '@/components/ui/ChartTooltip'
+import { ChartStatRow } from '@/components/ui/ChartStatRow'
+import { DonutChart } from '@/components/ui/DonutChart'
+import { ModelShareRow } from '@/components/ui/ModelShareRow'
 import { EmptyState } from '@/components/ui/Skeleton'
+import { SlicePieTooltip } from '@/components/ui/SlicePieTooltip'
 import { useProjectModels } from '@/hooks/useQueries'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
 import { modelColor } from '@/lib/model-colors'
@@ -38,42 +40,28 @@ function PieTooltip({
   active?: boolean
   payload?: Array<{ payload?: VisibleModelRow }>
 }): React.ReactElement | null {
-  if (!(active && payload) || payload.length === 0) return null
-  const row = payload[0]?.payload
-  if (!row) return null
   return (
-    <ChartTooltip>
-      <div className="mb-1 flex items-center gap-2">
-        <span className="size-2 rounded-sm" style={{ background: row.color }} />
-        <span className="font-mono text-foreground">
-          {shortModel(row.model)}
-        </span>
-      </div>
-      <div className="space-y-0.5 font-mono text-[10px]">
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Effective</span>
-          <span className="text-foreground">
+    <SlicePieTooltip
+      active={active}
+      payload={payload}
+      colorOf={(row: VisibleModelRow): string => row.color}
+      headerOf={(row: VisibleModelRow): string => shortModel(row.model)}
+    >
+      {(row: VisibleModelRow): React.ReactNode => (
+        <>
+          <ChartStatRow label="Effective">
             {fmtTokens(row.effective_tokens)}
-          </span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Sessions</span>
-          <span className="text-foreground">{row.session_count}</span>
-        </div>
-        <div className="flex justify-between gap-3">
-          <span className="text-muted-foreground">Share</span>
-          <span className="text-foreground">
+          </ChartStatRow>
+          <ChartStatRow label="Sessions">{row.session_count}</ChartStatRow>
+          <ChartStatRow label="Share">
             {(row.share * 100).toFixed(1)}%
-          </span>
-        </div>
-        {row.cost_usd > 0 && (
-          <div className="flex justify-between gap-3">
-            <span className="text-muted-foreground">Cost</span>
-            <span className="text-foreground">{fmtCost(row.cost_usd)}</span>
-          </div>
-        )}
-      </div>
-    </ChartTooltip>
+          </ChartStatRow>
+          {row.cost_usd > 0 && (
+            <ChartStatRow label="Cost">{fmtCost(row.cost_usd)}</ChartStatRow>
+          )}
+        </>
+      )}
+    </SlicePieTooltip>
   )
 }
 
@@ -138,69 +126,36 @@ function ProjectModelsBody({
   }
   return (
     <div className="flex flex-1 flex-col gap-3">
-      <div className="relative h-[140px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <PieChart>
-            <Pie
-              data={visible}
-              dataKey="effective_tokens"
-              nameKey="model"
-              innerRadius={42}
-              outerRadius={62}
-              paddingAngle={2}
-              stroke="var(--card)"
-              strokeWidth={2}
-              isAnimationActive={false}
-            >
-              {visible.map((row) => (
-                <Cell key={row.model} fill={row.color} />
-              ))}
-            </Pie>
-            <Tooltip content={<PieTooltip />} />
-          </PieChart>
-        </ResponsiveContainer>
-        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="font-bold font-mono text-base text-foreground tabular-nums leading-none">
-            {visible.length}
-          </span>
-          <span className="font-mono text-[9px] text-muted-foreground uppercase tracking-wider">
-            models
-          </span>
-        </div>
-      </div>
+      <DonutChart
+        className="relative h-[140px] w-full"
+        data={visible}
+        dataKey="effective_tokens"
+        nameKey="model"
+        keyOf={(row: VisibleModelRow): string => row.model}
+        colorOf={(row: VisibleModelRow): string => row.color}
+        innerRadius={42}
+        outerRadius={62}
+        tooltip={<PieTooltip />}
+        centerValue={visible.length}
+        centerLabel="models"
+      />
       <div className="space-y-1.5">
         {visible.map((row) => (
-          <div key={row.model} className="space-y-1">
-            <div className="flex items-baseline justify-between gap-2 font-mono text-xs">
-              <div className="flex min-w-0 items-center gap-2">
-                <span
-                  aria-hidden
-                  className="size-2 shrink-0 rounded-sm"
-                  style={{ background: row.color }}
-                />
-                <span className="truncate text-foreground" title={row.model}>
-                  {shortModel(row.model)}
-                </span>
-              </div>
-              <span className="shrink-0 text-foreground tabular-nums">
-                {(row.share * 100).toFixed(0)}%
-              </span>
-            </div>
-            <div className="h-1 w-full overflow-hidden rounded-full bg-muted">
-              <div
-                className="h-full rounded-full"
-                style={{
-                  width: `${(row.share * 100).toFixed(1)}%`,
-                  background: row.color,
-                }}
-              />
-            </div>
-            <div className="flex gap-x-3 font-mono text-[10px] text-muted-foreground">
-              <span>{fmtTokens(row.effective_tokens)} eff</span>
-              <span>{row.session_count} sessions</span>
-              {row.cost_usd > 0 && <span>{fmtCost(row.cost_usd)}</span>}
-            </div>
-          </div>
+          <ModelShareRow
+            key={row.model}
+            color={row.color}
+            label={shortModel(row.model)}
+            title={row.model}
+            share={row.share}
+            sharePrecision={0}
+            meta={
+              <>
+                <span>{fmtTokens(row.effective_tokens)} eff</span>
+                <span>{row.session_count} sessions</span>
+                {row.cost_usd > 0 && <span>{fmtCost(row.cost_usd)}</span>}
+              </>
+            }
+          />
         ))}
       </div>
     </div>

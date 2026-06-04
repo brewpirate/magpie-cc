@@ -53,6 +53,42 @@ export const Route = createFileRoute('/sessions/$id')({
   component: SessionDetailPage,
 })
 
+/**
+ * Fires `onTrigger` whenever the URL hash equals `hash` — on mount and on any
+ * later `hashchange` — then strips the hash back off the URL so re-navigating
+ * to the same anchor (e.g. from the command palette) re-triggers it. The
+ * command palette deep-links into this page with `#rename` / `#tags` to pop
+ * the title editor or the tag picker open.
+ *
+ * Both the title editor and the tag picker ran a byte-for-byte copy of this
+ * effect; the hash-watch-and-strip behaviour is shared knowledge (and the tag
+ * picker's copy was even commented "Mirror of EditableTitle's hash handling"),
+ * so it lives here once. The action and the watched anchor are the only
+ * differences, passed in as arguments.
+ *
+ * The listener is re-installed if `hash` / `onTrigger` change. Re-install is
+ * cheap (add/remove a `hashchange` listener) and the re-run's `checkHash()` is
+ * a no-op once the hash has already been stripped, so callers can pass inline
+ * arrows without memoising them.
+ *
+ * @param hash - The anchor to match, including the leading `#` (e.g. `#rename`)
+ * @param onTrigger - Run when the hash matches
+ */
+function useHashTrigger(hash: string, onTrigger: () => void): void {
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const checkHash = (): void => {
+      if (window.location.hash === hash) {
+        onTrigger()
+        history.replaceState(null, '', window.location.pathname)
+      }
+    }
+    checkHash()
+    window.addEventListener('hashchange', checkHash)
+    return (): void => window.removeEventListener('hashchange', checkHash)
+  }, [hash, onTrigger])
+}
+
 /** Cap on the length of a title derived from the first user prompt, so the
  *  identity strip stays single-line; longer text is truncated with an ellipsis. */
 const DERIVED_TITLE_MAX_LENGTH = 80
@@ -627,18 +663,7 @@ function EditableTitle({
   // Auto-open the editor when the command palette navigates here with
   // `#rename`. Watches the hash directly because TanStack Router's hash
   // changes don't always trigger a route remount.
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const checkHash = (): void => {
-      if (window.location.hash === '#rename') {
-        setEditing(true)
-        history.replaceState(null, '', window.location.pathname)
-      }
-    }
-    checkHash()
-    window.addEventListener('hashchange', checkHash)
-    return (): void => window.removeEventListener('hashchange', checkHash)
-  }, [])
+  useHashTrigger('#rename', () => setEditing(true))
 
   // Re-seed the draft when the underlying title changes (e.g. the live
   // stream updates `title` from JSONL). Otherwise opening the editor would
@@ -753,20 +778,8 @@ function TagRow({
   const createMutation = useCreateTag()
   const [newName, setNewName] = useState('')
 
-  // Mirror of EditableTitle's hash handling — `#tags` from the command
-  // palette pops the picker open.
-  useEffect(() => {
-    if (typeof window === 'undefined') return
-    const checkHash = (): void => {
-      if (window.location.hash === '#tags') {
-        setPickerOpen(true)
-        history.replaceState(null, '', window.location.pathname)
-      }
-    }
-    checkHash()
-    window.addEventListener('hashchange', checkHash)
-    return (): void => window.removeEventListener('hashchange', checkHash)
-  }, [])
+  // `#tags` from the command palette pops the picker open.
+  useHashTrigger('#tags', () => setPickerOpen(true))
 
   const allTags = tagsData?.tags ?? []
   const attachedSlugs = new Set(tags.map((tag) => tag.slug))

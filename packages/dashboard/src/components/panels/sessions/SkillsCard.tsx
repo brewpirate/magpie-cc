@@ -4,6 +4,7 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { CountBarList } from '@/components/ui/CountBarList'
 import { EmptyState } from '@/components/ui/Skeleton'
 import {
   SESSION_CONVERSATION_LIMIT,
@@ -107,56 +108,39 @@ function SkillsCardBody({ rows }: { rows: SkillRow[] }): React.ReactElement {
   if (rows.length === 0) {
     return <EmptyState message="No skills invoked." />
   }
-  const maxCount = rows[0]?.count ?? 0
   const totalCalls = rows.reduce((sum, row) => sum + row.count, 0)
   return (
-    <>
-      <div className="font-mono text-muted-foreground text-xs">
-        {rows.length} skill{rows.length === 1 ? '' : 's'} · {totalCalls}{' '}
-        invocations
-      </div>
-      <ul className="mt-3 space-y-2.5 font-mono text-xs">
-        {rows.map((row) => {
-          const widthPct = Math.max(4, (row.count / maxCount) * 100)
-          return (
-            <li
-              key={`${row.source}:${row.slug}`}
-              title={`${row.count} invocation${row.count === 1 ? '' : 's'} · ${row.source === 'command' ? 'slash command' : 'Skill tool'}`}
-            >
-              <div className="flex min-w-0 items-baseline gap-1.5">
-                <span
-                  className={`shrink-0 font-mono text-[10px] uppercase ${
-                    row.source === 'command'
-                      ? 'text-status-amber/80'
-                      : 'text-status-cyan/80'
-                  }`}
-                  aria-hidden
-                >
-                  {row.source === 'command' ? '/' : '⚙'}
-                </span>
-                <span className="min-w-0 flex-1 truncate text-foreground">
-                  {row.label}
-                </span>
-                <span className="shrink-0 text-muted-foreground tabular-nums">
-                  {row.count}
-                </span>
-              </div>
-              <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-muted">
-                <div
-                  className={`h-full rounded-full ${
-                    row.source === 'command'
-                      ? 'bg-status-amber/70'
-                      : 'bg-status-cyan/70'
-                  }`}
-                  style={{ width: `${widthPct}%` }}
-                  aria-hidden
-                />
-              </div>
-            </li>
-          )
-        })}
-      </ul>
-    </>
+    <CountBarList
+      summary={
+        <>
+          {rows.length} skill{rows.length === 1 ? '' : 's'} · {totalCalls}{' '}
+          invocations
+        </>
+      }
+      rows={rows.map((row) => ({
+        key: `${row.source}:${row.slug}`,
+        title: `${row.count} invocation${row.count === 1 ? '' : 's'} · ${row.source === 'command' ? 'slash command' : 'Skill tool'}`,
+        label: row.label,
+        count: row.count,
+        // Source-coded glyph + bar colour: amber for typed slash commands,
+        // cyan for server-tracked Skill-tool calls, so a plugin skill reads
+        // differently from a built-in `/compact`.
+        prefix: (
+          <span
+            className={`shrink-0 font-mono text-[10px] uppercase ${
+              row.source === 'command'
+                ? 'text-status-amber/80'
+                : 'text-status-cyan/80'
+            }`}
+            aria-hidden
+          >
+            {row.source === 'command' ? '/' : '⚙'}
+          </span>
+        ),
+        barClassName:
+          row.source === 'command' ? 'bg-status-amber/70' : 'bg-status-cyan/70',
+      }))}
+    />
   )
 }
 
