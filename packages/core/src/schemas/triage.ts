@@ -1,20 +1,22 @@
 import { z } from 'zod'
-import { SignalLabelJudgmentSchema } from '../db/tables/signal-labels'
+import {
+  SignalLabelJudgmentSchema,
+  SignalLabelRowSchema,
+} from '../db/tables/signal-labels'
 import { StruggleEvidenceSchema } from '../struggle'
 
 /**
  * An operator-supplied ground-truth label for a single struggle-signal fire,
  * keyed by (`session_id`, `signal_kind`, `anchor_uuid`). Persisted so the
  * detector's weights can be recalibrated against human judgments.
+ *
+ * This is exactly the persisted row, so it derives from
+ * {@link SignalLabelRowSchema} rather than re-listing the columns by hand —
+ * a new label column then surfaces at this API schema automatically (per
+ * zod-schemas.md "derive, don't parallel-declare").
  */
-export const SignalLabelSchema = z.object({
-  session_id: z.string(),
-  signal_kind: z.string(),
-  anchor_uuid: z.string(),
-  judgment: SignalLabelJudgmentSchema,
-  judged_at: z.iso.datetime(),
-  notes: z.string().nullable(),
-})
+export const SignalLabelSchema: typeof SignalLabelRowSchema =
+  SignalLabelRowSchema
 export type SignalLabel = z.infer<typeof SignalLabelSchema>
 
 /**

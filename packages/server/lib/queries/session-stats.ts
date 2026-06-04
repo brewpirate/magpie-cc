@@ -1,4 +1,4 @@
-import { SessionRowSchema } from '@magpie/core'
+import { DailyOutcomeRowSchema, SessionProjectionRowSchema } from '@magpie/core'
 import { z } from 'zod'
 import { defineQuery, type QueryHandle, type SqliteAdapter } from 'zqlite'
 import { attributedAccountForSession } from '../accounts/sql-fragments'
@@ -11,15 +11,6 @@ import { attachTagsToSessions } from './session-tags'
  * doesn't bloat the response or the chart that consumes it.
  */
 const TOP_PROJECTS_LIMIT = 20
-const OutcomeDailyRowSchema = z.object({
-  date: z.string(),
-  errored: z.number().int(),
-  rate_limited: z.number().int(),
-  truncated: z.number().int(),
-  unfinished: z.number().int(),
-  ok: z.number().int(),
-  total: z.number().int(),
-})
 const StatsByProjectRowSchema = z.object({
   cwd: z.string(),
   session_count: z.number().int(),
@@ -134,34 +125,16 @@ export interface ByProjectResult {
 }
 
 /**
- * Raw row shape from {@link buildListSessionsQueries}'s SELECT. Derived from
- * {@link SessionRowSchema} via `.pick(...)` so the field set stays
- * synchronised with the canonical schema. `source` is widened to nullable
- * because legacy rows can have it absent (the route boundary's
- * `SessionSchema` mirrors this override). `has_branches` arrives as 0/1
- * from SQLite's `EXISTS` and is coerced to boolean after the query.
- * `user_title` comes from the LEFT JOIN to `ops_session_overrides`.
+ * Raw row shape from {@link buildListSessionsQueries}'s SELECT. This is exactly
+ * the shared {@link SessionProjectionRowSchema} (the explicit-column session
+ * projection that both this list query and `findSessionById` derive from, kept
+ * in `@magpie/core` so the picked column set stays in lockstep) plus the one
+ * column unique to the list query: `account_id`. The projection already widens
+ * `source` to nullable and carries the query-computed `has_branches` (0/1 from
+ * a correlated `EXISTS`, coerced to boolean after the query) and `user_title`
+ * (from the LEFT JOIN to `ops_session_overrides`).
  */
-const ListSessionRowSchema = SessionRowSchema.pick({
-  session_id: true,
-  cwd: true,
-  git_branch: true,
-  model: true,
-  started_at: true,
-  ended_at: true,
-  last_event_ts: true,
-  total_tokens: true,
-  effective_tokens: true,
-  cost_usd: true,
-  error_count: true,
-  stop_reason: true,
-  title: true,
-  forked_from_session_id: true,
-  forked_from_message_uuid: true,
-}).extend({
-  source: z.string().nullable(),
-  has_branches: z.number().int(),
-  user_title: z.string().nullable(),
+const ListSessionRowSchema = SessionProjectionRowSchema.extend({
   // Resolved at query time via correlated subquery against `account_switches`
   // (issue #306, Phase 4). Null for sessions started before the Phase 2
   // boundary or when no switches have happened yet.
@@ -451,7 +424,7 @@ export function getSessionOutcomes(
       offset_days: z.number().int().nullable(),
       hours_window: z.number().int().nullable(),
     }),
-    result: OutcomeDailyRowSchema,
+    result: DailyOutcomeRowSchema,
     sql: `SELECT DATE(started_at,'localtime') AS date,
         SUM(CASE WHEN error_count > 0 THEN 1 ELSE 0 END) AS errored,
         SUM(CASE WHEN rate_limit_hit=1 AND error_count=0 THEN 1 ELSE 0 END) AS rate_limited,

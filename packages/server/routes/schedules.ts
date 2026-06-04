@@ -249,15 +249,13 @@ export function schedulesRouter(
     sql: 'SELECT * FROM ops_schedules ORDER BY created_at DESC',
   })
 
-  const InsertScheduleParamsSchema = z.object({
-    schedule_id: z.string(),
-    title: z.string(),
-    cron: z.string(),
-    prompt: z.string(),
-    cwd: z.string().nullable(),
-    model: z.string().nullable(),
-    next_fire_at: z.iso.datetime().nullable(),
-    created_at: z.iso.datetime(),
+  // Insert binds every `ops_schedules` column except the two the INSERT does
+  // not set: `enabled` (defaulted by the table) and `last_fire_at` (NULL until
+  // the first run). Derived from {@link OpsScheduleRowSchema} via `.omit(...)`
+  // so the params stay in lockstep with the table shape per zod-schemas.md.
+  const InsertScheduleParamsSchema = OpsScheduleRowSchema.omit({
+    enabled: true,
+    last_fire_at: true,
   })
 
   const insertSchedule = defineWrite({

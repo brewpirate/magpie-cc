@@ -5,6 +5,7 @@ import {
   ForkedFromSchema,
   nowIso,
   SessionRowSchema,
+  TokenUsageDaySchema,
 } from '@magpie/core'
 import {
   listEntriesSync,
@@ -118,15 +119,14 @@ const UpsertSessionParamsSchema = z.object({
   synced_at: z.string(),
 })
 
-const UpsertTokenUsageParamsSchema = z.object({
-  date: z.string(),
-  model: z.string(),
-  source: z.string(),
-  input_tokens: z.number(),
-  output_tokens: z.number(),
-  cache_read_tokens: z.number(),
-  cache_create_tokens: z.number(),
-})
+/**
+ * The upsert binds exactly the columns of one token-usage-day row, so the
+ * bind-params schema IS the canonical {@link TokenUsageDaySchema} from
+ * `@magpie/core` (the same shape the `/usage/tokens` endpoint returns). Aliased
+ * rather than re-declared so a new token dimension lands in both at once.
+ */
+const UpsertTokenUsageParamsSchema: typeof TokenUsageDaySchema =
+  TokenUsageDaySchema
 
 const UpsertToolCallParamsSchema = z.object({
   session_id: z.string(),
