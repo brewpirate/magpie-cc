@@ -65,6 +65,9 @@ export function DonutChart<Row>({
       <ResponsiveContainer width="100%" height="100%" minWidth={0}>
         <PieChart>
           <Pie
+            // Recharts types `data` as a mutable array; this cast drops our
+            // `readonly` only at the boundary. Safe — Recharts reads the slice
+            // list to render and never mutates it.
             data={data as Row[]}
             dataKey={dataKey}
             nameKey={nameKey}

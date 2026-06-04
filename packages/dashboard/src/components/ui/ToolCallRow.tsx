@@ -50,7 +50,7 @@ export function ToolCallRow({
       >
         {toolName}
       </span>
-      {durationMs != null && (
+      {durationMs !== null && (
         <span className="ml-auto text-muted-foreground">{durationMs}ms</span>
       )}
       {showErrorBadge && error && (

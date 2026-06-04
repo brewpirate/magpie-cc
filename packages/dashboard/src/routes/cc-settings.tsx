@@ -89,7 +89,7 @@ function CollapsibleEntryCard({
     <div className="mb-2 overflow-hidden rounded-lg border border-border">
       <button
         type="button"
-        onClick={(): void => setOpen((open) => !open)}
+        onClick={(): void => setOpen((wasOpen) => !wasOpen)}
         className="flex w-full items-center justify-between bg-muted/50 px-4 py-3 transition-colors hover:bg-muted"
       >
         <div className="flex items-center gap-3">
@@ -909,7 +909,7 @@ function MarketplaceEntry({
       <div className="flex items-center justify-between bg-muted/50 transition-colors hover:bg-muted">
         <button
           type="button"
-          onClick={(): void => setOpen((open) => !open)}
+          onClick={(): void => setOpen((wasOpen) => !wasOpen)}
           className="flex flex-1 items-center gap-3 px-4 py-3 text-left"
         >
           {open ? (
