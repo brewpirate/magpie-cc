@@ -144,9 +144,7 @@ function SavingsActions({
 }): React.ReactElement {
   return (
     <div className="text-right">
-      <p
-        className={`font-bold font-mono text-3xl tabular-nums leading-none ${savingsTone(overallSavingsPct)}`}
-      >
+      <p className={`text-display ${savingsTone(overallSavingsPct)}`}>
         {overallSavingsPct.toFixed(0)}
         <span className="text-muted-foreground text-xl">%</span>
       </p>

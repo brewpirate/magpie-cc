@@ -150,12 +150,7 @@ function HitRateActions({
 }): React.ReactElement {
   return (
     <div className="text-right">
-      <p
-        className={mergeClassNames(
-          'font-bold font-mono text-3xl tabular-nums leading-none',
-          hitRateTone(avgHitRate),
-        )}
-      >
+      <p className={mergeClassNames('text-display', hitRateTone(avgHitRate))}>
         {avgHitRate.toFixed(1)}
         <span className="text-muted-foreground text-xl">%</span>
       </p>

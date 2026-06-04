@@ -143,9 +143,7 @@ function TimelineActions({
 }): React.ReactElement {
   return (
     <div className="text-right">
-      <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
-        {fmtTokens(grandTotal)}
-      </p>
+      <p className="text-display text-foreground">{fmtTokens(grandTotal)}</p>
       <p className="mt-0.5 font-mono text-muted-foreground text-xs">
         {bucket === 'hour' ? 'hourly' : 'daily'} · {bucketCount} buckets
       </p>

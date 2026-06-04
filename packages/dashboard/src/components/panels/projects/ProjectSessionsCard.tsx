@@ -92,7 +92,7 @@ export function ProjectSessionsCard(
     <div className="text-right">
       <p
         className={mergeClassNames(
-          'font-bold font-mono text-3xl tabular-nums leading-none',
+          'text-display',
           effectiveTokensTone(top.effective_tokens ?? 0),
         )}
       >

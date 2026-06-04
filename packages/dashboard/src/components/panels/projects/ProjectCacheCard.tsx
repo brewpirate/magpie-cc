@@ -32,12 +32,7 @@ interface CacheDailyRow {
 function HitRateActions({ overall }: { overall: number }): React.ReactElement {
   return (
     <div className="text-right">
-      <p
-        className={mergeClassNames(
-          'font-bold font-mono text-3xl tabular-nums leading-none',
-          ratioTone(overall),
-        )}
-      >
+      <p className={mergeClassNames('text-display', ratioTone(overall))}>
         {Math.round(overall * 100)}
         <span className="text-muted-foreground text-xl">%</span>
       </p>

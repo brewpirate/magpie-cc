@@ -81,9 +81,7 @@ function CostActions({
 }): React.ReactElement {
   return (
     <div className="text-right">
-      <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
-        {formatCost(totalCost, 2)}
-      </p>
+      <p className="text-display text-foreground">{formatCost(totalCost, 2)}</p>
       <p className="mt-0.5 font-mono text-muted-foreground text-xs">
         {hasCost ? 'spent' : 'recorded'}
       </p>

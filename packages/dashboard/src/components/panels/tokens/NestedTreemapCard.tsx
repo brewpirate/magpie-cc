@@ -307,9 +307,7 @@ export function NestedTreemapCard(
   // Headline figure rendered in MagpieCard's actions slot.
   const headlineActions = (
     <div className="text-right">
-      <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
-        {formatValue(totalSize)}
-      </p>
+      <p className="text-display text-foreground">{formatValue(totalSize)}</p>
       <p className="mt-0.5 font-mono text-muted-foreground text-xs">
         total {totalLabel}
       </p>
