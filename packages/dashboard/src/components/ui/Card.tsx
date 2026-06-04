@@ -41,10 +41,11 @@ export const CardHeader = React.forwardRef<
 CardHeader.displayName = 'CardHeader'
 
 /**
- * Title slot for {@link CardHeader} — renders as an `h3` with the
- * project's small/semibold treatment. Wrap with a `Tooltip` if the
- * title needs hover-explained context (a common pattern on dense KPI
- * cards).
+ * Title slot for {@link CardHeader} — renders as an `h3` in the `text-heading`
+ * role (Inter, semibold, one tier above body). Heading text is sans by design
+ * (dual-typeface: see the type scale in `app.css`) so card titles read as
+ * titles, not as code. Wrap with a `Tooltip` if the title needs hover-explained
+ * context (a common pattern on dense KPI cards).
  */
 export const CardTitle = React.forwardRef<
   HTMLHeadingElement,
@@ -52,10 +53,7 @@ export const CardTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <h3
     ref={ref}
-    className={mergeClassNames(
-      'font-semibold text-foreground text-sm',
-      className,
-    )}
+    className={mergeClassNames('text-foreground text-heading', className)}
     {...props}
   />
 ))
@@ -63,8 +61,9 @@ CardTitle.displayName = 'CardTitle'
 
 /**
  * Subtitle / "what this card shows" slot for {@link CardHeader}.
- * Smaller and muted relative to {@link CardTitle}; intended for one-
- * sentence prose context, not metric values.
+ * Rendered in the muted `text-label` role (Inter, 12px) — smaller and quieter
+ * than {@link CardTitle}; intended for one-sentence prose context, not metric
+ * values.
  */
 export const CardDescription = React.forwardRef<
   HTMLParagraphElement,
@@ -72,7 +71,7 @@ export const CardDescription = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <p
     ref={ref}
-    className={mergeClassNames('text-muted-foreground text-xs', className)}
+    className={mergeClassNames('text-label text-muted-foreground', className)}
     {...props}
   />
 ))

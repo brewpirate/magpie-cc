@@ -72,6 +72,59 @@
  * exactly like a built-in utility.
  */
 
+/*
+ * Semantic type scale (dual-typeface). Four roles, each baking in the typeface
+ * + size + line-height + weight so hierarchy reads consistently without every
+ * call site re-deciding font/size/weight. The split is the whole point: MONO
+ * (JetBrains) is reserved for the monospace-worthy content — numbers, IDs,
+ * code, timestamps, table data — where the terminal identity earns its keep;
+ * SANS (Inter) carries headings, labels, and prose so the dashboard stops
+ * reading as "everything is code".
+ *
+ *   - text-display : large metric / KPI numbers. MONO, tabular-nums so digit
+ *     columns align. Sized to match the existing `font-bold font-mono text-3xl
+ *     tabular-nums leading-none` headline so rollout is visually faithful.
+ *   - text-heading : card / section titles. SANS, semibold, one tier above body.
+ *   - text-body    : prose, descriptions. SANS, regular.
+ *   - text-label   : field / metadata / section labels. SANS, medium, slightly
+ *     tracked. 0.75rem (12px) — the codebase floor (react-patterns.md); no
+ *     smaller type is minted here.
+ *
+ * Color is intentionally NOT set — callers compose `text-foreground` /
+ * `text-muted-foreground` so a label can be muted and a heading prominent
+ * without forking the role. These are named @utility blocks (not arbitrary
+ * `text-[…]` values) so they pass the react-doctor tailwind-arbitrary gate and
+ * stay variant-prefixable (e.g. `md:text-heading`).
+ */
+@utility text-display {
+  font-family: var(--font-mono);
+  font-size: 1.875rem; /* 30px — matches text-3xl */
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+@utility text-heading {
+  font-family: var(--font-sans);
+  font-size: 1rem; /* 16px */
+  line-height: 1.4rem;
+  font-weight: 600;
+  letter-spacing: -0.006em;
+}
+@utility text-body {
+  font-family: var(--font-sans);
+  font-size: 0.875rem; /* 14px */
+  line-height: 1.375rem;
+  font-weight: 400;
+}
+@utility text-label {
+  font-family: var(--font-sans);
+  font-size: 0.75rem; /* 12px — codebase floor */
+  line-height: 1rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+}
+
 /* Chart-with-legend two-column layout (fixed 180px legend + flexible chart). */
 @utility grid-chart-legend {
   grid-template-columns: 180px 1fr;
