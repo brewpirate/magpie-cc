@@ -166,7 +166,7 @@ function ProductivityBody({
           return (
             <div
               key={metric}
-              className="grid grid-cols-[minmax(0,4.5rem)_1fr_auto] items-center gap-3"
+              className="grid-metric-row-narrow grid items-center gap-3"
             >
               <span className="kicker">{label}</span>
               <div className="h-6 min-w-0">

@@ -174,7 +174,7 @@ function StatusSegmented({
             {count > 0 && (
               <span
                 className={mergeClassNames(
-                  'rounded-full px-1 text-[10px]',
+                  'rounded-full px-1 text-xs',
                   option === 'active' && 'text-status-green',
                   option === 'errored' && 'text-status-red',
                   option !== 'active' &&
@@ -646,7 +646,7 @@ function SessionsListPage(): React.ReactElement {
             onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
               setSearch(event.target.value)
             }
-            className="ml-auto min-w-[16rem] max-w-md flex-1 font-mono text-xs"
+            className="ml-auto min-w-64 max-w-md flex-1 font-mono text-xs"
           />
 
           <Select
@@ -711,7 +711,7 @@ function SessionsListPage(): React.ReactElement {
         )}
 
         {visibilityNote && (
-          <p className="mb-3 font-mono text-[11px] text-muted-foreground">
+          <p className="mb-3 font-mono text-muted-foreground text-xs">
             {visibilityNote}
           </p>
         )}
@@ -779,10 +779,10 @@ function TagGroupSection({
         ) : (
           <ChevronRight size={12} aria-hidden />
         )}
-        <span className="font-mono text-[11px] uppercase tracking-wider">
+        <span className="font-mono text-xs uppercase tracking-wider">
           {label}
         </span>
-        <span className="font-mono text-[11px] text-muted-foreground/60">
+        <span className="font-mono text-muted-foreground/60 text-xs">
           {count}
         </span>
         <span className="ml-2 h-px flex-1 bg-border" />

@@ -390,14 +390,14 @@ export function AccountSwitcherCard(
                 <div className="flex shrink-0 flex-col items-end gap-1">
                   <Badge color="green">active</Badge>
                   {(identity?.plan ?? identity?.subscriptionType) && (
-                    <span className="font-mono text-[10px] text-muted-foreground">
+                    <span className="font-mono text-muted-foreground text-xs">
                       {[identity?.plan, identity?.subscriptionType]
                         .filter(Boolean)
                         .join(' · ')}
                     </span>
                   )}
                   {identity?.verified && (
-                    <span className="font-mono text-[10px] text-status-green">
+                    <span className="font-mono text-status-green text-xs">
                       ✓ verified
                     </span>
                   )}
@@ -444,7 +444,7 @@ export function AccountSwitcherCard(
               <div className="mx-6 space-y-1.5">
                 {/* status 'rate_limited' / 'error' carry a notice; 'not_configured' does not. */}
                 {usage.notice && (
-                  <p className="font-mono text-[10px] text-status-amber">
+                  <p className="font-mono text-status-amber text-xs">
                     {usage.notice}
                   </p>
                 )}
@@ -452,7 +452,7 @@ export function AccountSwitcherCard(
                   href="https://claude.ai/settings/limits"
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="font-mono text-[11px] text-muted-foreground/60 underline-offset-2 hover:text-muted-foreground hover:underline"
+                  className="font-mono text-muted-foreground/60 text-xs underline-offset-2 hover:text-muted-foreground hover:underline"
                 >
                   View plan limits on claude.ai ↗
                 </a>
@@ -469,7 +469,7 @@ export function AccountSwitcherCard(
                 )}
               >
                 {usage.notice && (
-                  <p className="font-mono text-[10px] text-status-amber">
+                  <p className="font-mono text-status-amber text-xs">
                     {usage.notice}
                   </p>
                 )}
@@ -477,7 +477,7 @@ export function AccountSwitcherCard(
                   <div className="space-y-1.5">
                     <div className="flex items-center justify-between">
                       <p className="kicker">5-hour window</p>
-                      <span className="font-mono text-[10px] text-muted-foreground">
+                      <span className="font-mono text-muted-foreground text-xs">
                         {usage.session.used_pct}% used
                         {usage.session.resets_at &&
                           ` · resets in ${resetsIn(usage.session.resets_at)}`}
@@ -495,10 +495,10 @@ export function AccountSwitcherCard(
                     {usage.weekly.map((week) => (
                       <div key={week.name} className="space-y-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="truncate text-[11px] text-muted-foreground">
+                          <span className="truncate text-muted-foreground text-xs">
                             {week.used_pct}%
                           </span>
-                          <span className="shrink-0 font-mono text-[10px] text-muted-foreground">
+                          <span className="shrink-0 font-mono text-muted-foreground text-xs">
                             {week.reset_at &&
                               `resets in ${resetsIn(week.reset_at)}`}
                           </span>
@@ -515,14 +515,14 @@ export function AccountSwitcherCard(
                   <div className="space-y-1">
                     <div className="flex items-center justify-between">
                       <p className="kicker">Extra usage</p>
-                      <span className="font-mono text-[10px] text-muted-foreground">
+                      <span className="font-mono text-muted-foreground text-xs">
                         ${usage.extra_usage.spent_usd.toFixed(2)} spent
                         {usage.extra_usage.limit_usd != null &&
                           ` / $${usage.extra_usage.limit_usd} limit`}
                       </span>
                     </div>
                     {usage.extra_usage.balance_usd != null && (
-                      <p className="font-mono text-[10px] text-muted-foreground">
+                      <p className="font-mono text-muted-foreground text-xs">
                         ${usage.extra_usage.balance_usd.toFixed(2)} balance
                       </p>
                     )}

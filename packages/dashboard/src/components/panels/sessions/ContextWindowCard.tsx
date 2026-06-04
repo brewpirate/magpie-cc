@@ -396,10 +396,10 @@ function ContextWindowBody({
       {/* Detection-reason qualifier — sits above the chart in the body
           rather than in the chrome's subtitle slot because the wording
           is dynamic per session (e.g. "observed-autocompact-1m"). */}
-      <p className="mb-3 font-mono text-[10px] text-muted-foreground/70">
+      <p className="mb-3 font-mono text-muted-foreground/70 text-xs">
         peak observed · {DETECTION_REASON_LABEL[stats.detectionReason]}
       </p>
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-[180px_1fr]">
+      <div className="md:grid-chart-legend grid grid-cols-1 gap-4">
         <div className="relative mx-auto h-45 w-45 md:mx-0">
           <ResponsiveContainer width="100%" height="100%" minWidth={0}>
             <PieChart>
@@ -434,7 +434,7 @@ function ContextWindowBody({
             >
               {Math.round(stats.peakUsedPct)}%
             </span>
-            <span className="mt-0.5 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+            <span className="mt-0.5 font-mono text-muted-foreground text-xs uppercase tracking-widest">
               of {fmtTokens(stats.contextWindowTokens)}
             </span>
           </div>
@@ -466,7 +466,7 @@ function ContextWindowBody({
 
       {stats.growthSeries.length > 1 && (
         <div className="mt-4">
-          <p className="mb-1 font-mono text-[11px] text-muted-foreground/70 uppercase tracking-wider">
+          <p className="mb-1 font-mono text-muted-foreground/70 text-xs uppercase tracking-wider">
             Context growth
           </p>
           <div className="h-20 w-full">

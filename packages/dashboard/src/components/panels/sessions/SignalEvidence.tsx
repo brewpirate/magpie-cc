@@ -115,7 +115,7 @@ export function SignalEvidence({
   return (
     <div className="rounded-xl border border-border bg-card p-5">
       <CardKicker>Signals — judge per fire</CardKicker>
-      <p className="mt-1 mb-4 font-mono text-[11px] text-muted-foreground">
+      <p className="mt-1 mb-4 font-mono text-muted-foreground text-xs">
         Click ✓ when the engine correctly flagged a struggle moment. ✕ when it
         was a false positive. ? when you can&apos;t tell. Sections with
         unlabeled fires start open.
@@ -199,7 +199,7 @@ function SignalGroup({
             · {group.fires.length} fire{group.fires.length === 1 ? '' : 's'}
           </span>
           {group.unlabeledCount > 0 && (
-            <span className="rounded bg-status-amber/15 px-1.5 py-0.5 text-[10px] text-status-amber">
+            <span className="rounded bg-status-amber/15 px-1.5 py-0.5 text-status-amber text-xs">
               {group.unlabeledCount} unjudged
             </span>
           )}
@@ -209,14 +209,14 @@ function SignalGroup({
           target="_blank"
           rel="noreferrer"
           onClick={(e: React.MouseEvent): void => e.stopPropagation()}
-          className="flex items-center gap-1 text-[10px] text-muted-foreground hover:text-primary"
+          className="flex items-center gap-1 text-muted-foreground text-xs hover:text-primary"
         >
           docs <ExternalLink size={10} />
         </a>
       </button>
       {expanded && (
         <div className="border-border/50 border-t px-3 py-2">
-          <p className="mb-2 font-mono text-[11px] text-muted-foreground italic">
+          <p className="mb-2 font-mono text-muted-foreground text-xs italic">
             {SIGNAL_HELP_TEXT[group.kind]}
           </p>
           <ul className="space-y-1.5">
@@ -232,7 +232,7 @@ function SignalGroup({
             <button
               type="button"
               onClick={(): void => setShowAll((shown) => !shown)}
-              className="mt-2 font-mono text-[10px] text-muted-foreground hover:text-primary"
+              className="mt-2 font-mono text-muted-foreground text-xs hover:text-primary"
             >
               {showAll
                 ? `Show first ${INITIAL_PAGE_SIZE}`
@@ -370,7 +370,7 @@ function JudgeButton({
       disabled={disabled}
       onClick={onClick}
       className={mergeClassNames(
-        'flex size-5 items-center justify-center rounded border font-bold text-[10px] transition-colors disabled:opacity-50',
+        'flex size-5 items-center justify-center rounded border font-bold text-xs transition-colors disabled:opacity-50',
         active ? JUDGE_TONE_ACTIVE[tone] : JUDGE_TONE_IDLE[tone],
       )}
     >
@@ -429,7 +429,7 @@ function CardKicker({
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+    <span className="font-mono text-muted-foreground text-xs uppercase tracking-widest">
       {children}
     </span>
   )

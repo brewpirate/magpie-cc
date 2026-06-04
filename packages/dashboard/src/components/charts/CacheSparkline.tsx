@@ -43,7 +43,7 @@ interface CacheSparkRow {
  * which token figure the second line reports, so that single axis is injected
  * via `secondary` (`Row` is inferred from the accessor's annotation at each call
  * site) while the layout lives here once. (ProjectCacheCard's tooltip previously
- * hard-set `text-[10px]`; rows now use the `text-xs` CacheEfficiencyCard already
+ * hard-set `text-xs`; rows now use the `text-xs` CacheEfficiencyCard already
  * used, retiring that arbitrary-Tailwind value.)
  *
  * `active` / `payload` are injected by Recharts when it clones this element into

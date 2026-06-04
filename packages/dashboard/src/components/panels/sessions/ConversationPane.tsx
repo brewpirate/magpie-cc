@@ -219,7 +219,7 @@ export const EventCard = memo(function EventCard({
 }: EventCardProps) {
   if (SIDE_CHANNEL_EVENT_TYPES.has(event.type)) {
     return (
-      <div className="px-3 py-1.5 font-mono text-[11px] text-muted-foreground/70 italic">
+      <div className="px-3 py-1.5 font-mono text-muted-foreground/70 text-xs italic">
         · {event.type} · {event.timestamp ? relTime(event.timestamp) : ''}
       </div>
     )
@@ -241,7 +241,7 @@ export const EventCard = memo(function EventCard({
   return (
     <div className={`rounded-lg border p-3 ${containerClass}`}>
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <div className="font-mono text-[11px] text-muted-foreground uppercase tracking-widest">
+        <div className="font-mono text-muted-foreground text-xs uppercase tracking-widest">
           {role}
         </div>
         <div className="flex items-center gap-3 font-mono text-muted-foreground text-xs">

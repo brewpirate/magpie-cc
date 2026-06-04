@@ -83,7 +83,7 @@ const markdownComponents: Components = {
       return <code className={`block ${className ?? ''}`}>{children}</code>
     }
     return (
-      <code className="rounded bg-background/60 px-1 py-0.5 font-mono text-[0.85em] text-status-cyan">
+      <code className="rounded bg-background/60 px-1 py-0.5 font-mono text-sm text-status-cyan">
         {children}
       </code>
     )

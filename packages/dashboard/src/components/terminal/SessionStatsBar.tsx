@@ -103,8 +103,8 @@ function Tile({
 }): React.ReactElement {
   return (
     <span className="flex items-center gap-1.5">
-      <span className="text-[#5a5a70]">{label}:</span>
-      <span className="text-[#e8e8f0]">{value}</span>
+      <span className="text-muted-foreground">{label}:</span>
+      <span className="text-foreground">{value}</span>
     </span>
   )
 }
@@ -122,11 +122,11 @@ function StatsRow(props: {
 }): React.ReactElement {
   const { isActive, onClick, children } = props
   const className = mergeClassNames(
-    'flex w-full flex-wrap items-center gap-4 border-[#2a2a3d] border-t bg-[#0a0a0f] px-4 py-2 text-left font-mono text-xs',
+    'flex w-full flex-wrap items-center gap-4 border-border border-t bg-background px-4 py-2 text-left font-mono text-xs',
     isActive
-      ? 'border-l-2 border-l-[#4d7cff] text-[#e8e8f0]'
-      : 'text-[#8888a0]',
-    onClick !== undefined && 'cursor-pointer hover:bg-[#12121a]',
+      ? 'border-l-2 border-l-primary text-foreground'
+      : 'text-muted-foreground',
+    onClick !== undefined && 'cursor-pointer hover:bg-card',
   )
 
   if (onClick !== undefined) {
@@ -172,8 +172,8 @@ export function SessionStatsBar(
   if (sessionId === null) {
     return (
       <StatsRow isActive={isActive} onClick={onClick}>
-        <span className="text-[#5a5a70]">session stats —</span>
-        <span className="text-[#5a5a70]">
+        <span className="text-muted-foreground">session stats —</span>
+        <span className="text-muted-foreground">
           pick a project from the header to start a tracked claude session
         </span>
       </StatsRow>
@@ -192,7 +192,7 @@ export function SessionStatsBar(
       <StatusBadge status={status} />
       <Tile
         label="session"
-        value={<code className="text-[#e8e8f0]">{shortId(sessionId)}</code>}
+        value={<code className="text-foreground">{shortId(sessionId)}</code>}
       />
       {label !== undefined && label.length > 0 && (
         <Tile label="cwd" value={label} />

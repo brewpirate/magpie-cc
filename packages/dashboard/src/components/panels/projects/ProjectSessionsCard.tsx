@@ -29,27 +29,25 @@ function stopReasonBadge(
 ): React.ReactElement | null {
   if (errorCount > 0)
     return (
-      <Badge color="red" className="h-4 px-1 text-[10px]">
+      <Badge color="red" className="h-4 px-1 text-xs">
         {errorCount} err
       </Badge>
     )
   if (!reason) return null
   if (reason === 'end_turn')
     return (
-      <Badge color="green" className="h-4 px-1 text-[10px]">
+      <Badge color="green" className="h-4 px-1 text-xs">
         done
       </Badge>
     )
   if (reason === 'max_tokens')
     return (
-      <Badge color="amber" className="h-4 px-1 text-[10px]">
+      <Badge color="amber" className="h-4 px-1 text-xs">
         truncated
       </Badge>
     )
   return (
-    <span className="font-mono text-[10px] text-muted-foreground">
-      {reason}
-    </span>
+    <span className="font-mono text-muted-foreground text-xs">{reason}</span>
   )
 }
 
@@ -100,7 +98,7 @@ export function ProjectSessionsCard(
       >
         {fmtTokens(top.effective_tokens ?? 0)}
       </p>
-      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
         top session eff
       </p>
     </div>
@@ -166,7 +164,7 @@ export function ProjectSessionsCard(
                             {session.title ?? shortId(session.session_id)}
                           </div>
                           {session.git_branch && (
-                            <div className="truncate font-mono text-[10px] text-muted-foreground">
+                            <div className="truncate font-mono text-muted-foreground text-xs">
                               {session.git_branch}
                             </div>
                           )}
@@ -199,7 +197,7 @@ export function ProjectSessionsCard(
             </table>
           </div>
           {totalPages > 1 && (
-            <div className="mt-3 flex items-center justify-between border-border border-t pt-3 font-mono text-[10px]">
+            <div className="mt-3 flex items-center justify-between border-border border-t pt-3 font-mono text-xs">
               <span className="text-muted-foreground uppercase tracking-wider">
                 Page {page} of {totalPages}
               </span>
@@ -210,7 +208,7 @@ export function ProjectSessionsCard(
                   onClick={() => setPage((current) => Math.max(1, current - 1))}
                   className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
                 >
-                  <ChevronUp size={10} className="rotate-[-90deg]" /> prev
+                  <ChevronUp size={10} className="-rotate-90" /> prev
                 </button>
                 <button
                   type="button"
@@ -220,7 +218,7 @@ export function ProjectSessionsCard(
                   }
                   className="inline-flex items-center gap-1 rounded px-2 py-1 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-40 disabled:hover:text-muted-foreground"
                 >
-                  next <ChevronDown size={10} className="rotate-[-90deg]" />
+                  next <ChevronDown size={10} className="-rotate-90" />
                 </button>
               </div>
             </div>

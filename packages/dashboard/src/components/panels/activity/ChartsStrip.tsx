@@ -91,7 +91,7 @@ function ChartsStripBody({
     )
   }
   return (
-    <div style={{ height: 100 }}>
+    <div className="h-25">
       <ChartContainer config={OUTCOME_CHART_CONFIG} className="h-full w-full">
         <BarChart data={daily} barSize={8}>
           <XAxis

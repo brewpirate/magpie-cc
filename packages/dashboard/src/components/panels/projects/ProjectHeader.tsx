@@ -64,7 +64,7 @@ export function ProjectHeader({
           <span
             className={`size-2 shrink-0 rounded-full ${
               isActive
-                ? 'bg-status-green shadow-[0_0_6px_var(--color-status-green)]'
+                ? 'bg-status-green shadow-glow-green-sm'
                 : 'bg-muted-foreground/40'
             }`}
             title={isActive ? 'Active session' : 'Idle'}
@@ -79,7 +79,7 @@ export function ProjectHeader({
               <button
                 type="button"
                 onClick={() => setPickerOpen(true)}
-                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 font-mono text-[10px] text-muted-foreground uppercase tracking-wider transition-colors hover:bg-muted hover:text-foreground"
+                className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-muted/40 px-2 py-0.5 font-mono text-muted-foreground text-xs uppercase tracking-wider transition-colors hover:bg-muted hover:text-foreground"
                 aria-label="Switch project"
                 title="Switch project"
               >
@@ -88,14 +88,14 @@ export function ProjectHeader({
               </button>
             </h1>
             <p
-              className="truncate font-mono text-[10px] text-muted-foreground"
+              className="truncate font-mono text-muted-foreground text-xs"
               title={data.raw_cwd ?? data.display_cwd}
             >
               {data.raw_cwd ?? data.display_cwd}
             </p>
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-3 font-mono text-[10px] text-muted-foreground">
+        <div className="flex shrink-0 items-center gap-3 font-mono text-muted-foreground text-xs">
           <span>
             {isActive ? (
               <span className="text-status-green">active</span>
@@ -117,7 +117,7 @@ export function ProjectHeader({
         onClose={() => setPickerOpen(false)}
         title="Switch project"
       >
-        <div className="h-[60vh]">
+        <div className="h-half-viewport">
           <ProjectMasterList
             selectedHash={hash}
             range={range as StandardRange}

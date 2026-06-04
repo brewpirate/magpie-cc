@@ -271,7 +271,7 @@ function UsageHistoryBody({
         </div>
       )}
       {chartData.length > 0 && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-muted-foreground text-xs">
           {seriesOrder.map((seriesKey) => (
             <span key={seriesKey} className="inline-flex items-center gap-1.5">
               <span

@@ -66,7 +66,7 @@ export function AppShell({
         {/* min-w-0 lets this flex child shrink below its content's intrinsic
             width — without it, routes containing a fixed-width child (e.g. the
             projects master list) push the column past the viewport. */}
-        <div className="flex min-h-screen min-w-0 flex-1 flex-col pl-[200px]">
+        <div className="flex min-h-screen min-w-0 flex-1 flex-col pl-50">
           <FilterBarProvider>
             <main className="mx-auto w-full max-w-screen-2xl flex-1 animate-fade-in px-6 py-6">
               {children}

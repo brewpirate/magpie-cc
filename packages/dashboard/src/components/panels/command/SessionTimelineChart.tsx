@@ -402,7 +402,7 @@ function SessionTimelineChartInner({
 
       <div
         ref={containerRef}
-        className="relative max-h-[60vh] overflow-x-auto overflow-y-auto rounded-lg border border-border bg-card"
+        className="relative max-h-half-viewport overflow-x-auto overflow-y-auto rounded-lg border border-border bg-card"
       >
         <svg
           aria-hidden="true"

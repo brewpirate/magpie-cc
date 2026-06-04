@@ -200,7 +200,7 @@ export function Sidebar({
 
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-40 flex w-[200px] flex-col border-sidebar-border border-r bg-sidebar">
+      <aside className="fixed inset-y-0 left-0 z-40 flex w-50 flex-col border-sidebar-border border-r bg-sidebar">
         {/* Brand */}
         <div className="flex h-12 shrink-0 items-center border-sidebar-border border-b px-4">
           <span className="font-mono font-semibold text-sidebar-primary text-xs uppercase tracking-widest">

@@ -234,7 +234,7 @@ export function SessionListCard({
           </span>
           <StatusPill status={status} />
         </div>
-        <div className="flex shrink-0 flex-col items-end gap-0.5 font-mono text-[11px]">
+        <div className="flex shrink-0 flex-col items-end gap-0.5 font-mono text-xs">
           <span className="text-muted-foreground">
             <span className="text-muted-foreground/60">started </span>
             {relTime(session.started_at)}
@@ -284,7 +284,7 @@ export function SessionListCard({
                   onToggleTag(tag.slug)
                 }}
                 className={mergeClassNames(
-                  'inline-flex items-center rounded-full px-2 py-0.5 font-mono text-[11px] transition-colors',
+                  'inline-flex items-center rounded-full px-2 py-0.5 font-mono text-xs transition-colors',
                   isActiveFilter
                     ? 'bg-primary/15 text-primary'
                     : 'bg-muted text-muted-foreground hover:text-foreground',
@@ -331,7 +331,7 @@ export function SessionListCard({
         </span>
       </div>
 
-      <div className="mt-1.5 truncate font-mono text-[11px] text-muted-foreground/70">
+      <div className="mt-1.5 truncate font-mono text-muted-foreground/70 text-xs">
         {shortCwd(session.cwd)}
       </div>
     </Link>

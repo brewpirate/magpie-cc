@@ -33,6 +33,7 @@
 import { run as runDiscipline } from './detect-discipline'
 import { run as runDuplication } from './detect-duplication'
 import { run as runFallow } from './detect-fallow'
+import { run as runReactDoctor } from './detect-react-doctor'
 import { run as runTsdoc } from './detect-tsdoc'
 import { run as runTsdocSyntax } from './detect-tsdoc-syntax'
 
@@ -93,6 +94,11 @@ const DETECTORS: readonly DetectorEntry[] = [
     name: 'tsdoc-syntax',
     describe: 'Existing /** */ blocks with malformed TSDoc syntax',
     run: runTsdocSyntax,
+  },
+  {
+    name: 'react-doctor',
+    describe: 'Dashboard frontend-quality score (≥97 floor)',
+    run: runReactDoctor,
   },
   // Last on purpose: fallow-dupes shells out to a Rust subprocess, the most
   // expensive detector here. The cheap in-process grep/AST gates above run

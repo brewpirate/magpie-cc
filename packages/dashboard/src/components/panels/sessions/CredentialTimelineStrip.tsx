@@ -186,7 +186,7 @@ export function CredentialTimelineStrip({
           )
         })}
       </div>
-      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-muted-foreground">
+      <div className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-muted-foreground text-xs">
         {[...colorByAccount.entries()].map(([accountId, color]) => (
           <span
             key={String(accountId)}

@@ -19,7 +19,7 @@ interface HitRateDay {
  *
  * Only the two rows are shared here, not the surrounding grid wrapper: the
  * two call sites size their grid differently (container-query columns and
- * `text-xs` on the metrics card, fixed two columns and `text-[10px]` on the
+ * `text-xs` on the metrics card, fixed two columns and `text-xs` on the
  * project panel), so each keeps its own wrapper `<div>` and drops these rows
  * inside. That keeps the per-card styling exact while removing the duplicated
  * row markup that the structural-duplication gate flagged.

@@ -102,7 +102,7 @@ function ModelsTotalActions({
       <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
         {fmtTokens(totalTokens)}
       </p>
-      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
         effective tokens
       </p>
     </div>
@@ -127,7 +127,7 @@ function ProjectModelsBody({
   return (
     <div className="flex flex-1 flex-col gap-3">
       <DonutChart
-        className="relative h-[140px] w-full"
+        className="relative h-chart-sm w-full"
         data={visible}
         dataKey="effective_tokens"
         nameKey="model"

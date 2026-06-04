@@ -110,9 +110,9 @@ function FieldNotesPage(): React.ReactElement {
   }
 
   return (
-    <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_1fr]">
+    <div className="lg:grid-sidebar-280 grid grid-cols-1 gap-4">
       {/* Sidebar */}
-      <aside className="flex min-h-[60vh] flex-col gap-3 rounded-xl border border-border bg-card p-3 lg:min-h-[80vh]">
+      <aside className="flex min-h-half-viewport flex-col gap-3 rounded-xl border border-border bg-card p-3 lg:min-h-most-viewport">
         <button
           type="button"
           onClick={openCapture}
@@ -196,7 +196,7 @@ function FieldNotesPage(): React.ReactElement {
       </aside>
 
       {/* Entry pane */}
-      <main className="min-h-[60vh] rounded-xl border border-border bg-card p-4 lg:min-h-[80vh]">
+      <main className="min-h-half-viewport rounded-xl border border-border bg-card p-4 lg:min-h-most-viewport">
         {!(effectiveDate || listLoading) && (
           <p className="font-mono text-muted-foreground text-sm">
             Select a date from the sidebar, or click Quick capture ({MOD_KEY}

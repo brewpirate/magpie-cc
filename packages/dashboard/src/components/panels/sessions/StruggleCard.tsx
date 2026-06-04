@@ -146,7 +146,7 @@ function ScoreActions({
       <span className={`font-semibold text-2xl tabular-nums ${tone.text}`}>
         {total}
       </span>
-      <span className="ml-2 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+      <span className="ml-2 font-mono text-muted-foreground text-xs uppercase tracking-widest">
         {tone.label}
       </span>
     </div>
@@ -186,10 +186,10 @@ function StruggleCardBody({
       </ul>
       {topEvidence.length > 0 && (
         <div className="mt-3 border-border/50 border-t pt-3">
-          <div className="mb-1 font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+          <div className="mb-1 font-mono text-muted-foreground text-xs uppercase tracking-widest">
             Top evidence
           </div>
-          <ul className="space-y-1 font-mono text-[11px] text-muted-foreground">
+          <ul className="space-y-1 font-mono text-muted-foreground text-xs">
             {topEvidence.map((signal, signalIndex) => (
               <li
                 key={`${signal.kind}-${signal.uuid ?? signalIndex}`}

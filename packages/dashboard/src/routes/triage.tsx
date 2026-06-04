@@ -398,7 +398,7 @@ function TriagePage(): React.ReactElement {
                 <col className="w-20" />
                 <col className="w-20" />
               </colgroup>
-              <thead className="border-border border-b bg-muted/30 text-[10px] text-muted-foreground uppercase tracking-widest">
+              <thead className="border-border border-b bg-muted/30 text-muted-foreground text-xs uppercase tracking-widest">
                 <tr>
                   <SortableTh
                     label="Rate"
@@ -428,9 +428,9 @@ function TriagePage(): React.ReactElement {
                   <tr className="border-status-green/40 border-b-2 bg-status-green/10">
                     <td
                       colSpan={6}
-                      className="px-3 py-3 font-semibold text-[11px] text-status-green uppercase tracking-widest"
+                      className="px-3 py-3 font-semibold text-status-green text-xs uppercase tracking-widest"
                     >
-                      <span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-status-green align-middle shadow-[0_0_8px_var(--color-status-green)]" />
+                      <span className="mr-2 inline-block size-2 animate-pulse rounded-full bg-status-green align-middle shadow-glow-green" />
                       Active · {liveSessions.length} live session
                       {liveSessions.length === 1 ? '' : 's'}
                     </td>
@@ -453,7 +453,7 @@ function TriagePage(): React.ReactElement {
                   <tr className="border-border border-y-2 bg-muted/30">
                     <td
                       colSpan={6}
-                      className="px-3 py-3 font-semibold text-[11px] text-muted-foreground uppercase tracking-widest"
+                      className="px-3 py-3 font-semibold text-muted-foreground text-xs uppercase tracking-widest"
                     >
                       Triage · {filteredSessions.length} session
                       {filteredSessions.length === 1 ? '' : 's'}
@@ -480,7 +480,7 @@ function TriagePage(): React.ReactElement {
                 ))}
               </tbody>
             </table>
-            <div className="border-border border-t px-3 py-2 font-mono text-[10px] text-muted-foreground">
+            <div className="border-border border-t px-3 py-2 font-mono text-muted-foreground text-xs">
               {filteredSessions.length} of {data.scanned} scanned sessions shown
             </div>
           </div>
@@ -570,7 +570,7 @@ function ActiveRow({
           >
             {live.session_id}
           </Link>
-          <span className="font-semibold text-[9px] text-status-green uppercase tracking-widest">
+          <span className="font-semibold text-status-green text-xs uppercase tracking-widest">
             live
           </span>
         </div>
@@ -579,7 +579,7 @@ function ActiveRow({
         <div className="truncate font-medium text-foreground">
           {leafName(live.cwd)}
         </div>
-        <div className="truncate text-[10px] text-muted-foreground">
+        <div className="truncate text-muted-foreground text-xs">
           {shortCwd(live.cwd)}
         </div>
       </td>
@@ -698,7 +698,7 @@ function FilterBar({
               type="button"
               onClick={(): void => onToggleSignal(kind)}
               className={mergeClassNames(
-                'rounded-full border px-2.5 py-0.5 font-mono text-[10px] transition-colors',
+                'rounded-full border px-2.5 py-0.5 font-mono text-xs transition-colors',
                 active
                   ? SIGNAL_CHIP_ACTIVE[color]
                   : SIGNAL_CHIP_INACTIVE[color],
@@ -791,7 +791,7 @@ function TriageRow({
             )}
           >
             {session.score_per_hour.toFixed(1)}
-            <span className="ml-0.5 font-normal text-[10px]">/h</span>
+            <span className="ml-0.5 font-normal text-xs">/h</span>
           </span>
           <span className="block h-0.5 w-16 overflow-hidden rounded-full bg-border">
             <span
@@ -802,7 +802,7 @@ function TriageRow({
               style={{ width: `${barWidth}%` }}
             />
           </span>
-          <span className="text-[10px] text-muted-foreground tabular-nums">
+          <span className="text-muted-foreground text-xs tabular-nums">
             score {session.score}
           </span>
         </div>
@@ -823,7 +823,7 @@ function TriageRow({
             {session.session_id}
           </Link>
           {isLive && (
-            <span className="font-semibold text-[9px] text-status-green uppercase tracking-widest">
+            <span className="font-semibold text-status-green text-xs uppercase tracking-widest">
               live
             </span>
           )}
@@ -833,7 +833,7 @@ function TriageRow({
         <div className="truncate font-medium text-foreground">
           {leafName(session.cwd)}
         </div>
-        <div className="truncate text-[10px] text-muted-foreground">
+        <div className="truncate text-muted-foreground text-xs">
           {shortCwd(session.cwd)}
         </div>
       </td>
@@ -846,7 +846,7 @@ function TriageRow({
             <Badge
               key={kind}
               color={SIGNAL_TONE[kind]}
-              className="gap-0.5 px-1 py-0 text-[9px]"
+              className="gap-0.5 px-1 py-0 text-xs"
             >
               <span className="font-bold">{session.by_kind[kind]}</span>
               <span>{SIGNAL_LABEL[kind].toLowerCase()}</span>

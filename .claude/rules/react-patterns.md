@@ -14,8 +14,8 @@ trigger_phrase:
 - `biome:useSortedClasses` — Tailwind class ordering, auto-fixed
 - `biome:plugin .biome-plugins/use-query-centralization.grit` — flags `useQuery` / `useInfiniteQuery` / `useQueries` outside `packages/dashboard/src/hooks/useQueries.ts` and the `use-query-factory.ts` helper. First turn (current): `useMutation` is **not** flagged — inline mutations are common across panels and need a triage pass before the gate folds them in. Second turn (#282 item 5 ratchet): flip on `useMutation` too.
 - `tsc` — TanStack Router auto-generated `routeTree.gen.ts` typings, component prop types
-- `react-doctor` — UX-level regression score (CI gate, see `hard-requirements.md`)
-- review-only — `useMutation` centralisation (until the second-turn ratchet), design-token usage (no arbitrary Tailwind values), `mergeClassNames()` helper usage, `@/` alias preference
+- `scanner:react-doctor` — `bun scripts/detect-react-doctor.ts` (`bun run react-doctor`), run via the `scripts/scan.ts` harness in pre-commit **and** CI. A deterministic frontend-quality score (0–100) over `packages/dashboard/src/**/*.tsx`, gating at a **≥ 97 floor**. Four weighted signals — arbitrary Tailwind values (0.40), static inline styles (0.25), boolean-prop proliferation ≥4 (0.20), oversized components >450 lines (0.15) — each a sub-score of `100·(1 − violations / denominator)`; the composite is their weighted sum. Landed at **97.2** after the migration that converted 242 → 2 arbitrary Tailwind values (the 2 left are Radix-provided dynamic CSS vars on the `Select` trigger, which have no static/token form). **Margin is thin on purpose-deferred work:** the size signal sits at 86 (21 dashboard files exceed 450 lines, none split yet), so the composite is only ~0.2 above the floor — splitting the largest routes (`cc-settings.tsx` at 3421 lines first) is the follow-up that buys real headroom. Previously this bullet named a "react-doctor" CI gate that had no implementation; it is now real.
+- review-only — `useMutation` centralisation (until the second-turn ratchet), `mergeClassNames()` helper usage, `@/` alias preference (design-token usage / no-arbitrary-Tailwind-values is now gated by `scanner:react-doctor` above, not review-only)
 
 ## Stack
 
@@ -134,4 +134,6 @@ import { mergeClassNames } from '@/components/ui/utils'
 
 ## No Magic Tailwind Numbers
 
-Tailwind arbitrary values (`text-[0.65rem]`, `py-[2px]`) are banned. Use standard scale tokens or the custom design tokens above.
+Tailwind arbitrary values (`text-[0.65rem]`, `py-[2px]`) are banned. Use standard scale tokens or the custom design tokens above. Gated by `scanner:react-doctor` (see Enforcement) — arbitrary `class-[value]` tokens drop the dashboard score, with a ≥97 floor.
+
+**`text-xs` (12px) is the smallest font size.** The dashboard's old sub-12px labels (`text-[9px]` / `[10px]` / `[11px]`) were migrated up to `text-xs` (the smallest size in Tailwind's default scale). Do not reintroduce smaller type — neither via arbitrary `text-[Npx]` values nor via custom `@theme --text-*` tokens below `text-xs`. If a label feels too large at `text-xs`, that is a layout/density signal to address in the layout, not a reason to mint a tinier font.

@@ -29,9 +29,7 @@ function ToolCallsActions({
       <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
         {totalCalls.toLocaleString()}
       </p>
-      <p className="mt-0.5 font-mono text-[10px] text-muted-foreground">
-        calls
-      </p>
+      <p className="mt-0.5 font-mono text-muted-foreground text-xs">calls</p>
     </div>
   )
 }
@@ -76,7 +74,7 @@ function ProjectToolsBody({
               }}
             />
           </div>
-          <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-[10px] text-muted-foreground">
+          <div className="mt-1 flex flex-wrap gap-x-3 font-mono text-muted-foreground text-xs">
             <span className={latencyTone(tool.p95_ms)}>
               p95 {fmtDuration(tool.p95_ms)}
             </span>

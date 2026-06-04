@@ -51,10 +51,7 @@ function CustomTooltip({
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <span
-            className="size-1.5 rounded-sm"
-            style={{ background: 'var(--accent)' }}
-          />
+          <span className="size-1.5 rounded-sm bg-accent" />
           <span className="text-muted-foreground">Cache savings</span>
           <span className="ml-auto text-foreground">
             {fmtTokens(point.cache_read)}
@@ -183,11 +180,7 @@ function EffectiveVsRawBody({
             <span className="text-foreground">{fmtTokens(totalEffective)}</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span
-              className="size-2 rounded-sm"
-              style={{ background: 'var(--accent)' }}
-              aria-hidden
-            />
+            <span className="size-2 rounded-sm bg-accent" aria-hidden />
             <span className="text-muted-foreground">Saved</span>
             <span className="text-foreground">{fmtTokens(totalCacheRead)}</span>
           </div>

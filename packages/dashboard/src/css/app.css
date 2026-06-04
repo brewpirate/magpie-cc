@@ -48,9 +48,119 @@
 
   --radius-card: 14px;
 
+  /*
+   * Status-green "active pulse" glows. Two sizes because the running-session
+   * dot (6px) and the live-triage indicator (8px) historically used slightly
+   * different blur radii; both are kept so the migration off the arbitrary
+   * `shadow-[0_0_Npx_var(--color-status-green)]` values is pixel-faithful.
+   * Exposed as `shadow-glow-green-sm` / `shadow-glow-green` utilities.
+   */
+  --shadow-glow-green-sm: 0 0 6px var(--color-status-green);
+  --shadow-glow-green: 0 0 8px var(--color-status-green);
+
   --animate-fade-in: fadeIn 300ms ease-out;
   --animate-collapsible-down: collapsible-down 220ms ease-out;
   --animate-collapsible-up: collapsible-up 220ms ease-out;
+}
+
+/*
+ * Custom utilities for dimensional / grid-template values that have no
+ * equivalent on Tailwind's standard scale. Defined as named `@utility` blocks
+ * (Tailwind v4) so call sites use a stable, readable class name instead of an
+ * arbitrary `grid-cols-[…]` / `h-[…]` value, and so the design vocabulary
+ * lives in one place. Each utility is variant-prefixable (e.g. `md:`, `lg:`)
+ * exactly like a built-in utility.
+ */
+
+/* Chart-with-legend two-column layout (fixed 180px legend + flexible chart). */
+@utility grid-chart-legend {
+  grid-template-columns: 180px 1fr;
+}
+
+/* Session lineage row: dot gutter, flexible title, two trailing meta columns. */
+@utility grid-lineage-row {
+  grid-template-columns: 14px minmax(0, 1fr) auto auto;
+}
+
+/* Two-column label/value layout where the value column flexes. */
+@utility grid-label-value {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+/* Metric rows: ~5rem label, flexible bar, trailing value. */
+@utility grid-metric-row {
+  grid-template-columns: minmax(0, 5rem) 1fr auto;
+}
+
+/* Productivity rows: ~4.5rem label, flexible bar, trailing value. */
+@utility grid-metric-row-narrow {
+  grid-template-columns: minmax(0, 4.5rem) 1fr auto;
+}
+
+/* Pressure rows: icon, ~11rem label, flexible bar, trailing value. */
+@utility grid-pressure-row {
+  grid-template-columns: auto minmax(0, 11rem) minmax(0, 1fr) auto;
+}
+
+/* Fixed 72px term column + flexible definition column. */
+@utility grid-term-def {
+  grid-template-columns: 72px minmax(0, 1fr);
+}
+
+/* Sidebar + main split (280px aside). */
+@utility grid-sidebar-280 {
+  grid-template-columns: 280px 1fr;
+}
+
+/* Settings row: ~13rem label column + flexible control column. */
+@utility grid-settings-row {
+  grid-template-columns: 13rem 1fr;
+}
+
+/* Custom viewport / pixel heights with no standard-scale equivalent. */
+@utility h-chart-sm {
+  height: 140px;
+}
+@utility h-chart-md {
+  height: 180px;
+}
+@utility h-half-viewport {
+  height: 60vh;
+}
+@utility min-h-panel {
+  min-height: 100px;
+}
+@utility min-h-half-viewport {
+  min-height: 60vh;
+}
+@utility min-h-most-viewport {
+  min-height: 80vh;
+}
+@utility max-h-half-viewport {
+  max-height: 60vh;
+}
+@utility max-h-most-viewport {
+  max-height: 85vh;
+}
+
+/* Timeline rail geometry: the vertical rail sits 7px in, dots shift 14px left
+ * so their centres land on the rail. Paired values kept as named utilities. */
+@utility left-timeline-rail {
+  left: 7px;
+}
+
+/* 1.5px hairline border for the dashed zero-width chart marker. */
+@utility border-hairline {
+  border-width: 1.5px;
+}
+
+/*
+ * Full terminal pane height: the dynamic viewport height minus AppShell's
+ * <main> vertical padding (py-6 == 3rem total). Avoids the circular height
+ * resolution `h-full` triggers under AppShell's min-h-screen layout.
+ */
+@utility h-terminal-pane {
+  height: calc(100dvh - 3rem);
 }
 
 /* ── ESLinks Light ─────────────────────────────────────── */

@@ -201,7 +201,7 @@ function EditAcceptanceBody({
       {(sparkMax > 0 || showFailures) && (
         <div className="mt-auto space-y-3 pt-3">
           {sparkMax > 0 && (
-            <div className="grid grid-cols-[minmax(0,5rem)_1fr_auto] items-center gap-3">
+            <div className="grid-metric-row grid items-center gap-3">
               <span className="kicker">Volume</span>
               <div className="h-6 min-w-0">
                 <ResponsiveContainer width="100%" height="100%">

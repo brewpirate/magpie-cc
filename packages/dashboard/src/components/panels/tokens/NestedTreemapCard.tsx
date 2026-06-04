@@ -213,12 +213,7 @@ function TreemapCell({
         <text
           x={xPx + 8}
           y={yPx + 14}
-          style={{
-            fontSize: 11,
-            fill: 'white',
-            fontWeight: 500,
-            pointerEvents: 'none',
-          }}
+          className="pointer-events-none fill-white font-medium text-xs"
         >
           {truncatedName}
         </text>
@@ -227,12 +222,7 @@ function TreemapCell({
         <text
           x={xPx + 8}
           y={yPx + 28}
-          style={{
-            fontSize: 10,
-            fill: 'rgba(255,255,255,0.75)',
-            fontFamily: 'var(--font-mono, monospace)',
-            pointerEvents: 'none',
-          }}
+          className="pointer-events-none fill-white/75 font-mono text-xs"
         >
           {formatValue(value)}
         </text>

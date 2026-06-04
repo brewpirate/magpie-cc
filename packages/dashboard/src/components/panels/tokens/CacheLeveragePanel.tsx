@@ -86,10 +86,7 @@ function CustomTooltip({
           </span>
         </div>
         <div className="flex items-center gap-2">
-          <span
-            className="size-1.5 rounded-sm"
-            style={{ background: 'var(--accent)' }}
-          />
+          <span className="size-1.5 rounded-sm bg-accent" />
           <span className="text-muted-foreground">Billable</span>
           <span className="ml-auto text-foreground">
             {fmtTokens(point.billable)}
@@ -184,11 +181,7 @@ function CacheLeverageBody({
     <>
       <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-xs">
         <div className="flex items-center gap-1.5">
-          <span
-            className="size-2 rounded-sm"
-            style={{ background: 'var(--accent)' }}
-            aria-hidden
-          />
+          <span className="size-2 rounded-sm bg-accent" aria-hidden />
           <span className="text-muted-foreground">Billable</span>
           <span className="text-foreground">{fmtTokens(totalBillable)}</span>
         </div>

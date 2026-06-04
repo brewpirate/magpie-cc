@@ -410,7 +410,7 @@ function SubagentsSection({
         id="card-agent-dispatches"
         className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
       >
-        <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+        <span className="font-mono text-muted-foreground text-xs uppercase tracking-widest">
           Agent dispatches
         </span>
         <p className="mt-2 font-mono text-muted-foreground text-xs">Loading…</p>
@@ -428,7 +428,7 @@ function SubagentsSection({
         id="card-agent-dispatches"
         className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
       >
-        <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+        <span className="font-mono text-muted-foreground text-xs uppercase tracking-widest">
           Agent dispatches
         </span>
         <p className="mt-2 font-mono text-muted-foreground text-xs">
@@ -448,7 +448,7 @@ function SubagentsSection({
       id="card-agent-dispatches"
       className="scroll-mt-4 rounded-xl border border-border bg-card p-5"
     >
-      <span className="font-mono text-[10px] text-muted-foreground uppercase tracking-widest">
+      <span className="font-mono text-muted-foreground text-xs uppercase tracking-widest">
         Agent dispatches
       </span>
       <div className="mt-2 font-mono text-muted-foreground text-xs">

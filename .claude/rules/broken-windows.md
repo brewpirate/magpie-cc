@@ -31,7 +31,7 @@ Fix these when you encounter them, even if they are unrelated to your primary ta
 - **Options object violations** — 3+ positional params on a function you touched (see `options-objects.md`).
 - **Hardcoded magic numbers** — numeric literals that should be config values.
 - **Duplication** — a third copy of a derived expression or shared vocabulary; grep before writing and extract the helper (see `dry-and-reuse.md`).
-- **`react-doctor` regressions** — score must not drop below 97/100 after frontend changes.
+- **`scanner:react-doctor` regressions** — the dashboard frontend-quality score (`bun run react-doctor`) must not drop below its **97/100** floor after frontend changes. Gated via the `scripts/scan.ts` harness in pre-commit + CI (see `react-patterns.md` for the rubric).
 
 ## What Does NOT Count
 
