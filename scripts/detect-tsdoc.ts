@@ -162,6 +162,30 @@ function getDeclarationKind(node: ts.Node): string {
   return 'declaration'
 }
 
+/**
+ * Returns true when any leading comment range at `position` within
+ * `sourceText` is a `/** … *​/` TSDoc block. Shared by {@link hasLeadingJSDoc}
+ * (probing a declaration's own leading comments as a fallback) and
+ * {@link hasFileLevelPackageDoc} (probing the file's first non-import
+ * statement). Both walked `ts.getLeadingCommentRanges` and tested each range
+ * with {@link isTsdocBlockComment} identically; centralising it keeps the
+ * "what counts as a leading TSDoc block" decision in one place so the two
+ * probes can never drift apart.
+ *
+ * @param sourceText - The full source text of the file being scanned.
+ * @param position - The `getFullStart()` offset whose leading trivia to scan.
+ */
+function hasLeadingTsdocBlock(sourceText: string, position: number): boolean {
+  const ranges = ts.getLeadingCommentRanges(sourceText, position) ?? []
+  for (const range of ranges) {
+    const commentText = sourceText.slice(range.pos, range.end)
+    if (isTsdocBlockComment(commentText)) {
+      return true
+    }
+  }
+  return false
+}
+
 function hasLeadingJSDoc(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   // ts.getJSDocCommentsAndTags returns the JSDoc nodes the parser already
   // attached to this declaration. A `/** … *​/` block immediately above the
@@ -186,14 +210,7 @@ function hasLeadingJSDoc(node: ts.Node, sourceFile: ts.SourceFile): boolean {
   // above a class) can mask the attached JSDoc. The text scan never misses.
   const fullStart = node.getFullStart()
   const sourceText = sourceFile.getFullText()
-  const ranges = ts.getLeadingCommentRanges(sourceText, fullStart) ?? []
-  for (const range of ranges) {
-    const commentText = sourceText.slice(range.pos, range.end)
-    if (isTsdocBlockComment(commentText)) {
-      return true
-    }
-  }
-  return false
+  return hasLeadingTsdocBlock(sourceText, fullStart)
 }
 
 function isTemplateShapeDir(filePath: string): boolean {
@@ -238,14 +255,46 @@ function hasFileLevelPackageDoc(sourceFile: ts.SourceFile): boolean {
   const probePosition = firstNonImport
     ? firstNonImport.getFullStart()
     : sourceFile.statements[0]?.getFullStart() ?? 0
-  const ranges = ts.getLeadingCommentRanges(sourceText, probePosition) ?? []
-  for (const range of ranges) {
-    const commentText = sourceText.slice(range.pos, range.end)
-    if (isTsdocBlockComment(commentText)) {
-      return true
-    }
-  }
-  return false
+  return hasLeadingTsdocBlock(sourceText, probePosition)
+}
+
+// The named-binding + call-expression initializer that the three const-export
+// carve-out predicates below all need to extract before they can inspect the
+// callee. `node` matched when it is a single-declarator `const <name> =
+// <call>(...)` statement.
+interface SingleConstCallExport {
+  // The binding name — each predicate filters on it differently
+  // (`Route` exactly, `use…` prefix, `…Schema` suffix).
+  name: string
+  // The call-expression initializer — each predicate then inspects this
+  // callee (a bare identifier, or a `z.<method>` property access).
+  callExpression: ts.CallExpression
+}
+
+/**
+ * Structural prologue shared by {@link isTanstackRouteExport},
+ * {@link isHookFactoryExport}, and {@link isSchemaLiteralExport}. Each of
+ * those carve-outs first has to confirm the node is a single-declarator
+ * `const <Name> = <someCall>(...)` statement and pull out the binding name +
+ * call initializer before it can check its own specific callee shape. That
+ * five-step AST guard was copy-pasted into all three; collapsing it here means
+ * a change to how we recognise that shape (e.g. handling a future `using`
+ * declaration, or multi-declarator statements) lands in exactly one place.
+ *
+ * @returns the binding name and call-expression initializer when `node` is a
+ * single-declarator `const <name> = <call>(...)`, or `undefined` otherwise.
+ */
+function matchSingleConstCallExport(
+  node: ts.Node,
+): SingleConstCallExport | undefined {
+  if (!ts.isVariableStatement(node)) return undefined
+  const declarators = node.declarationList.declarations
+  if (declarators.length !== 1) return undefined
+  const declarator = declarators[0]
+  if (!declarator || !ts.isIdentifier(declarator.name)) return undefined
+  const initializer = declarator.initializer
+  if (!initializer || !ts.isCallExpression(initializer)) return undefined
+  return { name: declarator.name.text, callExpression: initializer }
 }
 
 function isTanstackRouteExport(node: ts.Node): boolean {
@@ -255,14 +304,10 @@ function isTanstackRouteExport(node: ts.Node): boolean {
   // file path IS the URL, the component IS the entry point — TSDoc on
   // these would restate the file path. Carve out both shapes; any
   // non-Route export in a route file is still flagged.
-  if (!ts.isVariableStatement(node)) return false
-  const declarators = node.declarationList.declarations
-  if (declarators.length !== 1) return false
-  const declarator = declarators[0]
-  if (!declarator || !ts.isIdentifier(declarator.name)) return false
-  if (declarator.name.text !== 'Route') return false
-  const initializer = declarator.initializer
-  if (!initializer || !ts.isCallExpression(initializer)) return false
+  const match = matchSingleConstCallExport(node)
+  if (match === undefined) return false
+  if (match.name !== 'Route') return false
+  const initializer = match.callExpression
   // Shape 1: `createRootRoute({...})` — single call on identifier.
   if (ts.isIdentifier(initializer.expression)) {
     return initializer.expression.text === 'createRootRoute'
@@ -284,15 +329,10 @@ function isHookFactoryExport(node: ts.Node): boolean {
   // The factory call IS the documentation; field names describe the
   // behavior. Custom-implemented hooks (arrow function body, not
   // hookFor) are still flagged because they encode non-uniform logic.
-  if (!ts.isVariableStatement(node)) return false
-  const declarators = node.declarationList.declarations
-  if (declarators.length !== 1) return false
-  const declarator = declarators[0]
-  if (!declarator || !ts.isIdentifier(declarator.name)) return false
-  if (!declarator.name.text.startsWith('use')) return false
-  const initializer = declarator.initializer
-  if (!initializer || !ts.isCallExpression(initializer)) return false
-  const callee = initializer.expression
+  const match = matchSingleConstCallExport(node)
+  if (match === undefined) return false
+  if (!match.name.startsWith('use')) return false
+  const callee = match.callExpression.expression
   if (!ts.isIdentifier(callee)) return false
   return callee.text === 'hookFor'
 }
@@ -331,15 +371,10 @@ function isSchemaLiteralExport(node: ts.Node): boolean {
   // call shapes (`z.object`, `z.discriminatedUnion`, `z.enum`,
   // `z.union`, `z.tuple`, `z.record`, `z.array`). The body of the
   // schema IS the documentation; field names are the API surface.
-  if (!ts.isVariableStatement(node)) return false
-  const declarators = node.declarationList.declarations
-  if (declarators.length !== 1) return false
-  const declarator = declarators[0]
-  if (!declarator || !ts.isIdentifier(declarator.name)) return false
-  if (!declarator.name.text.endsWith('Schema')) return false
-  const initializer = declarator.initializer
-  if (!initializer || !ts.isCallExpression(initializer)) return false
-  const callee = initializer.expression
+  const match = matchSingleConstCallExport(node)
+  if (match === undefined) return false
+  if (!match.name.endsWith('Schema')) return false
+  const callee = match.callExpression.expression
   // Match `z.X(…)` — property access on identifier `z`.
   if (!ts.isPropertyAccessExpression(callee)) return false
   if (!ts.isIdentifier(callee.expression)) return false
