@@ -9,7 +9,6 @@ import {
   RenameSessionBody,
   SessionBranchRowSchema,
   SessionBranchSchema,
-  SessionByIdRowSchema,
   SessionCwdRowSchema,
   SessionDescendantRowSchema,
   SessionDetailRowSchema,
@@ -18,6 +17,7 @@ import {
   SessionGitBranchQueryRowSchema,
   SessionGitBranchSchema,
   SessionLineageSummarySchema,
+  SessionProjectionRowSchema,
   SessionProjectRowSchema,
   SessionPrQueryRowSchema,
   SessionPrSchema,
@@ -802,7 +802,7 @@ export function sessionsRouter(
   const findSessionByIdRow = defineQuery({
     db,
     params: z.object({ session_id: z.string() }),
-    result: SessionByIdRowSchema,
+    result: SessionProjectionRowSchema,
     sql: `SELECT s.session_id, s.source, s.cwd, s.git_branch, s.model,
                  s.started_at, s.ended_at, s.last_event_ts,
                  s.total_tokens, s.effective_tokens,
@@ -1428,7 +1428,7 @@ export function sessionsRouter(
   const findSessionById = (
     id: string,
   ):
-    | (Omit<z.infer<typeof SessionByIdRowSchema>, 'has_branches'> & {
+    | (Omit<z.infer<typeof SessionProjectionRowSchema>, 'has_branches'> & {
         has_branches: boolean
       })
     | undefined => {

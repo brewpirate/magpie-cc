@@ -307,15 +307,6 @@ export const SessionProjectionRowSchema = SessionRowSchema.pick({
 export type SessionProjectionRow = z.infer<typeof SessionProjectionRowSchema>
 
 /**
- * Row for `findSessionById` — exactly the shared {@link SessionProjectionRowSchema}.
- * Kept as a named alias so the session-detail route reads in terms of its own
- * query rather than the generic projection.
- */
-export const SessionByIdRowSchema: typeof SessionProjectionRowSchema =
-  SessionProjectionRowSchema
-export type SessionByIdRow = z.infer<typeof SessionByIdRowSchema>
-
-/**
  * Raw PR row for `findSessionPrs`. Derived from the {@link SessionPrRowSchema}
  * table schema by dropping `session_id` (the query already scopes to one
  * session). `pr_url` stays a plain string here — the http(s) guard lives on
