@@ -271,12 +271,19 @@ export const SessionDetailRowSchema = z.looseObject({
 export type SessionDetailRow = z.infer<typeof SessionDetailRowSchema>
 
 /**
- * Explicit-column row for `findSessionById`. Derived from {@link SessionRowSchema}
- * for the storage columns, then extended with `has_branches` (0/1 from a
- * correlated EXISTS) and `user_title` (from `ops_session_overrides`). `source`
- * is overridden nullable because the SELECT may surface a legacy NULL.
+ * Shared explicit-column projection of a session row. Two server queries select
+ * exactly this column set: the single-session `findSessionById` and the
+ * multi-session list query (`buildListSessionsQueries`). It lives here, once, so
+ * the picked columns stay in lockstep across both — a column added to one
+ * projection must be added to the other or the queries drift apart.
+ *
+ * Derived from {@link SessionRowSchema} for the storage columns, then extended
+ * with the two columns every session-projection SELECT computes: `has_branches`
+ * (0/1 from a correlated EXISTS) and `user_title` (from `ops_session_overrides`).
+ * `source` is overridden nullable because the SELECT may surface a legacy NULL.
+ * The list query extends this further with its own `account_id` column.
  */
-export const SessionByIdRowSchema = SessionRowSchema.pick({
+export const SessionProjectionRowSchema = SessionRowSchema.pick({
   session_id: true,
   cwd: true,
   git_branch: true,
@@ -297,6 +304,15 @@ export const SessionByIdRowSchema = SessionRowSchema.pick({
   has_branches: z.number().int(),
   user_title: z.string().nullable(),
 })
+export type SessionProjectionRow = z.infer<typeof SessionProjectionRowSchema>
+
+/**
+ * Row for `findSessionById` — exactly the shared {@link SessionProjectionRowSchema}.
+ * Kept as a named alias so the session-detail route reads in terms of its own
+ * query rather than the generic projection.
+ */
+export const SessionByIdRowSchema: typeof SessionProjectionRowSchema =
+  SessionProjectionRowSchema
 export type SessionByIdRow = z.infer<typeof SessionByIdRowSchema>
 
 /**

@@ -25,6 +25,7 @@ import {
   createLogger,
   errorMessage,
   nowIso,
+  SubagentSessionRowInsertSchema,
 } from '@magpie/core'
 import { listEntries, readBytes, readFile, stat } from '@magpie/core/fs'
 import { z } from 'zod'
@@ -64,34 +65,17 @@ const ParentToolUseRowSchema = z.object({
 })
 
 /**
- * Param schema for the `subagent_sessions` row upsert. One named field per
- * column; mirrors the column order in the `INSERT … ON CONFLICT DO UPDATE`
- * SQL inside {@link syncSubagents}. Nullability matches the table DDL.
- * Timestamp fields use `z.iso.datetime()` per #238.
+ * Param schema for the `subagent_sessions` row upsert. This is the canonical
+ * insert schema derived from {@link SubagentSessionRowSchema} in `@magpie/core`
+ * (`createInsertSchema` makes defaulted/nullable columns optional and keeps the
+ * row schema's `.int()` token/duration/event-count constraints — every value
+ * the rollup binds for those columns is an integer). Using the derived schema
+ * instead of a hand-listed copy keeps the upsert params in lockstep with the
+ * table shape per zod-schemas.md, and the named binds below still match the
+ * `INSERT … ON CONFLICT DO UPDATE` SQL inside {@link syncSubagents}.
  */
-const UpsertSubagentSessionParamsSchema = z.object({
-  agent_id: z.string(),
-  parent_session_id: z.string(),
-  parent_tool_use_id: z.string().nullable(),
-  agent_type: z.string().nullable(),
-  description: z.string().nullable(),
-  cwd: z.string().nullable(),
-  model: z.string().nullable(),
-  started_at: z.iso.datetime().nullable(),
-  ended_at: z.iso.datetime().nullable(),
-  input_tokens: z.number(),
-  output_tokens: z.number(),
-  cache_read_tokens: z.number(),
-  cache_create_tokens: z.number(),
-  total_tokens: z.number(),
-  effective_tokens: z.number(),
-  cost_usd: z.number().nullable(),
-  duration_ms: z.number().nullable(),
-  event_count: z.number(),
-  jsonl_path: z.string(),
-  file_mtime_ms: z.number(),
-  synced_at: z.iso.datetime(),
-})
+const UpsertSubagentSessionParamsSchema: typeof SubagentSessionRowInsertSchema =
+  SubagentSessionRowInsertSchema
 
 /** Module logger for the subagent-JSONL sync pass. */
 const logger = createLogger('sync-subagents')
