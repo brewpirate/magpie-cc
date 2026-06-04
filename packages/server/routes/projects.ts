@@ -1106,9 +1106,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectDetailRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const window = resolveProjectWindow({ hash, range })
-    if (!window.found) return context.json({ error: 'project not found' }, 404)
-    const { cwd, displayCwd, params } = window
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
+      return context.json({ error: 'project not found' }, 404)
+    const { cwd, displayCwd, params } = projectWindow
 
     const kpis = kpisForProject.one(params) ?? {
       session_count: 0,
@@ -1139,9 +1140,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectTimelineRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const window = resolveProjectWindow({ hash, range })
-    if (!window.found) return context.json({ error: 'project not found' }, 404)
-    const { params } = window
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
+      return context.json({ error: 'project not found' }, 404)
+    const { params } = projectWindow
 
     const daily = dailyOutcomesForProject.all(params)
 
@@ -1152,9 +1154,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectToolsRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const window = resolveProjectWindow({ hash, range })
-    if (!window.found) return context.json({ error: 'project not found' }, 404)
-    const { params } = window
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
+      return context.json({ error: 'project not found' }, 404)
+    const { params } = projectWindow
 
     const aggregates = toolAggregatesForProject.all(params)
     const allDurations = toolDurationsForProject.all(params)
@@ -1183,9 +1186,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectModelsRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const window = resolveProjectWindow({ hash, range })
-    if (!window.found) return context.json({ error: 'project not found' }, 404)
-    const { params } = window
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
+      return context.json({ error: 'project not found' }, 404)
+    const { params } = projectWindow
 
     const models = modelsForProject.all(params)
 
@@ -1196,9 +1200,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectCacheRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const window = resolveProjectWindow({ hash, range })
-    if (!window.found) return context.json({ error: 'project not found' }, 404)
-    const { params } = window
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
+      return context.json({ error: 'project not found' }, 404)
+    const { params } = projectWindow
 
     const rows = cacheDaysForProject.all(params)
 
@@ -1243,9 +1248,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     // are enforced here so out-of-range values are clamped, not 400'd.
     const page = Math.max(1, rawPage)
     const limit = Math.min(200, Math.max(1, rawLimit))
-    const window = resolveProjectWindow({ hash, range })
-    if (!window.found) return context.json({ error: 'project not found' }, 404)
-    const baseParams = window.params
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
+      return context.json({ error: 'project not found' }, 404)
+    const baseParams = projectWindow.params
     const offset = (page - 1) * limit
 
     const total = countSessionsForProject.one(baseParams)?.count ?? 0
@@ -1264,9 +1270,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectTokenTrendRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const window = resolveProjectWindow({ hash, range })
-    if (!window.found) return context.json({ error: 'project not found' }, 404)
-    const { params } = window
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
+      return context.json({ error: 'project not found' }, 404)
+    const { params } = projectWindow
 
     const daily = tokenTrendForProject.all(params)
 
@@ -1296,9 +1303,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectToolErrorsRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const window = resolveProjectWindow({ hash, range })
-    if (!window.found) return context.json({ error: 'project not found' }, 404)
-    const { params } = window
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
+      return context.json({ error: 'project not found' }, 404)
+    const { params } = projectWindow
 
     const tools = toolErrorsForProject.all(params)
 
@@ -1310,9 +1318,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectSubagentsRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const window = resolveProjectWindow({ hash, range })
-    if (!window.found) return context.json({ error: 'project not found' }, 404)
-    const { params } = window
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
+      return context.json({ error: 'project not found' }, 404)
+    const { params } = projectWindow
 
     const byType = subagentTypesForProject.all(params)
 
