@@ -3,13 +3,15 @@
  *
  * `broken-windows.md` and `react-patterns.md` both cite a "react-doctor
  * score >= 97/100" CI gate, but no implementation ever existed behind that
- * number. This file is that implementation — built FIRST as a measurement
- * tool, deliberately NOT wired into the `scripts/scan.ts` blocking harness.
- * The plan (owner's call) is: land the scanner, read the REAL baseline
- * score, clean the dashboard up to >= 97, and only THEN flip the gate on as
- * a hard CI failure. Until that cleanup lands, this scanner's job is to
- * report an accurate composite score and the worst-offender lists so the
- * cleanup can be scoped — not to fail anyone's build.
+ * number. This file is that implementation, and it is now the live gate:
+ * `scripts/scan.ts` imports and runs it in pre-commit + CI, failing the
+ * build when the composite drops below {@link TARGET_SCORE}.
+ *
+ * It was built measurement-first (owner's call): land the scanner, read the
+ * REAL baseline score, clean the dashboard up to >= 97, and only THEN wire
+ * it into the blocking harness — all of which happened in the same PR that
+ * introduced this file. The worst-offender lists it still prints are how a
+ * regression below the floor gets scoped back down.
  *
  * It scores four "frontend smell" signals over `packages/dashboard/src`,
  * combines them into a single weighted composite (0-100), and prints the
@@ -50,7 +52,8 @@
  * This mirrors `scripts/detect-tsdoc.ts`, which uses the same
  * `import * as ts from 'typescript'` + `ts.createSourceFile` approach.
  *
- * Exit codes (standalone run only — this file is NOT in the scan harness):
+ * Exit codes (standalone `bun run react-doctor` only — the `scripts/scan.ts`
+ * harness consumes the `{ ok }` return value, not this process exit code):
  *   0 — composite score >= TARGET_SCORE
  *   1 — composite score <  TARGET_SCORE
  */
@@ -64,10 +67,10 @@ import * as ts from 'typescript'
 // ---------------------------------------------------------------------------
 
 /**
- * The target composite score the dashboard must reach before this scanner is
- * promoted to a blocking gate. Drives the standalone exit code only for now
- * (we are NOT wired into `scripts/scan.ts` yet). Matches the number cited in
- * `broken-windows.md` / `react-patterns.md`.
+ * The composite-score floor the dashboard must hold. Drives the standalone
+ * `bun run react-doctor` exit code, and the harness `{ ok }` return when run
+ * via `scripts/scan.ts` — so a composite below this fails pre-commit + CI.
+ * Matches the number cited in `broken-windows.md` / `react-patterns.md`.
  */
 const TARGET_SCORE = 97
 
@@ -884,14 +887,13 @@ function buildReport(opts: {
 
 /**
  * Detector entry point — same `{ ok, report }` shape as the sibling
- * `scripts/detect-*.ts` modules so it *could* slot into `scripts/scan.ts`
- * later, but it is deliberately NOT registered there yet (this is a
- * measurement tool first; see the file header). `ok` is `score >=
- * TARGET_SCORE`, which for now only drives the standalone exit code below.
+ * `scripts/detect-*.ts` modules, and registered in `scripts/scan.ts` so the
+ * harness blocks pre-commit + CI on it. `ok` is `score >= TARGET_SCORE`,
+ * which drives both the harness gate and the standalone exit code below.
  *
- * The report is always built (even when `ok`) so a standalone run always
- * surfaces the current score and offender lists — the whole point of the
- * baseline-measurement phase.
+ * The report is always built (even when `ok`) so every run surfaces the
+ * current score and offender lists — the worst-offender detail is how a
+ * regression below the floor gets diagnosed and scoped back down.
  */
 export async function run(): Promise<{ ok: boolean; report: string }> {
   const result = await scanDashboard()
