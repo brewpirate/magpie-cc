@@ -820,6 +820,52 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     }
   }
 
+  /**
+   * Resolved project window: the cwd a `:hash` maps to plus the SQL filter
+   * params ({@link cwdParams}) for the requested range preset. `found: false`
+   * is the only error case these range-scoped read routes have, so it carries
+   * no error string — the caller turns it into the shared
+   * `{ error: 'project not found' }` 404.
+   */
+  type ProjectWindow =
+    | {
+        found: true
+        cwd: string | null
+        displayCwd: string
+        params: z.infer<typeof cwdParamsSchema>
+      }
+    | { found: false }
+
+  /**
+   * Resolve a `:hash` + `range` query into the cwd and query params every
+   * range-scoped project route needs. Replaces the four-line preamble that was
+   * copy-pasted into eight handlers: {@link resolveCwdByHash} + the
+   * not-found guard + {@link cwdParams} over {@link projectRangeCutoffFor}.
+   * Returns plain data (not a `context.json` response) so each handler keeps
+   * its own typed 404 and the per-route success shape Hono checks.
+   *
+   * @param opts.hash - The short cwd hash from the `:hash` path param.
+   * @param opts.range - The validated range preset from the `range` query param.
+   */
+  function resolveProjectWindow(opts: {
+    hash: string
+    range: ProjectRange
+  }): ProjectWindow {
+    const { hash, range } = opts
+    const resolved = resolveCwdByHash(db, hash)
+    if (!resolved.found) return { found: false }
+    const { cwd } = resolved
+    // The detail route surfaces the '(no cwd)' sentinel as the display string;
+    // precomputing it here keeps that derivation out of the handler too.
+    const displayCwd = cwd === null ? '(no cwd)' : cwd
+    return {
+      found: true,
+      cwd,
+      displayCwd,
+      params: cwdParams(cwd, projectRangeCutoffFor(range)),
+    }
+  }
+
   const dateOnlyParamsSchema = z.object({
     offset_days: z.number().int().nullable(),
     hours_window: z.number().int().nullable(),
@@ -1060,12 +1106,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectDetailRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
       return context.json({ error: 'project not found' }, 404)
-
-    const { cwd } = resolved
-    const params = cwdParams(cwd, projectRangeCutoffFor(range))
+    const { cwd, displayCwd, params } = projectWindow
 
     const kpis = kpisForProject.one(params) ?? {
       session_count: 0,
@@ -1079,8 +1123,6 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     const durations = durationsForProject
       .all(params)
       .map((row) => row.duration_ms)
-
-    const displayCwd = cwd === null ? '(no cwd)' : cwd
 
     return context.json(
       {
@@ -1098,12 +1140,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectTimelineRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
       return context.json({ error: 'project not found' }, 404)
-
-    const { cwd } = resolved
-    const params = cwdParams(cwd, projectRangeCutoffFor(range))
+    const { params } = projectWindow
 
     const daily = dailyOutcomesForProject.all(params)
 
@@ -1114,12 +1154,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectToolsRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
       return context.json({ error: 'project not found' }, 404)
-
-    const { cwd } = resolved
-    const params = cwdParams(cwd, projectRangeCutoffFor(range))
+    const { params } = projectWindow
 
     const aggregates = toolAggregatesForProject.all(params)
     const allDurations = toolDurationsForProject.all(params)
@@ -1148,12 +1186,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectModelsRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
       return context.json({ error: 'project not found' }, 404)
-
-    const { cwd } = resolved
-    const params = cwdParams(cwd, projectRangeCutoffFor(range))
+    const { params } = projectWindow
 
     const models = modelsForProject.all(params)
 
@@ -1164,12 +1200,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectCacheRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
       return context.json({ error: 'project not found' }, 404)
-
-    const { cwd } = resolved
-    const params = cwdParams(cwd, projectRangeCutoffFor(range))
+    const { params } = projectWindow
 
     const rows = cacheDaysForProject.all(params)
 
@@ -1214,12 +1248,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
     // are enforced here so out-of-range values are clamped, not 400'd.
     const page = Math.max(1, rawPage)
     const limit = Math.min(200, Math.max(1, rawLimit))
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
       return context.json({ error: 'project not found' }, 404)
-
-    const { cwd } = resolved
-    const baseParams = cwdParams(cwd, projectRangeCutoffFor(range))
+    const baseParams = projectWindow.params
     const offset = (page - 1) * limit
 
     const total = countSessionsForProject.one(baseParams)?.count ?? 0
@@ -1238,12 +1270,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectTokenTrendRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
       return context.json({ error: 'project not found' }, 404)
-
-    const { cwd } = resolved
-    const params = cwdParams(cwd, projectRangeCutoffFor(range))
+    const { params } = projectWindow
 
     const daily = tokenTrendForProject.all(params)
 
@@ -1273,12 +1303,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectToolErrorsRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
       return context.json({ error: 'project not found' }, 404)
-
-    const { cwd } = resolved
-    const params = cwdParams(cwd, projectRangeCutoffFor(range))
+    const { params } = projectWindow
 
     const tools = toolErrorsForProject.all(params)
 
@@ -1290,12 +1318,10 @@ export function projectsRouter(db: SqliteAdapter): OpenAPIHono {
   app.openapi(getProjectSubagentsRoute, (context) => {
     const { hash } = context.req.valid('param')
     const { range } = context.req.valid('query')
-    const resolved = resolveCwdByHash(db, hash)
-    if (!resolved.found)
+    const projectWindow = resolveProjectWindow({ hash, range })
+    if (!projectWindow.found)
       return context.json({ error: 'project not found' }, 404)
-
-    const { cwd } = resolved
-    const params = cwdParams(cwd, projectRangeCutoffFor(range))
+    const { params } = projectWindow
 
     const byType = subagentTypesForProject.all(params)
 

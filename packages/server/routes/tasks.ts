@@ -252,6 +252,33 @@ export function tasksRouter(
 
   const findTaskStatus = createFindTaskStatus(db)
 
+  /**
+   * Discriminated outcome of {@link requireTaskStatus}: either the resolved
+   * task-status row, or the "no such task" case the handler turns into the
+   * shared `{ error: 'not found' }` 404. Returns plain data (not a
+   * `context.json` response) so each handler keeps its own typed 404 and the
+   * per-route success / status-guard shapes hono/zod-openapi checks.
+   */
+  type TaskStatusLookup =
+    | { found: true; task: NonNullable<ReturnType<typeof findTaskStatus.one>> }
+    | { found: false }
+
+  /**
+   * Look up a task's status by its `:id` path param. Replaces the three-line
+   * preamble copy-pasted into every status-mutating handler:
+   * {@link findTaskStatus}`.one` + the `if (!task)` not-found guard. Each
+   * handler still applies its own per-status guard (`cannot cancel`, `not
+   * awaiting_approval`, …) after this resolves, because those messages and
+   * status codes differ per route.
+   *
+   * @param taskId - The task id from `context.req.valid('param')`.
+   */
+  function requireTaskStatus(taskId: string): TaskStatusLookup {
+    const task = findTaskStatus.one({ task_id: taskId })
+    if (!task) return { found: false }
+    return { found: true, task }
+  }
+
   const findToolTimeline = defineQuery({
     db,
     params: z.object({ session_id: z.string() }),
@@ -459,8 +486,9 @@ export function tasksRouter(
 
   app.openapi(cancelTask, (context) => {
     const { id } = context.req.valid('param')
-    const task = findTaskStatus.one({ task_id: id })
-    if (!task) return context.json({ error: 'not found' }, 404)
+    const lookup = requireTaskStatus(id)
+    if (!lookup.found) return context.json({ error: 'not found' }, 404)
+    const { task } = lookup
     if (!['pending', 'running'].includes(task.status))
       return context.json(
         { error: `cannot cancel task in status '${task.status}'` },
@@ -476,8 +504,9 @@ export function tasksRouter(
 
   app.openapi(approveTask, (context) => {
     const { id } = context.req.valid('param')
-    const task = findTaskStatus.one({ task_id: id })
-    if (!task) return context.json({ error: 'not found' }, 404)
+    const lookup = requireTaskStatus(id)
+    if (!lookup.found) return context.json({ error: 'not found' }, 404)
+    const { task } = lookup
     if (task.status !== 'awaiting_approval')
       return context.json(
         { error: `task is '${task.status}', not awaiting_approval` },
@@ -490,8 +519,9 @@ export function tasksRouter(
 
   app.openapi(rerunTask, (context) => {
     const { id } = context.req.valid('param')
-    const task = findTaskStatus.one({ task_id: id })
-    if (!task) return context.json({ error: 'not found' }, 404)
+    const lookup = requireTaskStatus(id)
+    if (!lookup.found) return context.json({ error: 'not found' }, 404)
+    const { task } = lookup
     if (task.status !== 'failed')
       return context.json(
         { error: `task is '${task.status}' — only failed tasks can be re-run` },
@@ -504,8 +534,9 @@ export function tasksRouter(
 
   app.openapi(deleteTask, (context) => {
     const { id } = context.req.valid('param')
-    const task = findTaskStatus.one({ task_id: id })
-    if (!task) return context.json({ error: 'not found' }, 404)
+    const lookup = requireTaskStatus(id)
+    if (!lookup.found) return context.json({ error: 'not found' }, 404)
+    const { task } = lookup
     if (['pending', 'running'].includes(task.status))
       return context.json({ error: 'cancel task before deleting' }, 400)
     deleteTaskRow.runInTransaction({ task_id: id })

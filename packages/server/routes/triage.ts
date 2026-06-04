@@ -20,7 +20,7 @@ import {
 } from '@magpie/core'
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi'
 import { defineQuery, defineWrite, type SqliteAdapter } from 'zqlite'
-import { readSession } from '../lib/session_reader'
+import { type ParsedEvent, readSession } from '../lib/session_reader'
 
 /**
  * Row shape for {@link findSignalLabelsForSession}. Derived from the core
@@ -41,6 +41,41 @@ const TriageSignalLabelRowSchema = SignalLabelRowSchema.pick({
  * bounded while still surfacing more than the page can comfortably display.
  */
 const MAX_TRIAGE_SESSIONS = 100
+
+/**
+ * Score a session's parsed events with {@link computeStruggleScore}. Replaces
+ * the identical `result.events.map(...)` adapter copy-pasted into both the
+ * ranking handler ({@link getTriageSessions}) and the per-session detail
+ * handler ({@link getSessionSignals}): the engine wants a narrow
+ * {@link StruggleSignalEvent} shape, so each {@link ParsedEvent} is projected
+ * down to `{ uuid, ts_ms, type, attachment, message }`, with `attachment`
+ * coerced to `{ type }` only when the raw payload actually carries a string
+ * `type`. Both call sites must change together if that mapping evolves, so it
+ * lives in one place.
+ *
+ * @param events - The parsed JSONL events from {@link readSession}.
+ */
+function scoreSessionStruggle(events: readonly ParsedEvent[]): StruggleScore {
+  return computeStruggleScore(
+    events.map((event) => {
+      const attachment = event.attachment
+      const attachmentType =
+        typeof attachment === 'object' &&
+        attachment !== null &&
+        typeof (attachment as { type?: unknown }).type === 'string'
+          ? (attachment as { type: string }).type
+          : undefined
+      return {
+        uuid: event.uuid,
+        ts_ms: event.ts_ms,
+        type: event.type,
+        attachment:
+          attachmentType === undefined ? undefined : { type: attachmentType },
+        message: event.message,
+      }
+    }),
+  )
+}
 
 /**
  * GET /sessions — returns recent sessions ranked by struggle score (highest
@@ -334,27 +369,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
     for (const row of sessions) {
       const result = await readSession(db, row.session_id)
       if (!result) continue
-      const score = computeStruggleScore(
-        result.events.map((event) => {
-          const attachment = event.attachment
-          const attachmentType =
-            typeof attachment === 'object' &&
-            attachment !== null &&
-            typeof (attachment as { type?: unknown }).type === 'string'
-              ? (attachment as { type: string }).type
-              : undefined
-          return {
-            uuid: event.uuid,
-            ts_ms: event.ts_ms,
-            type: event.type,
-            attachment:
-              attachmentType === undefined
-                ? undefined
-                : { type: attachmentType },
-            message: event.message,
-          }
-        }),
-      )
+      const score = scoreSessionStruggle(result.events)
       if (score.total < 1) continue
       const hours = durationHours(row.started_at, row.ended_at)
       const scorePerHour =
@@ -396,25 +411,7 @@ export function triageRouter(db: SqliteAdapter): OpenAPIHono {
       }
     }
 
-    const score = computeStruggleScore(
-      result.events.map((event) => {
-        const attachment = event.attachment
-        const attachmentType =
-          typeof attachment === 'object' &&
-          attachment !== null &&
-          typeof (attachment as { type?: unknown }).type === 'string'
-            ? (attachment as { type: string }).type
-            : undefined
-        return {
-          uuid: event.uuid,
-          ts_ms: event.ts_ms,
-          type: event.type,
-          attachment:
-            attachmentType === undefined ? undefined : { type: attachmentType },
-          message: event.message,
-        }
-      }),
-    )
+    const score = scoreSessionStruggle(result.events)
 
     // Pull every label row for this session in one query, key by (kind, uuid).
     const labelRows = findSignalLabelsForSession.all({ session_id: id })

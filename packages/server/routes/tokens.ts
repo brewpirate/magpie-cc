@@ -70,6 +70,37 @@ function validateWindow(query: WindowQuery): string | null {
   return null
 }
 
+/**
+ * Resolved token window: the parsed {@link ResolvedRange} plus the
+ * account-facet filter every aggregate on this router needs. `ok: false`
+ * carries the window-validation message the handler turns into a 400.
+ */
+type TokenWindow =
+  | { ok: true; window: ResolvedRange; accountId: string | null }
+  | { ok: false; error: string }
+
+/**
+ * Validate-and-parse the shared query preamble every tokens handler ran
+ * inline. Replaces the four-line block copy-pasted into each handler:
+ * {@link validateWindow} + the 400 guard + {@link parseRangeQuery} + the
+ * `account_id ?? null` normalisation. Returns plain data (not a
+ * `context.json` response) so each handler keeps its own typed 400 and the
+ * per-route success shape hono/zod-openapi checks.
+ *
+ * @param query - The validated query params from `context.req.valid('query')`.
+ */
+function parseTokenWindowOrError(
+  query: z.infer<typeof TokensQuerySchema>,
+): TokenWindow {
+  const error = validateWindow(query)
+  if (error) return { ok: false, error }
+  return {
+    ok: true,
+    window: parseRangeQuery(query),
+    accountId: query.account_id ?? null,
+  }
+}
+
 /** GET /tokens/timeline — token usage over the window, bucketed hourly (≤7d) or daily, for the Tokens page's main chart. Falls back to sessions data when OTEL has no events in the window. */
 const getTimeline = createRoute({
   method: 'get',
@@ -771,10 +802,9 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
 
   app.openapi(getTimeline, (context) => {
     const query = context.req.valid('query')
-    const err = validateWindow(query)
-    if (err) return context.json({ error: err }, 400)
-    const window = parseRangeQuery(query)
-    const accountId = query.account_id ?? null
+    const resolved = parseTokenWindowOrError(query)
+    if (!resolved.ok) return context.json({ error: resolved.error }, 400)
+    const { window, accountId } = resolved
     const otelPoints = queryTimeline({ window, cwd: query.cwd, accountId })
 
     // Sessions fallback: if OTEL has no non-zero buckets in the hourly window,
@@ -818,10 +848,9 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
 
   app.openapi(getPromptDistribution, (context) => {
     const query = context.req.valid('query')
-    const err = validateWindow(query)
-    if (err) return context.json({ error: err }, 400)
-    const window = parseRangeQuery(query)
-    const accountId = query.account_id ?? null
+    const resolved = parseTokenWindowOrError(query)
+    if (!resolved.ok) return context.json({ error: resolved.error }, 400)
+    const { window, accountId } = resolved
     const lengthRows = query.cwd
       ? findPromptLengthsWithCwd.all({
           from_iso: window.fromIso,
@@ -1061,12 +1090,11 @@ export function tokensRouter(db: SqliteAdapter): OpenAPIHono {
 
   app.openapi(getByTool, (context) => {
     const query = context.req.valid('query')
-    const err = validateWindow(query)
-    if (err) return context.json({ error: err }, 400)
-    const window = parseRangeQuery(query)
+    const resolved = parseTokenWindowOrError(query)
+    if (!resolved.ok) return context.json({ error: resolved.error }, 400)
     // Aggregate call count and total input tokens per tool. Rows with NULL
     // input_tokens are included in call_count but not in the average.
-    const accountId = query.account_id ?? null
+    const { window, accountId } = resolved
     const rows = query.cwd
       ? findTokensByToolWithCwd.all({
           from_iso: window.fromIso,
