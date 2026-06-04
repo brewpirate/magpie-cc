@@ -253,6 +253,45 @@ export function dashboardPagesRouter(db: SqliteAdapter): OpenAPIHono {
     sql: 'SELECT * FROM dashboard_pages WHERE page_id = $page_id',
   })
 
+  /**
+   * Discriminated outcome of {@link readBackUpdatedPage}: either the parsed
+   * page response, or the error string for a 500. Both error cases map to a
+   * 500 (server-side data problem), so only the message varies — the handler
+   * supplies the status. Returns plain data (not a `context.json` response) so
+   * each handler keeps its own typed 200/500 and the per-route success shape
+   * hono/zod-openapi checks.
+   */
+  type ReadBackResult =
+    | { ok: true; page: z.infer<typeof DashboardPageResponseSchema> }
+    | { ok: false; error: string }
+
+  /**
+   * Re-read a page after a write and parse it for the response. Replaces the
+   * read-back-and-parse-or-500 tail copy-pasted into the manifest and meta
+   * update handlers: it re-runs {@link findPageById}, returns the
+   * "failed to read back" message when the row vanished, and wraps
+   * {@link parsePageRow} (which throws on a malformed stored blob) in the
+   * narrow try/catch both handlers had inline. Both update handlers share the
+   * same {@link DashboardPageResponseSchema} success shape, so the parse and
+   * its error handling live in one place.
+   *
+   * @param pageId - The page id from `context.req.valid('param')`.
+   */
+  function readBackUpdatedPage(pageId: string): ReadBackResult {
+    const updated = findPageById.one({ page_id: pageId })
+    if (!updated) {
+      return { ok: false, error: 'failed to read back updated page' }
+    }
+    try {
+      return { ok: true, page: parsePageRow(updated) }
+    } catch (err) {
+      return {
+        ok: false,
+        error: `stored page JSON is malformed: ${errorMessage(err)}`,
+      }
+    }
+  }
+
   // Aggregate: highest existing position so a new page appends at the end.
   // `max_position` is NULL when the table is empty.
   const findMaxPosition = defineQuery({
@@ -394,18 +433,9 @@ export function dashboardPagesRouter(db: SqliteAdapter): OpenAPIHono {
       manifest: JSON.stringify(manifest),
       updated_at: nowIso(),
     })
-    const updated = findPageById.one({ page_id: id })
-    if (!updated) {
-      return context.json({ error: 'failed to read back updated page' }, 500)
-    }
-    try {
-      return context.json(parsePageRow(updated), 200)
-    } catch (err) {
-      return context.json(
-        { error: `stored page JSON is malformed: ${errorMessage(err)}` },
-        500,
-      )
-    }
+    const readBack = readBackUpdatedPage(id)
+    if (!readBack.ok) return context.json({ error: readBack.error }, 500)
+    return context.json(readBack.page, 200)
   })
 
   app.openapi(updateMetaRoute, (context) => {
@@ -428,18 +458,9 @@ export function dashboardPagesRouter(db: SqliteAdapter): OpenAPIHono {
       page_defaults: nextPageDefaults,
       updated_at: nowIso(),
     })
-    const updated = findPageById.one({ page_id: id })
-    if (!updated) {
-      return context.json({ error: 'failed to read back updated page' }, 500)
-    }
-    try {
-      return context.json(parsePageRow(updated), 200)
-    } catch (err) {
-      return context.json(
-        { error: `stored page JSON is malformed: ${errorMessage(err)}` },
-        500,
-      )
-    }
+    const readBack = readBackUpdatedPage(id)
+    if (!readBack.ok) return context.json({ error: readBack.error }, 500)
+    return context.json(readBack.page, 200)
   })
 
   app.openapi(deletePageRoute, (context) => {
