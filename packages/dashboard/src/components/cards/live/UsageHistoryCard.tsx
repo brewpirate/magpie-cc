@@ -24,13 +24,17 @@ import { useAccounts, useUsageHistory } from '@/hooks/useQueries'
  * from this list in encounter order so a given weekly key keeps the same
  * colour across renders.
  */
+// Weekly windows are a NOMINAL series → the `--chart-1..5` categorical ramp
+// plus one categorical accent (purple), not the semantic status trio
+// (green/amber/red), so a week's line carries no false good/bad valence
+// (react-patterns.md "Status-color semantic contract").
 const WEEKLY_COLORS = [
-  'var(--color-status-green)',
-  'var(--color-status-amber)',
-  'var(--accent)',
-  'var(--secondary)',
-  'var(--color-status-cyan)',
-  'var(--color-status-orange)',
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+  'var(--color-status-purple)',
 ] as const
 
 /**
