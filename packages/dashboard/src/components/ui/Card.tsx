@@ -10,7 +10,7 @@ import { mergeClassNames } from './utils'
  *
  * Restrained hover feedback: a 2px lift + the deeper `shadow-card-hover`,
  * eased over 150ms, so a card acknowledges the pointer without bouncing.
- * Honoured-out under `prefers-reduced-motion` (see app.css).
+ * Suppressed under `prefers-reduced-motion` (see app.css).
  */
 export const Card = React.forwardRef<
   HTMLDivElement,
