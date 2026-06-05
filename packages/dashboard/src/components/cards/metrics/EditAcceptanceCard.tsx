@@ -91,10 +91,7 @@ function AcceptRateActions({
   return (
     <div className="text-right">
       <p
-        className={mergeClassNames(
-          'font-bold font-mono text-3xl tabular-nums leading-none',
-          acceptRateTone(acceptRate),
-        )}
+        className={mergeClassNames('text-display', acceptRateTone(acceptRate))}
       >
         {acceptPct}
         <span className="text-muted-foreground text-xl">%</span>

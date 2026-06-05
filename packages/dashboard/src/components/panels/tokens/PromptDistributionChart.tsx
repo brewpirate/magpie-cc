@@ -140,12 +140,7 @@ function CustomTooltip({
 function PromptP95Actions({ p95 }: { p95: number | null }): React.ReactElement {
   return (
     <div className="text-right">
-      <p
-        className={mergeClassNames(
-          'font-bold font-mono text-3xl tabular-nums leading-none',
-          promptSizeTone(p95),
-        )}
-      >
+      <p className={mergeClassNames('text-display', promptSizeTone(p95))}>
         {p95 != null ? fmtTokens(p95) : '—'}
       </p>
       <p className="mt-0.5 font-mono text-muted-foreground text-xs">

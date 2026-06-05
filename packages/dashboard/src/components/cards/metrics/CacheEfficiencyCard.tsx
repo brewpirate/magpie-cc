@@ -40,12 +40,7 @@ function HitRateActions({ hitRate }: { hitRate: number }): React.ReactElement {
   const hitPct = Math.round(hitRate * 100)
   return (
     <div className="text-right">
-      <p
-        className={mergeClassNames(
-          'font-bold font-mono text-3xl tabular-nums leading-none',
-          ratioTone(hitRate),
-        )}
-      >
+      <p className={mergeClassNames('text-display', ratioTone(hitRate))}>
         {hitPct}
         <span className="text-muted-foreground text-xl">%</span>
       </p>

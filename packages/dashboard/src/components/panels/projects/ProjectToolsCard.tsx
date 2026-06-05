@@ -26,7 +26,7 @@ function ToolCallsActions({
 }): React.ReactElement {
   return (
     <div className="text-right">
-      <p className="font-bold font-mono text-3xl text-foreground tabular-nums leading-none">
+      <p className="text-display text-foreground">
         {totalCalls.toLocaleString()}
       </p>
       <p className="mt-0.5 font-mono text-muted-foreground text-xs">calls</p>

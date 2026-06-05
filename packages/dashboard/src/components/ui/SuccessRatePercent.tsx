@@ -34,12 +34,7 @@ export function SuccessRatePercent({
 }: SuccessRatePercentProps): React.ReactElement {
   return (
     <div className="text-right">
-      <p
-        className={mergeClassNames(
-          'font-bold font-mono text-3xl tabular-nums leading-none',
-          ratioTone(successRate),
-        )}
-      >
+      <p className={mergeClassNames('text-display', ratioTone(successRate))}>
         {Math.round(successRate * 100)}
         <span className="text-muted-foreground text-xl">%</span>
       </p>
