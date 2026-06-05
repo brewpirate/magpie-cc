@@ -440,8 +440,15 @@
     @apply bg-card border border-border rounded-card p-6 shadow-card;
   }
 
+  /*
+   * Section-label "kicker" — the uppercase, wide-tracked band above a group
+   * of panels. SANS (Inter): a kicker labels a section, it is not data, so
+   * per the dual-typeface split (see the type scale above) it reads in the
+   * prose typeface, not mono. Uppercase + 1.5px tracking carry the "label"
+   * affordance; the typeface no longer has to.
+   */
   .kicker {
-    @apply font-mono text-xs uppercase tracking-widest text-muted-foreground;
+    @apply font-sans text-xs uppercase tracking-widest text-muted-foreground;
     letter-spacing: 1.5px;
   }
 
