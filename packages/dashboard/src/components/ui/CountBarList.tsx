@@ -55,7 +55,10 @@ export function CountBarList({
   const maxCount = rows[0]?.count ?? 0
   return (
     <>
-      <div className="font-mono text-muted-foreground text-xs">{summary}</div>
+      {/* Summary is a descriptive line → SANS. The list stays font-mono so
+          each row's count reads as data; only the row label is flipped to
+          sans below (it's a named category, like the model-mix legend). */}
+      <div className="font-sans text-muted-foreground text-xs">{summary}</div>
       <ul className="mt-3 space-y-2.5 font-mono text-xs">
         {rows.map((row) => {
           const widthPercent =
@@ -66,7 +69,7 @@ export function CountBarList({
             <li key={row.key} title={row.title}>
               <div className="flex min-w-0 items-baseline gap-1.5">
                 {row.prefix}
-                <span className="min-w-0 flex-1 truncate text-foreground">
+                <span className="min-w-0 flex-1 truncate font-sans text-foreground">
                   {row.label}
                 </span>
                 <span className="shrink-0 text-muted-foreground tabular-nums">
