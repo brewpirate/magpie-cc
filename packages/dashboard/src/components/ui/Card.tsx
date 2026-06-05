@@ -7,6 +7,10 @@ import { mergeClassNames } from './utils'
  * dashboard's panels (per-feature cards on every page) compose `Card` +
  * the matching `CardHeader` / `CardTitle` / `CardContent` etc. children
  * rather than rolling their own.
+ *
+ * Restrained hover feedback: a 2px lift + the deeper `shadow-card-hover`,
+ * eased over 150ms, so a card acknowledges the pointer without bouncing.
+ * Honoured-out under `prefers-reduced-motion` (see app.css).
  */
 export const Card = React.forwardRef<
   HTMLDivElement,
@@ -15,7 +19,7 @@ export const Card = React.forwardRef<
   <div
     ref={ref}
     className={mergeClassNames(
-      'animate-fade-in rounded-card border border-border bg-card p-6 shadow-card',
+      'animate-fade-in rounded-card border border-border bg-card p-6 shadow-card transition duration-150 hover:-translate-y-0.5 hover:shadow-card-hover',
       className,
     )}
     {...props}

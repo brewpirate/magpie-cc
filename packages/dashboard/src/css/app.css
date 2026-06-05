@@ -99,9 +99,19 @@
   --shadow-card:
     0 1px 2px 0 oklch(0 0 0 / 0.18), 0 4px 12px -3px oklch(0 0 0 / 0.22);
 
+  /*
+   * Hover elevation — a touch deeper/wider than --shadow-card, paired with a
+   * 2px lift on the Card primitive so a card responds to the pointer without
+   * shouting. Exposed as the `shadow-card-hover` utility.
+   */
+  --shadow-card-hover:
+    0 2px 4px 0 oklch(0 0 0 / 0.22), 0 8px 20px -4px oklch(0 0 0 / 0.3);
+
   --animate-fade-in: fadeIn 300ms ease-out;
   --animate-collapsible-down: collapsible-down 220ms ease-out;
   --animate-collapsible-up: collapsible-up 220ms ease-out;
+  /* Loading shimmer — a slow gradient sweep over skeleton placeholders. */
+  --animate-shimmer: shimmer 1.4s ease-in-out infinite;
 }
 
 /*
@@ -376,6 +386,37 @@
   }
 }
 
+/* Skeleton loading shimmer: a highlight band sweeps left→right across the
+ * placeholder. Driven by `--animate-shimmer`; the gradient + sizing live on
+ * the `.skeleton-shimmer` component class below. */
+@keyframes shimmer {
+  from {
+    background-position: 200% 0;
+  }
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/*
+ * Respect the OS "reduce motion" preference — restrained motion means
+ * honouring users who opt out. Collapses every animation/transition to a
+ * near-instant duration so hover-lift, shimmer, fades, and collapsibles stop
+ * moving without breaking the end state. Deliberately UNLAYERED: unlayered
+ * rules outrank everything in `@layer` (incl. Tailwind's utility animations),
+ * so this wins over `animate-*` utilities without needing `!important`.
+ */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms;
+    animation-iteration-count: 1;
+    transition-duration: 0.01ms;
+    scroll-behavior: auto;
+  }
+}
+
 @layer base {
   html {
     background-color: var(--background);
@@ -438,6 +479,27 @@
 @layer components {
   .card {
     @apply bg-card border border-border rounded-card p-6 shadow-card;
+  }
+
+  /*
+   * Skeleton placeholder shimmer. A muted base with a slightly lighter
+   * highlight band (muted mixed toward foreground) that the `shimmer`
+   * keyframes sweep across via background-position. Replaces a plain
+   * `animate-pulse` so loading states feel alive without flashing.
+   */
+  .skeleton-shimmer {
+    /* Solid muted base + a faint translucent highlight band that the shimmer
+     * keyframes sweep across. `transparent` stops (not a var-based color-mix,
+     * which lightningcss drops) keep the band visible after the build. */
+    background-color: var(--muted);
+    background-image: linear-gradient(
+      90deg,
+      transparent 25%,
+      oklch(1 0 0 / 0.06) 50%,
+      transparent 75%
+    );
+    background-size: 200% 100%;
+    animation: var(--animate-shimmer);
   }
 
   /*

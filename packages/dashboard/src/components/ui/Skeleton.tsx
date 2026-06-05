@@ -2,9 +2,10 @@ import type React from 'react'
 import { mergeClassNames } from './utils'
 
 /**
- * Animated placeholder div for loading states — a muted block that
- * pulses while the data it represents is being fetched. Sized via
- * `className` (h-*, w-*). Building block for {@link SkeletonCard}.
+ * Animated placeholder div for loading states — a muted block with a slow
+ * shimmer sweep (`.skeleton-shimmer`, defined in app.css) while the data it
+ * represents is being fetched. Sized via `className` (h-*, w-*). Building
+ * block for {@link SkeletonCard}.
  */
 export function Skeleton({
   className,
@@ -12,9 +13,7 @@ export function Skeleton({
   className?: string
 }): React.ReactElement {
   return (
-    <div
-      className={mergeClassNames('animate-pulse rounded bg-muted', className)}
-    />
+    <div className={mergeClassNames('skeleton-shimmer rounded', className)} />
   )
 }
 
