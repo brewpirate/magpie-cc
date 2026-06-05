@@ -90,8 +90,8 @@ Use the project's custom design tokens — do not use arbitrary values:
 
 ### Status-color semantic contract
 
-Enforcement: review-only. The canonical copy lives next to the tokens in
-`packages/dashboard/src/css/app.css`; this is the authoritative rule.
+Enforcement: review-only. The companion comment lives next to the tokens in
+`packages/dashboard/src/css/app.css`; this section is the authoritative rule.
 
 The nine `status-*` colors carry **meaning**, not decoration. Use them by what
 they mean, not by which hue looks nice in a given spot:
@@ -103,7 +103,7 @@ they mean, not by which hue looks nice in a given spot:
 | `status-red` | **semantic** | error / failure / critical (distinct from `destructive`, the *action* color for destructive buttons) |
 | `status-orange` | severity accent | abnormal-but-not-error: truncated / interrupted / timed-out (between amber and red) |
 | `status-cyan` | info accent | informational / active / neutral-highlight (no good-bad valence) |
-| `status-purple` / `pink` / `lime` / `blue` | **categorical** | nominal series / tag / label colors only — NO fixed meaning; assign by a stable index, never to imply a state |
+| `status-purple` / `status-pink` / `status-lime` / `status-blue` | **categorical** | nominal series / tag / label colors only — NO fixed meaning; assign by a stable index, never to imply a state |
 
 Rules:
 
