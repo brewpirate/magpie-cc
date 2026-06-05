@@ -53,7 +53,9 @@ export function ModelShareRow({
             className="size-2 shrink-0 rounded-sm"
             style={{ background: color }}
           />
-          <span className="truncate text-foreground" title={title}>
+          {/* Model display name is a legend label → SANS (dual-typeface);
+              the share % and meta stat line stay MONO as data. */}
+          <span className="truncate font-sans text-foreground" title={title}>
             {label}
           </span>
         </div>

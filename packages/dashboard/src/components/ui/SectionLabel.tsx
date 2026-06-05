@@ -124,7 +124,9 @@ export function SectionLabel({
         <span className="kicker">{label}</span>
       )}
       {hint !== undefined && hint.length > 0 && (
-        <span className="font-mono text-muted-foreground text-xs">{hint}</span>
+        // Hint is a contextual label (range token, "all time") sitting beside
+        // the now-sans kicker → SANS to match, not mono.
+        <span className="font-sans text-muted-foreground text-xs">{hint}</span>
       )}
       <span className="ml-1 flex-1 border-border border-t" />
       {showRenameControl && !isRenaming && (
