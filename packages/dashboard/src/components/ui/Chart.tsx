@@ -3,9 +3,9 @@ import * as RechartsPrimitive from 'recharts'
 import type { TooltipValueType } from 'recharts'
 import { mergeClassNames } from './utils'
 
-/** Maps each supported theme to the CSS selector that scopes its color variables, so {@link ChartStyle} can emit one block of per-series colors per theme; the dark selector mirrors the app's `.dark` class toggle. */
+/** CSS selector that scopes the per-series color variables {@link ChartStyle} emits. The dashboard is dark-only (one theme), so this is a single unscoped block — `--color-<series>` lands directly under the chart's `data-chart` id. */
 // Format: { THEME_NAME: CSS_SELECTOR }
-const THEMES = { light: '', dark: '.dark' } as const
+const THEMES = { base: '' } as const
 
 /** Starting width/height for a chart before its responsive container has measured the real layout, so charts render at a sensible size on first paint instead of collapsing to zero. */
 const INITIAL_DIMENSION = { width: 320, height: 200 } as const
@@ -112,7 +112,7 @@ function ChartContainer({
 /**
  * Side-effect-only component that injects per-chart CSS custom properties
  * (`--color-<series>`) into a `<style>` tag scoped to one chart's `data-chart`
- * id, for both light and dark themes. This is how a {@link ChartConfig}'s color
+ * id. This is how a {@link ChartConfig}'s color
  * tokens reach recharts elements that can only be styled via CSS variables;
  * renders nothing and cleans up its style tag on unmount.
  */
