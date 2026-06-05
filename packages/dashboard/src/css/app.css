@@ -33,6 +33,36 @@
 
 /* Static tokens — not affected by theme switching */
 @theme {
+  /*
+   * Status-color semantic contract — what each token MEANS, so the palette is
+   * used consistently (by meaning) rather than decoratively (by "which colour
+   * looks nice here"). Mirrored as the authoritative review-only rule in
+   * `.claude/rules/react-patterns.md` → "Status-color semantic contract".
+   *
+   *   SEMANTIC trio — colour carries state; never use these decoratively:
+   *     status-green  — success / healthy / OK / completed   (the good state)
+   *     status-amber  — warning / degraded / rate-limited     (caution)
+   *     status-red    — error / failure / critical            (the bad state;
+   *                     distinct from --destructive, which is the *action*
+   *                     colour for destructive buttons)
+   *
+   *   SEVERITY accent:
+   *     status-orange — abnormal-but-not-error: truncated / interrupted /
+   *                     timed-out. Sits between amber and red in severity.
+   *
+   *   INFO accent:
+   *     status-cyan   — informational / active / neutral-highlight (no
+   *                     good/bad valence).
+   *
+   *   CATEGORICAL accents — NO fixed meaning; nominal series / tag / label
+   *   colours only. Assign by a stable index, never to imply a state:
+   *     status-purple, status-pink, status-lime, status-blue
+   *
+   * For multi-series CHART colour, use the `--chart-1..5` ramp below (the
+   * categorical palette), not these tokens — except outcome/health charts,
+   * which intentionally use the SEMANTIC trio because green=ok / red=errored
+   * is the whole point.
+   */
   --color-status-green: #10b981;
   --color-status-amber: #f59e0b;
   --color-status-red: #ef4444;
@@ -260,6 +290,15 @@
   --sidebar-accent-foreground: oklch(0.2795 0.0368 260.03);
   --sidebar-border: oklch(0.869 0.0198 252.89);
   --sidebar-ring: oklch(0.7107 0.0351 256.79);
+  /*
+   * Categorical chart ramp — the canonical palette for multi-series / nominal
+   * chart colour (donut slices, treemap cells, stacked bars without a
+   * good/bad valence). Hues are spaced around the wheel (blue → green → cyan →
+   * orange → purple) so adjacent series stay distinguishable, including for
+   * the common red-green confusion. Assign by stable index (`--chart-${n}`),
+   * cycling 1→5. Charts that encode *state* (outcome ok/errored) use the
+   * status semantic trio instead — see the contract by the status tokens above.
+   */
   --chart-1: oklch(0.546 0.245 262.881);
   --chart-2: oklch(0.696 0.17 162.48);
   --chart-3: oklch(0.7148 0.1257 215.22);

@@ -77,7 +77,7 @@ Use the project's custom design tokens — do not use arbitrary values:
 | `primary`, `secondary`, `accent` | Brand / interactive colors |
 | `muted` | Subtle backgrounds |
 | `destructive` | Destructive actions |
-| `status-green/amber/red/cyan/orange` | Status indicators |
+| `status-*` (9 colors) | Status indicators — used **by meaning**, see the semantic contract below |
 
 ```tsx
 // WRONG — arbitrary values or old token names
@@ -87,6 +87,35 @@ Use the project's custom design tokens — do not use arbitrary values:
 // CORRECT — shadcn design tokens
 <span className="text-muted-foreground bg-card">
 ```
+
+### Status-color semantic contract
+
+Enforcement: review-only. The companion comment lives next to the tokens in
+`packages/dashboard/src/css/app.css`; this section is the authoritative rule.
+
+The nine `status-*` colors carry **meaning**, not decoration. Use them by what
+they mean, not by which hue looks nice in a given spot:
+
+| Token | Role | Means |
+|---|---|---|
+| `status-green` | **semantic** | success / healthy / OK / completed |
+| `status-amber` | **semantic** | warning / degraded / rate-limited |
+| `status-red` | **semantic** | error / failure / critical (distinct from `destructive`, the *action* color for destructive buttons) |
+| `status-orange` | severity accent | abnormal-but-not-error: truncated / interrupted / timed-out (between amber and red) |
+| `status-cyan` | info accent | informational / active / neutral-highlight (no good-bad valence) |
+| `status-purple` / `status-pink` / `status-lime` / `status-blue` | **categorical** | nominal series / tag / label colors only — NO fixed meaning; assign by a stable index, never to imply a state |
+
+Rules:
+
+- **Never** use the semantic trio (`green` / `amber` / `red`) decoratively — a
+  red dot must mean something is wrong, not "this label needed a fourth color".
+- For multi-series / nominal **chart** color (donut slices, treemap cells,
+  non-valenced bars) use the **`--chart-1..5` categorical ramp**, not the
+  `status-*` tokens. Cycle by stable index (`--chart-${n}`).
+- **Outcome / health charts are the exception** — they intentionally use the
+  semantic trio (`green=ok`, `red=errored`) because the state *is* the data.
+- New nominal categories reach for `status-purple/pink/lime/blue` (or the
+  chart ramp), never for `green/amber/red`.
 
 ## TanStack Router
 
