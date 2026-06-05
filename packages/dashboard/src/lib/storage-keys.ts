@@ -24,12 +24,6 @@ export const lastRange = createStorageKey({
   schema: z.string(),
 })
 
-/** Dashboard light/dark mode. */
-export const dashboardTheme = createStorageKey({
-  key: 'cc-theme',
-  schema: z.enum(['light', 'dark']),
-})
-
 /** Terminal colour-scheme name (e.g. `Dashboard`, `Dracula`). Validated against the live theme list at the call site. */
 export const terminalColorTheme = createStorageKey({
   key: 'cc-terminal-theme',

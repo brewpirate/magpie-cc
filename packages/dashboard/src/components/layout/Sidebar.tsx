@@ -9,13 +9,11 @@ import {
   FolderOpen,
   LayoutGrid,
   MessagesSquare,
-  Moon,
   Plus,
   Settings,
   Siren,
   SlidersHorizontal,
   SquareTerminal,
-  Sun,
   Tag as TagIcon,
   Terminal,
   Wrench,
@@ -23,7 +21,6 @@ import {
 import type React from 'react'
 import { useState } from 'react'
 import { useDashboardPages, useTags } from '@/hooks/useQueries'
-import { useTheme } from '@/hooks/useTheme'
 import { MOD_KEY } from '@/lib/platform'
 import { DEFAULT_SESSION_RANGE } from '@/routes/sessions/index'
 import { SettingsDrawer } from './SettingsDrawer'
@@ -196,7 +193,6 @@ export function Sidebar({
   onOpenCapture: () => void
 }): React.ReactElement {
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const { theme, toggleTheme } = useTheme()
 
   return (
     <>
@@ -250,21 +246,6 @@ export function Sidebar({
             <Command size={14} className="shrink-0" />
             <span className="font-mono text-xs">
               Command <span className="opacity-50">{MOD_KEY}+K</span>
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={toggleTheme}
-            className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sidebar-foreground/70 text-sm transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
-            title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-          >
-            {theme === 'dark' ? (
-              <Sun size={14} className="shrink-0" />
-            ) : (
-              <Moon size={14} className="shrink-0" />
-            )}
-            <span className="font-mono text-xs">
-              {theme === 'dark' ? 'Light mode' : 'Dark mode'}
             </span>
           </button>
           <button

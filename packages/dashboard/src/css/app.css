@@ -261,53 +261,15 @@
   height: calc(100dvh - 3rem);
 }
 
-/* ── ESLinks Light ─────────────────────────────────────── */
+/*
+ * Theme tokens — the dashboard is DARK-ONLY (light mode was dropped). These are
+ * the single source of truth, defined at `:root` so no theme class is needed.
+ * The categorical chart ramp (`--chart-1..5`) is the canonical palette for
+ * nominal / multi-series chart colour (donut slices, treemap cells, non-valenced
+ * bars); charts that encode state use the status semantic trio — see the
+ * status-color contract by the `@theme` block above.
+ */
 :root {
-  --background: oklch(0.9842 0.0034 247.86);
-  --foreground: oklch(0.2795 0.0368 260.03);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.2795 0.0368 260.03);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.546 0.245 262.881);
-  --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.696 0.17 162.48);
-  --secondary-foreground: oklch(1 0 0);
-  --muted: oklch(0.9288 0.0126 255.51);
-  --muted-foreground: oklch(0.4455 0.0374 257.28);
-  --accent: oklch(0.7148 0.1257 215.22);
-  --accent-foreground: oklch(1 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.869 0.0198 252.89);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.7107 0.0351 256.79);
-  --sidebar: oklch(0.9842 0.0034 247.86);
-  --sidebar-foreground: oklch(0.2795 0.0368 260.03);
-  --sidebar-primary: oklch(0.546 0.245 262.881);
-  --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.9288 0.0126 255.51);
-  --sidebar-accent-foreground: oklch(0.2795 0.0368 260.03);
-  --sidebar-border: oklch(0.869 0.0198 252.89);
-  --sidebar-ring: oklch(0.7107 0.0351 256.79);
-  /*
-   * Categorical chart ramp — the canonical palette for multi-series / nominal
-   * chart colour (donut slices, treemap cells, stacked bars without a
-   * good/bad valence). Hues are spaced around the wheel (blue → green → cyan →
-   * orange → purple) so adjacent series stay distinguishable, including for
-   * the common red-green confusion. Assign by stable index (`--chart-${n}`),
-   * cycling 1→5. Charts that encode *state* (outcome ok/errored) use the
-   * status semantic trio instead — see the contract by the status tokens above.
-   */
-  --chart-1: oklch(0.546 0.245 262.881);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.7148 0.1257 215.22);
-  --chart-4: oklch(0.78 0.16 65);
-  --chart-5: oklch(0.55 0.22 295);
-}
-
-/* ── ESLinks Dark ──────────────────────────────────────── */
-.dark {
   --background: oklch(0.1995 0.0198 262.0232);
   --foreground: oklch(0.9801 0.0096 252.8096);
   /*
@@ -386,9 +348,7 @@
     background-color: var(--background);
     background-attachment: fixed;
     min-height: 100vh;
-  }
-
-  .dark body {
+    /* Aurora glow — always on; the dashboard is dark-only. */
     background-image:
       radial-gradient(
         circle at 20% 10%,
