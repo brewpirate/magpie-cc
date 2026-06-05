@@ -15,7 +15,7 @@ export const Card = React.forwardRef<
   <div
     ref={ref}
     className={mergeClassNames(
-      'animate-fade-in rounded-card border border-border bg-card p-6',
+      'animate-fade-in rounded-card border border-border bg-card p-6 shadow-card',
       className,
     )}
     {...props}
