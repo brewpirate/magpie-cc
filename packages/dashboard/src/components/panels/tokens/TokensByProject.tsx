@@ -17,16 +17,23 @@ import type {
 } from '@/lib/api'
 import { fmtCost, fmtTokens, projectFolder, splitCwd } from '@/lib/format'
 
-/** The fixed set of slice colors a project can be assigned. */
+/**
+ * The fixed set of slice colors a project can be assigned. Projects are a
+ * NOMINAL category, so the palette is the `--chart-1..5` categorical ramp plus
+ * the contract's categorical accents (purple / pink / blue) — eight distinct
+ * non-valenced hues. It deliberately avoids the semantic status trio
+ * (green / amber / red): a project slice tinted red must not read as "errored"
+ * (react-patterns.md "Status-color semantic contract").
+ */
 const PROJECT_PALETTE = [
-  'var(--primary)',
-  'var(--color-status-green)',
-  'var(--accent)',
-  'var(--color-status-amber)',
-  'var(--color-status-cyan)',
-  'var(--color-status-orange)',
-  'var(--secondary)',
-  'var(--color-status-red)',
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+  'var(--color-status-purple)',
+  'var(--color-status-pink)',
+  'var(--color-status-blue)',
 ] as const
 
 /**

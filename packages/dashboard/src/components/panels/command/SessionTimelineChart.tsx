@@ -12,30 +12,39 @@ type SelectedEvent =
   | { kind: 'skill'; index: number }
   | { kind: 'error'; index: number }
 
-/** Bar color per built-in tool name, so each tool reads as a consistent color across the main lane; resolved via {@link toolColor}, which falls back to slate for tools not listed here. */
+/**
+ * Bar color per built-in tool name, so each tool reads as a consistent color
+ * across the main lane; resolved via {@link toolColor}, which falls back to
+ * muted-foreground for tools not listed here. Tool names are a NOMINAL category,
+ * so colors come from the `--chart-1..5` categorical ramp (react-patterns.md
+ * "Status-color semantic contract"), not the semantic status trio — same-family
+ * tools (the Write/Edit/MultiEdit edit family, Glob/Grep search family) share a
+ * ramp slot so the family reads as one color. Was hardcoded hex; tokens are
+ * theme-aware and contract-compliant.
+ */
 const TOOL_COLOR: Record<string, string> = {
-  Read: '#4d7cff',
-  Write: '#f5a524',
-  Edit: '#f5a524',
-  MultiEdit: '#f5a524',
-  Bash: '#22d3ee',
-  Glob: '#a78bfa',
-  Grep: '#a78bfa',
-  TodoWrite: '#94a3b8',
+  Read: 'var(--chart-1)',
+  Write: 'var(--chart-4)',
+  Edit: 'var(--chart-4)',
+  MultiEdit: 'var(--chart-4)',
+  Bash: 'var(--chart-3)',
+  Glob: 'var(--chart-5)',
+  Grep: 'var(--chart-5)',
+  TodoWrite: 'var(--muted-foreground)',
 }
-/** Color used for any errored tool-call bar and for error markers, so failures are unmistakable regardless of which tool produced them ({@link toolColor} returns this whenever a call errored). */
-const ERROR_COLOR = '#ef4444'
-/** Lane background color per known subagent type, so the same agent type reads as the same color across the timeline; resolved via {@link agentColor} with {@link AGENT_DEFAULT} for unmapped types. */
+/** Color for any errored tool-call bar and for error markers, so failures are unmistakable regardless of which tool produced them — `status-red` is the semantic error token ({@link toolColor} returns this whenever a call errored). */
+const ERROR_COLOR = 'var(--color-status-red)'
+/** Lane background color per known subagent type, so the same agent type reads as the same color across the timeline; NOMINAL → `--chart-1..5` ramp. Resolved via {@link agentColor} with {@link AGENT_DEFAULT} for unmapped types. */
 const AGENT_BG: Record<string, string> = {
-  Explore: '#22d3ee',
-  'general-purpose': '#f5a524',
-  Plan: '#4d7cff',
-  Agent: '#a78bfa',
+  Explore: 'var(--chart-3)',
+  'general-purpose': 'var(--chart-4)',
+  Plan: 'var(--chart-1)',
+  Agent: 'var(--chart-5)',
 }
 /** Fallback lane color for subagents whose type isn't in {@link AGENT_BG}, so every agent lane still gets a stable, distinct-from-tools color. */
-const AGENT_DEFAULT = '#94a3b8'
-/** Marker color for skill-invocation events on the timeline, distinct from tool and agent colors so skill markers stand out. */
-const SKILL_COLOR = '#10b981'
+const AGENT_DEFAULT = 'var(--muted-foreground)'
+/** Marker color for skill-invocation events on the timeline. Skills are a nominal event type, so this uses the `status-lime` categorical accent (not semantic green) to stand out distinctly from tool and agent colors. */
+const SKILL_COLOR = 'var(--color-status-lime)'
 
 /** Pixel height of one timeline lane; the chart stacks lanes by this, so it's the single knob for how tall the whole timeline grows with more subagents. */
 const LANE_HEIGHT = 22
@@ -86,7 +95,7 @@ function agentColor(agentType: string | null): string {
 /** Resolves the bar color for a tool-call segment: errors always win ({@link ERROR_COLOR}) so failures are unmistakable, otherwise the per-tool color from {@link TOOL_COLOR} with a slate fallback for unmapped tools. */
 function toolColor(toolName: string, hasError: boolean): string {
   if (hasError) return ERROR_COLOR
-  return TOOL_COLOR[toolName] ?? '#64748b'
+  return TOOL_COLOR[toolName] ?? 'var(--muted-foreground)'
 }
 
 /**
@@ -375,7 +384,7 @@ function SessionTimelineChartInner({
           <button
             type="button"
             onClick={(): void => setHideSkills(!hideSkills)}
-            className={`rounded border px-1.5 py-0.5 ${hideSkills ? 'border-border text-muted-foreground' : 'border-status-green/40 text-status-green'}`}
+            className={`rounded border px-1.5 py-0.5 ${hideSkills ? 'border-border text-muted-foreground' : 'border-status-lime/40 text-status-lime'}`}
           >
             skills
           </button>
@@ -496,7 +505,7 @@ function SessionTimelineChartInner({
                   height={LANE_HEIGHT - 6}
                   fill={toolColor(event.tool_name, Boolean(event.error))}
                   opacity={isSel ? 1 : 0.85}
-                  stroke={isSel ? '#fff' : 'none'}
+                  stroke={isSel ? 'var(--foreground)' : 'none'}
                   strokeWidth={1}
                   className="cursor-pointer"
                 >
@@ -546,7 +555,7 @@ function SessionTimelineChartInner({
                     rx={2}
                     fill={agentColor(agentLane.agent_type)}
                     opacity={isSel ? 1 : 0.85}
-                    stroke={isSel ? '#fff' : 'none'}
+                    stroke={isSel ? 'var(--foreground)' : 'none'}
                     strokeWidth={1}
                     className="cursor-pointer"
                   >
@@ -590,7 +599,7 @@ function SessionTimelineChartInner({
                       points={`${xPx},${MARKER_ROW_HEIGHT - 2} ${xPx - 4},2 ${xPx + 4},2`}
                       fill={SKILL_COLOR}
                       opacity={isSel ? 1 : 0.85}
-                      stroke={isSel ? '#fff' : 'none'}
+                      stroke={isSel ? 'var(--foreground)' : 'none'}
                       className="cursor-pointer"
                     >
                       <title>
