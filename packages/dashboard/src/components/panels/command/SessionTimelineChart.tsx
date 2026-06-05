@@ -384,7 +384,7 @@ function SessionTimelineChartInner({
           <button
             type="button"
             onClick={(): void => setHideSkills(!hideSkills)}
-            className={`rounded border px-1.5 py-0.5 ${hideSkills ? 'border-border text-muted-foreground' : 'border-status-green/40 text-status-green'}`}
+            className={`rounded border px-1.5 py-0.5 ${hideSkills ? 'border-border text-muted-foreground' : 'border-status-lime/40 text-status-lime'}`}
           >
             skills
           </button>
