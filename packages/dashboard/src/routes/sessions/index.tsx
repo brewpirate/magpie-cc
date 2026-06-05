@@ -524,7 +524,7 @@ function SessionsListPage(): React.ReactElement {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="font-mono text-foreground text-lg">Sessions</h1>
+        <h1 className="font-sans text-foreground text-lg">Sessions</h1>
         <span className="font-mono text-muted-foreground text-xs">
           {total.toLocaleString()} total
         </span>

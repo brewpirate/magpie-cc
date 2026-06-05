@@ -48,7 +48,7 @@ function FiresActions({
       <p className="text-display text-foreground">
         {totalFires.toLocaleString()}
       </p>
-      <p className="mt-0.5 font-mono text-muted-foreground text-xs">fires</p>
+      <p className="mt-0.5 font-sans text-muted-foreground text-xs">fires</p>
     </div>
   )
 }

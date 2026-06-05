@@ -36,7 +36,7 @@ function HitRateActions({ overall }: { overall: number }): React.ReactElement {
         {Math.round(overall * 100)}
         <span className="text-muted-foreground text-xl">%</span>
       </p>
-      <p className="mt-0.5 font-mono text-muted-foreground text-xs">hit rate</p>
+      <p className="mt-0.5 font-sans text-muted-foreground text-xs">hit rate</p>
     </div>
   )
 }

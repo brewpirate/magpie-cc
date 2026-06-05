@@ -98,7 +98,7 @@ export function ProjectSessionsCard(
       >
         {fmtTokens(top.effective_tokens ?? 0)}
       </p>
-      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+      <p className="mt-0.5 font-sans text-muted-foreground text-xs">
         top session eff
       </p>
     </div>

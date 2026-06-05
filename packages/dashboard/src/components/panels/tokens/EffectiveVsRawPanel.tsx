@@ -148,7 +148,7 @@ function SavingsActions({
         {overallSavingsPct.toFixed(0)}
         <span className="text-muted-foreground text-xl">%</span>
       </p>
-      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+      <p className="mt-0.5 font-sans text-muted-foreground text-xs">
         cache savings
       </p>
     </div>

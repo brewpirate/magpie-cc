@@ -89,7 +89,7 @@ function AvgTokensActions({
       >
         {fmtTokens(avgTokens)}
       </p>
-      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+      <p className="mt-0.5 font-sans text-muted-foreground text-xs">
         avg / session
       </p>
     </div>

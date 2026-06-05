@@ -140,7 +140,7 @@ function FieldNotesPage(): React.ReactElement {
 
         <div className="-mx-1 flex-1 space-y-1 overflow-y-auto px-1">
           {listLoading && (
-            <p className="font-mono text-muted-foreground text-xs">Loading…</p>
+            <p className="font-sans text-muted-foreground text-xs">Loading…</p>
           )}
           {listError && (
             <p className="font-mono text-status-red text-xs">

@@ -109,7 +109,7 @@ function PagesNavSection(): React.ReactElement {
         </ul>
       )}
       {open && pages.length === 0 && (
-        <p className="ml-7 py-1 pl-2 font-mono text-sidebar-foreground/40 text-xs">
+        <p className="ml-7 py-1 pl-2 font-sans text-sidebar-foreground/40 text-xs">
           no pages yet
         </p>
       )}
@@ -172,7 +172,7 @@ function TagsNavSection(): React.ReactElement {
         </ul>
       )}
       {open && tags.length === 0 && (
-        <p className="ml-7 py-1 pl-2 font-mono text-sidebar-foreground/40 text-xs">
+        <p className="ml-7 py-1 pl-2 font-sans text-sidebar-foreground/40 text-xs">
           no tags yet
         </p>
       )}
@@ -274,7 +274,7 @@ export function Sidebar({
             title="Open settings"
           >
             <Settings size={14} className="shrink-0" />
-            <span className="font-mono text-xs">Settings</span>
+            <span className="font-sans text-xs">Settings</span>
           </button>
         </div>
       </aside>
