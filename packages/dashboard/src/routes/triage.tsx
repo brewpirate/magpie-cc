@@ -348,7 +348,7 @@ function TriagePage(): React.ReactElement {
     <div className="mx-auto max-w-screen-xl space-y-4 px-6 py-6">
       <header className="space-y-1">
         <h1 className="font-semibold text-foreground text-lg">Triage</h1>
-        <p className="font-mono text-muted-foreground text-xs">
+        <p className="font-sans text-muted-foreground text-xs">
           Recent sessions ranked by struggle score. Click a row to inspect.
         </p>
       </header>
@@ -356,7 +356,7 @@ function TriagePage(): React.ReactElement {
       <SegmentedRange value={range} onChange={setRange} />
 
       {isLoading && (
-        <p className="font-mono text-muted-foreground text-xs">Loading…</p>
+        <p className="font-sans text-muted-foreground text-xs">Loading…</p>
       )}
       {error && (
         <p className="font-mono text-status-red text-xs">

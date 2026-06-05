@@ -687,10 +687,10 @@ function CopyIcon({
       title={title}
     >
       {state === 'copied' && (
-        <span className="font-mono text-status-green text-xs">copied</span>
+        <span className="font-sans text-status-green text-xs">copied</span>
       )}
       {state === 'failed' && (
-        <span className="font-mono text-status-red text-xs">failed</span>
+        <span className="font-sans text-status-red text-xs">failed</span>
       )}
       {state === 'idle' && <Copy size={11} aria-hidden />}
     </button>

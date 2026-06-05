@@ -22,7 +22,7 @@ function TotalInputActions({
   return (
     <div className="text-right">
       <p className="text-display text-foreground">{fmtTokens(totalInput)}</p>
-      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+      <p className="mt-0.5 font-sans text-muted-foreground text-xs">
         total input tokens
       </p>
     </div>

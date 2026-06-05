@@ -413,7 +413,7 @@ function SubagentsSection({
         <span className="font-mono text-muted-foreground text-xs uppercase tracking-widest">
           Agent dispatches
         </span>
-        <p className="mt-2 font-mono text-muted-foreground text-xs">Loading…</p>
+        <p className="mt-2 font-sans text-muted-foreground text-xs">Loading…</p>
       </div>
     )
   }
@@ -431,7 +431,7 @@ function SubagentsSection({
         <span className="font-mono text-muted-foreground text-xs uppercase tracking-widest">
           Agent dispatches
         </span>
-        <p className="mt-2 font-mono text-muted-foreground text-xs">
+        <p className="mt-2 font-sans text-muted-foreground text-xs">
           No subagents dispatched.
         </p>
       </div>

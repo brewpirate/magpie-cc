@@ -72,7 +72,7 @@ function TagsPage(): React.ReactElement {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
-        <h1 className="font-mono text-foreground text-lg">Tags</h1>
+        <h1 className="font-sans text-foreground text-lg">Tags</h1>
         <Link
           to="/sessions"
           search={{ range: DEFAULT_SESSION_RANGE, tag: '' }}

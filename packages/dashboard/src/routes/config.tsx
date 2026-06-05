@@ -433,7 +433,7 @@ function TerminalSettingsSection(): React.ReactElement {
           {isSaving ? 'Saving…' : 'Save'}
         </button>
         {savedOk && (
-          <span className="font-mono text-status-green text-xs">Saved</span>
+          <span className="font-sans text-status-green text-xs">Saved</span>
         )}
         {saveError && (
           <span className="font-mono text-status-red text-xs">{saveError}</span>
@@ -1041,7 +1041,7 @@ function LoggingSettingsSection(): React.ReactElement {
           {isSaving ? 'Saving…' : 'Save'}
         </button>
         {savedOk && (
-          <span className="font-mono text-status-green text-xs">Saved</span>
+          <span className="font-sans text-status-green text-xs">Saved</span>
         )}
         {saveError && (
           <span className="font-mono text-status-red text-xs">{saveError}</span>
@@ -1414,7 +1414,7 @@ function OpsConfigSection(): React.ReactElement {
           Revert to defaults
         </button>
         {savedOk && (
-          <span className="font-mono text-status-green text-xs">Saved</span>
+          <span className="font-sans text-status-green text-xs">Saved</span>
         )}
         {saveError && (
           <span className="font-mono text-status-red text-xs">{saveError}</span>

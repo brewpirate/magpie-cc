@@ -113,7 +113,7 @@ function LinesActions({ lines }: { lines: number }): React.ReactElement {
   return (
     <div className="text-right">
       <p className="text-display text-foreground">{formatNumber(lines)}</p>
-      <p className="mt-0.5 font-mono text-muted-foreground text-xs">
+      <p className="mt-0.5 font-sans text-muted-foreground text-xs">
         lines of code
       </p>
     </div>

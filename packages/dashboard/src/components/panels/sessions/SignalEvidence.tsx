@@ -87,7 +87,7 @@ export function SignalEvidence({
     return (
       <div className="rounded-xl border border-border bg-card p-5">
         <CardKicker>Signals</CardKicker>
-        <p className="mt-2 font-mono text-muted-foreground text-xs">Loading…</p>
+        <p className="mt-2 font-sans text-muted-foreground text-xs">Loading…</p>
       </div>
     )
   }
@@ -105,7 +105,7 @@ export function SignalEvidence({
     return (
       <div className="rounded-xl border border-border bg-card p-5">
         <CardKicker>Signals</CardKicker>
-        <p className="mt-2 font-mono text-muted-foreground text-xs">
+        <p className="mt-2 font-sans text-muted-foreground text-xs">
           No signals fired for this session.
         </p>
       </div>
