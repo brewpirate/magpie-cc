@@ -58,6 +58,17 @@
   --shadow-glow-green-sm: 0 0 6px var(--color-status-green);
   --shadow-glow-green: 0 0 8px var(--color-status-green);
 
+  /*
+   * Card elevation — soft, low-spread drop shadow so panels lift off the
+   * background (in dark mode, off the aurora radial-gradient) instead of
+   * melting into it. Two layers: a tight contact shadow for the edge + a
+   * wider, softer ambient shadow for depth. Deliberately restrained — this
+   * is a dashboard, not a card-stacking app. Exposed as the `shadow-card`
+   * utility and applied to the `Card` primitive + the `.card` class.
+   */
+  --shadow-card:
+    0 1px 2px 0 oklch(0 0 0 / 0.18), 0 4px 12px -3px oklch(0 0 0 / 0.22);
+
   --animate-fade-in: fadeIn 300ms ease-out;
   --animate-collapsible-down: collapsible-down 220ms ease-out;
   --animate-collapsible-up: collapsible-up 220ms ease-out;
@@ -260,7 +271,12 @@
 .dark {
   --background: oklch(0.1995 0.0198 262.0232);
   --foreground: oklch(0.9801 0.0096 252.8096);
-  --card: oklch(0.2417 0.0194 258.3564);
+  /*
+   * Card lightness sits a touch above the prior 0.2417 so panels read as a
+   * distinct elevated surface against the 0.1995 background + aurora glow,
+   * working with `--shadow-card` rather than relying on the border alone.
+   */
+  --card: oklch(0.2552 0.0194 258.3564);
   --card-foreground: oklch(0.9801 0.0096 252.8096);
   --popover: oklch(0.2417 0.0194 258.3564);
   --popover-foreground: oklch(0.9801 0.0096 252.8096);
@@ -351,6 +367,19 @@
     border-color: var(--border);
   }
 
+  /*
+   * Crisp keyboard-focus ring for every focusable element, using the --ring
+   * token. Interactive primitives (Button / Input / tabs / Select) set their
+   * own `focus-visible:ring-*` AND `outline-none`, so this base outline is
+   * suppressed on them (no double ring) and only fills the gap for the
+   * elements that historically had no visible focus state — links, clickable
+   * rows, custom controls. Keyboard nav on a dense dashboard depends on it.
+   */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -369,7 +398,7 @@
 
 @layer components {
   .card {
-    @apply bg-card border border-border rounded-card p-6;
+    @apply bg-card border border-border rounded-card p-6 shadow-card;
   }
 
   .kicker {
