@@ -8,6 +8,11 @@ import type React from 'react'
  * every stat. The row layout is shared knowledge — a restyle of the tooltip
  * stat lines must land on every pie tooltip at once — so it lives here once.
  *
+ * Dual-typeface: the left-hand label is descriptive text → SANS (Inter); the
+ * right-hand value is a metric number → MONO + tabular-nums so the digits
+ * align down a column of stacked rows. Previously both inherited the tooltip
+ * container's `font-mono`, which made the descriptors read as code.
+ *
  * @param label - The muted left-hand label (e.g. `Effective`)
  * @param children - The foreground right-hand value
  */
@@ -20,8 +25,8 @@ export function ChartStatRow({
 }): React.ReactElement {
   return (
     <div className="flex justify-between gap-3">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="text-foreground">{children}</span>
+      <span className="font-sans text-muted-foreground">{label}</span>
+      <span className="font-mono text-foreground tabular-nums">{children}</span>
     </div>
   )
 }
