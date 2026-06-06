@@ -126,7 +126,7 @@ export function ToolsCard(
       id={id}
       title="Tools"
       defaultColSpan={6}
-      defaultRowSpan={3}
+      defaultRowSpan={6}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="tools">

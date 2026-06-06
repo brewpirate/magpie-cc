@@ -335,7 +335,7 @@ export function TokensTimeline(
         ) : null
       }
       defaultColSpan={12}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="timeline">

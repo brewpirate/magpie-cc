@@ -47,6 +47,33 @@ export function buildRegistryCardChildren(
 }
 
 /**
+ * Fills in each manifest entry's `rowSpan` from its {@link CARD_REGISTRY}
+ * default when the entry doesn't already carry one. The route default
+ * manifests list ids only (no spans), so without this the grid's
+ * height-resize would treat an un-sized card as `IMPLICIT_DEFAULT_ROWSPAN`
+ * rather than its real rendered height — and clicking "shorter"/"taller" once
+ * would snap the card to that fallback instead of stepping ±1 from where it
+ * visibly sits. Seeding from the registry (the same value the card's own
+ * `defaultRowSpan` mirrors) makes the resize basis the rendered height, so the
+ * first step is clean.
+ *
+ * Only `rowSpan` is seeded — deliberately NOT `colSpan`. An explicit `colSpan`
+ * is the "locked" signal that disables {@link MagpieCardGrid}'s proportional
+ * column stretch; the row axis has no stretch, so seeding `rowSpan` is
+ * side-effect-free.
+ */
+function seedRowSpansFromRegistry(
+  manifest: readonly MagpieCardManifestEntry[],
+): MagpieCardManifestEntry[] {
+  return manifest.map((manifestEntry) => {
+    if (manifestEntry.rowSpan !== undefined) return manifestEntry
+    const definition = CARD_REGISTRY[manifestEntry.id]
+    if (definition === undefined) return manifestEntry
+    return { ...manifestEntry, rowSpan: definition.defaultRowSpan }
+  })
+}
+
+/**
  * Props for {@link RegistryCardGrid}. A registry-relevant subset of
  * `MagpieCardGridProps`: there are no `children` (they're built from the
  * manifest). `moveTargets` / `onMoveCard` are forwarded so a multi-section
@@ -96,16 +123,20 @@ export function RegistryCardGrid(
 ): React.ReactElement {
   const { manifest, onManifestChange, isEditMode, draggable } = props
   const { moveTargets, onMoveCard } = props
+  // Seed each id-only entry's rowSpan from the registry so the grid's
+  // height-resize starts from the card's real rendered height (not the
+  // IMPLICIT fallback). Rows only — colSpan stays unseeded to preserve stretch.
+  const seededManifest = seedRowSpansFromRegistry(manifest)
   return (
     <MagpieCardGrid
-      manifest={manifest}
+      manifest={seededManifest}
       onManifestChange={onManifestChange}
       isEditMode={isEditMode}
       draggable={draggable}
       moveTargets={moveTargets}
       onMoveCard={onMoveCard}
     >
-      {buildRegistryCardChildren(manifest)}
+      {buildRegistryCardChildren(seededManifest)}
     </MagpieCardGrid>
   )
 }

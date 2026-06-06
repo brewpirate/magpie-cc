@@ -91,13 +91,13 @@ function clampColSpan(value: number): MagpieCardColSpan {
 
 /**
  * The grid's maximum row span — the ceiling the height-resize `+` control stops
- * at. Rows are a fixed 240px baseline (see {@link MagpieCard}'s height tables),
- * and a card never declares more than four row-tracks of height, so this caps
- * at 4. Named per the no-magic-numbers rule; mirrors {@link MagpieCard}'s
- * `MAGPIE_GRID_MAX_ROWSPAN` and the row lookup tables, which move together if
- * the row axis ever grows.
+ * at. Rows are a fixed 120px baseline (see {@link MagpieCard}'s height tables),
+ * and a card never declares more than eight 120px row-tracks of height (≈ the
+ * old four 240px rows), so this caps at 8. Named per the no-magic-numbers rule;
+ * mirrors {@link MagpieCard}'s `MAGPIE_GRID_MAX_ROWSPAN` and the row lookup
+ * tables, which move together if the row axis ever grows.
  */
-const MAGPIE_GRID_MAX_ROWSPAN = 4
+const MAGPIE_GRID_MAX_ROWSPAN = 8
 
 /**
  * Absolute floor for a card's `rowSpan` when its manifest entry declares no
@@ -109,11 +109,12 @@ const MAGPIE_DEFAULT_MIN_ROWSPAN = 1
 
 /**
  * The row span a card renders at when neither its manifest entry nor its props
- * declare one — mirrors {@link MagpieCard}'s `defaultRowSpan` fallback (one
- * row). Used only by the height-resize handler's defensive fallback; most card
- * configs declare an explicit `rowSpan`, so this rarely fires.
+ * declare one — mirrors {@link MagpieCard}'s `defaultRowSpan` fallback (2 on
+ * the 120px half-row grid = 240px, the old "1 row tall" default). Used only by
+ * the height-resize handler's defensive fallback; most card configs declare an
+ * explicit `rowSpan`, so this rarely fires.
  */
-const IMPLICIT_DEFAULT_ROWSPAN: MagpieCardSpan = 1
+const IMPLICIT_DEFAULT_ROWSPAN: MagpieCardSpan = 2
 
 /**
  * Computes each card's **stretched** column span so every row fills the
@@ -264,7 +265,7 @@ export interface MagpieCardManifestEntry {
    *  the JSX tree; the grid's job is presentation, not lifecycle. */
   hidden?: boolean
   /** When true, the card's body is not rendered — only its header
-   *  stays — AND the card wrapper drops its `min-height: 240px`
+   *  stays — AND the card wrapper drops its `min-height: 120px`
    *  baseline. A row containing only collapsed cards shrinks to
    *  header height; a row mixing expanded and collapsed cards
    *  keeps the row tall (driven by the expanded card's
@@ -584,7 +585,7 @@ function HiddenCardsPill({
  * defaults or an optional manifest override.
  *
  * Row tracks size by content (`grid-auto-rows: auto`); each expanded
- * card carries a per-rowSpan `min-height` (240px × rowSpan + gaps)
+ * card carries a per-rowSpan `min-height` (120px × rowSpan + gaps)
  * to enforce the "1 row tall" baseline. Collapsed cards drop the
  * min-height — a row containing only collapsed cards shrinks to
  * header height. Strict order, NOT `grid-auto-flow: dense`: anchor
@@ -948,7 +949,7 @@ export function MagpieCardGrid({
       className={mergeClassNames(
         // Row tracks size by content (`grid-auto-rows: auto` is the
         // implicit default) so a fully-collapsed row shrinks to the
-        // height of its headers instead of holding the 240px
+        // height of its headers instead of holding the 120px
         // baseline. Each expanded {@link MagpieCard} enforces its
         // own per-rowSpan `min-height` so the baseline survives
         // wherever an expanded card lives.

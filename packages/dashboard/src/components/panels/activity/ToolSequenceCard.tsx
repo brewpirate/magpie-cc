@@ -107,7 +107,7 @@ export function ToolSequenceCard(
       title="Tool Sequences"
       actions={actions}
       defaultColSpan={12}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="tool sequences">

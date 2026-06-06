@@ -87,7 +87,7 @@ export function UnifiedFailures(
       id={id}
       title="Sessions with Errors"
       defaultColSpan={12}
-      defaultRowSpan={3}
+      defaultRowSpan={6}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="error sessions">

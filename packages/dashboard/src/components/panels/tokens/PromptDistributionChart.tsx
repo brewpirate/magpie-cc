@@ -382,7 +382,7 @@ export function PromptDistributionChart(
       subtitle={subtitle}
       actions={actions}
       defaultColSpan={12}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="prompt distribution">

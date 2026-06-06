@@ -248,7 +248,7 @@ export function StruggleCard(
       title="Struggle"
       actions={actions}
       defaultColSpan={3}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="struggle">

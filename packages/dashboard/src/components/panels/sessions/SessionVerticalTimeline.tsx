@@ -466,7 +466,7 @@ export function SessionVerticalTimeline(
       id={id}
       title="Timeline"
       defaultColSpan={12}
-      defaultRowSpan={4}
+      defaultRowSpan={8}
       {...gridProps}
     >
       <MagpieQueryCard query={conversationQuery} errorLabel="vertical timeline">

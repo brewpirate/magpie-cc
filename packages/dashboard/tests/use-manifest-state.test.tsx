@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test'
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { useManifestState } from '../src/hooks/useManifestState'
 
-// Mirrors the production prefix in useManifestState.ts. Bumped to `-v2`
-// in #338 (the 12-column migration orphans the old 4-col manifests).
-const STORAGE_KEY_PREFIX = 'cc:magpie-grid-v2:'
+// Mirrors the production prefix in useManifestState.ts. Bumped to `-v3`
+// in the half-row migration (the 120px row unit orphans the old 240px-scale
+// manifests); was `-v2` for the #338 12-column migration before that.
+const STORAGE_KEY_PREFIX = 'cc:magpie-grid-v3:'
 const TEST_SUFFIX = 'test-key'
 const fullKey = STORAGE_KEY_PREFIX + TEST_SUFFIX
 
@@ -113,7 +114,7 @@ describe('useManifestState', () => {
     expect(manifest).toEqual(defaultManifest)
   })
 
-  test('persists under the cc:magpie-grid-v2: namespace prefix', () => {
+  test('persists under the cc:magpie-grid-v3: namespace prefix', () => {
     const { result } = renderHook(() =>
       useManifestState({
         storageKey: TEST_SUFFIX,

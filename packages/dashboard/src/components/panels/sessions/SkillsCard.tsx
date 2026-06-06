@@ -179,7 +179,7 @@ export function SkillsCard(
       id={id}
       title="Skills"
       defaultColSpan={6}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={conversationQuery} errorLabel="skills">

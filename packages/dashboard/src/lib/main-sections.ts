@@ -155,7 +155,7 @@ export const DEFAULT_MAIN_SECTIONS: readonly MainSection[] = [
       {
         id: 'account-switcher',
         colSpan: 3,
-        rowSpan: 1,
+        rowSpan: 2,
         colStart: 1,
         rowStart: 1,
         minColSpan: 3,
@@ -163,15 +163,15 @@ export const DEFAULT_MAIN_SECTIONS: readonly MainSection[] = [
       {
         id: 'usage-history',
         colSpan: 3,
-        rowSpan: 1,
+        rowSpan: 2,
         colStart: 1,
-        rowStart: 2,
+        rowStart: 3,
         minColSpan: 3,
       },
       {
         id: 'claude-status',
         colSpan: 6,
-        rowSpan: 2,
+        rowSpan: 4,
         colStart: 4,
         rowStart: 1,
         minColSpan: 4,
@@ -179,7 +179,7 @@ export const DEFAULT_MAIN_SECTIONS: readonly MainSection[] = [
       {
         id: 'live-sessions',
         colSpan: 3,
-        rowSpan: 2,
+        rowSpan: 4,
         colStart: 10,
         rowStart: 1,
         minColSpan: 3,
@@ -193,9 +193,9 @@ export const DEFAULT_MAIN_SECTIONS: readonly MainSection[] = [
     draggable: true,
     stretch: true,
     cards: [
-      { id: 'longest-session', colSpan: 3, rowSpan: 1, minColSpan: 3 },
-      { id: 'highest-tokens', colSpan: 3, rowSpan: 1, minColSpan: 3 },
-      { id: 'clean-run', colSpan: 3, rowSpan: 1, minColSpan: 3 },
+      { id: 'longest-session', colSpan: 3, rowSpan: 2, minColSpan: 3 },
+      { id: 'highest-tokens', colSpan: 3, rowSpan: 2, minColSpan: 3 },
+      { id: 'clean-run', colSpan: 3, rowSpan: 2, minColSpan: 3 },
     ],
   },
   {
@@ -204,7 +204,7 @@ export const DEFAULT_MAIN_SECTIONS: readonly MainSection[] = [
     hintFromRange: true,
     draggable: true,
     stretch: true,
-    cards: [{ id: 'tokens-timeline', colSpan: 12, rowSpan: 2, minColSpan: 6 }],
+    cards: [{ id: 'tokens-timeline', colSpan: 12, rowSpan: 4, minColSpan: 6 }],
   },
   {
     id: 'metrics',
@@ -213,10 +213,10 @@ export const DEFAULT_MAIN_SECTIONS: readonly MainSection[] = [
     draggable: true,
     stretch: true,
     cards: [
-      { id: 'cache-efficiency', colSpan: 3, rowSpan: 1, minColSpan: 3 },
-      { id: 'edit-acceptance', colSpan: 3, rowSpan: 1, minColSpan: 3 },
-      { id: 'productivity', colSpan: 3, rowSpan: 1, minColSpan: 3 },
-      { id: 'hook-activity', colSpan: 3, rowSpan: 1, minColSpan: 3 },
+      { id: 'cache-efficiency', colSpan: 3, rowSpan: 2, minColSpan: 3 },
+      { id: 'edit-acceptance', colSpan: 3, rowSpan: 2, minColSpan: 3 },
+      { id: 'productivity', colSpan: 3, rowSpan: 2, minColSpan: 3 },
+      { id: 'hook-activity', colSpan: 3, rowSpan: 2, minColSpan: 3 },
     ],
   },
   {
@@ -226,8 +226,8 @@ export const DEFAULT_MAIN_SECTIONS: readonly MainSection[] = [
     draggable: true,
     stretch: true,
     cards: [
-      { id: 'session-outcomes', colSpan: 6, rowSpan: 1, minColSpan: 4 },
-      { id: 'cost-by-outcome', colSpan: 6, rowSpan: 1, minColSpan: 4 },
+      { id: 'session-outcomes', colSpan: 6, rowSpan: 2, minColSpan: 4 },
+      { id: 'cost-by-outcome', colSpan: 6, rowSpan: 2, minColSpan: 4 },
     ],
   },
   {
@@ -237,9 +237,9 @@ export const DEFAULT_MAIN_SECTIONS: readonly MainSection[] = [
     draggable: true,
     stretch: true,
     cards: [
-      { id: 'tool-latency', colSpan: 9, rowSpan: 1, minColSpan: 6 },
-      { id: 'agent-fanout', colSpan: 3, rowSpan: 2, minColSpan: 3 },
-      { id: 'project-breakdown', colSpan: 12, rowSpan: 1, minColSpan: 6 },
+      { id: 'tool-latency', colSpan: 9, rowSpan: 2, minColSpan: 6 },
+      { id: 'agent-fanout', colSpan: 3, rowSpan: 4, minColSpan: 3 },
+      { id: 'project-breakdown', colSpan: 12, rowSpan: 2, minColSpan: 6 },
     ],
   },
   {
@@ -248,7 +248,7 @@ export const DEFAULT_MAIN_SECTIONS: readonly MainSection[] = [
     hintFromRange: true,
     draggable: true,
     stretch: true,
-    cards: [{ id: 'system-pressure', colSpan: 12, rowSpan: 2, minColSpan: 6 }],
+    cards: [{ id: 'system-pressure', colSpan: 12, rowSpan: 4, minColSpan: 6 }],
   },
 ]
 

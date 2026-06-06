@@ -555,7 +555,7 @@ export function ContextWindowCard(
       id={id}
       title="Context window"
       defaultColSpan={6}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={conversationQuery} errorLabel="context window">
