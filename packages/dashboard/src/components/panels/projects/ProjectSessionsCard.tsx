@@ -7,6 +7,7 @@ import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
+import { useProjectCardScope } from './useProjectCardScope'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
@@ -59,13 +60,11 @@ function stopReasonBadge(
  * in {@link MagpieCard}.
  */
 export function ProjectSessionsCard(
-  props: {
-    id: string
-    hash: string
-    range: string
-  } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, hash, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Entity-scoped (#338): hash + range come from the project PageProvider.
+  const { hash, range } = useProjectCardScope()
   const [page, setPage] = useState(1)
   const { data, isLoading, isError, error } = useProjectSessions(
     hash,

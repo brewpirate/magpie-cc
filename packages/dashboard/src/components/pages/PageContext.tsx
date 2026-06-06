@@ -1,6 +1,6 @@
 import type React from 'react'
 import { createContext, useContext } from 'react'
-import type { StandardRange } from '@/lib/schemas'
+import type { RangePreset, StandardRange } from '@/lib/schemas'
 
 /**
  * The shared inputs a page supplies to every card rendered on it. A
@@ -67,6 +67,23 @@ export interface PageContextValue {
    * provider (e.g. a unit test).
    */
   sessionId?: string
+  /**
+   * The project this page is scoped to, when the page is an entity-scoped
+   * project view (`/projects/$hash`) — the project's content hash. The
+   * project-detail cards read it from here instead of taking a bespoke
+   * `hash` prop, so the registry can place them by id alone. Absent on every
+   * non-project page.
+   */
+  projectHash?: string
+  /**
+   * The active range on a project-detail page. Distinct from
+   * {@link PageContextValue.range} because the project view's range vocabulary
+   * includes `'all'` (a single project's history is bounded), which the shared
+   * `StandardRange` deliberately excludes. Kept as a separate field rather than
+   * widening `range`, so the token / main cards that consume `range` keep their
+   * narrower `StandardRange` contract. Absent off the project page.
+   */
+  projectRange?: RangePreset
 }
 
 /**
@@ -102,6 +119,10 @@ const PageContext = createContext<PageContextValue>({ range: '7d' })
  *   when the page offers cwd-drilldown.
  * @param sessionId - The session this page is scoped to, on the
  *   `/sessions/$id` entity-scoped view. Omitted on every other page.
+ * @param projectHash - The project this page is scoped to, on the
+ *   `/projects/$hash` entity-scoped view. Omitted on every other page.
+ * @param projectRange - The project view's active range (may be `'all'`,
+ *   unlike the `StandardRange` `range`). Omitted off the project page.
  */
 export function PageProvider({
   range,
@@ -110,6 +131,8 @@ export function PageProvider({
   account,
   onSelectCwd,
   sessionId,
+  projectHash,
+  projectRange,
   children,
 }: {
   range: StandardRange
@@ -118,11 +141,22 @@ export function PageProvider({
   account?: string
   onSelectCwd?: (cwd: string) => void
   sessionId?: string
+  projectHash?: string
+  projectRange?: RangePreset
   children: React.ReactNode
 }): React.ReactElement {
   return (
     <PageContext.Provider
-      value={{ range, window, cwd, account, onSelectCwd, sessionId }}
+      value={{
+        range,
+        window,
+        cwd,
+        account,
+        onSelectCwd,
+        sessionId,
+        projectHash,
+        projectRange,
+      }}
     >
       {children}
     </PageContext.Provider>
@@ -131,9 +165,10 @@ export function PageProvider({
 
 /**
  * Reads the page-level inputs from context — `range` plus the optional
- * `window` / `cwd` / `account` / `onSelectCwd` / `sessionId` fields. Library
- * cards call this instead of taking those as props, so the same card can be
- * placed on any page without the page hand-threading them in.
+ * `window` / `cwd` / `account` / `onSelectCwd` / `sessionId` / `projectHash` /
+ * `projectRange` fields. Library cards call this instead of taking those as
+ * props, so the same card can be placed on any page without the page
+ * hand-threading them in.
  */
 export function usePageContext(): PageContextValue {
   return useContext(PageContext)

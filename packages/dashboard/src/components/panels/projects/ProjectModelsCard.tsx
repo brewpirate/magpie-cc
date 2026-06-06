@@ -3,6 +3,7 @@ import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
+import { useProjectCardScope } from './useProjectCardScope'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartStatRow } from '@/components/ui/ChartStatRow'
 import { DonutChart } from '@/components/ui/DonutChart'
@@ -167,13 +168,11 @@ function ProjectModelsBody({
  * chrome, {@link MagpieQueryCard} owns lifecycle.
  */
 export function ProjectModelsCard(
-  props: {
-    id: string
-    hash: string
-    range: string
-  } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, hash, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Entity-scoped (#338): hash + range come from the project PageProvider.
+  const { hash, range } = useProjectCardScope()
   const query = useProjectModels(hash, range)
   const { data } = query
 

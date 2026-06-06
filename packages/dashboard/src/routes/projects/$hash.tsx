@@ -1,19 +1,11 @@
 import { createFileRoute } from '@tanstack/react-router'
 import type { RangePreset } from '@/lib/schemas'
 import type React from 'react'
-import { useEffect } from 'react'
-import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
-import { ProjectCacheCard } from '@/components/panels/projects/ProjectCacheCard'
+import { useEffect, useState } from 'react'
+import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid'
+import { RegistryCardGrid } from '@/components/magpie/RegistryCardGrid'
+import { PageProvider } from '@/components/pages/PageContext'
 import { ProjectHeader } from '@/components/panels/projects/ProjectHeader'
-import { ProjectKpiStrip } from '@/components/panels/projects/ProjectKpiStrip'
-import { ProjectMemoryCard } from '@/components/panels/projects/ProjectMemoryCard'
-import { ProjectModelsCard } from '@/components/panels/projects/ProjectModelsCard'
-import { ProjectSessionsCard } from '@/components/panels/projects/ProjectSessionsCard'
-import { ProjectSubagentsCard } from '@/components/panels/projects/ProjectSubagentsCard'
-import { ProjectTimeline } from '@/components/panels/projects/ProjectTimeline'
-import { ProjectTokenTrendCard } from '@/components/panels/projects/ProjectTokenTrendCard'
-import { ProjectToolErrorsCard } from '@/components/panels/projects/ProjectToolErrorsCard'
-import { ProjectToolsCard } from '@/components/panels/projects/ProjectToolsCard'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { useManifestState } from '@/hooks/useManifestState'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
@@ -51,12 +43,45 @@ export const Route = createFileRoute('/projects/$hash')({
 })
 
 /**
- * Empty default manifest shared by every Magpie section on
- * `/projects/$hash`. Each migrated panel declares its own
- * `defaultColSpan` so the grid renders them in JSX order with declared
- * spans until the user mutates something via the chrome controls.
+ * Default per-section layouts for the `/projects/$hash` detail grids (#338 —
+ * the `/projects/$hash` entity-scoped route conversion). Each section is a
+ * {@link RegistryCardGrid} that looks its ids up in `CARD_REGISTRY`; the
+ * manifest only carries the ids in order, since each card's span comes from
+ * its own MagpieCard declaration. Seeded (not empty) so a first-time visitor
+ * sees the full detail page in its prior shape; {@link useManifestState}
+ * persists the user's resize / hide / reorder edits over the top, per section.
+ *
+ * Kept as separate sections (not one grid) because each carries its own
+ * {@link SectionLabel} heading. Cross-section card moves are a follow-up.
  */
-const PROJECT_EMPTY_DEFAULT_MANIFEST = [] as const
+const PROJECT_OVERVIEW_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'project-kpi' },
+]
+/** Activity section: the session-outcomes timeline and the token-trend chart. */
+const PROJECT_ACTIVITY_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'project-timeline' },
+  { id: 'project-token-trend' },
+]
+/** Health section: the tool-error breakdown and the cache hit-rate. */
+const PROJECT_HEALTH_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'project-tool-errors' },
+  { id: 'project-cache' },
+]
+/** Composition section: model mix, subagent usage, and top tools. */
+const PROJECT_COMPOSITION_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] =
+  [
+    { id: 'project-models' },
+    { id: 'project-subagents' },
+    { id: 'project-tools' },
+  ]
+/** Sessions section: the project's session table. */
+const PROJECT_SESSIONS_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'project-sessions' },
+]
+/** Memory section: the project-memory (CLAUDE.md) card. */
+const PROJECT_MEMORY_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'project-memory' },
+]
 
 /**
  * Renders the `/projects/$hash` detail screen: the full per-project view —
@@ -69,30 +94,35 @@ function ProjectDetailPage(): React.ReactElement {
   const { range } = Route.useSearch()
   const { hash } = Route.useParams()
 
-  // Per-section manifest state for the Magpie-migrated grids on this
+  // Layout-edit mode: one page-level toggle that pins every card's chrome
+  // visible across all section grids and surfaces resize / hide / drag.
+  // Mirrors the `/tokens`, `/sessions/$id`, and `/` "Edit layout" toggle (#338).
+  const [isEditMode, setIsEditMode] = useState(false)
+
+  // Per-section manifest state for the registry-driven grids on this
   // page. Each section gets its own localStorage key
   // (`project-<slug>`) so a user's per-section layout doesn't bleed
   // across sections, and so the per-project state is shared across
   // every project (chrome state isn't a per-project preference).
   const [overviewManifest, setOverviewManifest] = useManifestState({
     storageKey: 'project-overview',
-    defaultManifest: PROJECT_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: PROJECT_OVERVIEW_DEFAULT_MANIFEST,
   })
   const [activityManifest, setActivityManifest] = useManifestState({
     storageKey: 'project-activity',
-    defaultManifest: PROJECT_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: PROJECT_ACTIVITY_DEFAULT_MANIFEST,
   })
   const [healthManifest, setHealthManifest] = useManifestState({
     storageKey: 'project-health',
-    defaultManifest: PROJECT_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: PROJECT_HEALTH_DEFAULT_MANIFEST,
   })
   const [compositionManifest, setCompositionManifest] = useManifestState({
     storageKey: 'project-composition',
-    defaultManifest: PROJECT_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: PROJECT_COMPOSITION_DEFAULT_MANIFEST,
   })
   const [sessionsManifest, setSessionsManifest] = useManifestState({
     storageKey: 'project-sessions',
-    defaultManifest: PROJECT_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: PROJECT_SESSIONS_DEFAULT_MANIFEST,
   })
 
   // Remember the most recently viewed project so `/projects` (no hash) can
@@ -118,88 +148,82 @@ function ProjectDetailPage(): React.ReactElement {
   // the heavy panel rendered every visit.
   const [memoryManifest, setMemoryManifest] = useManifestState({
     storageKey: 'project-memory',
-    defaultManifest: [] as const,
+    defaultManifest: PROJECT_MEMORY_DEFAULT_MANIFEST,
   })
 
   return (
-    <div className="space-y-6 pb-6">
-      <ProjectHeader hash={hash} range={range} />
-      <MagpieCardGrid
-        manifest={overviewManifest}
-        onManifestChange={setOverviewManifest}
-      >
-        <ProjectKpiStrip id="project-kpi" hash={hash} range={range} />
-      </MagpieCardGrid>
+    // PageProvider publishes the project's hash + range into context so the
+    // registry-driven cards below read them via useProjectCardScope() instead
+    // of props (#338). `range` is the provider's required StandardRange
+    // baseline (unused here); the project's own range — which may be `'all'`
+    // — flows through `projectRange`.
+    <PageProvider range="7d" projectHash={hash} projectRange={range}>
+      <div className="space-y-6 pb-6">
+        <div className="flex items-start justify-between gap-4">
+          <ProjectHeader hash={hash} range={range} />
+          {/* Layout-edit toggle, mirroring `/tokens` and `/sessions/$id`. In
+              edit mode every card across all section grids pins its chrome and
+              shows resize / hide / drag. */}
+          <button
+            type="button"
+            onClick={(): void => setIsEditMode((previous) => !previous)}
+            aria-pressed={isEditMode}
+            className="mt-1 shrink-0 rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
+          >
+            {isEditMode ? 'Done' : 'Edit layout'}
+          </button>
+        </div>
+        <RegistryCardGrid
+          manifest={overviewManifest}
+          onManifestChange={setOverviewManifest}
+          isEditMode={isEditMode}
+        />
 
-      <section>
-        <SectionLabel label="Activity" hint={range} />
-        <MagpieCardGrid
-          manifest={activityManifest}
-          onManifestChange={setActivityManifest}
-        >
-          <ProjectTimeline id="project-timeline" hash={hash} range={range} />
-          <ProjectTokenTrendCard
-            id="project-token-trend"
-            hash={hash}
-            range={range}
+        <section>
+          <SectionLabel label="Activity" hint={range} />
+          <RegistryCardGrid
+            manifest={activityManifest}
+            onManifestChange={setActivityManifest}
+            isEditMode={isEditMode}
           />
-        </MagpieCardGrid>
-      </section>
+        </section>
 
-      <section>
-        <SectionLabel label="Health" hint={range} />
-        <MagpieCardGrid
-          manifest={healthManifest}
-          onManifestChange={setHealthManifest}
-        >
-          <ProjectToolErrorsCard
-            id="project-tool-errors"
-            hash={hash}
-            range={range}
+        <section>
+          <SectionLabel label="Health" hint={range} />
+          <RegistryCardGrid
+            manifest={healthManifest}
+            onManifestChange={setHealthManifest}
+            isEditMode={isEditMode}
           />
-          <ProjectCacheCard id="project-cache" hash={hash} range={range} />
-        </MagpieCardGrid>
-      </section>
+        </section>
 
-      <section>
-        <SectionLabel label="Composition" hint={range} />
-        <MagpieCardGrid
-          manifest={compositionManifest}
-          onManifestChange={setCompositionManifest}
-        >
-          <ProjectModelsCard id="project-models" hash={hash} range={range} />
-          <ProjectSubagentsCard
-            id="project-subagents"
-            hash={hash}
-            range={range}
+        <section>
+          <SectionLabel label="Composition" hint={range} />
+          <RegistryCardGrid
+            manifest={compositionManifest}
+            onManifestChange={setCompositionManifest}
+            isEditMode={isEditMode}
           />
-          <ProjectToolsCard id="project-tools" hash={hash} range={range} />
-        </MagpieCardGrid>
-      </section>
+        </section>
 
-      <section>
-        <SectionLabel label="Sessions" hint={range} />
-        <MagpieCardGrid
-          manifest={sessionsManifest}
-          onManifestChange={setSessionsManifest}
-        >
-          <ProjectSessionsCard
-            id="project-sessions"
-            hash={hash}
-            range={range}
+        <section>
+          <SectionLabel label="Sessions" hint={range} />
+          <RegistryCardGrid
+            manifest={sessionsManifest}
+            onManifestChange={setSessionsManifest}
+            isEditMode={isEditMode}
           />
-        </MagpieCardGrid>
-      </section>
+        </section>
 
-      <section>
-        <SectionLabel label="Memory" hint="project" />
-        <MagpieCardGrid
-          manifest={memoryManifest}
-          onManifestChange={setMemoryManifest}
-        >
-          <ProjectMemoryCard id="project-memory" hash={hash} />
-        </MagpieCardGrid>
-      </section>
-    </div>
+        <section>
+          <SectionLabel label="Memory" hint="project" />
+          <RegistryCardGrid
+            manifest={memoryManifest}
+            onManifestChange={setMemoryManifest}
+            isEditMode={isEditMode}
+          />
+        </section>
+      </div>
+    </PageProvider>
   )
 }

@@ -50,6 +50,20 @@ import { StruggleCard } from '@/components/panels/sessions/StruggleCard'
 import { TasksCard } from '@/components/panels/sessions/TasksCard'
 import { TokenBreakdownCard } from '@/components/panels/sessions/TokenBreakdownCard'
 import { ToolsCard } from '@/components/panels/sessions/ToolsCard'
+// Project-route library cards (#338 — the `/projects/$hash` entity-scoped
+// route conversion). Each reads the active project hash + range from the
+// project page's PageProvider via `useProjectCardScope`, so they conform to
+// the uniform id-only CardComponent signature exactly like the cards above.
+import { ProjectCacheCard } from '@/components/panels/projects/ProjectCacheCard'
+import { ProjectKpiStrip } from '@/components/panels/projects/ProjectKpiStrip'
+import { ProjectMemoryCard } from '@/components/panels/projects/ProjectMemoryCard'
+import { ProjectModelsCard } from '@/components/panels/projects/ProjectModelsCard'
+import { ProjectSessionsCard } from '@/components/panels/projects/ProjectSessionsCard'
+import { ProjectSubagentsCard } from '@/components/panels/projects/ProjectSubagentsCard'
+import { ProjectTimeline } from '@/components/panels/projects/ProjectTimeline'
+import { ProjectTokenTrendCard } from '@/components/panels/projects/ProjectTokenTrendCard'
+import { ProjectToolErrorsCard } from '@/components/panels/projects/ProjectToolErrorsCard'
+import { ProjectToolsCard } from '@/components/panels/projects/ProjectToolsCard'
 
 /**
  * The card-library taxonomy: every category a Magpie card can belong to.
@@ -535,5 +549,110 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     minColSpan: 6,
     minRowSpan: 1,
     component: SessionVerticalTimeline,
+  },
+  // Project (entity-scoped — bound to the page's project hash + range via
+  // PageContext, #338). Placed by the `/projects/$hash` detail route; each
+  // card reads hash + range from the project PageProvider (via
+  // useProjectCardScope), so the registry needs only the id. Span defaults
+  // mirror each card's own MagpieCard declaration.
+  'project-kpi': {
+    cardKey: 'project-kpi',
+    title: 'Project Overview',
+    category: 'project',
+    defaultColSpan: 12,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ProjectKpiStrip,
+  },
+  'project-timeline': {
+    cardKey: 'project-timeline',
+    title: 'Session Outcomes',
+    category: 'project',
+    defaultColSpan: 9,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ProjectTimeline,
+  },
+  'project-token-trend': {
+    cardKey: 'project-token-trend',
+    title: 'Token Trend',
+    category: 'project',
+    defaultColSpan: 3,
+    defaultRowSpan: 1,
+    minColSpan: 3,
+    minRowSpan: 1,
+    component: ProjectTokenTrendCard,
+  },
+  'project-tool-errors': {
+    cardKey: 'project-tool-errors',
+    title: 'Tool Errors',
+    category: 'project',
+    defaultColSpan: 6,
+    defaultRowSpan: 4,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ProjectToolErrorsCard,
+  },
+  'project-cache': {
+    cardKey: 'project-cache',
+    title: 'Cache Hit Rate',
+    category: 'project',
+    defaultColSpan: 6,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ProjectCacheCard,
+  },
+  'project-models': {
+    cardKey: 'project-models',
+    title: 'Models',
+    category: 'project',
+    defaultColSpan: 6,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ProjectModelsCard,
+  },
+  'project-subagents': {
+    cardKey: 'project-subagents',
+    title: 'Subagents',
+    category: 'project',
+    defaultColSpan: 6,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ProjectSubagentsCard,
+  },
+  'project-tools': {
+    cardKey: 'project-tools',
+    title: 'Top Tools',
+    category: 'project',
+    defaultColSpan: 6,
+    defaultRowSpan: 3,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ProjectToolsCard,
+  },
+  'project-sessions': {
+    cardKey: 'project-sessions',
+    title: 'Sessions',
+    category: 'project',
+    defaultColSpan: 12,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ProjectSessionsCard,
+  },
+  'project-memory': {
+    cardKey: 'project-memory',
+    title: 'Memory',
+    category: 'project',
+    defaultColSpan: 12,
+    defaultRowSpan: 4,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ProjectMemoryCard,
   },
 }
