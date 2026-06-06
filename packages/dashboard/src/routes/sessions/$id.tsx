@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid'
 import { RegistryCardGrid } from '@/components/magpie/RegistryCardGrid'
 import { PageProvider } from '@/components/pages/PageContext'
+import { SectionLabel } from '@/components/ui/SectionLabel'
+import { type ManifestSection, sectionMoveProps } from '@/lib/section-move'
 import { ConversationLoadStates } from '@/components/panels/sessions/ConversationLoadStates'
 import {
   computeTokenTiers,
@@ -207,6 +209,38 @@ function SessionDetailPage(): React.ReactElement {
     defaultManifest: SESSION_TIMELINE_DEFAULT_MANIFEST,
   })
 
+  // The four card sections, ordered as they render, for the cross-section
+  // move helper (#338 follow-up). Each card's edit-mode "Move to section"
+  // menu offers the OTHER three; picking one relocates the card's manifest
+  // entry from its section to the target. Labels match the SectionLabel
+  // headers below so the menu reads in the section's own name.
+  const moveSections: ManifestSection[] = [
+    {
+      key: 'context',
+      label: 'Context',
+      manifest: contextManifest,
+      setManifest: setContextManifest,
+    },
+    {
+      key: 'activity',
+      label: 'Activity',
+      manifest: activityManifest,
+      setManifest: setActivityManifest,
+    },
+    {
+      key: 'status',
+      label: 'Status',
+      manifest: statusManifest,
+      setManifest: setStatusManifest,
+    },
+    {
+      key: 'timeline',
+      label: 'Timeline',
+      manifest: timelineManifest,
+      setManifest: setTimelineManifest,
+    },
+  ]
+
   // Still call useSessionConversation here so the route can derive
   // the page title from the first user message, surface the
   // events==0 empty state, and gate page-level loading/error
@@ -319,17 +353,28 @@ function SessionDetailPage(): React.ReactElement {
                   tile-strip section above the cards). */}
               <SessionDiagnostics sessionId={id} />
 
-              <RegistryCardGrid
-                manifest={contextManifest}
-                onManifestChange={setContextManifest}
-                isEditMode={isEditMode}
-              />
+              {/* Section headers name the four card groups so the edit-mode
+                  "Move to section" menu reads in the user's own section
+                  names (#338 follow-up — sessions had no labels before). */}
+              <section>
+                <SectionLabel label="Context" />
+                <RegistryCardGrid
+                  manifest={contextManifest}
+                  onManifestChange={setContextManifest}
+                  isEditMode={isEditMode}
+                  {...sectionMoveProps(moveSections, 'context')}
+                />
+              </section>
 
-              <RegistryCardGrid
-                manifest={activityManifest}
-                onManifestChange={setActivityManifest}
-                isEditMode={isEditMode}
-              />
+              <section>
+                <SectionLabel label="Activity" />
+                <RegistryCardGrid
+                  manifest={activityManifest}
+                  onManifestChange={setActivityManifest}
+                  isEditMode={isEditMode}
+                  {...sectionMoveProps(moveSections, 'activity')}
+                />
+              </section>
 
               {/* Subagents inline (not migrated) sits in its own row
                   above the Status grid because its `useSessionSubagents`
@@ -339,19 +384,27 @@ function SessionDetailPage(): React.ReactElement {
                 <SubagentsSection parentSessionId={id} onOpen={setOpenAgent} />
               </div>
 
-              <RegistryCardGrid
-                manifest={statusManifest}
-                onManifestChange={setStatusManifest}
-                isEditMode={isEditMode}
-              />
+              <section>
+                <SectionLabel label="Status" />
+                <RegistryCardGrid
+                  manifest={statusManifest}
+                  onManifestChange={setStatusManifest}
+                  isEditMode={isEditMode}
+                  {...sectionMoveProps(moveSections, 'status')}
+                />
+              </section>
 
               <SignalEvidence sessionId={id} />
 
-              <RegistryCardGrid
-                manifest={timelineManifest}
-                onManifestChange={setTimelineManifest}
-                isEditMode={isEditMode}
-              />
+              <section>
+                <SectionLabel label="Timeline" />
+                <RegistryCardGrid
+                  manifest={timelineManifest}
+                  onManifestChange={setTimelineManifest}
+                  isEditMode={isEditMode}
+                  {...sectionMoveProps(moveSections, 'timeline')}
+                />
+              </section>
 
               <div className="flex justify-end">
                 <Link

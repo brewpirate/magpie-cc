@@ -1,4 +1,5 @@
 import type React from 'react'
+import type { MagpieCardMoveTarget } from '@/components/magpie/MagpieCard'
 import {
   MagpieCardGrid,
   type MagpieCardManifestEntry,
@@ -48,8 +49,9 @@ export function buildRegistryCardChildren(
 /**
  * Props for {@link RegistryCardGrid}. A registry-relevant subset of
  * `MagpieCardGridProps`: there are no `children` (they're built from the
- * manifest), and no `moveTargets` / `onMoveCard` (cross-section move is a
- * Main-page concern, not a single-grid one).
+ * manifest). `moveTargets` / `onMoveCard` are forwarded so a multi-section
+ * route (`/sessions/$id`, `/projects/$hash`) can let cards move between its
+ * sections; a single-grid page omits them and the move control disappears.
  */
 export interface RegistryCardGridProps {
   /** The flat layout this grid renders, in render order. */
@@ -62,6 +64,14 @@ export interface RegistryCardGridProps {
   isEditMode?: boolean
   /** Whether intra-grid drag-to-reorder is enabled. */
   draggable?: boolean
+  /** Destinations offered by each card's "Move to section" menu — every
+   *  OTHER section on the page. Omit (or pass empty) on a single-section page
+   *  to suppress the move control. Wired together with {@link onMoveCard}. */
+  moveTargets?: readonly MagpieCardMoveTarget[]
+  /** Invoked when a card's move menu picks a destination: receives the card id
+   *  and the chosen target section's id. The page performs the relocation
+   *  (see `lib/section-move.ts`). Wired together with {@link moveTargets}. */
+  onMoveCard?: (cardId: string, targetId: string) => void
 }
 
 /**
@@ -85,12 +95,15 @@ export function RegistryCardGrid(
   props: RegistryCardGridProps,
 ): React.ReactElement {
   const { manifest, onManifestChange, isEditMode, draggable } = props
+  const { moveTargets, onMoveCard } = props
   return (
     <MagpieCardGrid
       manifest={manifest}
       onManifestChange={onManifestChange}
       isEditMode={isEditMode}
       draggable={draggable}
+      moveTargets={moveTargets}
+      onMoveCard={onMoveCard}
     >
       {buildRegistryCardChildren(manifest)}
     </MagpieCardGrid>
