@@ -1,12 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
 import type React from 'react'
-import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
-import { DecisionLatencyCard } from '@/components/panels/command/DecisionLatencyCard'
-import { DecisionsCard } from '@/components/panels/command/DecisionsCard'
+import { useState } from 'react'
+import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid'
+import { RegistryCardGrid } from '@/components/magpie/RegistryCardGrid'
 import { EmergencyStopBanner } from '@/components/panels/command/EmergencyStopBanner'
-import { InboxCard } from '@/components/panels/command/InboxCard'
-import { SchedulesCard } from '@/components/panels/command/SchedulesCard'
-import { TaskBoard } from '@/components/panels/command/TaskBoard'
 import { useManifestState } from '@/hooks/useManifestState'
 
 export const Route = createFileRoute('/tasks')({
@@ -14,46 +11,70 @@ export const Route = createFileRoute('/tasks')({
 })
 
 /**
- * Empty default manifest shared by every Magpie section on `/tasks`.
- * Each migrated panel declares its own `defaultColSpan` so the grid
- * renders them in JSX order with declared spans until the user
- * mutates something via the chrome controls.
+ * Default board-section layout: the task board (#338 — one of the final route
+ * conversions). The section is a {@link RegistryCardGrid} that looks its ids
+ * up in `CARD_REGISTRY`; spans come from each card's own MagpieCard
+ * declaration. Seeded so a first-time visitor sees the full page;
+ * {@link useManifestState} persists resize / hide / reorder edits per section.
  */
-const TASKS_EMPTY_DEFAULT_MANIFEST = [] as const
+const TASKS_BOARD_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'tasks-task-board' },
+]
+/** Ops section: schedules, recent decisions, the inbox, and decision-latency. */
+const TASKS_OPS_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'tasks-schedules' },
+  { id: 'tasks-decisions' },
+  { id: 'tasks-inbox' },
+  { id: 'tasks-decision-latency' },
+]
 
 /**
  * Renders the /tasks screen: the operator command board for orchestrated
  * agent work — the emergency-stop banner, the task board, schedules, recent
- * decisions, the inbox, and decision-latency metrics.
+ * decisions, the inbox, and decision-latency metrics. Every panel is now a
+ * registry/library card with the full grid chrome (resize, hide, collapse,
+ * drag-to-reorder in edit mode), reached via a single page-level "Edit
+ * layout" toggle (#338). The emergency-stop banner stays inline (it's not a
+ * card). No `PageProvider`: these cards take no page-level inputs.
  */
 function TasksPage(): React.ReactElement {
-  // Per-section manifest state. Each section gets its own
-  // localStorage key (`tasks-<slug>`) so a user's per-section layout
-  // doesn't bleed across sections.
+  // Layout-edit mode pins every card's chrome across both section grids.
+  const [isEditMode, setIsEditMode] = useState(false)
+
+  // Per-section manifest state. Each section gets its own localStorage key
+  // (`tasks-<slug>`) so a user's per-section layout doesn't bleed across.
   const [boardManifest, setBoardManifest] = useManifestState({
     storageKey: 'tasks-board',
-    defaultManifest: TASKS_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: TASKS_BOARD_DEFAULT_MANIFEST,
   })
   const [opsManifest, setOpsManifest] = useManifestState({
     storageKey: 'tasks-ops',
-    defaultManifest: TASKS_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: TASKS_OPS_DEFAULT_MANIFEST,
   })
 
   return (
     <div className="space-y-4">
       <EmergencyStopBanner />
-      <MagpieCardGrid
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={(): void => setIsEditMode((previous) => !previous)}
+          aria-pressed={isEditMode}
+          className="shrink-0 rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
+        >
+          {isEditMode ? 'Done' : 'Edit layout'}
+        </button>
+      </div>
+      <RegistryCardGrid
         manifest={boardManifest}
         onManifestChange={setBoardManifest}
-      >
-        <TaskBoard id="tasks-task-board" />
-      </MagpieCardGrid>
-      <MagpieCardGrid manifest={opsManifest} onManifestChange={setOpsManifest}>
-        <SchedulesCard id="tasks-schedules" />
-        <DecisionsCard id="tasks-decisions" />
-        <InboxCard id="tasks-inbox" />
-        <DecisionLatencyCard id="tasks-decision-latency" />
-      </MagpieCardGrid>
+        isEditMode={isEditMode}
+      />
+      <RegistryCardGrid
+        manifest={opsManifest}
+        onManifestChange={setOpsManifest}
+        isEditMode={isEditMode}
+      />
     </div>
   )
 }

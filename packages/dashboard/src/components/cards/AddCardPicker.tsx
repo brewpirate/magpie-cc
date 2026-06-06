@@ -24,6 +24,9 @@ const CATEGORY_LABELS: Record<CardCategory, string> = {
   pressure: 'System Pressure',
   session: 'Session',
   project: 'Project',
+  skills: 'Skills & MCP',
+  command: 'Command & Tasks',
+  activity: 'Activity',
 }
 
 /**
@@ -42,6 +45,9 @@ const CATEGORY_ORDER: readonly CardCategory[] = [
   'pressure',
   'session',
   'project',
+  'skills',
+  'command',
+  'activity',
 ]
 
 /**

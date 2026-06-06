@@ -1,15 +1,11 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import type { StandardRange } from '@/lib/schemas'
 import type React from 'react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { AccountFilterSelect } from '@/components/layout/AccountFilterSelect'
-import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
-import { ChartsStrip } from '@/components/panels/activity/ChartsStrip'
-import { HeatmapGrid } from '@/components/panels/activity/HeatmapGrid'
-import { OtelFirehose } from '@/components/panels/activity/OtelFirehose'
-import { SessionsTable } from '@/components/panels/activity/SessionsTable'
-import { ToolSequenceCard } from '@/components/panels/activity/ToolSequenceCard'
-import { UnifiedFailures } from '@/components/panels/activity/UnifiedFailures'
+import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid'
+import { RegistryCardGrid } from '@/components/magpie/RegistryCardGrid'
+import { PageProvider } from '@/components/pages/PageContext'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useManifestState } from '@/hooks/useManifestState'
@@ -53,40 +49,64 @@ export const Route = createFileRoute('/activity')({
 })
 
 /**
- * Empty default manifest shared by every Magpie section on `/activity`.
- * Each migrated panel declares its own `defaultColSpan` so the grid
- * renders them in JSX order with declared spans until the user
- * mutates something via the chrome controls. Mirrors the `/tokens`
- * route's `TOKENS_EMPTY_DEFAULT_MANIFEST` constant.
+ * Default per-tab layouts for the `/activity` grids (#338 — one of the final
+ * route conversions). Each tab is a {@link RegistryCardGrid} that looks its
+ * ids up in `CARD_REGISTRY`; the manifest carries the ids in order and each
+ * card's span comes from its own MagpieCard declaration. Seeded (not empty)
+ * so a first-time visitor sees the full page; {@link useManifestState}
+ * persists the user's resize / hide / reorder edits over the top, per tab.
  */
-const ACTIVITY_EMPTY_DEFAULT_MANIFEST = [] as const
+const ACTIVITY_SESSION_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'activity-heatmap' },
+  { id: 'activity-charts-strip' },
+  { id: 'activity-failures' },
+  { id: 'activity-sessions-table' },
+]
+/** Tools tab: the tool-sequence analysis card. */
+const ACTIVITY_TOOLS_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'activity-tool-sequence' },
+]
+/** Otel tab: the raw OTEL firehose. */
+const ACTIVITY_OTEL_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'activity-otel-firehose' },
+]
 
 /**
  * Renders the /activity screen: a tabbed view of recent agent activity over a
  * tunable window — the Session tab (heatmap, charts, failures, sessions table),
  * the Tools tab (tool-sequence analysis), and the Otel tab (raw OTEL firehose).
- * The active range is mirrored into shared persistence so sibling pages stay in
- * sync.
+ * Every panel is now a registry/library card with the full grid chrome
+ * (resize, hide, collapse, drag-to-reorder in edit mode), reached via a single
+ * page-level "Edit layout" toggle (#338).
+ *
+ * The route stays the authority for the page's shared inputs (range + account,
+ * owned via URL search params) and publishes them into {@link PageProvider}
+ * context so the cards read them via `usePageContext()` instead of bespoke
+ * props. The active range is mirrored into shared persistence so sibling pages
+ * stay in sync.
  */
 function ActivityPage(): React.ReactElement {
   const { range, tab, account } = Route.useSearch()
   const navigate = useNavigate({ from: '/activity' })
 
-  // Per-tab manifest state for the Magpie-migrated grids. Each tab
-  // gets its own localStorage key so a user's per-tab layout doesn't
-  // bleed across tabs (the Session tab has four cards, the others
-  // one each).
+  // Layout-edit mode: one page-level toggle that pins every card's chrome
+  // visible across all three tab grids.
+  const [isEditMode, setIsEditMode] = useState(false)
+
+  // Per-tab manifest state for the registry-driven grids. Each tab gets its
+  // own localStorage key so a user's per-tab layout doesn't bleed across tabs
+  // (the Session tab has four cards, the others one each).
   const [sessionManifest, setSessionManifest] = useManifestState({
     storageKey: 'activity-session',
-    defaultManifest: ACTIVITY_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: ACTIVITY_SESSION_DEFAULT_MANIFEST,
   })
   const [toolsManifest, setToolsManifest] = useManifestState({
     storageKey: 'activity-tools',
-    defaultManifest: ACTIVITY_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: ACTIVITY_TOOLS_DEFAULT_MANIFEST,
   })
   const [otelManifest, setOtelManifest] = useManifestState({
     storageKey: 'activity-otel',
-    defaultManifest: ACTIVITY_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: ACTIVITY_OTEL_DEFAULT_MANIFEST,
   })
 
   useEffect(() => {
@@ -128,54 +148,61 @@ function ActivityPage(): React.ReactElement {
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap items-center gap-3">
-        <WindowControlBar
-          value={{ range }}
-          onChange={setRange}
-          showCwd={false}
-          showCustom={false}
-        />
-        <AccountFilterSelect value={account} onChange={setAccount} />
+    // PageProvider publishes the activity page's range + account into context
+    // so the registry-driven cards read them via usePageContext() instead of
+    // props (#338). The route stays the authority (URL search + control bar).
+    <PageProvider range={range} account={account}>
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center gap-3">
+          <WindowControlBar
+            value={{ range }}
+            onChange={setRange}
+            showCwd={false}
+            showCustom={false}
+          />
+          <AccountFilterSelect value={account} onChange={setAccount} />
+          <button
+            type="button"
+            onClick={(): void => setIsEditMode((previous) => !previous)}
+            aria-pressed={isEditMode}
+            className="ml-auto shrink-0 rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
+          >
+            {isEditMode ? 'Done' : 'Edit layout'}
+          </button>
+        </div>
+
+        <Tabs value={tab} onValueChange={setTab}>
+          <TabsList>
+            <TabsTrigger value="session">Session</TabsTrigger>
+            <TabsTrigger value="tools">Tools</TabsTrigger>
+            <TabsTrigger value="otel">Otel</TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="session" className="space-y-4">
+            <RegistryCardGrid
+              manifest={sessionManifest}
+              onManifestChange={setSessionManifest}
+              isEditMode={isEditMode}
+            />
+          </TabsContent>
+
+          <TabsContent value="tools" className="space-y-4">
+            <RegistryCardGrid
+              manifest={toolsManifest}
+              onManifestChange={setToolsManifest}
+              isEditMode={isEditMode}
+            />
+          </TabsContent>
+
+          <TabsContent value="otel" className="space-y-4">
+            <RegistryCardGrid
+              manifest={otelManifest}
+              onManifestChange={setOtelManifest}
+              isEditMode={isEditMode}
+            />
+          </TabsContent>
+        </Tabs>
       </div>
-
-      <Tabs value={tab} onValueChange={setTab}>
-        <TabsList>
-          <TabsTrigger value="session">Session</TabsTrigger>
-          <TabsTrigger value="tools">Tools</TabsTrigger>
-          <TabsTrigger value="otel">Otel</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="session" className="space-y-4">
-          <MagpieCardGrid
-            manifest={sessionManifest}
-            onManifestChange={setSessionManifest}
-          >
-            <HeatmapGrid id="activity-heatmap" />
-            <ChartsStrip id="activity-charts-strip" range={range} />
-            <UnifiedFailures id="activity-failures" accountId={account} />
-            <SessionsTable id="activity-sessions-table" accountId={account} />
-          </MagpieCardGrid>
-        </TabsContent>
-
-        <TabsContent value="tools" className="space-y-4">
-          <MagpieCardGrid
-            manifest={toolsManifest}
-            onManifestChange={setToolsManifest}
-          >
-            <ToolSequenceCard id="activity-tool-sequence" range={range} />
-          </MagpieCardGrid>
-        </TabsContent>
-
-        <TabsContent value="otel" className="space-y-4">
-          <MagpieCardGrid
-            manifest={otelManifest}
-            onManifestChange={setOtelManifest}
-          >
-            <OtelFirehose id="activity-otel-firehose" />
-          </MagpieCardGrid>
-        </TabsContent>
-      </Tabs>
-    </div>
+    </PageProvider>
   )
 }
