@@ -12,6 +12,7 @@ import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
+import { useProjectCardScope } from './useProjectCardScope'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
@@ -172,13 +173,11 @@ function ProjectTokenTrendBody({
  * owns lifecycle.
  */
 export function ProjectTokenTrendCard(
-  props: {
-    id: string
-    hash: string
-    range: string
-  } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, hash, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Entity-scoped (#338): hash + range come from the project PageProvider.
+  const { hash, range } = useProjectCardScope()
   const query = useProjectTokenTrend(hash, range)
   const { data } = query
   const overall = data?.overall

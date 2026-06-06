@@ -6,6 +6,7 @@ import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
+import { useProjectCardScope } from './useProjectCardScope'
 import { Badge } from '@/components/ui/Badge'
 import { MarkdownContent } from '@/components/ui/MarkdownContent'
 import { Button } from '@/components/ui/Button'
@@ -74,9 +75,11 @@ const EMPTY_EDITOR: EditorState = {
  * via Magpie's manifest (large body, deferred by default).
  */
 export function ProjectMemoryCard(
-  props: { id: string; hash: string } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, hash, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Entity-scoped (#338): hash comes from the project PageProvider.
+  const { hash } = useProjectCardScope()
   const queryClient = useQueryClient()
   const { data, isLoading } = useProjectMemory(hash)
   const { data: audit } = useProjectMemoryAudit(hash)
