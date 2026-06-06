@@ -427,7 +427,7 @@ export function TokenBreakdownCard(
       title="Token breakdown"
       subtitle={subtitle}
       defaultColSpan={6}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={conversationQuery} errorLabel="token breakdown">

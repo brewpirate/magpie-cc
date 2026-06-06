@@ -291,7 +291,7 @@ export function TasksCard(
       id={id}
       title="Tasks"
       defaultColSpan={3}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="tasks">

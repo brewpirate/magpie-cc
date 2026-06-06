@@ -125,11 +125,16 @@ export interface MagpieCardGridForwardedProps {
 /**
  * Row-axis footprint a {@link MagpieCard} occupies inside a
  * {@link MagpieCardGrid} — used for `rowSpan` and `rowStart`. Rows are a
- * fixed 240px baseline (see the height tables below); a card never
- * declares more than four row-tracks of height, so this stays 1–4. The
- * column axis is wider — see {@link MagpieCardColSpan}.
+ * fixed **120px** baseline (see the height tables below); a card never
+ * declares more than eight row-tracks of height, so this stays 1–8.
+ *
+ * The 120px unit is half the original 240px row: halving the unit (and
+ * doubling every card's declared span to keep current layouts looking the
+ * same) doubles the available height steps, so a card can now be sized in
+ * 120px increments instead of 240px. The column axis is wider — see
+ * {@link MagpieCardColSpan}.
  */
-export type MagpieCardSpan = 1 | 2 | 3 | 4
+export type MagpieCardSpan = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8
 
 /**
  * Column-axis footprint — used for `colSpan` and `colStart`. The grid is
@@ -189,8 +194,8 @@ export interface MagpieCardProps {
    *  span renders at quarter-width rather than 1/12. Grid honours this
    *  unless a manifest entry overrides. */
   defaultColSpan?: MagpieCardColSpan
-  /** Default row footprint (1–4). Each row is a fixed base height
-   *  declared by the surrounding grid. */
+  /** Default row footprint (1–8). Each row is a fixed 120px base height
+   *  declared by the surrounding grid; defaults to 2 (= 240px). */
   defaultRowSpan?: MagpieCardSpan
   /**
    * Explicit column-start placement (1–12) at md+ breakpoints. When
@@ -203,7 +208,7 @@ export interface MagpieCardProps {
    */
   defaultColStart?: MagpieCardColSpan
   /**
-   * Explicit row-start placement (1–4) at md+ breakpoints.
+   * Explicit row-start placement (1–8) at md+ breakpoints.
    * Symmetric with {@link MagpieCardProps.defaultColStart}. CSS
    * Grid's auto-placement cursor never back-fills; when a section
    * needs precise vertical geometry (e.g. two cards at row 1, one
@@ -216,7 +221,7 @@ export interface MagpieCardProps {
    * Controlled collapsed state. When true, the card's body is not
    * rendered — only the header stays visible. The grid footprint is
    * unchanged (the card still occupies its declared rowSpan ×
-   * 240px), so mixed rows keep a clean baseline.
+   * 120px), so mixed rows keep a clean baseline.
    */
   collapsed?: boolean
   /**
@@ -330,7 +335,7 @@ export interface MagpieCardProps {
    * Height-resize intent handler. Supplying it (together with edit mode)
    * renders the height `-` / `+` controls in the chrome cluster. The card
    * emits a row delta (`-1` shorter, `+1` taller); the grid owns the clamp
-   * to `[minRowSpan, 4]`. Symmetric with {@link MagpieCardProps.onResize} on
+   * to `[minRowSpan, 8]`. Symmetric with {@link MagpieCardProps.onResize} on
    * the row axis — the card only signals intent.
    */
   onResizeRow?: (delta: number) => void
@@ -388,37 +393,54 @@ const ROW_SPAN_CLASS: Record<MagpieCardSpan, string> = {
   2: 'row-span-2',
   3: 'row-span-3',
   4: 'row-span-4',
+  5: 'row-span-5',
+  6: 'row-span-6',
+  7: 'row-span-7',
+  8: 'row-span-8',
 }
 
 /**
  * Per-rowSpan minimum-height class applied to the EXPANDED card
- * wrapper. The base row height of 240px (the layout's "1 row tall"
- * unit) is encoded here rather than on the grid's `grid-auto-rows`
- * so that COLLAPSED cards can shrink below it — the wrapper drops
- * the min-height when `collapsed: true`, and the grid's row tracks
- * size from content (`grid-auto-rows: auto` is the implicit default
- * in {@link MagpieCardGrid}).
+ * wrapper. The base row height of **120px** (the layout's "1 row tall"
+ * unit, halved from the original 240px to double the height steps) is
+ * encoded here rather than on the grid's `grid-auto-rows` so that
+ * COLLAPSED cards can shrink below it — the wrapper drops the
+ * min-height when `collapsed: true`, and the grid's row tracks size
+ * from content (`grid-auto-rows: auto` is the implicit default in
+ * {@link MagpieCardGrid}).
  *
  * Values are Tailwind standard-scale spacing multiples (each unit =
  * `--spacing` = 0.25rem = 4px at the default scale). The mapping
  * bakes in the inter-row gap (`gap-4` = 16px) so multi-row spans
- * land exactly on `rowSpan × 240 + (rowSpan - 1) × 16`:
+ * land exactly on `rowSpan × 120 + (rowSpan - 1) × 16`:
  *
- * - rowSpan 1: 240px = 60 × 4px → `md:min-h-60`
- * - rowSpan 2: 496px = 124 × 4px → `md:min-h-124`
- * - rowSpan 3: 752px = 188 × 4px → `md:min-h-188`
- * - rowSpan 4: 1008px = 252 × 4px → `md:min-h-252`
+ * - rowSpan 1: 120px = 30 × 4px → `md:min-h-30`
+ * - rowSpan 2: 256px = 64 × 4px → `md:min-h-64`
+ * - rowSpan 3: 392px = 98 × 4px → `md:min-h-98`
+ * - rowSpan 4: 528px = 132 × 4px → `md:min-h-132`
+ * - rowSpan 5: 664px = 166 × 4px → `md:min-h-166`
+ * - rowSpan 6: 800px = 200 × 4px → `md:min-h-200`
+ * - rowSpan 7: 936px = 234 × 4px → `md:min-h-234`
+ * - rowSpan 8: 1072px = 268 × 4px → `md:min-h-268`
+ *
+ * (A card that was rowSpan N at the old 240px unit becomes rowSpan 2N
+ * here; its height grows by the now-interior row gaps — 16px × N — which
+ * is unavoidable with a shared `gap-4` and imperceptible in practice.)
  *
  * Tailwind JIT requires literal classnames, hence the static table.
  * The `md:` prefix scopes the constraint to viewports `≥ md` —
  * mobile (`< md`) is single-column and content-sized, no forced
- * 240px per card.
+ * per-card height.
  */
 const EXPANDED_MIN_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
-  1: 'md:min-h-60',
-  2: 'md:min-h-124',
-  3: 'md:min-h-188',
-  4: 'md:min-h-252',
+  1: 'md:min-h-30',
+  2: 'md:min-h-64',
+  3: 'md:min-h-98',
+  4: 'md:min-h-132',
+  5: 'md:min-h-166',
+  6: 'md:min-h-200',
+  7: 'md:min-h-234',
+  8: 'md:min-h-268',
 }
 
 /**
@@ -430,17 +452,21 @@ const EXPANDED_MIN_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
  * rather than pushing the page down to several thousand pixels.
  *
  * Values match the min-height table exactly so an expanded card is
- * exactly `rowSpan × 240 + (rowSpan − 1) × 16` pixels tall, with the
+ * exactly `rowSpan × 120 + (rowSpan − 1) × 16` pixels tall, with the
  * body region taking whatever remains after the chrome (header +
  * chrome cluster). Without this lookup, an operator visiting a page
  * with a long-content card saw 3000+px of card and the rest of the
  * page lived below the fold.
  */
 const EXPANDED_MAX_HEIGHT_CLASS: Record<MagpieCardSpan, string> = {
-  1: 'md:max-h-60',
-  2: 'md:max-h-124',
-  3: 'md:max-h-188',
-  4: 'md:max-h-252',
+  1: 'md:max-h-30',
+  2: 'md:max-h-64',
+  3: 'md:max-h-98',
+  4: 'md:max-h-132',
+  5: 'md:max-h-166',
+  6: 'md:max-h-200',
+  7: 'md:max-h-234',
+  8: 'md:max-h-268',
 }
 
 /**
@@ -486,6 +512,10 @@ const ROW_START_CLASS: Record<MagpieCardSpan, string> = {
   2: 'md:row-start-2',
   3: 'md:row-start-3',
   4: 'md:row-start-4',
+  5: 'md:row-start-5',
+  6: 'md:row-start-6',
+  7: 'md:row-start-7',
+  8: 'md:row-start-8',
 }
 
 /**
@@ -515,12 +545,12 @@ const CARD_DEFAULT_MIN_COLSPAN = 1
 
 /**
  * The grid's maximum row span — the ceiling the height `+` resize control
- * stops at (a card can't be taller than four row-tracks). Mirrors
- * {@link MagpieCardGrid}'s `MAGPIE_GRID_MAX_ROWSPAN`; both move together if the
- * row axis ever grows. Local copy here so the card can disable its own control
- * without importing grid internals.
+ * stops at (a card can't be taller than eight 120px row-tracks ≈ the old
+ * four 240px rows). Mirrors {@link MagpieCardGrid}'s `MAGPIE_GRID_MAX_ROWSPAN`;
+ * both move together if the row axis ever grows. Local copy here so the card
+ * can disable its own control without importing grid internals.
  */
-const MAGPIE_GRID_MAX_ROWSPAN = 4
+const MAGPIE_GRID_MAX_ROWSPAN = 8
 
 /**
  * Default height-resize floor when a card declares no `minRowSpan`. Mirrors
@@ -560,7 +590,10 @@ export function MagpieCard({
   // 3/12 = quarter-width preserves the pre-12-col "implicit = quarter"
   // behaviour instead of rendering at a sliver of 1/12.
   defaultColSpan = 3,
-  defaultRowSpan = 1,
+  // Default 2 on the 120px half-row grid = 240px, the pre-half-row "1 row
+  // tall" default. A card that declares no rowSpan (many small tiles) thus
+  // keeps its original height instead of rendering at a 120px sliver.
+  defaultRowSpan = 2,
   defaultColStart,
   defaultRowStart,
   collapsed = false,
@@ -654,7 +687,7 @@ export function MagpieCard({
         // entirely-collapsed cards shrinks to header height. The
         // `md:` scoping keeps mobile (single-column) layouts
         // content-sized — operators on narrow screens shouldn't pay
-        // a forced 240px per card.
+        // a forced 120px per card.
         !collapsed && EXPANDED_MIN_HEIGHT_CLASS[defaultRowSpan],
         // Max-height keeps the card from sprawling past its declared
         // geometry — long lists (Memory, Tool Errors, Sessions table)
@@ -736,7 +769,7 @@ export function MagpieCard({
             )}
             {isRowResizable && onResizeRow !== undefined && (
               // Height-resize controls — edit-mode only. The `-`/`+` emit a row
-              // delta; the grid clamps to [minRowSpan, 4]. Vertical chevron
+              // delta; the grid clamps to [minRowSpan, 8]. Vertical chevron
               // icons (collapse-in / expand-out) distinguish these from the
               // horizontal width `-`/`+` sitting beside them in the cluster.
               // Each button disables at its bound so the user can't push the

@@ -380,7 +380,7 @@ export function PressurePanel(
       id={id}
       title="System Pressure"
       defaultColSpan={12}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="system pressure">

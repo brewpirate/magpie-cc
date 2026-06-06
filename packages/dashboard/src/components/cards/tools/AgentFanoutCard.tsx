@@ -63,7 +63,7 @@ export function AgentFanoutCard(
   const query = useAgentFanout(range)
 
   return (
-    <MagpieCard id={id} title="Agent Fanout" defaultRowSpan={2} {...gridProps}>
+    <MagpieCard id={id} title="Agent Fanout" defaultRowSpan={4} {...gridProps}>
       <MagpieQueryCard query={query} errorLabel="agent fanout">
         {(loaded: AgentFanoutResponse): React.ReactElement => (
           <AgentFanoutBody data={loaded} />

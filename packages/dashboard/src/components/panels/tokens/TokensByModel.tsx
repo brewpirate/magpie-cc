@@ -236,7 +236,7 @@ export function TokensByModel(
       subtitle={subtitle}
       actions={actions}
       defaultColSpan={6}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="by model">

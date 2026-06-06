@@ -124,7 +124,7 @@ export function ProjectToolsCard(
       subtitle={subtitle}
       actions={actions}
       defaultColSpan={6}
-      defaultRowSpan={3}
+      defaultRowSpan={6}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="top tools">

@@ -339,7 +339,7 @@ export function GitStatsCard(
       title="Git activity"
       actions={actions}
       defaultColSpan={3}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={conversationQuery} errorLabel="git activity">

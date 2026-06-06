@@ -84,7 +84,7 @@ function HeaderNote(): React.ReactElement {
           </p>
           <p className="mt-1 text-muted-foreground text-xs">
             Row tracks size by content; each expanded card enforces a
-            `min-height` (240px × rowSpan + gaps). Collapsed cards drop the
+            `min-height` (120px × rowSpan + gaps). Collapsed cards drop the
             constraint so a fully-collapsed row shrinks to header height. No
             `grid-auto-flow: dense` — anchor links stay stable. 12-column base
             at `md+`, full-width below.
@@ -142,7 +142,7 @@ function PropSpansSection(): React.ReactElement {
           id="prop-1x2"
           title="3 × 2"
           subtitle="defaultRowSpan=2 (col implicit 3)"
-          defaultRowSpan={2}
+          defaultRowSpan={4}
         >
           <DemoBody label="3 × 2 (tall)" />
         </MagpieCard>
@@ -151,7 +151,7 @@ function PropSpansSection(): React.ReactElement {
           title="6 × 2"
           subtitle="defaultColSpan=6, defaultRowSpan=2"
           defaultColSpan={6}
-          defaultRowSpan={2}
+          defaultRowSpan={4}
         >
           <DemoBody label="6 × 2 (block)" />
         </MagpieCard>
@@ -179,10 +179,10 @@ function ManifestOverrideSection(): React.ReactElement {
   // 12-column scale (#338); an explicit colSpan here is a "locked" width
   // that the grid's proportional row-stretch leaves untouched.
   const overrideManifest: readonly MagpieCardManifestEntry[] = [
-    { id: 'override-a', colSpan: 6, rowSpan: 2 },
-    { id: 'override-b', colSpan: 3, rowSpan: 1 },
-    { id: 'override-c', colSpan: 12, rowSpan: 1 },
-    { id: 'override-d', colSpan: 3, rowSpan: 2 },
+    { id: 'override-a', colSpan: 6, rowSpan: 4 },
+    { id: 'override-b', colSpan: 3, rowSpan: 2 },
+    { id: 'override-c', colSpan: 12, rowSpan: 2 },
+    { id: 'override-d', colSpan: 3, rowSpan: 4 },
   ]
   return (
     <section className="space-y-2">
@@ -219,7 +219,7 @@ function ManifestOverrideSection(): React.ReactElement {
           title="B"
           subtitle="prop: 6×2 · manifest: 3×1"
           defaultColSpan={6}
-          defaultRowSpan={2}
+          defaultRowSpan={4}
         >
           <DemoBody label="card B" />
         </MagpieCard>

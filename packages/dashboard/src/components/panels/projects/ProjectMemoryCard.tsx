@@ -215,7 +215,7 @@ export function ProjectMemoryCard(
         title="Memory"
         actions={newMemoryAction}
         defaultColSpan={12}
-        defaultRowSpan={4}
+        defaultRowSpan={8}
         {...gridProps}
       >
         {isLoading && <SkeletonCard />}

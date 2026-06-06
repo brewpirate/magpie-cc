@@ -559,7 +559,7 @@ export function TaskBoard(
         title="Task Board"
         actions={newTaskAction}
         defaultColSpan={12}
-        defaultRowSpan={2}
+        defaultRowSpan={4}
         {...gridProps}
       >
         {isLoading && <SkeletonCard />}

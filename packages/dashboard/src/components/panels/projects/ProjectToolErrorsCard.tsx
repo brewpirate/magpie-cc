@@ -134,7 +134,7 @@ export function ProjectToolErrorsCard(
       subtitle={subtitle}
       actions={actions}
       defaultColSpan={6}
-      defaultRowSpan={4}
+      defaultRowSpan={8}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="tool errors">

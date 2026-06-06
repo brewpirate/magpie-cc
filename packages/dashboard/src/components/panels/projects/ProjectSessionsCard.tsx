@@ -110,7 +110,7 @@ export function ProjectSessionsCard(
       subtitle={subtitle}
       actions={headlineActions}
       defaultColSpan={12}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       {isLoading && <SkeletonCard />}

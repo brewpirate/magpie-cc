@@ -325,7 +325,7 @@ export function TokensByProject(
         title="By project"
         subtitle="Filtered to a single project"
         defaultColSpan={6}
-        defaultRowSpan={2}
+        defaultRowSpan={4}
         {...gridProps}
       >
         <EmptyState
@@ -355,7 +355,7 @@ export function TokensByProject(
       subtitle={subtitle}
       actions={actions}
       defaultColSpan={6}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       <MagpieQueryCard query={query} errorLabel="by project">

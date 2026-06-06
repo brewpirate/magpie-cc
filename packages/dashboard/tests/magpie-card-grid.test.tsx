@@ -395,9 +395,9 @@ describe('MagpieCardGrid', () => {
     expectResizeButtonDisabled('Make card shorter')
   })
 
-  test('height "+" is disabled at the 4-row ceiling', () => {
+  test('height "+" is disabled at the 8-row ceiling', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
-      { id: 'card', colSpan: 6, rowSpan: 4 },
+      { id: 'card', colSpan: 6, rowSpan: 8 },
     ]
     renderSingleCardGrid({ manifest, isEditMode: true })
     expectResizeButtonDisabled('Make card taller')
@@ -440,9 +440,10 @@ describe('MagpieCardGrid', () => {
 
   // Height resize controls (#371) — the vertical counterpart to width
   // resize. Edit-mode only, draggable sections only. The card emits a
-  // +1/-1 row intent; the grid clamps to [minRowSpan, 4] and writes
-  // `rowSpan`. Unlike width there is NO `pinned` flag (row-stretch acts
-  // on colSpan only), so the emitted entry carries only the new rowSpan.
+  // +1/-1 row intent; the grid clamps to [minRowSpan, 8] (8 half-rows on
+  // the 120px grid) and writes `rowSpan`. Unlike width there is NO `pinned`
+  // flag (row-stretch acts on colSpan only), so the emitted entry carries
+  // only the new rowSpan.
 
   test('row resize "+" click emits a manifest with grown rowSpan (no pinned)', () => {
     const onManifestChange = mock(
@@ -482,9 +483,9 @@ describe('MagpieCardGrid', () => {
     expectResizeButtonDisabled('Make card shorter')
   })
 
-  test('row resize "+" is disabled at the 4-row ceiling', () => {
+  test('row resize "+" is disabled at the 8-row ceiling', () => {
     const manifest: readonly MagpieCardManifestEntry[] = [
-      { id: 'card', rowSpan: 4, minRowSpan: 1 },
+      { id: 'card', rowSpan: 8, minRowSpan: 1 },
     ]
     renderSingleCardGrid({ manifest, isEditMode: true })
     expectResizeButtonDisabled('Make card taller')
@@ -495,7 +496,7 @@ describe('MagpieCardGrid', () => {
       (_next: readonly MagpieCardManifestEntry[]) => {},
     )
     const manifest: readonly MagpieCardManifestEntry[] = [
-      { id: 'card', rowSpan: 4, minRowSpan: 1 },
+      { id: 'card', rowSpan: 8, minRowSpan: 1 },
     ]
     renderSingleCardGrid({ manifest, onManifestChange, isEditMode: true })
     // The button is disabled, but fire the click anyway to assert the
@@ -530,7 +531,7 @@ describe('MagpieCardGrid', () => {
     // Closes the resize→render loop: handleResizeRow writes `rowSpan` to the
     // manifest, the grid injects it as the card's `defaultRowSpan` override,
     // and the card maps that to its per-rowSpan min-height class. A rowSpan=2
-    // entry must render the 2-row (md:min-h-124) envelope, not the 1-row one.
+    // entry must render the 2-row (md:min-h-64) envelope, not the 1-row one.
     const { container } = render(
       <MagpieCardGrid
         manifest={[{ id: 'card', rowSpan: 2, minRowSpan: 1 }]}
@@ -543,8 +544,8 @@ describe('MagpieCardGrid', () => {
       </MagpieCardGrid>,
     )
     const wrapper = container.querySelector('[data-magpie-card-id="card"]')
-    expect(wrapper?.className.includes('md:min-h-124')).toBe(true)
-    expect(wrapper?.className.includes('md:min-h-60')).toBe(false)
+    expect(wrapper?.className.includes('md:min-h-64')).toBe(true)
+    expect(wrapper?.className.includes('md:min-h-30')).toBe(false)
   })
 
   test('chrome controls are NOT rendered when onManifestChange is omitted', () => {

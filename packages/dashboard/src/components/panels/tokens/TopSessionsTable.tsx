@@ -300,7 +300,7 @@ export function TopSessionsTable(
         subtitle={subtitle}
         actions={headlineActions}
         defaultColSpan={12}
-        defaultRowSpan={2}
+        defaultRowSpan={4}
         {...gridProps}
       >
         {isLoading && <Skeleton className="h-40" />}

@@ -22,8 +22,17 @@ import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid
  * every card a stretch "hint", which is the intended fresh-12-col look.
  * The only cost is re-applying any manual drag/hide tweaks once (these
  * are localStorage-only; nothing server-side is lost).
+ *
+ * **`-v3` is the half-row-height migration boundary.** The row unit was
+ * halved from 240px to 120px (so cards size in finer steps), and every
+ * card's `defaultRowSpan` doubled to keep its height the same. A `-v2`
+ * manifest stored `rowSpan` values on the old 240px scale; read on the
+ * 120px grid they'd render every card at half its intended height. Same
+ * reasoning as the v2 bump: a hard reset (orphan the v2 manifests) is
+ * cleaner than a scale-on-read that would write back explicit, layout-
+ * locking spans. The one-time cost is re-applying manual layout tweaks.
  */
-const STORAGE_KEY_PREFIX = 'cc:magpie-grid-v2:'
+const STORAGE_KEY_PREFIX = 'cc:magpie-grid-v3:'
 
 /**
  * Options for {@link useManifestState}. `storageKey` is the per-route

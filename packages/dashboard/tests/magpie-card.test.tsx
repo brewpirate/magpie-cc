@@ -91,10 +91,11 @@ describe('MagpieCard', () => {
     expect(wrapper?.className.includes('row-span-2')).toBe(true)
   })
 
-  test('defaults to a quarter-width (3-col) × 1-row footprint when spans omitted', () => {
+  test('defaults to a quarter-width (3-col) × 240px (2 half-rows) footprint when spans omitted', () => {
     // #338: on the 12-column grid the implicit colSpan default is 3
     // (a quarter), preserving the pre-12-col "implicit = quarter-width"
-    // behaviour. Row default stays 1.
+    // behaviour. The row default is 2 — on the 120px half-row grid that's
+    // 240px, the original "1 row tall" default height.
     const { container } = render(
       <MagpieCard id="default" title="Title">
         <div>body</div>
@@ -102,7 +103,7 @@ describe('MagpieCard', () => {
     )
     const wrapper = container.querySelector('[data-magpie-card-id]')
     expect(wrapper?.className.includes('md:col-span-3')).toBe(true)
-    expect(wrapper?.className.includes('row-span-1')).toBe(true)
+    expect(wrapper?.className.includes('row-span-2')).toBe(true)
   })
 
   // Chrome (collapse chevron + hide button) — only renders when the
@@ -253,24 +254,26 @@ describe('MagpieCard', () => {
   // when collapsed, the constraint is dropped so the card visually
   // shrinks to its header height.
 
-  test('expanded card wrapper carries md:min-h-60 for rowSpan=1', () => {
+  test('expanded card wrapper carries md:min-h-30 for rowSpan=1', () => {
     const { container } = render(
       <MagpieCard id="exp-1" title="Title" defaultRowSpan={1}>
         <div>body</div>
       </MagpieCard>,
     )
     const wrapper = container.querySelector('[data-magpie-card-id]')
-    expect(wrapper?.className.includes('md:min-h-60')).toBe(true)
+    // 120px half-row base: rowSpan 1 = 120px = min-h-30.
+    expect(wrapper?.className.includes('md:min-h-30')).toBe(true)
   })
 
-  test('expanded card wrapper carries md:min-h-124 for rowSpan=2', () => {
+  test('expanded card wrapper carries md:min-h-64 for rowSpan=2', () => {
     const { container } = render(
       <MagpieCard id="exp-2" title="Title" defaultRowSpan={2}>
         <div>body</div>
       </MagpieCard>,
     )
     const wrapper = container.querySelector('[data-magpie-card-id]')
-    expect(wrapper?.className.includes('md:min-h-124')).toBe(true)
+    // rowSpan 2 = 2×120 + 16 gap = 256px = min-h-64.
+    expect(wrapper?.className.includes('md:min-h-64')).toBe(true)
   })
 
   test('collapsed card wrapper drops the min-height constraint', () => {
@@ -288,8 +291,8 @@ describe('MagpieCard', () => {
     const wrapper = container.querySelector('[data-magpie-card-id]')
     // Neither the rowSpan=1 nor rowSpan=2 min-height should be
     // applied — the wrapper is allowed to shrink.
-    expect(wrapper?.className.includes('md:min-h-60')).toBe(false)
-    expect(wrapper?.className.includes('md:min-h-124')).toBe(false)
+    expect(wrapper?.className.includes('md:min-h-30')).toBe(false)
+    expect(wrapper?.className.includes('md:min-h-64')).toBe(false)
   })
 
   test('expanded Card inner element carries h-full so it fills the row track', () => {

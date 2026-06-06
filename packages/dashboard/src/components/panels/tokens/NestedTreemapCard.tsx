@@ -333,7 +333,7 @@ export function NestedTreemapCard(
       subtitle={subtitle}
       actions={headlineActions}
       defaultColSpan={12}
-      defaultRowSpan={2}
+      defaultRowSpan={4}
       {...gridProps}
     >
       {/* Group-by + metric selectors stay in the body since they're

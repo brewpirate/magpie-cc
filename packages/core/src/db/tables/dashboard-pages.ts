@@ -24,8 +24,16 @@ import { RangePresetSchema } from '../../schemas/common'
  */
 const ColumnSpanSchema = z.literal([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])
 
-/** Row span (1–4); literal union matching the dashboard's `MagpieCardSpan`. */
-const RowSpanSchema = z.literal([1, 2, 3, 4])
+/**
+ * Row span (1–8); literal union matching the dashboard's `MagpieCardSpan`.
+ * Widened from 1–4 when the row unit was halved (240px → 120px) to double the
+ * available height steps. Stored page manifests with a `rowSpan` in the old
+ * 1–4 range stay valid (they're a subset of 1–8); they render at half their
+ * former height until the card is re-sized, since the manifest is persisted
+ * server-side (the `dashboard_pages` table) and has no localStorage-prefix
+ * reset to fall back on, unlike the per-route grids.
+ */
+const RowSpanSchema = z.literal([1, 2, 3, 4, 5, 6, 7, 8])
 
 /**
  * One card placement in a page's layout. This is a **deliberate Zod mirror** of
