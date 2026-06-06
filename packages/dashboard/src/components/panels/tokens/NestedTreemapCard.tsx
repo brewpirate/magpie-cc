@@ -7,6 +7,7 @@ import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import {
   Select,
@@ -29,6 +30,7 @@ import {
   shortId,
   shortModel,
 } from '@/lib/format'
+import { useTokensQuery } from './useTokensQuery'
 
 /** The four dimensions the treemap can group token spend by; drives which query feeds the chart. */
 type GroupBy = 'project' | 'model' | 'sessions' | 'tools'
@@ -245,14 +247,13 @@ const GROUPBY_LABEL: Record<GroupBy, string> = {
  * glance which (model, tool) pairs dominated spend.
  */
 export function NestedTreemapCard(
-  props: {
-    id: string
-    query: TokensQuery
-    onSelectCwd?: (cwd: string) => void
-  } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, query, onSelectCwd, ...gridProps } = props
-  const activeCwd = 'cwd' in query ? query.cwd : undefined
+  const { id, ...gridProps } = props
+  // Active window + cwd filter + drilldown setter all come from page context,
+  // not props — the page owns them and publishes them via <PageProvider>.
+  const query = useTokensQuery()
+  const { cwd: activeCwd, onSelectCwd } = usePageContext()
   const [groupBy, setGroupBy] = useState<GroupBy>('project')
   const [metric, setMetric] = useState<Metric>('effective')
   const [hoveredNode, setHoveredNode] = useState<TreemapNode | null>(null)

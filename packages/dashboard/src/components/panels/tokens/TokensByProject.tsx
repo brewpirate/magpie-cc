@@ -4,18 +4,16 @@ import {
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { ChartStatRow } from '@/components/ui/ChartStatRow'
 import { DonutChart } from '@/components/ui/DonutChart'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { SlicePieTooltip } from '@/components/ui/SlicePieTooltip'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useTokensByProject } from '@/hooks/useQueries'
-import type {
-  TokensByProjectResponse,
-  TokensByProjectRow,
-  TokensQuery,
-} from '@/lib/api'
+import type { TokensByProjectResponse, TokensByProjectRow } from '@/lib/api'
 import { fmtCost, fmtTokens, projectFolder, splitCwd } from '@/lib/format'
+import { useTokensQuery } from './useTokensQuery'
 
 /**
  * The fixed set of slice colors a project can be assigned. Projects are a
@@ -285,18 +283,29 @@ function TokensByProjectBody({
 }
 
 /**
- * Tokens-page panel grouping spend by cwd (project). Clicking a
- * project applies a cwd filter to the rest of the page's panels.
- * Composes the Magpie card system.
+ * Tokens-page panel grouping spend by cwd (project). Clicking a project applies
+ * a cwd filter to the rest of the page's panels via {@link
+ * PageContextValue.onSelectCwd}. Composes the Magpie card system and reads its
+ * inputs from page context (the active window via {@link useTokensQuery}, the
+ * cwd filter + drilldown setter via {@link usePageContext}) rather than props —
+ * the uniform card-library signature (#338).
+ *
+ * **cwd-filter behaviour.** The by-project endpoint ignores the page's cwd
+ * filter on the server (a one-row response scoped to a single project would be
+ * useless). Pre-conversion the `/tokens` route simply omitted this panel from
+ * the JSX while a cwd filter was active. Now the card stays in the manifest
+ * (so its layout/hidden state survives) and renders its own "filtered out"
+ * empty state while a cwd is set, rather than charting misleading unfiltered
+ * data alongside the rest of the now-narrowed page.
  */
 export function TokensByProject(
-  props: {
-    id: string
-    query: TokensQuery
-    onSelectCwd: (cwd: string) => void
-  } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, query: tokensQuery, onSelectCwd, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window + cwd filter + drilldown setter all come from page context,
+  // not props — the page owns them and publishes them via <PageProvider>.
+  const tokensQuery = useTokensQuery()
+  const { cwd: activeCwd, onSelectCwd } = usePageContext()
   const query = useTokensByProject(tokensQuery)
   const { data } = query
 
@@ -305,7 +314,27 @@ export function TokensByProject(
   const totalEffective = data
     ? data.projects.reduce((sum, row) => sum + row.effective_tokens, 0)
     : 0
-  const activeCwd = 'cwd' in tokensQuery ? tokensQuery.cwd : undefined
+
+  // While a cwd filter is active the panel can't show anything meaningful (the
+  // endpoint ignores cwd), so render only a one-line empty state and skip the
+  // query lifecycle entirely.
+  if (activeCwd !== undefined) {
+    return (
+      <MagpieCard
+        id={id}
+        title="By project"
+        subtitle="Filtered to a single project"
+        defaultColSpan={6}
+        defaultRowSpan={2}
+        {...gridProps}
+      >
+        <EmptyState
+          message="Filtered to one project"
+          detail="The by-project breakdown spans every project, so it's hidden while a cwd filter is active. Clear the cwd filter to see it."
+        />
+      </MagpieCard>
+    )
+  }
 
   // The original "click to filter / filtered · clear" subtitle is
   // multi-line and includes an inline button — too rich for a string
@@ -334,7 +363,7 @@ export function TokensByProject(
           <TokensByProjectBody
             data={loaded}
             activeCwd={activeCwd}
-            onSelectCwd={onSelectCwd}
+            onSelectCwd={onSelectCwd ?? ((): void => {})}
           />
         )}
       </MagpieQueryCard>

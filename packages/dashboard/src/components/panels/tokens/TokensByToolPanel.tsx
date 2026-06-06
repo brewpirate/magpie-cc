@@ -7,8 +7,9 @@ import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useTokensByTool } from '@/hooks/useQueries'
-import type { TokensByToolResponse, TokensQuery } from '@/lib/api'
+import type { TokensByToolResponse } from '@/lib/api'
 import { fmtTokens, shortenToolName } from '@/lib/format'
+import { useTokensQuery } from './useTokensQuery'
 
 /** How many tools the ranked bar list shows. */
 const TOP_TOOLS_COUNT = 12
@@ -119,9 +120,12 @@ function TokensByToolBody({
  * card system.
  */
 export function TokensByToolPanel(
-  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, query: tokensQuery, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window comes from page context (the page owns the range/window
+  // controls), not a prop — the uniform card-library signature (#338).
+  const tokensQuery = useTokensQuery()
   const query = useTokensByTool(tokensQuery)
   const { data } = query
 

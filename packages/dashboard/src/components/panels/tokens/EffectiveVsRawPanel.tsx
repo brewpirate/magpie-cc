@@ -9,9 +9,10 @@ import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useTokensTimeline } from '@/hooks/useQueries'
-import type { TokensQuery, TokensTimelineResponse } from '@/lib/api'
+import type { TokensTimelineResponse } from '@/lib/api'
 import { fmtTokens, formatBucketTimestamp } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
+import { useTokensQuery } from './useTokensQuery'
 
 /**
  * One plotted point in the effective-vs-raw timeline — the per-bucket
@@ -256,9 +257,12 @@ function EffectiveVsRawBody({
  * owns lifecycle.
  */
 export function EffectiveVsRawPanel(
-  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, query: tokensQuery, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window comes from page context (the page owns the range/window
+  // controls), not a prop — the uniform card-library signature (#338).
+  const tokensQuery = useTokensQuery()
   const query = useTokensTimeline(tokensQuery)
   const { data } = query
 

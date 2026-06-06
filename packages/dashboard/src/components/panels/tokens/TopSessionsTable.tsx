@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/Skeleton'
 import { ToolCallRow } from '@/components/ui/ToolCallRow'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useSessionDetails, useTokensSessions } from '@/hooks/useQueries'
-import type { TokensQuery, TokensSessionRow, TokensSort } from '@/lib/api'
+import type { TokensSessionRow, TokensSort } from '@/lib/api'
 import {
   fmtCost,
   fmtTokens,
@@ -23,6 +23,7 @@ import {
   splitCwd,
 } from '@/lib/format'
 import { cacheRoiTone, effectiveTokensTone } from '@/lib/tone'
+import { useTokensQuery } from './useTokensQuery'
 
 /** The sortable numeric/time columns of the top-sessions table, in display order; each entry pairs the API sort key with its header label and alignment so {@link SortHeader} can render and toggle sort consistently. */
 const COLS: Array<{
@@ -238,9 +239,12 @@ function SortHeader({
  * also owns local sort/page state the lifecycle wrapper can't see.
  */
 export function TopSessionsTable(
-  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, query, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window comes from page context (the page owns the range/window
+  // controls), not a prop — the uniform card-library signature (#338).
+  const query = useTokensQuery()
   const [sort, setSort] = useState<TokensSort>('effective')
   const [page, setPage] = useState(0)
   const [selected, setSelected] = useState<TokensSessionRow | null>(null)

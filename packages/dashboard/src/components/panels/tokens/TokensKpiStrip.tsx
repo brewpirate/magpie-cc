@@ -1,10 +1,14 @@
 import type React from 'react'
-import { PanelError } from '@/components/ui/PanelError'
-import { Skeleton } from '@/components/ui/Skeleton'
+import {
+  MagpieCard,
+  type MagpieCardGridForwardedProps,
+} from '@/components/magpie/MagpieCard'
+import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { Tile } from '@/components/ui/Tile'
 import { useTokensSummary } from '@/hooks/useQueries'
-import type { TokensQuery } from '@/lib/api'
+import type { TokensSummaryResponse } from '@/lib/api'
 import { fmtCost, fmtTokens, fmtTokensPrecise } from '@/lib/format'
+import { useTokensQuery } from './useTokensQuery'
 
 /** Renders the green-up / red-down percent-change pill shown under a KPI tile, comparing the current window to the prior period; returns undefined when there's no prior baseline (division by zero) so the caller falls back to another sublabel. */
 function deltaBadge(
@@ -22,25 +26,12 @@ function deltaBadge(
   )
 }
 
-/** Top-of-Tokens-page KPI strip — headline totals (tokens, cost, sessions, prompts) for the selected range. */
-export function TokensKpiStrip({
-  query,
+/** Body of the loaded card: the four headline-total tiles. */
+function TokensKpiBody({
+  data,
 }: {
-  query: TokensQuery
-}): React.ReactElement | null {
-  const { data, isLoading, isError, error } = useTokensSummary(query)
-
-  if (isLoading)
-    return (
-      <div className="mb-4 grid grid-cols-4 gap-4">
-        {(['total', 'effective', 'cost', 'burn'] as const).map((metricId) => (
-          <Skeleton key={metricId} className="h-20" />
-        ))}
-      </div>
-    )
-  if (isError) return <PanelError error={error} label="summary" />
-  if (!data) return null
-
+  data: TokensSummaryResponse
+}): React.ReactElement {
   /**
    * cache_read_share is the fraction of total_tokens served from cache. NOT a
    * cost-savings number — cache_read still bills at ~10%, which surfaces in
@@ -60,7 +51,7 @@ export function TokensKpiStrip({
   const previous = data.previous_period
 
   return (
-    <div className="mb-4 grid grid-cols-4 gap-4">
+    <div className="grid @lg/card:grid-cols-4 grid-cols-2 gap-4">
       <Tile
         label="total tokens"
         value={fmtTokens(data.total_tokens)}
@@ -97,5 +88,37 @@ export function TokensKpiStrip({
         sublabel={peakSub}
       />
     </div>
+  )
+}
+
+/**
+ * Top-of-Tokens-page KPI strip — headline totals (tokens, cost, effective,
+ * peak burn) for the selected range. Composes the Magpie card system so it can
+ * live in the registry-driven `/tokens` grid alongside the chart cards: the
+ * four-tile strip becomes a single full-width card's body. Reads the active
+ * window from {@link useTokensQuery} (page context), not a prop — the uniform
+ * card-library signature (#338).
+ */
+export function TokensKpiStrip(
+  props: { id: string } & MagpieCardGridForwardedProps,
+): React.ReactElement {
+  const { id, ...gridProps } = props
+  const tokensQuery = useTokensQuery()
+  const query = useTokensSummary(tokensQuery)
+
+  return (
+    <MagpieCard
+      id={id}
+      title="Token KPIs"
+      subtitle="Headline totals, cost, and peak burn for the selected window."
+      defaultColSpan={12}
+      {...gridProps}
+    >
+      <MagpieQueryCard query={query} errorLabel="summary">
+        {(loaded: TokensSummaryResponse): React.ReactElement => (
+          <TokensKpiBody data={loaded} />
+        )}
+      </MagpieQueryCard>
+    </MagpieCard>
   )
 }

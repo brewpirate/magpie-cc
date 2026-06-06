@@ -1,25 +1,15 @@
 import { createFileRoute, useNavigate, useSearch } from '@tanstack/react-router'
 import type React from 'react'
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { AccountFilterSelect } from '@/components/layout/AccountFilterSelect'
-import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
-import { useManifestState } from '@/hooks/useManifestState'
-import type { StandardRange } from '@/lib/schemas'
-import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
-import { CompactionCliffPanel } from '@/components/panels/tokens/CompactionCliffPanel'
-import { CostByOutcomePanel } from '@/components/panels/tokens/CostByOutcomePanel'
-import { EffectiveVsRawPanel } from '@/components/panels/tokens/EffectiveVsRawPanel'
-import { NestedTreemapCard } from '@/components/panels/tokens/NestedTreemapCard'
-import { PromptDistributionChart } from '@/components/panels/tokens/PromptDistributionChart'
-import { TokensByModel } from '@/components/panels/tokens/TokensByModel'
-import { TokensByProject } from '@/components/panels/tokens/TokensByProject'
-import { TokensByToolPanel } from '@/components/panels/tokens/TokensByToolPanel'
-import { TokensKpiStrip } from '@/components/panels/tokens/TokensKpiStrip'
-import { TokensTimeline } from '@/components/cards/tokens/TokensTimeline'
-import { TopSessionsTable } from '@/components/panels/tokens/TopSessionsTable'
+import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid'
+import { RegistryCardGrid } from '@/components/magpie/RegistryCardGrid'
+import { PageProvider } from '@/components/pages/PageContext'
 import { WindowControlBar } from '@/components/panels/tokens/WindowControlBar'
+import { useManifestState } from '@/hooks/useManifestState'
 import type { TokensQuery } from '@/lib/api'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
+import type { StandardRange } from '@/lib/schemas'
 
 /**
  * URL search-param shape for the /tokens route. Either a named `range` preset
@@ -40,9 +30,12 @@ interface TokensPageSearch {
 
 /**
  * Translates the URL search params into the {@link TokensQuery} shape the
- * panels and API expect. A custom from/to pair takes precedence over a named
- * range; the optional cwd filter is threaded through either way. Defaults to a
- * 7-day window when no range is present.
+ * {@link WindowControlBar} reads and emits. A custom from/to pair takes
+ * precedence over a named range; the optional cwd filter is threaded through
+ * either way. Defaults to a 7-day window when no range is present. The cards
+ * themselves no longer take this query — they read the page's inputs from
+ * {@link PageProvider} context (see `useTokensQuery`); this builds only the
+ * control-bar's value.
  */
 function searchToQuery(search: TokensPageSearch): TokensQuery {
   // Account-facet param flows through every shape unchanged — it's
@@ -103,61 +96,64 @@ export const Route = createFileRoute('/tokens')({
 })
 
 /**
- * Empty default manifest shared by every Magpie section on `/tokens`.
- * Each migrated panel declares its own `defaultColSpan` so the grid
- * renders them in JSX order with declared spans until the user
- * mutates something via the chrome controls. Mirrors the `/` route's
- * `EMPTY_DEFAULT_MANIFEST` constant.
+ * The default `/tokens` layout: every Tokens card in the registry, in the
+ * order the route placed them before the card-library conversion (#338). Span
+ * defaults come from each card's {@link CardDefinition}, so this manifest only
+ * needs to carry the ids in order — {@link RegistryCardGrid} looks each id up
+ * in `CARD_REGISTRY` to render it and `MagpieCardGrid` packs them into rows.
+ *
+ * Seeded (rather than left empty) so a first-time visitor sees the full,
+ * intentionally-ordered Tokens page; `useManifestState` merges in any new
+ * registry card appended here on a later visit, and persists the user's own
+ * resize / hide / reorder edits over the top.
  */
-const TOKENS_EMPTY_DEFAULT_MANIFEST = [] as const
+const TOKENS_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'tokens-kpi-strip' },
+  { id: 'tokens-burn-timeline' },
+  { id: 'tokens-cache-leverage' },
+  { id: 'tokens-effective-vs-raw' },
+  { id: 'tokens-compaction-cliff' },
+  { id: 'tokens-cost-by-outcome' },
+  { id: 'tokens-by-model' },
+  { id: 'tokens-by-project' },
+  { id: 'tokens-treemap' },
+  { id: 'tokens-top-sessions' },
+  { id: 'tokens-by-tool' },
+  { id: 'tokens-prompt-distribution' },
+]
 
 /**
  * Renders the /tokens screen: the token-usage analytics dashboard (KPIs,
  * timeline, cache leverage, cost-by-outcome, per-model/project/tool breakdowns)
- * over a tunable time window. Keeps the active preset range in shared
- * localStorage so other pages stay in sync, while custom from/to windows remain
- * page-local.
+ * over a tunable time window. Every panel is now a registry/library card
+ * rendered through {@link RegistryCardGrid} with the full grid chrome (resize,
+ * move, hide, drag-to-reorder in edit mode), exactly like the user-composed
+ * `/pages/$pageId` route — the first route-conversion tracer (#338).
+ *
+ * The route stays the authority for the page's shared inputs (range / window /
+ * cwd / account, owned via URL search params) and publishes them into
+ * {@link PageProvider} context so the cards read them via `useTokensQuery` /
+ * `usePageContext` instead of bespoke props. Keeps the active preset range in
+ * shared localStorage so other pages stay in sync, while custom from/to windows
+ * remain page-local.
  */
 function TokensPage(): React.ReactElement {
   const search = useSearch({ from: '/tokens' }) as TokensPageSearch
   const navigate = useNavigate({ from: '/tokens' })
   const query = searchToQuery(search)
 
-  // Per-section manifest state for the Magpie-migrated grids on this
-  // page. Each section gets its own localStorage key (`tokens-<slug>`)
-  // so a user's per-section layout doesn't bleed across sections.
-  const [cacheManifest, setCacheManifest] = useManifestState({
-    storageKey: 'tokens-cache',
-    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
+  // One persistent manifest for the whole Tokens grid (keyed `tokens-main`),
+  // seeded from the default layout. Mirrors how `/` and `/pages` drive a single
+  // registry grid off a manifest the user can resize / hide / reorder.
+  const [manifest, setManifest] = useManifestState({
+    storageKey: 'tokens-main',
+    defaultManifest: TOKENS_DEFAULT_MANIFEST,
   })
-  const [pressureManifest, setPressureManifest] = useManifestState({
-    storageKey: 'tokens-pressure',
-    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
-  })
-  const [breakdownManifest, setBreakdownManifest] = useManifestState({
-    storageKey: 'tokens-breakdown',
-    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
-  })
-  // Each of the remaining migrated panels claims a full row, so its
-  // grid section holds exactly one card. Keeping per-section manifest
-  // state means the user's chrome state (collapsed / hidden) survives
-  // reloads independently of the other sections on this page.
-  const [treemapManifest, setTreemapManifest] = useManifestState({
-    storageKey: 'tokens-treemap',
-    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
-  })
-  const [byToolManifest, setByToolManifest] = useManifestState({
-    storageKey: 'tokens-by-tool',
-    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
-  })
-  const [topSessionsManifest, setTopSessionsManifest] = useManifestState({
-    storageKey: 'tokens-top-sessions',
-    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
-  })
-  const [promptDistManifest, setPromptDistManifest] = useManifestState({
-    storageKey: 'tokens-prompt-distribution',
-    defaultManifest: TOKENS_EMPTY_DEFAULT_MANIFEST,
-  })
+
+  // Layout-edit mode: one page-level toggle that pins every card's chrome
+  // visible and surfaces resize / hide / drag affordances. Mirrors `/` and
+  // `/pages`.
+  const [isEditMode, setIsEditMode] = useState(false)
 
   // Mirror the active preset range into shared persistence. Custom from/to
   // windows are page-local and don't carry over to other pages.
@@ -192,97 +188,70 @@ function TokensPage(): React.ReactElement {
     }).catch(() => {})
   }
 
+  // cwd-drilldown setter the by-project / treemap cards call (via page
+  // context) to narrow the whole page to one project.
+  const selectCwd = (cwd: string): void => {
+    navigate({ search: { ...search, cwd } }).catch(() => {})
+  }
+
+  // The PageProvider's window input is the custom from/to span, present only
+  // when the operator picked a custom window (not a named preset).
+  const customWindow =
+    search.from && search.to ? { from: search.from, to: search.to } : undefined
+
   return (
-    <div className="space-y-4">
-      <div>
-        <h2 className="font-semibold text-foreground text-lg">Tokens</h2>
-        <p className="text-muted-foreground text-xs">
-          Token usage, cost, and burn rate over a tunable window. Sub-day
-          windows source per-prompt OTEL events; longer windows roll up at
-          session end — totals across the boundary won't match exactly.
-        </p>
-      </div>
+    // PageProvider publishes the Tokens page's shared inputs into context so
+    // the registry-driven cards below read them via useTokensQuery() /
+    // usePageContext() instead of props (#338). The route stays the authority
+    // (URL search + WindowControlBar); this is a read-only bridge.
+    <PageProvider
+      range={search.range ?? '7d'}
+      window={customWindow}
+      cwd={search.cwd}
+      account={search.account}
+      onSelectCwd={selectCwd}
+    >
+      <div className="space-y-4">
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <h2 className="font-semibold text-foreground text-lg">Tokens</h2>
+            <p className="text-muted-foreground text-xs">
+              Token usage, cost, and burn rate over a tunable window. Sub-day
+              windows source per-prompt OTEL events; longer windows roll up at
+              session end — totals across the boundary won't match exactly.
+            </p>
+          </div>
+          {/* Layout-edit toggle, mirroring `/` and `/pages`. In edit mode every
+              card pins its chrome and shows resize / hide / move / drag. */}
+          <button
+            type="button"
+            onClick={(): void => setIsEditMode((previous) => !previous)}
+            aria-pressed={isEditMode}
+            className="shrink-0 rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
+          >
+            {isEditMode ? 'Done' : 'Edit layout'}
+          </button>
+        </div>
 
-      <div className="flex flex-wrap items-center gap-3">
-        <WindowControlBar
-          value={query}
-          onChange={setQuery}
-          cwdFilter={search.cwd}
-          onClearCwd={(): void => {
-            const { cwd: _drop, ...rest } = search
-            navigate({ search: rest })
-          }}
-        />
-        <AccountFilterSelect value={search.account} onChange={setAccount} />
-      </div>
-
-      <TokensKpiStrip query={query} />
-      <TokensTimeline id="tokens-timeline-page" query={query} />
-      <MagpieCardGrid
-        manifest={cacheManifest}
-        onManifestChange={setCacheManifest}
-      >
-        <CacheLeveragePanel id="cache-leverage" query={query} />
-        <EffectiveVsRawPanel id="effective-vs-raw" query={query} />
-      </MagpieCardGrid>
-      <MagpieCardGrid
-        manifest={pressureManifest}
-        onManifestChange={setPressureManifest}
-      >
-        <CompactionCliffPanel id="compaction-cliff" query={query} />
-        <CostByOutcomePanel id="cost-by-outcome" query={query} />
-      </MagpieCardGrid>
-      <MagpieCardGrid
-        manifest={breakdownManifest}
-        onManifestChange={setBreakdownManifest}
-      >
-        <TokensByModel id="tokens-by-model" query={query} />
-        {/* by-project ignores the cwd filter on the server (a one-row response
-            would be useless), so we hide the panel rather than render misleading
-            unfiltered data alongside everything else. */}
-        {!search.cwd && (
-          <TokensByProject
-            id="tokens-by-project"
-            query={query}
-            onSelectCwd={(cwd: string) =>
-              navigate({ search: { ...search, cwd } })
-            }
+        <div className="flex flex-wrap items-center gap-3">
+          <WindowControlBar
+            value={query}
+            onChange={setQuery}
+            cwdFilter={search.cwd}
+            onClearCwd={(): void => {
+              const { cwd: _drop, ...rest } = search
+              navigate({ search: rest })
+            }}
           />
-        )}
-      </MagpieCardGrid>
-      <MagpieCardGrid
-        manifest={treemapManifest}
-        onManifestChange={setTreemapManifest}
-      >
-        <NestedTreemapCard
-          id="tokens-treemap"
-          query={query}
-          onSelectCwd={(cwd: string) =>
-            navigate({ search: { ...search, cwd } })
-          }
+          <AccountFilterSelect value={search.account} onChange={setAccount} />
+        </div>
+
+        <RegistryCardGrid
+          manifest={manifest}
+          onManifestChange={setManifest}
+          isEditMode={isEditMode}
         />
-      </MagpieCardGrid>
-      <MagpieCardGrid
-        manifest={topSessionsManifest}
-        onManifestChange={setTopSessionsManifest}
-      >
-        <TopSessionsTable id="tokens-top-sessions" query={query} />
-      </MagpieCardGrid>
-      <MagpieCardGrid
-        manifest={byToolManifest}
-        onManifestChange={setByToolManifest}
-      >
-        <TokensByToolPanel id="tokens-by-tool" query={query} />
-      </MagpieCardGrid>
-      <MagpieCardGrid
-        manifest={promptDistManifest}
-        onManifestChange={setPromptDistManifest}
-      >
-        <PromptDistributionChart
-          id="tokens-prompt-distribution"
-          query={query}
-        />
-      </MagpieCardGrid>
-    </div>
+      </div>
+    </PageProvider>
   )
 }
