@@ -130,9 +130,10 @@ export function PageProvider({
 }
 
 /**
- * Reads the page-level inputs (currently `{ range }`) from context. Library
- * cards call this instead of taking a `range` prop, so the same card can be
- * placed on any page without the page hand-threading a window into it.
+ * Reads the page-level inputs from context — `range` plus the optional
+ * `window` / `cwd` / `account` / `onSelectCwd` / `sessionId` fields. Library
+ * cards call this instead of taking those as props, so the same card can be
+ * placed on any page without the page hand-threading them in.
  */
 export function usePageContext(): PageContextValue {
   return useContext(PageContext)

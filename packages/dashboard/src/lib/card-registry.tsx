@@ -133,8 +133,9 @@ export interface CardDefinition {
  * card-element pool / registry grid is built from it. Tokens keys are
  * `tokens-` prefixed so a Tokens panel can't collide with a same-named
  * Main-page card (e.g. `cost-by-outcome` vs `tokens-cost-by-outcome`).
- * Entity-scoped cards (session/project) join later by adding entries here, no
- * schema change.
+ * Entity-scoped cards join by adding entries here, no schema change: the
+ * session cards (`session-*`) landed with the `/sessions/$id` conversion;
+ * project cards join the same way when that route converts.
  */
 export const CARD_REGISTRY: Record<string, CardDefinition> = {
   // Live (real-time status; explicitly placed on the Main page's Live row).
