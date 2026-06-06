@@ -15,6 +15,7 @@ import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useSessionCardData, useSessionTimeline } from '@/hooks/useQueries'
@@ -445,9 +446,12 @@ function SessionVerticalTimelineBody({
  * {@link MagpieQueryCard} owns lifecycle.
  */
 export function SessionVerticalTimeline(
-  props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, sessionId, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Entity-scoped: sessionId comes from the page's PageProvider (#338), not a
+  // prop, so the registry places this card by id alone.
+  const sessionId = usePageContext().sessionId ?? ''
   const { conversationQuery, session: sessionMeta } =
     useSessionCardData(sessionId)
   // Use ended_at when set; fall back to last_event_ts so a running

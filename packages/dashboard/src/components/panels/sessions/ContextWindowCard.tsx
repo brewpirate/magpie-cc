@@ -14,6 +14,7 @@ import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartStatRow } from '@/components/ui/ChartStatRow'
 import { EmptyState } from '@/components/ui/Skeleton'
@@ -535,9 +536,12 @@ function ContextWindowBody({
  * {@link MagpieQueryCard} owns lifecycle.
  */
 export function ContextWindowCard(
-  props: { id: string; sessionId: string } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, sessionId, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Entity-scoped: sessionId comes from the page's PageProvider (#338), not a
+  // prop, so the registry places this card by id alone.
+  const sessionId = usePageContext().sessionId ?? ''
   const { conversationQuery, session } = useSessionCardData(sessionId)
   const modelId = session?.model ?? null
 

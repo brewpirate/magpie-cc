@@ -3,24 +3,18 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { Check, Pencil, Plus, X } from 'lucide-react'
 import type React from 'react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
-import { ContextWindowCard } from '@/components/panels/sessions/ContextWindowCard'
+import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid'
+import { RegistryCardGrid } from '@/components/magpie/RegistryCardGrid'
+import { PageProvider } from '@/components/pages/PageContext'
 import { ConversationLoadStates } from '@/components/panels/sessions/ConversationLoadStates'
 import {
   computeTokenTiers,
   EventCard,
 } from '@/components/panels/sessions/ConversationPane'
-import { GitStatsCard } from '@/components/panels/sessions/GitStatsCard'
-import { SessionDiagnostics } from '@/components/panels/sessions/SessionDiagnostics'
 import { CredentialTimelineStrip } from '@/components/panels/sessions/CredentialTimelineStrip'
+import { SessionDiagnostics } from '@/components/panels/sessions/SessionDiagnostics'
 import { SessionIdentity } from '@/components/panels/sessions/SessionIdentity'
-import { SessionVerticalTimeline } from '@/components/panels/sessions/SessionVerticalTimeline'
 import { SignalEvidence } from '@/components/panels/sessions/SignalEvidence'
-import { SkillsCard } from '@/components/panels/sessions/SkillsCard'
-import { StruggleCard } from '@/components/panels/sessions/StruggleCard'
-import { TasksCard } from '@/components/panels/sessions/TasksCard'
-import { TokenBreakdownCard } from '@/components/panels/sessions/TokenBreakdownCard'
-import { ToolsCard } from '@/components/panels/sessions/ToolsCard'
 import {
   useAttachTag,
   useCreateTag,
@@ -41,13 +35,41 @@ import { fmtTokens, shortId } from '@/lib/format'
 import { SessionDetailResponseSchema } from '@/lib/schemas'
 
 /**
- * Empty default manifest shared by every Magpie section on
- * `/sessions/$id`. Each migrated panel declares its own
- * `defaultColSpan` so the grid renders them in JSX order with
- * declared spans until the user mutates something via the chrome
- * controls.
+ * Default per-section layouts for the `/sessions/$id` detail grids (#338 —
+ * the first entity-scoped route conversion). Each section is a
+ * {@link RegistryCardGrid} that looks its ids up in `CARD_REGISTRY`; the
+ * manifest only carries the ids in order, since each card's column/row span
+ * comes from its own MagpieCard declaration. Seeded (not empty) so a
+ * first-time visitor sees the full detail page in its prior shape;
+ * {@link useManifestState} merges in any card later appended here and persists
+ * the user's own resize / hide / reorder edits over the top, per section.
+ *
+ * Kept as four separate sections (not one grid) because inline non-card
+ * panels — the diagnostics strip, the subagents dispatch section, the signal
+ * evidence — interleave between them and have their own fetch lifecycles;
+ * collapsing to a single grid would move those panels out of their deliberate
+ * positions. Cross-section card moves are therefore a follow-up.
  */
-const SESSIONS_EMPTY_DEFAULT_MANIFEST = [] as const
+/** Context section: the context-window pie and the token-cost breakdown. */
+const SESSION_CONTEXT_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'session-context-window' },
+  { id: 'session-token-breakdown' },
+]
+/** Activity section: skills invoked and tools called during the session. */
+const SESSION_ACTIVITY_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'session-skills' },
+  { id: 'session-tools' },
+]
+/** Status section: the task ledger, git activity, and the struggle score. */
+const SESSION_STATUS_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'session-tasks' },
+  { id: 'session-git' },
+  { id: 'session-struggle' },
+]
+/** Timeline section: the full-width vertical event timeline. */
+const SESSION_TIMELINE_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'session-vertical-timeline' },
+]
 
 export const Route = createFileRoute('/sessions/$id')({
   component: SessionDetailPage,
@@ -157,26 +179,32 @@ function SessionDetailPage(): React.ReactElement {
   const { id } = Route.useParams()
   const [openAgent, setOpenAgent] = useState<Subagent | null>(null)
 
-  // Per-section manifest state for the Magpie-migrated grids on this
+  // Layout-edit mode: one page-level toggle that pins every card's chrome
+  // visible across all four section grids and surfaces resize / hide / drag
+  // affordances. Mirrors the `/tokens`, `/`, and `/pages` "Edit layout"
+  // toggle (#338).
+  const [isEditMode, setIsEditMode] = useState(false)
+
+  // Per-section manifest state for the registry-driven grids on this
   // page. Each section gets its own localStorage key
   // (`session-<slug>`) so a user's per-section layout doesn't bleed
   // across sections. Chrome state is keyed by section, not by
   // session id — layout is a preference, not a per-session datum.
   const [contextManifest, setContextManifest] = useManifestState({
     storageKey: 'session-context',
-    defaultManifest: SESSIONS_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: SESSION_CONTEXT_DEFAULT_MANIFEST,
   })
   const [activityManifest, setActivityManifest] = useManifestState({
     storageKey: 'session-activity',
-    defaultManifest: SESSIONS_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: SESSION_ACTIVITY_DEFAULT_MANIFEST,
   })
   const [statusManifest, setStatusManifest] = useManifestState({
     storageKey: 'session-status',
-    defaultManifest: SESSIONS_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: SESSION_STATUS_DEFAULT_MANIFEST,
   })
   const [timelineManifest, setTimelineManifest] = useManifestState({
     storageKey: 'session-timeline',
-    defaultManifest: SESSIONS_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: SESSION_TIMELINE_DEFAULT_MANIFEST,
   })
 
   // Still call useSessionConversation here so the route can derive
@@ -228,117 +256,126 @@ function SessionDetailPage(): React.ReactElement {
   )
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <div className="mx-auto max-w-screen-2xl space-y-4 px-6 py-6">
-        {sessionMeta && (
-          <SessionIdentity
-            session={sessionMeta}
-            eventCount={data?.total}
-            liveState={liveState}
-            forkedFrom={forkedFrom}
-            branches={branches}
-            gitBranches={gitBranches}
-            pullRequests={pullRequests}
-            lineageSummary={lineageSummary}
-            titleSlot={
-              <EditableTitle
-                sessionId={id}
-                title={sessionMeta.title}
-                userTitle={sessionMeta.user_title}
-                fallback={derivedTitle}
+    // PageProvider publishes this page's active sessionId into context so the
+    // registry-driven session cards below read it via usePageContext() instead
+    // of a prop (#338). `range` is the provider's required baseline; the
+    // session cards ignore it.
+    <PageProvider range="7d" sessionId={id}>
+      <div className="min-h-screen bg-background text-foreground">
+        <div className="mx-auto max-w-screen-2xl space-y-4 px-6 py-6">
+          {sessionMeta && (
+            <SessionIdentity
+              session={sessionMeta}
+              eventCount={data?.total}
+              liveState={liveState}
+              forkedFrom={forkedFrom}
+              branches={branches}
+              gitBranches={gitBranches}
+              pullRequests={pullRequests}
+              lineageSummary={lineageSummary}
+              titleSlot={
+                <EditableTitle
+                  sessionId={id}
+                  title={sessionMeta.title}
+                  userTitle={sessionMeta.user_title}
+                  fallback={derivedTitle}
+                />
+              }
+              tagSlot={<TagRow sessionId={id} tags={sessionMeta.tags} />}
+            />
+          )}
+
+          {sessionMeta && (
+            <CredentialTimelineStrip
+              startedAtIso={sessionMeta.started_at}
+              endIso={sessionMeta.last_event_ts ?? sessionMeta.ended_at}
+            />
+          )}
+
+          <ConversationLoadStates
+            isLoading={isLoading}
+            error={error}
+            isEmpty={data !== undefined && data.events.length === 0}
+            emptyMessage="No events in this session — JSONL exists but has no parseable lines."
+          />
+          {data && data.events.length > 0 && (
+            <>
+              {/* Layout-edit toggle, mirroring `/tokens` and `/`. In edit
+                  mode every card across all four section grids pins its
+                  chrome and shows resize / hide / drag. */}
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={(): void => setIsEditMode((previous) => !previous)}
+                  aria-pressed={isEditMode}
+                  className="shrink-0 rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
+                >
+                  {isEditMode ? 'Done' : 'Edit layout'}
+                </button>
+              </div>
+
+              {/* Diagnostics strip is self-fetching; no props needed
+                  beyond the session id. It's NOT a MagpieCard (it's a
+                  tile-strip section above the cards). */}
+              <SessionDiagnostics sessionId={id} />
+
+              <RegistryCardGrid
+                manifest={contextManifest}
+                onManifestChange={setContextManifest}
+                isEditMode={isEditMode}
               />
-            }
-            tagSlot={<TagRow sessionId={id} tags={sessionMeta.tags} />}
-          />
-        )}
 
-        {sessionMeta && (
-          <CredentialTimelineStrip
-            startedAtIso={sessionMeta.started_at}
-            endIso={sessionMeta.last_event_ts ?? sessionMeta.ended_at}
-          />
-        )}
-
-        <ConversationLoadStates
-          isLoading={isLoading}
-          error={error}
-          isEmpty={data !== undefined && data.events.length === 0}
-          emptyMessage="No events in this session — JSONL exists but has no parseable lines."
-        />
-        {data && data.events.length > 0 && (
-          <>
-            {/* Diagnostics strip is self-fetching; no props needed
-                beyond the session id. It's NOT a MagpieCard (it's a
-                tile-strip section above the cards). */}
-            <SessionDiagnostics sessionId={id} />
-
-            <MagpieCardGrid
-              manifest={contextManifest}
-              onManifestChange={setContextManifest}
-            >
-              <ContextWindowCard id="session-context-window" sessionId={id} />
-              <TokenBreakdownCard id="session-token-breakdown" sessionId={id} />
-            </MagpieCardGrid>
-
-            <MagpieCardGrid
-              manifest={activityManifest}
-              onManifestChange={setActivityManifest}
-            >
-              <SkillsCard id="session-skills" sessionId={id} />
-              <ToolsCard id="session-tools" sessionId={id} />
-            </MagpieCardGrid>
-
-            {/* Subagents inline (not migrated) sits in its own row
-                above the Status grid because its `useSessionSubagents`
-                lifecycle differs from the events-derived panels
-                below. SignalEvidence likewise stays inline. */}
-            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:grid-cols-4">
-              <SubagentsSection parentSessionId={id} onOpen={setOpenAgent} />
-            </div>
-
-            <MagpieCardGrid
-              manifest={statusManifest}
-              onManifestChange={setStatusManifest}
-            >
-              <TasksCard id="session-tasks" sessionId={id} />
-              <GitStatsCard id="session-git" sessionId={id} />
-              <StruggleCard id="session-struggle" sessionId={id} />
-            </MagpieCardGrid>
-
-            <SignalEvidence sessionId={id} />
-
-            <MagpieCardGrid
-              manifest={timelineManifest}
-              onManifestChange={setTimelineManifest}
-            >
-              <SessionVerticalTimeline
-                id="session-vertical-timeline"
-                sessionId={id}
+              <RegistryCardGrid
+                manifest={activityManifest}
+                onManifestChange={setActivityManifest}
+                isEditMode={isEditMode}
               />
-            </MagpieCardGrid>
 
-            <div className="flex justify-end">
-              <Link
-                to="/sessions/$id/events"
-                params={{ id }}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 font-mono text-foreground text-xs transition-colors hover:border-primary/40 hover:text-primary"
-                title="Open the full per-event log on its own page"
-              >
-                open events log
-                <span aria-hidden>→</span>
-              </Link>
-            </div>
-          </>
-        )}
-        {openAgent && (
-          <SubagentDrawer
-            parentSessionId={id}
-            subagent={openAgent}
-            onClose={() => setOpenAgent(null)}
-          />
-        )}
+              {/* Subagents inline (not migrated) sits in its own row
+                  above the Status grid because its `useSessionSubagents`
+                  lifecycle differs from the events-derived panels
+                  below. SignalEvidence likewise stays inline. */}
+              <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:grid-cols-4">
+                <SubagentsSection parentSessionId={id} onOpen={setOpenAgent} />
+              </div>
+
+              <RegistryCardGrid
+                manifest={statusManifest}
+                onManifestChange={setStatusManifest}
+                isEditMode={isEditMode}
+              />
+
+              <SignalEvidence sessionId={id} />
+
+              <RegistryCardGrid
+                manifest={timelineManifest}
+                onManifestChange={setTimelineManifest}
+                isEditMode={isEditMode}
+              />
+
+              <div className="flex justify-end">
+                <Link
+                  to="/sessions/$id/events"
+                  params={{ id }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 font-mono text-foreground text-xs transition-colors hover:border-primary/40 hover:text-primary"
+                  title="Open the full per-event log on its own page"
+                >
+                  open events log
+                  <span aria-hidden>→</span>
+                </Link>
+              </div>
+            </>
+          )}
+          {openAgent && (
+            <SubagentDrawer
+              parentSessionId={id}
+              subagent={openAgent}
+              onClose={() => setOpenAgent(null)}
+            />
+          )}
+        </div>
       </div>
-    </div>
+    </PageProvider>
   )
 }
 

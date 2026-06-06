@@ -55,6 +55,18 @@ export interface PageContextValue {
    * no cwd-drilldown.
    */
   onSelectCwd?: (cwd: string) => void
+  /**
+   * The session this page is scoped to, when the page is an entity-scoped
+   * session view (`/sessions/$id`). The session-detail cards
+   * (context window, token breakdown, skills, tools, tasks, git, struggle,
+   * timeline) read it from here instead of taking a bespoke `sessionId`
+   * prop, so the registry can place them by id alone (#338 — the first
+   * entity-scoped route conversion). Absent on every non-session page; a
+   * session card therefore renders an empty state if it ever finds no
+   * `sessionId` in context, which only happens outside the session page's
+   * provider (e.g. a unit test).
+   */
+  sessionId?: string
 }
 
 /**
@@ -88,6 +100,8 @@ const PageContext = createContext<PageContextValue>({ range: '7d' })
  * @param account - The active account-facet filter, when one is applied.
  * @param onSelectCwd - Drilldown setter cards call to apply a cwd filter,
  *   when the page offers cwd-drilldown.
+ * @param sessionId - The session this page is scoped to, on the
+ *   `/sessions/$id` entity-scoped view. Omitted on every other page.
  */
 export function PageProvider({
   range,
@@ -95,6 +109,7 @@ export function PageProvider({
   cwd,
   account,
   onSelectCwd,
+  sessionId,
   children,
 }: {
   range: StandardRange
@@ -102,10 +117,13 @@ export function PageProvider({
   cwd?: string
   account?: string
   onSelectCwd?: (cwd: string) => void
+  sessionId?: string
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <PageContext.Provider value={{ range, window, cwd, account, onSelectCwd }}>
+    <PageContext.Provider
+      value={{ range, window, cwd, account, onSelectCwd, sessionId }}
+    >
       {children}
     </PageContext.Provider>
   )
