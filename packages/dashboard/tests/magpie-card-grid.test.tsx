@@ -212,6 +212,42 @@ describe('MagpieCardGrid', () => {
     ])
   })
 
+  test('manifest removed:true omits the card AND shows no restore pill', () => {
+    const { container } = render(
+      <MagpieCardGrid
+        manifest={[{ id: 'gone', removed: true }]}
+        onManifestChange={() => {}}
+      >
+        <MagpieCard id="gone" title="Gone">
+          <div>body-gone</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    expect(container.querySelector('#card-gone')).toBeNull()
+    // Removed (unlike hidden) leaves no "N cards hidden" restore pill — the
+    // card is gone for good, not tucked away.
+    expect(screen.queryByText(/card.*hidden/i)).toBeNull()
+  })
+
+  test('remove button click emits a manifest with removed:true for that card', () => {
+    const onManifestChange = mock(
+      (_next: readonly MagpieCardManifestEntry[]) => {},
+    )
+    // The remove control is edit-mode only (it's one-way), so isEditMode.
+    render(
+      <MagpieCardGrid manifest={[]} onManifestChange={onManifestChange} isEditMode>
+        <MagpieCard id="x" title="X">
+          <div>body</div>
+        </MagpieCard>
+      </MagpieCardGrid>,
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Remove card' }))
+    expect(onManifestChange).toHaveBeenCalledTimes(1)
+    expect(onManifestChange.mock.calls[0]?.[0]).toEqual([
+      { id: 'x', removed: true },
+    ])
+  })
+
   // Resize controls (#338 Phase 2) — edit-mode only, draggable sections
   // only. The card emits a +1/-1 intent; the grid clamps to
   // [minColSpan, 12] and sets `pinned: true` so stretch holds the width.
