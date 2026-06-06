@@ -9,7 +9,7 @@ import { EmptyState } from '@/components/ui/Skeleton'
 import { useToolSequences } from '@/hooks/useQueries'
 import type { ToolSequencesResponse } from '@/lib/api'
 import { shortId } from '@/lib/format'
-import type { StandardRange } from '@/lib/schemas'
+import { usePageContext } from '@/components/pages/PageContext'
 
 /** Body of the loaded card: top transitions list + thrashing-session callouts. */
 function ToolSequenceBody({
@@ -87,9 +87,11 @@ function ToolSequenceBody({
  * owns lifecycle.
  */
 export function ToolSequenceCard(
-  props: { id: string; range: StandardRange } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Page-scoped (#338): range comes from the activity page's PageProvider.
+  const { range } = usePageContext()
   const query = useToolSequences(range)
   const { data } = query
   // The "low sample (<100 calls)" warning lives in the actions slot so

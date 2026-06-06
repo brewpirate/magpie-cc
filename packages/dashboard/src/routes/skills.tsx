@@ -1,10 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import type React from 'react'
-import { MagpieCardGrid } from '@/components/magpie/MagpieCardGrid'
-import { ContextHealthCard } from '@/components/panels/skills/ContextHealthCard'
-import { MCPPanel } from '@/components/panels/skills/MCPPanel'
-import { SkillCostCard } from '@/components/panels/skills/SkillCostCard'
-import { SkillsRegistry } from '@/components/panels/skills/SkillsRegistry'
+import { useState } from 'react'
+import type { MagpieCardManifestEntry } from '@/components/magpie/MagpieCardGrid'
+import { RegistryCardGrid } from '@/components/magpie/RegistryCardGrid'
 import { useManifestState } from '@/hooks/useManifestState'
 
 export const Route = createFileRoute('/skills')({
@@ -12,59 +10,84 @@ export const Route = createFileRoute('/skills')({
 })
 
 /**
- * Empty default manifest shared by every Magpie section on `/skills`.
- * Each migrated panel declares its own `defaultColSpan` so the grid
- * renders them in JSX order with declared spans until the user
- * mutates something via the chrome controls.
+ * Default per-section layouts for the `/skills` grids (#338 — one of the
+ * final route conversions). Each section is a {@link RegistryCardGrid} that
+ * looks its ids up in `CARD_REGISTRY`; the manifest carries the ids in order
+ * and each card's span comes from its own MagpieCard declaration. Seeded (not
+ * empty) so a first-time visitor sees the full page; {@link useManifestState}
+ * persists the user's resize / hide / reorder edits over the top, per section.
  */
-const SKILLS_EMPTY_DEFAULT_MANIFEST = [] as const
+const SKILLS_SUMMARY_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'skills-cost' },
+  { id: 'skills-context-health' },
+]
+/** MCP section: the MCP server inventory. */
+const SKILLS_MCP_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'skills-mcp-servers' },
+]
+/** Registry section: the skills registry. */
+const SKILLS_REGISTRY_DEFAULT_MANIFEST: readonly MagpieCardManifestEntry[] = [
+  { id: 'skills-registry' },
+]
 
 /**
- * Renders the /skills screen: skill-autonomy + context-health
- * summaries on top, then the MCP server inventory and the skills
- * registry below. The MCP and Registry sections used to wrap in a
- * `CollapsibleSection` for the chrome-level collapse; that affordance
- * now comes from {@link MagpieCard}'s built-in collapse control in
- * the chrome's actions cluster.
+ * Renders the /skills screen: skill-autonomy + context-health summaries on
+ * top, then the MCP server inventory and the skills registry below. Every
+ * panel is now a registry/library card with the full grid chrome (resize,
+ * hide, collapse, drag-to-reorder in edit mode), reached via a single
+ * page-level "Edit layout" toggle (#338). No `PageProvider`: these cards take
+ * no page-level inputs (range / account / entity id) — they're id-only.
  */
 function SkillsPage(): React.ReactElement {
-  // Per-section manifest state. Each section gets its own
-  // localStorage key (`skills-<slug>`) so layout state doesn't bleed
-  // across sections; the chrome's collapse control replaces the
-  // previous CollapsibleSection wrapper for the MCP / Registry rows.
+  // Layout-edit mode: one page-level toggle that pins every card's chrome
+  // visible across all section grids. Mirrors the other converted routes.
+  const [isEditMode, setIsEditMode] = useState(false)
+
+  // Per-section manifest state. Each section gets its own localStorage key
+  // (`skills-<slug>`) so layout state doesn't bleed across sections.
   const [summaryManifest, setSummaryManifest] = useManifestState({
     storageKey: 'skills-summary',
-    defaultManifest: SKILLS_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: SKILLS_SUMMARY_DEFAULT_MANIFEST,
   })
   const [mcpManifest, setMcpManifest] = useManifestState({
     storageKey: 'skills-mcp',
-    defaultManifest: SKILLS_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: SKILLS_MCP_DEFAULT_MANIFEST,
   })
   const [registryManifest, setRegistryManifest] = useManifestState({
     storageKey: 'skills-registry',
-    defaultManifest: SKILLS_EMPTY_DEFAULT_MANIFEST,
+    defaultManifest: SKILLS_REGISTRY_DEFAULT_MANIFEST,
   })
 
   return (
     <div className="space-y-6">
-      <MagpieCardGrid
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={(): void => setIsEditMode((previous) => !previous)}
+          aria-pressed={isEditMode}
+          className="shrink-0 rounded border border-border px-3 py-1 font-mono text-muted-foreground text-xs transition-colors hover:bg-muted hover:text-foreground aria-pressed:border-primary aria-pressed:text-foreground"
+        >
+          {isEditMode ? 'Done' : 'Edit layout'}
+        </button>
+      </div>
+
+      <RegistryCardGrid
         manifest={summaryManifest}
         onManifestChange={setSummaryManifest}
-      >
-        <SkillCostCard id="skills-cost" />
-        <ContextHealthCard id="skills-context-health" />
-      </MagpieCardGrid>
+        isEditMode={isEditMode}
+      />
 
-      <MagpieCardGrid manifest={mcpManifest} onManifestChange={setMcpManifest}>
-        <MCPPanel id="skills-mcp-servers" />
-      </MagpieCardGrid>
+      <RegistryCardGrid
+        manifest={mcpManifest}
+        onManifestChange={setMcpManifest}
+        isEditMode={isEditMode}
+      />
 
-      <MagpieCardGrid
+      <RegistryCardGrid
         manifest={registryManifest}
         onManifestChange={setRegistryManifest}
-      >
-        <SkillsRegistry id="skills-registry" />
-      </MagpieCardGrid>
+        isEditMode={isEditMode}
+      />
     </div>
   )
 }

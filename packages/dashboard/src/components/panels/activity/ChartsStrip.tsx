@@ -14,7 +14,7 @@ import { EmptyState } from '@/components/ui/Skeleton'
 import { useSessionOutcomes } from '@/hooks/useQueries'
 import type { SessionOutcomesResponse } from '@/lib/api'
 import { OUTCOME_CHART_CONFIG } from '@/lib/chartConfigs'
-import type { StandardRange } from '@/lib/schemas'
+import { usePageContext } from '@/components/pages/PageContext'
 
 /**
  * Per-outcome totals across the visible window — drives the small legend
@@ -128,9 +128,11 @@ function ChartsStripBody({
  * {@link MagpieQueryCard} owns lifecycle.
  */
 export function ChartsStrip(
-  props: { id: string; range: StandardRange } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, range, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Page-scoped (#338): range comes from the activity page's PageProvider.
+  const { range } = usePageContext()
   const query = useSessionOutcomes(range)
   const { data } = query
   const actions =

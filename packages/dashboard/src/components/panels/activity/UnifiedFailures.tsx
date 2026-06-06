@@ -4,6 +4,7 @@ import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { Badge } from '@/components/ui/Badge'
 import { EmptyState } from '@/components/ui/Skeleton'
@@ -13,14 +14,13 @@ import type { SessionsResponse } from '@/lib/schemas'
 import { relTime, shortCwd, shortId } from '@/lib/format'
 
 /**
- * Props for {@link UnifiedFailures}. `accountId` (issue #306, Phase 4)
- * threads the page-level account facet so the failure list narrows in
- * step with the rest of the activity page. `id` (required) is the
- * MagpieCardGrid manifest key.
+ * Props for {@link UnifiedFailures}. `id` (required) is the MagpieCardGrid
+ * manifest key. The page-level account facet (issue #306, Phase 4) is no
+ * longer a prop — the card reads it from page context (#338), so the failure
+ * list narrows in step with the rest of the activity page automatically.
  */
 export interface UnifiedFailuresProps {
   id: string
-  accountId?: string
 }
 
 /** Body of the loaded card: list of error sessions (max 10) linking to detail. */
@@ -71,7 +71,10 @@ function UnifiedFailuresBody({
 export function UnifiedFailures(
   props: UnifiedFailuresProps & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, accountId, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Page-scoped (#338): account facet comes from the activity page's
+  // PageProvider, not a prop.
+  const { account: accountId } = usePageContext()
   const failuresParams: Record<string, string> = {
     has_errors: 'true',
     limit: '10',

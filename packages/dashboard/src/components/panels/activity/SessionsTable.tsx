@@ -6,6 +6,7 @@ import {
   MagpieCard,
   type MagpieCardGridForwardedProps,
 } from '@/components/magpie/MagpieCard'
+import { usePageContext } from '@/components/pages/PageContext'
 import { EmptyState, SkeletonCard } from '@/components/ui/Skeleton'
 import {
   Table,
@@ -33,14 +34,13 @@ function stopReasonColor(reason: string | null): string {
 }
 
 /**
- * Props for {@link SessionsTable}. `accountId` (issue #306, Phase 4)
- * threads the page-level account facet through so the table reflects
- * the same scope the rest of the page does. Undefined disables the
- * filter. `id` (required) is the MagpieCardGrid manifest key.
+ * Props for {@link SessionsTable}. `id` (required) is the MagpieCardGrid
+ * manifest key. The page-level account facet (issue #306, Phase 4) is no
+ * longer a prop — the card reads it from page context (#338) so the table
+ * reflects the same scope the rest of the page does.
  */
 export interface SessionsTableProps {
   id: string
-  accountId?: string
 }
 
 /**
@@ -52,7 +52,10 @@ export interface SessionsTableProps {
 export function SessionsTable(
   props: SessionsTableProps & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, accountId, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Page-scoped (#338): account facet comes from the activity page's
+  // PageProvider, not a prop.
+  const { account: accountId } = usePageContext()
   const [page, setPage] = useState(0)
   const limit = 20
   const sessionsParams: Record<string, string> = {

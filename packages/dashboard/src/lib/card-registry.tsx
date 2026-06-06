@@ -64,6 +64,25 @@ import { ProjectTimeline } from '@/components/panels/projects/ProjectTimeline'
 import { ProjectTokenTrendCard } from '@/components/panels/projects/ProjectTokenTrendCard'
 import { ProjectToolErrorsCard } from '@/components/panels/projects/ProjectToolErrorsCard'
 import { ProjectToolsCard } from '@/components/panels/projects/ProjectToolsCard'
+// Skills / Tasks (command) / Activity route library cards (#338 — the final
+// route conversions of the sweep). Skills + command cards take no page inputs
+// (id-only); the activity cards read range / account from the activity
+// PageProvider, so all conform to the uniform id-only CardComponent signature.
+import { ContextHealthCard } from '@/components/panels/skills/ContextHealthCard'
+import { MCPPanel } from '@/components/panels/skills/MCPPanel'
+import { SkillCostCard } from '@/components/panels/skills/SkillCostCard'
+import { SkillsRegistry } from '@/components/panels/skills/SkillsRegistry'
+import { DecisionLatencyCard } from '@/components/panels/command/DecisionLatencyCard'
+import { DecisionsCard } from '@/components/panels/command/DecisionsCard'
+import { InboxCard } from '@/components/panels/command/InboxCard'
+import { SchedulesCard } from '@/components/panels/command/SchedulesCard'
+import { TaskBoard } from '@/components/panels/command/TaskBoard'
+import { ChartsStrip } from '@/components/panels/activity/ChartsStrip'
+import { HeatmapGrid } from '@/components/panels/activity/HeatmapGrid'
+import { OtelFirehose } from '@/components/panels/activity/OtelFirehose'
+import { SessionsTable } from '@/components/panels/activity/SessionsTable'
+import { ToolSequenceCard } from '@/components/panels/activity/ToolSequenceCard'
+import { UnifiedFailures } from '@/components/panels/activity/UnifiedFailures'
 
 /**
  * The card-library taxonomy: every category a Magpie card can belong to.
@@ -75,7 +94,9 @@ import { ProjectToolsCard } from '@/components/panels/projects/ProjectToolsCard'
  * / project `$hash`). Their folders are empty in v1; future registry entries
  * land there. `pressure` was added for the system-pressure card (its own
  * section, a distinct runtime-pressure type); `project-breakdown` is a global
- * chart and lives under `outcomes`, not `project`.
+ * chart and lives under `outcomes`, not `project`. `skills`, `command`, and
+ * `activity` group the cards on those routes (their `panels/` folders) — the
+ * final route conversions of the #338 sweep.
  */
 export type CardCategory =
   | 'live'
@@ -87,6 +108,9 @@ export type CardCategory =
   | 'pressure'
   | 'session'
   | 'project'
+  | 'skills'
+  | 'command'
+  | 'activity'
 
 /**
  * The uniform signature every library card conforms to: it takes only its
@@ -654,5 +678,158 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     minColSpan: 6,
     minRowSpan: 1,
     component: ProjectMemoryCard,
+  },
+  // Skills route (no page inputs — id-only cards).
+  'skills-cost': {
+    cardKey: 'skills-cost',
+    title: 'Skill Autonomy',
+    category: 'skills',
+    defaultColSpan: 6,
+    defaultRowSpan: 1,
+    minColSpan: 4,
+    minRowSpan: 1,
+    component: SkillCostCard,
+  },
+  'skills-context-health': {
+    cardKey: 'skills-context-health',
+    title: 'Context Health',
+    category: 'skills',
+    defaultColSpan: 6,
+    defaultRowSpan: 1,
+    minColSpan: 4,
+    minRowSpan: 1,
+    component: ContextHealthCard,
+  },
+  'skills-mcp-servers': {
+    cardKey: 'skills-mcp-servers',
+    title: 'MCP Servers',
+    category: 'skills',
+    defaultColSpan: 12,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: MCPPanel,
+  },
+  'skills-registry': {
+    cardKey: 'skills-registry',
+    title: 'Skills Registry',
+    category: 'skills',
+    defaultColSpan: 12,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: SkillsRegistry,
+  },
+  // Tasks route (command-center cards — no page inputs).
+  'tasks-task-board': {
+    cardKey: 'tasks-task-board',
+    title: 'Task Board',
+    category: 'command',
+    defaultColSpan: 12,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: TaskBoard,
+  },
+  'tasks-schedules': {
+    cardKey: 'tasks-schedules',
+    title: 'Schedules',
+    category: 'command',
+    defaultColSpan: 3,
+    defaultRowSpan: 1,
+    minColSpan: 3,
+    minRowSpan: 1,
+    component: SchedulesCard,
+  },
+  'tasks-decisions': {
+    cardKey: 'tasks-decisions',
+    title: 'Decisions',
+    category: 'command',
+    defaultColSpan: 3,
+    defaultRowSpan: 1,
+    minColSpan: 3,
+    minRowSpan: 1,
+    component: DecisionsCard,
+  },
+  'tasks-inbox': {
+    cardKey: 'tasks-inbox',
+    title: 'Inbox',
+    category: 'command',
+    defaultColSpan: 3,
+    defaultRowSpan: 1,
+    minColSpan: 3,
+    minRowSpan: 1,
+    component: InboxCard,
+  },
+  'tasks-decision-latency': {
+    cardKey: 'tasks-decision-latency',
+    title: 'Decision Latency',
+    category: 'command',
+    defaultColSpan: 3,
+    defaultRowSpan: 1,
+    minColSpan: 3,
+    minRowSpan: 1,
+    component: DecisionLatencyCard,
+  },
+  // Activity route (global page — cards read range / account from context).
+  'activity-heatmap': {
+    cardKey: 'activity-heatmap',
+    title: 'Token Activity',
+    category: 'activity',
+    defaultColSpan: 12,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: HeatmapGrid,
+  },
+  'activity-charts-strip': {
+    cardKey: 'activity-charts-strip',
+    title: 'Session Outcomes',
+    category: 'activity',
+    defaultColSpan: 12,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ChartsStrip,
+  },
+  'activity-failures': {
+    cardKey: 'activity-failures',
+    title: 'Sessions with Errors',
+    category: 'activity',
+    defaultColSpan: 12,
+    defaultRowSpan: 3,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: UnifiedFailures,
+  },
+  'activity-sessions-table': {
+    cardKey: 'activity-sessions-table',
+    title: 'Sessions',
+    category: 'activity',
+    defaultColSpan: 12,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: SessionsTable,
+  },
+  'activity-tool-sequence': {
+    cardKey: 'activity-tool-sequence',
+    title: 'Tool Sequences',
+    category: 'activity',
+    defaultColSpan: 12,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: ToolSequenceCard,
+  },
+  'activity-otel-firehose': {
+    cardKey: 'activity-otel-firehose',
+    title: 'OTEL Firehose',
+    category: 'activity',
+    defaultColSpan: 12,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: OtelFirehose,
   },
 }
