@@ -335,7 +335,7 @@ export interface MagpieCardProps {
    * Height-resize intent handler. Supplying it (together with edit mode)
    * renders the height `-` / `+` controls in the chrome cluster. The card
    * emits a row delta (`-1` shorter, `+1` taller); the grid owns the clamp
-   * to `[minRowSpan, 4]`. Symmetric with {@link MagpieCardProps.onResize} on
+   * to `[minRowSpan, 8]`. Symmetric with {@link MagpieCardProps.onResize} on
    * the row axis — the card only signals intent.
    */
   onResizeRow?: (delta: number) => void
@@ -769,7 +769,7 @@ export function MagpieCard({
             )}
             {isRowResizable && onResizeRow !== undefined && (
               // Height-resize controls — edit-mode only. The `-`/`+` emit a row
-              // delta; the grid clamps to [minRowSpan, 4]. Vertical chevron
+              // delta; the grid clamps to [minRowSpan, 8]. Vertical chevron
               // icons (collapse-in / expand-out) distinguish these from the
               // horizontal width `-`/`+` sitting beside them in the cluster.
               // Each button disables at its bound so the user can't push the

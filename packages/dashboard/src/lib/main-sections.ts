@@ -44,12 +44,12 @@ export interface MainCardConfig {
    * to read it back out of an encapsulated component.
    */
   colSpan: MagpieCardColSpan
-  /** Row footprint (1–4). Rows are a fixed 240px baseline. */
+  /** Row footprint (1–8). Rows are a fixed 120px baseline. */
   rowSpan?: MagpieCardSpan
   /** Explicit column-start (1–12) for sections with hard placement
    *  (today only the Live section). */
   colStart?: MagpieCardColSpan
-  /** Explicit row-start (1–4) for sections with hard placement. */
+  /** Explicit row-start (1–8) for sections with hard placement. */
   rowStart?: MagpieCardSpan
   /**
    * Resize floor — the `-` button can't shrink the card below this many

@@ -803,7 +803,7 @@ export function MagpieCardGrid({
         overrides.canShrink = storedColSpan > floor
         overrides.canGrow = storedColSpan < MAGPIE_GRID_COLUMN_COUNT
         // Height resize — symmetric with width but on the row axis. The card
-        // emits a +1/-1 row intent; the grid clamps to [minRowSpan, 4]. Row
+        // emits a +1/-1 row intent; the grid clamps to [minRowSpan, 8]. Row
         // span does NOT participate in proportional stretch (which is a
         // column-axis concern), so the stored rowSpan IS the display rowSpan —
         // no stretch/display split to guard against here, unlike the columns.
@@ -886,7 +886,7 @@ export function MagpieCardGrid({
     const currentRowSpan = targetEntry.rowSpan ?? IMPLICIT_DEFAULT_ROWSPAN
     const floor = targetEntry.minRowSpan ?? MAGPIE_DEFAULT_MIN_ROWSPAN
     const requested = currentRowSpan + delta
-    // Clamp into [floor, 4]. Math.min/max keeps it an integer in range; the
+    // Clamp into [floor, 8]. Math.min/max keeps it an integer in range; the
     // cast is safe because both bounds are valid MagpieCardSpan values and the
     // result lies between them.
     const clamped = Math.max(
