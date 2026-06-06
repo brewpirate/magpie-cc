@@ -24,6 +24,12 @@ export interface PageContextValue {
    * baseline. On the Tokens page it is the fallback a card falls back to
    * only when {@link PageContextValue.window} is absent (a custom from/to
    * window takes precedence — see `useTokensQuery`).
+   *
+   * Project-detail (`/projects/$hash`) cards must NOT read this field: that
+   * route only sets it to a placeholder `'7d'` to satisfy the required type,
+   * because its real range can be `'all'` (outside {@link StandardRange}).
+   * The project range lives in {@link PageContextValue.projectRange}, read via
+   * `useProjectCardScope()` — reading `range` there gets the stale placeholder.
    */
   range: StandardRange
   /**
