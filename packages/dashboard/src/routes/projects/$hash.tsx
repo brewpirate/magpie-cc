@@ -8,6 +8,7 @@ import { PageProvider } from '@/components/pages/PageContext'
 import { ProjectHeader } from '@/components/panels/projects/ProjectHeader'
 import { SectionLabel } from '@/components/ui/SectionLabel'
 import { useManifestState } from '@/hooks/useManifestState'
+import { type ManifestSection, sectionMoveProps } from '@/lib/section-move'
 import { getPersistedRange, setPersistedRange } from '@/lib/range-persistence'
 import { lastProjectHash } from '@/lib/storage-keys'
 
@@ -151,6 +152,50 @@ function ProjectDetailPage(): React.ReactElement {
     defaultManifest: PROJECT_MEMORY_DEFAULT_MANIFEST,
   })
 
+  // The six card sections, ordered as they render, for the cross-section move
+  // helper (#338 follow-up). Each card's edit-mode "Move to section" menu
+  // offers the OTHER five; picking one relocates the card's manifest entry to
+  // the target. Labels match the SectionLabel headers so the menu reads in the
+  // section's own name.
+  const moveSections: ManifestSection[] = [
+    {
+      key: 'overview',
+      label: 'Overview',
+      manifest: overviewManifest,
+      setManifest: setOverviewManifest,
+    },
+    {
+      key: 'activity',
+      label: 'Activity',
+      manifest: activityManifest,
+      setManifest: setActivityManifest,
+    },
+    {
+      key: 'health',
+      label: 'Health',
+      manifest: healthManifest,
+      setManifest: setHealthManifest,
+    },
+    {
+      key: 'composition',
+      label: 'Composition',
+      manifest: compositionManifest,
+      setManifest: setCompositionManifest,
+    },
+    {
+      key: 'sessions',
+      label: 'Sessions',
+      manifest: sessionsManifest,
+      setManifest: setSessionsManifest,
+    },
+    {
+      key: 'memory',
+      label: 'Memory',
+      manifest: memoryManifest,
+      setManifest: setMemoryManifest,
+    },
+  ]
+
   return (
     // PageProvider publishes the project's hash + range into context so the
     // registry-driven cards below read them via useProjectCardScope() instead
@@ -173,11 +218,17 @@ function ProjectDetailPage(): React.ReactElement {
             {isEditMode ? 'Done' : 'Edit layout'}
           </button>
         </div>
-        <RegistryCardGrid
-          manifest={overviewManifest}
-          onManifestChange={setOverviewManifest}
-          isEditMode={isEditMode}
-        />
+        {/* Overview gets a header too (it had none) so it's a named
+            destination in the "Move to section" menu (#338 follow-up). */}
+        <section>
+          <SectionLabel label="Overview" hint={range} />
+          <RegistryCardGrid
+            manifest={overviewManifest}
+            onManifestChange={setOverviewManifest}
+            isEditMode={isEditMode}
+            {...sectionMoveProps(moveSections, 'overview')}
+          />
+        </section>
 
         <section>
           <SectionLabel label="Activity" hint={range} />
@@ -185,6 +236,7 @@ function ProjectDetailPage(): React.ReactElement {
             manifest={activityManifest}
             onManifestChange={setActivityManifest}
             isEditMode={isEditMode}
+            {...sectionMoveProps(moveSections, 'activity')}
           />
         </section>
 
@@ -194,6 +246,7 @@ function ProjectDetailPage(): React.ReactElement {
             manifest={healthManifest}
             onManifestChange={setHealthManifest}
             isEditMode={isEditMode}
+            {...sectionMoveProps(moveSections, 'health')}
           />
         </section>
 
@@ -203,6 +256,7 @@ function ProjectDetailPage(): React.ReactElement {
             manifest={compositionManifest}
             onManifestChange={setCompositionManifest}
             isEditMode={isEditMode}
+            {...sectionMoveProps(moveSections, 'composition')}
           />
         </section>
 
@@ -212,6 +266,7 @@ function ProjectDetailPage(): React.ReactElement {
             manifest={sessionsManifest}
             onManifestChange={setSessionsManifest}
             isEditMode={isEditMode}
+            {...sectionMoveProps(moveSections, 'sessions')}
           />
         </section>
 
@@ -221,6 +276,7 @@ function ProjectDetailPage(): React.ReactElement {
             manifest={memoryManifest}
             onManifestChange={setMemoryManifest}
             isEditMode={isEditMode}
+            {...sectionMoveProps(moveSections, 'memory')}
           />
         </section>
       </div>
