@@ -8,8 +8,8 @@ import { MagpieQueryCard } from '@/components/magpie/MagpieQueryCard'
 import { ChartContainer } from '@/components/ui/Chart'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { useCostByOutcome } from '@/hooks/useQueries'
-import type { TokensQuery } from '@/lib/api'
 import type { CostByOutcomeResponse } from '@/lib/schemas'
+import { useTokensQuery } from './useTokensQuery'
 
 /** Display config per session outcome. */
 const OUTCOME_CONFIG = {
@@ -169,9 +169,12 @@ function CostByOutcomeBody({
  * lifecycle.
  */
 export function CostByOutcomePanel(
-  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, query: tokensQuery, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window comes from page context (the page owns the range/window
+  // controls), not a prop — the uniform card-library signature (#338).
+  const tokensQuery = useTokensQuery()
   // Fall back to '7d' when the active window is custom — the body
   // renders an empty state in that case rather than the panel
   // disappearing entirely (so the operator can still see the

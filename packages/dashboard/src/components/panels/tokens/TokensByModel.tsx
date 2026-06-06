@@ -10,13 +10,10 @@ import { ModelShareRow } from '@/components/ui/ModelShareRow'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { SlicePieTooltip } from '@/components/ui/SlicePieTooltip'
 import { useTokensByModel } from '@/hooks/useQueries'
-import type {
-  TokensByModelResponse,
-  TokensByModelRow,
-  TokensQuery,
-} from '@/lib/api'
+import type { TokensByModelResponse, TokensByModelRow } from '@/lib/api'
 import { fmtCost, fmtTokens, shortModel } from '@/lib/format'
 import { modelColor } from '@/lib/model-colors'
+import { useTokensQuery } from './useTokensQuery'
 
 /**
  * Dollars per million effective tokens — the unit that lets you
@@ -203,9 +200,12 @@ function TokensByModelBody({
  * owns lifecycle.
  */
 export function TokensByModel(
-  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, query: tokensQuery, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window comes from page context (the page owns the range/window
+  // controls), not a prop — the uniform card-library signature (#338).
+  const tokensQuery = useTokensQuery()
   const query = useTokensByModel(tokensQuery)
   const { data } = query
 

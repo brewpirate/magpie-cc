@@ -14,9 +14,9 @@ import {
   TableRow,
 } from '@/components/ui/Table'
 import { useCompactionCliff } from '@/hooks/useQueries'
-import type { TokensQuery } from '@/lib/api'
 import { fmtTokens, shortId } from '@/lib/format'
 import type { CompactionCliffResponse } from '@/lib/schemas'
+import { useTokensQuery } from './useTokensQuery'
 
 /**
  * Local cost formatter that keeps sub-cent figures legible (3 decimals
@@ -86,9 +86,12 @@ function CompactionCliffBody({
  * {@link MagpieQueryCard} owns lifecycle.
  */
 export function CompactionCliffPanel(
-  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, query: tokensQuery, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window comes from page context (the page owns the range/window
+  // controls), not a prop — the uniform card-library signature (#338).
+  const tokensQuery = useTokensQuery()
   // The endpoint only accepts named ranges (a `from`/`to` window
   // would hit the wrong query shape on the server). Fall back to
   // '7d' when the active window is custom — the body renders an

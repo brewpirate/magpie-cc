@@ -9,13 +9,52 @@ import type { StandardRange } from '@/lib/schemas'
  * to make all the cards work" (design doc Piece 2,
  * `.local/plans/card-library-pages.md`).
  *
- * Slice 1 carries only `range`. Future page-level inputs (account filter,
- * project filter) are added here when a card actually consumes them — not
- * speculatively.
+ * Slice 1 carried only `range`. The `/tokens` route conversion (#338)
+ * adds the richer inputs the Tokens cards consume — a custom `from`/`to`
+ * window, a cwd filter, an account facet, and a cwd-drilldown setter.
+ * Every added field is **optional** so the Main page's
+ * `<PageProvider range={range}>` usage stays byte-for-byte unchanged: a
+ * card that reads `window` / `cwd` / `account` / `onSelectCwd` simply
+ * gets `undefined` on a page that doesn't supply them. Inputs are added
+ * here only when a card actually consumes them — not speculatively.
  */
 export interface PageContextValue {
-  /** The active time window every range-aware card on the page reads. */
+  /**
+   * The active named-range preset. Always present — it's the Main-page
+   * baseline. On the Tokens page it is the fallback a card falls back to
+   * only when {@link PageContextValue.window} is absent (a custom from/to
+   * window takes precedence — see `useTokensQuery`).
+   */
   range: StandardRange
+  /**
+   * A custom `[from, to]` window the page is showing instead of a named
+   * preset. When present it wins over {@link PageContextValue.range} for
+   * every card that builds a window query. Absent on pages that only
+   * offer named ranges (e.g. the Main page).
+   */
+  window?: { from: string; to: string }
+  /**
+   * The active working-directory (project) filter, when the page scopes
+   * its cards to a single cwd. Absent when no cwd filter is applied;
+   * cards thread it into their token queries so the whole page narrows to
+   * one project at once.
+   */
+  cwd?: string
+  /**
+   * The active account-facet filter (issue #306, Phase 4), when the page
+   * scopes its cards to one Claude account. Absent when no account filter
+   * is applied; threaded into token queries as `account_id`.
+   */
+  account?: string
+  /**
+   * Drilldown setter a card calls to apply the page's cwd filter — e.g.
+   * clicking a project slice in the by-project breakdown narrows the whole
+   * page to that cwd. The page supplies it; cards that offer a
+   * cwd-drilldown affordance (by-project, the treemap) read it from here
+   * instead of taking a bespoke `onSelectCwd` prop. Absent on pages with
+   * no cwd-drilldown.
+   */
+  onSelectCwd?: (cwd: string) => void
 }
 
 /**
@@ -32,22 +71,43 @@ const PageContext = createContext<PageContextValue>({ range: '7d' })
 
 /**
  * Supplies the page-level inputs to the card tree beneath it. It is a thin,
- * read-only bridge over the range the page already owns — the page route
- * (e.g. `routes/index.tsx`) remains the range authority (URL search param +
- * `WindowControlBar` + range persistence); this provider just publishes the
- * resolved value into context so cards can drop their `range` prop.
+ * read-only bridge over the inputs the page already owns — the page route
+ * (e.g. `routes/index.tsx`, `routes/tokens.tsx`) remains the authority for
+ * range / window / cwd / account (URL search params + `WindowControlBar` +
+ * range persistence); this provider just publishes the resolved values into
+ * context so cards can drop their bespoke props.
  *
- * @param range - The resolved active window the page is currently showing.
+ * Every field but `range` is optional: the Main page passes only `range`,
+ * exactly as before this extension, and its cards see the rest as
+ * `undefined`. The Tokens page passes the full set.
+ *
+ * @param range - The resolved active named-range preset the page is showing.
+ * @param window - The custom `[from, to]` window, when the page is on a
+ *   custom span instead of a named range. Omitted on named-range pages.
+ * @param cwd - The active working-directory filter, when one is applied.
+ * @param account - The active account-facet filter, when one is applied.
+ * @param onSelectCwd - Drilldown setter cards call to apply a cwd filter,
+ *   when the page offers cwd-drilldown.
  */
 export function PageProvider({
   range,
+  window,
+  cwd,
+  account,
+  onSelectCwd,
   children,
 }: {
   range: StandardRange
+  window?: { from: string; to: string }
+  cwd?: string
+  account?: string
+  onSelectCwd?: (cwd: string) => void
   children: React.ReactNode
 }): React.ReactElement {
   return (
-    <PageContext.Provider value={{ range }}>{children}</PageContext.Provider>
+    <PageContext.Provider value={{ range, window, cwd, account, onSelectCwd }}>
+      {children}
+    </PageContext.Provider>
   )
 }
 

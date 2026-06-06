@@ -19,9 +19,10 @@ import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useTokensCacheLeverage } from '@/hooks/useQueries'
-import type { TokensCacheLeverageResponse, TokensQuery } from '@/lib/api'
+import type { TokensCacheLeverageResponse } from '@/lib/api'
 import { fmtTokens, formatBucketTimestamp } from '@/lib/format'
 import { ratioTone } from '@/lib/tone'
+import { useTokensQuery } from './useTokensQuery'
 
 /** The cache hit-rate (percent) we aim for; drawn as a reference line on the chart so buckets falling below it are visible at a glance. */
 const TARGET_HIT_RATE = 70
@@ -322,9 +323,12 @@ function CacheLeverageBody({
  * chrome, {@link MagpieQueryCard} owns lifecycle.
  */
 export function CacheLeveragePanel(
-  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, query: tokensQuery, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window comes from page context (the page owns the range/window
+  // controls), not a prop — the uniform card-library signature (#338).
+  const tokensQuery = useTokensQuery()
   const query = useTokensCacheLeverage(tokensQuery)
   const { data } = query
 

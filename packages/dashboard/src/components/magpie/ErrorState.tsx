@@ -4,8 +4,9 @@ import type React from 'react'
 /** Pixel size for the leading `AlertCircle` icon. The lucide
  *  `size` prop accepts a number that becomes both width and height
  *  in pixels — extracted from the inline literal so the magic-
- *  numbers rule (`naming-and-style.md`) stays honest. Matches the
- *  size the legacy `<PanelError/>` used so the visual is identical. */
+ *  numbers rule (`naming-and-style.md`) stays honest. Carried over
+ *  from the earlier inline error banner this component replaced, so
+ *  the visual stayed identical through the migration. */
 const ALERT_ICON_SIZE_PX = 14
 
 /** Pixel size for the trailing retry `RotateCw` button. Slightly
@@ -43,11 +44,11 @@ export interface ErrorStateProps {
  * monospace font, and — when `onRetry` is supplied — a small
  * `RotateCw` retry button on the right.
  *
- * Visual parity with the legacy `<PanelError/>` in `ui/PanelError.tsx`
- * is intentional: this primitive is the eventual replacement for that
- * component. Issue #224 / PR 1 ships them side-by-side; the
- * `PanelError` migration happens once panels start adopting
- * {@link MagpieQueryCard}.
+ * This is now the single inline error banner in the dashboard. It
+ * began (issue #224 / PR 1) as a side-by-side replacement for an
+ * earlier `PanelError` component under `ui/`; that component was
+ * removed once the last panel adopted {@link MagpieQueryCard}, which
+ * renders this banner automatically on query failure.
  */
 export function ErrorState({
   error,

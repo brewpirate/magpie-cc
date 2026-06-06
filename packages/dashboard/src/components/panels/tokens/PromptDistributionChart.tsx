@@ -18,9 +18,10 @@ import { ChartTooltip } from '@/components/ui/ChartTooltip'
 import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useTokensPromptDistribution } from '@/hooks/useQueries'
-import type { TokensPromptDistributionResponse, TokensQuery } from '@/lib/api'
+import type { TokensPromptDistributionResponse } from '@/lib/api'
 import { fmtTokens } from '@/lib/format'
 import { promptSizeTone } from '@/lib/tone'
+import { useTokensQuery } from './useTokensQuery'
 
 /**
  * One histogram bin from the prompt-distribution response. Picked off the
@@ -358,9 +359,12 @@ function PromptDistributionBody({
  * {@link MagpieQueryCard} owns lifecycle.
  */
 export function PromptDistributionChart(
-  props: { id: string; query: TokensQuery } & MagpieCardGridForwardedProps,
+  props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
-  const { id, query: tokensQuery, ...gridProps } = props
+  const { id, ...gridProps } = props
+  // Active window comes from page context (the page owns the range/window
+  // controls), not a prop — the uniform card-library signature (#338).
+  const tokensQuery = useTokensQuery()
   const query = useTokensPromptDistribution(tokensQuery)
   const { data } = query
 

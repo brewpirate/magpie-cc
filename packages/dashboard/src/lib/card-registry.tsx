@@ -14,6 +14,7 @@ import { CostByOutcomeCard } from '@/components/cards/outcomes/CostByOutcomeCard
 import { ProjectBreakdownCard } from '@/components/cards/outcomes/ProjectBreakdownCard'
 import { SessionOutcomesCard } from '@/components/cards/outcomes/SessionOutcomesCard'
 import { PressurePanel } from '@/components/cards/pressure/PressurePanel'
+import { TokensBurnTimelineCard } from '@/components/cards/tokens/TokensBurnTimelineCard'
 import { TokensTimelineCard } from '@/components/cards/tokens/TokensTimelineCard'
 import { AgentFanoutCard } from '@/components/cards/tools/AgentFanoutCard'
 import { ToolLatencyCard } from '@/components/cards/tools/ToolLatencyCard'
@@ -22,6 +23,21 @@ import type {
   MagpieCardGridForwardedProps,
   MagpieCardSpan,
 } from '@/components/magpie/MagpieCard'
+// Tokens-route library cards (#338 route conversion). These read the Tokens
+// page's shared inputs (window / cwd / account) from page context via
+// `useTokensQuery` / `usePageContext`, so they conform to the uniform
+// CardComponent signature exactly like the cards above.
+import { CacheLeveragePanel } from '@/components/panels/tokens/CacheLeveragePanel'
+import { CompactionCliffPanel } from '@/components/panels/tokens/CompactionCliffPanel'
+import { CostByOutcomePanel } from '@/components/panels/tokens/CostByOutcomePanel'
+import { EffectiveVsRawPanel } from '@/components/panels/tokens/EffectiveVsRawPanel'
+import { NestedTreemapCard } from '@/components/panels/tokens/NestedTreemapCard'
+import { PromptDistributionChart } from '@/components/panels/tokens/PromptDistributionChart'
+import { TokensByModel } from '@/components/panels/tokens/TokensByModel'
+import { TokensByProject } from '@/components/panels/tokens/TokensByProject'
+import { TokensByToolPanel } from '@/components/panels/tokens/TokensByToolPanel'
+import { TokensKpiStrip } from '@/components/panels/tokens/TokensKpiStrip'
+import { TopSessionsTable } from '@/components/panels/tokens/TopSessionsTable'
 
 /**
  * The card-library taxonomy: every category a Magpie card can belong to.
@@ -94,14 +110,19 @@ export interface CardDefinition {
 }
 
 /**
- * The card library: every registry-eligible card, keyed by `cardKey`. v1
- * lists the globally-filterable Main-page cards (driven by page-level inputs
- * — currently the range control). Span/category values mirror the Main
- * page's `DEFAULT_MAIN_SECTIONS` placement.
+ * The card library: every registry-eligible card, keyed by `cardKey`. Slice 1
+ * listed only the Main-page cards; the `/tokens` route conversion (#338) adds
+ * the Tokens-page cards (the `tokens-*` keys below), so the registry is no
+ * longer one-to-one with the Main page — it is the union of every page's
+ * registry-driven cards. Each page renders the subset it places (the Main page
+ * via `DEFAULT_MAIN_SECTIONS`, the Tokens page via its default manifest).
  *
- * This is the source of truth for "which cards exist" — the Main page's
- * card-element pool is built from it (#338 Slice 1). Entity-scoped cards
- * (session/project) join later by adding entries here, no schema change.
+ * This is the source of truth for "which cards exist" — every page's
+ * card-element pool / registry grid is built from it. Tokens keys are
+ * `tokens-` prefixed so a Tokens panel can't collide with a same-named
+ * Main-page card (e.g. `cost-by-outcome` vs `tokens-cost-by-outcome`).
+ * Entity-scoped cards (session/project) join later by adding entries here, no
+ * schema change.
  */
 export const CARD_REGISTRY: Record<string, CardDefinition> = {
   // Live (real-time status; explicitly placed on the Main page's Live row).
@@ -176,7 +197,7 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     minRowSpan: 1,
     component: CleanRunTile,
   },
-  // Token usage.
+  // Token usage — the Main-page burn timeline (range-only adapter).
   'tokens-timeline': {
     cardKey: 'tokens-timeline',
     title: 'Burn Timeline',
@@ -186,6 +207,132 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     minColSpan: 6,
     minRowSpan: 1,
     component: TokensTimelineCard,
+  },
+  // Token usage — the `/tokens` route's cards (#338 route conversion). Keys
+  // are `tokens-` prefixed to stay distinct from same-named Main-page cards
+  // (e.g. the Main page's `cost-by-outcome` outcomes card vs the Tokens
+  // route's `tokens-cost-by-outcome` panel). Span defaults mirror the old
+  // hand-placed `/tokens` layout so the converted page renders in the same
+  // shape before any user edits.
+  'tokens-kpi-strip': {
+    cardKey: 'tokens-kpi-strip',
+    title: 'Token KPIs',
+    category: 'tokens',
+    defaultColSpan: 12,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: TokensKpiStrip,
+  },
+  'tokens-burn-timeline': {
+    cardKey: 'tokens-burn-timeline',
+    title: 'Burn Timeline (window)',
+    category: 'tokens',
+    defaultColSpan: 12,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: TokensBurnTimelineCard,
+  },
+  'tokens-cache-leverage': {
+    cardKey: 'tokens-cache-leverage',
+    title: 'Cache Leverage',
+    category: 'tokens',
+    defaultColSpan: 6,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: CacheLeveragePanel,
+  },
+  'tokens-effective-vs-raw': {
+    cardKey: 'tokens-effective-vs-raw',
+    title: 'Effective vs Raw',
+    category: 'tokens',
+    defaultColSpan: 6,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: EffectiveVsRawPanel,
+  },
+  'tokens-compaction-cliff': {
+    cardKey: 'tokens-compaction-cliff',
+    title: 'Compaction Cliff',
+    category: 'tokens',
+    defaultColSpan: 6,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: CompactionCliffPanel,
+  },
+  'tokens-cost-by-outcome': {
+    cardKey: 'tokens-cost-by-outcome',
+    title: 'Cost by Outcome',
+    category: 'tokens',
+    defaultColSpan: 6,
+    defaultRowSpan: 1,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: CostByOutcomePanel,
+  },
+  'tokens-by-model': {
+    cardKey: 'tokens-by-model',
+    title: 'By Model',
+    category: 'tokens',
+    defaultColSpan: 6,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: TokensByModel,
+  },
+  'tokens-by-project': {
+    cardKey: 'tokens-by-project',
+    title: 'By Project',
+    category: 'tokens',
+    defaultColSpan: 6,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: TokensByProject,
+  },
+  'tokens-treemap': {
+    cardKey: 'tokens-treemap',
+    title: 'Token Spread',
+    category: 'tokens',
+    defaultColSpan: 12,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: NestedTreemapCard,
+  },
+  'tokens-top-sessions': {
+    cardKey: 'tokens-top-sessions',
+    title: 'Top Sessions',
+    category: 'tokens',
+    defaultColSpan: 12,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: TopSessionsTable,
+  },
+  'tokens-by-tool': {
+    cardKey: 'tokens-by-tool',
+    title: 'Top Tools by Input Tokens',
+    category: 'tokens',
+    defaultColSpan: 12,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: TokensByToolPanel,
+  },
+  'tokens-prompt-distribution': {
+    cardKey: 'tokens-prompt-distribution',
+    title: 'Prompt Size Distribution',
+    category: 'tokens',
+    defaultColSpan: 12,
+    defaultRowSpan: 2,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: PromptDistributionChart,
   },
   // Metrics (range-aware aggregates).
   'cache-efficiency': {
