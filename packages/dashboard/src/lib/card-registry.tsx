@@ -38,6 +38,18 @@ import { TokensByProject } from '@/components/panels/tokens/TokensByProject'
 import { TokensByToolPanel } from '@/components/panels/tokens/TokensByToolPanel'
 import { TokensKpiStrip } from '@/components/panels/tokens/TokensKpiStrip'
 import { TopSessionsTable } from '@/components/panels/tokens/TopSessionsTable'
+// Session-route library cards (#338 — the first entity-scoped route
+// conversion). Each reads the active `sessionId` from the session page's
+// PageProvider via `usePageContext`, so they conform to the uniform
+// CardComponent signature (id-only) exactly like the cards above.
+import { ContextWindowCard } from '@/components/panels/sessions/ContextWindowCard'
+import { GitStatsCard } from '@/components/panels/sessions/GitStatsCard'
+import { SessionVerticalTimeline } from '@/components/panels/sessions/SessionVerticalTimeline'
+import { SkillsCard } from '@/components/panels/sessions/SkillsCard'
+import { StruggleCard } from '@/components/panels/sessions/StruggleCard'
+import { TasksCard } from '@/components/panels/sessions/TasksCard'
+import { TokenBreakdownCard } from '@/components/panels/sessions/TokenBreakdownCard'
+import { ToolsCard } from '@/components/panels/sessions/ToolsCard'
 
 /**
  * The card-library taxonomy: every category a Magpie card can belong to.
@@ -121,8 +133,9 @@ export interface CardDefinition {
  * card-element pool / registry grid is built from it. Tokens keys are
  * `tokens-` prefixed so a Tokens panel can't collide with a same-named
  * Main-page card (e.g. `cost-by-outcome` vs `tokens-cost-by-outcome`).
- * Entity-scoped cards (session/project) join later by adding entries here, no
- * schema change.
+ * Entity-scoped cards join by adding entries here, no schema change: the
+ * session cards (`session-*`) landed with the `/sessions/$id` conversion;
+ * project cards join the same way when that route converts.
  */
 export const CARD_REGISTRY: Record<string, CardDefinition> = {
   // Live (real-time status; explicitly placed on the Main page's Live row).
@@ -437,5 +450,90 @@ export const CARD_REGISTRY: Record<string, CardDefinition> = {
     minColSpan: 6,
     minRowSpan: 1,
     component: PressurePanel,
+  },
+  // Session (entity-scoped — bound to the page's active sessionId via
+  // PageContext, #338). Placed by the `/sessions/$id` detail route; each card
+  // reads its sessionId from the session PageProvider, so the registry needs
+  // only the id to render it. Span defaults mirror each card's own MagpieCard
+  // declaration so the converted detail page renders in its prior shape.
+  'session-context-window': {
+    cardKey: 'session-context-window',
+    title: 'Context Window',
+    category: 'session',
+    defaultColSpan: 6,
+    defaultRowSpan: 2,
+    minColSpan: 4,
+    minRowSpan: 1,
+    component: ContextWindowCard,
+  },
+  'session-token-breakdown': {
+    cardKey: 'session-token-breakdown',
+    title: 'Token Breakdown',
+    category: 'session',
+    defaultColSpan: 6,
+    defaultRowSpan: 2,
+    minColSpan: 4,
+    minRowSpan: 1,
+    component: TokenBreakdownCard,
+  },
+  'session-skills': {
+    cardKey: 'session-skills',
+    title: 'Skills',
+    category: 'session',
+    defaultColSpan: 6,
+    defaultRowSpan: 2,
+    minColSpan: 4,
+    minRowSpan: 1,
+    component: SkillsCard,
+  },
+  'session-tools': {
+    cardKey: 'session-tools',
+    title: 'Tools',
+    category: 'session',
+    defaultColSpan: 6,
+    defaultRowSpan: 3,
+    minColSpan: 4,
+    minRowSpan: 1,
+    component: ToolsCard,
+  },
+  'session-tasks': {
+    cardKey: 'session-tasks',
+    title: 'Tasks',
+    category: 'session',
+    defaultColSpan: 3,
+    defaultRowSpan: 2,
+    minColSpan: 3,
+    minRowSpan: 1,
+    component: TasksCard,
+  },
+  'session-git': {
+    cardKey: 'session-git',
+    title: 'Git Activity',
+    category: 'session',
+    defaultColSpan: 3,
+    defaultRowSpan: 2,
+    minColSpan: 3,
+    minRowSpan: 1,
+    component: GitStatsCard,
+  },
+  'session-struggle': {
+    cardKey: 'session-struggle',
+    title: 'Struggle',
+    category: 'session',
+    defaultColSpan: 3,
+    defaultRowSpan: 2,
+    minColSpan: 3,
+    minRowSpan: 1,
+    component: StruggleCard,
+  },
+  'session-vertical-timeline': {
+    cardKey: 'session-vertical-timeline',
+    title: 'Timeline',
+    category: 'session',
+    defaultColSpan: 12,
+    defaultRowSpan: 4,
+    minColSpan: 6,
+    minRowSpan: 1,
+    component: SessionVerticalTimeline,
   },
 }
