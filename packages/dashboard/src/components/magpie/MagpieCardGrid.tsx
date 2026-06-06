@@ -263,6 +263,15 @@ export interface MagpieCardManifestEntry {
    *  output. The card's hooks still run if they were called outside
    *  the JSX tree; the grid's job is presentation, not lifecycle. */
   hidden?: boolean
+  /** When true, the card is removed from the page for good: the grid
+   *  drops it from render (like {@link MagpieCardManifestEntry.hidden}) but,
+   *  unlike hidden, it is NOT counted by the "N cards hidden" restore pill —
+   *  so a removed card leaves no in-page trace. The entry itself stays in the
+   *  stored manifest as a tombstone, which is what stops `useManifestState`'s
+   *  merge-with-defaults from resurrecting a removed default card on reload.
+   *  (Re-adding is a future "manage cards" picker; until then removal is
+   *  one-way.) */
+  removed?: boolean
   /** When true, the card's body is not rendered — only its header
    *  stays — AND the card wrapper drops its `min-height: 240px`
    *  baseline. A row containing only collapsed cards shrinks to
@@ -394,7 +403,7 @@ export interface MagpieCardGridProps {
 function setEntryField(
   manifest: readonly MagpieCardManifestEntry[],
   cardId: string,
-  field: 'collapsed' | 'hidden',
+  field: 'collapsed' | 'hidden' | 'removed',
   value: boolean,
 ): MagpieCardManifestEntry[] {
   let existing = false
@@ -667,12 +676,13 @@ export function MagpieCardGrid({
     currentManifest,
     childCardIds,
   )
-  // Manifest visible to dnd-kit: filter out hidden cards from the
-  // sortable items list AND the render list. Hidden cards stay in
-  // the manifest (so their position is remembered when restored)
-  // but they're absent from the live DOM.
+  // Manifest visible to dnd-kit: filter out hidden AND removed cards from
+  // the sortable items list AND the render list. Both stay in the manifest
+  // (hidden so its position is remembered for restore; removed as a
+  // resurrection-blocking tombstone) but are absent from the live DOM.
   const visibleManifestEntries = effectiveManifest.filter(
-    (manifestEntry) => manifestEntry.hidden !== true,
+    (manifestEntry) =>
+      manifestEntry.hidden !== true && manifestEntry.removed !== true,
   )
   const sortableItemIds = visibleManifestEntries.map(
     (manifestEntry) => manifestEntry.id,
@@ -765,6 +775,13 @@ export function MagpieCardGrid({
       overrides.onHide = (): void =>
         onManifestChange(
           setEntryField(effectiveManifest, manifestEntry.id, 'hidden', true),
+        )
+      // Remove = permanent drop. Sets the `removed` tombstone (not `hidden`),
+      // so the card leaves render AND the restore pill, and the entry persists
+      // so the default-merge can't resurrect it on reload.
+      overrides.onRemove = (): void =>
+        onManifestChange(
+          setEntryField(effectiveManifest, manifestEntry.id, 'removed', true),
         )
       // Resize: the card emits a +1/-1 column intent; the grid clamps to
       // [minColSpan, 12], pins the card, and writes the new manifest. The

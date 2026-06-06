@@ -8,6 +8,7 @@ import {
   GripVertical,
   Minus,
   Plus,
+  Trash2,
   X,
 } from 'lucide-react'
 import type React from 'react'
@@ -78,6 +79,8 @@ export interface MagpieCardGridForwardedProps {
   onCollapsedChange?: MagpieCardProps['onCollapsedChange']
   /** Hide-button handler — its presence renders the button. */
   onHide?: MagpieCardProps['onHide']
+  /** Remove-button handler — its presence renders the button. */
+  onRemove?: MagpieCardProps['onRemove']
   /** Edit-mode flag — when true the card keeps its chrome cluster
    *  persistently visible (instead of hover-reveal) and surfaces edit
    *  affordances. */
@@ -231,6 +234,16 @@ export interface MagpieCardProps {
    * unless the manifest also un-mounts it.
    */
   onHide?: () => void
+  /**
+   * Remove-button handler — its presence renders a trash button in the
+   * chrome. Distinct from {@link MagpieCardProps.onHide}: hide is a
+   * reversible "tuck away" (the grid keeps the entry and offers a restore
+   * pill), whereas remove takes the card off the page for good — the grid
+   * tombstones the manifest entry so it doesn't resurrect, and there's no
+   * restore pill. (Re-adding a removed card is a future "manage cards"
+   * picker; until then removal is one-way.)
+   */
+  onRemove?: () => void
   /**
    * Ref callback applied to the card's outer wrapper div. The grid's
    * sortable layer needs a handle to the DOM node so `@dnd-kit`'s
@@ -553,6 +566,7 @@ export function MagpieCard({
   collapsed = false,
   onCollapsedChange,
   onHide,
+  onRemove,
   setNodeRef,
   wrapperStyle,
   dragHandleProps,
@@ -582,6 +596,7 @@ export function MagpieCard({
   // card sits in fixed grid position.
   const isCollapsible = onCollapsedChange !== undefined
   const isHideable = onHide !== undefined
+  const isRemovable = onRemove !== undefined
   const isDraggable = dragHandleProps !== undefined
   // Resize controls render only in edit mode and only when the grid
   // supplied a handler. At the bounds the matching button is disabled so
@@ -676,6 +691,7 @@ export function MagpieCard({
         {(isDraggable ||
           isCollapsible ||
           isHideable ||
+          isRemovable ||
           isResizable ||
           isRowResizable ||
           isMovable) && (
@@ -831,6 +847,19 @@ export function MagpieCard({
                 title="Hide card"
               >
                 <X size={CARD_CHROME_ICON_SIZE_PX} />
+              </button>
+            )}
+            {/* Remove — edit-mode only (it's one-way: no restore pill, unlike
+                hide). `destructive` hover marks it as the deletion action. */}
+            {isRemovable && isEditMode && (
+              <button
+                type="button"
+                onClick={onRemove}
+                className="shrink-0 rounded p-1 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                aria-label="Remove card"
+                title="Remove card from page"
+              >
+                <Trash2 size={CARD_CHROME_ICON_SIZE_PX} />
               </button>
             )}
           </div>
