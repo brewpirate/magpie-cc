@@ -154,7 +154,9 @@ function TokensByProjectBody({
   onSelectCwd,
 }: {
   data: TokensByProjectResponse
-  activeCwd: string | undefined
+  // `null` (not `undefined`) when no cwd filter is set, matching the unified
+  // `PageInputs.cwd` contract; used only in an equality compare below.
+  activeCwd: string | null
   onSelectCwd: (cwd: string) => void
 }): React.ReactElement {
   const projects = data.projects
@@ -285,7 +287,7 @@ function TokensByProjectBody({
 /**
  * Tokens-page panel grouping spend by cwd (project). Clicking a project applies
  * a cwd filter to the rest of the page's panels via {@link
- * PageContextValue.onSelectCwd}. Composes the Magpie card system and reads its
+ * PageInputs.onSelectCwd}. Composes the Magpie card system and reads its
  * inputs from page context (the active window via {@link useTokensQuery}, the
  * cwd filter + drilldown setter via {@link usePageContext}) rather than props —
  * the uniform card-library signature (#338).
@@ -317,8 +319,9 @@ export function TokensByProject(
 
   // While a cwd filter is active the panel can't show anything meaningful (the
   // endpoint ignores cwd), so render only a one-line empty state and skip the
-  // query lifecycle entirely.
-  if (activeCwd !== undefined) {
+  // query lifecycle entirely. `cwd` is now definite-nullable (`null` when no
+  // filter is set), so this tests `!= null`, not `!== undefined`.
+  if (activeCwd != null) {
     return (
       <MagpieCard
         id={id}
@@ -363,7 +366,7 @@ export function TokensByProject(
           <TokensByProjectBody
             data={loaded}
             activeCwd={activeCwd}
-            onSelectCwd={onSelectCwd ?? ((): void => {})}
+            onSelectCwd={onSelectCwd}
           />
         )}
       </MagpieQueryCard>

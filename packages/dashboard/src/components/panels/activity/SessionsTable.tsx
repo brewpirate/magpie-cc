@@ -62,7 +62,9 @@ export function SessionsTable(
     limit: String(limit),
     offset: String(page * limit),
   }
-  if (accountId !== undefined) sessionsParams.account_id = accountId
+  // `account` is now definite-nullable (`null` when no facet is set), so test
+  // `!= null` — `accountId !== undefined` would wrongly pass `null` through.
+  if (accountId != null) sessionsParams.account_id = accountId
   const { data, isLoading, isError, error } = useSessions(sessionsParams)
   const sessions = data?.sessions ?? []
   const total = data?.total ?? 0

@@ -79,7 +79,9 @@ export function UnifiedFailures(
     has_errors: 'true',
     limit: '10',
   }
-  if (accountId !== undefined) failuresParams.account_id = accountId
+  // `account` is now definite-nullable (`null` when no facet is set), so test
+  // `!= null` — `accountId !== undefined` would wrongly pass `null` through.
+  if (accountId != null) failuresParams.account_id = accountId
   const query = useSessions(failuresParams)
 
   return (

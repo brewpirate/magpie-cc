@@ -12,7 +12,7 @@ import { EmptyState } from '@/components/ui/Skeleton'
 import { mergeClassNames } from '@/components/ui/utils'
 import { useToolLatency } from '@/hooks/useQueries'
 import { fmtDuration, shortenToolName } from '@/lib/format'
-import type { ToolLatency } from '@/lib/schemas'
+import { type ToolLatency, toStandardRange } from '@/lib/schemas'
 import { errorRateTone, latencyTone } from '@/lib/tone'
 
 /**
@@ -314,10 +314,12 @@ export function ToolLatencyCard(
   props: { id: string } & MagpieCardGridForwardedProps,
 ): React.ReactElement {
   const { id, ...gridProps } = props
-  // Active window from page context (uniform card-library signature,
+  // Active range from page context (uniform card-library signature,
   // #338 Slice 1) — the card always renders inside a <PageProvider>.
+  // Narrowed through toStandardRange because the tool-latency query is a
+  // TokensQuery, whose range enum excludes 'all'.
   const { range } = usePageContext()
-  const query = useToolLatency({ range })
+  const query = useToolLatency({ range: toStandardRange(range) })
   const { data } = query
 
   // Pre-compute the "slowest p95" subtitle so chrome shows the

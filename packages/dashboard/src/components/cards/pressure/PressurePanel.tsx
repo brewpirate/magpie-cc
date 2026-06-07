@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/Table'
 import { useCompactionCliff, usePressure } from '@/hooks/useQueries'
 import { shortId } from '@/lib/format'
-import type { ApiErrorRow, StandardRange } from '@/lib/schemas'
+import type { ApiErrorRow, RangePreset } from '@/lib/schemas'
 
 /**
  * Local alias for `PressureData` (the core schema name); the panel
@@ -27,8 +27,8 @@ import type { ApiErrorRow, StandardRange } from '@/lib/schemas'
  */
 type PressureResponse = PressureData
 
-/** Local alias for the shared {@link StandardRange} preset union; lets this panel refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
-type Range = StandardRange
+/** Local alias for the shared {@link RangePreset} preset union; lets this panel refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. `RangePreset` (not `StandardRange`) because the unified `PageInputs.range` it reads can be `'all'`, and the only consumer here (`useCompactionCliff`) takes `range: string`, so no narrowing is needed. */
+type Range = RangePreset
 
 /** Milliseconds in a minute — named so {@link relativeTime}'s bucket thresholds read as durations rather than raw magic numbers. */
 const MS_IN_MINUTE = 60_000

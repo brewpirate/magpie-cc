@@ -1,5 +1,6 @@
 import { usePageContext } from '@/components/pages/PageContext'
 import type { TokensQuery } from '@/lib/api'
+import { toStandardRange } from '@/lib/schemas'
 
 /**
  * Builds the {@link TokensQuery} the Tokens-page cards' hooks expect, sourced
@@ -13,32 +14,35 @@ import type { TokensQuery } from '@/lib/api'
  * - A custom `[from, to]` window (`context.window`) wins over the named
  *   `range`. The two are mutually exclusive in {@link TokensQuery}'s union, so
  *   we never emit both.
- * - The optional `cwd` filter is threaded into whichever window shape applies.
- * - The optional `account` facet maps to the query's `account_id` field and is
- *   additive to the window selection (issue #306, Phase 4).
+ * - The `cwd` filter is threaded into whichever window shape applies (when set).
+ * - The `account` facet maps to the query's `account_id` field and is additive
+ *   to the window selection (issue #306, Phase 4) (when set).
+ * - `range` is narrowed through {@link toStandardRange} because `TokensQuery`'s
+ *   range enum excludes `'all'`, while the unified `PageInputs.range` allows it.
  *
- * Optional fields are spread in conditionally rather than set to `undefined`,
- * so the emitted object's key set matches the old route behaviour exactly (the
- * API client serialises present keys; an explicit `undefined` would still be a
- * present key on the object).
+ * Context fields are now definite-nullable (`null` when absent, never
+ * `undefined`), so each is tested with `!== null` and spread in conditionally
+ * rather than set on the object: the emitted key set matches the old route
+ * behaviour exactly (the API client serialises present keys; an explicit
+ * `undefined`/`null` would still be a present key on the object).
  */
 export function useTokensQuery(): TokensQuery {
   const { range, window, cwd, account } = usePageContext()
 
   // A custom from/to window takes precedence over the named range — the page
   // is showing an explicit span the operator picked, not a preset.
-  if (window !== undefined) {
+  if (window !== null) {
     return {
       from: window.from,
       to: window.to,
-      ...(cwd !== undefined ? { cwd } : {}),
-      ...(account !== undefined ? { account_id: account } : {}),
+      ...(cwd !== null ? { cwd } : {}),
+      ...(account !== null ? { account_id: account } : {}),
     }
   }
 
   return {
-    range,
-    ...(cwd !== undefined ? { cwd } : {}),
-    ...(account !== undefined ? { account_id: account } : {}),
+    range: toStandardRange(range),
+    ...(cwd !== null ? { cwd } : {}),
+    ...(account !== null ? { account_id: account } : {}),
   }
 }
