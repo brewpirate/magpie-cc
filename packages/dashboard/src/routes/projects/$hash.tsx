@@ -199,10 +199,9 @@ function ProjectDetailPage(): React.ReactElement {
   return (
     // PageProvider publishes the project's hash + range into context so the
     // registry-driven cards below read them via useProjectCardScope() instead
-    // of props (#338). `range` is the provider's required StandardRange
-    // baseline (unused here); the project's own range — which may be `'all'`
-    // — flows through `projectRange`.
-    <PageProvider range="7d" projectHash={hash} projectRange={range}>
+    // of props (#338). The project's real range — which may be `'all'` — flows
+    // through the one unified `range` field now that it carries a RangePreset.
+    <PageProvider projectHash={hash} range={range}>
       <div className="space-y-6 pb-6">
         <div className="flex items-start justify-between gap-4">
           <ProjectHeader hash={hash} range={range} />

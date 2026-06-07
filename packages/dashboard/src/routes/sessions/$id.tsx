@@ -292,9 +292,9 @@ function SessionDetailPage(): React.ReactElement {
   return (
     // PageProvider publishes this page's active sessionId into context so the
     // registry-driven session cards below read it via usePageContext() instead
-    // of a prop (#338). `range` is the provider's required baseline; the
-    // session cards ignore it.
-    <PageProvider range="7d" sessionId={id}>
+    // of a prop (#338). No `range` is passed — the session cards ignore it, so
+    // the provider's `'7d'` default stands.
+    <PageProvider sessionId={id}>
       <div className="min-h-screen bg-background text-foreground">
         <div className="mx-auto max-w-screen-2xl space-y-4 px-6 py-6">
           {sessionMeta && (

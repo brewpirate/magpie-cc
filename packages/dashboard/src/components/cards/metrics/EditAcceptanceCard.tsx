@@ -14,12 +14,13 @@ import type {
   EditDecisionsByToolRow,
   EditDecisionsResponse,
   EditMissesResponse,
-  StandardRange,
+  RangePreset,
 } from '@/lib/schemas'
+import { toStandardRange } from '@/lib/schemas'
 import { acceptRateTone, errorRateTone } from '@/lib/tone'
 
-/** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
-type Range = StandardRange
+/** Local alias for the shared {@link RangePreset} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. `RangePreset` (not `StandardRange`) because the unified `PageInputs.range` it reads can be `'all'`; the day-count lookup narrows it via {@link toStandardRange}. */
+type Range = RangePreset
 
 /**
  * Fills the daily edit-volume series with zero-valued points for any
@@ -146,7 +147,9 @@ function EditAcceptanceBody({
   }
 
   const perTool = summariseByTool(decisions.by_tool ?? [])
-  const days = RANGE_DAYS[range]
+  // RANGE_DAYS is keyed by StandardRange (no fixed day count for 'all'), so
+  // narrow the page range here — 'all' floors to '30d' (see toStandardRange).
+  const days = RANGE_DAYS[toStandardRange(range)]
   const sparkSeries = misses ? densifyMissesSeries(misses.daily, days) : []
   const sparkMax = sparkSeries.reduce(
     (max, point) => Math.max(max, point.value),

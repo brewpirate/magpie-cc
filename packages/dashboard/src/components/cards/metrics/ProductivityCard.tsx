@@ -12,11 +12,12 @@ import { densifyDailySeries, RANGE_DAYS } from '@/lib/daily-series'
 import type {
   ProductivityDailyRow,
   ProductivityResponse,
-  StandardRange,
+  RangePreset,
 } from '@/lib/schemas'
+import { toStandardRange } from '@/lib/schemas'
 
-/** Local alias for the shared {@link StandardRange} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. */
-type Range = StandardRange
+/** Local alias for the shared {@link RangePreset} preset union; lets this card refer to its time-window prop as a short `Range` while staying tied to the one canonical vocabulary. `RangePreset` (not `StandardRange`) because the unified `PageInputs.range` it reads can be `'all'`; the day-count lookup narrows it via {@link toStandardRange}. */
+type Range = RangePreset
 
 /**
  * The exact OTEL metric names this card visualises; constraining to
@@ -149,7 +150,9 @@ function ProductivityBody({
       />
     )
   }
-  const days = RANGE_DAYS[range]
+  // RANGE_DAYS is keyed by StandardRange (no fixed day count for 'all'), so
+  // narrow the page range here — 'all' floors to '30d' (see toStandardRange).
+  const days = RANGE_DAYS[toStandardRange(range)]
   return (
     <>
       <div className="space-y-3">

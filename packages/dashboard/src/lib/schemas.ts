@@ -22,6 +22,23 @@ export type { RangePreset }
  */
 export type StandardRange = Exclude<RangePreset, 'all'>
 
+/**
+ * Coerce the (possibly `'all'`) page range to a {@link StandardRange} for the
+ * token-query + day-count seams that can't express `'all'`. `'all'` maps to
+ * `'30d'` as the widest bounded window. At runtime the global pages never set
+ * `'all'`, so this only fires as a type-safe floor (e.g. a token card placed on
+ * an `'all'`-range page).
+ *
+ * Why this exists: the unified `PageInputs.range` is now a {@link RangePreset}
+ * (it can be `'all'`, because the project-detail page's range vocabulary
+ * includes it), but the token-query / window Zod enums in `@magpie/core`
+ * deliberately exclude `'all'`, and `RANGE_DAYS` is keyed by
+ * {@link StandardRange}. This is the single narrowing seam between the two.
+ */
+export function toStandardRange(range: RangePreset): StandardRange {
+  return range === 'all' ? '30d' : range
+}
+
 export type {
   AgentFanoutResponse,
   AttentionIssue,
