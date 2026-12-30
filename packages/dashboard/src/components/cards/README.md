@@ -42,8 +42,6 @@ Page chrome — `AttentionBar`, `KpiRow`, `WindowControlBar`,
 
 ## The `CardCategory` type
 
-The category vocabulary will be expressed as a `CardCategory` TypeScript union
-when the card registry (Slice 1) lands — the registry is its first consumer.
-It is intentionally *not* defined yet: an unconsumed type-only module is an
-unreachable file that trips knip's unused-files gate. This README is the
-source of truth for the taxonomy until the registry consumes it.
+The category vocabulary is the `CardCategory` TypeScript union in
+`packages/dashboard/src/lib/card-registry.tsx`, which the card registry
+consumes. This README describes what each folder holds.

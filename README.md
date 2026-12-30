@@ -15,7 +15,7 @@ a React dashboard over a Bun HTTP server.
 ## Install
 
 ```bash
-git clone <repo> && cd magpie
+git clone https://github.com/brewpirate/magpie-cc.git && cd magpie-cc
 ./install.sh
 ```
 
@@ -45,18 +45,19 @@ cc build        Rebuild the dashboard (packages/dashboard/dist/)
 
 ## Development
 
-This is a Bun monorepo with three packages: `@magpie/core` (shared Zod schemas,
-logger, runtime facade), `packages/server/` (Hono API + SQLite), and
-`packages/dashboard/` (React 19 + TanStack Router/Query + Tailwind v4).
+This is a Bun monorepo with four packages: `@magpie/core` (shared Zod schemas,
+logger, runtime facade), `packages/server/` (Hono API + SQLite),
+`packages/dashboard/` (React 19 + TanStack Router/Query + Tailwind v4), and
+`packages/zqlite/` (schema-first SQLite layer).
 
 ```bash
 git config core.hooksPath .githooks
 
-# Terminal 1 — API server with hot reload (port 8765)
+# API server with hot reload (port 8765) and dashboard dev server with live
+# reload (port 5173, proxies /api and /v1 to 8765), both in one terminal
 bun run dev
 
-# Terminal 2 — dashboard dev server with live reload
-# (port 5173, proxies /api and /v1 to 8765)
+# Or only the dashboard dev server (needs an API server already on 8765)
 bun run dashboard:dev
 ```
 

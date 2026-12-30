@@ -17,7 +17,7 @@ These weights are guesses. See task #30 (calibration) — they will be retuned a
 | S19 | `time-gap` | 2 | medium | [S19](./S19-time-gap.md) |
 | S20 | `rare-command` | 2 | medium | [S20](./S20-rare-command.md) |
 
-**Dropped signals** are kept under [`./dropped/`](./dropped/) for history. See PR #128 (Tier 1 calibration) for context on why S10 was removed.
+**Dropped signals** are kept under [`./dropped/`](./dropped/) for history. See issue #128 (Tier 1 calibration) for context on why S10 was removed.
 
 Weights are not strict priority — a low-weight signal that fires often can still dominate a long session. The composite reflects severity *and* frequency.
 
