@@ -17,12 +17,14 @@ Claude Code (claude CLI)
 Bun HTTP server  (Hono + @hono/zod-openapi)
   ├─ /api/*          REST endpoints
   ├─ /api/firehose   SSE stream (otel_events tail)
-  └─ /               Serves ui/dist/
+  └─ /               Serves packages/dashboard/dist/
 
-Dispatcher (src/lib/dispatcher.ts)
+Dispatcher (packages/server/lib/dispatcher.ts)
   ├─ Bun.spawn  → claude CLI subprocesses
-  ├─ Reads ops_tasks, ops_schedules
-  └─ Writes DECISION:/INBOX: markers → ops_decisions, ops_inbox
+  └─ Reads ops_tasks, ops_schedules
+
+Heartbeat (packages/server/lib/heartbeat.ts)
+  └─ Parses DECISION:/INBOX: markers → ops_decisions, ops_inbox
 ```
 
 ## Database tables
@@ -35,7 +37,7 @@ All tables live in a single SQLite file (WAL mode).
 |---|---|---|
 | `sessions` | `session_id`, `cwd`, `model`, `started_at`, `total_tokens`, `effective_tokens` | One row per JSONL file |
 | `token_usage` | `date`, `model`, `source`, `input_tokens`, `output_tokens`, `cache_*` | Daily rollup |
-| `tool_calls` | `session_id`, `tool_name`, `ts`, `duration_ms`, `error` | One row per tool use/result pair |
+| `tool_calls` | `session_id`, `tool_name`, `timestamp`, `duration_ms`, `error` | One row per tool use/result pair |
 | `jsonl_offsets` | `path`, `offset`, `mtime` | Tracks incremental JSONL parse position |
 
 ### Observability
@@ -53,7 +55,7 @@ All tables live in a single SQLite file (WAL mode).
 
 | Table | Notes |
 |---|---|
-| `system_state` | Key/value: `last_sync_at`, `otel_drops_total` |
+| `system_state` | Key/value: `last_sync_result`, `last_otlp_ingest` |
 | `skills` | Skills registry rebuilt from `~/.claude/` |
 
 ### Mission control (Phase 2)
@@ -80,10 +82,10 @@ Reads run outside transactions — SQLite WAL mode allows concurrent readers alo
 
 ## OTEL drop tracking
 
-Every row in a batch that fails `safeParse` increments `otel_drops_total` in `system_state` and logs a WARN to stderr. The counter is exposed at `GET /api/system/health` and visible in the SystemHealthStrip UI component.
+Every row in a batch that fails `safeParse` is counted as a drop; the latest batch's drop count and reasons are stored under `last_otlp_ingest` in `system_state` and a WARN is logged. The count is exposed as `otel_drops_total` at `GET /api/system/health` and visible in the SystemHealthStrip UI component.
 
 ## Key design decisions
 
-- **No ORM** — raw SQL throughout; schema defined in `src/schema.ts` as idempotent `CREATE TABLE IF NOT EXISTS`.
+- **No ORM** — raw SQL throughout; schema defined in `packages/core/src/db/tables/` as idempotent `CREATE TABLE IF NOT EXISTS`.
 - **Bun-native** — `bun:sqlite` (synchronous), `Bun.spawn` for subprocesses, `bun test` for tests.
 - **Always-200 OTEL endpoints** — `/v1/logs` and `/v1/metrics` return 200 regardless of parse errors, per OTLP collector contract.
